@@ -15,12 +15,19 @@ async fn a_caller_watches_the_demos_of_a_workspace_it_reads_and_operates_none() 
         workspace: Some(SpaceSelector::id(&top.id)),
         purpose,
     };
+    let screen = || DemoMethod::ReadDemoScreen {
+        workspace: SpaceSelector::id(&top.id),
+        name: "tui".into(),
+        lines: 1,
+    };
     let configured = || ConfigMethod::Demos {
         space: SpaceSelector::id(&top.id),
     };
     assert!(allowed(&manager, READING, listing(DemoUse::Watch)).await);
+    assert!(allowed(&manager, READING, screen()).await);
     assert!(allowed(&manager, READING, configured()).await);
     assert!(!allowed(&manager, NARROW, listing(DemoUse::Watch)).await);
+    assert!(!allowed(&manager, NARROW, screen()).await);
     assert!(!allowed(&manager, NARROW, configured()).await);
     let operating = refusal(&manager, READING, listing(DemoUse::Operate)).await;
     let operating = operating.unwrap();

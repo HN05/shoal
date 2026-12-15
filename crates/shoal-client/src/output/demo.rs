@@ -21,12 +21,6 @@ pub struct Stopping {
     pub name: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct Screen {
-    pub name: String,
-    pub screen: String,
-}
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct Sent {
     pub sent: bool,

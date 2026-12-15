@@ -11,6 +11,7 @@ pub mod daemon;
 mod migrations;
 pub mod records;
 mod running;
+mod screen;
 #[cfg(test)]
 mod stand_in;
 mod starts;

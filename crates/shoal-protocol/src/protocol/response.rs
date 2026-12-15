@@ -270,6 +270,7 @@ response_bodies! {
     AttachedFiles(Vec<crate::files::AttachedFile>),
     LogEntries(Vec<crate::log::LogEntry>),
     Demos(Vec<crate::demos::Running>),
+    DemoScreen(crate::demos::Screen),
     Demo(Box<crate::demos::Running>),
     UpdatedSpace(crate::model::UpdatedSpace),
     Reparented(Box<crate::model::Reparented>),

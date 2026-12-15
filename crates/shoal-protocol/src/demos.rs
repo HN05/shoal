@@ -30,6 +30,12 @@ pub enum DemoUse {
     Operate,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Screen {
+    pub name: String,
+    pub screen: String,
+}
+
 states!(
     Scheme: ValueEnum {
         Http => "http",

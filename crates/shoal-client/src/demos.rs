@@ -26,6 +26,18 @@ pub async fn running(
     request(daemon, listing(workspace, purpose)).await
 }
 
+pub fn screen(
+    workspace: SpaceSelector,
+    name: String,
+    lines: usize,
+) -> Prepared<shoal_protocol::demos::Screen> {
+    Prepared::new(DemoMethod::ReadDemoScreen {
+        workspace,
+        name,
+        lines,
+    })
+}
+
 pub fn listed(workspace: SpaceSelector, purpose: DemoUse) -> Prepared<Vec<Running>> {
     Prepared::new(listing(Some(workspace), purpose))
 }

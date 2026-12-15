@@ -124,6 +124,14 @@ An agent runs its own workspace's demos without approval, as
 [its own space](permissions.md#its-own-space) allows. The agent can already
 run the command, and a demo only keeps it running and tells the user.
 
+## Reading a screen
+
+The [hub](hub.md#requests-across-machines) routes a screen request to the
+workspace's machine. Its daemon checks read access to the workspace and looks
+up the demo by workspace and name. It asks the recorded launch's terminal host
+for the screen and returns the requested last lines. The caller needs no
+local session or terminal.
+
 ## Streams to a demo
 
 Shoal carries a demo's bytes to a device or another joined machine. It renders
@@ -133,7 +141,7 @@ One request opens a stream to a demo. The request names a space and a demo,
 never a raw port or device, so a client reaches only what a demo exposes. The
 [hub](hub.md) routes it to the space's machine as any other request. The user
 and devices open any demo, and an agent the demos in its scope, without
-approval, as they read and type into one.
+approval, as they type into one.
 
 The demo's kind decides what the stream carries.
 

@@ -23,6 +23,15 @@ pub(super) async fn handle(
         DemoMethod::ListDemos { workspace, .. } => {
             Body::Demos(listed(manager, workspace.as_ref(), scope).await?)
         }
+        DemoMethod::ReadDemoScreen {
+            workspace,
+            name,
+            lines,
+        } => Body::DemoScreen(
+            (manager.demos)
+                .screen(&**manager, &workspace, &name, lines)
+                .await?,
+        ),
         DemoMethod::StartDemo { workspace, start } => {
             return Ok(start_demo(manager, caller, workspace, start));
         }

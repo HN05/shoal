@@ -15,6 +15,7 @@ impl Checked for DemoMethod {
             | Self::FailDemoStart { .. }
             | Self::StopDemos { .. }
             | Self::OpenDemoStream { .. } => Some(TargetCheck::Space),
+            Self::ReadDemoScreen { .. } => Some(TargetCheck::Workspace),
             Self::StartDemo { .. } => Some(TargetCheck::ReadyWorkspace),
             Self::ListDemos { .. } => None,
         }
@@ -25,7 +26,8 @@ impl Scoped for DemoMethod {
     async fn scope(&mut self, _: &Manager, caller: &Caller) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             DemoMethod::ListDemos { workspace, .. } => Some(caller.own_by_default(workspace)),
-            DemoMethod::StartDemo { workspace, .. }
+            DemoMethod::ReadDemoScreen { workspace, .. }
+            | DemoMethod::StartDemo { workspace, .. }
             | DemoMethod::RecordDemoPlace { workspace, .. }
             | DemoMethod::FailDemoStart { workspace, .. }
             | DemoMethod::StopDemos { workspace, .. }
@@ -38,7 +40,8 @@ impl Scoped for DemoMethod {
             DemoMethod::ListDemos {
                 purpose: DemoUse::Watch,
                 ..
-            } => Question::Read,
+            }
+            | DemoMethod::ReadDemoScreen { .. } => Question::Read,
             DemoMethod::ListDemos {
                 purpose: DemoUse::Operate,
                 ..

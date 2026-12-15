@@ -165,6 +165,15 @@ pub fn runs_demo(state: &State, execution: &ExecutionId) -> bool {
         .is_some()
 }
 
+fn named<'s>(state: &'s State, workspace: &SpaceId, name: &str) -> Option<&'s StoredDemo> {
+    let key = Key::of(&[workspace.as_str(), name]);
+    state.find::<DemoKind>(&BY_NAME, &key).next()
+}
+
+pub(crate) fn named_launch(state: &State, workspace: &SpaceId, name: &str) -> Option<Launch> {
+    named(state, workspace, name).map(StoredDemo::launch)
+}
+
 /// The launch of the demo `execution` runs, which a caller resolves before
 /// deleting the execution removes its record.
 pub fn execution_launch(state: &State, execution: &ExecutionId) -> Option<Launch> {
@@ -192,9 +201,8 @@ pub fn record(
 ) -> Result<()> {
     validate_name(&launch.name)?;
     let state = tx.state();
-    let name = Key::of(&[workspace.as_str(), &launch.name]);
     ensure!(
-        state.find::<DemoKind>(&BY_NAME, &name).next().is_none(),
+        named(&state, workspace, &launch.name).is_none(),
         "demo {} is already running; stop it before starting another",
         launch.name
     );

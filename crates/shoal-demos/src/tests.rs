@@ -72,3 +72,26 @@ async fn stopping_every_demo_stops_those_of_every_workspace() {
     running.sort();
     assert_eq!(asked, running);
 }
+
+#[tokio::test]
+async fn a_screen_read_matches_both_workspace_and_demo_name() {
+    let fixture = Fixture::new().await;
+    let first = fixture.workspace("first").await;
+    let second = fixture.workspace("second").await;
+    fixture.demo(&first.id, launch("one", "site")).await;
+    fixture.demo(&second.id, launch("two", "tui")).await;
+    let selector = SpaceSelector::id(&first.id);
+    let read = |name| fixture.demos.screen(&*fixture.daemon, &selector, name, 1);
+    let missing = read("tui").await.unwrap_err().to_string();
+    assert!(
+        missing.contains("first has no running demo tui"),
+        "{missing}"
+    );
+
+    fixture.show("starting\nready\n");
+    let shown = read("site").await.unwrap();
+    assert_eq!(shown.name, "site");
+    assert_eq!(shown.screen, "ready");
+    fixture.show("\n");
+    assert_eq!(read("site").await.unwrap().screen, "");
+}

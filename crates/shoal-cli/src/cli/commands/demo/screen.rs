@@ -7,8 +7,8 @@ use crate::cli::{
     context::CommandContext,
     leaf::{Effect, LeafCommand},
 };
-use crate::client::output::demo::{Screen, Sent};
-use shoal_protocol::demos::{DemoUse, last_lines};
+use crate::client::output::demo::Sent;
+use shoal_protocol::demos::{DemoUse, Screen, last_lines};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoScreenArgs {

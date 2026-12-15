@@ -11,6 +11,11 @@ pub enum DemoMethod {
         workspace: Option<SpaceSelector>,
         purpose: DemoUse,
     },
+    ReadDemoScreen {
+        workspace: SpaceSelector,
+        name: String,
+        lines: usize,
+    },
     StopDemos {
         workspace: SpaceSelector,
         name: Option<String>,
@@ -55,6 +60,7 @@ impl DemoMethod {
             Self::OpenDemoStream { .. } => Lifetime::Open,
             Self::StartDemo { .. } => Lifetime::Resumed,
             Self::ListDemos { .. }
+            | Self::ReadDemoScreen { .. }
             | Self::StopDemos { .. }
             | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. } => Lifetime::Reply,
@@ -66,6 +72,7 @@ impl DemoMethod {
     /// A listing to open a demo or type into it is the start of a change.
     pub(super) fn reads_only(&self) -> bool {
         match self {
+            Self::ReadDemoScreen { .. } => true,
             Self::ListDemos { purpose, .. } => *purpose == DemoUse::Watch,
             Self::StartDemo { .. }
             | Self::RecordDemoPlace { .. }
@@ -80,6 +87,7 @@ impl DemoMethod {
             // A start sent again finds the start of its launch, and a
             // failure fails only a start still placing.
             Self::ListDemos { .. }
+            | Self::ReadDemoScreen { .. }
             | Self::StartDemo { .. }
             | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. }
@@ -95,7 +103,9 @@ impl DemoMethod {
     /// and its worker reports to the machine that started it.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ListDemos { .. } | Self::StopDemos { .. } => Forwarding::Online,
+            Self::ListDemos { .. } | Self::ReadDemoScreen { .. } | Self::StopDemos { .. } => {
+                Forwarding::Online
+            }
             Self::OpenDemoStream { .. } => Forwarding::Duplex,
             Self::StartDemo { .. } | Self::RecordDemoPlace { .. } | Self::FailDemoStart { .. } => {
                 Forwarding::Never
@@ -109,6 +119,7 @@ impl DemoMethod {
                 workspace: Some(workspace),
                 ..
             }
+            | Self::ReadDemoScreen { workspace, .. }
             | Self::StartDemo { workspace, .. }
             | Self::RecordDemoPlace { workspace, .. }
             | Self::FailDemoStart { workspace, .. }
