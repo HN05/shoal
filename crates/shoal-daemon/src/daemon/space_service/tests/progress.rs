@@ -70,6 +70,16 @@ async fn scoped_callers_set_only_their_own_progress_read_below_and_unblock_below
             .await
             .is_ok()
     };
+    let sleep = |space: &Workspace, sleep| AgentMethod::Sleep {
+        space: SpaceSelector::id(&space.id),
+        sleep,
+        timer: None,
+        interrupt: false,
+    };
+    let manual = Some(crate::state::Sleep::Manual);
+    assert!(allowed(&mut sleep(&child, manual)).await);
+    assert!(allowed(&mut sleep(&own, None)).await);
+    assert!(!allowed(&mut sleep(&other, manual)).await);
     let set = |space: &Workspace| AgentMethod::SetProgress {
         space: SpaceSelector::id(&space.id),
         change: ProgressChange::Status(Some("Working".into())),

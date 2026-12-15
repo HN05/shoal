@@ -503,10 +503,17 @@ blockers.
 
 ```sh
 shoal sleep                 # Asleep from the end of your turn until the next
-shoal sleep --after-each-turn     # Back to sleep after every turn until --undo
+shoal sleep --after-each-turn  # Back to sleep after every turn until --undo
+shoal sleep s12 --manual      # Queue updates until explicit undo
+shoal sleep s12 --manual --interrupt  # Also interrupt the current turn
 shoal sleep --for 20m -- "Check whether CI finished"   # Or --until 14:30
-shoal sleep --undo [space]  # Awake, timer cancelled; an agent that stopped comes back
+shoal sleep --undo [space]  # End sleep and cancel any outstanding timer
 ```
+
+Manual sleep queues messages, updates and fired timers immediately, even
+while your turn finishes. Only `shoal sleep --undo` releases them. You can
+undo sleep even when the user or your coordinator set it. Passive updates
+alone wait for your next turn.
 
 A mode can set `idle_wake_minutes`, which is 60 for `worker`. Its agent then
 receives a message once it has stayed idle that long, and again after each
@@ -522,7 +529,7 @@ an answer or the user wakes it.
 
 `--for` or `--until` sets the space's timer, replacing any earlier one. When
 it is due, the agent receives the text after `--` as a message, or a note that
-the timer fired, asleep or not. The timer survives restores and daemon
+the timer fired. Manual sleep holds that message too. The timer survives restores and daemon
 restarts until `--undo` or `shoal done` cancels it. A loop sets its next timer
 each turn. Shoal refuses Claude Code's own timer tools, since Shoal's stops
 end their timers.

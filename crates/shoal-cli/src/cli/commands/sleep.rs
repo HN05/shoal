@@ -1,6 +1,6 @@
 use crate::cli::args::coordination::SleepArgs;
 use crate::cli::{
-    context::CommandContext,
+    context::Context,
     leaf::{Effect, LeafCommand},
 };
 use anyhow::Result;
@@ -15,10 +15,7 @@ use crate::{
     time::UnixTime,
 };
 use shoal_core::{span::Span, triggers::timer::ClockTime};
-use shoal_protocol::{
-    sleep::{Slept, WakeTimer},
-    space_names::SpaceSelector,
-};
+use shoal_protocol::sleep::{Slept, WakeTimer};
 
 impl LeafCommand for SleepArgs {
     const PATH: &'static [&'static str] = &["sleep"];
@@ -26,20 +23,33 @@ impl LeafCommand for SleepArgs {
     type Output = shoal_protocol::sleep::Slept;
 }
 
-pub(super) async fn run(
-    ctx: &CommandContext<SleepArgs>,
-    space: Option<SpaceSelector>,
-    sleep: Option<Sleep>,
-    timer: Option<WakeTimer>,
-) -> Result<i32> {
+pub(super) async fn run(ctx: Context, args: SleepArgs) -> Result<i32> {
+    let ctx = ctx.typed(&args);
+    let sleep = mode(&args);
+    let timer = timer(&args.timer, &args.message, UnixTime::now());
+    let space = ui::given_space(&ctx, args.space, args.by_item).await?;
     let sleeping = sleeping();
-    let space = ui::select_space(ctx, space, Fallback::Picker(&sleeping)).await?;
-    let slept = sleep::set(space, sleep, timer).send(&ctx.paths).await?;
+    let space = ui::select_space(&ctx, space, Fallback::Picker(&sleeping)).await?;
+    let slept = sleep::set(space, sleep, timer, args.interrupt)
+        .send(&ctx.paths)
+        .await?;
     ctx.show(slept, |slept| outln!("{}", summary(slept)))?;
     Ok(0)
 }
 
-pub(super) fn timer(args: &SleepTimerArgs, message: &[String], now: UnixTime) -> Option<WakeTimer> {
+fn mode(args: &SleepArgs) -> Option<Sleep> {
+    if args.undo {
+        None
+    } else if args.manual {
+        Some(Sleep::Manual)
+    } else if args.after_each_turn {
+        Some(Sleep::Permanent)
+    } else {
+        Some(Sleep::Turn)
+    }
+}
+
+fn timer(args: &SleepTimerArgs, message: &[String], now: UnixTime) -> Option<WakeTimer> {
     let at = deadline(args.after, args.until, now)?;
     let message = Some(message.join(" ")).filter(|message| !message.is_empty());
     Some(WakeTimer { at, message })
@@ -86,7 +96,7 @@ fn summary(slept: &Slept) -> String {
 
 /// How it sleeps decides nothing of which spaces it reaches.
 pub(super) fn sleeping() -> Acting {
-    Acting::request(|space| sleep::set(space, None, None))
+    Acting::request(|space| sleep::set(space, None, None, false))
 }
 
 #[cfg(test)]

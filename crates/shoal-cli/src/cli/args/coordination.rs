@@ -39,11 +39,10 @@ pub enum CoordinationCommand {
     /// Claude Code's and Codex's plan tools set the steps through Shoal's
     /// hooks; other agents set them with --steps.
     Progress(ProgressArgs),
-    /// Suspend an agent after its turn until the next message or timer.
+    /// Set or end sleep for an agent.
     ///
-    /// Shoal does not wake a sleeping agent for having stayed idle; it stops
-    /// an idle agent once the user is away from it, saving it to come back
-    /// on its own. Updates, messages, the user and its timer still wake it.
+    /// By default the agent sleeps after this turn until a message, update
+    /// or timer wakes it. Manual sleep holds all updates until --undo.
     Sleep(SleepArgs),
     /// Mark the assignment finished; by default stop tracked commands and clean up safely.
     ///
@@ -176,8 +175,13 @@ pub struct SleepArgs {
     /// Put the agent back to sleep after every turn until --undo.
     #[arg(long, conflicts_with = "undo")]
     pub after_each_turn: bool,
-    /// End either kind of sleep, cancel the timer and wake the agent if
-    /// it stopped.
+    /// Queue all updates immediately until --undo. Let the current turn finish.
+    #[arg(long, conflicts_with_all = ["undo", "after_each_turn"])]
+    pub manual: bool,
+    /// Interrupt the current turn after recording manual sleep.
+    #[arg(long, requires = "manual")]
+    pub interrupt: bool,
+    /// End sleep and cancel the timer. Passive updates alone leave a manually sleeping agent idle.
     #[arg(long)]
     pub undo: bool,
     #[command(flatten)]
@@ -362,10 +366,10 @@ pub struct AlertListArgs {
 #[derive(Debug, Args)]
 #[group(id = "timer", multiple = false, conflicts_with = "undo")]
 pub struct SleepTimerArgs {
-    /// Wake the agent after this long, such as 20m or 1h30m.
+    /// Set a timer for this long, such as 20m or 1h30m.
     #[arg(long = "for", value_name = "DURATION")]
     pub after: Option<shoal_core::span::Span>,
-    /// Wake the agent when the local clock next shows this time, HH:MM.
+    /// Set a timer for the next local time, HH:MM.
     #[arg(long, value_name = "HH:MM")]
     pub until: Option<shoal_core::triggers::timer::ClockTime>,
 }

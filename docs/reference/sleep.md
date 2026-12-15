@@ -170,9 +170,11 @@ approvals do not pause the count. Shoal never wakes the agent of a
 
 ```sh
 shoal sleep                 # Asleep from the end of the turn until the next
-shoal sleep --after-each-turn     # Back to sleep after every turn until --undo
+shoal sleep --after-each-turn  # Back to sleep after every turn until --undo
+shoal sleep s12 --manual      # Queue updates until explicit undo
+shoal sleep s12 --manual --interrupt  # Also interrupt the current turn
 shoal sleep --for 20m -- "Check whether CI finished"   # Also a timer; or --until 14:30
-shoal sleep --undo [space]  # Awake; ends either kind of sleep, cancels the timer and wakes it
+shoal sleep --undo [space]  # End sleep and cancel any outstanding timer
 ```
 
 An agent with nothing to do until something arrives runs `shoal sleep`. From
@@ -185,12 +187,23 @@ a message or you. A permission prompt in the turn that slept does not end it.
 `--after-each-turn` puts the agent back to sleep after every turn, through restarts
 and restores, until `shoal sleep --undo`.
 
-`--undo` also wakes an asleep agent. Its restore then waits only for its turn
-in the agent queue.
+For either of these modes, `--undo` wakes an asleep agent. Its restore
+then waits only for its turn in the agent queue.
+
+`--manual` lets the current turn finish. Add `--interrupt` to interrupt
+that turn. Shoal immediately queues messages and updates from every source,
+including the user and timers. You can still read the chat and compose
+messages. Neither a wake request nor a restart ends manual sleep.
+
+Only `--undo` ends manual sleep. Anyone who controls the space can run it,
+including the agent itself. Shoal cancels any outstanding timer and keeps
+messages from timers that already fired. If any pending update would wake
+the agent, Shoal wakes it once for the batch. Otherwise the agent stays
+idle and receives passive updates on its next activity.
 
 You or a coordinator can run each of these for a space below. `shoal list`
 shows a sleeping idle agent as `asleep`, and `shoal status` adds a `Sleep`
-line. With `--json`, `sleep` is `turn` or `permanent`.
+line. With `--json`, `sleep` is `turn`, `permanent` for `--after-each-turn`, or `manual`.
 
 ### Sleep timer
 
@@ -200,7 +213,7 @@ space's timer and replaces the one it had.
 
 When the timer is due, Shoal sends the agent the text after `--` as an
 [alert](alerts.md). Without text, the alert says only that the timer fired.
-The alert reaches an awake agent through its hooks and restores an asleep one.
+Outside manual sleep, the alert reaches an awake agent through its hooks and restores an asleep one.
 An update or message that comes first wakes the agent and leaves the timer
 set.
 
