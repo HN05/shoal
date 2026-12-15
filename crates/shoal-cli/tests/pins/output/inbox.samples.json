@@ -1,6 +1,10 @@
 [
   [
     {
+      "kind": "disk",
+      "message": "low disk space at /home on desktop"
+    },
+    {
       "kind": "thread",
       "thread": {
         "created_at": 1795900000,

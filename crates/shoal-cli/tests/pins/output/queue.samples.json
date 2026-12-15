@@ -1265,5 +1265,49 @@
       },
       "state": "held"
     }
+  },
+  {
+    "disk": {
+      "cleanup_exhausted": true,
+      "free_bytes": 0,
+      "machine": "desktop",
+      "path": "/home",
+      "problem": "low_space",
+      "reopen_bytes": 5368709120
+    },
+    "entries": []
+  },
+  {
+    "disk": {
+      "cleanup_exhausted": false,
+      "free_bytes": null,
+      "machine": "desktop",
+      "path": "/home",
+      "problem": "reading_unavailable",
+      "reopen_bytes": 5368709120
+    },
+    "entries": []
+  },
+  {
+    "disk": {
+      "cleanup_exhausted": false,
+      "free_bytes": null,
+      "machine": "desktop",
+      "path": "/home",
+      "problem": "store_write_failed",
+      "reopen_bytes": 5368709120
+    },
+    "entries": []
+  },
+  {
+    "disk": {
+      "cleanup_exhausted": false,
+      "free_bytes": 5500000000,
+      "machine": "desktop",
+      "path": "/home",
+      "problem": "reserve_unavailable",
+      "reopen_bytes": 5368709120
+    },
+    "entries": []
   }
 ]

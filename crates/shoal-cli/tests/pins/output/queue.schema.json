@@ -84,6 +84,7 @@
         "machine",
         "path",
         "problem",
+        "free_bytes",
         "reopen_bytes",
         "cleanup_exhausted"
       ],

@@ -7169,6 +7169,14 @@
   {
     "daemon": {
       "access_stalls": [],
+      "disk": {
+        "cleanup_exhausted": true,
+        "free_bytes": 0,
+        "machine": "desktop",
+        "path": "/home",
+        "problem": "low_space",
+        "reopen_bytes": 5368709120
+      },
       "hub": {
         "availability": {
           "availability": "intermittent",
@@ -8034,6 +8042,14 @@
     "daemon": {
       "access_stalls": [],
       "cleanup_error": "cleanup_error 7",
+      "disk": {
+        "cleanup_exhausted": false,
+        "free_bytes": null,
+        "machine": "desktop",
+        "path": "/home",
+        "problem": "reading_unavailable",
+        "reopen_bytes": 5368709120
+      },
       "keep_awake": {
         "caffeine": {
           "ends": "next_wake",
@@ -9295,6 +9311,14 @@
   {
     "daemon": {
       "access_stalls": [],
+      "disk": {
+        "cleanup_exhausted": false,
+        "free_bytes": null,
+        "machine": "desktop",
+        "path": "/home",
+        "problem": "store_write_failed",
+        "reopen_bytes": 5368709120
+      },
       "hub": {
         "availability": {
           "availability": "intermittent",
@@ -9695,6 +9719,14 @@
   {
     "daemon": {
       "access_stalls": [],
+      "disk": {
+        "cleanup_exhausted": false,
+        "free_bytes": 5500000000,
+        "machine": "desktop",
+        "path": "/home",
+        "problem": "reserve_unavailable",
+        "reopen_bytes": 5368709120
+      },
       "hub": {
         "connected": false,
         "membership": {
