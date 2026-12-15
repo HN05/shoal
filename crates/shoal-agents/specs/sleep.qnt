@@ -13,9 +13,9 @@ module sleep {
   }
 
   // messages::queue_in and wake_timers
-  action receive(item: Activity): bool = all {
-    item != Timer or s.timer,
-    s' = s.with("pending", s.pending.union(Set(item))).with("timer", item != Timer and s.timer)
+  action receive(activity: Activity): bool = all {
+    activity != Timer or s.timer,
+    s' = s.with("pending", s.pending.union(Set(activity))).with("timer", activity != Timer and s.timer)
   }
 
   // links::wait::wake and turn_state::save
