@@ -101,11 +101,28 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
         ("SHELL", "/bin/sh".as_ref()),
         ("REX_SERVER", "/personal".as_ref()),
     ]);
-    let Claim::Stopped(lock) = claim(root)? else {
-        panic!("fresh directory")
+    let _cleanup = Disposable(&endpoint);
+    let starts = std::cell::Cell::new(0);
+    let connect = || {
+        connect_with(dir.path(), &env, async |server| {
+            Ok(match server {
+                Server::Stopped => {
+                    starts.set(starts.get() + 1);
+                    Action::Start {
+                        binary: endpoint.binary.clone(),
+                        staging_error: None,
+                    }
+                }
+                Server::Running { .. } => Action::Reuse {
+                    staging_error: None,
+                },
+            })
+        })
     };
-    let plan = launch::Planned::new(&endpoint, lock).await?;
-    let revision = plan.start(root, &env).await?;
+    let (first, second) = tokio::try_join!(connect(), connect())?;
+    assert_eq!(first, second);
+    assert_eq!(first.0, endpoint);
+    assert_eq!(starts.get(), 1);
     let output = request(
         &endpoint,
         &[
@@ -121,20 +138,20 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     .await?;
     let output: serde_json::Value = serde_json::from_slice(&output)?;
     let session = output["session_id"].as_str().unwrap();
-    let reconnect = || {
-        connect_with(dir.path(), &env, async |server| {
-            let Server::Running { api_revision } = server else {
-                panic!("the session should keep the server running")
-            };
-            assert_eq!(api_revision, revision);
-            Ok(Action::Reuse {
-                staging_error: None,
-            })
-        })
-    };
-    let (first, second) = tokio::try_join!(reconnect(), reconnect())?;
-    assert_eq!(first, endpoint);
-    assert_eq!(second, endpoint);
+    let (again, revision) = connect().await?;
+    assert_eq!(again, endpoint);
+    assert_eq!(revision, first.1);
+    assert_eq!(starts.get(), 1);
+    let server = crate::sessions::rex::Rex::managed(again)?;
+    let record = root.join("group.id");
+    let group = server.managed_session("manual", &record).await?;
+    assert_ne!(session, group);
+    assert_eq!(server.managed_session("manual", &record).await?, group);
+    request(&endpoint, &["session", "kill", &group]).await?;
+    let manual = output["initial_windows"][0]["block_ids"][0]
+        .as_str()
+        .unwrap();
+    assert_eq!(server.block(manual).await?.unwrap().session, session);
     assert!(matches!(claim(root)?, Claim::Running(_)));
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(
@@ -143,12 +160,30 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     );
     request(&endpoint, &["session", "kill", session]).await?;
     let lock = lock_file(&root.join("server.lock"))?;
-    tokio::time::timeout(
-        Duration::from_secs(90),
-        tokio::task::spawn_blocking(move || lock.lock()),
-    )
-    .await???;
+    use backon::{ExponentialBuilder, Retryable};
+    let exit_delays = ExponentialBuilder::new()
+        .with_min_delay(Duration::from_millis(25))
+        .with_max_delay(Duration::from_secs(1))
+        .with_max_times(96);
+    (|| async { lock.try_lock() }).retry(exit_delays).await?;
     Ok(())
+}
+
+struct Disposable<'a>(&'a Endpoint);
+
+impl Drop for Disposable<'_> {
+    fn drop(&mut self) {
+        if self.0.socket.exists() {
+            let output = std::process::Command::new(&self.0.binary)
+                .env_clear()
+                .env("HOME", self.0.socket.parent().unwrap())
+                .args(["--autostart=false", "--server"])
+                .arg(&self.0.socket)
+                .args(["server", "stop"])
+                .output();
+            let _ = shoal_subprocess::checked_output("rex server stop", output);
+        }
+    }
 }
 
 async fn request(endpoint: &Endpoint, args: &[&str]) -> Result<Vec<u8>> {

@@ -25,14 +25,20 @@ pub struct Endpoint {
 }
 
 pub async fn connect(state: &Path, client: &Client, env: &Environment) -> Result<Endpoint> {
-    connect_with(state, env, |server| prepare(state, client, server)).await
+    let (endpoint, revision) =
+        connect_with(state, env, |server| prepare(state, client, server)).await?;
+    ensure!(
+        revision == API_REVISION,
+        "Rex reported API revision {revision}, expected {API_REVISION}"
+    );
+    Ok(endpoint)
 }
 
 async fn connect_with(
     state: &Path,
     env: &Environment,
     select: impl AsyncFnOnce(Server) -> Result<Action>,
-) -> Result<Endpoint> {
+) -> Result<(Endpoint, u64)> {
     let root = state.join("rex");
     let _start = startup_lock(root.clone()).await?;
     let socket = root.join("control");
@@ -53,7 +59,7 @@ async fn connect_with(
             {
                 eprintln!("warning: keeping the running Rex server: {error:#}");
             }
-            Ok(endpoint)
+            Ok((endpoint, api_revision))
         }
         Claim::Stopped(lock) => {
             let action = select(Server::Stopped).await?;
@@ -70,11 +76,7 @@ async fn connect_with(
             let endpoint = Endpoint { binary, socket };
             let plan = launch::Planned::new(&endpoint, lock).await?;
             let revision = plan.start(&root, env).await?;
-            ensure!(
-                revision == API_REVISION,
-                "Rex started with API revision {revision}, expected {API_REVISION}"
-            );
-            Ok(endpoint)
+            Ok((endpoint, revision))
         }
     }
 }
