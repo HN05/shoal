@@ -409,6 +409,20 @@ async fn repository_removal_cancels_a_running_build() {
 }
 
 #[tokio::test]
+async fn the_first_refresh_removes_an_earlier_daemon_s_container_before_any_build() {
+    let runtime = stand_in::containers::Removing::default();
+    let supplied = runtime.clone();
+    let fixture = Fixture::supplying(move |daemon| daemon.containers = Box::new(supplied)).await;
+    // No seed to plan, so nothing but the recovery reaches the runtime.
+    let checkout = repository(fixture.root.path(), "repo");
+    let repo = fixture.register(checkout.display()).await;
+    refresh(&fixture).await;
+    refresh(&fixture).await;
+    let removed = runtime.removed.lock().unwrap().clone();
+    assert_eq!(removed, [format!("shoal-seed-{}", repo.id)]);
+}
+
+#[tokio::test]
 async fn a_removed_seed_is_neither_applied_nor_kept() {
     let fixture = Fixture::new().await;
     let script = "#!/bin/sh\nmkdir -p out\ntouch out/built\n";

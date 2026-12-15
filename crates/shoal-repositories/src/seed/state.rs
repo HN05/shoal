@@ -57,6 +57,10 @@ pub struct Seeds {
     preparing: Mutex<HashMap<SpaceId, Preparation>>,
     /// When a refresh last pulled the image of each repository's seed.
     pulled: Mutex<HashMap<RepositoryId, std::time::Instant>>,
+    /// The repositories whose seed this daemon has refreshed since it
+    /// started, which a step's container of an earlier daemon no longer
+    /// outlives.
+    refreshed: Mutex<std::collections::HashSet<RepositoryId>>,
 }
 
 struct Moved(watch::Sender<()>);
@@ -243,6 +247,13 @@ impl Seeds {
     pub(crate) fn record_pull(&self, repository_id: &RepositoryId) {
         let mut pulled = self.pulled.lock().expect("seed pulls lock");
         pulled.insert(repository_id.to_owned(), std::time::Instant::now());
+    }
+
+    /// Whether this is the first refresh of the repository's seed since the
+    /// daemon started, which counts it refreshed.
+    pub(crate) fn first_refresh(&self, repository_id: &RepositoryId) -> bool {
+        let mut refreshed = self.refreshed.lock().expect("seed refreshes lock");
+        refreshed.insert(repository_id.to_owned())
     }
 
     /// Whether protection stopped the repository's last build.

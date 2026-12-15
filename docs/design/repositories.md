@@ -376,7 +376,10 @@ A step's container outlives the runtime's CLI that a stop or a deadline
 kills, and a daemon's end cuts a build short before it removes one. Its name
 is the same for every build of the repository, so nothing records it: each
 build removes it before it checks the worktree out and after each step, and
-removing the seed removes it too. A removal that fails is tried again until
+removing the seed removes it too. A daemon's first refresh of each
+repository's seed removes one an earlier daemon left, under the seed's gate,
+before it plans or waits for a build, which an unreachable registry or memory
+pressure could hold up for long. A removal that fails is tried again until
 the runtime confirms the container gone, and the build keeps its gate and
 admission meanwhile: the container could otherwise write to the worktree and
 its caches once the build ends, beyond the queue's count. The build's memory

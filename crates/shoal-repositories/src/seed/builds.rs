@@ -200,6 +200,10 @@ impl Repositories {
     }
 
     async fn refresh_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
+        if self.seeds.first_refresh(&repo.id) {
+            self.remove_earlier_daemons_container(daemon, &repo.id)
+                .await;
+        }
         let layout = Layout::of(repo);
         let Some(plan) = self
             .seed_plan(daemon, repo, &layout, Fetch::Refresh)
@@ -216,6 +220,21 @@ impl Repositories {
             }
             None => Ok(()),
         }
+    }
+
+    /// Remove the step's container an earlier daemon's end left running in
+    /// the seed worktree of `repository`, under the seed's gate, before a
+    /// refresh plans or waits for a build, either of which a registry or
+    /// memory pressure may hold up. Within one daemon's run, every build
+    /// removes its containers before it ends.
+    async fn remove_earlier_daemons_container(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &RepositoryId,
+    ) {
+        let slot = self.seeds.slot(repository);
+        let _build = slot.gate().lock().await;
+        remove_leftover(daemon.containers(), repository).await;
     }
 
     /// The build the default branch's tip asks for under `plan`, or `None`
