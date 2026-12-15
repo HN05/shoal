@@ -139,6 +139,10 @@ Repair global and shared files, check them with `shoal config check`, then
 run `shoal config reload`. Repository and worktree repairs apply on the next
 read. A file Shoal cannot read still fails the request.
 
+Webhook signing-secret discovery checks the checkout file strictly. When
+that file cannot establish the complete trigger set, agent launches withhold
+the local config's secrets until the checkout is repaired.
+
 ## Shared config
 
 The shared config holds what the user's machines share. It sits below the

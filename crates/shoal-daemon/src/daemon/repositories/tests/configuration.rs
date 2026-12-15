@@ -201,7 +201,7 @@ async fn a_workspace_whose_file_lacks_the_checkouts_trigger_still_never_gets_its
 }
 
 #[tokio::test]
-async fn a_malformed_checkout_file_leaves_local_secrets_in_effect() {
+async fn a_malformed_checkout_file_withholds_local_webhook_secrets() {
     let local = "[secrets.HOOK]\nvalue = { cmd = ['true'] }\n";
     let (_root, manager, repo) = repository_with_local_config(local).await;
     test_support::configure(&manager, "[secrets.API_KEY]\nvalue = { cmd = ['true'] }\n").await;
@@ -210,8 +210,5 @@ async fn a_malformed_checkout_file_leaves_local_secrets_in_effect() {
         .unwrap();
     std::fs::write(repo.path.join(".shoal.toml"), "[triggers.labelled\n").unwrap();
 
-    assert_eq!(
-        secret_names(&manager, &workspace.id).await,
-        ["API_KEY", "HOOK"]
-    );
+    assert_eq!(secret_names(&manager, &workspace.id).await, ["API_KEY"]);
 }

@@ -150,7 +150,12 @@ impl Repositories {
         repository: &RepositoryId,
     ) -> Result<BTreeSet<String>> {
         let checkout = self.repository(repository).await?;
-        let (file, _, _) = self.worktree_file(&checkout.path).await?;
+        let directory = checkout.path.clone();
+        let load = off_runtime::run(move || config::repo::load(&directory));
+        let (file, _) = self
+            .file_access
+            .checked(&self.notifications, &checkout.path, load)
+            .await?;
         Ok((file.triggers.values())
             .filter_map(|trigger| trigger.signing_secret().map(str::to_owned))
             .collect())
