@@ -80,26 +80,32 @@ async fn the_hub_keeps_the_last_edit_of_each_file_that_changes_it() {
 async fn a_copy_that_replaces_an_unsent_edit_keeps_it_as_a_backup_once() {
     let root = tempfile::tempdir().unwrap();
     let (hub, daemon) = hub(&root).await;
-    write_beside_global_config(&hub.paths, "shared.toml", "local\n");
+    write_beside_global_config(&hub.paths, "shared/config.toml", "local\n");
     let take = |copies| hub.take_sent_copies::<SharedFiles>(&daemon, true, copies);
     take(vec![copy(FileName::Config, Some("hub\n"), 1)])
         .await
         .unwrap();
-    assert_eq!(read(&hub, "shared.toml").as_deref(), Some("hub\n"));
-    assert_eq!(read(&hub, "shared.toml.backup").as_deref(), Some("local\n"));
+    assert_eq!(read(&hub, "shared/config.toml").as_deref(), Some("hub\n"));
+    assert_eq!(
+        read(&hub, "shared/config.toml.backup").as_deref(),
+        Some("local\n")
+    );
     let [kept] = alerts_of(&hub, AlertKind::SharedFileKept)
         .await
         .try_into()
         .unwrap();
-    assert!(kept.contains("shared.toml.backup"), "{kept}");
+    assert!(kept.contains("shared/config.toml.backup"), "{kept}");
     take(vec![copy(FileName::Config, Some("later\n"), 3)])
         .await
         .unwrap();
     take(vec![copy(FileName::Config, Some("older\n"), 2)])
         .await
         .unwrap();
-    assert_eq!(read(&hub, "shared.toml").as_deref(), Some("later\n"));
-    assert_eq!(read(&hub, "shared.toml.backup").as_deref(), Some("local\n"));
+    assert_eq!(read(&hub, "shared/config.toml").as_deref(), Some("later\n"));
+    assert_eq!(
+        read(&hub, "shared/config.toml.backup").as_deref(),
+        Some("local\n")
+    );
     assert_eq!(alerts_of(&hub, AlertKind::SharedFileKept).await.len(), 1);
     let own = To::Own(hub.own_member().await.unwrap());
     hub.share_round::<SharedFiles>(&daemon, &own, true)
@@ -113,7 +119,7 @@ async fn an_invalid_shared_config_stays_on_its_machine_until_it_is_fixed() {
     let root = tempfile::tempdir().unwrap();
     let (hub, daemon) = hub(&root).await;
     let own = To::Own(hub.own_member().await.unwrap());
-    write_beside_global_config(&hub.paths, "shared.toml", "cleanup = 'often'\n");
+    write_beside_global_config(&hub.paths, "shared/config.toml", "cleanup = 'often'\n");
     for _ in 0..2 {
         hub.share_round::<SharedFiles>(&daemon, &own, true)
             .await
@@ -123,7 +129,7 @@ async fn an_invalid_shared_config_stays_on_its_machine_until_it_is_fixed() {
     let problems = alerts_of(&hub, AlertKind::EnvironmentProblem).await;
     assert_eq!(problems.len(), 1, "{problems:?}");
     let valid = "[cleanup.auto]\nidle_minutes = 30\n";
-    write_beside_global_config(&hub.paths, "shared.toml", valid);
+    write_beside_global_config(&hub.paths, "shared/config.toml", valid);
     hub.share_round::<SharedFiles>(&daemon, &own, true)
         .await
         .unwrap();
@@ -139,7 +145,7 @@ async fn a_machine_reads_the_hub_s_copies_before_it_sends_a_file_the_hub_never_h
     let (hub, daemon) = hub(&root).await;
     let own = To::Own(hub.own_member().await.unwrap());
     let valid = "[cleanup.auto]\nidle_minutes = 30\n";
-    write_beside_global_config(&hub.paths, "shared.toml", valid);
+    write_beside_global_config(&hub.paths, "shared/config.toml", valid);
     hub.share_round::<SharedFiles>(&daemon, &own, false)
         .await
         .unwrap();
@@ -188,7 +194,7 @@ async fn an_invalid_edit_made_again_after_a_revert_alerts_again() {
     let valid = "[cleanup.auto]\nidle_minutes = 30\n";
     let invalid = "cleanup = 'often'\n";
     let round = |text: &str| {
-        write_beside_global_config(&hub.paths, "shared.toml", text);
+        write_beside_global_config(&hub.paths, "shared/config.toml", text);
         hub.share_round::<SharedFiles>(&daemon, &own, true)
     };
     round(valid).await.unwrap();
@@ -223,10 +229,10 @@ async fn a_copy_the_hub_sends_waits_for_the_round_under_way() {
         taken = &mut taking => panic!("took a copy during a round: {taken:?}"),
         () = hub.claims.refused.notified() => {}
     }
-    assert_eq!(read(&hub, "shared.toml"), None);
+    assert_eq!(read(&hub, "shared/config.toml"), None);
     round.release().await.unwrap();
     let taken = tokio::time::timeout(stand_in::HANG, taking).await.unwrap();
 
     taken.unwrap();
-    assert_eq!(read(&hub, "shared.toml").as_deref(), Some("hub\n"));
+    assert_eq!(read(&hub, "shared/config.toml").as_deref(), Some("hub\n"));
 }

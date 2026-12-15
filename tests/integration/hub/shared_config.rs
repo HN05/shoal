@@ -46,18 +46,18 @@ fn an_edit_on_one_machine_reaches_every_other_and_a_replaced_edit_stays_as_a_bac
     let desk = machine(false, "app");
     let laptop = machine(false, "app");
     join(&desk, &hub, "desk");
-    write(&desk, "shared.toml", IDLE_30);
+    write(&desk, "shared/config.toml", IDLE_30);
     write(&desk, "shared/modes/triage.md", "Review it.\n");
     desk.ok(&["config", "reload"]);
     reads(&hub, "shared/modes/triage.md", "Review it.\n");
-    reads(&hub, "shared.toml", IDLE_30);
+    reads(&hub, "shared/config.toml", IDLE_30);
     let own = "[cleanup.auto]\nidle_minutes = 45\n";
-    write(&laptop, "shared.toml", own);
+    write(&laptop, "shared/config.toml", own);
     join(&laptop, &hub, "laptop");
-    reads(&laptop, "shared.toml", IDLE_30);
+    reads(&laptop, "shared/config.toml", IDLE_30);
     reads(&laptop, "shared/modes/triage.md", "Review it.\n");
-    reads(&laptop, "shared.toml.backup", own);
-    assert_backup_alert(&laptop, "shared.toml.backup");
+    reads(&laptop, "shared/config.toml.backup", own);
+    assert_backup_alert(&laptop, "shared/config.toml.backup");
     hub.ok(&[
         "config",
         "set",
@@ -65,9 +65,9 @@ fn an_edit_on_one_machine_reaches_every_other_and_a_replaced_edit_stays_as_a_bac
         "cleanup.auto.idle_minutes",
         "50",
     ]);
-    let edited = fs::read_to_string(shared(&hub, "shared.toml")).unwrap();
-    reads(&desk, "shared.toml", &edited);
-    reads(&laptop, "shared.toml", &edited);
+    let edited = fs::read_to_string(shared(&hub, "shared/config.toml")).unwrap();
+    reads(&desk, "shared/config.toml", &edited);
+    reads(&laptop, "shared/config.toml", &edited);
 }
 
 #[test]
@@ -82,15 +82,19 @@ fn an_edit_made_offline_goes_once_the_link_opens() {
         "cleanup.auto.idle_minutes",
         "30",
     ]);
-    let agreed = fs::read_to_string(shared(&hub, "shared.toml")).unwrap();
-    reads(&laptop, "shared.toml", &agreed);
+    let agreed = fs::read_to_string(shared(&hub, "shared/config.toml")).unwrap();
+    reads(&laptop, "shared/config.toml", &agreed);
     laptop.ok(&["daemon", "stop"]);
     let offline = "[cleanup.auto]\nidle_minutes = 45\n";
-    write(&laptop, "shared.toml", offline);
+    let previous = shared(&laptop, "shared.toml");
+    fs::rename(shared(&laptop, "shared/config.toml"), &previous).unwrap();
+    fs::write(&previous, offline).unwrap();
     write(&hub, "shared/rules/tests.md", "Test it.\n");
     hub.ok(&["config", "reload"]);
     laptop.restart();
-    reads(&hub, "shared.toml", offline);
+    reads(&hub, "shared/config.toml", offline);
+    reads(&laptop, "shared/config.toml", offline);
+    assert!(!previous.exists());
     reads(&laptop, "shared/rules/tests.md", "Test it.\n");
-    assert!(!shared(&laptop, "shared.toml.backup").exists());
+    assert!(!shared(&laptop, "shared/config.toml.backup").exists());
 }

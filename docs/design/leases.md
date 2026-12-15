@@ -198,7 +198,7 @@ says how a value travels.
   even while the machines that served them are offline.
 
 A machine that should not use a shared credential sets the key in its own
-file, which overrides `shared.toml` key by key. A machine not trusted with
+file, which overrides `shared/config.toml` key by key. A machine not trusted with
 credentials is not joined, since joined machines run agents as the user on
 each other.
 

@@ -154,9 +154,9 @@ config as its [`admin` permission](modes.md#permitted-actions) allows.
 
 ### Shared config
 
-`--shared` makes `set` and `unset` edit the shared config, `shared.toml` beside
-the global file. Shoal saves the result only when it is valid on its own and
-under this machine's global file. An edit of the global file checks it over the
+`--shared` makes `set` and `unset` edit the shared config, `shared/config.toml`
+under the global config directory. Shoal saves the result only when it is valid
+on its own and under this machine's global file. An edit of the global file checks it over the
 shared config in turn. Only the user's own terminal edits the shared config.
 
 ## Replace or reload the global config

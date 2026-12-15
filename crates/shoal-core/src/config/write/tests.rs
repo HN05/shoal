@@ -111,7 +111,7 @@ fn shared_edits_must_combine_with_this_machines_file() {
     assert!(Config::edit_shared(&paths, &start("60000")).is_err());
     assert!(!Shared::path(&paths).exists());
     let (path, _) = Config::edit_shared(&paths, &start("50000")).unwrap();
-    assert_eq!(path, home.path().join(".config/shoal/shared.toml"));
+    assert_eq!(path, home.path().join(".config/shoal/shared/config.toml"));
     let ports = Config::load(&paths)
         .unwrap()
         .global_settings()

@@ -71,7 +71,7 @@ pub struct ConfigSetArgs {
     /// Edit this repository's local config instead of the global file.
     #[arg(short = 'r', long = "repo")]
     pub repository: Option<String>,
-    /// Edit the shared config, shared.toml, instead of the global file.
+    /// Edit the shared config, shared/config.toml, instead of the global file.
     #[arg(long, conflicts_with = "repository")]
     pub shared: bool,
 }
@@ -83,7 +83,7 @@ pub struct ConfigUnsetArgs {
     /// Edit this repository's local config instead of the global file.
     #[arg(short = 'r', long = "repo")]
     pub repository: Option<String>,
-    /// Edit the shared config, shared.toml, instead of the global file.
+    /// Edit the shared config, shared/config.toml, instead of the global file.
     #[arg(long, conflicts_with = "repository")]
     pub shared: bool,
 }

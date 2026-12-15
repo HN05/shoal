@@ -5,7 +5,7 @@
         "error": "unknown field `x`",
         "layer": "shared_config",
         "outcome": "invalid",
-        "path": "/home/user/.config/shoal/shared.toml"
+        "path": "/home/user/.config/shoal/shared/config.toml"
       },
       {
         "layer": "global_config",

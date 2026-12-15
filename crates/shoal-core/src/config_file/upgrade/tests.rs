@@ -49,7 +49,7 @@ fn loading_the_global_files_saves_them_upgraded() {
     let own = "[machine]\nkeep_awake = true\n";
     crate::test_support::write_beside_global_config(&paths, "config.toml", own);
     let shared = "[machine]\nkeep_awake = false\n";
-    crate::test_support::write_beside_global_config(&paths, "shared.toml", shared);
+    crate::test_support::write_beside_global_config(&paths, "shared/config.toml", shared);
     let machine = Config::load(&paths).unwrap().machine;
     assert_eq!(machine.keep_awake, KeepAwake::On);
     let saved = |path| std::fs::read_to_string(path).unwrap();

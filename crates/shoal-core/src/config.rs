@@ -374,7 +374,7 @@ pub fn configuration(paths: &Paths, layers: &ConfigLayers) -> Result<(Config, Ef
 fn template_directories(paths: &Paths) -> Result<[PathBuf; 2]> {
     let path = Config::path(paths);
     let directory = path.parent().context("config has no directory")?;
-    Ok([directory.join(shared::TEMPLATES_DIR), directory.to_owned()])
+    Ok([Shared::directory(paths), directory.to_owned()])
 }
 
 /// The text of the global config file at `path`, in the shape this Shoal

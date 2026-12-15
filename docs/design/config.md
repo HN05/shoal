@@ -125,6 +125,10 @@ the release hook only for the leases it releases.
 The shared config holds what the user's machines share. It sits below the
 global file, so a machine's own file overrides any of its keys.
 
+Shoal moves `shared.toml` to `shared/config.toml` before loading, editing
+or synchronizing shared settings. The hub and each machine keep the
+`shared.toml` key for the agreed copy so the move preserves offline edits.
+
 - It takes every global key except the `[machine.hub]` settings a machine
   reaches the hub with, since the machine needs them before it can have the
   file.

@@ -72,6 +72,7 @@ impl Config {
 /// the returned files live. Every holder of both takes the global file's
 /// first, so none waits on another that waits for it.
 fn lock_global_files(paths: &Paths) -> Result<(fs::File, fs::File)> {
+    Shared::migrate(paths)?;
     let locks = (
         config_file::lock(&Config::path(paths))?,
         config_file::lock(&Shared::path(paths))?,

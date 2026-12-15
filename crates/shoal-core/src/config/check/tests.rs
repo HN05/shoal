@@ -69,7 +69,7 @@ fn absent_global_files_are_valid_and_combine_with_nothing() {
 #[test]
 fn an_invalid_shared_config_leaves_the_global_file_unchecked() {
     let fixture = Fixture::new();
-    write_beside_global_config(&fixture.paths, "shared.toml", "unknown_key = 1\n");
+    write_beside_global_config(&fixture.paths, "shared/config.toml", "unknown_key = 1\n");
     let check = fixture.check(&ConfigFiles::default());
     assert_eq!(
         outcomes(&check),
@@ -160,7 +160,7 @@ fn a_check_leaves_a_file_in_an_older_format_as_it_is() {
 fn a_file_stands_for_the_layer_its_place_holds() {
     let fixture = Fixture::new();
     write_beside_global_config(&fixture.paths, "config.toml", "");
-    write_beside_global_config(&fixture.paths, "shared.toml", "");
+    write_beside_global_config(&fixture.paths, "shared/config.toml", "");
     let worktree = fixture.directory("worktree", &[(".git", ""), (".shoal/config.toml", "")]);
     let committed = fixture.directory("committed", &[(".shoal.toml", "")]);
     let repository = fixture.directory("repository", &[(".shoal/config.toml", "")]);

@@ -4,8 +4,7 @@ use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// A shared file, as its name below the shared config's directory reads:
-/// `shared.toml`, `modes/<name>.md` or `rules/<name>.md`.
+/// The hub and each machine persist these keys across file moves.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]

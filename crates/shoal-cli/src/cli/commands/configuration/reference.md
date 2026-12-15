@@ -30,8 +30,8 @@ its own, from the first file that sets it:
 3. The **global config**: `~/.config/shoal/config.toml`, or
    `$XDG_CONFIG_HOME/shoal/config.toml`. `shoal daemon install` creates it
    from [default.toml](../../../../../shoal-core/configs/default.toml).
-4. The **shared config**: `shared.toml` beside the global config, for the
-   settings you want on every machine. It takes every key the global config
+4. The **shared config**: `shared/config.toml` under the global config directory,
+   for the settings you want on every machine. It takes every key the global config
    takes, except `enabled`, `listen`, `url` and `connect` under
    `[machine.hub]`. It must be valid on its own. Paths, hooks and `{ cmd }`
    values in it resolve on each machine, except a `{ cmd }` whose `on` names
@@ -75,8 +75,7 @@ values:
   serves every machine. After `shoal network rename`, an `on` that gives the old
   name no longer resolves.
 
-A secret written in `shared.toml` reaches every machine too, and sits in that
-file on each.
+Shoal stores a secret written in `shared/config.toml` on every machine.
 
 A path that starts with `~/` names a path under the home directory.
 
@@ -765,8 +764,8 @@ and rules Shoal ships. `worker` always opens a worktree, and the built-in
 #### Text in Markdown files
 
 A mode's instructions may also live in `modes/<name>.md`, and a rule's text in
-`rules/<name>.md`. These directories go beside the global `config.toml`, in
-`shared/` beside the shared config, beside the local config, or in the
+`rules/<name>.md`. These directories go beside the global, shared or local
+`config.toml`. They can also go in the
 repository root or its `.shoal/` directory. A file adds its mode or rule when
 no table declares it.
 

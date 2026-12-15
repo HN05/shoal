@@ -9,9 +9,7 @@ use shoal_protocol::hub::shared_config::FileName;
 use super::{Config, machine, modes, parse, repo::RepoConfig};
 use crate::paths::Paths;
 
-const FILE: &str = "shared.toml";
-
-pub(super) const TEMPLATES_DIR: &str = "shared";
+const DIRECTORY: &str = "shared";
 
 #[derive(Debug, Default, Clone)]
 pub struct Shared {
@@ -20,27 +18,31 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn path(paths: &Paths) -> PathBuf {
-        Self::path_in(&paths.config_home)
+    pub(super) fn directory(paths: &Paths) -> PathBuf {
+        Config::path(paths).with_file_name(DIRECTORY)
     }
 
-    pub(crate) fn path_in(config_home: &Path) -> PathBuf {
-        Config::path_in(config_home).with_file_name(FILE)
+    pub fn path(paths: &Paths) -> PathBuf {
+        Self::directory(paths).join("config.toml")
     }
 
     pub fn file(paths: &Paths, name: &FileName) -> PathBuf {
         match name {
             FileName::Config => Self::path(paths),
-            name => Self::path(paths)
-                .with_file_name(TEMPLATES_DIR)
-                .join(name.to_string()),
+            name => Self::directory(paths).join(name.to_string()),
         }
+    }
+
+    pub(super) fn migrate(paths: &Paths) -> Result<()> {
+        let previous = Config::path(paths).with_file_name("shared.toml");
+        crate::config_file::upgrade::move_shared(&previous, &Self::path(paths))
     }
 
     /// The text of each shared file on disk, by name. A file whose name no
     /// mode or rule may have is left out, as loading the config refuses it.
     pub fn files(paths: &Paths) -> Result<BTreeMap<FileName, String>> {
-        let directory = Self::path(paths).with_file_name(TEMPLATES_DIR);
+        Self::migrate(paths)?;
+        let directory = Self::directory(paths);
         let mut names = vec![FileName::Config];
         for kind in [modes::MODES_DIR, modes::RULES_DIR] {
             names.extend(names_in(&directory.join(kind), kind)?);
@@ -55,6 +57,7 @@ impl Shared {
     }
 
     pub fn load(paths: &Paths) -> Result<Self> {
+        Self::migrate(paths)?;
         let path = Self::path(paths);
         let text = super::read_file(&path)?;
         Self::parse(&text, paths).with_context(|| format!("parse {}", path.display()))

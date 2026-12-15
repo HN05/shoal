@@ -22,8 +22,8 @@ fn a_copy_keeps_the_file_it_replaces_only_when_asked() {
 #[test]
 fn a_removal_keeps_the_file_it_removes_only_when_asked() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("shared.toml");
-    let backup = directory.path().join("shared.toml.backup");
+    let path = directory.path().join("config.toml");
+    let backup = directory.path().join("config.toml.backup");
     fs::write(&path, "edited\n").unwrap();
     let held = hold(&path).unwrap();
     let kept = held.write(&path, None, true).unwrap();

@@ -11,8 +11,39 @@ fn home(own: &str, shared: &str) -> (tempfile::TempDir, Paths) {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());
     write_beside_global_config(&paths, "config.toml", own);
-    write_beside_global_config(&paths, FILE, shared);
+    write_beside_global_config(&paths, "shared/config.toml", shared);
     (home, paths)
+}
+
+#[test]
+fn loading_moves_the_shared_file_once_under_the_config_home() {
+    let home = tempfile::tempdir().unwrap();
+    let mut paths = Paths::for_test(home.path());
+    paths.config_home = home.path().join("xdg");
+    let text = "# shared settings\n[cleanup.auto]\nidle_minutes = 30\n";
+    write_beside_global_config(&paths, "shared.toml", text);
+    let config = Config::load_settled(&paths).unwrap();
+    assert_eq!(
+        config.global_settings().unwrap().cleanup.auto.idle_minutes,
+        30
+    );
+    assert!(!paths.config_home.join("shoal/shared.toml").exists());
+    let current = paths.config_home.join("shoal/shared/config.toml");
+    assert_eq!(std::fs::read_to_string(&current).unwrap(), text);
+    write_beside_global_config(&paths, "shared/config.toml", "# edited\n");
+    Config::load(&paths).unwrap();
+    assert_eq!(std::fs::read_to_string(current).unwrap(), "# edited\n");
+}
+
+#[test]
+fn a_failed_move_stops_sync_from_reporting_a_deletion() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(home.path());
+    write_beside_global_config(&paths, "shared.toml", "# offline edit");
+    write_beside_global_config(&paths, "shared", "blocking file");
+    assert!(Shared::files(&paths).is_err());
+    let previous = Config::path(&paths).with_file_name("shared.toml");
+    assert_eq!(std::fs::read_to_string(previous).unwrap(), "# offline edit");
 }
 
 #[test]

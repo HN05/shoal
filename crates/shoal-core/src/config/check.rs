@@ -65,7 +65,7 @@ pub fn files_at(paths: &Paths, file: &Path) -> Result<ConfigFiles> {
         .flatten();
     let Some(owner) = owner else {
         bail!(
-            "{} is no config file Shoal reads: name the global config, shared.toml, a \
+            "{} is no config file Shoal reads: name the global config, shared/config.toml, a \
              worktree's .shoal.toml or .shoal/config.toml, or a repository's local config",
             file.display()
         );

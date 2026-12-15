@@ -14,7 +14,11 @@ fn file(layer: FileLayer, path: &str, outcome: Outcome) -> FileCheck {
 fn each_file_shows_its_outcome_and_an_error_below_it() {
     let check = ConfigCheck {
         files: vec![
-            file(FileLayer::SharedConfig, "/shared.toml", Outcome::Valid),
+            file(
+                FileLayer::SharedConfig,
+                "/shared/config.toml",
+                Outcome::Valid,
+            ),
             file(
                 FileLayer::GlobalConfig,
                 "/config.toml",
@@ -32,7 +36,7 @@ fn each_file_shows_its_outcome_and_an_error_below_it() {
     assert_eq!(
         lines[..5],
         [
-            "valid shared config: /shared.toml",
+            "valid shared config: /shared/config.toml",
             "invalid global config: /config.toml",
             "    line 2",
             "    unknown field `x`",

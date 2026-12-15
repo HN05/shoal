@@ -9,6 +9,22 @@ use toml_edit::{DocumentMut, Value};
 
 use crate::fsutil;
 
+pub(crate) fn move_shared(previous: &Path, current: &Path) -> Result<()> {
+    if !previous.try_exists()? {
+        return Ok(());
+    }
+    let _lock = super::lock(previous)?;
+    if !previous.try_exists()? {
+        return Ok(());
+    }
+    super::refuse_user_config(current)?;
+    let directory = current.parent().context("shared config has no directory")?;
+    std::fs::create_dir_all(directory)
+        .with_context(|| format!("create {}", directory.display()))?;
+    std::fs::rename(previous, current)
+        .with_context(|| format!("move {} to {}", previous.display(), current.display()))
+}
+
 pub(crate) fn upgraded(path: &Path, text: String) -> String {
     if upgrade(&text).is_none() {
         return text;

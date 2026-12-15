@@ -381,7 +381,7 @@ value it received cannot be taken back.
 
 Every machine of the network, the hub's own included, shares the
 [shared config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#files-and-layers):
-`shared.toml` and the mode and rule files in `shared/` beside it.
+`shared/config.toml`, `shared/modes/` and `shared/rules/`.
 
 A machine sends the hub each of those files it edited, once the file loads. It
 sends an edit within ten seconds, or at once on `shoal config reload` and
@@ -394,7 +394,7 @@ once its link opens.
 
 A joining machine takes the hub's copy of each file it has, and sends those
 the hub lacks. When a copy replaces an edit the hub never got, the machine
-keeps that edit as `<file>.backup`, such as `shared.toml.backup`, and alerts
+keeps that edit as `<file>.backup`, such as `shared/config.toml.backup`, and alerts
 you naming it.
 
 ## Repositories across machines
