@@ -90,7 +90,7 @@ impl<A: Attaching> Steps<'_, A> {
         if self.resume_space(target.id()).await? {
             return Ok(true);
         }
-        if self.await_starting_launch(target.id()).await? {
+        if self.await_launch(target.id()).await? {
             return Ok(true);
         }
         if !stopped {

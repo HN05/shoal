@@ -5,6 +5,7 @@ mod conversation;
 mod elsewhere;
 mod restores;
 mod sessions;
+mod starts;
 mod target;
 
 use anyhow::Result;
@@ -18,8 +19,8 @@ use crate::{
 
 pub use conversation::Shown;
 pub use elsewhere::for_viewer;
-pub use restores::entry_session;
 use restores::{POLL, WAIT};
+pub use starts::entry_session;
 pub use target::Target;
 
 /// What a caller of attach does its own way: picking a session and telling

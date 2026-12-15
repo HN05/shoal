@@ -44,8 +44,12 @@ pub(super) async fn attach_launched<C: super::Starts>(
     }
     ctx.show(starts::Started::Space((*launched.space).clone()), |_| ())?;
     let (space, machine) = (launched.space.id.clone(), launched.machine.clone());
+    let entry = launched.entry.clone();
     if let Some(code) = await_preparation(ctx, launched, machine.as_deref()).await? {
         return Ok(code);
+    }
+    if let (Some(machine), Some(entry)) = (machine.as_deref(), entry) {
+        return sessions::attach_started_entry(ctx, space, machine, *entry).await;
     }
     sessions::attach_started(ctx, space, machine.as_deref()).await
 }
