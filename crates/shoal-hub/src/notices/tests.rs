@@ -8,10 +8,7 @@ use crate::{
 };
 use shoal_core::config::Config;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::{
-    hub::notices::{CompletionNotice, Fallback, NoticeSequence, ThreadChange},
-    threads::CloseCause,
-};
+use shoal_protocol::hub::notices::{CompletionNotice, Fallback, NoticeSequence, ThreadChange};
 
 fn event() -> Notice {
     let mut told = told(&[]);
@@ -94,11 +91,7 @@ async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joinin
             };
             continue_sequence(tx, &opener, previous)?;
             assert_eq!(sequence(&tx.state(), &opener), previous);
-            record(
-                tx,
-                false,
-                change(ThreadChange::Closed(CloseCause::Completion)),
-            )
+            record(tx, false, change(ThreadChange::Completed))
         })
         .await?;
     assert_eq!(wake, None);
@@ -115,7 +108,7 @@ async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joinin
                 tx,
                 &SpaceId::from("removed"),
                 2,
-                ThreadChange::Reopened(CloseCause::Completion),
+                ThreadChange::Undone,
             ))
         })
         .await?;
@@ -149,8 +142,8 @@ async fn connected_member_retries_the_same_notice_before_sending_the_next() -> R
         }
     })
     .await;
-    let close = ThreadChange::Closed(CloseCause::Completion);
-    let reopen = ThreadChange::Reopened(CloseCause::Completion);
+    let close = ThreadChange::Completed;
+    let reopen = ThreadChange::Undone;
     let wakes = hub
         .store
         .write(move |tx| {
@@ -264,8 +257,8 @@ async fn a_lost_submission_reply_cannot_queue_an_old_close_after_a_reopen() -> R
         sender: sender.clone(),
         number,
     };
-    let close = change(ThreadChange::Closed(CloseCause::Completion));
-    let reopen = change(ThreadChange::Reopened(CloseCause::Completion));
+    let close = change(ThreadChange::Completed);
+    let reopen = change(ThreadChange::Undone);
     hub.accept_notice(id(1), close.clone()).await?;
     hub.accept_notice(id(2), reopen).await?;
     hub.accept_notice(id(1), close).await?;

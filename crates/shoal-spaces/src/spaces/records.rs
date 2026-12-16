@@ -49,12 +49,12 @@ pub(crate) fn record_opened(
     records: &dyn Records,
     space: &NewSpace<'_>,
 ) -> Result<(SpaceNumber, crate::follow_ups::FollowUps)> {
-    use shoal_protocol::{hub::notices::ThreadChange, threads::CloseCause};
+    use shoal_protocol::hub::notices::ThreadChange;
 
     let restored = shoal_store::removed_spaces::is_removed(&tx.state(), space.id);
     let number = record(tx, records, space)?;
     let follow_ups = if restored {
-        let change = ThreadChange::Reopened(CloseCause::Removal);
+        let change = ThreadChange::Restored;
         crate::opened_elsewhere::record_change(tx, records, space.id, change)?
     } else {
         Default::default()

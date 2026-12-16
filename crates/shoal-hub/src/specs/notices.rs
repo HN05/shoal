@@ -2,12 +2,9 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::{
-    hub::{
-        link::{Call, Reply},
-        notices::{Notice, NoticeId, ThreadChange},
-    },
-    threads::CloseCause,
+use shoal_protocol::hub::{
+    link::{Call, Reply},
+    notices::{CompletionNotice, Notice, NoticeId, ThreadChange},
 };
 use std::collections::VecDeque;
 
@@ -37,12 +34,13 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 12] = [
+    let actions: [(&str, Action<State>); 13] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
         ("newOwner", new_owner),
         ("importSpace", import_space),
+        ("removeAfterMove", remove_after_move),
         ("submit", submit),
         ("acknowledge", acknowledge),
         ("deliver", deliver),
@@ -74,31 +72,46 @@ fn commit(state: &mut State, _: &Picks) -> Result<()> {
 fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
     let floor = accept(Channel::Issued, 0, state.issued).unwrap();
     let next = floor.number + 1;
-    apply(state, next, change(next, CloseCause::Completion));
+    apply(state, next, completion(next));
+    Ok(())
+}
+
+fn remove_after_move(state: &mut State, _: &Picks) -> Result<()> {
+    let removal = ThreadChange::Removed {
+        completion: Some(CompletionNotice::Undone(state.issued)),
+    };
+    let next = state.issued + 1;
+    let mut steps = removal.ordered(next);
+    let (undo, change) = steps.next().unwrap();
+    apply_step(state, undo, change);
+    ensure!(!state.closed && state.applied == state.issued);
+    let (number, change) = steps.next().unwrap();
+    apply_step(state, number, change);
     Ok(())
 }
 
 fn import_space(state: &mut State, _: &Picks) -> Result<()> {
     let next = state.issued + 1;
-    apply(state, next, ThreadChange::Reopened(CloseCause::Removal));
+    apply(state, next, ThreadChange::Restored);
     Ok(())
 }
 
-fn change(number: u64, cause: CloseCause) -> ThreadChange {
+fn completion(number: u64) -> ThreadChange {
     if number % 2 == 1 {
-        ThreadChange::Closed(cause)
+        ThreadChange::Completed
     } else {
-        ThreadChange::Reopened(cause)
+        ThreadChange::Undone
     }
 }
 
 fn queued_change(number: u64) -> ThreadChange {
-    let cause = if matches!(number % 4, 1 | 2) {
-        CloseCause::Completion
-    } else {
-        CloseCause::Removal
-    };
-    change(number, cause)
+    match number % 4 {
+        0 => ThreadChange::Restored,
+        3 => ThreadChange::Removed {
+            completion: Some(CompletionNotice::Undone(number - 1)),
+        },
+        _ => completion(number),
+    }
 }
 
 fn threads(number: u64) -> Notice {
@@ -146,6 +159,12 @@ fn acknowledge(state: &mut State, _: &Picks) -> Result<()> {
 }
 
 fn apply(state: &mut State, number: u64, change: ThreadChange) {
+    for (number, step) in change.ordered(number) {
+        apply_step(state, number, step);
+    }
+}
+
+fn apply_step(state: &mut State, number: u64, change: ThreadChange) {
     let receipts = Receipts {
         applied: state.applied,
         restored: state.restored,
@@ -158,8 +177,11 @@ fn apply(state: &mut State, number: u64, change: ThreadChange) {
         Channel::Applied(_) => state.applied = cursor.number,
         _ => panic!("expected a thread receipt"),
     }
-    if change != ThreadChange::Reopened(CloseCause::Removal) || number <= state.issued {
-        state.closed = matches!(change, ThreadChange::Closed(_));
+    if change != ThreadChange::Restored || number <= state.issued {
+        state.closed = matches!(
+            change,
+            ThreadChange::Completed | ThreadChange::Removed { .. }
+        );
     }
 }
 

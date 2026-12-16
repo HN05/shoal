@@ -1,9 +1,6 @@
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{
-    hub::notices::{CompletionNotice, NoticeSequence, ThreadChange},
-    threads::CloseCause,
-};
+use shoal_protocol::hub::notices::{CompletionNotice, NoticeSequence, ThreadChange};
 use shoal_store::{State, Write};
 
 use super::cursor::{Channel, advance};
@@ -46,8 +43,8 @@ pub fn continue_sequence(tx: &Write<'_>, opener: &SpaceId, sequence: NoticeSeque
 
 pub(super) fn remember(tx: &Write<'_>, opener: &SpaceId, number: u64, change: ThreadChange) {
     let channel = match change {
-        ThreadChange::Closed(CloseCause::Completion) => Channel::Completed(opener.clone()),
-        ThreadChange::Reopened(CloseCause::Completion) => Channel::Undone(opener.clone()),
+        ThreadChange::Completed => Channel::Completed(opener.clone()),
+        ThreadChange::Undone => Channel::Undone(opener.clone()),
         _ => return,
     };
     advance(tx, channel, number);

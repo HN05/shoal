@@ -102,7 +102,15 @@ module notices {
     online' = online, active' = active,
   }
 
-  action step = any { importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
+  action removeAfterMove = all {
+    issued == 2, latest <= issued,
+    issued' = issued, outbox' = outbox,
+    accepted' = accepted, queue' = queue,
+    applied' = 3, restored' = restored, closed' = true,
+    online' = online, active' = active,
+  }
+
+  action step = any { removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
 
   val invariants = all {
     issued >= accepted, (accepted >= latest or latest == issued + 1),
@@ -120,6 +128,11 @@ module notices {
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
       .then(commit).then(importSpace).then(submit).then(deliver)
       .expect(not(closed) and applied == 2 and restored == 3)
+
+  run removalOvertakesUndoTest =
+    init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
+      .then(commit).then(removeAfterMove).then(submit).then(deliver).then(retire)
+      .expect(closed and applied == 3)
 
   run delayedUndoTest =
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)

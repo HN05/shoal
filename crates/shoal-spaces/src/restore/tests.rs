@@ -1815,7 +1815,6 @@ async fn a_disposable_chat_restored_from_a_package_an_agent_started_in_tells_of_
 
 async fn removal_told(agent_started: bool) -> (SpaceId, Vec<SpaceId>) {
     use shoal_protocol::hub::notices::{Notice, ThreadChange};
-    use shoal_protocol::threads::CloseCause;
     let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let notices = told.clone();
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
@@ -1834,7 +1833,7 @@ async fn removal_told(agent_started: bool) -> (SpaceId, Vec<SpaceId>) {
         .filter_map(|notice| match notice {
             Notice::Threads {
                 opener,
-                change: ThreadChange::Closed(CloseCause::Removal),
+                change: ThreadChange::Removed { .. },
             } => Some(opener.clone()),
             _ => None,
         })

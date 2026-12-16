@@ -1114,7 +1114,10 @@ Requests to pass on approvals recompute which approvals still need a decider.
 
 After a lost reply or restart the hub retries a claimed notice. Events keep
 their alert delivery IDs. Each receiver commits the sequence for the opener
-with the thread changes. A removal supersedes earlier completion changes.
+with the thread changes. A removal carries the opener's last completion or undo.
+The receiver applies that decision first if its original sequence is new.
+This lets a removal that overtakes an undo close the thread for removal
+so a later restore reopens it.
 A restore only reopens threads closed by removal, so the receiver tracks
 its sequence separately. An import can then arrive before a pending
 completion or undo from the previous owner without suppressing either.

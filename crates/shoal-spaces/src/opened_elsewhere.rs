@@ -66,20 +66,13 @@ impl Spaces {
         let follow_ups = self
             .store
             .write(move |tx| {
-                if !records
-                    .notices()
-                    .take_thread_change(tx, &opener, id.number, change)
-                {
-                    return Ok(FollowUps::default());
-                }
-                match change {
-                    ThreadChange::Closed(cause) => close_opened(tx, &*records, &opener, cause),
-                    ThreadChange::Reopened(cause) => {
-                        let (_, reopening) =
-                            threads::reopen(tx, records.coordination(), &opener, cause)?;
-                        Ok(FollowUps::call(FollowUp::Coordination(reopening)))
-                    }
-                }
+                change.ordered(id.number).try_fold(
+                    FollowUps::default(),
+                    |pending, (number, step)| {
+                        let follow_ups = apply_change(tx, &*records, &opener, number, step)?;
+                        Ok(pending.and(follow_ups))
+                    },
+                )
             })
             .await?;
         self.follow_up(daemon, follow_ups).await
@@ -100,6 +93,37 @@ impl Spaces {
             .await?;
         self.follow_up(daemon, follow_ups).await
     }
+}
+
+fn apply_change(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    number: u64,
+    change: ThreadChange,
+) -> Result<FollowUps> {
+    if !records
+        .notices()
+        .take_thread_change(tx, opener, number, change)
+    {
+        return Ok(FollowUps::default());
+    }
+    match change {
+        ThreadChange::Completed => close_opened(tx, records, opener, CloseCause::Completion),
+        ThreadChange::Removed { .. } => close_opened(tx, records, opener, CloseCause::Removal),
+        ThreadChange::Undone => reopen_opened(tx, records, opener, CloseCause::Completion),
+        ThreadChange::Restored => reopen_opened(tx, records, opener, CloseCause::Removal),
+    }
+}
+
+fn reopen_opened(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    cause: CloseCause,
+) -> Result<FollowUps> {
+    let (_, reopening) = threads::reopen(tx, records.coordination(), opener, cause)?;
+    Ok(FollowUps::call(FollowUp::Coordination(reopening)))
 }
 
 /// Closing the threads tells their other openers.

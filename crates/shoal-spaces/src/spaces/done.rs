@@ -341,12 +341,8 @@ fn apply_completion(
     let (summarized, status) = progress::record_status(tx, id, completion.summary.as_deref(), now)?;
     let (unblocked, unblocking) = progress::remove_blockers(tx, id, now)?;
     let (closed, closing) = threads::close(tx, records.coordination(), id, CloseCause::Completion)?;
-    let broadcast = crate::opened_elsewhere::record_change(
-        tx,
-        records,
-        id,
-        ThreadChange::Closed(CloseCause::Completion),
-    )?;
+    let broadcast =
+        crate::opened_elsewhere::record_change(tx, records, id, ThreadChange::Completed)?;
     // Finished work leaves its failed turn alone, and has nothing left for
     // a timer to wake it for.
     records.wakes().cancel_wake(tx, id)?;
@@ -366,12 +362,7 @@ fn apply_completion(
 fn reopen_threads(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     let reopen = threads::reopen(tx, records.coordination(), id, CloseCause::Completion);
     let (_, reopening) = reopen?;
-    let broadcast = crate::opened_elsewhere::record_change(
-        tx,
-        records,
-        id,
-        ThreadChange::Reopened(CloseCause::Completion),
-    )?;
+    let broadcast = crate::opened_elsewhere::record_change(tx, records, id, ThreadChange::Undone)?;
     Ok(FollowUps::call(FollowUp::Coordination(reopening)).and(broadcast))
 }
 

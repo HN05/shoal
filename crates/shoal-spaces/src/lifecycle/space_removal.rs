@@ -487,7 +487,10 @@ impl Spaces {
             .write(move |tx| {
                 let mut deleted = delete_record(tx, &*records, (&id, &taken), cause, times)?;
                 if tell_peers {
-                    let change = ThreadChange::Closed(CloseCause::Removal);
+                    let sequence = records.notices().notice_sequence(&tx.state(), &id);
+                    let change = ThreadChange::Removed {
+                        completion: sequence.completion,
+                    };
                     let broadcast =
                         crate::opened_elsewhere::record_change(tx, &*records, &id, change)?;
                     deleted.follow_ups = deleted.follow_ups.and(broadcast);

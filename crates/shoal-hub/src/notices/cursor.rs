@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::{hub::notices::ThreadChange, threads::CloseCause};
+use shoal_protocol::hub::notices::ThreadChange;
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
@@ -70,14 +70,13 @@ impl Receipts {
         number: u64,
         change: ThreadChange,
     ) -> Option<Cursor> {
-        use ThreadChange::{Closed, Reopened};
         let latest = self.applied.max(self.restored);
         let (channel, last) = match change {
-            Closed(CloseCause::Completion) | Reopened(CloseCause::Completion) => {
+            ThreadChange::Completed | ThreadChange::Undone => {
                 (Channel::Applied(opener.clone()), self.applied)
             }
-            Closed(CloseCause::Removal) => (Channel::Applied(opener.clone()), latest),
-            Reopened(CloseCause::Removal) => (Channel::Restored(opener.clone()), latest),
+            ThreadChange::Removed { .. } => (Channel::Applied(opener.clone()), latest),
+            ThreadChange::Restored => (Channel::Restored(opener.clone()), latest),
         };
         accept(channel, last, number)
     }

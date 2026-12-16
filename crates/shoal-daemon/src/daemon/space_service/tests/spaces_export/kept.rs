@@ -277,6 +277,17 @@ async fn space(manager: &crate::daemon::Manager, id: &SpaceId) -> Space {
 #[tokio::test]
 async fn import_preserves_pending_completion_changes_until_the_new_owner_finishes()
 -> anyhow::Result<()> {
+    moved_notices(shoal_protocol::threads::CloseCause::Completion).await
+}
+
+#[tokio::test]
+async fn removal_after_a_move_applies_a_pending_undo_before_closing_threads() -> anyhow::Result<()>
+{
+    moved_notices(shoal_protocol::threads::CloseCause::Removal).await
+}
+
+async fn moved_notices(cause: shoal_protocol::threads::CloseCause) -> anyhow::Result<()> {
+    use crate::removal::{InspectionPolicy, UnsavedWork};
     use shoal_hub::test_support::{deliver, held_calls, send_outbox};
     use shoal_protocol::{
         assignments::Done,
@@ -310,25 +321,55 @@ async fn import_preserves_pending_completion_changes_until_the_new_owner_finishe
             Ok(ThreadNumber::Full(number))
         })
         .await?;
-    next.spaces
-        .mark_space_done(&*next, &selector, Done::default(), &Attacher::User)
-        .await?;
+    match cause {
+        CloseCause::Completion => {
+            next.spaces
+                .mark_space_done(&*next, &selector, Done::default(), &Attacher::User)
+                .await?;
+        }
+        CloseCause::Removal => {
+            next.spaces
+                .remove_selected(
+                    &*next,
+                    &selector,
+                    UnsavedWork::All,
+                    InspectionPolicy::GitOnly,
+                )
+                .await?;
+            next.spaces
+                .restore_space(&*next, &selector, None, Caller::root())
+                .await?;
+        }
+    }
     send_outbox(&next.hub, &*next).await;
     send_outbox(&first.hub, &*first).await;
     let older = held_calls(&first.store.state());
     let newer = held_calls(&next.store.state());
-    let ([(_, close), (_, undo)], [(_, restore), (_, done)]) = (older.as_slice(), newer.as_slice())
-    else {
-        panic!("{older:?} {newer:?}");
+    let [(_, close), (_, undo)] = older.as_slice() else {
+        panic!("{older:?}");
     };
-    for (change, closed) in [
-        (restore, false),
-        (close, true),
-        (restore, true),
-        (undo, false),
-        (done, true),
-        (undo, true),
-    ] {
+    let completed = Some(CloseCause::Completion);
+    let removed = Some(CloseCause::Removal);
+    let deliveries = match (cause, newer.as_slice()) {
+        (CloseCause::Completion, [(_, import), (_, done)]) => [
+            (import, None),
+            (close, completed),
+            (import, completed),
+            (undo, None),
+            (done, completed),
+            (undo, completed),
+        ],
+        (CloseCause::Removal, [(_, import), (_, remove), (_, restore)]) => [
+            (close, completed),
+            (import, completed),
+            (remove, removed),
+            (undo, removed),
+            (restore, None),
+            (remove, None),
+        ],
+        _ => panic!("{cause:?}: {newer:?}"),
+    };
+    for (change, expected) in deliveries {
         let reply = deliver(&receiver.hub, &*receiver, change.clone()).await?;
         assert!(matches!(reply, Reply::Delivered), "{reply:?}");
         let thread = receiver
@@ -337,9 +378,7 @@ async fn import_preserves_pending_completion_changes_until_the_new_owner_finishe
             .await?;
         assert_eq!(
             thread.resolution.map(|r| r.outcome),
-            closed.then_some(Outcome::Closed {
-                cause: CloseCause::Completion
-            })
+            expected.map(|cause| Outcome::Closed { cause })
         );
     }
     Ok(())

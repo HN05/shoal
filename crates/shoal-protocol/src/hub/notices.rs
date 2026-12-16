@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 
 use super::routing::Told;
-use crate::threads::CloseCause;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NoticeSequence {
@@ -58,6 +57,28 @@ pub enum Fallback {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadChange {
-    Closed(CloseCause),
-    Reopened(CloseCause),
+    Completed,
+    Undone,
+    Removed {
+        completion: Option<CompletionNotice>,
+    },
+    Restored,
+}
+
+impl ThreadChange {
+    pub fn ordered(self, number: u64) -> impl Iterator<Item = (u64, Self)> {
+        let prior = match self {
+            Self::Removed {
+                completion: Some(previous),
+            } if previous.number() < number => {
+                let change = match previous {
+                    CompletionNotice::Completed(_) => Self::Completed,
+                    CompletionNotice::Undone(_) => Self::Undone,
+                };
+                Some((previous.number(), change))
+            }
+            _ => None,
+        };
+        prior.into_iter().chain([(number, self)])
+    }
 }
