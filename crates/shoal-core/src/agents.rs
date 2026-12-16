@@ -25,7 +25,9 @@ use crate::{
     model::Workspace,
 };
 
-pub use args::{add_dir_args, insert_options, model_args, restored_instruction_args};
+pub use args::{
+    add_dir_args, insert_options, model_args, restored_instruction_args, restored_system,
+};
 pub(crate) use checks::programs;
 pub use checks::{
     NO_AGENT, check_model, check_queued_launch, ensure_available, ensure_forks,

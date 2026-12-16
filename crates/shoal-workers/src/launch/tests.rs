@@ -160,6 +160,36 @@ fn a_new_sessions_note_ends_its_first_message() {
     assert_ne!(first, "Codex takes over.\n\nFocus on the failing test");
 }
 
+#[test]
+fn a_resumed_session_whose_mode_is_gone_gets_the_default_rules() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let (chat, repository) = chat_in_checkout();
+    let space = HomeRecords::Chat {
+        chat,
+        repository: Some(repository),
+    };
+    let home = space.home().unwrap();
+    let system = |mode: modes::ModeName| {
+        let opening = Opening::Resumed {
+            mode,
+            message: None,
+        };
+        let brief = opening.brief(
+            (&settings, TypedPrompts::Unavailable),
+            &"codex".into(),
+            home,
+        );
+        brief
+            .map(|brief| brief.system)
+            .map_err(|error| format!("{error:#}"))
+    };
+    let kept = system(modes::ModeName::DEFAULT);
+    assert!(kept.is_ok(), "{kept:?}");
+    assert_eq!(system("removed".into()), kept);
+}
+
 /// A session that starts anew in place of a lost one begins a session as
 /// a first launch does, so its wrapper keeps the command to run again.
 #[test]

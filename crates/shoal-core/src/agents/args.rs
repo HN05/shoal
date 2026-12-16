@@ -50,17 +50,7 @@ pub fn restored_instruction_args<'a>(
     home: impl Into<AgentHome<'a>>,
     mode: &crate::config::modes::ModeName,
 ) -> Vec<OsString> {
-    let home = home.into();
-    let system = home
-        .system((settings, typed_prompts), name, mode)
-        .or_else(|error| {
-            eprintln!(
-                "warning: the restored agent is told the rules of mode {} instead: {error:#}",
-                modes::ModeName::DEFAULT
-            );
-            home.system((settings, typed_prompts), name, &modes::ModeName::DEFAULT)
-        });
-    match system {
+    match restored_system((settings, typed_prompts), name, home, mode) {
         Ok(system) => (settings.launch(name).arguments)
             .instruction_args(&system)
             .unwrap_or_default(),
@@ -69,6 +59,25 @@ pub fn restored_instruction_args<'a>(
             Vec::new()
         }
     }
+}
+
+/// The rules a restored agent `name` in `home` is told: those of the
+/// `mode` it ran in, or of the default mode once that one is gone.
+pub fn restored_system<'a>(
+    (settings, typed_prompts): (&Effective, super::TypedPrompts),
+    name: &Agent,
+    home: impl Into<AgentHome<'a>>,
+    mode: &crate::config::modes::ModeName,
+) -> Result<String> {
+    let home = home.into();
+    home.system((settings, typed_prompts), name, mode)
+        .or_else(|error| {
+            eprintln!(
+                "warning: the restored agent is told the rules of mode {} instead: {error:#}",
+                modes::ModeName::DEFAULT
+            );
+            home.system((settings, typed_prompts), name, &modes::ModeName::DEFAULT)
+        })
 }
 
 /// Add `options` to `command`, a configured command: before a `--`, after

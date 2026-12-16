@@ -164,7 +164,12 @@ impl Opening {
                 first_message: Some(message.clone()),
             }),
             Self::Resumed { mode, message } => Ok(templates::Brief {
-                system: home.system((settings, typed_prompts), name, mode)?,
+                system: crate::agents::restored_system(
+                    (settings, typed_prompts),
+                    name,
+                    home,
+                    mode,
+                )?,
                 first_message: message.clone(),
             }),
         }
