@@ -43,6 +43,7 @@ mod resolving;
 pub(crate) mod settling;
 mod stored;
 mod target;
+pub mod turns;
 mod user_turns;
 
 pub use chat::{number_of, record_replies as record_chat_replies};

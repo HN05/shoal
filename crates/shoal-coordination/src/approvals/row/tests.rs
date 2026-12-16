@@ -305,3 +305,48 @@ async fn a_record_that_no_longer_reads_is_shown_as_no_request() -> Result<()> {
         })
         .await
 }
+
+#[tokio::test]
+async fn pending_requests_follow_the_current_decider_until_removal() -> Result<()> {
+    use shoal_store::{kinds::Kind, watches::Changes};
+    let fixture = Fixture::new().await;
+    let store = fixture.store();
+    let mut watch = store.watch_records([pending::interest()]);
+    let keys = || Changes::Keys([(RequestKind::NAME, Key::from("hold"))].into());
+    store
+        .write(|tx| {
+            let owner = SpaceId::from("owner");
+            seeds::bare_space(tx, &owner)?;
+            let mut request = hold(&owner);
+            request.decider = Some("old".into());
+            insert(tx, &request)
+        })
+        .await?;
+    assert_eq!(watch.drain(), Some(keys()));
+    store
+        .write(|tx| {
+            let mut request = by_key(&tx.read(), "hold")?.unwrap();
+            request.decider = Some("new".into());
+            write(tx, &request)
+        })
+        .await?;
+    assert_eq!(watch.drain(), Some(keys()));
+    store
+        .write(|tx| {
+            assert_eq!(
+                pending::decided_by(&tx.state(), &"old".into()),
+                Vec::<Key>::new()
+            );
+            let new = pending::decided_by(&tx.state(), &"new".into());
+            assert_eq!(new, [Key::from("hold")]);
+            let selected = pending::requests(&tx.read(), Some(&new.into_iter().collect()))?;
+            assert_eq!(
+                selected,
+                super::super::store::list_of_space(&tx.read(), None)?
+            );
+            remove(tx, "hold")
+        })
+        .await?;
+    assert_eq!(watch.drain(), Some(keys()));
+    Ok(())
+}

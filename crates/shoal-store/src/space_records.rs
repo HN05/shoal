@@ -22,6 +22,23 @@ use crate::workspace_records::WorkspaceKind;
 use crate::{Key, State};
 use shoal_protocol::subscriptions::changes::Affected;
 
+pub struct ChangedIdentity;
+
+impl crate::watches::Route for ChangedIdentity {
+    type Source = SpaceKind;
+    type Target = SpaceKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let old = before
+            .get::<SpaceKind>(key)
+            .map(|space| (&space.record.name, space.number));
+        let new = after
+            .get::<SpaceKind>(key)
+            .map(|space| (&space.record.name, space.number));
+        (old != new).then(|| key.clone()).into_iter().collect()
+    }
+}
+
 pub struct ChangedNumbers;
 
 impl crate::watches::Route for ChangedNumbers {

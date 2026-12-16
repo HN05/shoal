@@ -16,6 +16,8 @@ use shoal_store::repositories::RepositoryKind;
 use shoal_store::transitions::Transition;
 use shoal_store::{Key, Read, State, Write, kind_ids};
 
+pub mod pending;
+
 use super::{ApprovalRequest, DecisionStatus, GateStep, Specification, Target};
 use crate::{forge::items::reference::ItemRef, item_numbers::ItemNumber, time::UnixTime};
 
