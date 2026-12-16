@@ -1,5 +1,6 @@
-use shoal_hub::daemon::{SeedProgress, Seeds};
+use shoal_hub::daemon::Seeds;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::placement::snapshot::SeedProgress;
 use shoal_repositories::seed::state::Progress;
 
 use crate::daemon::Manager;

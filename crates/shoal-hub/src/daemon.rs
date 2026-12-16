@@ -31,7 +31,7 @@ use shoal_protocol::{
         routing::ChainedMode,
     },
     model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
-    placement::snapshot::{Capacity, Demand},
+    placement::snapshot::{Capacity, Demand, SeedProgress},
     priority::Priority,
     protocol::{AppMethod, Request},
     saved::SavedSummary,
@@ -401,22 +401,6 @@ pub trait Seeds: Send + Sync {
     /// Where the seed of `repository` stands against its default branch's
     /// tip; none where it keeps none or has yet to look.
     fn seed_progress(&self, repository: &RepositoryId) -> Option<SeedProgress>;
-}
-
-/// Where a repository's seed stands against its default branch's tip.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SeedProgress {
-    /// It holds the tip's build under the current settings.
-    Current,
-    /// It holds another build, and one of the tip waits for its turn.
-    Behind,
-    /// A build of the tip runs, since `since`.
-    Building {
-        since: shoal_protocol::time::UnixTime,
-    },
-    /// The tip's build failed, so it builds nothing until the branch or the
-    /// settings change.
-    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

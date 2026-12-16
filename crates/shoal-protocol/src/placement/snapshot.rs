@@ -202,6 +202,37 @@ impl SeedDelay {
     }
 }
 
+/// Where a repository's seed stands against its default branch's tip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedProgress {
+    /// It holds the tip's build under the current settings.
+    Current,
+    /// It holds another build, and one of the tip waits for its turn.
+    Behind,
+    /// A build of the tip runs, since `since`.
+    Building { since: UnixTime },
+    /// The tip's build failed, so it builds nothing until the branch or the
+    /// settings change.
+    Failed,
+}
+
+impl SeedProgress {
+    /// How long at `now` until the seed holds the tip, where its builds
+    /// take `build`: nothing for a current one, the rest of the build that
+    /// runs, and a whole build for one behind, whose build waits. None
+    /// without an estimate of its build, or a build to come, as after the
+    /// tip's build failed.
+    pub fn delay(self, build: Option<Duration>, now: UnixTime) -> Option<SeedDelay> {
+        let delay = match self {
+            Self::Current => Duration::ZERO,
+            Self::Behind => build?,
+            Self::Building { since } => build?.saturating_sub(now.duration_since(since)),
+            Self::Failed => return None,
+        };
+        Some(SeedDelay::new(delay))
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Launches {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

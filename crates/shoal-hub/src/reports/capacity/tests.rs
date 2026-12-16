@@ -1,12 +1,9 @@
 use shoal_protocol::{
     model::Repository,
-    placement::snapshot::{Demand, Registered, SEED_DELAY_STEP},
+    placement::snapshot::{Demand, Registered, SEED_DELAY_STEP, SeedProgress},
 };
 
-use crate::{
-    daemon::SeedProgress,
-    stand_in::{self, StandIn},
-};
+use crate::stand_in::{self, StandIn};
 
 use super::*;
 

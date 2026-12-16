@@ -19,7 +19,7 @@ use shoal_protocol::{
     hub::reruns::CutOffRerun,
     model::Repository,
     paths::Paths,
-    placement::snapshot::{Capacity, Launches, Mode, Weight},
+    placement::snapshot::{Capacity, Launches, Mode, SeedProgress, Weight},
 };
 
 use crate::{
@@ -28,7 +28,7 @@ use crate::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Devices, Dispatch, Files,
         GlobalConfig, GrantedAssignees, LinkRecords, Links, Messages, OpenItemReads, Packages,
         PooledAssignees, PooledJobs, Queue, QueueView, Records, Registrations, Saved, Scopes,
-        SeedProgress, Seeds, Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
+        Seeds, Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
     },
 };
 

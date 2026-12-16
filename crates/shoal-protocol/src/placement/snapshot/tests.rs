@@ -58,3 +58,49 @@ fn an_agent_start_that_names_nothing_differs_from_a_job() {
     assert_eq!(written.get("agent"), None);
     assert_eq!(serde_json::from_value::<Request>(written).unwrap(), job());
 }
+
+mod seed_delays {
+    use std::time::Duration;
+
+    use shoal_time::UnixTime;
+
+    use super::super::{SeedDelay, SeedProgress};
+
+    const BUILD: Duration = Duration::from_secs(600);
+
+    fn now() -> UnixTime {
+        UnixTime::from_seconds(10_000)
+    }
+
+    fn seconds(seconds: u64) -> Option<SeedDelay> {
+        Some(SeedDelay::new(Duration::from_secs(seconds)))
+    }
+
+    #[test]
+    fn a_current_seed_keeps_nothing_waiting_whatever_its_builds_take() {
+        assert_eq!(SeedProgress::Current.delay(None, now()), seconds(0));
+    }
+
+    #[test]
+    fn a_seed_behind_keeps_work_waiting_for_a_whole_build() {
+        assert_eq!(SeedProgress::Behind.delay(Some(BUILD), now()), seconds(600));
+        assert_eq!(SeedProgress::Behind.delay(None, now()), None);
+    }
+
+    #[test]
+    fn a_building_seed_keeps_work_waiting_for_the_rest_of_its_build() {
+        let since = now() - Duration::from_secs(450);
+        let building = SeedProgress::Building { since };
+        assert_eq!(building.delay(Some(BUILD), now()), seconds(150));
+        let overdue = SeedProgress::Building {
+            since: now() - Duration::from_secs(900),
+        };
+        assert_eq!(overdue.delay(Some(BUILD), now()), seconds(0));
+        assert_eq!(building.delay(None, now()), None);
+    }
+
+    #[test]
+    fn a_failed_seed_tells_no_delay() {
+        assert_eq!(SeedProgress::Failed.delay(Some(BUILD), now()), None);
+    }
+}
