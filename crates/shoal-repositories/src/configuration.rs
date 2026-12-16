@@ -419,7 +419,7 @@ impl Repositories {
         config: &Config,
         repository_id: &RepositoryId,
         worktree: &Path,
-        (worktree_file, worktree_template_files, mut diagnostics, signing_secrets): LoadedFile,
+        file: LoadedFile,
     ) -> Result<ConfigLayers> {
         let repository = self.repository(repository_id).await?;
         let label = format!(
@@ -428,48 +428,15 @@ impl Repositories {
             worktree.display()
         );
         let directory = self.local_config_directory(repository).await?;
-        let shared_path = directory.as_deref().map(config::repo::shared_config_path);
-        let (shared_repository, shared_diagnostics, shared_signing) = match shared_path.clone() {
-            Some(path) => off_runtime::run(move || config::repo::read_shared(&path)).await?,
-            None => Default::default(),
-        };
-        let local_path = directory.as_deref().map(config::repo::local_config_path);
-        let (local_config, local_template_files, local_diagnostics, local_signing_secrets) =
-            match directory {
-                Some(directory) => {
-                    off_runtime::run(move || config::repo::read_local(&directory)).await?
-                }
-                None => Default::default(),
-            };
-        diagnostics.extend(shared_diagnostics);
-        diagnostics.extend(local_diagnostics);
-        let signing_secrets = [signing_secrets, shared_signing, local_signing_secrets]
-            .into_iter()
-            .flat_map(|excluded| {
-                excluded
-                    .withheld(&local_config.secrets)
-                    .into_iter()
-                    .chain(excluded.withheld(&shared_repository.secrets))
-            })
-            .collect();
-        let parsed_diagnostics = diagnostics.clone();
-        let layers = ConfigLayers {
-            worktree_file,
-            shared_repository,
-            shared_path,
-            local_config,
-            worktree_template_files,
-            local_template_files,
-            diagnostics,
-            worktree_path: Some(config::repo::worktree_config_path(worktree)),
-            local_path,
-            signing_secrets,
-            ..Default::default()
-        };
-        let recovered = resolution::recover_layers(config, layers.clone()).await?;
-        self.report_config_diagnostics(&label, &recovered, worktree, &parsed_diagnostics)
-            .await;
-        Ok(layers)
+        let layers = resolution::load(config, directory, worktree, file).await?;
+        self.report_config_diagnostics(
+            &label,
+            &layers.recovered,
+            worktree,
+            &layers.parsed.diagnostics,
+        )
+        .await;
+        Ok(layers.parsed)
     }
 
     /// The workspace's settings after every layer: the local config, the
