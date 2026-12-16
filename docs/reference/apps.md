@@ -85,6 +85,7 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/spaces/resolve` | Resolve one [selector](../design/cli.md#selectors), such as `s12/t3` |
 | `shoal/spaces/resolve_set` | Resolve a page of what selectors name together, such as `s:-done` |
 | `shoal/agents/list` | List the running agents with their turn state |
+| `shoal/agents/interrupt` | Cancel a space's running turn, keeping its agent running |
 | `shoal/threads/list` | List a space's threads, or those of the spaces the caller controls |
 | `shoal/threads/inbox` | Read the threads that wait for the user |
 | `shoal/threads/show` | Read a thread with its posts and edits |
@@ -156,7 +157,18 @@ Updates follow as `shoal/subscriptions/update` notifications that name it:
 - `removed`, with a record's key;
 - `ended`, with the failure, after which none follow.
 
-Records are those [Follow changes](#follow-changes) describes.
+Records are those [Follow changes](#follow-changes) describes. A space's
+record gives its running agent's `turn`, as the space counts them, and the
+`thread` the agent works for.
+
+### Interrupt
+
+`shoal/agents/interrupt` cancels the turn the space's agent runs. The agent
+keeps running and waits for its next prompt. Pass `expected`, with the
+`thread` and `turn` the space's record showed, to interrupt that turn only:
+when the agent has moved to another thread or started another turn, the
+request fails with `not_found` and leaves the agent running. Stopping the
+agent and cancelling a request are separate.
 `shoal/subscriptions/unsubscribe` stops one, and no update follows its
 reply. After reconnecting, subscribe again for a fresh snapshot.
 

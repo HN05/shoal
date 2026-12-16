@@ -1,10 +1,15 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 use shoal_client::{agents, connection::Daemon};
-use shoal_protocol::model::RunningAgent;
+use shoal_protocol::{
+    model::{InterruptedTurns, RunningAgent},
+    protocol::{ErrorCode, ExpectedTurn},
+    space_names::SpaceSelector,
+};
 
 use crate::{
     declaration::{Declaration, Effect, Method},
+    methods::threads::ThreadSelector,
     session::Context,
 };
 
@@ -27,5 +32,54 @@ impl Method for List {
         context: &Context<D>,
     ) -> anyhow::Result<Vec<RunningAgent>> {
         agents::all(&context.daemon).await
+    }
+}
+
+/// Cancel the running turn of a space's agent, which keeps running and
+/// waits for its next prompt. With `expected`, only while the agent still
+/// runs that turn for that thread; otherwise fail with `not_found` and leave
+/// the agent running. Stopping the agent and cancelling a request are other
+/// operations.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Interrupt {
+    /// The space, such as `s12`.
+    pub space: SpaceSelector,
+    /// The turn and thread the space's agent record showed.
+    #[serde(default)]
+    pub expected: Option<Expected>,
+}
+
+/// The turn an interrupt is for.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Expected {
+    /// The thread the agent worked for, such as `s12/t3`.
+    pub thread: ThreadSelector,
+    /// The turn the agent was in, as the space's agent record gave it.
+    pub turn: i64,
+}
+
+impl Declaration for Interrupt {
+    const NAME: &'static str = "shoal/agents/interrupt";
+    const CLIENT: Option<&'static str> = Some("shoal_client::agents::interrupt_turns");
+    const EFFECT: Effect = Effect::Write;
+    const TARGET: Option<&'static str> = Some("space");
+    const ERRORS: &'static [ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ScopeDenied];
+    type Result = InterruptedTurns;
+}
+
+impl Method for Interrupt {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<InterruptedTurns> {
+        let expected = (self.expected).map(|expected| ExpectedTurn {
+            thread: expected.thread.0,
+            turn: expected.turn,
+        });
+        agents::interrupt_turns(self.space, expected)
+            .send(&context.daemon)
+            .await
     }
 }

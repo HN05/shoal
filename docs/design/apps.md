@@ -161,6 +161,18 @@ spaces outside the caller's scope therefore fails with `scope_denied` and the
 spaces it asked for, rather than requesting an approval of the `shoal rpc`
 command line.
 
+### Guarded interrupts
+
+An editor offers to interrupt an agent while it works on the thread the
+editor shows. By the time the user clicks, the agent may have moved on, so
+`shoal/agents/interrupt` takes the turn and thread the client saw. The space
+counts the turns its agents start, and the coordination records hold the
+thread each agent works for. The daemon of the agent's machine reads both,
+with the agent's turn state, in one snapshot before it types the interrupt
+key, and refuses with `not_found` when any differs. A turn that changes
+between that check and the key reaching the agent is a window this design
+accepts.
+
 ### Later extensions
 
 These are proposals that follow their providers: per-topic space selection

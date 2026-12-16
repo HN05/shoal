@@ -457,3 +457,29 @@ async fn input_that_ends_while_a_subscription_opens_still_ends_the_session() {
         .count();
     assert_eq!(answered, 1, "{sent:?}");
 }
+
+#[tokio::test]
+async fn an_interrupt_for_a_turn_no_agent_runs_leaves_the_space_alone() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let thread = fixture.open_request(&mut user).await;
+
+    let unguarded = user
+        .result("shoal/agents/interrupt", json!({"space": fixture.space()}))
+        .await;
+    let expected = json!({"thread": selector(&thread), "turn": "1"});
+    let guarded = user
+        .call(
+            "shoal/agents/interrupt",
+            json!({"space": fixture.space(), "expected": expected}),
+        )
+        .await;
+
+    conforms(&unguarded, "shoal/agents/interrupt");
+    assert_eq!(unguarded["turns"], json!([]));
+    assert_eq!(
+        error_code(&guarded),
+        (codes::SHOAL_FAILURE, Some("not_found")),
+        "{guarded}"
+    );
+}
