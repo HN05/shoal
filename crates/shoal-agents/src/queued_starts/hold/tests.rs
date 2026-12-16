@@ -63,7 +63,7 @@ async fn removal_during_the_hold_response_reaches_the_wait() -> Result<()> {
         startup.clone().read_owned().await
     ));
     poll_pending(held.as_mut());
-    assert!(agents.agent_queue().held().contains(&entry));
+    assert_eq!(agents.agent_queue().held(), [entry.clone()].into());
     assert!(startup.try_write().is_err());
 
     agents
