@@ -16,6 +16,10 @@ use super::{Manager, scope::Caller};
 /// How many of the caller's unread alerts complete, the newest.
 const ALERTS: u32 = 100;
 
+/// How long the repository's origin may take to read, well within the
+/// completion's limit; a later origin completes every linked item.
+const ORIGIN_READ: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// What a selector being typed asks for: entities of `kinds` after
 /// `owner`, else in the context of the space `context`, whose items are
 /// those of the registered repository `repository` where the command
@@ -74,7 +78,12 @@ impl Manager {
             ..Held::default()
         };
         if let Some(source) = source.filter(|_| asked.kinds.iter().any(numbers_items)) {
-            held.origin = shoal_git::origins().source_url_in_time(&source).await;
+            let origins = shoal_git::origins();
+            let origin = origins.source_url(&source);
+            held.origin = (tokio::time::timeout(ORIGIN_READ, origin).await)
+                .ok()
+                .and_then(Result::ok)
+                .flatten();
         }
         if let Some(space) = numbered.as_ref().filter(|_| wants(Kind::Thread)) {
             let threads = self.shown_threads(Some(space), ThreadState::Open).await?;
