@@ -143,3 +143,16 @@ fn a_retry_purges_only_the_interrupted_batches_in_its_plan() {
     later.remove().unwrap();
     assert!(layout.plan().unwrap().is_none());
 }
+
+#[test]
+fn the_actions_cache_is_a_shared_cache_that_emptying_takes() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    let actions = layout.actions().unwrap();
+    assert_eq!(actions, root.path().join(".caches/shared/runner.actions"));
+    assert_eq!(layout.owned(ACTIONS_CACHE), Some(actions.clone()));
+    let plan = layout.plan().unwrap().unwrap();
+    assert_eq!(Layout::names(&plan), [ACTIONS_CACHE]);
+    layout.move_aside(&plan).unwrap();
+    assert!(!actions.exists());
+}

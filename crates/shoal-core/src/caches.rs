@@ -25,6 +25,9 @@ pub use purge::Purge;
 use purge::directory_inode;
 
 const SHARED: &str = "shared";
+/// The shared cache that holds the entries jobs save with `actions/cache`.
+/// Its dot keeps a configured cache from taking its name.
+pub const ACTIONS_CACHE: &str = "runner.actions";
 /// Where emptied caches wait for deletion, inside `.caches` so moving one
 /// there never crosses filesystems.
 const TRASH: &str = "trash";
@@ -85,6 +88,17 @@ impl Layout {
             crate::presets::prepare_cache(name, directory)?;
         }
         Ok(directories)
+    }
+
+    /// The directory of the repository's `actions/cache` entries, created
+    /// with the caches directory Shoal marks for the repository.
+    pub fn actions(&self) -> Result<PathBuf> {
+        self.dir.create()?;
+        let directory = self.root().join(SHARED).join(ACTIONS_CACHE);
+        fs::create_dir_all(&directory)
+            .with_context(|| format!("create {}", directory.display()))?;
+        self.owned(ACTIONS_CACHE)
+            .with_context(|| format!("{} is no directory of its own", directory.display()))
     }
 
     /// Emptying keeps the caches a preset fills only with its own files:
