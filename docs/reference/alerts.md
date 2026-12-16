@@ -279,7 +279,12 @@ messages, until read. Every agent exit is listed.
 A space holds at most 50 unread alerts. They take at most 40 KiB as its agent
 receives them, with their files' names and titles. A space being removed takes
 no alerts. Removing a space gives the user the unread alerts its agent received
-in the user's place, about the spaces below it, and deletes its alerts.
+in the user's place, about the spaces below it, and marks them read.
+
+A space's alerts, those it sent and those it received, stay while a restore
+can bring the space back, so `s12/a` lists them. Once its restore window
+ends, Shoal deletes them, except an alert to the user, which stays for the
+user's retention, and one whose other party a restore may still bring back.
 
 Shoal drops read alerts older than the newest 500. Every alert for the user,
 read or not, expires after

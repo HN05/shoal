@@ -87,6 +87,14 @@ concerns the user, and an unread count that only grows hides the new ones.
 retention](../reference/alerts.md#limits-and-retention) says which setting
 applies.
 
+An alert's holders are its sender and its recipient, as a
+[thread's](#thread-lifetime) are. A space-sent alert records the sending
+space as the space it is about. Removing a space leaves its alerts in place,
+so a restore brings them back. Forgetting a space that sent or received an
+alert, at the end of the space's restore window, deletes the alert, unless
+its other party is a space a restore may still bring back. An alert to the
+user stays for the retention period instead.
+
 Scoped processes read the user's alerts only as their `notifications`
 permission allows.
 

@@ -479,6 +479,7 @@ pub(crate) fn forget_kept(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     // Its threads go first: the edits and posts they take with them free
     // edits the space's posts kept.
     crate::threads::forget_space(db, id)?;
+    shoal_daemon_base::alerts::forget_space(db, id);
     crate::edits::records::forget_space(db, id)?;
     shoal_store::agent_handoffs::forget(db, id);
     Ok(())

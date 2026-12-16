@@ -22,7 +22,7 @@ pub mod reporting;
 mod retraction;
 
 pub use marks::{mark_in_chat, mark_read, mark_read_in_chat, mark_waking};
-pub use record::{Kept, delete, every, get, of_recipient, unread_of};
+pub use record::{Kept, delete, every, forget_space, get, of_recipient, unread_of};
 pub use retraction::{retract_unread, retract_unread_about};
 
 /// A space's unread alerts.

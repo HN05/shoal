@@ -147,3 +147,38 @@ async fn a_higher_number_seen_elsewhere_leaves_the_report_asleep() -> Result<()>
     assert_eq!(waiting.wakes(), 1);
     Ok(())
 }
+
+/// A message the space `sender` sends.
+fn sent_by(sender: &str) -> NewAlert {
+    NewAlert {
+        sender: shoal_protocol::alerts::Sender::Space,
+        about: About {
+            id: Some(SpaceId::from(sender)),
+            ..About::default()
+        },
+        ..NewAlert::shoal(AlertKind::Message, About::default(), "done".into())
+    }
+}
+
+#[tokio::test]
+async fn forgetting_a_space_deletes_its_alerts_unless_the_user_or_a_restorable_space_keeps_them() {
+    let (_temp, store) = store().await;
+    let kept = store
+        .write(|tx| {
+            let [lead, work, gone] = ["lead", "work", "gone"].map(SpaceId::from);
+            shoal_store::test_support::seeds::removal_record(tx, &gone, None);
+            let alerts = [
+                insert(tx, Some(&lead), &sent_by("work"), false, false)?,
+                insert(tx, None, &sent_by("work"), false, true)?,
+                insert(tx, Some(&work), &attaching(&[]), false, false)?,
+                insert(tx, Some(&gone), &sent_by("work"), false, false)?,
+                insert(tx, Some(&lead), &sent_by("gone"), false, false)?,
+            ];
+            forget_space(tx, &work);
+            let state = tx.state();
+            Ok(alerts.map(|id| get(&state, id).is_some()))
+        })
+        .await
+        .unwrap();
+    assert_eq!(kept, [false, true, false, true, true]);
+}

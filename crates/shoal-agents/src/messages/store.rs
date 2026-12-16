@@ -11,6 +11,7 @@ use shoal_daemon_base::{
     notifications,
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::alerts::MarkedAlert;
 
 /// Queue `alert` for the agent of the space `space_id` in the caller's
 /// transaction, with the records of the files it `copied`, `for_user` when
@@ -211,12 +212,18 @@ pub fn every_unread(db: &Read<'_>) -> Result<Vec<Alert>> {
 
 /// Give the user the unread alerts of the space `space_id`, which is being
 /// removed, that the user would have received without its agent, with the
-/// files they attach, in the transaction that deletes the space and with it
-/// the alerts. Returns the last alert recorded.
+/// files they attach, in the transaction that deletes the space. Each
+/// original is marked read, so a restore of the space does not deliver it
+/// again. Returns the last alert recorded.
 pub fn hand_to_user(tx: &Write<'_>, space_id: &SpaceId) -> Result<Option<i64>> {
     let mut last = None;
-    for alert in for_user_unread(&tx.state(), space_id) {
-        let recorded = notifications::insert(tx, &alert)?;
+    for kept in for_user_unread(&tx.state(), space_id) {
+        let recorded = notifications::insert(tx, &kept.clone().resent())?;
+        let original = MarkedAlert {
+            id: kept.id,
+            seq: kept.seq,
+        };
+        alerts::mark_read(tx, Some(space_id), original);
         if recorded.new {
             last = Some(recorded.id);
         }
@@ -225,9 +232,9 @@ pub fn hand_to_user(tx: &Write<'_>, space_id: &SpaceId) -> Result<Option<i64>> {
 }
 
 /// The unread alerts of the space `space_id` that the user would have
-/// received without its agent, oldest first, as the user's alerts.
-fn for_user_unread(state: &State, space_id: &SpaceId) -> Vec<NewAlert> {
+/// received without its agent, oldest first.
+fn for_user_unread(state: &State, space_id: &SpaceId) -> Vec<alerts::Kept> {
     let unread = alerts::of_recipient(state, Some(space_id)).into_iter();
     let for_user = unread.filter(|kept| !kept.read && kept.for_user);
-    for_user.map(|kept| kept.clone().resent()).collect()
+    for_user.cloned().collect()
 }

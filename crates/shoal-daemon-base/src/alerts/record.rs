@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::{AlertKind, Sender};
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
 use super::relayed::{self, StoredFile};
@@ -16,12 +16,9 @@ use crate::time::UnixTime;
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// An alert, by its number, which goes with the space it is for.
+    /// An alert, by its number. It outlasts the record of the space it is
+    /// for until this machine forgets that space.
     pub(crate) KeptKind(Kept) kind alerts {
-        const REFERENCES: &'static [Reference<Kept>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("recipient",
-            |kept| Some(Key::new(kept.recipient_id.as_str())),
-            OnRemove::Cascade,
-        )];
         const UNIQUE: &'static [Index<Kept>] = &[BY_PLACE];
         const INDEXES: &'static [Index<Kept>] = &[BY_RECIPIENT, UNREAD];
 
@@ -167,6 +164,28 @@ impl Kept {
     /// The space it is for, none for the user.
     pub fn recipient(&self) -> Option<&SpaceId> {
         (!self.recipient_id.is_root()).then_some(&self.recipient_id)
+    }
+
+    /// The space that sent it, which it names; none for the user's and
+    /// Shoal's.
+    fn sending_space(&self) -> Option<&SpaceId> {
+        (self.sender == Sender::Space)
+            .then_some(self.space_id.as_ref())
+            .flatten()
+    }
+
+    /// Whether it goes once this machine forgets the space `forgotten`,
+    /// which sent or received it: an alert to the user stays for the
+    /// user's retention, and one whose other party a restore may still
+    /// bring back waits for that party's restore window.
+    fn ends_with(&self, state: &State, forgotten: &SpaceId) -> bool {
+        let parties = [self.sending_space(), self.recipient()];
+        if self.recipient_id.is_root() || !parties.contains(&Some(forgotten)) {
+            return false;
+        }
+        !(parties.into_iter().flatten())
+            .filter(|party| *party != forgotten)
+            .any(|party| shoal_store::removed_spaces::is_removed(state, party))
     }
 
     /// Attach the copies at `paths` in place of those it attached.
@@ -328,6 +347,17 @@ pub(super) fn change(tx: &Write<'_>, id: i64, change: impl FnOnce(&mut Kept)) ->
     change(&mut kept);
     put(tx, kept);
     true
+}
+
+/// Delete the alerts the space `id` sent or received that its removal
+/// leaves no other party to keep, once this machine forgets the space.
+pub fn forget_space(tx: &Write<'_>, id: &SpaceId) {
+    let state = tx.state();
+    let ended: Vec<i64> = (state.all::<KeptKind>())
+        .filter(|kept| kept.ends_with(&state, id))
+        .map(|kept| kept.id)
+        .collect();
+    delete(tx, ended);
 }
 
 /// Delete the alerts `ids`; whether there were any.

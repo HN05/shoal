@@ -114,7 +114,10 @@ async fn changed_alerts_and_their_inputs_match_a_full_report() -> Result<()> {
         [1]
     );
     store
-        .write(|tx| seeds::forget_space(tx, &"chat".into()))
+        .write(|tx| {
+            alerts::forget_space(tx, &"chat".into());
+            seeds::forget_space(tx, &"chat".into())
+        })
         .await?;
     assert_eq!(
         compare(store, &mut snapshot, watch.drain().unwrap(), "office").await?,

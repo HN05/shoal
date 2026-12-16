@@ -438,9 +438,12 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         .read(crate::daemon::messages::every_unread)
         .await
         .unwrap();
-    assert!(
-        (unread.iter()).all(|alert| alert.recipient.as_ref().is_none_or(|to| to.id != chat.id))
-    );
+    // The removed chat keeps the ready mark for its restore.
+    let kept: Vec<_> = (unread.iter())
+        .filter(|alert| alert.recipient.as_ref().is_some_and(|to| to.id == chat.id))
+        .map(|alert| alert.message.as_str())
+        .collect();
+    assert_eq!(kept, ["marked ready"]);
     let unread = (
         Some("worker".to_owned()),
         AlertKind::Message,
