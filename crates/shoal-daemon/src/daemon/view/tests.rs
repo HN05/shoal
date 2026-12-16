@@ -325,7 +325,8 @@ async fn absorbing_a_space_that_unlinked_a_thread_derives_the_absorber_s_number_
 }
 
 #[tokio::test]
-async fn a_running_agent_s_record_names_its_turn_and_the_thread_it_works_for() {
+async fn a_running_agent_s_record_names_its_turn_and_the_thread_it_works_for_as_numbered() {
+    use shoal_ids::space_ids::SpaceNumber;
     use shoal_protocol::threads::{ThreadKind, ThreadNumber, ThreadOpening};
 
     let (temp, manager) = test_support::manager().await;
@@ -354,19 +355,31 @@ async fn a_running_agent_s_record_names_its_turn_and_the_thread_it_works_for() {
         .await
         .unwrap();
 
-    let current = manager.view.current().await.unwrap();
-    let agent = current
-        .records
-        .members()
-        .find_map(|member| match &member.record {
-            Record::Space(space) if space.space.id == workspace.id => space.agent.clone(),
-            _ => None,
-        })
+    let agent = |current: &Current| {
+        (current.records.members())
+            .find_map(|member| match &member.record {
+                Record::Space(space) if space.space.id == workspace.id => space.agent.clone(),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let before = agent(&manager.view.current().await.unwrap());
+    let renumbered = SpaceNumber::new(9);
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| shoal_coordination::threads::number_space(tx, &id, renumbered))
+        .await
         .unwrap();
+    let after = agent(&manager.view.current().await.unwrap());
 
     assert_eq!(
-        (agent.turn, agent.thread),
+        (before.turn, before.thread),
         (Some(1), Some(number)),
-        "{agent:?}"
+        "{before:?}"
+    );
+    assert_eq!(
+        after.thread.map(|thread| thread.space),
+        Some(renumbered),
+        "{after:?}"
     );
 }
