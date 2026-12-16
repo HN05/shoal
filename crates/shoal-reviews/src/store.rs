@@ -20,6 +20,7 @@ use shoal_protocol::threads::ThreadSpace;
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 use shoal_selectors::Selector;
 
+pub(crate) mod completion;
 mod opener;
 pub(crate) mod records;
 pub(crate) mod reopens;

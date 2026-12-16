@@ -173,6 +173,13 @@ in a later one is raised in the review of the commit that causes it. A
 cancel of one of the reviews cancels the series' other pending reviews, since
 they are one request.
 
+A wait watches the requested review. Removing its workspace also removes
+the review and wakes the wait. For a series, the wait also watches the
+lead that each member names. A membership change wakes waits for both
+the old and new series. The wait checks all members again after it starts
+watching a series. It reads the full review and checks Git HEAD only once
+the series ends.
+
 ### The agent hears of a series once
 
 The reviewed agent receives a series in one alert, once its last review ends,

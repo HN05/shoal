@@ -80,27 +80,13 @@ impl Reviews {
     /// Review `id` once it has ended, and for a review of one commit of a
     /// series, once every review of the series has.
     pub async fn wait(&self, daemon: &dyn Daemon, id: ReviewId) -> Result<Review> {
-        let mut changed = self.store.watch_changes();
         loop {
+            let mut changes = store::completion::wait(&self.store, id).await?;
             let review = self.review(daemon, id).await?;
-            if !review.state.is_active() && self.series_ended(&review).await? {
+            if changes.drain().is_none() {
                 return Ok(review);
             }
-            changed.changed().await.context("the daemon is stopping")?;
         }
-    }
-
-    /// Whether every review of the series `review` is one commit of has
-    /// ended; true for a review of a whole change.
-    async fn series_ended(&self, review: &Review) -> Result<bool> {
-        let Some(part) = &review.part else {
-            return Ok(true);
-        };
-        let (records, lead) = (self.records.clone(), part.lead);
-        let series = (self.store)
-            .read(move |db| store::series_of(db, &*records, lead))
-            .await?;
-        Ok(series.iter().all(|review| !review.state.is_active()))
     }
 
     /// The review numbered `number` among the workspace `workspace`'s,
