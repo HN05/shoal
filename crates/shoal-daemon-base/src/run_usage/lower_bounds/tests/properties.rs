@@ -59,7 +59,10 @@ proptest! {
         bound in 1..96 * GIB,
         peak in 1..96 * GIB,
     ) {
-        let after = bound_after_stop(&history(&peaks, &[]), &job(Some(bound)), peak);
+        let runs = history(&peaks, &[]);
+        let admitted = job_estimate(&runs, &job(Some(bound))).map(|estimate| estimate.memory);
+        let stop = Stop { peak, jobs: None, admitted };
+        let after = bound_after_stop(&runs, &job(Some(bound)), stop);
         prop_assert!(after.is_some_and(|after| after >= bound), "{after:?} for {bound}");
     }
 }

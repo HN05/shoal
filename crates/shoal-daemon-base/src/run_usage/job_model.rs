@@ -6,6 +6,9 @@ use std::collections::BTreeMap;
 
 use shoal_protocol::runs::EstimateSource;
 
+mod floors;
+pub use floors::Floors;
+
 use super::{
     RunKey,
     calibration::{CENTRAL_RUNS, ENOUGH_ERRORS, Measure, OBSERVED_RUNS, Observation, quantile},
@@ -31,12 +34,11 @@ pub struct JobModel {
     pub margin_per_job: u64,
     /// Whose errors set `margin_per_job`.
     pub errors: EstimateSource,
-    pub floor: Option<JobFloor>,
+    pub floors: Floors,
 }
 
-/// What the runs at known jobs since the latest whole one needed at
-/// least: the highest peak any reached, from the fewest jobs any ran.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a run stopped at `jobs` needed at least: the bytes it reached.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct JobFloor {
     pub jobs: u32,
     pub bytes: u64,
@@ -50,16 +52,25 @@ impl JobModel {
         (self.base).saturating_add(self.per_job.saturating_mul(jobs))
     }
 
+    /// The bytes a run is predicted to hold at `jobs` before its margin,
+    /// each job past `fitted_jobs` at `job_cost`.
+    pub fn central(&self, jobs: u32, job_cost: u64) -> u64 {
+        let past = u64::from(jobs.saturating_sub(self.fitted_jobs));
+        (self.fitted(jobs)).saturating_add(job_cost.saturating_mul(past))
+    }
+
     pub fn margin(&self, jobs: u32) -> u64 {
         self.margin_per_job.saturating_mul(u64::from(jobs.max(1)))
     }
 
-    /// The bytes a run at `jobs` needs at least, as runs stopped at as
-    /// many jobs or fewer say.
-    pub fn floor(&self, jobs: u32) -> u64 {
-        (self.floor)
-            .filter(|floor| jobs >= floor.jobs)
-            .map_or(0, |floor| floor.bytes)
+    /// What admission counts a run at `jobs` at, each job past
+    /// `fitted_jobs` at `job_cost`: its prediction with its margin, and no
+    /// less than its floors.
+    pub fn counted(&self, jobs: u32, job_cost: u64) -> u64 {
+        let predicted = self
+            .central(jobs, job_cost)
+            .saturating_add(self.margin(jobs));
+        predicted.max(self.floors.at(jobs))
     }
 }
 
@@ -67,7 +78,9 @@ impl JobModel {
 /// none while no number of jobs has [`FITTED_RUNS`] whole runs or no run
 /// of its repository says how far a fit misses.
 pub(super) fn job_model<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<JobModel> {
-    let own = at_jobs(runs.observed(Scope::Key(key), Measure::Memory));
+    let observed = latest(runs.observed(Scope::Key(key), Measure::Memory));
+    let floors = Floors::of(observed.iter().map(|run| (run.jobs, run.observation)));
+    let own = at_jobs(observed);
     let fit = Fit::of(&own)?;
     let (errors, source) = match errors(&own) {
         own if own.len() >= ENOUGH_ERRORS => (own, EstimateSource::Own),
@@ -80,7 +93,7 @@ pub(super) fn job_model<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<JobM
         fitted_jobs: fit.jobs,
         margin_per_job: margin as u64,
         errors: source,
-        floor: floor(&own),
+        floors,
     })
 }
 
@@ -91,19 +104,22 @@ pub(super) struct AtJobs {
     pub(super) observation: Observation,
 }
 
-/// The latest [`OBSERVED_RUNS`] of `observed` that recorded their jobs,
-/// the earliest first.
+/// The latest [`OBSERVED_RUNS`] of `observed`, the earliest first.
+fn latest(mut observed: Vec<Observed>) -> Vec<Observed> {
+    observed.drain(..observed.len().saturating_sub(OBSERVED_RUNS));
+    observed
+}
+
+/// The runs of `observed` that recorded their jobs.
 fn at_jobs(observed: Vec<Observed>) -> Vec<AtJobs> {
-    let mut runs: Vec<AtJobs> = (observed.into_iter())
+    (observed.into_iter())
         .filter_map(|run| {
             Some(AtJobs {
                 jobs: run.jobs?.max(1),
                 observation: run.observation,
             })
         })
-        .collect();
-    runs.drain(..runs.len().saturating_sub(OBSERVED_RUNS));
-    runs
+        .collect()
 }
 
 /// A fixed overhead and a cost per job, fitted to the latest
@@ -201,25 +217,8 @@ fn repository_errors<R: Runs + ?Sized>(runs: &R) -> Vec<f64> {
         keys.entry(run.key.clone()).or_default().push(run);
     }
     (keys.into_values())
-        .flat_map(|key| errors(&at_jobs(key)))
+        .flat_map(|key| errors(&at_jobs(latest(key))))
         .collect()
-}
-
-/// The highest peak of the runs since the latest whole one that needed
-/// more than they reached, from the fewest jobs any of them ran.
-fn floor(runs: &[AtJobs]) -> Option<JobFloor> {
-    (runs.iter().rev())
-        .map_while(|run| match run.observation {
-            Observation::AtLeast(bytes) => Some(JobFloor {
-                jobs: run.jobs,
-                bytes,
-            }),
-            Observation::Exact(_) => None,
-        })
-        .reduce(|one, other| JobFloor {
-            jobs: one.jobs.min(other.jobs),
-            bytes: one.bytes.max(other.bytes),
-        })
 }
 
 #[cfg(test)]

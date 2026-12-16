@@ -938,11 +938,15 @@ build at one job then carries the miss of one job rather than that of
 sixteen. A key with fewer than 10 misses of its own takes its repository's:
 those of every key, each against its own runs.
 
-A run stopped past its estimate at known jobs needed more than it reached at
-those jobs. Until a whole run follows, the build counts at no less than the
-highest such peak from the fewest jobs such a run ran, and that run's miss
-joins the margin where it passed the fit. A stop says nothing of fewer jobs,
-so it holds back no smaller grant.
+A run stopped past what it was counted at needed more than it reached at
+its jobs. From those jobs on, the build counts at no less than that peak,
+and the run's miss joins the margin where it passed the fit. A stop says
+nothing of fewer jobs, so it holds back no smaller grant, and two stops at
+different jobs each hold from their own. A whole run at as many jobs or more
+ends a stop's floor; one at fewer jobs leaves it. A stop whose jobs Shoal did
+not record, such as the lower bound a CI job carries from another machine,
+holds from one job. A model keeps two floors; past that, the floor of the
+most jobs holds from the jobs of the one before it.
 
 The fit and margin count only builds under a jobserver, whose jobs Shoal
 sets. A key with fewer than 3 whole runs at known jobs, or whose repository

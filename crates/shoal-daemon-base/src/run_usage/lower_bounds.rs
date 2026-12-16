@@ -9,6 +9,7 @@ use super::{
     RunKey,
     calibration::{Measure, Ran},
     estimates::{self, Observed, Runs, Scope, key_history, stored::Stored},
+    jobs::{Jobs, jobs_from},
 };
 
 /// What a run of the CI job `job` in `repository` is expected to use, as
@@ -50,34 +51,74 @@ fn at_bound(bound: u64) -> Estimate {
     }
 }
 
+/// What the runs of the CI job `job` in `repository` say of its jobs, as
+/// [`super::expected_jobs`] does, with the lower bound `job` carries as the
+/// latest of its runs.
+pub fn expected_job_jobs(state: &State, repository: &RepositoryId, job: &QueuedJob) -> Jobs {
+    let key = RunKey::ci_job(job);
+    let stored = Stored { state, repository };
+    let runs = bounded(&stored, &key, job.lower_bound);
+    jobs_from(state, repository, &key, &runs)
+}
+
+/// What a run of the CI job `job` that ran `jobs` was counted at: the
+/// count at those jobs where its runs make a model, else its estimate.
+pub fn job_admitted_at(
+    state: &State,
+    repository: &RepositoryId,
+    job: &QueuedJob,
+    jobs: Option<u32>,
+) -> Option<u64> {
+    let counted = jobs.and_then(|jobs| expected_job_jobs(state, repository, job).counted(jobs));
+    counted.or_else(|| expected_job_memory(state, repository, job).map(|estimate| estimate.memory))
+}
+
 /// The bytes a run of the CI job `job` in `repository` needs at least once
-/// protection stopped a run of it here that reached `peak`: the floor its
-/// runs set with that run as their latest, after the lower bound `job`
-/// carries. The stopped run counts as a stop does in its estimate. None
-/// where nothing says it needs more than it reached.
+/// protection stopped a run of it here that reached `peak` at `jobs`: the
+/// floor its runs set with that run as their latest, after the lower bound
+/// `job` carries. The stopped run counts as a stop does in its estimate,
+/// past what it was counted at. None where nothing says it needs more than
+/// it reached.
 pub fn lower_bound_after_stop(
     state: &State,
     repository: &RepositoryId,
     job: &QueuedJob,
-    peak: u64,
+    (peak, jobs): (u64, Option<u32>),
 ) -> Option<u64> {
-    bound_after_stop(&Stored { state, repository }, job, peak)
+    let admitted = job_admitted_at(state, repository, job, jobs);
+    let stop = Stop {
+        peak,
+        jobs,
+        admitted,
+    };
+    bound_after_stop(&Stored { state, repository }, job, stop)
 }
 
-/// What a run of `job` needs at least once protection stopped one that
-/// reached `peak`, from `runs`, as [`lower_bound_after_stop`] says.
+/// A run protection stopped once it reached `peak` at `jobs`, admitted at
+/// `admitted`.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Stop {
+    pub(super) peak: u64,
+    pub(super) jobs: Option<u32>,
+    pub(super) admitted: Option<u64>,
+}
+
+/// What a run of `job` needs at least once protection stopped one as
+/// `stop` says, from `runs`, as [`lower_bound_after_stop`] says.
 pub(super) fn bound_after_stop<R: Runs + ?Sized>(
     runs: &R,
     job: &QueuedJob,
-    peak: u64,
+    stop: Stop,
 ) -> Option<u64> {
     let key = RunKey::ci_job(job);
     let runs = bounded(runs, &key, job.lower_bound);
-    let admitted = estimates::estimate(&runs, &key).map(|estimate| estimate.memory);
     let stopped = Latest {
         runs: &runs,
         key: &key,
-        ran: Some(stopped_run(peak, admitted)),
+        ran: Some(Ran {
+            jobs: stop.jobs,
+            ..stopped_run(stop.peak, stop.admitted)
+        }),
     };
     let floor = key_history(&stopped, &key, Measure::Memory).floor()?;
     Some(floor as u64)

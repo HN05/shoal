@@ -1,4 +1,4 @@
-use shoal_daemon_base::run_usage::{JobFloor, RecordedJobCost};
+use shoal_daemon_base::run_usage::{Floors, JobFloor, RecordedJobCost};
 use shoal_protocol::runs::{EstimateSource, Margin};
 
 use super::*;
@@ -236,7 +236,7 @@ fn one_job_model() -> Jobs {
             fitted_jobs: 1,
             margin_per_job: GIB,
             errors: EstimateSource::Repository,
-            floor: None,
+            floors: Floors::default(),
         }),
         predicted_per_job: None,
     }
@@ -289,10 +289,12 @@ fn a_fitted_build_counts_its_overhead_once_and_its_jobs_up_to_those_it_ran() {
 fn a_stop_raises_what_a_build_needs_at_its_jobs_and_more() {
     let mut jobs = one_job_model();
     jobs.model = jobs.model.map(|model| JobModel {
-        floor: Some(JobFloor {
+        floors: [JobFloor {
             jobs: 2,
             bytes: 20 * GIB,
-        }),
+        }]
+        .into_iter()
+        .collect(),
         ..model
     });
     let per_job = PerJob::of(&estimate(26 * GIB, 14 * GIB), jobs, 16);

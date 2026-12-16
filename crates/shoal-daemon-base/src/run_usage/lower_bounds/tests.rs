@@ -70,7 +70,7 @@ fn expected(db: &shoal_store::Write<'_>, lower_bound: Option<u64>) -> Option<Est
 }
 
 fn after_stop(db: &shoal_store::Write<'_>, lower_bound: Option<u64>, peak: u64) -> Option<u64> {
-    lower_bound_after_stop(&db.state(), &repository(), &job(lower_bound), peak)
+    lower_bound_after_stop(&db.state(), &repository(), &job(lower_bound), (peak, None))
 }
 
 #[test]

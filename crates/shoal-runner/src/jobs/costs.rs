@@ -8,8 +8,8 @@ use shoal_curves::{Cpu, FifoUse, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     run_usage::{
-        RunKey, RunStop, RunUsage, expected_job_memory, expected_jobs, lower_bound_after_stop,
-        record_run,
+        RunKey, RunStop, RunUsage, expected_job_jobs, expected_job_memory, job_admitted_at,
+        lower_bound_after_stop, record_run,
     },
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
@@ -85,12 +85,14 @@ impl Runner {
         let now = UnixTime::now();
         self.store
             .write(move |tx| {
-                // Before the run counts: what admission counted the job at,
-                // unless another run of it ended since.
-                let estimate = expected_job_memory(&tx.state(), &repository, &queued)
-                    .map(|estimate| estimate.memory);
-                let ended = |claim| ended_run(&claim, now, estimate);
-                let Some(run) = records::get(&tx.state(), &id).and_then(ended) else {
+                // Before the run counts: what admission counted the job at
+                // for the jobs it ran, unless another run of it ended since.
+                let Some(claim) = records::get(&tx.state(), &id) else {
+                    return Ok(());
+                };
+                let jobs = claim.curve.curve().most_jobs();
+                let estimate = job_admitted_at(&tx.state(), &repository, &queued, jobs);
+                let Some(run) = ended_run(&claim, now, estimate) else {
                     return Ok(());
                 };
                 records::amend(tx, &id, |claim| claim.usage_recorded = true)?;
@@ -122,9 +124,11 @@ impl Runner {
     /// reached.
     pub(super) async fn lower_bound_at_stop(&self, job: &ClaimedJob) -> Result<Option<u64>> {
         let state = self.store.state();
-        let peak = records::get(&state, &job.id).and_then(|claim| claim.peak_memory);
-        Ok(match peak {
-            Some(peak) => lower_bound_after_stop(&state, &job.repository_id, &job.job, peak),
+        let claim = records::get(&state, &job.id);
+        let ran =
+            claim.and_then(|claim| Some((claim.peak_memory?, claim.curve.curve().most_jobs())));
+        Ok(match ran {
+            Some(ran) => lower_bound_after_stop(&state, &job.repository_id, &job.job, ran),
             None => job.job.lower_bound,
         })
     }
@@ -143,7 +147,7 @@ impl Runner {
                 .is_some_and(|repository| fifo_readable(&Layout::of(repository))),
         };
         let controlled = runs_under_jobserver(&job.job.labels, eligibility);
-        let jobs = controlled.then(|| expected_jobs(&state, repository_id, &RunKey::ci_job(job)));
+        let jobs = controlled.then(|| expected_job_jobs(&state, repository_id, job));
         Ok(JobCost {
             estimate,
             jobs,

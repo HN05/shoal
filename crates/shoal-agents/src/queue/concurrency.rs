@@ -131,7 +131,7 @@ impl PerJob {
     /// What runs stopped at `jobs` or fewer say it needs at least, no more
     /// than its prediction with its margin.
     fn floor(&self, jobs: u32) -> u64 {
-        let floor = (self.model).map_or(0, |model| model.floor(jobs));
+        let floor = (self.model).map_or(0, |model| model.floors.at(jobs));
         match self.predicted_per_job {
             Some(per_job) => {
                 let predicted = per_job.saturating_mul(u64::from(jobs.max(1)));

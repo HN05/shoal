@@ -122,19 +122,52 @@ fn a_stopped_run_counts_as_an_error_only_past_the_fit() {
     assert_eq!(errors(&runs), vec![GIB as f64]);
 }
 
-#[test]
-fn a_floor_holds_from_the_fewest_jobs_a_stopped_run_ran() {
-    let runs = [exact(2, 6.0), stopped(8, 20.0), stopped(4, 14.0)];
-
-    let floor = floor(&runs).unwrap();
-
-    assert_eq!((floor.jobs, gib(floor.bytes)), (4, 20.0));
+fn floors(runs: &[AtJobs]) -> Floors {
+    Floors::of(runs.iter().map(|run| (Some(run.jobs), run.observation)))
 }
 
 #[test]
-fn a_whole_run_ends_the_floor() {
-    let runs = [stopped(4, 20.0), exact(4, 8.0)];
-    assert_eq!(floor(&runs), None);
+fn each_stop_holds_from_the_jobs_it_ran() {
+    let floors = floors(&[exact(2, 6.0), stopped(8, 20.0), stopped(4, 14.0)]);
+
+    let at = |jobs| gib(floors.at(jobs));
+    assert_eq!(
+        (at(2), at(4), at(7), at(8), at(16)),
+        (0.0, 14.0, 14.0, 20.0, 20.0)
+    );
+}
+
+#[test]
+fn a_whole_run_clears_the_floors_of_its_jobs_and_fewer() {
+    let smaller = floors(&[stopped(8, 20.0), stopped(2, 9.0), exact(4, 8.0)]);
+    assert_eq!((gib(smaller.at(4)), gib(smaller.at(8))), (0.0, 20.0));
+
+    let as_many = floors(&[stopped(8, 20.0), exact(8, 12.0)]);
+    assert_eq!(as_many.at(16), 0);
+}
+
+#[test]
+fn a_stop_whose_jobs_shoal_did_not_record_holds_from_one_job() {
+    let floors = Floors::of([
+        (Some(4), Observation::Exact(8 * GIB)),
+        (None, Observation::AtLeast(15 * GIB)),
+    ]);
+    assert_eq!(floors.at(1), 15 * GIB);
+}
+
+#[test]
+fn past_the_floors_kept_the_most_jobs_hold_from_fewer() {
+    let floors: Floors = (1..=6)
+        .map(|jobs| JobFloor {
+            jobs,
+            bytes: u64::from(jobs) * GIB,
+        })
+        .collect();
+
+    assert_eq!(
+        (gib(floors.at(1)), gib(floors.at(2)), gib(floors.at(5))),
+        (1.0, 6.0, 6.0)
+    );
 }
 
 /// The runs #5867 reports of `rust (fmt, clippy, test)`: 14 whole runs and
@@ -265,7 +298,7 @@ fn recorded_runs_at_one_job_are_predicted_at_far_less_than_their_whole_estimate(
 
 /// What `model` counts a run at `jobs` at, its floor included.
 fn counted(model: &JobModel, jobs: u32) -> u64 {
-    (model.fitted(jobs) + model.margin(jobs)).max(model.floor(jobs))
+    model.counted(jobs, model.per_job)
 }
 
 fn histories() -> impl proptest::strategy::Strategy<Value = Keys> {

@@ -68,7 +68,7 @@ fn a_waiting_job_its_runs_fit_shows_the_margin_of_one_job() {
             fitted_jobs: 8,
             margin_per_job: GIB / 2,
             errors: EstimateSource::Repository,
-            floor: None,
+            floors: Default::default(),
         }),
         ..jobs
     });

@@ -36,9 +36,11 @@ use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use curves::{earlier_curves, predicted_memory};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
-pub use job_model::{COVERED_PER_JOB, JobFloor, JobModel};
+pub use job_model::{COVERED_PER_JOB, Floors, JobFloor, JobModel};
 pub use jobs::{Jobs, RecordedJobCost, expected_jobs};
-pub use lower_bounds::{expected_job_memory, lower_bound_after_stop};
+pub use lower_bounds::{
+    expected_job_jobs, expected_job_memory, job_admitted_at, lower_bound_after_stop,
+};
 
 /// How far back the runs a key's median duration reads ended, which the
 /// hub compares machines' speeds by.

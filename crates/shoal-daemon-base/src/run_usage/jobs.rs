@@ -7,7 +7,7 @@ use shoal_store::{Key, State};
 
 use super::{
     BY_REPOSITORY, RunKey, RunsKind,
-    estimates::stored::Stored,
+    estimates::{Runs, stored::Stored},
     job_model::{JobModel, job_model},
 };
 
@@ -24,6 +24,13 @@ pub struct Jobs {
 }
 
 impl Jobs {
+    /// What admission counts a build with a model at `jobs` at, none
+    /// without one.
+    pub fn counted(&self, jobs: u32) -> Option<u64> {
+        let (model, cost) = (self.model?, self.job_cost?);
+        Some(model.counted(jobs, cost.bytes))
+    }
+
     /// What a running build's prediction of `per_unit` bytes a job lowers
     /// each job's cost to.
     pub fn predicted(self, per_unit: u64) -> Self {
@@ -46,21 +53,29 @@ pub struct RecordedJobCost {
 }
 
 pub fn expected_jobs(state: &State, repository_id: &RepositoryId, key: &RunKey) -> Jobs {
+    let runs = Stored {
+        state,
+        repository: repository_id,
+    };
+    jobs_from(state, repository_id, key, &runs)
+}
+
+/// What the curves the store keeps say of `key`'s jobs, with the model
+/// `runs` make.
+pub(super) fn jobs_from<R: Runs + ?Sized>(
+    state: &State,
+    repository_id: &RepositoryId,
+    key: &RunKey,
+    runs: &R,
+) -> Jobs {
     let own = key.runs(state, repository_id).into_iter();
     let own: Vec<&Curve> = own
         .flat_map(|runs| runs.runs.iter().map(|run| &run.curve))
         .collect();
     let repository = (state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository_id.as_str())))
         .flat_map(|runs| runs.runs.iter().map(|run| &run.curve));
-    let model = job_model(
-        &Stored {
-            state,
-            repository: repository_id,
-        },
-        key,
-    );
     Jobs {
-        model,
+        model: job_model(runs, key),
         ..jobs_of(&own, repository)
     }
 }
