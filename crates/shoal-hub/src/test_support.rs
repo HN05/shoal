@@ -211,3 +211,15 @@ pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
 pub fn held_calls(state: &shoal_store::State) -> Vec<(MemberId, Call)> {
     crate::queue::held_calls(state)
 }
+
+pub async fn send_outbox(hub: &Hub, daemon: &dyn crate::daemon::Daemon) {
+    hub.send_outbox(daemon).await;
+}
+
+pub async fn deliver(
+    hub: &Hub,
+    daemon: &dyn crate::daemon::Daemon,
+    call: Call,
+) -> anyhow::Result<Reply> {
+    hub.answer_hub_call(daemon, call).await
+}

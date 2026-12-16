@@ -1081,6 +1081,37 @@ again under the same ID. The machine keeps the ID while it keeps the alert.
 Item activity takes its ID from the updates it carries, so a sweep that
 resends it repeats nothing, unless new updates joined it meanwhile.
 
+### Pending daemon notices
+
+A space records completion or undo and the corresponding thread close or
+reopen in one transaction. The hub owns the outbox on both members and the
+hub itself. A standalone daemon has no peers to tell. The record holds the
+opener ID and cause, so dispatch needs no surviving space. The same writer
+accepts an event for a space or a request to pass on approvals after a move.
+Interactive calls and requests that need an immediate answer use the live
+link as before.
+
+The writer returns a wake with the other follow-ups. After commit one worker
+drains the outbox in order. It also checks at startup, on reconnect and once
+a minute. Each notice has a sequence number that survives an empty outbox.
+The hub checks the sending machine's membership and resolves recipients from
+its directory. In one transaction it queues every delivery and advances the
+sender's last accepted number. Only then does it acknowledge the handoff.
+A failed lookup or write leaves the notice in the outbox. A repeated
+submission gets the same acknowledgement without another delivery.
+
+The hub queues even local deliveries. A machine receives its queue in order.
+If the recipient passes an event higher, the hub retargets the same entry,
+keeping its position and expiry. On refusal the hub logs the failure or
+routes the event to the sender's user once, as the writer requested.
+Requests to pass on approvals recompute which approvals still need a decider.
+
+After a lost reply or restart the hub retries a claimed notice. Events keep
+their alert delivery IDs. Each receiver commits its last applied thread
+sequence for the sender with the thread changes. A late close therefore
+cannot undo a newer reopen. The [delivery model](../../crates/shoal-hub/specs/notices.qnt)
+covers both handoffs and replay.
+
 ### Offline machines
 
 The hub holds what can wait for an offline machine, in order, until it

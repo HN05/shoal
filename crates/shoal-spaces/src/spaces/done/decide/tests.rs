@@ -2,14 +2,13 @@ use std::path::Path;
 
 use shoal_coordination::follow_ups::FollowUps as CoordinationFollowUps;
 use shoal_daemon_base::signals::Wake;
-use shoal_protocol::{agent_ends::EndCause, assignments::Done, test_support, threads::CloseCause};
+use shoal_protocol::{agent_ends::EndCause, assignments::Done, test_support};
 
 use super::{Recorded, Request, completion, done, integrated, undone};
 use crate::{
     follow_ups::{FollowUp, FollowUps},
     model::{Completion, Space},
     notifications::AlertKind,
-    opened_elsewhere::Followed,
 };
 
 fn space() -> Space {
@@ -69,15 +68,6 @@ fn done_runs_what_its_writers_returned() {
 
     let settle = FollowUp::SettleAgents(space().id);
     assert!(follow_ups.calls().contains(&settle), "{follow_ups:#?}");
-}
-
-#[test]
-fn done_tells_other_machines_the_space_closed() {
-    let follow_ups = decided(replaced(), STOPS_DEMOS);
-
-    let closed = Followed::Closed(CloseCause::Completion);
-    let told = FollowUp::TellOtherMachines(space().id, closed);
-    assert!(follow_ups.calls().contains(&told), "{follow_ups:#?}");
 }
 
 #[test]
@@ -173,29 +163,21 @@ fn integrated_without_a_completion_requests_no_cleanup() {
 
 #[test]
 fn undone_refuses_a_space_not_marked_done() {
-    let refused = undone(&space(), None, FollowUps::default());
+    let refused = undone(None, FollowUps::default());
 
     let error = format!("{:#}", refused.unwrap_err());
     assert!(error.contains("not marked done"), "{error}");
 }
 
 #[test]
-fn undone_reopens_elsewhere_after_announcing() {
+fn undone_announces_the_reopened_threads() {
     let announcing = || FollowUp::Coordination(CoordinationFollowUps::default());
 
-    let (_, follow_ups) = undone(
-        &space(),
-        Some((finished(), written())),
-        FollowUps::call(announcing()),
-    )
-    .unwrap();
+    let (_, follow_ups) =
+        undone(Some((finished(), written())), FollowUps::call(announcing())).unwrap();
 
-    let reopened =
-        FollowUp::TellOtherMachines(space().id, Followed::Reopened(CloseCause::Completion));
-    let at = |call: &FollowUp| follow_ups.calls().iter().position(|made| made == call);
-    let order = (at(&announcing()), at(&reopened));
     assert!(
-        matches!(order, (Some(announced), Some(reopened)) if announced < reopened),
+        follow_ups.calls().contains(&announcing()),
         "{follow_ups:#?}"
     );
 }

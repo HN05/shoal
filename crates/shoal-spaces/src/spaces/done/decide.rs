@@ -1,7 +1,7 @@
 //! The decisions of `shoal done` and its withdrawal: pure functions over
 //! what their transactions read and changed, which return what follows.
 use anyhow::{Context, Result, ensure};
-use shoal_protocol::{agent_ends::EndCause, assignments::Done, threads::CloseCause};
+use shoal_protocol::{agent_ends::EndCause, assignments::Done};
 use shoal_refs::CommitId;
 use shoal_selectors::Selector;
 
@@ -11,7 +11,6 @@ use crate::{
     item_numbers::ItemNumber,
     model::{Completion, HandedBack, Space},
     notifications::AlertKind,
-    opened_elsewhere::Followed,
 };
 
 /// What `shoal done` asks for besides the completion it records.
@@ -103,10 +102,6 @@ pub(super) fn done(
         ),
     };
     Ok((demos.and(recorded.follow_ups))
-        .then(FollowUp::TellOtherMachines(
-            id.clone(),
-            Followed::Closed(CloseCause::Completion),
-        ))
         .then(FollowUp::ForgetLastSessions(id.clone()))
         .then(FollowUp::CancelStoppedRestores(
             id.clone(),
@@ -115,20 +110,12 @@ pub(super) fn done(
         .then(FollowUp::Notify(notice)))
 }
 
-/// Refuses a space that is not marked done. Otherwise tells other machines
-/// that the threads its completion closed reopen.
 pub(super) fn undone(
-    space: &Space,
     taken: Option<(Completion, FollowUps)>,
     reopened: FollowUps,
 ) -> Result<(Completion, FollowUps)> {
     let (completion, withdrawn) = taken.context("the space is not marked done")?;
-    let follow_ups = reopened
-        .then(FollowUp::TellOtherMachines(
-            space.id.clone(),
-            Followed::Reopened(CloseCause::Completion),
-        ))
-        .and(withdrawn);
+    let follow_ups = reopened.and(withdrawn);
     Ok((completion, follow_ups))
 }
 
