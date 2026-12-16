@@ -70,7 +70,7 @@ impl Layered for PoolConfig {
         }
         for (name, resource) in &mut self.resources {
             if let Some(base) = lower.resources.get(name) {
-                resource.extend(base.labels());
+                *resource = resource.clone().over(base);
             }
         }
         self

@@ -951,3 +951,32 @@ fn a_labels_only_layer_leaves_lease_policies_intact() -> anyhow::Result<()> {
     assert!(phone.labels().contains("ios"), "{phone:?}");
     Ok(())
 }
+
+#[test]
+fn mixed_pool_overrides_keep_approval_for_members_with_only_new_labels() -> anyhow::Result<()> {
+    let settings = stack(
+        "",
+        r#"
+        [resource_pools.devices.resources.phone]
+        requires_approval = true
+        labels = ["mobile"]
+        [resource_pools.devices.resources.tablet]
+        capacity = 3
+        "#,
+        r#"
+        resource_pools.devices.resources.phone.labels = ["ios"]
+        resource_pools.devices.resources.tablet.capacity = 2
+        "#,
+    )
+    .resolve()?;
+    let definitions = crate::resources::definitions(&settings.resources, &settings.resource_pools)?;
+    let devices = &definitions["devices"].resources;
+    assert!(devices["phone"].requires_approval, "{devices:?}");
+    assert_eq!(devices["tablet"].capacity, 2);
+    let phone = &settings.resource_pools["devices"].resources["phone"];
+    assert_eq!(
+        phone.labels(),
+        &shoal_protocol::labels::Labels::from(["ios".into(), "mobile".into()])
+    );
+    Ok(())
+}

@@ -333,9 +333,6 @@ pub(crate) fn agent_secrets(
 
 #[cfg(any(test, feature = "test-support"))]
 impl RepoConfig {
-    /// This config layered over `base`: an option set here wins, an omitted
-    /// one falls through, and a named port, resource, pool or command
-    /// replaces the one below it whole.
     pub fn over(self, mut base: Self) -> Self {
         base.merge(self, Merge::SameLevel);
         base
