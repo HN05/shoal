@@ -149,6 +149,7 @@ fn one_job_claims_the_handle_on_the_host_backend_with_its_files_in_the_work_dire
         backend: JobBackend::Host {
             env: &[("SHOAL_WORKSPACE_PATH".into(), "/work/ci rust".into())],
         },
+        cache: None,
     };
     let command = job_command(&repo(), &launch).unwrap();
     let argv: Vec<_> = command
@@ -231,6 +232,7 @@ fn a_container_job_runs_every_label_in_the_image_without_shoal_s_variables_or_th
         labels: &labels,
         job: &job,
         backend: JobBackend::Container(&containers),
+        cache: None,
     };
     let command = job_command(&repo(), &launch).unwrap();
     let labels: Vec<_> = (command.argv.iter())
@@ -296,6 +298,7 @@ fn a_workspace_s_container_job_mounts_its_directories_and_gets_its_variables() {
         labels: &labels,
         job: &job,
         backend: JobBackend::Container(&containers),
+        cache: None,
     };
     let command = job_command(&repo(), &launch).unwrap();
     let config = &command.files[1].1;
@@ -323,4 +326,67 @@ fn a_workspace_s_container_job_mounts_its_directories_and_gets_its_variables() {
 fn a_container_mounts_no_path_with_a_colon() {
     let refused = mount_path(Path::new("/work/a:b")).unwrap_err();
     assert!(format!("{refused:#}").contains("colon"), "{refused:#}");
+}
+
+fn cache() -> JobCache {
+    JobCache {
+        server: "http://127.0.0.1:4100/".into(),
+        secret: "s3cret".into(),
+    }
+}
+
+fn containers() -> JobContainers {
+    JobContainers {
+        image: "node:lts".into(),
+        docker_host: "unix:///run/docker.sock".into(),
+        labels: vec![("shoal.space".into(), "s1".into())],
+        mounts: Vec::new(),
+        env: Vec::new(),
+    }
+}
+
+#[test]
+fn a_host_job_s_runner_reaches_its_proxy_on_the_loopback_interface() {
+    let config = runner_config(
+        Path::new("/work"),
+        &JobBackend::Host { env: &[] },
+        Some(&cache()),
+    )
+    .unwrap();
+    assert!(
+        config.contains(
+            "cache:\n  enabled: true\n  external_server: \"http://127.0.0.1:4100/\"\n  \
+             secret: \"s3cret\"\n  host: \"127.0.0.1\"\n"
+        ),
+        "{config}"
+    );
+}
+
+#[test]
+fn a_container_job_reaches_its_proxy_at_the_host_s_address_on_its_network() {
+    let containers = containers();
+    let backend = JobBackend::Container(&containers);
+    let config = runner_config(Path::new("/work"), &backend, Some(&cache())).unwrap();
+    assert!(
+        config.contains("  host: \"host.docker.internal\"\n"),
+        "{config}"
+    );
+    assert!(
+        config.contains(
+            "  options: \"--add-host=host.docker.internal:host-gateway --label 'shoal.space=s1'\"\n"
+        ),
+        "{config}"
+    );
+}
+
+#[test]
+fn a_job_without_the_machine_s_server_has_no_cache() {
+    let containers = containers();
+    let backend = JobBackend::Container(&containers);
+    let config = runner_config(Path::new("/work"), &backend, None).unwrap();
+    assert!(config.contains("cache:\n  enabled: false\n"), "{config}");
+    assert!(
+        config.contains("  options: \"--label 'shoal.space=s1'\"\n"),
+        "{config}"
+    );
 }
