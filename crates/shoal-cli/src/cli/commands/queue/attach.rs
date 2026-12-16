@@ -6,7 +6,6 @@ use crate::{
     model::{MachineEntry, QueueEntry},
 };
 
-use super::selection::Selected;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Whether starting `listed` starts an agent's session to attach to: a
@@ -16,13 +15,10 @@ pub(super) fn offered(listed: &MachineEntry) -> bool {
     listed.entry.kind.starts_session() && (listed.here || listed.entry.space().is_some())
 }
 
-/// Refuse to attach to the entry `selected` when starting it starts no
+/// Refuse to attach to the entry `listed` when starting it starts no
 /// agent's session, such as a CI job or a command, or when another machine
 /// has not recorded the space it starts in, before anything starts it.
-pub(super) fn require_session(selected: &Selected) -> Result<()> {
-    let Some(listed) = &selected.listed else {
-        return Ok(());
-    };
+pub(super) fn require_session(listed: &MachineEntry) -> Result<()> {
     let name = &listed.entry.name;
     ensure!(
         listed.entry.kind.starts_session(),
@@ -39,14 +35,13 @@ pub(super) fn require_session(selected: &Selected) -> Result<()> {
 }
 
 /// Attach to the agent the start of `entry` started: here once its session
-/// exists, or on the other machine whose queue `selected` found it in.
+/// exists, or on the other machine whose queue `listed` names.
 pub(super) async fn started<C: Prints<QueueEntry>>(
     ctx: &CommandContext<C>,
     entry: &QueueEntry,
-    selected: &Selected,
+    listed: &MachineEntry,
 ) -> Result<i32> {
-    let listed = selected.listed.as_ref();
-    if let Some(machine) = listed.and_then(MachineEntry::elsewhere) {
+    if let Some(machine) = listed.elsewhere() {
         return started_elsewhere(ctx, entry, listed, machine).await;
     }
     let (workspace, session) =
@@ -57,13 +52,10 @@ pub(super) async fn started<C: Prints<QueueEntry>>(
 async fn started_elsewhere<C: Prints<QueueEntry>>(
     ctx: &CommandContext<C>,
     entry: &QueueEntry,
-    listed: Option<&MachineEntry>,
+    listed: &MachineEntry,
     machine: &Machine,
 ) -> Result<i32> {
-    let space = (entry
-        .space()
-        .or_else(|| listed.and_then(|listed| listed.entry.space())))
-    .with_context(|| {
+    let space = (entry.space().or_else(|| listed.entry.space())).with_context(|| {
         format!(
             "{} has no space recorded on machine {}",
             entry.name, machine.name

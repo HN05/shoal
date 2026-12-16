@@ -1,54 +1,21 @@
-use anyhow::{Context as _, Result, bail, ensure};
-use shoal_ids::member_ids::MemberId;
-use shoal_protocol::model::PooledEntry;
-use shoal_selectors::Selector;
+use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::model::{PooledEntry, QueueTarget};
 
 use crate::{
     cli::{commands::queued_agents, context::Context, ui},
+    client::queue,
     model::{MachineEntry, Queues},
-    state::{QueueKind, QueueState},
+    state::QueueState,
 };
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_names::SpaceName;
 
-pub(super) struct Selected {
-    pub(super) id: String,
-    pub(super) machine: Option<MemberId>,
-    /// Its listing, unless the daemon is left to refuse what it names.
-    pub(super) listed: Option<MachineEntry>,
-}
-
-impl Selected {
-    fn of(listed: &MachineEntry) -> Self {
-        Self {
-            id: listed.entry.id.to_string(),
-            machine: listed.elsewhere().map(|machine| machine.id.clone()),
-            listed: Some(listed.clone()),
-        }
-    }
-
-    /// `selector`, which names no listed entry, as this machine's daemon
-    /// reads it.
-    fn unlisted(selector: String) -> Self {
-        Self {
-            id: selector,
-            machine: None,
-            listed: None,
-        }
-    }
-}
-
-pub(super) enum Target {
-    Entry(Box<Selected>),
-    Pooled(PooledEntry),
-}
-
-impl From<Waiting> for Target {
+impl From<Waiting> for QueueTarget {
     /// The target of what a picker offered, kept as it was listed: a
     /// pooled start a machine claimed meanwhile is then refused rather
     /// than named again as that machine's entry.
     fn from(waiting: Waiting) -> Self {
         match waiting {
-            Waiting::Entry(listed) => Self::Entry(Box::new(Selected::of(&listed))),
+            Waiting::Entry(listed) => Self::Entry(listed),
             Waiting::Pooled(space) => Self::Pooled(space),
         }
     }
@@ -89,125 +56,28 @@ impl Waiting {
             Self::Pooled(space) => &space.name,
         }
     }
-
-    pub(super) fn selector(&self) -> String {
-        match self {
-            Self::Entry(listed) => listed.entry.id.to_string(),
-            Self::Pooled(space) => space.id.to_string(),
-        }
-    }
 }
 
 pub(super) async fn waiting(ctx: &Context) -> Result<Vec<Waiting>> {
     Ok(Waiting::in_queues(queued_agents::everywhere(ctx).await?))
 }
 
+/// What `selector` names, as the daemon resolves it, else what the user
+/// picks among the waiting work `offered` accepts.
 pub(super) async fn target(
     ctx: &Context,
     selector: Option<String>,
     prompt: &str,
-) -> Result<Target> {
+    offered: impl Fn(&Waiting) -> bool,
+) -> Result<QueueTarget> {
     if let Some(selector) = selector {
-        return named_target(ctx, selector).await;
+        return queue::target(&ctx.paths, selector).await;
     }
-    let waiting = waiting(ctx).await?;
+    let mut waiting = waiting(ctx).await?;
+    waiting.retain(offered);
     ensure!(!waiting.is_empty(), "no agents wait in the queue");
     ui::require_argument(ctx, "queue entry", "entry")?;
     Ok(pick(ctx, &waiting, prompt).await?.into())
-}
-
-pub(super) async fn named_pooled(
-    ctx: &Context,
-    selector: Option<&str>,
-) -> Result<Option<PooledEntry>> {
-    let Some(selector) = selector else {
-        return Ok(None);
-    };
-    let queues = queued_agents::everywhere(ctx).await?;
-    Ok(queues.find_pooled(selector).cloned())
-}
-
-/// The start in the hub's pool whose space `selector` names, else the
-/// entry it names.
-async fn named_target(ctx: &Context, selector: String) -> Result<Target> {
-    let queues = queued_agents::everywhere(ctx).await?;
-    if let Some(space) = queues.find_pooled(&selector) {
-        return Ok(Target::Pooled(space.clone()));
-    }
-    let selected = named_in(ctx, &queues, selector).await?;
-    Ok(Target::Entry(Box::new(selected)))
-}
-
-pub(super) async fn selected_among(
-    ctx: &Context,
-    selector: Option<String>,
-    prompt: &str,
-    offered: impl Fn(&MachineEntry) -> bool,
-) -> Result<Selected> {
-    if let Some(selector) = selector {
-        return named(ctx, selector).await;
-    }
-    let mut waiting = waiting(ctx).await?;
-    waiting.retain(|waiting| waiting.entry().is_some_and(&offered));
-    ensure!(!waiting.is_empty(), "no agents wait in the queue");
-    ui::require_argument(ctx, "queue entry", "entry")?;
-    let picked = pick(ctx, &waiting, prompt).await?;
-    let listed = picked.entry().context("picker returned a pooled start")?;
-    Ok(Selected::of(listed))
-}
-
-/// The entry `selector` names on any machine: an entry by its ID, else a
-/// space by its number or ID, for its entry, as the listing's rows and the
-/// notices of a stopped agent name it. Anything else is left for the daemon
-/// to refuse.
-async fn named(ctx: &Context, selector: String) -> Result<Selected> {
-    let queues = queued_agents::everywhere(ctx).await?;
-    named_in(ctx, &queues, selector).await
-}
-
-async fn named_in(ctx: &Context, queues: &Queues, selector: String) -> Result<Selected> {
-    if let Some(listed) = queues.find(&selector) {
-        return Ok(Selected::of(listed));
-    }
-    let Ok(space) = SpaceSelector::parse(&selector) else {
-        return Ok(Selected::unlisted(selector));
-    };
-    let numbers = queued_agents::space_numbers(ctx).await?;
-    match space_entry(queues, &numbers, &space)? {
-        Some(listed) => Ok(Selected::of(listed)),
-        None => Ok(Selected::unlisted(selector)),
-    }
-}
-
-/// The entry, of any machine's queue, of the space among `numbers` that
-/// `selector` names: its agent's launch or restore, else its only entry.
-/// Several entries without an agent's, such as commands, are ambiguous.
-fn space_entry<'a>(
-    queues: &'a Queues,
-    numbers: &ui::SpaceNumbers,
-    selector: &SpaceSelector,
-) -> Result<Option<&'a MachineEntry>> {
-    let Some((space, number)) =
-        (numbers.iter()).find(|(id, number)| selector.selects(id, **number))
-    else {
-        return Ok(None);
-    };
-    let entries: Vec<&MachineEntry> = (queues.entries.iter())
-        .filter(|listed| listed.entry.space() == Some(space))
-        .collect();
-    let agent = (entries.iter())
-        .find(|listed| matches!(listed.entry.kind, QueueKind::Launch | QueueKind::Restore));
-    match (agent, entries.as_slice()) {
-        (Some(agent), _) => Ok(Some(agent)),
-        (None, []) => Ok(None),
-        (None, [only]) => Ok(Some(only)),
-        (None, _) => {
-            bail!(
-                "space {number} has several entries in the agent queue; shoal queue picks one",
-                number = Selector::from(number)
-            )
-        }
-    }
 }
 
 pub(super) async fn pick(ctx: &Context, waiting: &[Waiting], prompt: &str) -> Result<Waiting> {

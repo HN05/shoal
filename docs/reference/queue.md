@@ -784,7 +784,8 @@ Each `entry` gives:
 `--now` does. It takes the entry's ID or its space's selector or ID.
 For example, `shoal queue start s.` starts the current space's entry.
 A space selects its agent's launch or restore, or else its only entry; a space with
-several other entries, such as commands, is refused. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update. An entry
+several other entries, such as commands, is refused. It selects among the
+entries the caller acts on, as [Scope](#scope) says. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update. An entry
 already starting is left to start, and the command reports it. It refuses:
 
 - a launch that something still blocks, such as the work whose branch it

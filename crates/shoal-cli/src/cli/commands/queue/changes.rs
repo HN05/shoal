@@ -1,7 +1,7 @@
 use anyhow::{Result, ensure};
 use shoal_selectors::Selector;
 
-use super::selection::{self, Selected, Target};
+use super::selection::{self, Waiting};
 use crate::client::output::queue::Granted;
 use crate::client::queue;
 use crate::{
@@ -13,7 +13,11 @@ use crate::{
     model::{MachineEntry, QueueEntry},
     state::QueueKind,
 };
-use shoal_protocol::{hub::MachineSelector, model::PooledEntry, space_names::SpaceSelector};
+use shoal_protocol::{
+    hub::MachineSelector,
+    model::{PooledEntry, QueueTarget},
+    space_names::SpaceSelector,
+};
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Starting {
@@ -34,33 +38,60 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     let attach = starting.attach;
     ensure!(!attach || ctx.on_terminal(), "--attach requires a terminal");
     let entry = ui::current_space_text(ctx, entry).await?;
-    if let Some(pooled) = selection::named_pooled(ctx, entry.as_deref()).await? {
-        ensure!(!attach, "--attach applies to an entry of a machine's queue");
+    if entry.is_none() {
+        ensure_no_machine(&starting)?;
+    }
+    let offered = |waiting: &Waiting| match waiting {
+        Waiting::Entry(listed) => !attach || super::attach::offered(listed),
+        Waiting::Pooled(_) => false,
+    };
+    let target = selection::target(ctx, entry, "Start> ", offered).await?;
+    start_target(ctx, target, starting).await
+}
+
+/// Start `target` now, regardless of the limits, as `starting` says.
+pub(super) async fn start_target<C: Prints<QueueEntry> + Prints<Granted>>(
+    ctx: &CommandContext<C>,
+    target: QueueTarget,
+    starting: Starting,
+) -> Result<i32> {
+    let listed = match target {
+        QueueTarget::Pooled(pooled) => {
+            ensure!(
+                !starting.attach,
+                "--attach applies to an entry of a machine's queue"
+            );
+            authorize_elsewhere(ctx).await?;
+            return grant_pooled(ctx, pooled, starting.machine).await;
+        }
+        QueueTarget::Entry(listed) => *listed,
+    };
+    ensure_no_machine(&starting)?;
+    let machine = listed.elsewhere().map(|machine| machine.id.clone());
+    if machine.is_some() {
         authorize_elsewhere(ctx).await?;
-        return grant_pooled(ctx, pooled, starting.machine).await;
     }
-    ensure!(
-        starting.machine.is_none(),
-        "--machine applies to a start or CI job that waits in the hub's pool"
-    );
-    let offered = |listed: &MachineEntry| !attach || super::attach::offered(listed);
-    let selected = selection::selected_among(ctx, entry, "Start> ", offered).await?;
-    if selected.machine.is_some() {
-        authorize_elsewhere(ctx).await?;
+    if starting.attach {
+        super::attach::require_session(&listed)?;
     }
-    if attach {
-        super::attach::require_session(&selected)?;
-    }
-    let machine = selected.machine.clone();
-    let entry = queue::start(&ctx.paths, selected.id.clone(), machine).await?;
+    let id = listed.entry.id.to_string();
+    let entry = queue::start(&ctx.paths, id, machine).await?;
     ctx.emit(
         &format!("Starting {} from the agent queue", entry.name),
         entry.clone(),
     )?;
-    if attach {
-        return super::attach::started(ctx, &entry, &selected).await;
+    if starting.attach {
+        return super::attach::started(ctx, &entry, &listed).await;
     }
     Ok(0)
+}
+
+fn ensure_no_machine(starting: &Starting) -> Result<()> {
+    ensure!(
+        starting.machine.is_none(),
+        "--machine applies to a start or CI job that waits in the hub's pool"
+    );
+    Ok(())
 }
 
 /// Have the command carry an approval of its start ahead of the queue
@@ -101,24 +132,28 @@ pub(super) async fn cancel<C: Prints<QueueEntry> + Prints<PooledEntry>>(
 ) -> Result<i32> {
     require_scope_token(ctx)?;
     let entry = ui::current_space_text(ctx, entry).await?;
-    let target = selection::target(ctx, entry, "Cancel> ").await?;
+    let target = selection::target(ctx, entry, "Cancel> ", |_| true).await?;
     cancel_target(ctx, target).await
 }
 
 pub(super) async fn cancel_target<C: Prints<QueueEntry> + Prints<PooledEntry>>(
     ctx: &CommandContext<C>,
-    target: Target,
+    target: QueueTarget,
 ) -> Result<i32> {
     require_scope_token(ctx)?;
     match target {
-        Target::Entry(selected) => remove(ctx, *selected).await,
-        Target::Pooled(space) => cancel_pooled(ctx, space).await,
+        QueueTarget::Entry(listed) => remove(ctx, *listed).await,
+        QueueTarget::Pooled(space) => cancel_pooled(ctx, space).await,
     }
 }
 
 /// A restore's agent stays stopped.
-async fn remove<C: Prints<QueueEntry>>(ctx: &CommandContext<C>, selected: Selected) -> Result<i32> {
-    let entry = queue::remove(&ctx.paths, selected.id, selected.machine).await?;
+async fn remove<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
+    listed: MachineEntry,
+) -> Result<i32> {
+    let machine = listed.elsewhere().map(|machine| machine.id.clone());
+    let entry = queue::remove(&ctx.paths, listed.entry.id.to_string(), machine).await?;
     let space = match &entry.space_id {
         Some(id) => crate::client::spaces::shown(&ctx.paths, id)
             .await

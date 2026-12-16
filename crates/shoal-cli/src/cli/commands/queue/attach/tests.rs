@@ -20,14 +20,6 @@ fn listed(kind: &str, here: bool, space: Option<&str>) -> MachineEntry {
     .unwrap()
 }
 
-fn selected(listed: MachineEntry) -> Selected {
-    Selected {
-        id: "entry".into(),
-        machine: None,
-        listed: Some(listed),
-    }
-}
-
 #[test]
 fn launches_and_restores_offer_a_session_to_attach_on_any_machine_with_their_space() {
     assert!(offered(&listed("launch", true, None)));
@@ -42,19 +34,12 @@ fn launches_and_restores_offer_a_session_to_attach_on_any_machine_with_their_spa
 
 #[test]
 fn attaching_is_refused_without_a_session_or_another_machine_s_space() {
-    require_session(&selected(listed("restore", true, Some("ui")))).unwrap();
-    require_session(&selected(listed("launch", false, Some("ui")))).unwrap();
-    let spaceless = require_session(&selected(listed("launch", false, None)));
+    require_session(&listed("restore", true, Some("ui"))).unwrap();
+    require_session(&listed("launch", false, Some("ui"))).unwrap();
+    let spaceless = require_session(&listed("launch", false, None));
     let error = spaceless.unwrap_err().to_string();
     assert!(error.contains("on machine fedora has no space"), "{error}");
-    let sessionless = require_session(&selected(listed("job", true, None)));
+    let sessionless = require_session(&listed("job", true, None));
     let error = sessionless.unwrap_err().to_string();
     assert!(error.contains("starts no agent session"), "{error}");
-    // What names no listed entry is left for the daemon to refuse.
-    let unlisted = Selected {
-        id: "gone".into(),
-        machine: None,
-        listed: None,
-    };
-    require_session(&unlisted).unwrap();
 }
