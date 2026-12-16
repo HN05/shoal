@@ -1354,3 +1354,117 @@ fn removal_releases_only_the_direct_wait_the_user_accepts() {
         assert_eq!(blockers[0]["target"], target.as_str(), "{progress}");
     }
 }
+
+fn seeded_outputs(policy: &str) -> Fixture {
+    let config = format!("[permissions]\nadmin = '{policy}'\ncontrol_any_space = '{policy}'\n");
+    let mut fixture = Fixture::with_config(Some(&config));
+    install_test_script(
+        fixture.repo.join("seed.sh"),
+        "#!/bin/sh\nmkdir -p out/seed\n",
+    );
+    git(&fixture.repo, &["add", "seed.sh"]);
+    let seed = "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n";
+    commit_file(&fixture.repo, ".shoal.toml", seed);
+    // The daemon refreshes every repository's seed as it starts.
+    fixture.restart();
+    let listed = fixture.ok(&["repo", "ls"]);
+    let workspaces = listed[0]["workspaces_dir"].as_str().unwrap().to_owned();
+    let snapshot = Path::new(&workspaces).join(".seed/snapshot");
+    wait_until("the seed build", || snapshot.is_dir());
+    for name in ["agent", "outside"] {
+        let path = PathBuf::from(fixture.add(name)["path"].as_str().unwrap());
+        assert!(path.join("out/seed").is_dir(), "{}", path.display());
+        fs::write(path.join("out/extra"), "built since the seed").unwrap();
+    }
+    fixture
+}
+
+/// Run `shoal --json <args>` in `workspace` with its exported scope, as an
+/// agent's tool call does, outside any `shoal run`, which keeps outputs.
+fn as_agent(fixture: &Fixture, workspace: &str, args: &[&str]) -> Output {
+    let exported = fixture.ok(&["internal", "env", &fixture.id(workspace)]);
+    let env: std::collections::BTreeMap<String, String> = serde_json::from_value(exported).unwrap();
+    fixture
+        .command()
+        .envs(&env)
+        .arg("--json")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn extra_output(fixture: &Fixture, workspace: &str) -> PathBuf {
+    let status = fixture.ok(&["status", &fixture.id(workspace)]);
+    Path::new(status["workspace"]["path"].as_str().unwrap()).join("out/extra")
+}
+
+fn assert_no_approvals(fixture: &Fixture) {
+    let requests = fixture.ok(&["approvals"]);
+    assert_eq!(requests, serde_json::json!([]));
+}
+
+#[test]
+fn an_agent_proposing_admin_resets_its_own_outputs_without_approval() {
+    let fixture = seeded_outputs("propose");
+    let own = fixture.id("agent");
+    let extra = extra_output(&fixture, "agent");
+    let reset = |args: &[&str]| {
+        let output = as_agent(&fixture, "agent", args);
+        assert!(output.status.success(), "{}", printed(&output));
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let preview = reset(&["cleanup", "outputs", &own, "--dry-run"]);
+    assert!(
+        preview["outputs"][0]["outcome"]["reset"].is_object(),
+        "{preview}"
+    );
+    assert!(extra.exists());
+    let report = reset(&["cleanup", "outputs", &own]);
+    assert!(
+        report["outputs"][0]["outcome"]["reset"].is_object(),
+        "{report}"
+    );
+    assert!(!extra.exists());
+    assert_no_approvals(&fixture);
+
+    // Without a name, the reset considers only the space it controls, whose
+    // small output has too little to gain; named, the other space waits for
+    // control.
+    let outside = extra_output(&fixture, "outside");
+    let unnamed = reset(&["cleanup", "outputs", "--dry-run"]);
+    let considered: Vec<_> = (unnamed["outputs"].as_array().unwrap().iter())
+        .map(|output| output["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(considered, [own.as_str()], "{unnamed}");
+    let named = as_agent(
+        &fixture,
+        "agent",
+        &["cleanup", "outputs", &fixture.id("outside")],
+    );
+    let pending = super::approvals::pending_approval(named);
+    assert_eq!(pending["target"], "action/control_any_space", "{pending}");
+    assert!(outside.exists());
+}
+
+#[test]
+fn an_agent_denied_admin_resets_its_own_outputs() {
+    let fixture = seeded_outputs("deny");
+    let extra = extra_output(&fixture, "agent");
+    let output = as_agent(
+        &fixture,
+        "agent",
+        &["cleanup", "outputs", &fixture.id("agent")],
+    );
+    assert!(output.status.success(), "{}", printed(&output));
+    assert!(!extra.exists());
+    let outside = extra_output(&fixture, "outside");
+    let named = as_agent(
+        &fixture,
+        "agent",
+        &["cleanup", "outputs", &fixture.id("outside")],
+    );
+    assert!(!named.status.success(), "{}", printed(&named));
+    assert_ne!(named.status.code(), Some(2), "{}", printed(&named));
+    assert!(outside.exists());
+    assert_no_approvals(&fixture);
+}

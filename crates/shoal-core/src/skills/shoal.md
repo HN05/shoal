@@ -696,9 +696,10 @@ Other keys govern administering Shoal and actions that reach beyond a space.
 `shoal config reference` says what each key governs and its default. These
 are the ones agents meet most:
 
-- `admin`: administering Shoal, such as `config set`, `repo add`, `cleanup`,
-  `setup --skip`, `contribute` and restoring removed workspaces. You set a
-  permission in config only to a value your space holds.
+- `admin`: administering Shoal, such as `config set`, `repo add`, `cleanup`
+  other than `cleanup outputs`, `setup --skip`, `contribute` and restoring
+  removed workspaces. You set a permission in config only to a value your
+  space holds.
 - `skip_queue`: starting agents, commands and jobs ahead of the queue, with
   `--now`, `--focus` or `queue start`.
 - `user_holds`: releasing the user's holds and removing what the user holds.

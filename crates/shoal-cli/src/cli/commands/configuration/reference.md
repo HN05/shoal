@@ -878,9 +878,9 @@ Each key governs these actions:
   asks permission for, as its tool's own config decides.
 - `admin`: the rest of administering Shoal. That covers changing its config;
   registering, renaming and removing repositories, their local config and
-  kept branches; `shoal cleanup`, `shoal setup --skip` and
-  `shoal contribute`; adopting worktrees; restoring, copying and moving
-  workspaces.
+  kept branches; `shoal cleanup` except `cleanup outputs`;
+  `shoal setup --skip` and `shoal contribute`; adopting worktrees;
+  restoring, copying and moving workspaces.
 
 An agent sets a permission in config only to a value its space holds. It
 changes a trigger only where its `triggers` is `"direct"`. Replacing the
