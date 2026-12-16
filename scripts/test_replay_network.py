@@ -1,0 +1,27 @@
+import unittest
+from pathlib import Path
+
+import replay_network
+
+
+class ReplayCommandTests(unittest.TestCase):
+    def test_names_each_machine_with_its_memory_and_copy(self):
+        options = replay_network.parse([
+            "--machine", "laptop", "24", "state.db", "--machine", "server", "96", "server.db",
+            "--intermittent", "laptop", "--hours", "6", "--json"])
+
+        command = replay_network.replay_command([Path("a.db"), Path("b.db")], options)
+
+        arguments = command[command.index("--") + 1:]
+        self.assertEqual(arguments, [
+            "--machine", "laptop:24:a.db", "--machine", "server:96:b.db",
+            "--intermittent", "laptop", "--estimates", "calibrated", "--hours", "6", "--json"])
+
+    def test_refuses_two_machines_of_one_name(self):
+        with self.assertRaises(SystemExit):
+            replay_network.parse([
+                "--machine", "laptop", "24", "a.db", "--machine", "laptop", "48", "b.db"])
+
+
+if __name__ == "__main__":
+    unittest.main()

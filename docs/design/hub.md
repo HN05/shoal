@@ -1956,6 +1956,9 @@ frees. A bidder that cannot tell its seed delay extends nothing, and a warm
 machine that is full is not waited for. The bidders hold their room while
 the window stays open.
 
+A [replay of several machines](queue.md#pooled-work-across-machines) measures
+this window and the seed delay stage against the work the machines recorded.
+
 A bid's call waits at most two seconds for its answer. While the window
 stays open past that, the hub keeps the bid and answers that it is pending.
 The bidder keeps its claim and bids again on its next look at the pool, which

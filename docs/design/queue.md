@@ -1645,6 +1645,47 @@ estimate nothing. `scripts/replay_queue.py` copies a store and prints the
 recorded waits with the replay. A changed policy is measured by replaying the
 same copy with it and without it.
 
+#### Pooled work across machines
+
+A replay of several machines places their pooled starts and CI jobs again,
+through the hub's [bids](hub.md#bids) and its arbitration, so a placement
+policy shows as numbers too. `scripts/replay_network.py` copies each
+machine's store. It prints the pooled work's waits and runs under `balanced`
+and under `balanced` with no seed delays, beside each machine's own work.
+
+Each machine replays its own work as a replay of one machine does. Every CI
+job counts as pooled, since a machine of a network reports its jobs to the
+pool. A start counts as pooled where its wait records that its machine
+claimed it from the pool. Pooled work arrives when its claimer queued it,
+since no store records when it joined the pool.
+
+The hub offers each pooled task to the machines that take it: those with its
+repository, matched by name, and for a job those whose runner ran that
+repository's jobs. Each machine's admission weighs the offer and bids where
+it picks it, and the bid's claim holds room. After each step the hub
+arbitrates the bids as its window does and grants the task, which the winner
+then starts first. A pooled start takes the default mode, a heavy agent in a
+new worktree. Each machine is `always_on` unless the replay names it
+`intermittent`. No machine reports a speed or counts as a start's caller.
+
+Each machine's seed follows the seed builds the replay runs there, as its
+machine recorded them. The default branch moves when a machine's queue takes
+a seed build of it, and requests within two minutes of a move are that move,
+as another machine saw it. A seed is current once a build that started after
+the latest move ends whole. Its delay follows the rule of the
+[capacity report](hub.md#capacity-reports), over the builds that ended before
+and during the replay.
+
+A CI job runs as long as its recorded run took, less the seed delay of the
+machine that ran it as it started there, plus that of the machine the replay
+grants it to. A job rebuilds what a seed behind leaves out, which is the
+cost the bid window weighs. A start's agent runs as long wherever it starts,
+so its seed delay shows only in the report.
+
+The report gives the pooled starts' and jobs' waits from arrival to start
+under each policy, the jobs' runs, the seed delays of the machines they went
+to, and how much pooled work each machine started.
+
 ## Pooled starts
 
 Each machine sees one queue: its own entries, plus the starts and CI jobs in

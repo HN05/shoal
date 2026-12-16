@@ -1,0 +1,178 @@
+//! Replay the work copies of several machines' stores recorded, with the
+//! hub placing their pooled starts and CI jobs under each placement policy,
+//! and print the pooled work's waits and runs side by side.
+//! `scripts/replay_network.py` copies the stores and runs it.
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    time::Duration,
+};
+
+use anyhow::{Context, Result, bail};
+use rusqlite::{Connection, OpenFlags};
+use serde::Serialize;
+use shoal_agents::queue::replay::{
+    self, Estimates, Memory,
+    network::{self, Comparison, recording::MachineRecorded},
+    recording::{self, LeftOut},
+};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::time::UnixTime;
+
+/// The schemas whose records the recording reads.
+const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agents::SCHEMA];
+
+/// What the command line asks for.
+struct Options {
+    machines: Vec<MachineOption>,
+    estimates: Estimates,
+    /// How far before the latest recorded start of any machine the replay
+    /// begins.
+    window: Duration,
+    json: bool,
+}
+
+/// A machine the command line names.
+struct MachineOption {
+    name: String,
+    memory: Memory,
+    store: PathBuf,
+    always_on: bool,
+}
+
+/// What the replay printed as JSON.
+#[derive(Serialize)]
+struct Printed {
+    left_out: BTreeMap<String, LeftOut>,
+    estimates: Estimates,
+    replay: Comparison,
+}
+
+fn main() -> Result<()> {
+    let options = options(std::env::args().skip(1))?;
+    let connections = (options.machines.iter())
+        .map(|machine| {
+            let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
+            Connection::open_with_flags(&machine.store, flags)
+                .with_context(|| format!("open {}", machine.store.display()))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let dbs = (connections.iter())
+        .map(|db| shoal_store::test_support::read_with(db, RECORDED))
+        .collect::<Result<Vec<_>>>()?;
+    let latest = dbs
+        .iter()
+        .filter_map(|db| recording::latest_start(db))
+        .max();
+    let since = latest.map_or(UnixTime::EPOCH, |latest| latest - options.window);
+    let mut machines = Vec::new();
+    for (machine, db) in options.machines.iter().zip(&dbs) {
+        machines.push(MachineRecorded {
+            name: machine.name.clone(),
+            always_on: machine.always_on,
+            memory: machine.memory,
+            recorded: recording::read_since(db, since)?,
+            origins: origins(db.state()),
+        });
+    }
+    let (machines, left_out) = network::recording::network(machines);
+    let printed = Printed {
+        left_out,
+        estimates: options.estimates,
+        replay: network::compare(&machines, replay::HORIZON, options.estimates),
+    };
+    match options.json {
+        true => shoal_core::outln!("{}", serde_json::to_string_pretty(&printed)?),
+        false => shoal_core::out!("{}", text(&printed)),
+    }
+    Ok(())
+}
+
+/// What names each repository of `state` across machines: its name, since
+/// a copy of a store carries no checkout to read its remote from.
+fn origins(state: &shoal_store::State) -> HashMap<RepositoryId, String> {
+    (shoal_store::repositories::repositories(state).into_iter())
+        .map(|repository| (repository.id.clone(), repository.display_name().to_owned()))
+        .collect()
+}
+
+/// `printed` for people to read.
+fn text(printed: &Printed) -> String {
+    let mut text = String::new();
+    for (name, left_out) in &printed.left_out {
+        if left_out.lost + left_out.stopped > 0 {
+            text += &format!(
+                "{name}: left out {} waits whose runs were lost and {} that Shoal stopped\n",
+                left_out.lost, left_out.stopped
+            );
+        }
+    }
+    let estimates = match printed.estimates {
+        Estimates::Recorded => "recorded",
+        Estimates::Calibrated => "calibrated",
+    };
+    text + &format!(
+        "Replay with {estimates} estimates\n{}",
+        printed.replay.render()
+    )
+}
+
+/// The options `args` give.
+fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
+    let mut machines = Vec::new();
+    let mut intermittent = Vec::new();
+    let mut estimates = Estimates::Calibrated;
+    let mut hours = 24;
+    let mut json = false;
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().with_context(|| format!("{arg} takes a value"));
+        match arg.as_str() {
+            "--machine" => machines.push(machine(&value()?)?),
+            "--intermittent" => intermittent.push(value()?),
+            "--estimates" => {
+                estimates = match value()?.as_str() {
+                    "recorded" => Estimates::Recorded,
+                    "calibrated" => Estimates::Calibrated,
+                    other => bail!("--estimates is recorded or calibrated, not {other}"),
+                }
+            }
+            "--hours" => hours = value()?.parse()?,
+            "--json" => json = true,
+            other => bail!("unknown option {other}"),
+        }
+    }
+    if machines.is_empty() {
+        bail!("--machine NAME:GIB:STORE names each machine to replay");
+    }
+    for name in &intermittent {
+        let machine = (machines.iter_mut()).find(|machine| machine.name == *name);
+        machine
+            .with_context(|| format!("--intermittent {name} names no --machine"))?
+            .always_on = false;
+    }
+    Ok(Options {
+        machines,
+        estimates,
+        window: Duration::from_secs(hours * 3600),
+        json,
+    })
+}
+
+/// The machine `NAME:GIB:STORE` names: its name, the memory its work may
+/// use, which is critical past that, and its copy of the store.
+fn machine(value: &str) -> Result<MachineOption> {
+    let mut parts = value.splitn(3, ':');
+    let (Some(name), Some(gib), Some(store)) = (parts.next(), parts.next(), parts.next()) else {
+        bail!("--machine takes NAME:GIB:STORE, not {value}");
+    };
+    let work = gib.parse::<u64>()? << 30;
+    Ok(MachineOption {
+        name: name.to_owned(),
+        memory: Memory {
+            work,
+            critical: work,
+        },
+        store: PathBuf::from(store),
+        always_on: true,
+    })
+}
