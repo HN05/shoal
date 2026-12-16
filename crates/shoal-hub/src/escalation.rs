@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    time::Duration,
-};
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
 use schemars::JsonSchema;
@@ -9,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
-    approvals::DecisionStatus,
     hub::{
         directory::Directory,
         routing::{Told, ToldAbout, ToldRecord},
@@ -19,7 +15,10 @@ use shoal_protocol::{
 
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 use shoal_daemon_base::alerts::{About, NewAlert};
-use shoal_store::{Key, State, Write};
+use shoal_store::{Key, Write, watches::Watch};
+
+mod candidates;
+use candidates::{Batch, Candidates, Keys};
 
 shoal_store::stored_record! {
     pub(crate) EscalationKind(Escalated) kind hub_escalated_threads {
@@ -52,84 +51,72 @@ impl Escalated {
 
 const SWEEP: Duration = Duration::from_secs(60);
 
-const SETTLE: Duration = Duration::from_secs(1);
-
 impl Hub {
     pub(super) async fn escalate_waiting(&self, daemon: &dyn Daemon) {
-        let mut stored = self.store.watch_changes();
+        let mut stored = self.watch_candidates();
         let mut sweep = tokio::time::interval(SWEEP);
+        let mut candidates = Candidates::default();
+        let mut rebuild = true;
         loop {
-            tokio::select! {
-                _ = sweep.tick() => {}
-                changed = stored.changed() => {
-                    if changed.is_err() {
-                        return;
+            let keys = tokio::select! {
+                _ = sweep.tick() => {
+                    let all = candidates.sweep();
+                    match stored.drain() {
+                        Some(changes) => candidates.affected(self, changes, all),
+                        None => Some(all),
                     }
-                    tokio::time::sleep(SETTLE).await;
-                    stored.borrow_and_update();
                 }
+                changes = stored.changed() => candidates.affected(self, changes, Keys::default()),
+            };
+            let keys = if rebuild { None } else { keys };
+            if keys.as_ref().is_some_and(Keys::is_empty) {
+                continue;
             }
-            if let Err(error) = self
-                .slow_record
-                .pass("hub escalation", self.escalate_once(daemon))
-                .await
-            {
+            let pass = self.escalate_once(daemon, &mut candidates, &mut stored, keys);
+            let result = self.slow_record.pass("hub escalation", pass).await;
+            rebuild = result.is_err();
+            if let Err(error) = result {
                 log!("hub: could not pass on what waits for an offline coordinator: {error:#}");
             }
         }
     }
 
-    async fn escalate_once(&self, daemon: &dyn Daemon) -> Result<()> {
+    async fn escalate_once(
+        &self,
+        daemon: &dyn Daemon,
+        candidates: &mut Candidates,
+        stored: &mut Watch,
+        keys: Option<Keys>,
+    ) -> Result<()> {
         let Some(settings) = self.hub_settings(daemon) else {
             return Ok(());
         };
-        let after = Duration::from_secs(settings.escalate_after_minutes * 60);
-        // Not in a hub, or cut off from it, a machine cannot tell who is
-        // offline.
+        let mut batch = self.refresh_candidates(candidates, keys).await?;
+        if batch.is_empty() {
+            return Ok(());
+        }
         let Ok(Some((own, directory))) = self.hub_directory(daemon).await else {
             return Ok(());
         };
-        let now = UnixTime::now();
+        if let Some(changes) = stored.drain() {
+            let keys = candidates.affected(self, changes, batch.checks());
+            batch = self.refresh_candidates(candidates, keys).await?;
+        }
         let deciders = Deciders {
             own: &own,
             directory: &directory,
-            now,
-            after,
+            now: UnixTime::now(),
+            after: Duration::from_secs(settings.escalate_after_minutes * 60),
         };
-        for request in daemon.approvals().approval_requests(None).await? {
-            let Some(decider) = request.decider.as_ref() else {
-                continue;
-            };
-            // This machine's own rules cover a decider here, which the hub
-            // may not list yet.
-            if request.status != DecisionStatus::Pending
-                || daemon.spaces().find_space(decider).await?.is_some()
-            {
-                continue;
-            }
-            if deciders.unavailable(decider, request.created_at) {
-                daemon.approvals().pass_past_decider(&request).await?;
-            }
+        self.pass_on(daemon, deciders.due(batch)).await
+    }
+
+    async fn pass_on(&self, daemon: &dyn Daemon, batch: Batch) -> Result<()> {
+        for request in batch.requests {
+            daemon.approvals().pass_past_decider(&request).await?;
         }
-        let offline = offline_since(&directory, now);
-        let waited = |created: UnixTime, decider: &SpaceId| {
-            (offline.get(decider))
-                .is_some_and(|since| now.duration_since(created.max(*since)) >= after)
-        };
-        let waiting: Vec<Waiting> = (daemon.threads().open_threads().await?.into_iter())
-            .filter_map(Waiting::of)
-            .collect();
-        let kept = waiting.clone();
-        self.store
-            .write(move |tx| forget_answered(tx, &kept))
-            .await?;
-        for waiting in waiting {
-            let Some(holder) = waiting.thread.holder.space() else {
-                continue;
-            };
-            if waited(waiting.since, &holder.id) && !self.escalated(&waiting) {
-                self.pass_thread_on(daemon, &waiting).await?;
-            }
+        for waiting in batch.waiting {
+            self.pass_thread_on(daemon, &waiting).await?;
         }
         Ok(())
     }
@@ -165,15 +152,10 @@ impl Hub {
                 (daemon.messages().alert(&SpaceId::root(), alert, true)).await?;
             }
         }
-        let waiting = waiting.clone();
+        let marker = waiting.escalation();
         self.store
-            .write(move |tx| record_escalated(tx, &waiting))
+            .write(move |tx| record_escalated(tx, marker))
             .await
-    }
-
-    fn escalated(&self, waiting: &Waiting) -> bool {
-        let key = waiting.escalation().key();
-        (self.store.state()).get::<EscalationKind>(&key).is_some()
     }
 }
 
@@ -206,6 +188,28 @@ struct Deciders<'a> {
 }
 
 impl Deciders<'_> {
+    fn due(&self, mut batch: Batch) -> Batch {
+        batch.requests.retain(|request| {
+            request
+                .decider
+                .as_ref()
+                .is_some_and(|decider| self.unavailable(decider, request.created_at))
+        });
+        if batch.waiting.is_empty() {
+            return batch;
+        }
+        let offline = offline_since(self.directory, self.now);
+        batch.waiting.retain(|waiting| {
+            let Some(holder) = waiting.thread.holder.space() else {
+                return false;
+            };
+            offline.get(&holder.id).is_some_and(|since| {
+                self.now.duration_since(waiting.since.max(*since)) >= self.after
+            })
+        });
+        batch
+    }
+
     fn unavailable(&self, decider: &SpaceId, created: UnixTime) -> bool {
         let listed = (self.directory.spaces.iter()).find(|listed| &listed.space.id == decider);
         let Some(listed) = listed else {
@@ -234,21 +238,9 @@ fn offline_since(directory: &Directory, now: UnixTime) -> HashMap<SpaceId, UnixT
         .collect()
 }
 
-fn record_escalated(tx: &Write<'_>, waiting: &Waiting) -> Result<()> {
-    tx.put(&EscalationWriter::new(), waiting.escalation());
+fn record_escalated(tx: &Write<'_>, marker: Escalated) -> Result<()> {
+    tx.put(&EscalationWriter::new(), marker);
     Ok(())
-}
-
-fn forget_answered(tx: &Write<'_>, waiting: &[Waiting]) -> Result<()> {
-    let waiting: HashSet<_> = waiting.iter().map(Waiting::escalation).collect();
-    for answered in escalations(&tx.state()).difference(&waiting) {
-        tx.remove(&EscalationWriter::new(), &answered.key());
-    }
-    Ok(())
-}
-
-fn escalations(state: &State) -> HashSet<Escalated> {
-    state.all::<EscalationKind>().cloned().collect()
 }
 
 #[cfg(test)]

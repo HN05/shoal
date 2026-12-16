@@ -1101,6 +1101,18 @@ next party above with an agent on a connected machine, which space 0 ends. An
 approval request whose decider elsewhere lost its agent or is gone passes on
 the same way at once.
 
+Each machine watches pending requests, thread turns, space identities and
+escalation records before its first read. A change checks the affected
+requests and threads immediately. A space change finds them through the
+current decider, holder and thread numbering indexes. A watch overflow
+rebuilds the set of candidates. The machine checks for changes again when
+the directory arrives.
+
+Every minute the machine rechecks candidates for elapsed time and changes
+in remote availability. If the hub is unreachable, the machine keeps the
+candidates for the next sweep. A thread passes on once per waiting turn.
+An answer or removal retires that turn's escalation record.
+
 ## Availability
 
 Each machine is `always_on` or `intermittent`. A machine acts on its

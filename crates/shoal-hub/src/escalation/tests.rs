@@ -108,3 +108,53 @@ pub(super) fn escalations() -> Vec<Escalated> {
         created_at: UnixTime::from_seconds(1_700_000_000),
     }]
 }
+
+pub(super) fn thread(holder: &str) -> Thread {
+    serde_json::from_value(json!({
+        "id": 1, "space_number": 1, "item": 1, "space_id": "chat", "space": "chat",
+        "kind": "question", "name": "Which database?", "opener": "user",
+        "holder": {"kind": "space", "id": holder}, "created_at": 0,
+        "posts": [{"id": 1, "number": 1, "side":"opener", "sender":"user", "created_at": 120, "text":"Which?"}]
+    })).unwrap()
+}
+
+pub(super) fn directory() -> Directory {
+    serde_json::from_value(json!({
+        "machines": [{
+            "id": "desk", "number": 2, "kind": "machine", "name": "desk", "version": null,
+            "joined_at": 0, "last_seen": 100, "connected": false, "hub": false
+        }],
+        "spaces": [{
+            "machine": "desk", "id": "holder", "number": 2, "name": "holder",
+            "status": "working", "agent": true, "parent": SpaceId::ROOT, "reported_at": 0
+        }]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_waiting_turn_counts_from_the_later_of_the_post_and_the_restart_window() {
+    let own = shoal_ids::member_ids::MemberId::from("here".to_owned());
+    let due = |directory: &Directory, now| {
+        let batch = Batch {
+            requests: Vec::new(),
+            waiting: vec![Waiting::of(thread("holder")).unwrap()],
+        };
+        let deciders = Deciders {
+            own: &own,
+            directory,
+            now: UnixTime::from_seconds(now),
+            after: SWEEP,
+        };
+        !deciders.due(batch).is_empty()
+    };
+    let mut directory = directory();
+    assert!(!due(&directory, 179));
+    assert!(due(&directory, 180));
+    directory.machines[0].restarting_until = Some(UnixTime::from_seconds(240));
+    assert!(!due(&directory, 239));
+    assert!(!due(&directory, 299));
+    assert!(due(&directory, 300));
+    directory.machines[0].connected = true;
+    assert!(!due(&directory, 400));
+}
