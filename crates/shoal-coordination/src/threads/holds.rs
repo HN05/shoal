@@ -52,19 +52,27 @@ const HOLDS_BY_THREAD: Index<StoredThreadHold> = Index {
 fn hold_key(thread: i64, keeper: &Keeper) -> Key {
     let keeper = match keeper {
         Keeper::User => "user".to_owned(),
-        Keeper::Space { space_id } => format!("space:{space_id}"),
+        Keeper::Space { space_id } | Keeper::Elsewhere { space_id } => {
+            format!("space:{space_id}")
+        }
         Keeper::Review { review_id, .. } => format!("review:{review_id}"),
     };
     Key::of(&[&thread.to_string(), &keeper])
 }
 
-/// What holds a thread: the user, a space, or a review of a workspace,
-/// which holds the threads of its findings while it exists.
+/// What holds a thread: the user, a space of this machine or another, or
+/// a review of a workspace, which holds the threads of its findings while
+/// it exists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "by", rename_all = "snake_case")]
 pub(crate) enum Keeper {
     User,
     Space {
+        space_id: SpaceId,
+    },
+    /// A space of another machine, which keeps the space's record, so the
+    /// hold stays until it is released or the thread goes.
+    Elsewhere {
         space_id: SpaceId,
     },
     Review {
@@ -75,12 +83,14 @@ pub(crate) enum Keeper {
 
 impl Keeper {
     /// The party `party` stands for, space 0 for the user.
-    pub(crate) fn party(party: &SpaceId) -> Self {
-        match party.is_root() {
-            true => Self::User,
-            false => Self::Space {
-                space_id: party.clone(),
-            },
+    pub(crate) fn party(state: &State, party: &SpaceId) -> Self {
+        let space_id = party.clone();
+        if party.is_root() {
+            Self::User
+        } else if shoal_store::spaces::exists(state, party) {
+            Self::Space { space_id }
+        } else {
+            Self::Elsewhere { space_id }
         }
     }
 
@@ -88,7 +98,7 @@ impl Keeper {
     /// workspace of the review that holds it.
     fn space(&self) -> Option<&SpaceId> {
         match self {
-            Self::User => None,
+            Self::User | Self::Elsewhere { .. } => None,
             Self::Space { space_id } => Some(space_id),
             Self::Review { workspace_id, .. } => Some(workspace_id),
         }

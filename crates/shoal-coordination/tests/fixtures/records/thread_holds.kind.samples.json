@@ -32,5 +32,13 @@
       "space_id": "lead"
     },
     "thread_id": 2
+  },
+  {
+    "created_at": 1795721160,
+    "keeper": {
+      "by": "elsewhere",
+      "space_id": "away"
+    },
+    "thread_id": 2
   }
 ]

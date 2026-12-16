@@ -12,7 +12,9 @@ INSERT INTO spaces(id,number,root_dir,disposable,record) VALUES ('lead',2,'/lead
 INSERT INTO spaces(id,number,root_dir,disposable,record) VALUES ('work',3,'/work',0,'{"name":"work","created_at":0}');
 INSERT INTO spaces(id,number,root_dir,disposable,record) VALUES ('own',4,'/own',0,'{"name":"own","created_at":0}');
 COMMIT;
--- At coordination migration 18, from which the user and a space hold
+-- At coordination migration 18, from which the user, a space here and a
+-- space of another machine hold
 -- threads, as log entries the store appends: MessagePack, uncompressed.
 INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','thread_holds','["1","user"]',0,X'84AA637265617465645F6174CE6B08878CA66B656570657281A26279A475736572A6726561736F6EB44B656570207468652064657369676E206E6F7465A97468726561645F696401');
 INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','thread_holds','["2","space:lead"]',0,X'83AA637265617465645F6174CE6B08878CA66B656570657282A26279A57370616365A873706163655F6964A46C656164A97468726561645F696402');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','thread_holds','["2","space:away"]',0,X'83AA637265617465645F6174CE6B0887C8A66B656570657282A26279A9656C73657768657265A873706163655F6964A461776179A97468726561645F696402');

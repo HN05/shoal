@@ -19,10 +19,10 @@ impl Coordination {
         reason: Option<String>,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
-        let (id, keeper) = (thread.id, Keeper::party(&caller.space_id));
-        let space = caller.space_id.clone();
+        let (id, space) = (thread.id, caller.space_id.clone());
         (self.store)
             .write(move |tx| {
+                let keeper = Keeper::party(&tx.state(), &space);
                 holds::place(tx, id, keeper, reason);
                 party_numbers::join(tx, id, &space)?;
                 records::reread(tx, id)
@@ -40,10 +40,11 @@ impl Coordination {
         number: ThreadNumber,
     ) -> Result<Option<Thread>> {
         let thread = self.readable_thread(daemon, caller, number).await?;
-        let (id, keeper) = (thread.id, Keeper::party(&caller.space_id));
+        let (id, space) = (thread.id, caller.space_id.clone());
         let selector = thread.number.thread();
         (self.store)
             .write(move |tx| {
+                let keeper = Keeper::party(&tx.state(), &space);
                 ensure!(
                     holds::release(tx, id, &keeper),
                     "{selector} has no hold of yours to release; `shoal view {selector}` lists \

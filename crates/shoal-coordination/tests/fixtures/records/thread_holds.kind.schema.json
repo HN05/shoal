@@ -33,6 +33,22 @@
         {
           "properties": {
             "by": {
+              "const": "elsewhere",
+              "type": "string"
+            },
+            "space_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "by",
+            "space_id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
               "const": "review",
               "type": "string"
             },

@@ -153,7 +153,7 @@ fn thread_holds(state: &State, spaces: &mut Spaces<'_>, id: i64) -> Result<Vec<T
     for hold in holds::of_thread(state, id) {
         let keeper = match &hold.keeper {
             Keeper::User => ThreadKeeper::User,
-            Keeper::Space { space_id } => ThreadKeeper::Space {
+            Keeper::Space { space_id } | Keeper::Elsewhere { space_id } => ThreadKeeper::Space {
                 space: spaces.party(space_id, &None, None)?,
             },
             Keeper::Review {

@@ -1,6 +1,9 @@
 use shoal_protocol::reviews::ReviewId;
 
+use shoal_ids::space_ids::SpaceId;
+
 use super::{Keeper, StoredThreadHold};
+use crate::threads::tests::{caller, open, tree};
 use crate::time::UnixTime;
 
 /// The holds of the migration sample: each finding's review's, which the
@@ -28,5 +31,43 @@ pub(super) fn records() -> Vec<StoredThreadHold> {
             None,
             1795721100,
         ),
+        hold(
+            2,
+            Keeper::Elsewhere {
+                space_id: "away".into(),
+            },
+            None,
+            1795721160,
+        ),
     ]
+}
+
+#[tokio::test]
+async fn a_space_of_another_machine_holds_a_thread_without_a_record_here() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    let id = thread.id;
+    (fixture.store())
+        .write(move |tx| {
+            let keeper = Keeper::party(&tx.state(), &SpaceId::from("away"));
+            super::place(tx, id, keeper, None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let held = (fixture.store())
+        .read(move |db| {
+            let holds = super::of_thread(db.state(), id);
+            Ok(holds
+                .into_iter()
+                .map(|hold| hold.keeper.clone())
+                .collect::<Vec<_>>())
+        })
+        .await
+        .unwrap();
+    let away = Keeper::Elsewhere {
+        space_id: "away".into(),
+    };
+    assert_eq!(held, [away]);
 }
