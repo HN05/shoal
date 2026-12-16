@@ -271,6 +271,7 @@ OUTPUTS = {
     "resume": Resumed,
     "review cancel": Review,
     "review ls": List[Review],
+    "review publish": List[Review],
     "review request": Review,
     "review submit": Review,
     "review vouch": Review,

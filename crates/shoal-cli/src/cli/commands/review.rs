@@ -15,6 +15,7 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 mod cancel;
+mod publish;
 mod request;
 pub(super) mod show;
 mod vouch;
@@ -44,6 +45,15 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
                 None => None,
             };
             cancel::cancel(&ctx, review, space).await
+        }
+        ReviewCommand::Publish(args) => {
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            let review = match args.review {
+                Some(review) => Some(numbered(&ctx, review, None).await?),
+                None => None,
+            };
+            publish::publish(&ctx, review, space).await
         }
         ReviewCommand::Vouch(args) => {
             let ctx = ctx.typed(&args);
@@ -85,6 +95,7 @@ pub(super) fn acting(command: &ReviewCommand) -> Acting {
         ReviewCommand::Submit(_)
         | ReviewCommand::Ls(_)
         | ReviewCommand::Cancel(_)
+        | ReviewCommand::Publish(_)
         | ReviewCommand::Vouch(_) => showing(),
     }
 }

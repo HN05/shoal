@@ -858,6 +858,7 @@ shoal review ls                     # Reviews, newest first, with unresolved fin
 shoal view review                   # The latest; s3/review2 or review2 for one
 shoal watch s3/review2
 shoal review cancel [<review>]
+shoal review publish [<review>]     # Post a finished review on its PR
 shoal thread switch s3/t1           # Your edits from now on fix finding s3/t1
 shoal send s3/t6 "Only on empty input?"  # The reviewer answers in the thread
 shoal thread resolve s3/t1 fixed
@@ -900,6 +901,11 @@ resolved. A review whose reviewer an agent influenced, by a message, a thread
 outside its findings, a start with a task, a conversion or a permission
 change, covers nothing, and a request starts a new reviewer instead. A
 refusal starts no review; it names `shoal review request`.
+
+`review publish` posts a finished review on its PR as a comment review of
+the commit it covers, or a series' reviews each of its own commit. A
+finding on a line the PR's changes show becomes a line comment. A review a
+trigger started publishes itself.
 
 ### Your own review of a space below
 

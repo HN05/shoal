@@ -1,7 +1,7 @@
 # Reviews
 
-This file says what the `review` commands do, for local reviews and for your own
-reviews of a space.
+This file says what the `review` commands do, for local reviews, for your own
+reviews of a space and for publishing reviews to their PR.
 
 ## Local reviews
 
@@ -296,20 +296,7 @@ the PR's head there stay out of the review. Without such a workspace, a
 top-level reviewer reviews the PR in its own workspace, and you hold its
 findings.
 
-Unless
-[`[review] post`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews)
-is false, Shoal posts a reviewer's finished PR review on the PR. It posts a
-comment review as the workspace's agent account, as
-[`shoal pr review --comment`](issues.md#review-a-pr) submits one:
-
-- Findings on lines that the PR's diff shows become line comments.
-- The other findings go in the body with the summary.
-- A review with findings ends with the automated-review note.
-
-A posted review never approves or requests changes. When the PR's head moved
-while the reviewer ran, Shoal still posts the review for the commit it covered,
-with every finding in the body. Workspace reviews are never posted, even with a
-linked PR. Reviews on the forge stay there, and Shoal does not mirror them.
+[`shoal review publish`](#publish-a-review) posts a finished review on the PR.
 
 ### Chat reviews
 
@@ -353,7 +340,7 @@ resolves it. A comment's `--code` may point at unsaved lines.
 
 `--severity blocker|should-fix|nit` marks how much a comment matters, as a
 reviewer marks its findings. The review's tallies, its delivery and a
-posted PR review count it so. A thread that joins no review refuses
+published review count it so. A thread that joins no review refuses
 `--severity`.
 
 ### Reviews on other machines
@@ -392,3 +379,49 @@ only pending review.
 
 Removing the reviewed workspace, or the space that writes the review, drops a
 pending review, on whichever machine keeps it.
+
+## Publish a review
+
+```sh
+shoal review publish              # The newest review of the space this runs in
+shoal review publish s3/review2   # Or review2 or 2 in this space; -s names a space
+```
+
+A review lands as local threads. `shoal review publish [review]` posts a
+finished review on its PR, whoever wrote it, once you or its workspace's agent
+have read it and perhaps edited its findings. Without a review, it publishes
+the newest review of the space it runs in, or of `-s`; a chat's are those of its
+linked PRs. Whoever controls the reviewed workspace may publish its reviews, as
+[`shoal pr review --comment`](issues.md#review-a-pr) comments on a PR.
+
+A review of a PR publishes to that PR. A review of a workspace's work publishes
+to the one PR the workspace links as assigned or opened; a workspace with none,
+or with several, is refused. A review still being written, or a cancelled one,
+is refused, and so is one already published.
+
+Shoal posts the review as the workspace's agent account, as a comment review
+that neither approves nor requests changes:
+
+- The forge review is of the commit the review covers, so a review of an older
+  commit shows on the lines of that commit, as the forge shows an outdated
+  comment.
+- A finding on a line the PR's changes up to that commit show becomes a line
+  comment. The other findings go in the body with the summary, and so does a
+  comment written on another version of the file than the reviewed commit.
+- A review with findings ends with the automated-review note.
+
+Under [commit-by-commit reviews](#commit-by-commit-reviews), publishing one
+review of a series publishes the series' other finished reviews too, each as a
+forge review of its own commit, in order. A review that fails to publish stops
+the series there; publishing again posts it and the rest. On a forge whose line comments name no commit,
+such as Bitbucket, a review of a commit behind the PR's head puts every
+finding in the body, with a note naming the reviewed commit.
+
+A review that a [trigger](triggers.md) started publishes itself once it is
+finished, or once its series is. `shoal view review` shows where a review was
+published, or why publishing failed; `shoal review publish` then tries again. A
+review the forge received stays published even when what followed failed, so
+publishing never posts it twice. When Shoal stops while posting a review,
+`shoal view review` shows it as unconfirmed, and publishing refuses its series
+rather than risk posting it twice; check the PR for it. A workspace that became a chat keeps its
+reviews, and publishes them as the workspace did.

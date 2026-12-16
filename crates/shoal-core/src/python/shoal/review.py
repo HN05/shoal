@@ -47,6 +47,26 @@ def ls(
     )
 
 
+def publish(
+    review: Optional[Text] = None,
+    *,
+    space: Optional[Text] = None,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> List[Review]:
+    return _runtime.call(
+        "review publish",
+        [
+            _runtime.value("--space", space),
+            _runtime.value("--pr", pr),
+            _runtime.value("--issue", issue),
+        ],
+        [review],
+        stdin=stdin,
+    )
+
+
 def request(
     target: Optional[Text] = None,
     *,

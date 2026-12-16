@@ -280,6 +280,13 @@ pub enum ReviewCommand {
     /// Cancel a queued or running review, or drop a pending one with its
     /// comments; defaults to the space's, else your only pending review.
     Cancel(ReviewCancelArgs),
+    /// Publish a finished review to its PR, as a comment review of the
+    /// commit it covers.
+    ///
+    /// A review of one commit of a series publishes with the series' other
+    /// reviews, each as a review of its own commit. A finding on a line the
+    /// PR's changes show becomes a line comment; the others go in the body.
+    Publish(ReviewPublishArgs),
     /// Vouch for a review whose reviewer an agent influenced, so it attests
     /// its commit again; only you vouch.
     ///
@@ -362,6 +369,20 @@ pub struct ReviewCancelArgs {
     pub review: Option<Selector>,
     /// Space, a workspace or chat, whose review to cancel; defaults to
     /// the current workspace or chat, or a picker.
+    #[arg(short = 's', long, conflicts_with = "review")]
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewPublishArgs {
+    /// Review: its selector, such as s3/review2, or review2 or 2 in this
+    /// space; defaults to the space's newest.
+    #[arg(conflicts_with = "ItemSpace", value_parser = review_selector)]
+    pub review: Option<Selector>,
+    /// Space, a workspace or chat, whose newest review to publish;
+    /// defaults to the current workspace or chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "review")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]

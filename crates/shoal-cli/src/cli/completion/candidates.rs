@@ -85,6 +85,7 @@ impl Typed {
                 coordination::surface_actions(&paths, thread, chat).await
             }
             Target::Reviews => coordination::reviews(&paths).await,
+            Target::UnpublishedReviews => coordination::unpublished_reviews(&paths).await,
             Target::RemovedSpaces => spaces::removed(&paths).await,
             Target::QueueEntries => agents::queue_entries(&paths).await,
             Target::Checkpoints if let Some(source) = &self.copy => {

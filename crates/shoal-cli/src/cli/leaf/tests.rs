@@ -208,6 +208,7 @@ pins! {
     resume: sessions::ResumeArgs,
     review_cancel: changes::ReviewCancelArgs,
     review_ls: changes::ReviewLsArgs,
+    review_publish: changes::ReviewPublishArgs,
     review_request: changes::ReviewRequestArgs,
     review_submit: changes::ReviewSubmitArgs,
     review_vouch: changes::ReviewVouchArgs,

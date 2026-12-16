@@ -89,6 +89,21 @@ pub(super) async fn handle(
                 .await,
             )
         }
+        ReviewMethod::PublishReview { workspace, number } => pieces(
+            async {
+                let workspace = named(workspace)?;
+                let id = match number {
+                    Some(number) => reviews.by_number(daemon, &workspace, number).await?,
+                    None => reviews.latest(daemon, &workspace).await?.id,
+                };
+                let mut seen = Vec::new();
+                for review in reviews.publish(daemon, id).await? {
+                    seen.push(seen_by(manager, caller, review).await?);
+                }
+                Ok(seen)
+            }
+            .await,
+        ),
         ReviewMethod::ListReviews {
             workspace,
             repository,
@@ -192,6 +207,7 @@ impl Checked for ReviewMethod {
             Self::RequestReview { .. }
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
+            | Self::PublishReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
@@ -208,6 +224,7 @@ impl Scoped for ReviewMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             ReviewMethod::CancelReview { workspace, .. }
+            | ReviewMethod::PublishReview { workspace, .. }
             | ReviewMethod::ShowReview { workspace, .. }
             | ReviewMethod::AwaitReview { workspace, .. }
             | ReviewMethod::VouchReview { workspace, .. } => Some(caller.own_by_default(workspace)),
@@ -245,6 +262,7 @@ impl Scoped for ReviewMethod {
             ReviewMethod::RequestReview { .. }
             | ReviewMethod::SubmitReview { .. }
             | ReviewMethod::CancelReview { .. }
+            | ReviewMethod::PublishReview { .. }
             | ReviewMethod::VouchReview { .. } => Need::Control,
         }
     }

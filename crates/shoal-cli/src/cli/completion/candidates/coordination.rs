@@ -13,7 +13,7 @@ use shoal_protocol::files::AttachedFile;
 use shoal_protocol::model::SpaceLinks;
 use shoal_protocol::progress::{Progress, RecordedBlocker, StepNumber};
 use shoal_protocol::protocol::EditFilter;
-use shoal_protocol::reviews::Review;
+use shoal_protocol::reviews::{Publication, Review, ReviewState};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::surfaces::Surface;
 use shoal_protocol::threads::{ThreadNumber, ThreadState};
@@ -99,6 +99,25 @@ pub(in crate::cli::completion) fn review_candidates(
         .map(|review| {
             let help = format!("{} ({})", review.workspace, review.state);
             CompletionCandidate::new(review.selector().to_string()).help(Some(help.into()))
+        })
+        .collect()
+}
+
+pub(super) async fn unpublished_reviews(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
+    let reviews = crate::client::reviews::list(None, None).send(paths).await?;
+    Ok(unpublished_review_candidates(&reviews))
+}
+
+/// The finished reviews that no publish has posted yet.
+pub(in crate::cli::completion) fn unpublished_review_candidates(
+    reviews: &[Review],
+) -> Vec<CompletionCandidate> {
+    (reviews.iter())
+        .filter(|review| review.state == ReviewState::Finished)
+        .filter(|review| (review.published.as_ref()).is_none_or(Publication::allows_posting))
+        .map(|review| {
+            CompletionCandidate::new(review.selector().to_string())
+                .help(Some(review.workspace.to_string().into()))
         })
         .collect()
 }

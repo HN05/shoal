@@ -34,6 +34,7 @@ pub(super) enum Target {
     SimNames,
     Edits,
     Reviews,
+    UnpublishedReviews,
     LinkedIssues,
     QueueEntries,
     Sessions,
@@ -236,6 +237,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         | ("edits", "thread", "add" | "remove")
         | ("edits", "", "send") => Some(Target::Edits),
         ("review", "review", "cancel" | "vouch") => Some(Target::Reviews),
+        ("review", "review", "publish") => Some(Target::UnpublishedReviews),
         // A space starts work on an issue it links, or a child on its parent's.
         ("issue", "", "start" | "create") | ("issue", "convert", "workspace") => {
             Some(Target::LinkedIssues)

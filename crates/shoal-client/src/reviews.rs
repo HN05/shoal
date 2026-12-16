@@ -52,6 +52,15 @@ pub fn cancel_here(workspace: SpaceSelector) -> PreparedReview<Review> {
     })
 }
 
+/// Publish `workspace`'s finished review `number`, else its latest, to
+/// its PR with the other reviews of its series.
+pub fn publish(workspace: SpaceSelector, number: Option<u32>) -> PreparedReview<Vec<Review>> {
+    PreparedReview::new(ReviewMethod::PublishReview {
+        workspace: Some(workspace),
+        number,
+    })
+}
+
 /// Vouch for `workspace`'s review `number` over the influences on its
 /// reviewer so far, or withdraw that vouch when `undo`.
 pub fn vouch(workspace: SpaceSelector, number: u32, undo: bool) -> PreparedReview<Review> {

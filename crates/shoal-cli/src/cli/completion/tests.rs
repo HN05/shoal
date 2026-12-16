@@ -655,6 +655,7 @@ fn record_flags_complete_their_records() {
         (&["thread", "add"], "edits", Target::Edits),
         (&["send"], "edits", Target::Edits),
         (&["review", "cancel"], "review", Target::Reviews),
+        (&["review", "publish"], "review", Target::UnpublishedReviews),
         (&["start"], "issue", Target::LinkedIssues),
         (&["create"], "issue", Target::LinkedIssues),
         (&["convert", "workspace"], "issue", Target::LinkedIssues),
@@ -718,6 +719,45 @@ fn only_a_review_yet_to_end_completes() {
     assert_eq!(
         shown(coordination::review_candidates(&reviews)),
         [described("s3/review2", "fix-login (pending)")]
+    );
+}
+
+#[test]
+fn only_a_finished_review_yet_to_be_published_completes_for_publishing() {
+    let review = |id: i64, state: &str, published: serde_json::Value| -> Review {
+        record(serde_json::json!({
+            "id": id, "number": id - 2,
+            "workspace_id": "space",
+            "workspace": "fix-login",
+            "workspace_number": 3,
+            "target": {"kind": "workspace"},
+            "author": {"by": "user"},
+            "state": state,
+            "created_at": 0,
+            "published": published,
+        }))
+    };
+    let url = "https://forge.example/team/repo/pulls/4";
+    let reviews = [
+        review(4, "pending", serde_json::Value::Null),
+        review(
+            5,
+            "finished",
+            serde_json::json!({"publication": "published", "url": url}),
+        ),
+        review(
+            6,
+            "finished",
+            serde_json::json!({"publication": "failed", "error": "no"}),
+        ),
+        review(7, "finished", serde_json::Value::Null),
+    ];
+    assert_eq!(
+        shown(coordination::unpublished_review_candidates(&reviews)),
+        [
+            described("s3/review4", "fix-login"),
+            described("s3/review5", "fix-login")
+        ]
     );
 }
 

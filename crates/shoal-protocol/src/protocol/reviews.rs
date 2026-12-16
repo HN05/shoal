@@ -42,6 +42,15 @@ pub enum ReviewMethod {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         here: bool,
     },
+    /// Publish the workspace's finished review `number`, else its latest,
+    /// to its PR with the other reviews of its series, answering with the
+    /// reviews published.
+    PublishReview {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workspace: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        number: Option<u32>,
+    },
     /// Reviews of the workspaces, newest first: of one workspace, of a
     /// repository's, or of all, in as many frames as they need.
     ListReviews {
@@ -84,6 +93,7 @@ impl ReviewMethod {
             | Self::PendingReviews
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
+            | Self::PublishReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::VouchReview { .. } => Lifetime::Reply,
@@ -102,6 +112,7 @@ impl ReviewMethod {
             Self::RequestReview { .. }
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
+            | Self::PublishReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
@@ -118,6 +129,7 @@ impl ReviewMethod {
             Self::RequestReview { .. }
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
+            | Self::PublishReview { .. }
             | Self::VouchReview { .. } => false,
         }
     }
@@ -131,6 +143,7 @@ impl ReviewMethod {
             Self::RequestReview { .. }
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
+            | Self::PublishReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::VouchReview { .. } => Forwarding::Online,
@@ -159,6 +172,7 @@ impl ReviewMethod {
                     },
             } => None,
             Self::CancelReview { workspace, .. }
+            | Self::PublishReview { workspace, .. }
             | Self::SubmitReview { workspace, .. }
             | Self::ListReviews { workspace, .. }
             | Self::ShowReview { workspace, .. }
