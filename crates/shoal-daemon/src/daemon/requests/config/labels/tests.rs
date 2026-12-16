@@ -177,3 +177,39 @@ async fn space_readers_cannot_discover_resources_in_a_restricted_repository() ->
         .unwrap_err();
     Ok(())
 }
+
+#[tokio::test]
+async fn machine_labels_filter_related_chats_without_changing_the_chats() -> Result<()> {
+    let (_root, manager) = manager().await;
+    let space = chat(&manager, "planning", "chat", None, None).await;
+    let caller = Caller::root();
+    let machines = read(&manager, caller, None, Some("m")).await?;
+    assert_eq!(machines.entities.len(), 1, "{machines:?}");
+    let labels = &machines.entities[0].labels.0;
+    assert_eq!(labels["online"], [Source::State]);
+    assert_eq!(labels[std::env::consts::OS], [Source::State]);
+    let target = EditTarget::Machine(None);
+    let changed = edit(&manager, caller, None, target.clone(), add("xcode")).await?;
+    assert_eq!(
+        changed.entities[0].labels.0["xcode"],
+        [Source::Config(ConfigLayer::GlobalConfig)]
+    );
+    let chats = read(&manager, caller, None, Some("m:xcode/s")).await?;
+    assert_eq!(chats.entities.len(), 1, "{chats:?}");
+    assert_eq!(
+        chats.entities[0].selector,
+        shoal_selectors::Selector::Space(space.number).to_string()
+    );
+    assert!(
+        !chats.entities[0].labels.0.contains_key("xcode"),
+        "{chats:?}"
+    );
+    let remove = Change {
+        remove: Labels::from(["xcode".into()]),
+        ..Default::default()
+    };
+    edit(&manager, caller, None, target, remove).await?;
+    let chats = read(&manager, caller, None, Some("m:xcode/s")).await?;
+    assert!(chats.entities.is_empty(), "{chats:?}");
+    Ok(())
+}
