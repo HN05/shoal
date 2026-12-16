@@ -20,6 +20,33 @@
           "default_agent": "claude",
           "heavy_free": 3,
           "heavy_waiting": 3,
+          "labels": {
+            "linux": [
+              "state"
+            ],
+            "xcode": [
+              "record",
+              "forge",
+              {
+                "config": "built_in_default"
+              },
+              {
+                "config": "shared_config"
+              },
+              {
+                "config": "global_config"
+              },
+              {
+                "config": "worktree_file"
+              },
+              {
+                "config": "shared_repository"
+              },
+              {
+                "config": "local_config"
+              }
+            ]
+          },
           "light_free": true,
           "max_heavy_agents": 3,
           "memory_free": 3,

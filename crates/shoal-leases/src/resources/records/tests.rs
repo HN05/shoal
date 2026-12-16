@@ -6,7 +6,7 @@ pub(super) fn pools() -> Vec<StoredPool> {
             "scope": "global", "name": "devices", "capacity": 2,
             "reason": "Builds share the devices",
             "resources": {
-                "phone": {"requires_approval": true, "approval_lifetime": "workspace",
+                "phone": {"labels": ["ios"], "requires_approval": true, "approval_lifetime": "workspace",
                     "kind": "rwlock", "repo": "app", "capacity": 1, "reason": "A phone"},
                 "tablet": {},
             },

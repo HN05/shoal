@@ -122,7 +122,7 @@ fn ended_for_each_cause() -> Value {
 pub(super) fn samples() -> Vec<StoredRemoval> {
     let mut samples = vec![
         json!({
-            "parent": {"id": "parent", "name": "parent", "worktree": {"branch": "main"}},
+            "labels": ["ios"], "parent": {"id": "parent", "name": "parent", "worktree": {"branch": "main"}},
             "links": {
                 "issues": [{"kind": "issue", "url": "https://forge.example/team/repo/issues/3",
                     "title": "Fix it"}],

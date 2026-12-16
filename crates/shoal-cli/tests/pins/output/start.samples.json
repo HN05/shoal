@@ -302,6 +302,9 @@
           "space_ids 0"
         ]
       },
+      "labels": [
+        "ios"
+      ],
       "latest_review": {
         "id": 3,
         "number": 3,
@@ -1841,6 +1844,9 @@
                 "worktree_id": "held"
               }
             }
+          ],
+          "labels": [
+            "ios"
           ],
           "launch": {
             "assignment_blockers": [

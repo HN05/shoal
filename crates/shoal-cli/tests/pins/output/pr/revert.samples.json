@@ -201,6 +201,9 @@
           "url": "https://git.example.com/owner/repo/actions/runs/2765"
         }
       },
+      "labels": [
+        "ios"
+      ],
       "latest_review": {
         "id": 3,
         "number": 3,
@@ -1182,6 +1185,9 @@
               "approval_lifetime": "lease",
               "capacity": 1,
               "kind": "semaphore",
+              "labels": [
+                "ios"
+              ],
               "reason": null,
               "repo": "shoal",
               "requires_approval": true

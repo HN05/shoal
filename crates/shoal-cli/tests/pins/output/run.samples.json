@@ -34,6 +34,13 @@
       ],
       "layer": "local_config",
       "name": "laptop"
+    },
+    {
+      "argv": [
+        "argv 4"
+      ],
+      "layer": "shared_repository",
+      "name": "laptop"
     }
   ]
 ]

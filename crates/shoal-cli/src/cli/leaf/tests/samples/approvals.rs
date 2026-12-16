@@ -18,7 +18,7 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
             json!({
                 "repository": {"id": REPOSITORY, "path": "/src/shoal"},
                 "definition": {"capacity": 2, "reason": "Two phones", "resources": {
-                    "iphone": resource(json!({"repo": "shoal"})),
+                    "iphone": resource(json!({"repo": "shoal", "labels": ["ios"]})),
                 }},
                 "member": "iphone",
                 "mode": "permit",

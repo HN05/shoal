@@ -126,6 +126,9 @@
               "approval_lifetime": "lease",
               "capacity": 1,
               "kind": "semaphore",
+              "labels": [
+                "ios"
+              ],
               "reason": null,
               "repo": "shoal",
               "requires_approval": true

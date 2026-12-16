@@ -1432,6 +1432,9 @@
                 "url": "https://git.example.com/owner/repo/actions/runs/2765"
               }
             },
+            "labels": [
+              "ios"
+            ],
             "latest_review": {
               "id": 3,
               "number": 3,
@@ -2478,6 +2481,9 @@
                 "completed": true,
                 "disposable": true,
                 "expires_at": 1795900000,
+                "labels": [
+                  "ios"
+                ],
                 "last_sessions": [
                   {
                     "agent": "agent 0",

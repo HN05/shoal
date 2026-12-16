@@ -195,6 +195,7 @@ fn specifications() -> Vec<serde_json::Value> {
     let resource = |kind: &str, repo: Option<&str>| {
         let mut config = serde_json::json!({"kind": kind, "capacity": 1});
         if let Some(repo) = repo {
+            config["labels"] = serde_json::json!(["ios"]);
             config["repo"] = repo.into();
         }
         serde_json::json!({"capacity": 1, "reason": null, "resources": {"devices": config}})

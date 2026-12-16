@@ -20820,6 +20820,33 @@
       "default_agent": "claude",
       "heavy_free": 3,
       "heavy_waiting": 3,
+      "labels": {
+        "linux": [
+          "state"
+        ],
+        "xcode": [
+          "record",
+          "forge",
+          {
+            "config": "built_in_default"
+          },
+          {
+            "config": "shared_config"
+          },
+          {
+            "config": "global_config"
+          },
+          {
+            "config": "worktree_file"
+          },
+          {
+            "config": "shared_repository"
+          },
+          {
+            "config": "local_config"
+          }
+        ]
+      },
       "light_free": true,
       "max_heavy_agents": 3,
       "memory_free": 3,
@@ -20973,5 +21000,107 @@
     },
     "online": true,
     "section": "machine_usage"
+  },
+  {
+    "entities": [
+      {
+        "kind": "space",
+        "labels": {
+          "ios": [
+            "record"
+          ],
+          "ready": [
+            "state"
+          ]
+        },
+        "selector": "s2"
+      },
+      {
+        "kind": "worktree",
+        "labels": {},
+        "selector": "w3"
+      },
+      {
+        "kind": "repository",
+        "labels": {
+          "ios": [
+            {
+              "config": "built_in_default"
+            },
+            {
+              "config": "shared_config"
+            },
+            {
+              "config": "global_config"
+            },
+            {
+              "config": "worktree_file"
+            },
+            {
+              "config": "shared_repository"
+            },
+            {
+              "config": "local_config"
+            }
+          ]
+        },
+        "selector": "r5"
+      },
+      {
+        "kind": "machine",
+        "labels": {},
+        "selector": "m1"
+      },
+      {
+        "kind": "profile",
+        "labels": {},
+        "selector": "profile.codex"
+      },
+      {
+        "kind": "resource",
+        "labels": {},
+        "selector": "resource.phone"
+      },
+      {
+        "kind": "issue",
+        "labels": {
+          "bug": [
+            "forge"
+          ]
+        },
+        "selector": "r5/i4"
+      },
+      {
+        "kind": "pr",
+        "labels": {},
+        "selector": "r5/pr8"
+      },
+      {
+        "kind": "ci",
+        "labels": {},
+        "selector": "r5/ci6"
+      },
+      {
+        "kind": "thread",
+        "labels": {},
+        "selector": "s2/t1"
+      },
+      {
+        "kind": "alert",
+        "labels": {},
+        "selector": "a5"
+      }
+    ]
+  },
+  {
+    "counts": {
+      "ios": {
+        "repository": 1,
+        "space": 1
+      }
+    },
+    "partial": [
+      "r1/ci"
+    ]
   }
 ]
