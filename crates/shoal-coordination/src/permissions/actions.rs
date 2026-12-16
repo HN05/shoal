@@ -1,12 +1,12 @@
 //! Actions a permission key governs, reaching a space outside the
 //! caller's subtree among them.
-use crate::approvals::ApprovalRequestExt;
+mod decisions;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::config::repo::Lifetime;
+use shoal_protocol::approvals::action::ApprovalUse;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
     collections::HashMap,
@@ -15,9 +15,7 @@ use std::{
 };
 
 use crate::{
-    approvals::{
-        ActionSpecification, ApprovalRequest, Specification, Target, Undecided, request_action,
-    },
+    approvals::Undecided,
     config::permissions::{Acting, PermissionKey, Permissions},
     scope::Caller,
 };
@@ -35,7 +33,7 @@ impl Coordination {
         caller: &Caller,
         action: Action,
     ) -> Result<()> {
-        self.take_action(daemon, caller, action, Use::Take)
+        self.take_action(daemon, caller, action, ApprovalUse::Take)
             .await
             .map(drop)
     }
@@ -92,7 +90,10 @@ impl Coordination {
             repository: self.space_repository(daemon, &space).await?,
             ..Action::new(PermissionKey::AgentToolCalls, call.action())
         };
-        tool_call_verdict(self.take_action(daemon, caller, action, Use::Take).await)
+        tool_call_verdict(
+            self.take_action(daemon, caller, action, ApprovalUse::Take)
+                .await,
+        )
     }
 
     /// Let `caller` `start` an agent, a command or a job in `repository`
@@ -194,7 +195,10 @@ impl Coordination {
             ..caller.granted.clone().unwrap_or_default()
         };
         Ok(
-            match self.take_action(daemon, caller, action, Use::Take).await? {
+            match self
+                .take_action(daemon, caller, action, ApprovalUse::Take)
+                .await?
+            {
                 Taken::Approved => Some(self.grants.issue(caller, grant)),
                 Taken::AtOnce => None,
             },
@@ -229,7 +233,8 @@ impl Coordination {
             if let Some(reached) = action.reached.clone() {
                 grant.take(question, reached);
             }
-            self.take_action(daemon, caller, action, Use::Take).await?;
+            self.take_action(daemon, caller, action, ApprovalUse::Take)
+                .await?;
         }
         Ok(Some(self.grants.issue(caller, grant)))
     }
@@ -309,7 +314,7 @@ impl Coordination {
         caller: &Caller,
         action: Action,
     ) -> Result<()> {
-        self.take_action(daemon, caller, action, Use::Leave)
+        self.take_action(daemon, caller, action, ApprovalUse::Check)
             .await
             .map(drop)
     }
@@ -321,7 +326,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         action: Action,
-        using: Use,
+        using: ApprovalUse,
     ) -> Result<Taken> {
         let permissions = self
             .caller_permissions(daemon, caller, action.repository.as_ref())
@@ -338,30 +343,6 @@ impl Coordination {
                 self.await_action_decision(daemon, caller, action, using)
                     .await
             }
-        }
-    }
-
-    /// Request approval of `action` for `caller`'s space, refusing until it
-    /// is approved, and using up the approval once it is where `using` says.
-    async fn await_action_decision(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        action: Action,
-        using: Use,
-    ) -> Result<Taken> {
-        let request = action_request(caller, action);
-        let takes = using == Use::Take;
-        let undecided = self
-            .store
-            .write(move |tx| request_action(tx, request, takes))
-            .await?;
-        match undecided {
-            Some(request) => {
-                self.notify_approval(daemon, &request).await;
-                Err(Undecided(Box::new(request)).into())
-            }
-            None => Ok(Taken::Approved),
         }
     }
 }
@@ -421,14 +402,6 @@ fn proposed_elsewhere(
     .into()
 }
 
-/// Whether taking an action uses up the approval that lets it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Use {
-    Take,
-    /// A check before the action leaves it for the action.
-    Leave,
-}
-
 /// How a caller took an action.
 enum Taken {
     /// Its permission let it.
@@ -484,32 +457,6 @@ fn reaching(question: Question, command: &str, reached: &Reached, shown: &str) -
         Reached::Worktree { worktree } => worktree.as_str(),
     };
     format!("{command}, {verb} {shown} ({id})")
-}
-
-/// The request `caller`'s space makes for `action`, which names the
-/// permission that made it ask.
-fn action_request(caller: &Caller, action: Action) -> ApprovalRequest {
-    let reason = format!("its {} permission is \"propose\"", action.key);
-    ApprovalRequest::new(
-        &caller.space_id,
-        Target::Action(action.key),
-        &action.action,
-        Specification::Action(ActionSpecification {
-            action: action.action.clone(),
-            repository: action.repository,
-            space: action.reached.as_ref().and_then(|reached| match reached {
-                Reached::Space { space } => Some(space.clone()),
-                Reached::Worktree { .. } => None,
-            }),
-            worktree: action.reached.and_then(|reached| match reached {
-                Reached::Worktree { worktree } => Some(worktree),
-                Reached::Space { .. } => None,
-            }),
-            detail: action.detail,
-        }),
-        Lifetime::Lease,
-        Some(&reason),
-    )
 }
 
 #[cfg(test)]
