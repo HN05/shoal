@@ -766,7 +766,7 @@ fn covered(bytes: u64) -> Reserve {
 }
 
 #[test]
-fn an_idle_machine_starts_a_build_only_where_it_fits_beside_outside_memory() {
+fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outside_memory() {
     let settings = Overload::default();
     let gib = |count: u64| count << 30;
     let pressure = load::MemoryPressure {
@@ -807,16 +807,26 @@ fn an_idle_machine_starts_a_build_only_where_it_fits_beside_outside_memory() {
     let room = measured_room(&idle, Agents::default(), &settings);
     assert_eq!(room, Room::Idle { beside });
     let left = beside.unwrap_or_default();
-    assert_eq!(room.fits_beside_outside(Some(left)), Ok(()));
+    let build = |whole, central| Some(Footprint { whole, central });
+    assert_eq!(room.fits_beside_outside(build(left, left)), Ok(None));
+    // Only its central prediction fits, so its margin gives way to
+    // memory outside Shoal, which leaves it all that is left.
     assert_eq!(
-        room.fits_beside_outside(Some(left + 1)),
+        room.fits_beside_outside(build(left + gib(10), left)),
+        Ok(Some(left))
+    );
+    assert_eq!(
+        room.fits_beside_outside(build(left + gib(10), left + 1)),
         Err(Some(HeldBy::Memory {
             needed: left + 1,
             left,
             whole_machine: false,
         }))
     );
-    assert_eq!(room.fits_beside_outside(None), Ok(()));
+    assert_eq!(room.fits_beside_outside(None), Ok(None));
     let unknown = Room::Idle { beside: None };
-    assert_eq!(unknown.fits_beside_outside(Some(gib(100))), Ok(()));
+    assert_eq!(
+        unknown.fits_beside_outside(build(gib(100), gib(100))),
+        Ok(None)
+    );
 }

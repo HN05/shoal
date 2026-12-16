@@ -18,7 +18,7 @@ use shoal_schedule::{
 use super::estimator::{Ended, Estimator};
 use super::report::Tallies;
 use super::{Arrival, Memory, Outside, Report, band, ranked, reason};
-use crate::capacity::{self, Activity, HostSample, JobCost, MachineCap, MemoryState};
+use crate::capacity::{self, Activity, Footprint, HostSample, JobCost, MachineCap, MemoryState};
 use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
 use crate::queue::givers::SHOWS_SIZE;
@@ -285,7 +285,7 @@ impl Work {
             WaitKind::Review => limits::Work::OneShot { after_stop },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
                 expected: self.estimate,
-                whole: self.footprint(),
+                footprint: self.footprint(),
                 runs_for: self.runs_for(),
                 after_stop,
             },
@@ -295,7 +295,7 @@ impl Work {
     /// All a command or seed build uses once it runs: its estimate, and a
     /// paused one at least the peak it holds, as the replay holds it from
     /// its start.
-    fn footprint(&self) -> Option<u64> {
+    fn footprint(&self) -> Option<Footprint> {
         let paused = matches!(
             self.state,
             State::Waiting {
@@ -303,10 +303,13 @@ impl Work {
                 ..
             }
         );
-        let peak = self.arrival.peak;
+        let estimated = self.estimate.map(|whole| Footprint {
+            whole,
+            central: whole,
+        });
         match paused {
-            true => Some(self.estimate.map_or(peak, |estimate| estimate.max(peak))),
-            false => self.estimate,
+            true => Some(estimated.unwrap_or_default().at_least(self.arrival.peak)),
+            false => estimated,
         }
     }
 

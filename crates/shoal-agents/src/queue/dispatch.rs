@@ -330,7 +330,7 @@ fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
         OneShotWork::Review => Work::OneShot { after_stop },
         OneShotWork::Measured(_) => Work::Measured {
             expected: oneshot.weight,
-            whole: oneshot.footprint,
+            footprint: oneshot.footprint,
             runs_for: oneshot.runs_for,
             after_stop,
         },
@@ -414,6 +414,7 @@ impl Agents {
             return Ok(false);
         };
         self.mark_backfilled(&granted, &admission.backfilled);
+        self.limit_to_room(&granted, &admission.margin_given_way);
         let now = clock();
         let waits = self.leaving_waits(&work, &granted, agent_memory, now);
         let starts = self.mark_starting(granted.entries, waits, now).await?;
@@ -531,6 +532,17 @@ impl Agents {
             .cloned()
             .collect();
         self.agent_queue.mark_backfilled(&passed);
+    }
+
+    /// Record the bytes each granted run that started only as its margin
+    /// gave way may use, which its record counts as its estimate: a stop
+    /// past them then raises its estimate, rather than start it again
+    /// where it was stopped.
+    fn limit_to_room(&self, granted: &Granted, margin_given_way: &HashMap<QueueEntryId, u64>) {
+        let may_use: Vec<_> = (granted.oneshots.iter())
+            .filter_map(|id| Some((id.clone(), *margin_given_way.get(id)?)))
+            .collect();
+        self.agent_queue.limit_to_room(&may_use);
     }
 
     /// Stop each command paused for longer than [`PAUSE_LIMIT`], which may

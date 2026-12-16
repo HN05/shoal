@@ -4,6 +4,14 @@ use std::sync::{Arc, Mutex};
 
 const GIB: u64 = 1 << 30;
 
+/// The footprint of a run expected to use `bytes`, without a margin.
+fn certain(bytes: u64) -> Footprint {
+    Footprint {
+        whole: bytes,
+        central: bytes,
+    }
+}
+
 /// An admitted command of `expected` bytes, holding `using` bytes, whose
 /// pauses and resumes `pausings` records.
 fn admitted_command(
@@ -89,7 +97,7 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     assert_eq!(waiting.id, id);
     assert!(matches!(waiting.work, OneShotWork::Measured(_)));
     assert_eq!(waiting.weight, Some(7 * GIB));
-    assert_eq!(waiting.footprint, Some(8 * GIB));
+    assert_eq!(waiting.footprint, Some(certain(8 * GIB)));
     let [admitted] = queue.admitted_oneshots().try_into().ok().unwrap();
     assert!(admitted.paused);
     assert_eq!(queue.paused_swap(), 5 * GIB);
@@ -99,7 +107,7 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.weight, Some(9 * GIB));
     // All it uses is what it holds, in RAM and swap, past its estimate.
-    assert_eq!(waiting.footprint, Some(10 * GIB));
+    assert_eq!(waiting.footprint, Some(certain(10 * GIB)));
 
     assert_eq!(queue.admit_oneshot(&id), Some(true));
     assert_eq!(
@@ -162,6 +170,20 @@ fn a_run_keeps_its_estimate_each_pause_and_what_stopped_it() {
         (kept.estimate, kept.pauses.len(), kept.stop),
         (Some(8 * GIB), 1, Some(displaced))
     );
+}
+
+/// A protection stop past what an idle machine let the run use then
+/// raises its estimate, so it does not start again where it was stopped.
+#[test]
+fn a_run_admitted_as_its_margin_gave_way_keeps_the_room_it_had_as_its_estimate() {
+    let queue = AgentQueue::default();
+    let (admission, _) = admitted_command(&queue, 26 * GIB, GIB);
+    queue.limit_to_room(&[(admission.id(), 21 * GIB)]);
+    assert_eq!(admission.kept().estimate, Some(21 * GIB));
+
+    let (roomy, _) = admitted_command(&queue, 8 * GIB, GIB);
+    queue.limit_to_room(&[(roomy.id(), 21 * GIB)]);
+    assert_eq!(roomy.kept().estimate, Some(8 * GIB));
 }
 
 #[test]

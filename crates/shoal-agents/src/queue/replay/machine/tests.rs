@@ -37,7 +37,7 @@ fn command(state: State) -> Work {
 
 fn whole(work: &Work) -> Option<u64> {
     match work.weighed() {
-        limits::Work::Measured { whole, .. } => whole,
+        limits::Work::Measured { footprint, .. } => footprint.map(|footprint| footprint.whole),
         _ => None,
     }
 }

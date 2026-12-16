@@ -268,13 +268,14 @@ impl Room {
         self.fits(expected)
     }
 
-    /// Whether a build expected to use `memory`, where it is known, fits
-    /// beside memory outside Shoal's work, which an idle machine's start
-    /// leaves no more room than any other.
-    pub fn fits_beside_outside(&self, memory: Option<u64>) -> Result<(), Unfit> {
-        match *self {
-            Self::Idle { beside } => beside_outside(memory, beside),
-            _ => Ok(()),
+    /// Whether a build of `footprint`, where it is known, fits beside
+    /// memory outside Shoal's work, which an idle machine's start leaves no
+    /// more room than any other. Its margin gives way where only its
+    /// central prediction fits: the bytes it may use then come back.
+    pub fn fits_beside_outside(&self, footprint: Option<Footprint>) -> Result<Option<u64>, Unfit> {
+        match (self, footprint) {
+            (Self::Idle { beside: Some(left) }, Some(footprint)) => footprint.beside(*left),
+            _ => Ok(None),
         }
     }
 
@@ -316,16 +317,55 @@ impl Room {
     }
 }
 
-/// Whether a start using `memory`, where it is known, fits in what memory
-/// outside Shoal's work leaves, `beside`, where that is known.
-fn beside_outside(memory: Option<u64>, beside: Option<u64>) -> Result<(), Unfit> {
-    match (memory, beside) {
-        (Some(needed), Some(left)) if needed > left => Err(Some(HeldBy::Memory {
-            needed,
+/// What a job, command or seed build needs beside memory outside Shoal's
+/// work: all it is expected to use, and the central prediction that its
+/// margin gives way to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Footprint {
+    pub whole: u64,
+    pub central: u64,
+}
+
+impl Footprint {
+    /// The footprint `estimate` predicts.
+    pub fn of(estimate: &shoal_protocol::runs::Estimate) -> Self {
+        Self {
+            whole: estimate.memory,
+            central: estimate.central(),
+        }
+    }
+
+    /// The footprint of a build that holds `bytes` already.
+    pub fn at_least(self, bytes: u64) -> Self {
+        Self {
+            whole: self.whole.max(bytes),
+            central: self.central.max(bytes),
+        }
+    }
+
+    /// The footprint as admission counts it under `cap`.
+    pub fn capped(self, cap: MachineCap) -> Self {
+        Self {
+            whole: cap.memory(self.whole),
+            central: cap.memory(self.central),
+        }
+    }
+
+    /// Whether it fits in the `left` bytes that memory outside Shoal's
+    /// work leaves: whole, or with its margin given way, which leaves it
+    /// `left` to use.
+    fn beside(self, left: u64) -> Result<Option<u64>, Unfit> {
+        if self.whole <= left {
+            return Ok(None);
+        }
+        if self.central <= left {
+            return Ok(Some(left));
+        }
+        Err(Some(HeldBy::Memory {
+            needed: self.central,
             left,
             whole_machine: false,
-        })),
-        _ => Ok(()),
+        }))
     }
 }
 

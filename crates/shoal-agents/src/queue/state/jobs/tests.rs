@@ -281,7 +281,7 @@ fn a_fitted_command_waits_runs_and_records_by_its_jobs_and_their_margin() {
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.weight, Some(5 * GIB + GIB / 2));
     assert_eq!(
-        waiting.footprint,
+        waiting.footprint.map(|footprint| footprint.whole),
         Some(5 * GIB + GIB / 2),
         "not its 22.1 GiB estimate"
     );

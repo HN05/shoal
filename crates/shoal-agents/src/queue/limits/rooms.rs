@@ -72,10 +72,14 @@ impl Rooms {
         }
     }
 
-    /// Whether a job, command or seed build expected to use `memory`, where
-    /// it is known, fits beside memory outside Shoal's work.
-    pub(super) fn fits_beside_outside(&self, memory: Option<u64>) -> Result<(), Unfit> {
-        self.measured.fits_beside_outside(memory)
+    /// Whether a job, command or seed build of `footprint`, where it is
+    /// known, fits beside memory outside Shoal's work, and the bytes it may
+    /// use where only its margin giving way lets it.
+    pub(super) fn fits_beside_outside(
+        &self,
+        footprint: Option<capacity::Footprint>,
+    ) -> Result<Option<u64>, Unfit> {
+        self.measured.fits_beside_outside(footprint)
     }
 
     /// Take a start expected to use `memory`, or an agent's start without

@@ -5,6 +5,14 @@ use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 const GIB: u64 = 1 << 30;
 
+/// The footprint of a build expected to use `bytes`, without a margin.
+fn certain(bytes: u64) -> capacity::Footprint {
+    capacity::Footprint {
+        whole: bytes,
+        central: bytes,
+    }
+}
+
 /// No reading of the machine's memory.
 fn unread() -> HeldBy {
     HeldBy::Reading {
@@ -31,7 +39,7 @@ fn command(id: &str, expected: u64) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: Some(expected),
-            whole: Some(expected),
+            footprint: Some(certain(expected)),
             runs_for: None,
             after_stop: false,
         },
@@ -56,7 +64,7 @@ fn unestimated(id: &str) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: None,
-            whole: None,
+            footprint: None,
             runs_for: None,
             after_stop: false,
         },
@@ -744,7 +752,7 @@ fn a_paused_command_resumes_only_where_all_it_uses_fits_beside_outside_memory() 
         let resume = Waiting {
             work: Work::Measured {
                 expected: Some(expected),
-                whole: Some(whole),
+                footprint: Some(certain(whole)),
                 runs_for: None,
                 after_stop: false,
             },
@@ -787,6 +795,94 @@ fn the_first_build_waits_where_it_does_not_fit_beside_outside_memory() {
     assert!(
         matches!(held, Some(HeldBy::Memory { needed, left, .. }) if *needed == 12 * GIB && *left == 8 * GIB),
         "{held:?}"
+    );
+}
+
+/// A CI job expected to use `central` bytes plus a `margin` for how far
+/// its predictions miss.
+fn noisy_job(id: &str, central: u64, margin: u64) -> Waiting {
+    let estimate = shoal_protocol::runs::Estimate {
+        memory: central + margin,
+        source: shoal_protocol::runs::EstimateSource::Own,
+        margin: Some(shoal_protocol::runs::Margin {
+            memory: margin,
+            errors: shoal_protocol::runs::EstimateSource::Own,
+        }),
+        duration: None,
+    };
+    let cost = capacity::JobCost {
+        estimate: Some(estimate),
+        ..capacity::JobCost::default()
+    };
+    Waiting {
+        work: Work::Job { cost },
+        ..job(id, 0)
+    }
+}
+
+/// Desktop on 16 December: about 21 GiB left beside memory outside Shoal,
+/// and every waiting build's margin pushing its estimate past that. With
+/// no build running, none would ever finish to correct its estimate.
+#[test]
+fn an_idle_machine_starts_the_first_build_whose_central_prediction_fits_beside_outside_memory() {
+    let limits = Limits {
+        measured: capacity::Room::Idle {
+            beside: Some(21 * GIB),
+        },
+        ..one_gib_beside(Vec::new())
+    };
+    let rust = noisy_job("rust", 12 * GIB, 15 * GIB);
+    let command = Waiting {
+        work: Work::Measured {
+            expected: Some(22 * GIB),
+            footprint: Some(capacity::Footprint {
+                whole: 22 * GIB,
+                central: 7 * GIB,
+            }),
+            runs_for: None,
+            after_stop: false,
+        },
+        ..job("command", 0)
+    };
+    let pass = super::admit(&[], &[rust, command], &limits, false);
+    assert_eq!(pass.admitted, ["rust"]);
+    let given_way = pass.margin_given_way.get(&QueueEntryId::from("rust"));
+    assert_eq!(given_way, Some(&(21 * GIB)));
+}
+
+#[test]
+fn a_build_waits_where_even_its_central_prediction_passes_what_outside_memory_leaves() {
+    let limits = Limits {
+        measured: capacity::Room::Idle {
+            beside: Some(21 * GIB),
+        },
+        ..one_gib_beside(Vec::new())
+    };
+    let seed = noisy_job("seed", 22 * GIB, 6 * GIB);
+    let pass = super::admit(&[], std::slice::from_ref(&seed), &limits, false);
+    assert!(pass.admitted.is_empty());
+    let held = pass.held.get(&QueueEntryId::from("seed"));
+    assert!(
+        matches!(held, Some(HeldBy::Memory { needed, left, .. }) if *needed == 22 * GIB && *left == 21 * GIB),
+        "{held:?}"
+    );
+}
+
+#[test]
+fn a_build_whose_whole_estimate_fits_beside_outside_memory_keeps_its_margin() {
+    let limits = Limits {
+        measured: capacity::Room::Idle {
+            beside: Some(21 * GIB),
+        },
+        ..one_gib_beside(Vec::new())
+    };
+    let lint = noisy_job("lint", 4 * GIB, 2 * GIB);
+    let pass = super::admit(&[], std::slice::from_ref(&lint), &limits, false);
+    assert_eq!(pass.admitted, ["lint"]);
+    assert!(
+        pass.margin_given_way.is_empty(),
+        "{:?}",
+        pass.margin_given_way
     );
 }
 
@@ -1104,7 +1200,7 @@ fn a_stopped_command_waits_for_healthy_readings() {
     let stopped = Waiting {
         work: Work::Measured {
             expected: Some(GIB),
-            whole: Some(GIB),
+            footprint: Some(certain(GIB)),
             runs_for: None,
             after_stop: true,
         },
@@ -1746,7 +1842,7 @@ fn timed(id: &str, expected: u64, runs_for: Duration) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: Some(expected),
-            whole: Some(expected),
+            footprint: Some(certain(expected)),
             runs_for: Some(runs_for),
             after_stop: false,
         },

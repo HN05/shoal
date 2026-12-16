@@ -140,8 +140,8 @@ Recovery uses the one-minute average to wait for sustained improvement.
 
 An idle machine admits one agent, and the first job, command or seed build
 where none of them runs starts whatever its estimate, only while memory is
-healthy and it fits beside [memory outside Shoal](#memory-outside-shoal).
-Critical readings admit none.
+healthy and its central prediction fits beside [memory outside
+Shoal](#memory-outside-shoal). Critical readings admit none.
 
 A light agent starts past a warning too: its memory is small, and the user
 usually starts one to decide something. Critical readings hold it as they
@@ -205,13 +205,32 @@ The work's own limit leaves it out, since outside memory never counts toward
 it.
 
 The first job, command or seed build where none of them runs starts whatever
-Shoal's own work holds, but only where its estimate fits what outside memory
-leaves at its reading plus its margin. Shoal's agents free nothing by its
-waiting, but outside memory may, and a build that does not fit beside it would
-be stopped once it grows. No running build's end frees outside memory, so
-such a build books no start, and a smaller build behind it that fits starts.
-The build retries on each pass. A CI job the hub granted this machine is
-checked before its claim, so one that does not fit displaces no running work.
+Shoal's own work holds, but only where its central prediction fits what
+outside memory leaves at its reading plus its margin. Shoal's agents free
+nothing by its waiting, but outside memory may, and a build that does not fit
+beside it would be stopped once it grows. No running build's end frees outside
+memory, so such a build books no start, and a smaller build behind it that
+fits starts. The build retries on each pass. A CI job the hub granted this
+machine is checked before its claim, so one that does not fit displaces no
+running work.
+
+The build's own margin gives way to outside memory's, so a build whose
+central prediction fits starts with what is left, whatever its margin. A
+margin covers how far a noisy key's runs miss, and passes the machine's room
+once that is several gigabytes, as a CI job's whose runs range from nothing to
+the whole machine. A build capped at the machine's memory needs all of it, so
+it fits beside no outside memory at all. Such builds would wait on an idle
+machine for good: nothing they wait for frees, and only a run of theirs
+corrects their estimate. Outside memory keeps its margin, since its growth is
+what stops a build that fits only while it stays flat. A build whose central
+prediction passes what is left waits, since even a typical run of it would
+not fit, and its hold names that prediction. Its margin gives way only on an
+idle machine. Beside running builds, it books its start as any build does.
+
+A build that starts this way is admitted at what was left, rather than its
+estimate, as [Expected memory](#expected-memory) reads a stop. A protection
+stop past that raises its central prediction, so it waits where it was
+stopped rather than start there again.
 
 ## The target set
 
@@ -610,7 +629,9 @@ the job needs. So is the peak of one admitted without an estimate, the only
 evidence it leaves. A run stopped within its estimate tells nothing: Shoal
 stops by rank, not by who overran, so it may have been stopped for work beside
 it. Until a later whole run says what it needs, the central prediction is at
-least the highest such peak. The margin comes from the job's errors as for any
+least the highest such peak. A build an idle machine started as its margin
+gave way to memory outside Shoal was admitted at what that memory left it, as
+[Memory outside Shoal](#memory-outside-shoal) says. The margin comes from the job's errors as for any
 run, and the stop's miss joins them, so it stays higher after a whole run
 follows. The next admission then waits for the stopped peak plus the margin,
 rather than admitting the job where it was stopped again. On a machine of a

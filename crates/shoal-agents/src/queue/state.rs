@@ -19,7 +19,7 @@ use super::Grant;
 use super::concurrency::PerJob;
 use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
-use crate::capacity::MachineCap;
+use crate::capacity::{Footprint, MachineCap};
 use shoal_curves::Forecast;
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_daemon_base::run_usage::Interruptions;
@@ -162,6 +162,9 @@ struct OneShot {
     /// Whether `shoal queue start` or `--now` started it, whatever the
     /// limits, so it gives no memory back to higher-ranked work.
     by_hand: bool,
+    /// The bytes an idle machine let it use as its margin gave way to
+    /// memory outside Shoal, none where its whole estimate fit.
+    may_use: Option<u64>,
     jobs: Option<jobs::RunJobs>,
     at_start: Option<jobs::AtStart>,
     /// Its curve so far, matched against its key's earlier runs; none for
@@ -176,7 +179,8 @@ struct OneShot {
 /// What admission kept of a one-shot run, which the run's record keeps.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Admitted {
-    /// The bytes admission counted a command or seed build at.
+    /// The bytes admission counted a command or seed build at: its
+    /// estimate, or what an idle machine let it use as its margin gave way.
     pub estimate: Option<u64>,
     /// How long each of its pauses for higher-ranked work lasted.
     pub pauses: Vec<Duration>,
@@ -258,7 +262,8 @@ impl OneShot {
         pauses.extend(self.pause_state.since().map(|since| since.elapsed()));
         Admitted {
             estimate: match &self.work {
-                OneShotWork::Measured(measured) => measured.expected(),
+                OneShotWork::Measured(measured) => (measured.expected())
+                    .map(|expected| self.may_use.map_or(expected, |may| expected.min(may))),
                 OneShotWork::Review => None,
             },
             pauses,
@@ -323,21 +328,22 @@ impl OneShot {
     }
 
     /// All a command or seed build uses once it runs: what it is expected
-    /// to use, by its jobs where it runs under a jobserver, none while that
-    /// is unknown, and a paused command at least what it holds in RAM and
-    /// in swap.
-    fn footprint(&self) -> Option<u64> {
+    /// to use, by its jobs where it runs under a jobserver, with the central
+    /// prediction its margin gives way to; none while that is unknown, and
+    /// a paused command at least what it holds in RAM and in swap.
+    fn footprint(&self) -> Option<Footprint> {
         let OneShotWork::Measured(_) = &self.work else {
             return None;
         };
+        let estimated = self.expected().map(|whole| Footprint {
+            whole,
+            central: whole.saturating_sub(self.margin()),
+        });
         if !self.pause_state.paused() {
-            return self.expected();
+            return estimated;
         }
         let holds = self.using.saturating_add(self.swapped);
-        Some(
-            self.expected()
-                .map_or(holds, |expected| expected.max(holds)),
-        )
+        Some(estimated.unwrap_or_default().at_least(holds))
     }
 }
 
@@ -519,7 +525,7 @@ pub struct WaitingOneShot {
     pub weight: Option<u64>,
     /// All a command or seed build uses once it runs, which a paused
     /// command's `weight` leaves what it holds out of.
-    pub footprint: Option<u64>,
+    pub footprint: Option<Footprint>,
     /// How long a command or seed build is expected to take, or a paused
     /// one has left of that, none while that is unknown.
     pub runs_for: Option<Duration>,
@@ -875,6 +881,7 @@ impl AgentQueue {
                 stopped_for: None,
                 backfilled: false,
                 by_hand: false,
+                may_use: None,
                 jobs: None,
                 at_start: None,
                 forecast: None,
@@ -1007,6 +1014,18 @@ impl AgentQueue {
         for number in passed.iter().filter_map(oneshot_number) {
             if let Some(run) = oneshots.runs.get_mut(&number) {
                 run.backfilled = true;
+            }
+        }
+    }
+
+    /// Let each run of `may_use` use no more than its bytes, which its
+    /// record counts as the estimate it was admitted at.
+    pub fn limit_to_room(&self, may_use: &[(QueueEntryId, u64)]) {
+        let mut oneshots = self.oneshots.lock().unwrap();
+        for (id, bytes) in may_use {
+            let run = oneshot_number(id).and_then(|number| oneshots.runs.get_mut(&number));
+            if let Some(run) = run {
+                run.may_use = Some(*bytes);
             }
         }
     }
