@@ -152,7 +152,9 @@ come from forges and the copies from the hub. A subscription reads them
 again after a change and sends what differs.
 
 A daemon restart closes a subscription. `shoal_client` then subscribes
-again and reports the new snapshot as a resync.
+again and reports the new snapshot as a resync. Its `LogStream` follows a
+log through resyncs and gives each entry once, oldest first, by skipping
+the entries of a resync that are no newer than the last one it gave.
 [Follow changes](../reference/apps.md#follow-changes) says what a
 subscription follows.
 

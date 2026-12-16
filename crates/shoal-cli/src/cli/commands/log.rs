@@ -10,14 +10,13 @@ use crate::{
     },
     client::{
         connection::CommandPaths,
+        log::{LogEvent, LogStream},
         output::Listing,
-        subscriptions::{Event, Subscription},
     },
 };
 use shoal_protocol::{
     hub::SelectedMachine,
     log::{LogEntry, LogFilter, LogTopic},
-    subscriptions::{Update, records::Record},
 };
 
 mod entries;
@@ -68,43 +67,32 @@ pub(super) async fn run(ctx: &CommandContext<LogArgs>, args: LogArgs) -> Result<
     Ok(0)
 }
 
-/// A snapshot after a daemon restart prints only what is new.
 async fn follow_log(
     ctx: &CommandContext<LogArgs>,
     topic: LogTopic,
     printer: &mut Printer<'_>,
 ) -> Result<i32> {
-    let mut subscription = Subscription::follow_log(ctx.paths.clone(), topic).await?;
+    let mut stream = LogStream::open(ctx.paths.clone(), topic).await?;
     let machine = ctx.paths.listing_machine();
     loop {
-        let update = next_update(&mut subscription, machine).await?;
-        let records = match update {
-            Update::Snapshot { records, .. } => records,
-            Update::Changed(record) => vec![*record],
-            Update::Removed(_) => continue,
-        };
-        for record in records {
-            if let Record::LogEntry(entry) = record {
-                printer.print_new(&entry)?;
-            }
-        }
+        printer.print(&next_entry(&mut stream, machine).await?)?;
     }
 }
 
-async fn next_update(
-    subscription: &mut Subscription<CommandPaths>,
+async fn next_entry(
+    stream: &mut LogStream<CommandPaths>,
     machine: Option<&SelectedMachine>,
-) -> Result<Update> {
+) -> Result<LogEntry> {
     let Some(machine) = machine else {
-        return subscription.next().await;
+        return stream.next().await;
     };
-    let event = subscription
+    let event = stream
         .next_event()
         .await
         .with_context(|| format!("follow the log on machine {}", machine.name))?;
     match event {
-        Event::Update(update) => Ok(update),
-        Event::Disconnected => bail!(
+        LogEvent::Entry(entry) => Ok(entry),
+        LogEvent::Disconnected => bail!(
             "lost the log connection to machine {}. Run the command again after reconnecting",
             machine.name
         ),
@@ -120,7 +108,7 @@ struct Printer<'a> {
     spaces: bool,
     palette: Palette,
     date: Option<String>,
-    last: Option<shoal_protocol::events::EventCursor>,
+    headed: bool,
 }
 
 impl<'a> Printer<'a> {
@@ -130,23 +118,16 @@ impl<'a> Printer<'a> {
             spaces,
             palette: Palette::stdout(ctx.json),
             date: None,
-            last: None,
+            headed: false,
         }
-    }
-
-    fn print_new(&mut self, entry: &LogEntry) -> Result<()> {
-        if self.last.is_some_and(|last| entry.id() <= last) {
-            return Ok(());
-        }
-        self.print(entry)
     }
 
     fn print(&mut self, entry: &LogEntry) -> Result<()> {
         let machine = self.ctx.paths.listing_machine();
-        if self.last.is_none() && !self.ctx.json {
+        if !self.headed && !self.ctx.json {
             super::listing_machine::heading(machine);
         }
-        self.last = Some(entry.id());
+        self.headed = true;
         self.ctx
             .show(Listing::new(machine, Some(entry.clone())), |_| {
                 self.print_text(entry)

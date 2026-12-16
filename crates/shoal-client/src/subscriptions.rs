@@ -37,7 +37,7 @@ impl<D: Daemon> Subscription<D> {
         Self::open_with(daemon, topics, None, Vec::new()).await
     }
 
-    pub async fn follow_log(daemon: D, log: LogTopic) -> Result<Self> {
+    pub(crate) async fn follow_log(daemon: D, log: LogTopic) -> Result<Self> {
         Self::open_with(daemon, Vec::new(), Some(log), Vec::new()).await
     }
 
