@@ -1,10 +1,8 @@
 //! The OOM kills of each space's agent since it last finished a turn, which
 //! make its restores wait for memory to recover and back off as they repeat.
 use crate::kind_references::{self, OfSpace};
-use shoal_store::among::Among;
 use shoal_store::kinds::Reference;
 use shoal_store::{Key, State, Write};
-use std::collections::HashMap;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -171,13 +169,6 @@ fn last<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredKills> {
 /// turn, if any.
 pub fn get(state: &State, id: &SpaceId) -> Option<OomKills> {
     last(state, id).map(StoredKills::oom_kills)
-}
-
-/// What [`get`] gives of each space `among` covers whose agent has kills.
-pub fn among(state: &State, among: &Among) -> HashMap<SpaceId, OomKills> {
-    (among.ids().iter())
-        .filter_map(|id| Some((id.clone(), get(state, id)?)))
-        .collect()
 }
 
 /// Forget the kills of the agent of the space `id` once it finished a turn,

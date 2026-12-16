@@ -4,7 +4,7 @@
 use anyhow::Result;
 use shoal_store::among::Among;
 use shoal_store::{State, Write};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::store::QueuedRestore;
 use super::store::record::{StoredEntry, StoredQueued};
@@ -24,7 +24,10 @@ pub fn current(
     readings: bool,
     now: crate::time::UnixTime,
 ) -> Option<Asleep> {
-    among(state, &Among::new([id]), readings, now).remove(id)
+    let queued = automatic_restore(state, id)?;
+    let stop = crate::control::stops::get(state, &queued.execution);
+    let kills = crate::oom_kills::get(state, id);
+    Some(described(queued.restore.entry, stop, kills, now, readings))
 }
 
 /// What [`current`] says of each space `among` covers whose agent is asleep.
@@ -34,22 +37,10 @@ pub fn among(
     readings: bool,
     now: crate::time::UnixTime,
 ) -> HashMap<SpaceId, Asleep> {
-    let restores = automatic_restores(state, among);
-    let executions: Vec<ExecutionId> = (restores.iter())
-        .map(|queued| queued.execution.clone())
-        .collect();
-    let mut stops = crate::control::stops::of_executions(state, &executions);
-    let kills = crate::oom_kills::among(state, among);
-    (restores.into_iter())
-        .map(|queued| {
-            let stop = stops.remove(&queued.execution);
-            let kills = kills.get(&queued.space).copied();
-            let space = queued.space.clone();
-            (
-                space,
-                described(queued.restore.entry, stop, kills, now, readings),
-            )
-        })
+    among
+        .ids()
+        .iter()
+        .filter_map(|id| Some((id.clone(), current(state, id, readings, now)?)))
         .collect()
 }
 
@@ -82,17 +73,7 @@ fn described(
 
 /// The first restore of the space `id` that Shoal queued on its own.
 fn automatic_restore(state: &State, id: &SpaceId) -> Option<QueuedRestore> {
-    automatic_restores(state, &Among::new([id]))
-        .into_iter()
-        .next()
-}
-
-/// The first restore Shoal queued on its own of each space `among` covers.
-fn automatic_restores(state: &State, among: &Among) -> Vec<QueuedRestore> {
-    let mut spaces: HashSet<&SpaceId> = among.ids().iter().collect();
-    (super::store::restores(state).into_iter())
-        .filter(|queued| queued.restore.automatic && spaces.remove(&queued.space))
-        .collect()
+    super::store::restores_in(state, id).find(|queued| queued.restore.automatic)
 }
 
 /// The entry of the restore [`current`] describes, with the execution it
@@ -105,8 +86,8 @@ pub fn restore(state: &State, id: &SpaceId) -> Option<(QueueEntryId, ExecutionId
 /// queued on its own for it wait only for their turn in the agent queue, as
 /// after `shoal resume`, without withdrawing a completion.
 pub fn wake(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let asleep = (super::store::restores(&db.state()).into_iter())
-        .filter(|queued| queued.space == *id && queued.restore.automatic);
+    let state = db.state();
+    let asleep = super::store::restores_in(&state, id).filter(|queued| queued.restore.automatic);
     for queued in asleep {
         super::store::record::update_queued(db, &queued.id, |kept| {
             if let StoredQueued::Restore(restore) = kept {

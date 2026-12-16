@@ -159,11 +159,11 @@ pub(crate) fn current(state: &State, id: Option<&SpaceId>) -> Vec<(SpaceId, Reco
 
 /// The states [`current`] reads, of the spaces `among` covers.
 pub(crate) fn current_among(state: &State, among: &Among) -> Vec<(SpaceId, Recorded)> {
-    let reported = all(state).into_iter();
-    still_current(
-        state,
-        reported.filter(|(space, _)| among.ids().contains(space)),
-    )
+    let reported = among
+        .ids()
+        .iter()
+        .filter_map(|id| agent_states::get(state, id));
+    still_current(state, reported.filter_map(|row| recorded_of(state, row)))
 }
 
 /// Those of `reported` an agent can still be in.

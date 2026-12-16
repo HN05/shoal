@@ -218,22 +218,29 @@ pub struct QueuedRestore {
 
 /// Each restore in the queue, waiting or starting, in the queue's order.
 pub fn restores(state: &State) -> Vec<QueuedRestore> {
-    (record::entries(state).into_iter())
-        .filter_map(|entry| {
-            let (Starts::Restore { execution_id }, StoredQueued::Restore(restore)) =
-                (&entry.core.starts, entry.queued)
-            else {
-                return None;
-            };
-            Some(QueuedRestore {
-                id: entry.core.id.clone(),
-                space: entry.core.space_id.clone()?,
-                execution: execution_id.clone(),
-                state: entry.state(),
-                restore: restore.clone(),
-            })
-        })
+    record::entries(state)
+        .into_iter()
+        .filter_map(queued_restore)
         .collect()
+}
+
+pub(super) fn restores_in(state: &State, space: &SpaceId) -> impl Iterator<Item = QueuedRestore> {
+    record::of_space(state, space)
+        .into_iter()
+        .filter_map(queued_restore)
+}
+
+fn queued_restore(entry: Entry<'_>) -> Option<QueuedRestore> {
+    let StoredQueued::Restore(restore) = entry.queued else {
+        return None;
+    };
+    Some(QueuedRestore {
+        id: entry.id().clone(),
+        space: entry.space()?.clone(),
+        execution: entry.core.execution()?.clone(),
+        state: entry.state(),
+        restore: restore.clone(),
+    })
 }
 
 /// The restores that wait in the queue or start now, each with its space

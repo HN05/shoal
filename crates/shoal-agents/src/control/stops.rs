@@ -86,16 +86,6 @@ pub fn get(state: &State, id: &ExecutionId) -> Option<Protection> {
         .map(StoredStop::protection)
 }
 
-/// The stop recorded for each of `executions` that has one.
-pub fn of_executions(
-    state: &State,
-    executions: &[ExecutionId],
-) -> HashMap<ExecutionId, Protection> {
-    (executions.iter())
-        .filter_map(|id| Some((id.clone(), get(state, id)?)))
-        .collect()
-}
-
 /// Every recorded stop, by execution.
 pub fn all(state: &State) -> HashMap<ExecutionId, Protection> {
     (state.all::<StopKind>())
