@@ -644,7 +644,7 @@ async fn restore_retained(offline: bool) -> anyhow::Result<()> {
 #[tokio::test]
 async fn exporting_before_confirmation_preserves_the_importers_undo() -> anyhow::Result<()> {
     use shoal_hub::test_support::{
-        deliver, held_calls, join_stand_in, report_restores, save_membership, send_outbox,
+        deliver, held_calls, join_stand_in, report_restores, send_outbox,
     };
     use shoal_protocol::{
         assignments::Done,
@@ -667,31 +667,8 @@ async fn exporting_before_confirmation_preserves_the_importers_undo() -> anyhow:
             .coordination
             .thread(&*receiver, Caller::root(), number)
     };
-    first.spaces.retire_space(&*first, &writer).await?;
-    first
-        .store
-        .write(|tx| {
-            let hub = (
-                "https://hub.example.com",
-                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            );
-            save_membership(tx, "desk", "desk", hub)
-        })
-        .await?;
-    first
-        .spaces
-        .restore_space(&*first, &selector, None, Caller::root())
-        .await?;
-    first
-        .spaces
-        .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
-        .await?;
     let file = directory.path().join("pending.shoal");
-    let current = space(&first, &writer.id).await;
-    first
-        .spaces
-        .write_kept_package(&*first, &current, file.clone())
-        .await?;
+    export_unconfirmed(&first, &writer, file.clone()).await?;
 
     test_support::away_on_offline_machine(&next, None).await;
     next.store
@@ -755,5 +732,114 @@ async fn exporting_before_confirmation_preserves_the_importers_undo() -> anyhow:
         deliver(&receiver.hub, &*receiver, call.clone()).await?;
         assert_eq!(thread().await?.resolution, None);
     }
+    Ok(())
+}
+
+async fn export_unconfirmed(
+    first: &crate::daemon::Manager,
+    writer: &Space,
+    file: std::path::PathBuf,
+) -> anyhow::Result<()> {
+    use shoal_hub::test_support::save_membership;
+    use shoal_protocol::{assignments::Done, files::Attacher};
+    let selector = SpaceSelector::id(&writer.id);
+    first.spaces.retire_space(first, writer).await?;
+    first
+        .store
+        .write(|tx| {
+            let hub = (
+                "https://hub.example.com",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            );
+            save_membership(tx, "desk", "desk", hub)
+        })
+        .await?;
+    first
+        .spaces
+        .restore_space(first, &selector, None, Caller::root())
+        .await?;
+    first
+        .spaces
+        .mark_space_done(first, &selector, Done::default(), &Attacher::User)
+        .await?;
+    let current = space(first, &writer.id).await;
+    first
+        .spaces
+        .write_kept_package(first, &current, file)
+        .await?;
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deferred_completion_with_the_same_number_as_a_removal_closes_imported_threads()
+-> anyhow::Result<()> {
+    use shoal_hub::test_support::{deliver, join_stand_in, report_restores};
+    use shoal_ids::member_ids::MemberId;
+    use shoal_protocol::{
+        hub::{
+            link::{Call, Reply},
+            notices::{Notice, NoticeId, ThreadChange},
+        },
+        threads::{CloseCause, Outcome},
+    };
+
+    let (directory, first) = test_support::manager().await;
+    let (_b, next) = test_support::manager().await;
+    let (_c, hub) = test_support::manager().await;
+    let writer = test_support::chat(&first, "writer", "chat", None, None).await;
+    let file = directory.path().join("pending.shoal");
+    export_unconfirmed(&first, &writer, file.clone()).await?;
+    let exported = shoal_hub::notices::sequence(&first.store.state(), &writer.id);
+    let previous = exported.completion.unwrap();
+    let number = local_thread(&next, writer.id.clone()).await?;
+    let thread = || next.coordination.thread(&*next, Caller::root(), number);
+    let change = |number, change| Call::DeliverNotice {
+        id: NoticeId {
+            sender: MemberId::from("desk"),
+            number,
+        },
+        notice: Notice::Threads {
+            opener: writer.id.clone(),
+            order: None,
+            change,
+        },
+    };
+    let removal = change(
+        previous.number(),
+        ThreadChange::Removed { completion: None },
+    );
+    deliver(&next.hub, &*next, removal).await?;
+    assert_eq!(
+        thread().await?.resolution.map(|r| r.outcome),
+        Some(Outcome::Closed {
+            cause: CloseCause::Removal
+        })
+    );
+
+    import_kept(&next, file).await;
+    let completed = Some(Outcome::Closed {
+        cause: CloseCause::Completion,
+    });
+    assert_eq!(thread().await?.resolution.map(|r| r.outcome), completed);
+
+    test_support::away_on_offline_machine(&hub, None).await;
+    hub.store
+        .write(|tx| {
+            shoal_hub::test_support::record_machine(
+                tx,
+                "laptop",
+                "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+            )
+        })
+        .await?;
+    let _link = join_stand_in(&next.hub, "laptop", |call| panic!("{call:?}")).await;
+    report_restores(&hub.hub, &*hub, &next.hub, &MemberId::from("laptop")).await?;
+    let confirmed = shoal_hub::notices::sequence(&next.store.state(), &writer.id);
+    let order = confirmed.completion.unwrap().number();
+    assert!(order > previous.number(), "{confirmed:?}");
+    let reply = deliver(&next.hub, &*next, change(order, ThreadChange::Completed)).await?;
+    assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+    assert_eq!(thread().await?.resolution.map(|r| r.outcome), completed);
     Ok(())
 }
