@@ -231,7 +231,9 @@ See [triggers](docs/reference/triggers.md).
 
 ```sh
 shoal inbox                   # Threads, approvals, agents needing input, failures, ready work
-shoal status s3               # A space's activity, issue and PR state, changes and resources
+shoal status s3               # A space's status line: state, machine, PRs, blockers
+shoal view s3                 # Its overview: branch, path, setup, relations, sections
+shoal view s3/session         # One section: its agent, sessions and transcripts
 shoal log 3                   # Its log; --follow keeps printing
 shoal progress --space 3      # Its agent's status line and plan steps
 shoal alert list              # Conflicts, finished agents and removals you missed
@@ -440,7 +442,7 @@ branch has commits that are on no remote and not on the default branch.
 
 Each removal keeps the workspace's HEAD and unsaved files in a checkpoint.
 `shoal restore` opens a removed space again with its agents, for 30 days by
-default. `shoal status` shows why Shoal keeps a space. See
+default. `shoal view <space>/cleanup` shows why Shoal keeps a space. See
 [removal and cleanup](docs/reference/removal.md).
 
 `shoal move 3 --ssh other` moves a space to another machine, where its agents

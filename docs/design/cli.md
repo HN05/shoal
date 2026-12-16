@@ -45,10 +45,10 @@ space's agents through `resume`'s operation, in the same run, so the space comes
 back in one command. `restore` refuses a space that is not removed and names
 `resume`.
 
-`shoal status` shows a workspace and a chat through one path. Both thus show
-their links, watched PRs, completion, sessions and what waits for the user
-alike. The daemon looks up the PRs on each request and keeps a failed lookup on
-its PR, so one failure leaves the rest of the status.
+A workspace's and a chat's overview and sections come through one path. Both
+thus show their links, completion, sessions and what waits for the user alike.
+The daemon reads a status line's PRs on each request and keeps a failed lookup
+on its PR, so one failure leaves the rest of the line.
 
 ## Selectors
 
@@ -223,9 +223,12 @@ after which the next page starts, and a log by its newest entries. Space
 pickers preview each candidate's overview through an internal command that
 renders the overview of the space the picker's highlighted row names.
 
-`shoal status <space>` still prints the whole status until
-[#5500](https://git.henriknordvik.com/HN05/shoal/issues/5500) moves its tests
-and integrations onto sections.
+`shoal status <space>` prints the space's status line too. What a status
+showed of one space besides is in its overview's fields and its sections, as
+[Status](../reference/workspaces.md#where-a-spaces-details-are) lists. A field
+belongs in the overview only when no relation or section holds it; the
+worktree's own fields move to the worktree's overview once worktrees are
+entities.
 
 ## Targets
 

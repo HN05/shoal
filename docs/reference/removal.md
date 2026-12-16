@@ -108,8 +108,8 @@ period, as any space's do. [`shoal move`](move.md) refuses a disposable space,
 since its package is built from that record.
 
 Holds, waiting threads and running commands keep a disposable space from
-unattended removal, as they keep any space. `status` shows `Disposable: yes`,
-and `--json` `disposable`.
+unattended removal, as they keep any space. Its overview shows `disposable  yes`,
+and `list --json` gives `disposable`.
 
 Removal deletes what Git could not. When that deletion or Git's own removal is
 cut short, or a failed checkout leaves its directory, the next removal deletes
@@ -453,8 +453,8 @@ resource hook runs. No space takes one while a removal is under way. Release
 stays available while the space exists.
 
 Each hold records who placed it in `placed_by`: `user` for the user or an app
-that hosts an external session, `agent` for an agent. `status` and
-`list --json` show holds on the space's record.
+that hosts an external session, `agent` for an agent. The space's `lease`
+section and `list --json` show holds on the space's record.
 
 Scoped processes hold and release the spaces below their own directly. Holding
 their own space is an approval request with the target `hold/<name>`, which
@@ -576,8 +576,8 @@ and PR cleanup, and cleanup after `shoal done`. Its agent keeps running
 meanwhile.
 
 A workspace that would not pass removal's checks, such as one with unsaved
-work after `done`, starts no grace period. `shoal status` shows when the period
-ends. A sweep that no longer removes the workspace ends it, as after
+work after `done`, starts no grace period. The space's `cleanup` section shows when
+the period ends. A sweep that no longer removes the workspace ends it, as after
 `done --undo`, a new commit or new activity. A later attempt starts a new one.
 
 The end time survives restarts, except that idle cleanup starts over with its
@@ -652,7 +652,8 @@ shoal cleanup caches --repo project  # Empty one repository's shared caches
 - `branches`: [kept branches](#kept-branches).
 - `caches`: [shared caches](setup.md#shared-caches), each repository's with the
   `outcome` `emptied`, `busy` or `failed`.
-- `kept`: by `space`, the reason `status` gives for keeping each other space,
+- `kept`: by `space`, the reason its `cleanup` section gives for keeping each
+  other space,
   or `agent_running` for one whose agent runs.
 
 Without a terminal, or with `--dry-run`, it stops there. On a terminal, a

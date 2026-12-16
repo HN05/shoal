@@ -252,7 +252,8 @@ agents. It ends by naming that retry.
 
 A start whose agent waits for other work, as [Blockers](#blockers) says,
 leaves the workspace `preparing` without a worktree, which lists show as
-`preparation blocked`. `shoal list` and `shoal status` show what it waits for,
+`preparation blocked`. `shoal list` and its overview's `setup` show what it
+waits for,
 and `shoal attach` and `shoal resume` refuse the workspace naming it. Once that
 work is complete, the daemon creates the worktree as any start does, from the
 default branch or from `--base`, which resolves only then. It then sets the
@@ -609,8 +610,8 @@ machine's first. Each machine admits its own entries, so an entry's position
 counts the waiting entries of its machine. Each line starts with the number
 of the entry's space, which `queue start` and `queue cancel` take, and its
 space's name. A seed build's and a waiting CI job's space is a task space,
-which lasts while the build or job waits or runs, and which `shoal status`
-shows. Then it shows its machine, once an entry waits on another
+which lasts while the build or job waits or runs, and which `shoal log`
+reads. Then it shows its machine, once an entry waits on another
 machine, and:
 
 - the state: `queued, position N` or `starting`;
@@ -696,8 +697,8 @@ A machine that is offline, or does not answer within 5 seconds, is listed as
 unreachable, with why, after the entries. When the hub cannot be asked, the
 listing names that and lists this machine's entries alone.
 `shoal list` shows each queued agent in its space's row, or else after the
-spaces, with its state. `shoal status` shows its space's queued agent under
-`Agent queue`, and `--json` gives it as `queued_agent`.
+spaces, with its state. The space's `session` section shows its queued agent
+under `queued`, and `--json` gives it as `queued`.
 
 On a terminal, `shoal queue` picks a waiting entry or a pooled start. It then
 starts it, an entry with or without attaching to the agent it starts, or

@@ -571,7 +571,7 @@ wake costs it a turn.
 
 A check that does not pass delivers the held passes at once, and the last
 pending check delivers them with itself. A new head drops them. A check that
-never finishes keeps them held, and `status` shows them meanwhile.
+never finishes keeps them held, and `view` shows them meanwhile.
 
 Checks are held where the poll queues activity, so watches and agent hooks
 report the same updates. Only a PR's checks are held. The `item_activity`
@@ -842,8 +842,8 @@ the user acts on it, with the user's own logins.
 ### Runs that wait for approval
 
 Forges hold the runs of fork and first-time contributors' PRs for approval,
-which leaves such a PR without checks. `view` and `status` report the waiting
-runs beside the checks. The checks stay exactly what the forge reports, so
+which leaves such a PR without checks. `view` reports the waiting runs beside
+the checks, and a PR's status line counts them as pending. The checks stay exactly what the forge reports, so
 watches and their wake-ups do not change.
 
 Approving lets outside code run. Like merging, it is therefore the user's, with

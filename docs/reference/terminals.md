@@ -178,8 +178,8 @@ creates one with a first window in your home directory.
 
 Shoal needs tmux 3.3 or later.
 
-`shoal attach`'s picker and `shoal status` list a tmux pane as a session named
-after its window. `shoal attach` selects the pane and switches your tmux client
+`shoal attach`'s picker and a space's `session` section list a tmux pane as a
+session named after its window. `shoal attach` selects the pane and switches your tmux client
 to it. From outside tmux, it attaches a new client. Inside tmux, it refuses a
 pane on another tmux server.
 
@@ -225,8 +225,8 @@ of its own.
 session names, which `HOME`, or `XDG_CACHE_HOME` on Linux, sets. The daemon
 reaches the sessions started with its own. Shoal needs Zellij 0.45 or later.
 
-`shoal attach`'s picker and `shoal status` list a Zellij pane as a session
-named after its tab. `shoal attach` selects the tab and pane and switches your
+`shoal attach`'s picker and a space's `session` section list a Zellij pane as a
+session named after its tab. `shoal attach` selects the tab and pane and switches your
 Zellij client to its session. From outside Zellij, it attaches a new client.
 Inside Zellij, it refuses a pane in another socket directory.
 

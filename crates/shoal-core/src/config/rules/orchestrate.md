@@ -13,7 +13,7 @@ first. Spaces the user starts report to the user.
 
 Your `read_any_space` permission lets you read every space and
 `control_any_space` lets you act on every one: `shoal list` shows them, `shoal status <space>`,
-`shoal view --space <space>` and `shoal files <space>` show one, and
+`shoal view <space>`, `shoal view --space <space>` and `shoal files <space>` show one, and
 `shoal thread list` and `shoal approvals` list what waits. For any space but your
 own you may write to its agent with `shoal send --space <space>`
 (`--attach FILE` hands it a file), ask it in a thread with

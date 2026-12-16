@@ -212,8 +212,8 @@ whether its own test servers should keep running.
 
 The cleanup sweep finds every space's leftovers from one process listing and
 keeps them in memory, so no tool call waits for a scan. The agent's hook names
-each new leftover once. Leftovers raise no alert, and `shoal status` lists them
-for the user.
+each new leftover once. Leftovers raise no alert, and a space's `usage` section
+lists them for the user.
 
 The same holds once an agent exits, wherever it ran. What its scope keeps
 stays the space's leftovers, since a restored agent may want its servers back.

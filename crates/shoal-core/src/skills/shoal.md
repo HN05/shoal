@@ -59,7 +59,7 @@ machine 1, `s3/s` the spaces below space 3, `i42/s` the spaces working issue
 42, `r12/pr` the open PRs of repository 12. Alone, a kind is every one you
 read, or your repository's or space's: `pr`, `t`. `:` filters by state, `-`
 negates, `,` keeps either: `m1/s:-done`, `r12/pr:failing,pending`.
-`shoal status <set>`, or one entity of another kind than a space, prints one
+`shoal status <set>`, or one entity of any kind, prints one
 status line per entity, such as `pr42  Fix login  open · checks passed`, 20 at
 a time; `--after` names where the next page starts. `shoal view s12` shows an
 entity's overview: its status line, then a line per relation and per section
@@ -84,7 +84,7 @@ A space may read other spaces' worktrees: `shoal read <space>...` and
 `shoal start --read <space>` make it a reader, and `shoal unread <space>...`
 ends that; `-s` names another reader. The reader keeps its own directory. Its
 agent tool gets each read worktree as a readable directory from its next
-start, and `shoal status` lists them with their paths. It changes nothing
+start, and its overview lists them under `reads`. It changes nothing
 there, and `--space <space>` reads that space's diff, status, issue, PRs and
 CI runs. Removing, converting or moving the read space ends the reading and
 tells the reader.
@@ -203,7 +203,8 @@ The daemon starts queued agents of heavy modes as `max_heavy_agents` allows,
 higher priority first. `shoal queue` lists the entries with their `position`
 and the `rank` that explains it, and `--now` starts one regardless. It
 groups them by state: next, held with what holds it, waiting for an update,
-or blocked. `shoal status` shows the state of its space's queued agent.
+or blocked. `shoal view <space>/session` shows the state of its space's queued
+agent.
 `shoal set [space] --priority <low|normal|urgent|0-100>` and `start --priority`
 set a space's priority, at most your own space's. `--recursive` sets the
 priority of the spaces below it too.
@@ -397,16 +398,29 @@ user's alerts require `notifications`.
 ```sh
 shoal list            # Spaces, children below their parent; --chats, --hidden
 shoal inbox           # Threads, approvals, waiting or failed spaces, ready marks
-shoal status s3
+shoal status s3       # Its status line: state, mode, machine, PRs, blockers
+shoal view s3         # Its overview: path, branch, setup, base, relations, sections
+shoal view s3/cleanup # One section; also session, usage, lease, permission, diff
 shoal log 3           # Its log; --all for every event, --follow
 shoal alert list      # Your alerts; --unread, --space S, --all
 ```
 
-`status` shows a workspace's base, parent and children. `prs` lists its
-watched PRs, each with its state, merge conflicts, CI results, review state
-and lookup errors. `cleanup_reason` says why cleanup keeps the workspace.
-`list` and `status` show the `agent_state` that agents' hooks report:
-`working`, `waiting` or `idle`. `list` leaves out hidden spaces, such as a
+`status` prints a space's one line, and `view` the rest:
+
+- the overview lists a workspace's path, branch, base, readers, setup, CI job
+  and last sync, and any space's parent and the worktrees it reads;
+- `status s3/pr` and `status s3/i` give the state of its PRs and issues, and
+  `view pr12` their checks and reviews;
+- `/session` names its agent, mode, turn, sleep, restart, queued launch and
+  retries, with its terminal sessions and transcripts;
+- `/usage` lists its executions, leftover processes, latest turn and CI jobs;
+- `/lease` its holds, ports, resources, simulators and containers;
+- `/cleanup` why cleanup keeps it, its completion and the PR watch that keeps
+  it, in `pr_watch`;
+- `/permission`, `/diff`, `/conflict`, `/progress` and `/file` the rest.
+
+`list --json` gives each space's record. `list` and status lines show the
+`agent_state` that agents' hooks report: `working`, `waiting` or `idle`. `list` leaves out hidden spaces, such as a
 waiting seed build's task space, which `--hidden` adds. `list --machine <m>`
 lists only one machine's spaces, and without a value this machine's. Outside
 a space, `status` shows the daemon.
@@ -421,7 +435,7 @@ daemon's.
 marks each with `controls`. Pickers offer the spaces a command may act on.
 `inbox` shows what waits in the spaces you control.
 
-On a machine joined to a hub, `list`, `inbox` and `status` also show other
+On a machine joined to a hub, `list`, `inbox` and status lines also show other
 machines' spaces, each with its `machine`. Commands reach those
 spaces through the hub, except those that need the machine they run on, such
 as leases, which name that machine. While it is offline, an alert, answer,
@@ -465,7 +479,7 @@ shoal progress --remove-blocker 1468 [--step 3] [--space S]
 ```
 
 `progress` sets the space's status line: one line, in the agent's words, that
-`list` and `status` show. Claude Code's and Codex's plan tools set the steps
+`list` and `view <space>/progress` show. Claude Code's and Codex's plan tools set the steps
 through Shoal's hooks; other agents use `--steps`. With `[pr] progress` on,
 each open draft PR the space opened or was assigned ends its body with the
 status line and steps, until it leaves draft. Progress changes notify nobody;
@@ -535,7 +549,7 @@ each turn. Shoal refuses Claude Code's own timer tools, since Shoal's stops
 end their timers.
 
 A coordinator puts a space below to sleep with `shoal sleep <space>`. `list`
-and `status` show an agent that Shoal stopped on its own as asleep, with why
+and `view <space>/session` show an agent that Shoal stopped on its own as asleep, with why
 and what wakes it. An agent that `shoal stop` stopped, or that quit, stays
 stopped until `shoal resume`.
 
@@ -650,8 +664,8 @@ from the forge, with the same login.
 
 A space's permissions come from its agent's mode in config. Each is no wider
 than the same permission of the space above. Each key that a `--permission`
-given to the agent sets then takes that value. `shoal status` lists the
-space's permissions, each with where it comes from. A command that acts on a
+given to the agent sets then takes that value. `shoal view <space>/permission`
+lists the space's permissions, each with where it comes from. A command that acts on a
 space below uses your own permissions.
 
 `shoal start --permission KEY=VALUE`, repeatable, gives a child a permission
@@ -1145,8 +1159,9 @@ unless `[cleanup.done] enabled = false`, and `--cleanup` overrides it.
 
 Holds, threads it opened that wait, and pending proposals or pushes keep a
 space. Shoal keeps a record of each removed space, except a disposable one,
-with a workspace's checkpoint and branch, and `shoal restore` reopens it. `completion.error` and
-`pr_cleanup.error` report cleanup or lookup failures.
+with a workspace's checkpoint and branch, and `shoal restore` reopens it. A space's
+`cleanup` section reports cleanup and lookup failures, in `error` and
+`pr_watch.error`.
 
 `--integrated <workspace>` records that another branch has that workspace's
 work under new commits. Until its HEAD moves, its unpushed commits no longer

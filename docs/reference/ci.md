@@ -252,8 +252,7 @@ every forge but Bitbucket.
 Forges hold the runs of PRs from forks and first-time contributors until a
 maintainer approves them. Until then those runs report no checks.
 
-`shoal view` and `shoal status` list an open PR's waiting runs in
-`waiting_runs`, each with its `url` and `workflow`. The text names how to
+`shoal view` lists an open PR's waiting runs in `waiting_runs`, each with its `url` and `workflow`. The text names how to
 approve them. GitHub reports the runs it holds. Forgejo and Gitea mark them
 among the head commit's runs. GitLab and Bitbucket hold none.
 
@@ -650,8 +649,9 @@ miss and save nothing.
 A waiting job has a space of its own, with a number, from the time the
 runner queues it. `shoal queue` and the queue part of `shoal list` show that
 number on the job's row, and `shoal queue start <n>` and
-`shoal queue cancel <n>` take it. `shoal status <n>` shows the job's space
-while it waits and runs. The job runs in that same space, so it keeps its
+`shoal queue cancel <n>` take it, and `shoal log <n>` reads its space while
+it waits and runs. `shoal status <n>` refuses that task space, naming its
+task. The job runs in that same space, so it keeps its
 number until it ends. A job that leaves the queue unclaimed, as another
 runner took it, its run was cancelled or superseded, or it was passed over,
 frees its number at once.
@@ -661,9 +661,9 @@ list` shows a running job's workspace below the first workspace that links
 its run's PR, or that owns the branch the run ran on. The row shows the job
 and what its processes use.
 
-`shoal status` lists the job under `CI jobs` for every space that links the
-run's PR, and for the workspace that owns its branch. It lists each job still
-waiting to start under `Waiting jobs`, with what holds it back, as
+The `usage` section of every space that links the run's PR, and of the
+workspace that owns its branch, lists the job. It lists each job still
+waiting to start as a `waiting job`, with what holds it back, as
 `shoal queue` shows it.
 
 The job's workspace is a child of the [system

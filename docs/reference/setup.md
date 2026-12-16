@@ -108,7 +108,7 @@ or a reviewer reads. It runs none of setup's steps. It also skips
 `hooks.pre_remove` and `hooks.post_remove`, since they tear down what setup
 made. The workspace still clones the [seed](#seed-builds).
 
-`shoal status` shows such a workspace with `Setup: skipped`, and `--json` with
+The workspace's overview shows `setup  skipped`, and `list --json` gives
 `setup_skipped`. `shoal setup` runs the full setup later and clears the mark.
 A removed workspace that skipped setup skips it again when it is restored.
 

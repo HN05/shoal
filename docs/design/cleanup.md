@@ -430,7 +430,7 @@ kept, with no executions, directory users, leases or permits. It checks these
 again immediately before deletion, without fetching. User requests and disk
 pressure remove at once.
 
-`status` reports the first reason cleanup keeps a space, from the same checks
+A space's `cleanup` section reports the first reason cleanup keeps a space, from the same checks
 the sweep runs, so the two cannot disagree. A sweep finds directory users with
 one scan of the processes' working directories, read from the kernel, which
 every workspace it checks shares. Removal scans again.

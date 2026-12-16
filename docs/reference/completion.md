@@ -37,7 +37,8 @@ or records anything.
 at most 100 MiB each. Shoal copies each into the space's
 [attached files](files.md) as a result:
 
-- the completion lists their names in `results`, and `status` names them;
+- the completion lists their names in `results`, and the space's `file`
+  section lists them;
 - the completion notice ends with `results in shoal files <space>:`, the first
   three names and how many more there are.
 
@@ -53,7 +54,7 @@ with `; summary: TEXT`. A `done` without `--summary` records none.
 after a cherry-pick or a rebase that edited them. Until HEAD moves, commits
 that no remote or default branch has no longer keep the workspace from
 completion cleanup. Uncommitted files still keep it, and removal keeps its
-branch. `status` shows the workspace as integrated elsewhere.
+branch. `list --json` gives the completion with `integrated`.
 
 ### Done chats
 
@@ -92,8 +93,8 @@ A chat goes whatever PRs it watches.
 
 A hold, a thread the space opened after `done` that waits, or a pending
 [PR proposal](approvals.md#approval-for-agent-issues-and-prs) keeps the space.
-A failed cleanup keeps the space and its ownership, and `status` shows the
-error with the completion's choice. To review the work in a space,
+A failed cleanup keeps the space and its ownership, and its `cleanup` section
+shows the error. To review the work in a space,
 [hold](removal.md#holds) it. Removal, except of a disposable space, can
 be undone with [`shoal restore`](removal.md#restore-a-removed-space).
 
@@ -107,8 +108,8 @@ A done workspace with watched PRs goes once every one has merged and either:
 
 Shoal looks the PRs up only after `done`. A confirmed set survives a restart
 without another lookup. An invalid PR registration keeps the workspace.
-`status` shows lookup and removal errors, which its JSON gives in
-`pr_cleanup`.
+The space's `cleanup` section shows lookup and removal errors, which its JSON
+gives in `pr_watch`.
 
 [`[cleanup.pr] enabled = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#cleanup)
 pauses this, apart from idle cleanup. Linking and unlinking still work.
@@ -210,7 +211,7 @@ another workspace or a chat.
 
 ### Where marks show
 
-`status` and `list --json` list marks as `review`, each with `kind`, `url` and
+`list --json` lists marks as `review`, each with `kind`, `url` and
 `created_at`. `shoal inbox` lists them across repositories.
 
 While a marked space's agent reports `working`, lists show the space `working`

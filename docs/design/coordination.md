@@ -52,7 +52,7 @@ Recording one of Shoal's alerts never fails the operation it describes.
 
 The CLI shows the user's alerts once, unless asked to keep them unread. It shows
 them on request, in a picker, or as a followed stream that raises the terminal's
-own notifications (OSC 9). `shoal status` only counts them. Shoal has no desktop
+own notifications (OSC 9). An overview only counts them. Shoal has no desktop
 or push delivery of its own.
 
 A machine filter selects the recording machine before the daemon limits

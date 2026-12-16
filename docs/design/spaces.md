@@ -99,11 +99,11 @@ as a [conversion](#conversion) keeps a space whose worktree goes.
 A task space owns nothing the task works in. A seed build's space never owns
 the seed worktree or its snapshot, so removing it leaves both.
 
-Only `shoal status` and `shoal log` act on a task space, and `shoal queue` on
-its entry. Every other request refuses it, naming its task, wherever it names
-the space: the selector resolver refuses a task's space, and only those two
-reads and the queue's lookup of an entry resolve through the one that takes
-it. No space takes it as its parent.
+Only `shoal log` acts on a task space, and `shoal queue` on its entry. Every
+other request refuses it, naming its task, wherever it names the space: the
+selector resolver refuses a task's space, so `shoal status` prints no line
+for it, and only the log and the queue's lookup of an entry resolve through
+the one that takes it. No space takes it as its parent.
 The daemon records it [hidden](#hidden-spaces). It sits below [the system
 space](#the-system-space), as the machine's own work.
 
@@ -781,8 +781,8 @@ number and its agent's entry without waiting for Git or setup. Until the
 worktree exists, commands that need the worktree refuse the workspace.
 Removal takes only its record and leases.
 
-While the worktree is pending, `shoal status` reads the registered
-checkout's `origin` to look up assigned issues and watched PRs. The
+While the worktree is pending, the status lines of its issues and PRs read
+the registered checkout's `origin` to look them up. The
 [machine that owns the workspace](hub.md#requests-across-machines) handles
 the lookup even when a coordinator asks from another machine.
 

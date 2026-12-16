@@ -280,8 +280,8 @@ A PR adds:
   closed PR and on Bitbucket;
 - its `auto_merge` while the forge is to merge it once it can, with the
   `method` where the forge reports it, which Forgejo and Gitea do not;
-- the merge conflicts, CI checks, runs waiting for approval and review state
-  that `status` reports;
+- its merge conflicts, CI checks, runs waiting for approval and review state,
+  which its status line sums up;
 - its commits, oldest first, with the first seven characters of each ID, the
   subject and the Git author's name. JSON gives the full `id`, `subject` and
   `author` in `pr.commits`. When GitHub lists 250 commits, the heading and
@@ -419,7 +419,7 @@ A failed check's update names its failing step where the runner records it,
 and a command to read the log. A failed log lookup stays on that check's
 update.
 
-`shoal status` and `item_activity` events show each check as it completes.
+`shoal view` and `item_activity` events show each check as it completes.
 
 ### Changes a space made itself
 
@@ -528,7 +528,7 @@ command line fails when that item cannot be read.
 
 Each source's failures are reported once per outage, whatever the error and
 however often a poll in between succeeds. They are reported again only once
-the source has not failed for 10 minutes and fails again. `shoal status` and
+the source has not failed for 10 minutes and fails again. Status lines and
 `shoal view` show the current error.
 
 A forge's [rate limit](issues.md#rate-limits-and-retries) makes polls wait

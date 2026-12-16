@@ -80,7 +80,7 @@ The machine that runs a space derives its state. The hub's directory carries
 it on each space's summary, so other machines list the state its owner
 derived.
 
-Lists, `shoal status`, the inbox, cleanup's reasons and Quay's thread status
+Lists, status lines, the inbox, cleanup's reasons and Quay's thread status
 build what they show from the state, so each shows a space the same way. Each
 adds only what the record holds beside it, such as ready marks, a
 `shoal sleep`, the prompt cache's expiry, the leases an asleep agent keeps

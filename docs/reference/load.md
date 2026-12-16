@@ -608,7 +608,7 @@ command. Run `shoal stop --all` first to keep agents down.
 An agent the OOM killer ended also waits for memory to recover. Killed again
 before it finishes a turn, it waits out a delay as well, 5 minutes after the
 second kill and doubling with each further one, up to 2 hours. `shoal list`
-and `shoal status` show it asleep with its kills and when it next tries, such
+and the space's `session` section show it asleep with its kills and when it next tries, such
 as `OOM-killed 3 times; wakes once memory recovers after 16:40`. Its first
 message says the OOM killer ended it. `shoal resume` restores it at once.
 
@@ -750,7 +750,7 @@ through daemon restarts. A permission prompt, or an agent without turn reports,
 counts as working. The command returns at once and reports the agent as
 pending.
 
-`shoal status` and `shoal list` show a kept restart. It goes once it happens,
+The space's `session` section and `shoal list` show a kept restart. It goes once it happens,
 once its agent stops or exits first, or once its space goes.
 
 `shoal restart --cancel [space...]`, with restart's selection, drops a kept

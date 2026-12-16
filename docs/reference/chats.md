@@ -200,7 +200,7 @@ and below it.
 
 A workspace the chat's agent opens with `shoal start` goes below the chat. One
 created below a workspace stays there. The workspace's `parent` field and
-`shoal status` name the chat until the workspace is reopened outside a chat
+its overview name the chat until the workspace is reopened outside a chat
 for its issue or a picked branch, which returns it to you. A start of its own
 agent, with `--in` or with the `--branch` it has, leaves it where it is.
 
@@ -407,8 +407,8 @@ conversions, these options apply to a forked agent too.
 A stop before the turn ends keeps the new tool's agent stopped for
 `shoal resume`, as it keeps a converting agent down.
 
-The [journal](log.md#space-events) records the handoff. `shoal status --json`
-lists the session the handoff started in `transcripts`, with the session it
+The [journal](log.md#space-events) records the handoff. The space's `session`
+section lists the session the handoff started in `transcripts`, with the session it
 `continued_from`.
 
 ## Master session

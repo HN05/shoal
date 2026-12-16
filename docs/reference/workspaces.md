@@ -11,7 +11,9 @@ shoal start https://forge.example/team/repo/issues/34 -- --model fast
 shoal start --ci 2765                    # Start where a CI run ran
 shoal list                               # Spaces, children below their parent
 shoal inbox                              # What needs you
-shoal status s3                          # One space: state, changes, links, sessions
+shoal status s3                          # s3's status line
+shoal view s3                            # Its overview: fields, relations, sections
+shoal view s3/session                    # One section: its agent, sessions and transcripts
 shoal status pr12                        # pr12's status line
 shoal status i42/s                       # The status lines of the spaces working i42
 shoal status resource devices            # The workspaces that hold a devices lease
@@ -277,8 +279,7 @@ any.
 A reader keeps its own working directory. Its agent tool gets each worktree
 it reads as a readable directory, and its rules list them; an agent that is
 running gets a new one when it next starts. Its Shoal commands read a space
-it reads with `--space`, such as `shoal diff`, `shoal status` and
-`shoal view`, and refuse any change to it.
+it reads, such as `shoal diff --space`, `shoal status` and `shoal view`, and refuse any change to it.
 
 Removing a space, converting it into a chat or moving it to another machine
 ends every reading of its worktree. Each reader's agent hears of it as a
@@ -291,8 +292,8 @@ Every space, a workspace or a [chat](chats.md), has a number that no other
 space holds on any machine of the same
 [network](network.md#space-numbers-across-machines). It is the smallest free number
 when the space is created. It stays through renames and stops, and
-a later space may take it once the space is removed. `shoal status` shows it,
-and `--json` gives it as `number`.
+a later space may take it once the space is removed. Its status line shows it
+as its selector, such as `s3`, and `list --json` gives it as `number`.
 
 A removed space has no number, and its ID selects it. While its log keeps the
 removal, a command that needs the space to exist is refused, saying it was
@@ -454,8 +455,34 @@ new one, with its place in the queue and what it starts.
 
 `shoal list` and its picker order spaces by status, then number: working
 agents and processes first, then what needs you, failures, changes under way,
-queued agents, and quiet spaces last. Branches and paths are in
-[`shoal status`](#status).
+queued agents, and quiet spaces last. Branches and paths are in a space's
+[overview](#overviews).
+
+### Space records
+
+The space records of `list --json` give their
+`repository_id`, null for a space without a repository. A space with a
+worktree adds the worktree's fields, such as `path`, `branch` and `state`.
+Their `workdir` says where the space's agent works, with its `path` and its
+own `kind`:
+
+- `worktree`, with the `workspace` that owns it, for a workspace;
+- `checkout`, for a chat in its repository's registered checkout;
+- `root_dir`, for a chat without a repository.
+
+Their `reads` list the worktrees the space reads, each with its space's
+`id`, `number` and `name` and its `path`.
+
+Their `links` hold the assigned issues in `issues`, first assigned first, the
+assigned PRs in `prs`, and the items recorded as opened or related in `opened`
+and `related`. Each item has `kind`, `url` and `title` when known. An
+acknowledgement without a PR URL leaves `links.prs` empty.
+
+Their `space_state` holds the space's [state](../design/states.md) by region:
+its `presence`, its own `agent`, its `work` and the `retention` claims that
+keep it from cleanup. Their `completion` holds what `shoal done` recorded,
+until `shoal done --undo` withdraws it. Their `started_at` says when the space
+was recorded, which a conversion keeps.
 
 ### Rows
 
@@ -478,8 +505,8 @@ the children those processes have waited for. CPU is a percent of one core
 since the daemon's previous sample, taken every ten seconds and when a
 workspace's containers start. Memory is resident memory on Linux and the
 physical footprint on macOS. Both include what the workspace's
-[containers](resources.md#containers) use. `shoal status` adds the process
-count, and `--json` gives `usage` in bytes and percent.
+[containers](resources.md#containers) use. `list --json` gives `usage` in
+bytes and percent, with the process count.
 
 ### Statuses
 
@@ -583,9 +610,10 @@ failing syncs. After clearing its scope token it gets none.
 
 ## Status
 
-`shoal status [SPACE]` summarizes one space the caller reads, a workspace, a
-[chat](chats.md) or a task's space, running or stopped, on any machine of the
-hub: the one named, else the current one.
+`shoal status [SPACE]` prints the [status line](#status-lines) of one space
+the caller reads, a workspace, a [chat](chats.md) or a task's space, running
+or stopped, on any machine of the hub: the one named, else the current one.
+Outside any space, it shows the [daemon](daemon.md#daemon-status).
 
 `shoal status <selector>` with a [set](../design/cli.md#sets) of any kind, or
 one entity of another kind than a space, prints one
@@ -594,48 +622,32 @@ one entity of another kind than a space, prints one
 newest first, and how many there are, with the selector to pass to `--after`
 for the next page; `--limit` sets how many it shows.
 
-Status shows:
+### Where a space's details are
 
-- the space's state;
-- for a workspace, its changes since its fork point and what it holds;
-- its agent sessions, each with the path of its transcript on this machine;
-- `Tokens`: the latest [turn](#tokens-of-a-turn) whose usage its agents
-  recorded, in `tokens`;
-- whether each assigned issue is open or closed;
-- each watched PR as the forge reports it now: open, merged or closed, merge
-  conflicts, each CI check's result, and a review state from each reviewer's
-  latest approval or change request. A check is `waiting` while no runner has
-  taken its job, where the forge tells that apart. The CI runs on an open PR's
-  head that [wait for approval](ci.md#runs-that-wait-for-approval) are in `waiting_runs`;
-- the opened and related items;
-- the [threads](threads.md) the space opened that wait for their holder, in
-  `waiting_threads`;
-- the approval requests that wait for a decision, the space's own and those it
-  decides, in `pending_approvals`;
-- its [attached files](files.md) in `attached_files`, and its unread alerts in
-  `unread_notifications`;
-- a failed step of automatic cleanup in the workspace, in `cleanup_error`;
-- `Last sync`: when the repository's default branch last [synced](repo.md#default-branch-sync), and
-  why the syncs since then failed, in `sync` (`synced_at`, `failing_since` and
-  `error`);
-- the files the last check of HEAD against the default target found
-  [changed on both sides](branches.md#files-changed-on-both-sides), from a watch or
-  `shoal conflicts`, in `changed_on_both_sides` (`target`, `target_commit`,
-  `head` and `files`);
-- the first condition that keeps the space from automatic cleanup, in
-  `cleanup_reason`;
-- the spaces that read its worktree, in `readers`.
+`shoal view <space>` shows the space's [overview](#overviews), and
+`shoal view <space>/<section>` one of its [sections](#sections). Each detail
+of a space is read in one place:
 
-A failed lookup reports its error on its item without failing the command.
-The conditions that keep a space from cleanup come in this order: holds,
-threads it opened that wait, a pending PR proposal or push request, queued
-agent launches, the CI runs of a merge it follows, and
-assignment state, then commands, leases and Git state. When nothing keeps it,
-`cleanup_reason` names the idle delay.
-
-A chat's status leaves out what needs a worktree: its branch, changes, setup,
-executions, leases and sync. Any space's status lists the worktrees it reads
-under `Reads`, and a workspace's the spaces that read it under `Readers`.
+| Detail | Read with |
+|---|---|
+| State, mode, machine, the state of its own PRs, blockers | `shoal status <space>` |
+| Path, branch or commit, copy source, base and stacked worktrees, readers, setup, CI job and run, last sync, worktree error | the overview's fields |
+| Parent space, worktrees it reads, `disposable` | the overview's fields |
+| Child spaces | `shoal status <space>/s` |
+| Issues and PRs it links, with their state, checks and reviews | `shoal status <space>/i`, `<space>/pr`, and `shoal view` of each |
+| Opened and related items | [`shoal view --space`](links.md#view-items) |
+| Threads waiting for their holder, unread alerts | the overview's `/t` and `/a` |
+| Approval requests | [`shoal approvals`](approvals.md) |
+| Changes since its fork point | `/diff` |
+| Files [changed on both sides](branches.md#files-changed-on-both-sides) | `/conflict` |
+| Agent, mode, turn and prompt cache, sleep, restart, queued launch, retries, terminal sessions and their places, transcripts | `/session` |
+| Executions, processes left running, the latest turn's [tokens](#tokens-of-a-turn), CI jobs for its PRs and branch | `/usage` |
+| Holds, ports, resources, simulators, containers | `/lease` |
+| Permissions, each with where its value comes from | `/permission` |
+| What keeps it from cleanup, grace period, completion, PR watch, cleanup errors | `/cleanup` |
+| Attached files | `/file` |
+| Progress and its blockers | `/progress`, `/blocker` |
+| Its record, as `--json` gives it | [`shoal list --json`](#space-records) |
 
 ### Status lines
 
@@ -656,8 +668,10 @@ in a few words, and ends with what needs attention when something does:
 | approval request | `s3/ap4  push fix-login  pending` |
 | review | `s3/review2  fix-login  finished: 1 blocker` |
 
-A space's line names its machine, the PRs it links as assigned or opened and
-what its [progress](progress.md) records as blocking it. A machine counts the
+A space's line names its mode where it is not its kind's usual one, `worker`
+for a workspace and `chat` for a chat, its machine, the PRs it links as
+assigned or opened and what its [progress](progress.md) records as blocking
+it. A machine counts the
 spaces on it whose agents run and the memory new work may use, and a
 repository counts its spaces and, where this machine reads its forge, its open
 PRs. An issue counts the spaces whose own work it is. A PR's line leaves out
@@ -691,6 +705,22 @@ whose records Shoal does not keep yet is left out. An issue, a PR, a CI run
 and a thread keep their own views, which [View items](links.md#view-items)
 and [Threads](threads.md) describe.
 
+A space's overview also lists the fields it records that no relation or
+section holds, by name, under its status line: a workspace's `path`, `branch`
+or `at`, `copied from`, `base`, `stacked`, `readers`, `setup`, `job` and
+`run`, `last sync` and `error`, and any space's `parent`, `reads` and
+`disposable`. `--json` gives them in `fields`, a workspace's under `worktree`:
+
+```
+s7  fix-login  working · m1 · pr12 open, checks passed
+  path       /work/fix-login
+  branch     fix-login
+  setup      finished
+  last sync  2 minutes ago
+  /pr        1 PR
+  /diff      3 files
+```
+
 ### Sections
 
 `shoal view <entity>/<section>` shows one section, such as
@@ -709,9 +739,15 @@ it holds:
 | alert | `file` |
 
 `blocker` lists what the space's progress records as blocking it or one of its
-steps, `conflict` the files its branch and its target changed on both sides,
-and `usage` its agents' and commands' executions, the processes its commands
-left running and its latest turn. A machine's `usage` is what it reported to
+steps, and `conflict` the files its branch and its target changed on both
+sides. `usage` lists its agents' and commands' executions, the processes its
+commands left running, its latest turn and the CI jobs that run or wait for
+its PRs and branch. `session` names its agent, the mode it runs in, its turn,
+sleep, pending restart, queued launch and retries, and lists
+[its sessions](#the-session-section). `cleanup` gives the first reason
+cleanup keeps the space, when its grace period ends, what `shoal done`
+recorded, the PR watch that keeps it, in `pr_watch`, and why a step of
+cleanup failed. A machine's `usage` is what it reported to
 the hub, its `lease` its simulators, and a CI run's `usage` how long each job
 ran. A thread's `diff` is the edits made for it, and its `code` what its posts
 point at. `config` names the config files that apply, without their values,
@@ -730,12 +766,12 @@ no more than the command that reads the same records alone, such as
 
 A space picker previews the highlighted space's overview beside the list.
 
-### Status as JSON
+### The session section
 
-`--json` returns the same data. It gives `kind`, `workspace` or `chat`, with
-the space's record in `workspace` or `chat`, PRs in `prs` and the issue in
-`issue_status`. It gives sessions in `sessions`, or in `sessions_error` a
-failed `zmx list` or a session zmx cannot reach.
+`shoal view <space>/session` adds what this machine finds of the space's
+sessions. `--json` gives the terminal sessions of the space's agents in
+`terminal_sessions`, or in `terminal_sessions_error` a failed `zmx list` or a
+session zmx cannot reach, and the places their terminals opened in `places`.
 
 `transcripts` lists every session the space's agents reported, with:
 
@@ -752,42 +788,19 @@ failed `zmx list` or a session zmx cannot reach.
 A session whose files are not on this machine, or of an agent whose tool Shoal
 does not know, has no `path` and no files. One whose files could not be looked
 for says why in `error`. Sessions the agents' hooks never reported, such as
-those before a `/clear`, are not listed.
-
-The space records of `list --json` and `status --json` give their
-`repository_id`, null for a space without a repository. A space with a
-worktree adds the worktree's fields, such as `path`, `branch` and `state`.
-Their `workdir` says where the space's agent works, with its `path` and its
-own `kind`:
-
-- `worktree`, with the `workspace` that owns it, for a workspace;
-- `checkout`, for a chat in its repository's registered checkout;
-- `root_dir`, for a chat without a repository.
-
-Their `reads` list the worktrees the space reads, each with its space's
-`id`, `number` and `name` and its `path`.
-
-Their `links` hold the assigned issues in `issues`, first assigned first, the
-assigned PRs in `prs`, and the items recorded as opened or related in `opened`
-and `related`. Each item has `kind`, `url` and `title` when known. An
-acknowledgement without a PR URL leaves `links.prs` empty.
-
-Their `space_state` holds the space's [state](../design/states.md) by region:
-its `presence`, its own `agent`, its `work` and the `retention` claims that
-keep it from cleanup. Their `completion` holds what `shoal done` recorded,
-until `shoal done --undo` withdraws it. Their `started_at` says when the space
-was recorded, which a conversion keeps.
+those before a `/clear`, are not listed. Another machine keeps the sessions of
+the spaces it runs, so their section is refused here.
 
 ### Tokens of a turn
 
 A turn's tokens come from the [usage records](../design/usage.md#a-turns-figures)
 of its responses, its subagents' included. Shoal records them once the turn
-ends, so a turn in progress shows no tokens yet. `Tokens` names the turn by
-its place in its session, whose first prompt makes turn 1, its main agent's
-model and its responses. The next line sums their tokens: the input the cache did not hold,
-the cache's reads and writes, and the output. The last gives the context of
-its last response, its input and output, and whether its first request read
-the cache. A count over a thousand is cut to three digits, as in `1.2k` and
+ends, so a turn in progress shows no tokens yet. A space's `usage` section
+names its latest turn by its place in its session, whose first prompt makes
+turn 1, its main agent's model and its responses. `tokens` sums their tokens:
+the input the cache did not hold, the cache's reads and writes, and the
+output. `context` gives the context of its last response, its input and
+output, and whether its first request read the cache. A count over a thousand is cut to three digits, as in `1.2k` and
 `45k`.
 
 `--json` gives the turn in `tokens`, with its `execution`, `session` and
@@ -945,10 +958,10 @@ shoal branch base set feature-a --workspace 4
 
 The base must be another workspace of the same repository and must not make a
 cycle. Setting the current base, or clearing none, fails. Scoped callers set
-their own workspace's base. `status` shows both directions, each worktree by
-its number and branch with the spaces that write it, as in `Base worktree: 3
-on fix-login, written by s12 fix-login`. `list --json` and `status --json`
-give `base_worktree` (`id`, `number`, `path`, `branch` and `writers`) and
+their own workspace's base. A workspace's overview shows both directions, each
+worktree by its number and branch with the spaces that write it, as in
+`base  3 on fix-login, written by s12 fix-login`. `list --json` gives
+`base_worktree` (`id`, `number`, `path`, `branch` and `writers`) and
 `stacked_worktrees`.
 
 Removing a base workspace moves the worktrees stacked on its worktree to

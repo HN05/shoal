@@ -359,8 +359,8 @@ whose worktree the caller's space reads, and a change of that space is
 refused. The decision also words each refusal. The user's scope confines
 no request, so the user meets every need for every space.
 
-`shoal status`, `log` and `list`, and the lookup of a workspace that status
-and other commands make, need a read. So do the reads of a space's work: its
+`shoal status`, `view`, `log` and `list`, and the lookup of a workspace that
+they and other commands make, need a read. So do the reads of a space's work: its
 diff, conflicts, changes and checkpoints, its linked and watched items, and
 what its demos show. So do the reads of what it holds: its threads, reviews,
 attached files and agent sessions. A request that changes the space needs

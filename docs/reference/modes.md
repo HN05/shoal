@@ -149,7 +149,8 @@ its latest agent. Restores and restarts keep the mode. A new agent in an
 existing space may start in another mode, but a running agent's mode never
 changes.
 
-`shoal status` names the mode, and `--json` gives it as `mode`. The rows of
+A space's `session` section names the mode, and `list --json` gives it as
+`mode`. Status lines and the rows of
 `shoal list`, `shoal inbox`, the queue and the menu show it in a column of its
 own when it is not the kind's usual one: `worker` for a workspace, `chat` for a
 chat.
@@ -270,9 +271,9 @@ follows the `push` permission the agent launched with. A restart renews it.
 A check uses the permissions of the space that acts. A parent that acts on a
 space below it acts under its own.
 
-`shoal status` lists a space's permissions, each with where its value comes
-from: `mode`, `given` or `parent`. `--json` gives them as `permissions`, each
-key with its `value` and `from`.
+A space's `permission` section lists its permissions, each with where its
+value comes from: `mode`, `given` or `parent`. `--json` gives them as
+`permissions`, each key with its `value` and `from`.
 
 ### Give an agent permissions
 
@@ -292,9 +293,9 @@ created.
 
 Shoal records the given permissions with the agent's mode: on its execution,
 queue entry, workspace or chat. Restores and restarts keep them, and nothing
-changes them while the agent runs. `shoal status --json` gives them as
-`narrowing`, beside the effective `permissions`, where a given key's `from` is
-`given`.
+changes them while the agent runs. `list --json` gives them as `narrowing`,
+and the `permission` section's effective `permissions` give a given key's
+`from` as `given`.
 
 `shoal resume` and `shoal restart` take `--permission` too. It sets the keys
 it names and keeps the rest. `KEY=mode` drops a given key, which then takes the

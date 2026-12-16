@@ -133,8 +133,8 @@ worktree:
 
 Status reports automatic cleanup in `cleanup_error` when a step fails outside a
 workspace, or when no pass has finished for 10 minutes.
-[Workspace status](workspaces.md#status) reports a step that fails in a
-workspace.
+A workspace's [`cleanup` section](workspaces.md#sections) reports a step that
+fails in a workspace.
 
 Status names the limit on work memory in effect, in `work_memory`, and
 whether `load` or `memory_limit` sets it.

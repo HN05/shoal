@@ -128,7 +128,8 @@ has one.
 
 A space's blockers are one person's local waits, such as a CI run, another
 space or an agent's reason. So they hold back the space's agent and show in
-Shoal: in `shoal list`, in `shoal status` and, with `[pr] progress`, in
+Shoal: in `shoal list`, in status lines, in the `blocker` section and, with
+`[pr] progress`, in
 [the progress section](#progress-in-draft-prs) of the space's own draft PRs.
 They write nothing to an issue, neither a dependency nor a line of its body:
 a shared issue would otherwise carry one person's waits, and a space with

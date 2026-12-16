@@ -238,7 +238,7 @@ the subagents that answer it.
 - **Its context at the end** is the input and output of its main agent's
   last response.
 
-`shoal status` shows the latest turn of the space: that of the newest
+A space's `usage` section shows the latest turn of the space: that of the newest
 record of a main agent, among the space's newest thousand records.
 
 `shoal log` shows the first turn of each agent whose start it shows, as

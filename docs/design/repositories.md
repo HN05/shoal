@@ -99,13 +99,13 @@ ends the wait for it.
 
 The daemon's checks of a worktree run under a time limit and report what they
 could not read. They include the startup audit and its recheck, the sweep's
-branch observation and cleanup checks, the Git reads of `shoal status`, and
+branch observation and cleanup checks, the Git reads of a space's overview and sections, and
 the reads of a checkout's or worktree's config file, which every command that
 resolves settings waits on.
 
 A check that runs out of time or is interrupted marks the directory that
 holds the worktree as stalled. The daemon reports it once as an alert, and in
-`shoal status` until a check there finishes. Heavy memory pressure can slow a
+`shoal status` outside a space until a check there finishes. Heavy memory pressure can slow a
 check that much with no prompt waiting. So the report says the check timed
 out, and names a prompt as a possible cause only on macOS.
 

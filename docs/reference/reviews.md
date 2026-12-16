@@ -146,8 +146,8 @@ each review's reviewer. `view review` shows the review with each of its
 threads and their posts. `watch review` keeps
 waiting through a daemon restart. After an upgrade changes the protocol, it
 continues from the installed binary. Plain `shoal view` in a workspace ends with
-its latest review, and `shoal list` and `shoal status` show each workspace's
-latest review state with its reviewer's space.
+its latest review, and `shoal list` shows each workspace's latest review state
+with its reviewer's space, which `list --json` gives as `latest_review`.
 Every command takes `--json`.
 
 A workspace process lists, views and watches the reviews and findings of

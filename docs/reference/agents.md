@@ -198,8 +198,8 @@ A zmx reaches only the sessions a zmx of its own version started. Before you
 upgrade from zmx 0.8 or earlier, stop the agents in zmx sessions with
 `shoal stop`. Resume them afterwards with `shoal resume`.
 
-Sessions an older zmx started keep running but are unreachable. `shoal status`
-and Shoal's cleanup alerts report them until their processes end. `shoal stop`
+Sessions an older zmx started keep running but are unreachable. A space's
+`session` section and Shoal's cleanup alerts report them until their processes end. `shoal stop`
 ends an agent's.
 
 ## Nested zmx sessions
@@ -246,7 +246,7 @@ For a workspace with several sessions, it offers a picker, or
 `--session <name>` names one. While a session shows the agent, the picker
 offers only the sessions that do.
 
-The picker and `shoal status` list each session with the agent the daemon
+The picker and a space's `session` section list each session with the agent the daemon
 recorded running there. They mark it `attached` while a terminal shows it:
 
 - a zmx client;
@@ -434,7 +434,7 @@ tool it starts. That tool's `model` and `effort` fill in what nothing else
 sets.
 
 A restored, resumed or moved agent runs with the values it started with. Its
-execution in `shoal status --json` and its recovery records show them. A
+execution in its space's `usage` section and its recovery records show them. A
 `resume_command` gets them before its `--`. An agent whose tool no longer has
 the templates for them is not restored until it has them again.
 
@@ -503,8 +503,8 @@ names the rate limit, usage limit or failure it waits out.
 A new turn before then cancels the retry. The agent's exit, its completion or
 the space's removal drops the retry, in a workspace or a chat.
 
-A pending retry outlasts a daemon restart. `status` shows it, and `--json`
-gives `turn_retry` with `failure`, `attempt`, `due_at` and `delivered`.
+A pending retry outlasts a daemon restart. The space's `session` section
+shows it, and `--json` gives `turn_retry` with `failure`, `attempt`, `due_at` and `delivered`.
 
 ### Turns Shoal does not retry
 
@@ -644,7 +644,8 @@ usage limit and its reset. It ends Codex's turn, where an HTTP failure would
 make Codex retry on its own. The wrapper reports that turn for
 [turn retry](#turn-retry), which waits out rate and usage limits.
 
-The wrapper reports a request the proxy waits to retry, and `status` shows it.
+The wrapper reports a request the proxy waits to retry, and the space's
+`session` section shows it.
 After an upgrade changes the daemon's protocol, the wrapper reports it through
 the installed release. `--json` gives `proxy_retry` with `failure`, `attempt`
 and the Unix-seconds `next_at`.
@@ -1203,10 +1204,10 @@ until none has passed for an hour.
 
 ### State in lists
 
-`list` and `status` show `working`, `needs input` for `waiting`, or `waiting`
-for `idle`, since an idle agent waits for the user or for activity that
-[wakes it](alerts.md#wake-an-idle-agent). `status --json` and `list --json`
-give `agent_state` with `state` and the Unix-seconds `since` it began.
+`list` and status lines show `working`, `needs input` for `waiting`, or
+`waiting` for `idle`, since an idle agent waits for the user or for activity
+that [wakes it](alerts.md#wake-an-idle-agent). `list --json` gives
+`agent_state` with `state` and the Unix-seconds `since` it began.
 
 A state reported from a tracked execution shows only while that execution runs.
 An agent whose process died, such as in a reboot, shows none, and the state ends
@@ -1224,8 +1225,8 @@ Agent state never notifies, records completion or affects cleanup.
 ### Prompt cache
 
 An idle report that ends a turn starts the agent's prompt cache lifetime. Until
-the agent works again, `status` shows `Prompt cache` with when the cache
-expires. The JSON adds `prompt_cache_expires_at` in Unix seconds.
+the agent works again, the space's `session` section shows `prompt cache` with
+when the cache expires. Its JSON adds `prompt_cache_expires_at` in Unix seconds.
 
 The lifetime is the AI tool's
 [`prompt_cache_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools),

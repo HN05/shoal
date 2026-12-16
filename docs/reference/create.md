@@ -157,11 +157,11 @@ own, after which those commands work too.
 `{branch}` is empty for it in configured commands and agent templates. Place
 names use its name instead.
 
-### In status
+### In its overview
 
-`status` shows `At:` with its commit and what it was made for, where a branch
-workspace shows `Branch:`. `list --json` and `status --json` give `at` in place
-of `branch`, with:
+Its [overview](workspaces.md#overviews) shows `at` with its commit and what it
+was made for, where a branch workspace shows `branch`. `list --json` gives
+`at` in place of `branch`, with:
 
 - `commit`;
 - `made_for`: `{"ref": name}` or `{"pr": number}`.
@@ -210,9 +210,9 @@ A coordinator answers a thread opened below it with
 
 ## Parents and children in lists
 
-`shoal list` lists children indented below their parent. `status` names the
-parent and the children. `list --json` and `status --json` give, for workspaces
-and chats alike:
+`shoal list` lists children indented below their parent. A space's overview
+names its parent and counts its children, which `shoal status <space>/s`
+lists. `list --json` gives, for workspaces and chats alike:
 
 - `parent`: its `id`, `name` and, for a space with a worktree, `worktree` with
   its `branch`, or null;
@@ -442,11 +442,11 @@ branch.
 Workspace processes copy only their own workspace and the workspaces below it.
 They never copy from a removed workspace's checkpoint.
 
-### Copies in status
+### Copies in the overview
 
-`status` shows `Copied from:` with the workspace, and `(checkpoint <n>)` for a
-copy of a checkpoint. `list --json` and `status --json` give `copied_from`,
-with:
+A copy's overview shows `copied from` with the workspace, and
+`(checkpoint <n>)` for a copy of a checkpoint. `list --json` gives
+`copied_from`, with:
 
 - `workspace`: its `id`, `name` and `branch`, or null once it is removed;
 - `checkpoint`, the copied checkpoint's number, for a copy of a checkpoint;

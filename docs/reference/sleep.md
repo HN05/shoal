@@ -28,22 +28,23 @@ A restore resumes the session from the agent's launch arguments. What you
 changed inside the session does not carry over, such as a permission mode
 switched with Shift-Tab, approvals given for the session or a `/model` switch.
 
-## Asleep in lists and status
+## Asleep in lists and sessions
 
 `shoal list` shows an asleep agent's space as `asleep`, and the
-[inbox](workspaces.md#inbox) lists it. `shoal status` adds two lines:
+[inbox](workspaces.md#inbox) lists it. The space's `session` section adds
+two lines:
 
-- `Asleep` says why the agent sleeps and what wakes it. It names
+- `asleep` says why the agent sleeps and what wakes it. It names
   `shoal attach` and `shoal queue start`, which wake it now.
-  Once an update arrives, `Asleep` names what still holds back the
+  Once an update arrives, `asleep` names what still holds back the
   [restore](queue.md#restores-that-wait-for-an-update), for example
   `An update arrived; held back: machine.max_heavy_agents`. For other
   wakes it says `due to wake` and names the hold.
-- `Keeps` lists the leases the agent keeps. Each simulator or containers lease
+- `keeps` lists the leases the agent keeps. Each simulator or containers lease
   shows when Shoal stops it, such as
   `simulator default (until 14:30), resource signing`.
 
-With `--json`, status gives `asleep` with its `cause`, a value with its `kind`
+With `--json`, the section gives `asleep` with its `cause`, a value with its `kind`
 such as `idle_sleep`, `between_turns` when the agent stopped idle,
 `oom_kills` with the kills and the end of their backoff once the OOM killer
 ended it, `keeps` and, once its restore is due and held back, `held` with
@@ -203,9 +204,10 @@ the agent, Shoal wakes it once for the batch. Otherwise the agent stays
 idle and receives passive updates on its next activity.
 
 You or a coordinator can run each of these for a space below. `shoal list`
-shows a sleeping idle agent as `asleep`, and `shoal status` adds a `Sleep`
-line. With `--json`, `sleep` is `turn`, `permanent` for `--after-each-turn`, or `manual`.
-`shoal sleep --json` gives the target name in `space` and its selector number in `number`.
+shows a sleeping idle agent as `asleep`, and the space's `session` section adds
+a `sleep` line. With `--json`, `sleep` is `turn`, `permanent` for
+`--after-each-turn`, or `manual`. `shoal sleep --json` gives the target name
+in `space` and its selector number in `number`.
 
 ### Sleep timer
 
@@ -224,5 +226,5 @@ it fires, when `shoal sleep --undo` cancels it, or when the space is
 [done](completion.md#assignment-completion) or removed. A timer never repeats:
 a loop sets its next timer at the end of each turn.
 
-The `Sleep` line of `shoal status` says when the timer fires, and `--json`
+The `sleep` line of the `session` section says when the timer fires, and `--json`
 gives it as `wake_at`.

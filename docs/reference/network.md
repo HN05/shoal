@@ -549,10 +549,10 @@ A machine the hub has not heard from since keeps its spaces listed, with when
 the hub last saw it. A revoked machine's spaces leave the hub's lists. A hub
 that cannot be reached leaves the other machines out, with a warning.
 
-`shoal status` of another machine's space, by its ID or by a number no space
-here has, shows the status its machine answers and names that machine. That
-machine keeps the space's sessions and transcripts. While it is offline,
-`status` shows what it last reported.
+`shoal status` of another machine's space, by its ID or by its number, prints
+its status line, which names that machine, as its machine last reported it.
+That machine keeps the space's sections, sessions and transcripts, so
+`shoal view` of the space shows only its line and relations.
 
 ## Space numbers across machines
 
@@ -620,8 +620,8 @@ stream is held to what its reader has taken, so a reader that falls behind
 holds up nothing else.
 
 A machine that received a request but did not answer it in time fails the
-command. The error says the request may go on there, which
-`shoal status <space>` shows.
+command. The error says the request may go on there, which the
+space's status line and log show.
 
 A command that needs the machine it runs on is refused for a space elsewhere,
 naming its machine. Such commands acquire and release leases, start a demo,
@@ -896,7 +896,7 @@ reports that it waits, with the space's number, and returns, as a queued
 background start does. `--json` gives the space and its `placement`.
 
 `shoal list` shows `pool` as the machine of a pooled space. The hub
-answers `shoal status` and `shoal progress --space` from its record.
+answers its status line and `shoal progress --space` from its record.
 Use `shoal set` to [edit its blockers](progress.md#edit-space-blockers)
 together with its name and priority. The hub also handles `stop`, `resume`
 and `rm`. These commands need a connection to the hub. Other commands

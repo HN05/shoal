@@ -94,8 +94,8 @@ shoal progress --space s90
 ```
 
 Use [the same targets as start](queue.md#blockers). Numbers refer to the
-target space's repository. `shoal status` and `shoal progress --space` show
-the blockers, including waits from the launch. Use a blocker's `target` in
+target space's repository. Its `blocker` section and `shoal progress --space`
+show the blockers, including waits from the launch. Use a blocker's `target` in
 JSON to remove it. Removing an inherited issue dependency tells only this
 space to ignore it. The edit leaves plan steps and their blockers alone.
 
@@ -114,8 +114,8 @@ still recording the start, retry the edit when the machine is ready.
 
 ### Blockers stay in Shoal
 
-A space's blockers hold back its agent and show in `shoal list`,
-`shoal status` and, with [`[pr] progress`](#progress-in-draft-prs), the
+A space's blockers hold back its agent and show in `shoal list`, its status
+line and, with [`[pr] progress`](#progress-in-draft-prs), the
 progress section of the space's own draft PRs. They write nothing to the
 forge: no dependency, and no line of an issue's body. To record on the forge
 that one issue waits for another, use
@@ -203,16 +203,17 @@ workspace agent's wrapper does.
 
 ## Show progress
 
-`shoal progress` and `shoal status` list the status line, the numbered steps
-with the current one marked, and each blocker with its cause and reason. The
-space's blockers follow the status line, and a step's blockers follow the
-step. `status` shows them in a `Progress` section.
+`shoal progress` and the space's `progress` section list the status line, the
+numbered steps with the current one marked, and each blocker with its cause
+and reason. The space's blockers follow the status line, and a step's
+blockers follow the step.
 
 `shoal list` shows how many steps are done and the current step, such as
 `3/5 Fix the timeout`. The status line follows, in place of the issue title,
 where the width allows.
 
-`shoal progress --json`, `status --json` and `list --json` give `progress`,
+`shoal progress --json`, `view <space>/progress --json` and `list --json` give
+`progress`,
 which a space without progress lacks:
 
 - `status`, the status line.

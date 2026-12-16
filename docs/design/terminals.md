@@ -103,8 +103,8 @@ the host reads from its data, and by ID.
 - The daemon records the place each execution and chat runs in, and the places
   Shoal created for each workspace. These records outlive their sessions.
 
-`attach`, `status` and attach completion ask the host about these places, for
-every host.
+`attach`, a space's `session` section and attach completion ask the host about
+these places, for every host.
 
 ### IDs a host reuses
 

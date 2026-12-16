@@ -25,7 +25,7 @@ each date.
 `--json` prints each entry as one line, in the shape the
 [event stream](#lines) gives it. A first turn, which the event stream lacks,
 is a line of `type` `turn`. It names its space by `space_id` and `name`, and
-gives the turn in `turn`, as `shoal status --json` gives it in `tokens`. Its
+gives the turn in `turn`, as a space's `usage` section gives it in `tokens`. Its
 `id` is the sequence number of the usage record of the turn's first
 response of the main agent.
 
@@ -71,8 +71,8 @@ A space's log shows these events of the space:
 - a merge it watched for which no CI run of the default branch started;
 - the first turn of each agent the log shows the start of, as after a start,
   a restore, a fork or a move: its model, its tokens and whether its first
-  request read the prompt cache, as [`shoal status`](workspaces.md#tokens-of-a-turn)
-  shows a turn. The log derives it from the turn's usage records, so it
+  request read the prompt cache, as a space's
+  [`usage` section](workspaces.md#tokens-of-a-turn) shows a turn. The log derives it from the turn's usage records, so it
   appears once the turn ends.
 
 ## Every event
