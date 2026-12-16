@@ -46,6 +46,27 @@ and zram together, and the pages swapped in per second since the previous
 sample, on which no level acts. It logs a level again after 30 seconds, and a
 higher level at once.
 
+### Overruns
+
+Memory in use past `memory.used_percent` is an overrun: running work grew past
+what admission planned for. Before it stops anything for it, protection checks
+whether the running work will free enough on its own within the machine's
+margin, and rides the overrun out where it will, starting nothing new
+meanwhile. The margin is how far memory may run past the plan, and for how
+long, which `load` sets from the free swap on disk: none under `light`, half
+of it for two minutes under `balanced`, and all of it for ten minutes under
+`full`. Zram and a machine without swap on disk give none, and so does macOS.
+`memory.overrun_gib` and `memory.overrun_minutes` set either part instead.
+
+The ride-out ends once full stall passes `memory.stall_percent`, swap fills
+by the margin's amount, the margin's time passes, or the running work is no
+longer predicted to free enough. Protection then stops or pauses work as
+below. Among the commands and seed builds it reaches together in the stop
+order, it picks the one whose stop or pause frees enough and loses least
+work, and spares one predicted to end within the margin left. It pauses a
+command only for memory in use, where swap on disk takes what it holds. The
+daemon log names each overrun as it ends, with how swap and stall responded.
+
 ### Stop order
 
 The stop order lists the running work in the reverse of the
@@ -61,8 +82,9 @@ tier, these go first to last:
 
 1. [idle](#idle-agents) agents,
 2. commands that higher-ranked work [paused](run.md#paused-commands),
-3. commands and seed builds, newest first, which run again once they fit,
-   their build tool keeping what it finished,
+3. commands and seed builds, newest first or as an [overrun](#overruns)
+   picks, which run again once they fit, their build tool keeping what it
+   finished,
 4. demos, newest first, whose commands Shoal runs again,
 5. working agents.
 

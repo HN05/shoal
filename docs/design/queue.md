@@ -403,6 +403,8 @@ prediction corrects at the next pass.
 
 ### Paused commands
 
+Higher-ranked work pauses a command, and so does protection where an
+[overrun](protection.md#pause-or-stop) loses less by a pause than by a stop.
 Pausing a command freezes its scope. On Linux, Shoal then writes to the
 scope's `memory.reclaim`, which moves its memory to swap. A paused command
 resumes once it is back in the target set: admission weighs it as waiting
@@ -1027,7 +1029,7 @@ choose. Its tools still count what they cause outside its tree.
 A running command counts at N jobs or at its jobserver's jobs, whichever
 is more, until it ends. A token below N needs no room, and taking one back
 frees none. N never changes, so memory pressure goes straight to the
-command's [ride-out, pause or stop](#work-that-gives-memory-back).
+command's [ride-out, pause or stop](protection.md#overruns).
 
 The wrapper adds each tool's variables where the command's environment
 lacks them, and its arguments after the command's own, each flag only where
@@ -1112,9 +1114,10 @@ change those tools invisibly, miss calls by full path or from scripts, and
 need matching per language. Named commands are explicit and keep a stable
 estimate per name.
 
-Protection stops commands rather than pausing them. Under memory pressure the
-machine needs memory now, and pushing a frozen build's memory to swap writes
-to a disk the thrashing machine already waits on.
+Protection pauses a command only for memory in use, where a pause loses less
+work than a stop, as [Pause or stop](protection.md#pause-or-stop) says. Under
+stall it stops commands rather than pausing them: pushing a frozen build's
+memory to swap writes to a disk the thrashing machine already waits on.
 
 ## Restores
 
@@ -1550,10 +1553,13 @@ Each run a key's [record of runs](#expected-memory) keeps also records the
 memory admission counted it at, how long each of its pauses for higher-ranked
 work lasted, and what Shoal stopped it for: protection, higher-ranked work
 where a pause frees nothing, a pause that outlasted its limit, or anything
-else, such as `shoal stop`. Beside its peak and duration, the estimate shows
-how far each prediction missed. A CI job records the estimate its job had as it
-ended, before its own run counts, which is the one admission read unless
-another run of the job ended in between.
+else, such as `shoal stop`. It also records whether it ran again after Shoal
+stopped the run before it, and whether it failed, which tell what a stop keeps
+of a run and how often a pause fails it, as [Pause or
+stop](protection.md#pause-or-stop) says. Beside its peak and duration, the
+estimate shows how far each prediction missed. A CI job records the estimate
+its job had as it ended, before its own run counts, which is the one admission
+read unless another run of the job ended in between.
 
 ### Curves
 

@@ -318,6 +318,7 @@ async fn job_admission_reads_the_cpu_only_while_it_applies() {
 async fn stop_handed_over(fixture: &Fixture, measured: Option<crate::config::Config>) -> bool {
     let pressing = measured.map(|config| sampler::Pressing {
         pressure: Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+        overrun: sampler::Pressed::default(),
         config: Arc::new(config),
     });
     let (stops_in, stops) = mpsc::channel(1);

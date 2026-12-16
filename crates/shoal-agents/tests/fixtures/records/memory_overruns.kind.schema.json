@@ -1,0 +1,79 @@
+{
+  "$defs": {
+    "Percent": {
+      "format": "double",
+      "type": "number"
+    },
+    "RideEnd": {
+      "enum": [
+        "recovered",
+        "no_margin",
+        "unpredicted",
+        "stall",
+        "swap",
+        "time"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "began": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "margin_bytes": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "margin_seconds": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "peak_over": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "peak_stall": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Percent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ride": {
+      "$ref": "#/$defs/RideEnd"
+    },
+    "seconds": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "swap_filled": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "began",
+    "seconds",
+    "peak_over",
+    "margin_bytes",
+    "margin_seconds",
+    "swap_filled",
+    "peak_stall",
+    "ride"
+  ],
+  "title": "OverrunRecord",
+  "type": "object"
+}

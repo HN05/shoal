@@ -2,9 +2,12 @@
 //! at a time, then let the machine recover before evaluating another. Work
 //! and leases stay owned. CPU readings only warn: `docs/design/protection.md`
 //! says which resources stop work.
+pub(crate) mod overruns;
 mod pressure_log;
 mod sampler;
 pub mod stops;
+
+pub use sampler::Pressed;
 
 use std::{sync::Arc, time::Duration};
 use tokio::{
@@ -228,6 +231,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         ),
         warn_agents(&agents, &*daemon, handoff.warnings),
         keep_origins(&agents, handoff.origins),
+        keep_overruns(&agents, handoff.overruns),
     );
     // The handoff ends only once the thread has, which it does only by
     // panicking while this task runs; the panic restarts the monitor.
@@ -256,7 +260,8 @@ async fn stop_work(
                 Some(pressing)
                     if !protection_changed(&pressing.config, &agents.config.current()) =>
                 {
-                    let stopping = agents.stop_for_overload(daemon, pressing.pressure);
+                    let stopping =
+                        agents.stop_for_overrun(daemon, pressing.pressure, pressing.overrun);
                     agents.slow_record.pass("overload stop", stopping).await
                 }
                 _ => false,
@@ -304,6 +309,23 @@ async fn keep_origins(agents: &Agents, mut origins: mpsc::Receiver<Vec<Origin>>)
             .await;
         if let Err(error) = kept {
             log!("memory outside Shoal: {error:#}");
+        }
+    }
+}
+
+/// Keep each overrun a sample ended, which a later change can learn the
+/// margin from.
+async fn keep_overruns(agents: &Agents, mut ended: mpsc::Receiver<overruns::OverrunRecord>) {
+    while let Some(overrun) = ended.recv().await {
+        let now = UnixTime::now();
+        let kept = (agents.store)
+            .write(move |tx| {
+                overruns::record(tx, &overrun, now);
+                Ok(())
+            })
+            .await;
+        if let Err(error) = kept {
+            log!("memory overrun: {error:#}");
         }
     }
 }

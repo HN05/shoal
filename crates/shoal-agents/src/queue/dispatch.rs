@@ -24,7 +24,7 @@ use super::{
     limits::{Admission, Waiting, Wake, Won, Work, admit},
     pooled::{ClaimedWork, PooledOffer},
     slots::Slot,
-    state::{OneShotWork, WaitingOneShot},
+    state::{OneShotWork, Passed, WaitingOneShot},
     store::{QueuedRow, queued_rows},
     timeline::{Running, Timeline},
     waits::{
@@ -53,8 +53,8 @@ use shoal_store::transitions::Transition;
 mod updates;
 use updates::Updates;
 
-/// How long a command stays paused before it stops instead.
-pub(crate) const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
+use shoal_schedule::overrun::Ending;
+pub(crate) use shoal_schedule::overrun::PAUSE_LIMIT;
 
 /// Why a command that stayed paused that long stopped.
 const PAUSED_TOO_LONG: &str = "a pause that outlasted its limit";
@@ -650,10 +650,14 @@ impl Agents {
             ranked = self.memory_givers(daemon, now, counted).await?;
         }
         limits.givers = ranked.givers_in_stop_order;
+        let shedding = (self.agent_queue.controlled_runs().iter())
+            .chain(&jobs.controlled)
+            .any(|(_, build)| build.sheds());
         limits.jobs_of_builds =
             self.jobs_of_builds(sample, &ranked.builds_highest_first, jobs.controlled);
         let agent = limits.budget.map_or(0, |budget| budget.agent);
         limits.timeline = self.timeline(daemon, &jobs.activities, (agent, limits.cap), now);
+        self.keep_passed(&jobs.activities, (agent, limits.cap), shedding);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(Admission {
             held_machine: limits.held_machine.clone(),
@@ -695,6 +699,30 @@ impl Agents {
             running: commands.chain(jobs).collect(),
             swap: self.reserve_swap(daemon),
         }
+    }
+
+    /// Keep what this pass found of the running CI `jobs`, each counted as
+    /// [`Self::timeline`] counts it, and whether a build gave back tokens
+    /// beyond its grant, `shedding`, for protection's thread.
+    fn keep_passed(
+        &self,
+        jobs: &[crate::capacity::Activity],
+        (agent, cap): (u64, MachineCap),
+        shedding: bool,
+    ) {
+        let ends = (jobs.iter())
+            .filter_map(|job| Running::job(&cap.activity(*job), agent))
+            .filter_map(|job| {
+                Some(Ending {
+                    ends_in: job.ends_in?,
+                    frees: job.holds,
+                })
+            });
+        self.agent_queue.keep_passed(Passed {
+            at: Some(std::time::Instant::now()),
+            jobs: ends.collect(),
+            shedding,
+        });
     }
 
     /// Grant the `admitted` entries of `work` their start: wake the runners for

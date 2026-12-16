@@ -446,3 +446,65 @@ fn a_stop_frees_memory_only_where_its_work_holds_some() {
     assert!(frees(stop("space", Work::Demo("demo".into()))));
     assert!(!frees(stop("space", Work::Demo("restarted".into()))));
 }
+
+/// Past the plan, protection spares a command predicted to end within the
+/// machine's margin and stops the other, though the spared one is newer.
+#[tokio::test]
+async fn an_overrun_spares_a_command_predicted_to_end_within_the_margin() {
+    use crate::overload::Pressed;
+    use crate::queue::{
+        Serving,
+        state::{Measured, MeasuredKind},
+    };
+    use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
+    use shoal_schedule::overrun::Margin;
+    let fixture = Fixture::new().await;
+    let repo = fixture.repository().await;
+    let queue = &fixture.agents.agent_queue;
+    let (stops, stopped) = std::sync::mpsc::channel();
+    let command = |name: &str, seconds: Option<u64>| {
+        let mut estimate = shoal_daemon_base::jobs::JobCost::counted_at(8 << 30).estimate;
+        if let Some(estimate) = estimate.as_mut() {
+            estimate.duration = seconds.map(|seconds| ExpectedDuration {
+                seconds,
+                margin: 0,
+                source: EstimateSource::Own,
+                errors: EstimateSource::Own,
+            });
+        }
+        let measured = Measured {
+            kind: MeasuredKind::Command(CommandKey::Named(name.into())),
+            estimate,
+            per_job: None,
+        };
+        let serving = Serving {
+            space: "space".into(),
+            queued_after: 0,
+        };
+        let stops = stops.clone();
+        let name = name.to_owned();
+        let stop = move |_: &str| drop(stops.send(name));
+        let admission = queue.request_measured(&repo.id, Some(serving), measured, false, stop);
+        admission.admit_now();
+        admission.using(4 << 30, 0);
+        admission
+    };
+    let _long = command("long", None);
+    let _ending = command("ending", Some(30));
+    let pressed = Pressed {
+        over: 2 << 30,
+        left: Margin {
+            bytes: 4 << 30,
+            lasts: Duration::from_secs(120),
+        },
+    };
+
+    let stopping = fixture.agents.stop_for_overrun(
+        &*fixture.daemon,
+        Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+        pressed,
+    );
+
+    assert!(stopping.await);
+    assert_eq!(stopped.try_recv().unwrap(), "long");
+}

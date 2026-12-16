@@ -172,6 +172,12 @@ impl Controlled {
         self.per_job.margin(self.jobs_with(self.tokens_in_use()))
     }
 
+    /// Whether it gives back tokens beyond its grant as its jobs end, which
+    /// frees memory without losing work.
+    pub fn sheds(&self) -> bool {
+        self.reported.circulating > self.granted
+    }
+
     /// Tokens beyond a smaller grant run jobs until they come back.
     fn tokens_in_use(&self) -> u32 {
         self.granted.max(self.reported.circulating)

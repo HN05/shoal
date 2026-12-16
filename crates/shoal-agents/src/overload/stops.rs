@@ -1,10 +1,13 @@
 //! What load protection stops next. `docs/design/protection.md` gives the order
 //! and why.
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::runs::CommandStop;
-use shoal_schedule::stopping::{Stop, Work};
+use shoal_protocol::{pressure::PressureReading, runs::CommandStop};
+use shoal_schedule::{
+    overrun::{self, Overrun, Response},
+    stopping::{Stop, Work},
+};
 
-use super::Pressure;
+use super::{Pressed, Pressure};
 use crate::Agents;
 use crate::control::{AgentStop, PROTECTION_CHOICES};
 use crate::daemon::Daemon;
@@ -24,16 +27,28 @@ enum Walked {
 const NEGLIGIBLE_MEMORY: u64 = 64 << 20;
 
 impl Agents {
-    /// Stop work under `pressure`, returning whether anything stopped. An
-    /// agent picked idle that started a turn moves in the stop order, so
-    /// the order is read again, a few times at most.
+    /// Stop work under `pressure`, returning whether anything stopped, as
+    /// [`Self::stop_for_overrun`] does without an overrun to weigh.
     pub async fn stop_for_overload(&self, daemon: &dyn Daemon, pressure: Pressure) -> bool {
+        (self.stop_for_overrun(daemon, pressure, Pressed::default())).await
+    }
+
+    /// Stop or pause work under `pressure`, where memory runs as `pressed`
+    /// says past admission's plan, returning whether anything stopped or
+    /// paused. An agent picked idle that started a turn moves in the stop
+    /// order, so the order is read again, a few times at most.
+    pub async fn stop_for_overrun(
+        &self,
+        daemon: &dyn Daemon,
+        pressure: Pressure,
+        pressed: Pressed,
+    ) -> bool {
         if self.agent_queue.stop_oneshots(OneShotStop::Newest) > 0 {
             log!("{}: stopped a review", pressure.reason());
             return true;
         }
         for _ in 0..PROTECTION_CHOICES {
-            match self.stop_first_in_order(daemon, pressure).await {
+            match self.stop_first_in_order(daemon, pressure, pressed).await {
                 Walked::Stopped => return true,
                 Walked::Raced => continue,
                 Walked::Nothing => return false,
@@ -42,14 +57,26 @@ impl Agents {
         false
     }
 
-    /// Stop the first entry of the stop order whose stop frees memory.
-    async fn stop_first_in_order(&self, daemon: &dyn Daemon, pressure: Pressure) -> Walked {
+    /// Stop the first entry of the stop order whose stop frees memory. Of
+    /// the commands and seed builds of one band that follow one another in
+    /// the order, the overrun decision picks which to pause or stop.
+    async fn stop_first_in_order(
+        &self,
+        daemon: &dyn Daemon,
+        pressure: Pressure,
+        pressed: Pressed,
+    ) -> Walked {
         let turns = self.protection_turns().await;
         let order = self.stop_order(daemon, &turns).await;
+        let freeing: Vec<&Stop> = (order.stops().iter())
+            .filter(|stop| self.frees(daemon, stop))
+            .collect();
         // An asleep agent's running lease goes before any agent or CI job.
         let mut leases_tried = false;
+        let mut next = 0;
         // An entry whose stop fails gives way to the next.
-        for stop in (order.stops().iter()).filter(|stop| self.frees(daemon, stop)) {
+        while let Some(stop) = freeing.get(next).copied() {
+            next += 1;
             let lease_first = matches!(stop.work, Work::Job | Work::Agent { .. })
                 && !std::mem::replace(&mut leases_tried, true);
             if lease_first && self.stop_asleep_lease_for(daemon, pressure).await {
@@ -58,7 +85,14 @@ impl Agents {
             }
             let stopped = match &stop.work {
                 Work::Job => self.stop_job_for(daemon, stop, pressure).await,
-                Work::Run(id) => self.stop_run_for(id, pressure),
+                // Without memory past the plan, as under stall alone, the
+                // order decides alone.
+                Work::Run(id) if pressed.over == 0 => self.stop_run_for(id, pressure),
+                Work::Run(_) => {
+                    let runs = runs_in_turn(&freeing[next - 1..]);
+                    next += runs.len() - 1;
+                    self.answer_with_runs(daemon, runs, pressure, pressed)
+                }
                 Work::Demo(execution) => self.restart_demo_for(daemon, execution, pressure).await,
                 // The agent stop starts a new recovery epoch itself.
                 Work::Agent { .. } => {
@@ -125,6 +159,64 @@ impl Agents {
         })
     }
 
+    /// Pause or stop one of the commands and seed builds that waited under
+    /// `runs` for `pressure`, as the overrun decision chooses where memory
+    /// runs as `pressed` says past admission's plan, returning whether one
+    /// paused or stopped. Only memory in use pauses one: stall means the
+    /// disk a pause writes to thrashes already.
+    fn answer_with_runs(
+        &self,
+        daemon: &dyn Daemon,
+        mut runs: Vec<QueueEntryId>,
+        pressure: Pressure,
+        pressed: Pressed,
+    ) -> bool {
+        let pauses = matches!(pressure.reading(), PressureReading::InUse { .. });
+        let pause_swap = match pauses {
+            true => daemon.memory().disk_swap_free(),
+            false => 0,
+        };
+        while !runs.is_empty() {
+            let weighed = self
+                .agent_queue
+                .weighed(std::time::Instant::now(), pause_swap);
+            let (candidates, others) = weighed.among(&runs);
+            let overrun = Overrun {
+                bytes: pressed.over,
+                margin: pressed.left,
+                shedding: false,
+                runs: candidates,
+                others,
+            };
+            let (id, answered) = match overrun::choose(&overrun) {
+                Response::Pause(id) => {
+                    let paused = self.pause_run_for(&id, pressure);
+                    (id, paused)
+                }
+                Response::Stop(id) => {
+                    let stopped = self.stop_run_for(&id, pressure);
+                    (id, stopped)
+                }
+                Response::RideOut | Response::Nothing => return false,
+            };
+            if answered {
+                return true;
+            }
+            runs.retain(|run| *run != id);
+        }
+        false
+    }
+
+    /// Pause the command that waited under `id` for `pressure`, pushing
+    /// its memory to swap until it fits again, returning whether it did.
+    fn pause_run_for(&self, id: &QueueEntryId, pressure: Pressure) -> bool {
+        let paused = self.agent_queue.pause_measured(id, pressure.reason());
+        if paused {
+            log!("{}: paused {id}", pressure.reason());
+        }
+        paused
+    }
+
     /// Stop the command or seed build that waited under `id` for
     /// `pressure`, to run again once it fits, returning whether it did.
     fn stop_run_for(&self, id: &QueueEntryId, pressure: Pressure) -> bool {
@@ -161,6 +253,19 @@ impl Agents {
             }
         }
     }
+}
+
+/// The commands and seed builds that follow one another from the start of
+/// `stops`, of one band, as the stop order puts them.
+fn runs_in_turn(stops: &[&Stop]) -> Vec<QueueEntryId> {
+    let band = stops.first().map(|stop| stop.band);
+    (stops.iter())
+        .take_while(|stop| Some(stop.band) == band)
+        .map_while(|stop| match &stop.work {
+            Work::Run(id) => Some(id.clone()),
+            Work::Job | Work::Demo(_) | Work::Agent { .. } => None,
+        })
+        .collect()
 }
 
 /// What protection reads of running work to tell whether stopping it

@@ -85,6 +85,9 @@ pub struct AgentQueue {
     /// for them then. No record keeps a pooled start's blockers here to
     /// forget, and a start claimed since waits for them no longer.
     forge_cleared: StdMutex<HashSet<PooledTarget>>,
+    /// What the latest admission pass found of the running work that is no
+    /// command or seed build, which protection's thread weighs.
+    passed: StdMutex<overruns::Passed>,
 }
 
 /// A forge blocker of the pooled start that the hub offers as an entry.
@@ -1482,9 +1485,11 @@ impl Drop for RestoreLink<'_> {
 mod arrivals;
 mod forecasts;
 mod jobs;
+mod overruns;
 mod running;
 pub use arrivals::Place;
 pub use jobs::{JobRun, JobserverKnown};
+pub use overruns::{Passed, Weighed};
 pub use running::{Counting, RunningOneShot};
 #[cfg(test)]
 mod tests;

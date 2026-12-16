@@ -45,11 +45,10 @@ It says how responsive the machine stays to its user:
 
 Swap is a buffer for running work, never room to plan new work into. A
 [paused command](queue.md#paused-commands)'s memory waits in swap under every
-level. Protection does not yet let running work ride an overrun out in swap:
-under every level, work on a machine that swaps under load stops once
-[stall or RAM in use](#memory) passes its stop level, whatever swap is left.
-The planned buffer follows `load`: none under `light`, a misprediction now and
-then under `balanced`, and up to the free swap under `full`.
+level. Running work rides an [overrun](#overruns) out in swap as far as the
+machine's margin goes, which follows `load`: none under `light`, a
+misprediction now and then under `balanced`, and up to the free swap under
+`full`.
 
 A user thus chooses by purpose, without tuning each percentage. An explicit
 threshold overrides it.
@@ -130,6 +129,95 @@ read, its value and the level it passed, and the stopped agent's or command's
 entry in its space's log records it. A stop can then be checked afterwards
 against the threshold it acted on, without the daemon log.
 
+## Overruns
+
+An overrun is memory in use past its stop level: running work grew past what
+admission planned for, which is memory below the warning level. Stopping work
+there in the stop order, whatever each run has left, would run a build seconds
+from its end again from what its build tool did not keep. So protection
+answers an overrun with whatever loses the least work: it rides the overrun
+out, pauses a run or stops one.
+
+### The margin
+
+How long a machine can run over depends on its swap. Without swap, the OOM
+killer or the work slice's `MemoryMax` kills something. Zram holds its pages
+in RAM, so it holds no overrun. Swap on disk slows work down without failing
+it. Each machine therefore has a margin: how far memory may run past the plan,
+and for how long, before the overrun hurts.
+
+The margin follows `load`. `light` has none, since the user sits at the
+machine. `balanced` has half the swap on disk free as the overrun begins, for
+two minutes: a misprediction now and then. `full` has all of it, for ten
+minutes. A machine without swap on disk has none, whatever its zram.
+`overrun_gib` and `overrun_minutes` override either part.
+
+macOS compresses memory and adds swap as it needs, so its margin would be the
+swap it reports free while its pressure stays below warning. Protection there
+stops work only at critical pressure, so no overrun it answers has a margin.
+
+### Riding out
+
+Protection rides an overrun out where the running work is predicted to free
+what it runs past the plan within the margin's amount and time: the commands',
+seed builds' and CI jobs' predicted ends free enough, or a build still gives
+back jobserver tokens beyond its grant, which frees memory as its jobs end and
+loses no work. Admission holds every start meanwhile, since memory in use past
+its stop level reads as critical.
+
+A ride-out ends, and does not start again until memory falls back below its
+stop level, once:
+
+- full stall passes its stop level, held or not,
+- swap fills by the margin's amount past what it held as the overrun began,
+- the margin's time passes, or
+- the running work is no longer predicted to free enough within the margin
+  left.
+
+The margin counts only the swap the overrun filled. Pages already in swap,
+such as an idle browser's, never count against it, and a small swap gives a
+small margin. Stall stays the hard limit on every machine: its stop stops work
+whatever margin is left.
+
+### Pause or stop
+
+Once an overrun no longer rides out, protection walks the [stop
+order](#stop-order) as before. Where it reaches commands and seed builds of
+one band, which follow one another in the order, one pure decision,
+`shoal-schedule`'s `overrun`, picks which of them to pause or stop, and how.
+It takes the choice that frees what memory runs past the plan and loses the
+least work, or else the one that frees the most:
+
+- A stop loses the run's own time, less the share of it its build tool keeps.
+  That share is what whole runs of its key after a stop no longer take, by
+  their median against that of its other whole runs, once each has three.
+  Until then it is none.
+- A pause loses the time the run waits until the others' predicted ends free
+  room for it again, plus its own time weighted by how much more often its
+  key's runs fail after a pause than without one. A pause that would outlast
+  its ten-minute limit stops there, losing that wait and its stop.
+
+A run predicted to end within the margin left is neither paused nor stopped:
+it frees its memory before the overrun hurts. Without a margin, as under
+stall, no run is spared.
+
+A pause frees memory only for memory in use, where swap on disk takes what
+the run holds in RAM, as [Paused commands](queue.md#paused-commands) says.
+Under stall the disk a pause writes to thrashes already, so stall only stops.
+Where memory in use is not past the plan, as under stall alone, the stop
+order decides alone.
+
+The monitor's thread reads no store. It reads the commands and seed builds
+from the queue's memory, and the CI jobs' predicted ends and whether a build
+sheds tokens from what the latest admission pass found, as values.
+
+### Records
+
+Each overrun leaves a record of a week: how far memory ran past the plan, the
+margin, how far swap filled, the highest full stall, and how its ride-out
+ended. A later change can learn the margin from how stall responded. The
+daemon log names each overrun as it ends.
+
 ## Stop order
 
 Protection stops work in one stop order, the reverse of the queue's rank. The
@@ -165,7 +253,7 @@ Within one priority and tier, the cheapest stop goes first:
 
 1. an idle agent, which loses no turn,
 2. a paused command, whose memory is mostly in swap already,
-3. a command, newest first,
+3. a command, newest first, or as the [overrun](#pause-or-stop) decision picks,
 4. a demo, newest first,
 5. a working agent.
 

@@ -12,8 +12,14 @@ use tokio::{
 };
 
 use super::{
-    Monitor, Pressure, Recovery, pressure_log::PressureLog, protection_changed, publish_busy_cpu,
+    Monitor, Pressure, Recovery,
+    overruns::{OverrunRecord, Overruns, Sample},
+    pressure_log::PressureLog,
+    protection_changed, publish_busy_cpu,
 };
+use shoal_protocol::pressure::PressureReading;
+use shoal_schedule::overrun::{self, Margin, Overrun, Response};
+
 use crate::{
     Agents,
     config::{Config, MachineLimit},
@@ -40,13 +46,25 @@ pub(super) struct Handoff {
     pub(super) outcomes: std_mpsc::Sender<bool>,
     /// The origins of memory outside Shoal whose horizon a sample ended.
     pub(super) origins: mpsc::Receiver<Vec<Origin>>,
+    /// The overruns a sample ended.
+    pub(super) overruns: mpsc::Receiver<OverrunRecord>,
 }
 
-/// Pressure a sample found, with the config it measured it under.
+/// Pressure a sample found, with the overrun it found and the config it
+/// measured it under.
 #[derive(Clone)]
 pub(super) struct Pressing {
     pub(super) pressure: Pressure,
+    pub(super) overrun: Pressed,
     pub(super) config: Arc<Config>,
+}
+
+/// How far a sample found memory past admission's plan, and the margin the
+/// overrun had left.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Pressed {
+    pub over: u64,
+    pub left: Margin,
 }
 
 /// Start the sampling thread on the machine's clock.
@@ -91,6 +109,8 @@ pub(super) struct Sampler {
     swap_ins: Option<(Instant, u64)>,
     /// Memory outside Shoal's work over the recent samples.
     outside: Series,
+    overruns: Overruns,
+    overrun_records: mpsc::Sender<OverrunRecord>,
     warnings: mpsc::Sender<Warned>,
     stops: mpsc::Sender<Pressure>,
     pressing: watch::Sender<Option<Pressing>>,
@@ -112,6 +132,9 @@ impl Sampler {
         // Origins end minutes apart, so a few cover any write the async
         // side has yet to finish.
         let (origins, origins_out) = mpsc::channel(16);
+        // An overrun lasts at least a sample, so a few cover any write the
+        // async side has yet to finish.
+        let (overrun_records, overruns_out) = mpsc::channel(16);
         let sampler = Self {
             config: agents.config.current(),
             agents,
@@ -120,6 +143,8 @@ impl Sampler {
             pressure_log: PressureLog::default(),
             swap_ins: None,
             outside: Series::default(),
+            overruns: Overruns::default(),
+            overrun_records,
             warnings,
             stops,
             pressing,
@@ -133,6 +158,7 @@ impl Sampler {
             pressing: pressing_out,
             outcomes: outcomes_in,
             origins: origins_out,
+            overruns: overruns_out,
         };
         (sampler, handoff)
     }
@@ -203,16 +229,64 @@ impl Sampler {
             self.pressure_log.observe(now, reading, swap_in);
         }
         self.follow_outside(readings.at, readings.memory.as_ref());
+        let sample = (readings.memory.as_ref())
+            .map(|reading| Sample::of(reading, settings.warning.memory_used_percent));
+        let native = readings
+            .memory
+            .is_some_and(|reading| reading.native.is_some());
         let memory = readings.memory.map(|reading| reading.pressure);
         let admission = admission(&config);
         publish_busy_cpu(&self.agents, now, settings, admission, &readings.cpu);
         self.monitor.observe(now, settings, readings.cpu);
         let pressure = self.monitor.reason(now, settings, memory);
+        let (pressure, overrun) = self.ride_out(
+            (now, readings.at),
+            sample.unwrap_or_default(),
+            native,
+            pressure,
+        );
         self.publish_recovery(now, settings, memory, readings.disk_safe);
         let warnings = self
             .monitor
             .warnings(now, settings, memory, readings.limited);
-        self.hand_over(now, warnings, pressure);
+        self.hand_over(now, warnings, pressure.map(|pressure| (pressure, overrun)));
+    }
+
+    /// Follow the overrun `sample`, taken at `now`, finds, and hold back
+    /// `pressure`'s stop for memory in use while it rides out. Under macOS's
+    /// `native` pressure the machine has no margin: it reads past its
+    /// warning wherever it stops work.
+    fn ride_out(
+        &mut self,
+        (now, at): (Instant, UnixTime),
+        sample: Sample,
+        native: bool,
+        pressure: Option<Pressure>,
+    ) -> (Option<Pressure>, Pressed) {
+        let config = self.config.clone();
+        let agents = self.agents.clone();
+        let margin = || match native {
+            true => Margin::NONE,
+            false => overrun_margin(&config),
+        };
+        let rides = |left: Margin, over: u64| rides_out(&agents, now, left, over);
+        let followed = self.overruns.follow((now, at), &sample, margin, rides);
+        if let Some(ended) = followed.ended {
+            log_overrun(&ended);
+            let _ = self.overrun_records.try_send(ended);
+        }
+        let pressed = Pressed {
+            over: sample.over,
+            left: followed.left,
+        };
+        let in_use = matches!(
+            pressure,
+            Some(Pressure::Memory(PressureReading::InUse { .. }))
+        );
+        match in_use && followed.riding {
+            true => (None, pressed),
+            false => (pressure, pressed),
+        }
     }
 
     /// The pages swapped in per second since the previous sample, from
@@ -260,22 +334,68 @@ impl Sampler {
         &mut self,
         now: Instant,
         warnings: Vec<(Signal, Warning)>,
-        pressure: Option<Pressure>,
+        pressure: Option<(Pressure, Pressed)>,
     ) {
         if !warnings.is_empty() {
             let _ = self.warnings.try_send((now, warnings));
         }
         self.pressing
-            .send_replace(pressure.map(|pressure| Pressing {
+            .send_replace(pressure.map(|(pressure, overrun)| Pressing {
                 pressure,
+                overrun,
                 config: self.config.clone(),
             }));
+        let pressure = pressure.map(|(pressure, _)| pressure);
         if let Some(pressure) = pressure
             && !self.stopping
         {
             self.stopping = self.stops.try_send(pressure).is_ok();
         }
     }
+}
+
+/// The margin an overrun beginning now has under `config`, from the swap on
+/// disk free now; none where that cannot be read.
+fn overrun_margin(config: &Config) -> Margin {
+    let swap_free = load::overrun_swap_free()
+        .inspect_err(|error| log!("swap for an overrun's margin: {error:#}"))
+        .unwrap_or(0);
+    let margin = config.machine.overrun_margin(swap_free);
+    Margin {
+        bytes: margin.bytes,
+        lasts: margin.lasts,
+    }
+}
+
+/// Whether the running work frees `over` bytes within the margin `left` at
+/// `now`, as the overrun decision weighs it.
+fn rides_out(agents: &Agents, now: Instant, left: Margin, over: u64) -> bool {
+    let weighed = (agents.agent_queue).weighed(now.into_std(), 0);
+    let overrun = Overrun {
+        bytes: over,
+        margin: left,
+        shedding: weighed.shedding,
+        runs: weighed.runs,
+        others: weighed.jobs,
+    };
+    overrun::decide(&overrun) == Response::RideOut
+}
+
+/// Log the overrun `ended`, which its record keeps too.
+fn log_overrun(ended: &OverrunRecord) {
+    log!(
+        "memory overrun of up to {} MiB past the plan ended after {}s: {}, swap filled {} MiB, full stall up to {}",
+        ended.peak_over >> 20,
+        ended.seconds,
+        ended.ride,
+        ended.swap_filled >> 20,
+        ended
+            .peak_stall
+            .map_or("unread".to_owned(), |stall| format!(
+                "{:.2}%",
+                stall.value()
+            ))
+    );
 }
 
 /// Whether job admission reads CPU ticks under `config`.

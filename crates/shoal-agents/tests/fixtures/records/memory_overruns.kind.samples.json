@@ -1,0 +1,62 @@
+[
+  {
+    "began": 1797000000,
+    "margin_bytes": 4294967296,
+    "margin_seconds": 120,
+    "peak_over": 3221225472,
+    "peak_stall": 2.5,
+    "ride": "recovered",
+    "seconds": 95,
+    "swap_filled": 1073741824
+  },
+  {
+    "began": 1797000600,
+    "margin_bytes": 0,
+    "margin_seconds": 0,
+    "peak_over": 5368709120,
+    "peak_stall": null,
+    "ride": "no_margin",
+    "seconds": 10,
+    "swap_filled": 0
+  },
+  {
+    "began": 1797001200,
+    "margin_bytes": 4294967296,
+    "margin_seconds": 120,
+    "peak_over": 2147483648,
+    "peak_stall": null,
+    "ride": "unpredicted",
+    "seconds": 30,
+    "swap_filled": 0
+  },
+  {
+    "began": 1797001800,
+    "margin_bytes": 4294967296,
+    "margin_seconds": 120,
+    "peak_over": 2147483648,
+    "peak_stall": null,
+    "ride": "stall",
+    "seconds": 20,
+    "swap_filled": 1073741824
+  },
+  {
+    "began": 1797002400,
+    "margin_bytes": 4294967296,
+    "margin_seconds": 120,
+    "peak_over": 4294967296,
+    "peak_stall": null,
+    "ride": "swap",
+    "seconds": 60,
+    "swap_filled": 4294967296
+  },
+  {
+    "began": 1797003000,
+    "margin_bytes": 4294967296,
+    "margin_seconds": 120,
+    "peak_over": 1073741824,
+    "peak_stall": null,
+    "ride": "time",
+    "seconds": 150,
+    "swap_filled": 0
+  }
+]

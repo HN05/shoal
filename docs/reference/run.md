@@ -100,11 +100,16 @@ A run that the user or its caller stopped, such as with `shoal stop` or
 Ctrl-C, names no cause.
 
 Under memory pressure, [protection](load.md) stops work in the reverse of the
-queue's rank. At one priority and tier, it stops the newest commands holding
-memory after idle agents and before working ones. A stopped command prints
-`stopped for critical memory pressure at <time>; runs again once it fits`, waits
-for healthy readings and its memory, and runs again, so its caller sees a slow
-command rather than a failure. Build tools such as Cargo keep what they
+queue's rank. At one priority and tier, it stops commands holding memory after
+idle agents and before working ones: the newest first, or, once memory in use
+passes its stop level, the one whose stop loses least work. It leaves a
+command predicted to end soon to end, where the machine's
+[margin](load.md#overruns) lets it, and may pause one instead, which prints
+`paused for critical memory pressure; resumes once it fits`. A stopped command
+prints
+`stopped for critical memory pressure at <time>; runs again once it fits`,
+waits for healthy readings and its memory, and runs again, so its caller sees
+a slow command rather than a failure. Build tools such as Cargo keep what they
 finished, so the rerun redoes only what was being built. The stop raises the
 command's estimate above what the stopped run reached, so it runs again only
 where that much fits, however often it was stopped. Any stop of a run past its
