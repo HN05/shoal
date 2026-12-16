@@ -10,17 +10,21 @@ impl Inventory<'_> {
         let reached = Spaces::readable(self.manager, self.caller).await?;
         report.partial.extend(reached.unreachable);
         let mut spaces = reached.members;
-        if let Some(owner) = parent {
-            if word.starts_with('t') {
+        if word.starts_with('t') {
+            if let Some(owner) = parent {
                 let (name, conditions) = split(owner);
                 spaces.retain(|space| {
                     let group = space_group(space);
                     selected(name, "s", &group.selector)
                         && conditions.is_none_or(|test| group.matches(test))
                 });
+            } else if let Some(context) = self.context {
+                spaces.retain(|space| &space.id == context);
             } else {
-                self.related(&mut spaces, owner).await?;
+                anyhow::bail!("name the space for {word}, for example s3/{word}/labels");
             }
+        } else if let Some(owner) = parent {
+            self.related(&mut spaces, owner).await?;
         }
         for space in spaces {
             if word.is_empty() || word.starts_with('s') {
@@ -92,16 +96,16 @@ impl Inventory<'_> {
             }
         };
         for thread in threads {
-            if thread.number.space != space.number
-                || !selected(word, "t", &format!("t{}", thread.number.item))
-            {
+            let number = thread.number_of(&space.id).unwrap_or(thread.number);
+            if number.space != space.number || !selected(word, "t", &format!("t{}", number.item)) {
                 continue;
             }
-            let mut group = Group::new(
-                thread.canonical().thread(),
-                Owner::Thread,
-                Sources::default(),
-            );
+            let selector = if word.is_empty() {
+                thread.canonical()
+            } else {
+                number
+            };
+            let mut group = Group::new(selector.thread(), Owner::Thread, Sources::default());
             for state in states::of_thread(&thread) {
                 group.state(state.name());
             }
@@ -123,3 +127,6 @@ fn space_group(space: &SpaceFacts) -> Group {
     }
     group
 }
+
+#[cfg(test)]
+mod tests;
