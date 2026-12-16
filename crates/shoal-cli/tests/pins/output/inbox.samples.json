@@ -4435,6 +4435,9 @@
             "url": "https://git.example.com/team/repo/issues/8"
           }
         ],
+        "labels": [
+          "mobile"
+        ],
         "machine": "Plan",
         "mode": "mode 8",
         "name": "Plan",

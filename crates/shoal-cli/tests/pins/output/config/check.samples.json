@@ -26,6 +26,11 @@
         "path": "/home/user/shoal/repo/main/.shoal.toml"
       },
       {
+        "layer": "shared_repository",
+        "outcome": "valid",
+        "path": "/home/user/shoal/repo/.shoal/shared.toml"
+      },
+      {
         "layer": "local_config",
         "outcome": "valid",
         "path": "/home/user/shoal/repo/.shoal/config.toml"

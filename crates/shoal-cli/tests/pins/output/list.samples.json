@@ -314,6 +314,9 @@
           "url": "https://git.example.com/team/repo/issues/8"
         }
       ],
+      "labels": [
+        "mobile"
+      ],
       "machine": "fix-login",
       "mode": "mode 0",
       "name": "fix-login",
@@ -1380,6 +1383,9 @@
           "url": "https://git.example.com/owner/repo/actions/runs/2768"
         }
       },
+      "labels": [
+        "mobile"
+      ],
       "latest_review": {
         "id": 6,
         "number": 6,
