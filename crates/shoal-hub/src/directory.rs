@@ -204,10 +204,13 @@ impl Hub {
         &self,
         member: &MemberId,
         id: &SpaceId,
-    ) -> Result<Option<SpaceNumber>> {
+    ) -> Result<(Option<SpaceNumber>, u64)> {
         let (member, id) = (member.clone(), id.clone());
         (self.store)
-            .write(move |tx| restore_claims::claim(tx, &member, &id))
+            .write(move |tx| {
+                let number = restore_claims::claim(tx, &member, &id)?;
+                Ok((number, crate::notices::floor(&tx.state())))
+            })
             .await
     }
 

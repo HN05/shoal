@@ -652,8 +652,7 @@ pub enum Call {
     /// A machine's claim of `space`, whose removal record it restores while
     /// the hub lists the space on a machine that reported it moved away, so
     /// that its report of the space takes the ID over. Refused while another
-    /// machine runs the space or claims it. Answered with [`Reply::Claimed`]
-    /// and the number the space keeps.
+    /// machine runs the space or claims it. Answered with [`Reply::RestoreClaimed`].
     ClaimRestored { space: SpaceId },
     /// The source's settling of its move `ticket` of the space `space` to
     /// the machine `machine`, once it cannot learn from that machine
@@ -907,6 +906,10 @@ pub enum Reply {
     Placed(Option<super::placement::Placing>),
     Modes(Vec<crate::placement::snapshot::Mode>),
     Claimed(Option<SpaceNumber>),
+    RestoreClaimed {
+        number: Option<SpaceNumber>,
+        notice_floor: u64,
+    },
     Pooled(SpaceNumber),
     BlockerRepository {
         space: SpaceId,

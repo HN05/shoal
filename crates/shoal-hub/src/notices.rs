@@ -16,6 +16,14 @@ pub(crate) mod routing;
 mod sequence;
 pub use sequence::{continue_sequence, sequence};
 
+pub(crate) fn floor(state: &shoal_store::State) -> u64 {
+    cursor::Channel::Issued.last(state)
+}
+
+pub(crate) fn observe(tx: &Write<'_>, number: u64) {
+    cursor::advance(tx, cursor::Channel::Issued, number);
+}
+
 pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wake>> {
     let joined = (!hub)
         .then(|| membership::load(&tx.state()))

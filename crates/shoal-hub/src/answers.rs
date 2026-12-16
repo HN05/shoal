@@ -199,7 +199,11 @@ impl Hub {
                 Reply::Claimed(self.record_space_claim(&member.id, &space, claim).await?)
             }
             Call::ClaimRestored { space } => {
-                Reply::Claimed(self.record_restore_claim(&member.id, &space).await?)
+                let (number, notice_floor) = self.record_restore_claim(&member.id, &space).await?;
+                Reply::RestoreClaimed {
+                    number,
+                    notice_floor,
+                }
             }
             Call::Pool { task } => {
                 Reply::Pooled(self.record_pooled(&**daemon, &member.id, *task).await?)

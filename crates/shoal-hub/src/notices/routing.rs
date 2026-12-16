@@ -130,6 +130,7 @@ fn apply(tx: &Write<'_>, decision: Decision, now: UnixTime) -> Result<Admission>
             held,
             recipients,
         } => {
+            cursor::advance(tx, Channel::Issued, cursor.number);
             cursor::save(tx, cursor);
             for recipient in &recipients {
                 queue::push(tx, recipient, &held, now, now + queue::LIFETIME)?;
