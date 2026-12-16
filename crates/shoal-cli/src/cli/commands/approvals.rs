@@ -99,7 +99,7 @@ async fn prompt_decision(
 ) -> Result<Option<Box<ApprovalRequest>>> {
     ensure_scope_token(ctx)?;
     print_details(ctx, &request);
-    if !can_decide(ctx, &request).await? {
+    if !request.decidable {
         return Ok(None);
     }
     let approve = prompt_decision_answer(ctx)?;
@@ -112,30 +112,6 @@ async fn prompt_decision(
     )
     .await?;
     Ok(Some(decided))
-}
-
-/// Whether this process decides `request`: the user any, a scoped process
-/// one routed to its space, or one of another space as its `decide`
-/// permission allows, which the daemon confines to the spaces below.
-async fn can_decide(ctx: &Context, request: &ApprovalRequest) -> Result<bool> {
-    if !ctx.inherits_scope() {
-        return Ok(true);
-    }
-    let owner = match crate::env::own_space(&ctx.env) {
-        Some(own) => own,
-        None => {
-            let owner = ui::select_workspace(ctx, None, ui::Fallback::OwnSpace).await?;
-            crate::client::workspaces::inspect(owner.clone())
-                .send(&ctx.paths)
-                .await?
-                .workspace
-                .id
-        }
-    };
-    let decide = crate::config::permissions::PermissionKey::Decide;
-    Ok(request.decider.as_ref() == Some(&owner)
-        || (request.space_id != owner
-            && crate::cli::commands::authorization::permits(ctx, decide).await?))
 }
 
 /// Read `y` or `n`; anything else leaves the request undecided.

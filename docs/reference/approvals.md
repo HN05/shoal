@@ -86,8 +86,9 @@ space made or proposed and those it decides.
 
 On a terminal, `shoal approvals` opens a picker:
 
-- Selecting a pending request shows its recorded settings and prompts for a
-  decision.
+- Selecting a pending request shows its recorded settings. It prompts for a
+  decision when the daemon reports that you may decide the request, as a
+  decision would be checked. JSON marks such a request `decidable`.
 - Ctrl-A approves and Ctrl-D denies the highlighted request without leaving
   the list. The outcome or error shows above the key hints, and the list
   updates.
