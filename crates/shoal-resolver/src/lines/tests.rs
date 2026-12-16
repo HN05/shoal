@@ -166,6 +166,14 @@ async fn an_alert_line_carries_its_first_line() {
 }
 
 #[tokio::test]
+async fn an_alert_line_renders_the_references_of_its_first_line() {
+    let Line::Alert(alert) = line("a9").await else {
+        panic!("a9 is an alert");
+    };
+    assert_eq!(alert.message, "Rebase onto s4 (four, working)");
+}
+
+#[tokio::test]
 async fn an_item_whose_forge_another_machine_reads_says_why_it_has_no_state() {
     let lines = lines_of(&stand_in(), None, &["m2/i"]).await;
     let Line::Unread { error } = &lines[0].line else {

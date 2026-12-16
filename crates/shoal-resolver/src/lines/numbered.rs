@@ -140,7 +140,9 @@ impl Describing<'_> {
             from,
             to,
             read: alert.read,
-            message: alert.message.lines().next().unwrap_or_default().to_owned(),
+            message: (alert.rendered_message().lines().next())
+                .unwrap_or_default()
+                .to_owned(),
         })
     }
 

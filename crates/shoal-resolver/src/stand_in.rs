@@ -171,6 +171,18 @@ fn alert(number: i64, space: &str, read: bool) -> Alert {
     .unwrap()
 }
 
+fn alert_naming_four(number: i64, space: &str) -> Alert {
+    let four = json!({
+        "written": "s4", "selector": "s4", "total": 1,
+        "entities": [{"selector": "s4", "kind": "space", "name": "four", "state": "working"}],
+    });
+    Alert {
+        message: "Rebase onto [[s4]]\nThen push".into(),
+        references: vec![serde_json::from_value(four).expect("a mention's JSON reads back")],
+        ..alert(number, space, true)
+    }
+}
+
 fn removed_proposal() -> ApprovalRequest {
     serde_json::from_value(json!({
         "active": true, "created_at": 0, "item": 4, "key": "a1", "lifetime": "lease",
@@ -332,7 +344,11 @@ pub(crate) fn stand_in() -> StandIn {
             run(2766, "running", "fix-ui", Some(43)),
             run(2765, "failed", "fix", Some(42)),
         ],
-        alerts: vec![alert(8, "five", false), alert(7, "three", true)],
+        alerts: vec![
+            alert(8, "five", false),
+            alert(7, "three", true),
+            alert_naming_four(9, "five"),
+        ],
         reviews: HashMap::from([
             ((SpaceId::from("three".to_owned()), 1), ReviewId(30)),
             ((SpaceId::from("three".to_owned()), 2), ReviewId(31)),
