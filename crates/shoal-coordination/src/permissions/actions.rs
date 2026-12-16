@@ -335,10 +335,6 @@ impl Coordination {
             Acting::Direct => Ok(Taken::AtOnce),
             Acting::Deny => Err(denied(&action.action, &permissions, action.key)),
             Acting::Propose if caller.takes_granted(action.key) => Ok(Taken::AtOnce),
-            // Its approval requests live on its own machine.
-            Acting::Propose if caller.vouched.is_some() => {
-                Err(proposed_elsewhere(&action.action, &permissions, action.key))
-            }
             Acting::Propose => {
                 self.await_action_decision(daemon, caller, action, using)
                     .await
@@ -383,20 +379,6 @@ impl std::error::Error for Refused {}
 fn denied(action: &str, permissions: &Permissions, key: PermissionKey) -> anyhow::Error {
     Refused(format!(
         "{action}: {}; ask the user to run it",
-        permissions.cited(key)
-    ))
-    .into()
-}
-
-/// The refusal of `action` to a space on another machine whose `key`
-/// asks approval for it, which a request from there cannot ask here.
-fn proposed_elsewhere(
-    action: &str,
-    permissions: &Permissions,
-    key: PermissionKey,
-) -> anyhow::Error {
-    Refused(format!(
-        "{action}: {}, and approval cannot be asked for a space on another machine; ask the user to run it",
         permissions.cited(key)
     ))
     .into()

@@ -14,6 +14,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_interface_derive::interface;
+use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::{
     alerts::AlertKind,
     approvals::ApprovalRequest,
@@ -279,6 +280,8 @@ pub trait Files: Send + Sync {
 
 #[interface]
 pub trait Approvals: Send + Sync {
+    fn action_decision(&self, proposal: ActionProposal) -> BoxFuture<'_, Result<ActionDecision>>;
+
     fn approval_requests<'a>(
         &'a self,
         selector: Option<&'a SpaceSelector>,

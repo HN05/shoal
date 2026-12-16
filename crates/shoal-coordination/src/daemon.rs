@@ -21,6 +21,7 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::approvals::ProposalDecision;
+use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::hub::Member;
@@ -298,6 +299,11 @@ pub type Reported = (Option<Permissions>, Vec<ChainedMode>);
 /// What reaches the other machines of the hub through it.
 #[interface]
 pub trait Relay: Send + Sync {
+    fn action_decision_elsewhere(
+        &self,
+        proposal: ActionProposal,
+    ) -> BoxFuture<'_, Result<ActionDecision>>;
+
     /// Queue Shoal's `message` of `kind` for the space `id` of another
     /// machine.
     fn message_elsewhere<'a>(

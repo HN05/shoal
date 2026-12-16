@@ -3,6 +3,7 @@ use shoal_daemon_base::Absent;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::alerts::AlertKind;
+use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::{RegisteredRepository, RepositoryOrigin};
 use shoal_protocol::protocol::Body;
@@ -126,6 +127,13 @@ async fn an_offline_machine_is_unreachable_without_being_asked() {
 struct Silent;
 
 impl Relay for Silent {
+    fn action_decision_elsewhere(
+        &self,
+        proposal: ActionProposal,
+    ) -> BoxFuture<'_, Result<ActionDecision>> {
+        Absent.action_decision_elsewhere(proposal)
+    }
+
     fn message_elsewhere<'a>(
         &'a self,
         id: &'a shoal_ids::space_ids::SpaceId,

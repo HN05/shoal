@@ -604,10 +604,12 @@ come back as that machine reads them.
 
 Your terminal's commands go as yours. A space's processes'
 commands go with that space's scope and permissions, which its machine vouches
-for. So an agent acts on the spaces below its own on every machine, and is
-refused the rest. An action a space's permission sets to `propose` is refused
-from another machine, since its approval request would belong to the space's
-machine.
+for. An agent can act on the spaces below its own on every machine. When a
+permission sets an action to `propose`, the agent's machine asks its
+coordinator or the user for [approval](approvals.md). Once approved, the
+agent repeats the command. For example, a coordinator with
+`user_holds = "propose"` can retry `shoal rm` to remove a child the user
+holds on another machine.
 
 An attached file stays on the machine that keeps its copy. On any other
 machine, a record of it in `shoal files`, an alert or a thread names that

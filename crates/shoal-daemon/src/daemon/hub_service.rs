@@ -19,6 +19,7 @@ use shoal_hub::daemon::{
 use shoal_ids::device_ids::DeviceId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::priority::Priority;
 use shoal_protocol::{
     approvals::ApprovalRequest,
@@ -364,6 +365,10 @@ impl Files for Manager {
 }
 
 impl Approvals for Manager {
+    fn action_decision(&self, proposal: ActionProposal) -> BoxFuture<'_, Result<ActionDecision>> {
+        Box::pin(self.coordination.action_decision(self, proposal))
+    }
+
     fn approval_requests<'a>(
         &'a self,
         selector: Option<&'a SpaceSelector>,

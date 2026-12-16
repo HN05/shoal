@@ -751,6 +751,16 @@ the blocker clears. It acts with the permissions the space had when it sent
 the start, which a later change to them does not reach. The owning machine
 never forwards a forwarded request again.
 
+When the owning machine finds that an action needs approval, it sends the
+permission key and the full action specification through the hub to the
+requesting space's machine. That machine records and routes the request
+as for a local action. It returns the pending or denied request to the
+caller. On retry, the owning machine checks the caller again and asks for
+the decision on the action it now plans. A preliminary check leaves the
+approval in place. Taking the action consumes the approval before the
+requester's machine replies. If the link loses that reply, the action cannot
+proceed and a retry needs fresh approval.
+
 ### What a request names
 
 A request that can cross machines names a space, or an item of a space. It

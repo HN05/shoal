@@ -2,6 +2,7 @@ use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
+use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -92,6 +93,13 @@ impl Hub for Far {
 struct Taking;
 
 impl Relay for Taking {
+    fn action_decision_elsewhere(
+        &self,
+        proposal: ActionProposal,
+    ) -> BoxFuture<'_, Result<ActionDecision>> {
+        Absent.action_decision_elsewhere(proposal)
+    }
+
     fn message_elsewhere<'a>(
         &'a self,
         _: &'a SpaceId,

@@ -28,14 +28,17 @@ impl Coordination {
         usage: ApprovalUse,
     ) -> Result<Taken> {
         let proposal = proposal(caller, action, usage);
-        let decision = self.action_decision(daemon, proposal).await?;
+        let decision = match &caller.vouched {
+            Some(_) => daemon.relay().action_decision_elsewhere(proposal).await?,
+            None => self.action_decision(daemon, proposal).await?,
+        };
         match decision {
             ActionDecision::Approved => Ok(Taken::Approved),
             ActionDecision::Withheld(request) => Err(Undecided(request).into()),
         }
     }
 
-    async fn action_decision(
+    pub async fn action_decision(
         &self,
         daemon: &dyn Daemon,
         proposal: ActionProposal,

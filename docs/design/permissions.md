@@ -419,10 +419,10 @@ their approval after the daemon's scope check, so an out-of-reach target
 raises no request. A command whose CLI asks for the approval first, such as
 `shoal start --now` and `shoal resume --now`, asks before that check.
 
-Approvals live on the caller's own machine, so a request that the hub or
-another machine decides, such as a start of a pooled space or of another
-machine's queue entry, cannot ask there. The CLI asks its own daemon for that
-approval first and sends the request with the grant.
+The caller's machine keeps the approval requests for its actions, including
+[actions on other machines](hub.md#vouching-for-callers). For a start of a
+pooled space or another machine's queue entry, the CLI asks its own daemon
+first and sends the request with the grant.
 
 Config sets permissions, so a scoped process edits it key by key. It sets a
 permission only to a value it holds, as it gives one with `--permission`.

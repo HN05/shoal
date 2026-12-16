@@ -19,6 +19,7 @@ use crate::{
     time::UnixTime,
 };
 
+mod approvals;
 mod receiving;
 mod spaces;
 #[cfg(test)]

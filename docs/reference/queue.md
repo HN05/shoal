@@ -834,9 +834,9 @@ reaches:
 A scoped caller starts an entry its scope reaches as its
 [`skip_queue` permission](modes.md#permitted-actions) allows. Its daemon checks
 the scope before it asks for approval, so an entry out of reach asks nothing.
-Another machine's entry is checked there, as that machine checks its own
-callers. That machine cannot ask for approval, so the caller's own machine
-asks first, as it does for a start that waits in the hub's pool.
+For an entry on another machine or a start in the hub's pool, the CLI asks
+the caller's daemon for approval first. The machine that holds the entry
+checks the caller's scope.
 
 ## Priority
 

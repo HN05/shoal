@@ -12,6 +12,9 @@ impl Hub {
             Call::Serve { request } => Ok(Reply::Answered(
                 self.serve_forwarded(daemon, request).await?,
             )),
+            Call::ActionApproval { proposal } => Ok(Reply::ActionDecision(
+                daemon.approvals().action_decision(proposal).await?,
+            )),
             Call::Tell { told } => {
                 // Boxed: delivering it may pass it up through this hub again.
                 Box::pin(self.deliver_told(daemon, told)).await?;

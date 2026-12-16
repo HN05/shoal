@@ -42,7 +42,11 @@ use shoal_ids::{
 };
 use shoal_states::states;
 
-use crate::{space_names::SpaceSelector, time::UnixTime};
+use crate::{
+    approvals::action::{ActionDecision, ActionProposal},
+    space_names::SpaceSelector,
+    time::UnixTime,
+};
 
 use super::{
     ExchangeKey, Mac, Nonce, Overview, PublicKey, Signature,
@@ -710,6 +714,9 @@ pub enum Call {
     /// hub passes to its machine, queuing it while that machine is
     /// offline. Answered with [`Reply::Delivered`] or [`Reply::Queued`].
     Tell { told: Told },
+    /// Only the requester's machine may consume the approval. The hub must
+    /// never queue this call for later delivery.
+    ActionApproval { proposal: ActionProposal },
     /// The hub's call to a machine whose queued request or event expired.
     /// Answered with [`Reply::Delivered`].
     Expired { expired: Expired },
@@ -786,6 +793,7 @@ impl Call {
             | Self::Serve { request }
             | Self::Stream { request, .. }
             | Self::ServeStream { request, .. } => request.acts_for(),
+            Self::ActionApproval { proposal } => Some(proposal.requester.clone()),
             Self::Tell { told } => Some(told.above.clone()),
             Self::Expired { expired } => expired.from.clone(),
             Self::Pair
@@ -895,6 +903,7 @@ pub enum Reply {
     /// machine's own, which the hub chose no other machine for.
     Unchosen(Vec<SpaceId>),
     Answered(Answered),
+    ActionDecision(ActionDecision),
     /// The answer goes on after the reply, on the call's stream.
     Streaming,
     Queued(Queued),

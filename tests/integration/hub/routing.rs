@@ -901,6 +901,37 @@ fn a_child_on_another_machine_holds_no_permission_its_parent_lacks() {
 }
 
 #[test]
+fn a_coordinator_removes_a_held_remote_child_once_approved_on_its_own_machine() {
+    let Tree {
+        hub,
+        laptop,
+        coordinator,
+        child,
+        ..
+    } = tree_below_hub_config("[permissions]\nuser_holds = 'propose'\n");
+    laptop.ok(&["acquire", "hold", "--space", &child, "--name", "inspect"]);
+    let token = scope_of(&hub, &coordinator);
+    let remove = || {
+        let mut command = hub.command();
+        command.env("SHOAL_SCOPE_TOKEN", &token);
+        hub.output(command.args(["rm", &child, "--yes", "--wait", "--json"]))
+    };
+    let pending = remove();
+    assert_eq!(pending.status.code(), Some(2), "{}", printed(&pending));
+    let pending: Value = serde_json::from_slice(&pending.stdout).unwrap();
+    let request = &pending["request"];
+    assert_eq!(request["target"], "action/user_holds", "{pending}");
+    assert_eq!(request["space_id"], coordinator, "{pending}");
+    let number = request["selector"].as_str().unwrap();
+    hub.ok(&["approvals", "--approve", number]);
+
+    let removed = remove();
+    assert!(removed.status.success(), "{}", printed(&removed));
+    let gone = laptop.run(&["status", &child, "--json"]);
+    assert!(!gone.status.success(), "{}", printed(&gone));
+}
+
+#[test]
 fn removing_a_coordinator_removes_its_child_on_another_machine_first() {
     let Tree {
         hub,

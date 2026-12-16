@@ -1,6 +1,7 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::{approvals::ApprovalRequest, space_names::SpaceSelector};
 
 use crate::daemon::Approvals;
@@ -8,6 +9,10 @@ use crate::daemon::Approvals;
 pub(super) struct Unreadable(pub String);
 
 impl Approvals for Unreadable {
+    fn action_decision(&self, proposal: ActionProposal) -> BoxFuture<'_, Result<ActionDecision>> {
+        Absent.action_decision(proposal)
+    }
+
     fn approval_requests<'a>(
         &'a self,
         _: Option<&'a SpaceSelector>,
@@ -23,6 +28,10 @@ impl Approvals for Unreadable {
 pub(super) struct NoApprovals;
 
 impl Approvals for NoApprovals {
+    fn action_decision(&self, proposal: ActionProposal) -> BoxFuture<'_, Result<ActionDecision>> {
+        Absent.action_decision(proposal)
+    }
+
     fn approval_requests<'a>(
         &'a self,
         _: Option<&'a SpaceSelector>,

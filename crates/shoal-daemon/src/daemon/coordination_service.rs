@@ -18,6 +18,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::{AlertKind, MarkedAlert};
+use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::approvals::{ApprovalRequest, ProposalDecision};
 use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
@@ -377,6 +378,13 @@ impl Hub for Manager {
 }
 
 impl Relay for Manager {
+    fn action_decision_elsewhere(
+        &self,
+        proposal: ActionProposal,
+    ) -> BoxFuture<'_, Result<ActionDecision>> {
+        Box::pin(self.hub.action_decision_elsewhere(self, proposal))
+    }
+
     fn message_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,
