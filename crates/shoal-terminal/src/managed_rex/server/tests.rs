@@ -85,14 +85,10 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     };
     let dir = directory();
     let root = &dir.path().join("rex");
-    let hash = hex::encode(Sha256::digest(fs::read(&binary)?));
-    let cached = root.join("releases").join(hash).join("rex");
-    fs::create_dir_all(cached.parent().unwrap())?;
-    fs::copy(binary, &cached)?;
-    let endpoint = Endpoint {
-        binary: cached,
-        socket: root.join("control"),
-    };
+    let endpoint = publish_server(root, &binary)?;
+    request(&endpoint, &["version", "--json"])
+        .await
+        .with_context(|| format!("run the published Rex from {}", binary.display()))?;
     let env = Environment::default().with([
         ("HOME", root.as_os_str()),
         ("PATH", "/bin:/usr/bin".as_ref()),
@@ -199,15 +195,30 @@ async fn request(endpoint: &Endpoint, args: &[&str]) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
+fn publish_server(root: &Path, binary: &Path) -> Result<Endpoint> {
+    let bytes = fs::read(binary)?;
+    let hash = hex::encode(Sha256::digest(&bytes));
+    let release = root.join("releases").join(&hash);
+    fs::create_dir_all(&release)?;
+    let staged = release.join("staged");
+    fs::write(&staged, bytes)?;
+    let binary = release.join("rex");
+    crate::managed_rex::publish(&staged, &binary, &hash)?;
+    Ok(Endpoint {
+        binary,
+        socket: root.join("control"),
+    })
+}
+
 fn installed_rex() -> Option<PathBuf> {
-    let found =
-        crate::fsutil::executables::find_executable("rex".as_ref(), crate::env::inherited_path());
     #[cfg(target_os = "macos")]
-    let found = found.or_else(|| {
+    {
         let helper = PathBuf::from(
             "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex",
         );
-        helper.is_file().then_some(helper)
-    });
-    found
+        if helper.is_file() {
+            return Some(helper);
+        }
+    }
+    crate::fsutil::executables::find_executable("rex".as_ref(), crate::env::inherited_path())
 }
