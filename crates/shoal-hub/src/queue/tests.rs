@@ -352,3 +352,19 @@ async fn a_claimed_event_retries_after_restart_and_a_refusal_reaches_the_senders
     assert_eq!(hub.notifications.list(false, 10).await?.len(), 1);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_replaced_link_cannot_consume_the_new_links_delivery_wake() -> Result<()> {
+    use futures_util::FutureExt as _;
+    let root = tempfile::tempdir()?;
+    let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
+    let member = MemberId::from("laptop");
+    let deliveries = hub.deliveries.of(&member);
+    let previous = deliveries.notified();
+    tokio::pin!(previous);
+    assert_eq!(previous.as_mut().now_or_never(), None);
+    let current = deliveries.notified();
+    hub.wake_delivery(&member);
+    assert_eq!(current.now_or_never(), Some(()));
+    Ok(())
+}

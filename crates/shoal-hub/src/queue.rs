@@ -107,7 +107,7 @@ impl Hub {
     }
 
     pub(super) fn wake_delivery(&self, member: &MemberId) {
-        self.deliveries.of(member).notify_one();
+        self.deliveries.of(member).notify_waiters();
     }
 
     pub(super) async fn expire_held(&self, daemon: &dyn Daemon) {

@@ -28,14 +28,15 @@ impl Hub {
         member: MemberId,
         link: Arc<Calls>,
     ) {
-        let wake = self.deliveries.of(&member);
+        let deliveries = self.deliveries.of(&member);
         loop {
+            let wake = deliveries.notified();
             let to = Recipient::Link(&member);
             self.deliver_held(&*daemon, to).await;
             // What the hub holds meanwhile wakes it; a lost wake, at worst,
             // waits for the next look.
             tokio::select! {
-                () = wake.notified() => {}
+                () = wake => {}
                 () = tokio::time::sleep(SWEEP) => {}
             }
             let open = self.links.calls(&member);
@@ -51,11 +52,12 @@ impl Hub {
             if self.is_hub(daemon)
                 && let Ok(own) = self.own_member().await
             {
-                let wake = self.deliveries.of(&own);
+                let deliveries = self.deliveries.of(&own);
+                let wake = deliveries.notified();
                 self.deliver_held(daemon, Recipient::Here(&own)).await;
                 tokio::select! {
                     _ = reloaded.changed() => {}
-                    () = wake.notified() => {}
+                    () = wake => {}
                     () = tokio::time::sleep(SWEEP) => {}
                 }
             } else {
