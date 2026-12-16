@@ -86,25 +86,33 @@ a task, as it asks whether it has a worktree, so no new kind branches the code.
 The daemon records the space before it queues the task, and the queue entry
 names it. The space goes when the task ends, fails, is stopped or is
 cancelled, which frees its number. A task that queues again gets a new space.
-A restart forgets queued seed builds, while a waiting CI job's entry stays in
-the store. So startup removes every task space no queue entry names before it
-serves a request. Cleanup keeps a task space, since only its task's end
-removes it.
+A restart forgets queued seed builds, while a waiting CI job's entry and a
+running one's claim stay in the store. So startup removes every task space
+that neither a queue entry nor a claim names before it serves a request.
+Cleanup keeps a task space, since only its task's end removes it.
 
 A CI job's claim takes its task space for the job's workspace, which keeps
 the space's ID, number and name. A claim that gives way before the job runs
 removes the worktree and gives the space back to the job as its task space,
-as a [conversion](#conversion) keeps a space whose worktree goes.
+as a [conversion](#conversion) keeps a space whose worktree goes. A job that
+needs no worktree, as
+[A job runs in a disposable space](runner.md#a-job-runs-in-a-disposable-space)
+says, runs in its task space instead, which stays a task space. Its claim
+shows the space, so `shoal list` lists it below the first space its run is
+for, as it lists a job's workspace. A claim that gives way hides it again.
 
 A task space owns nothing the task works in. A seed build's space never owns
 the seed worktree or its snapshot, so removing it leaves both.
 
-Only `shoal log` acts on a task space, and `shoal queue` on its entry. Every
-other request refuses it, naming its task, wherever it names the space: the
-selector resolver refuses a task's space, so `shoal status` prints no line
-for it, and only the log and the queue's lookup of an entry resolve through
-the one that takes it. No space takes it as its parent.
-The daemon records it [hidden](#hidden-spaces). It sits below [the system
+Only `shoal log` acts on a task space, and `shoal queue` on its entry. While a
+CI job's claim names the space, `shoal stop` and `shoal rm` act on it too, as
+on a job's workspace, and so does the start of the job's runner. Every other
+request refuses it, naming its task, wherever it names the space: the selector
+resolver refuses a task's space unless a claim names it, and the request's
+check refuses a claimed one for any other request, so `shoal status` prints no
+line for it. Only the log and the queue's lookup of an entry resolve through
+the resolver that takes any task's space. No space takes it as its parent. The
+daemon records it [hidden](#hidden-spaces). It sits below [the system
 space](#the-system-space), as the machine's own work.
 
 A seed build's task space stays on its machine and never enters the hub's
@@ -143,7 +151,7 @@ creates a top-level space. A start that reopens an existing workspace leaves
 it where it is.
 
 The work the machine starts by itself, which no party asks for, goes below
-[the system space](#the-system-space) instead: a CI job's workspace and a
+[the system space](#the-system-space) instead: a CI job's space and a
 seed build's task space. One placement function answers where such work goes.
 Trigger agents, local reviews and every start a user or agent asks for go
 where the rule above puts them.

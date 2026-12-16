@@ -1,0 +1,160 @@
+//! A CI job whose steps run in containers without `shoal`, which runs in
+//! its task space without a worktree.
+use std::collections::HashSet;
+
+use serde_json::json;
+use shoal_protocol::space_names::SpaceSelector;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+use super::{
+    Fixture, LAUNCHED, admit_and_claim, finish_ended_jobs, fixture_inheriting, logged_stops,
+};
+use crate::{
+    daemon::{executions::ExecutionKind, runner_service::JobStop},
+    model::SpaceTask,
+    protocol::QueuedLaunches,
+};
+
+/// A rootless Docker API on a socket of its own, which lists no
+/// containers.
+struct Runtime {
+    _dir: tempfile::TempDir,
+    environment: shoal_core::env::Environment,
+}
+
+impl Runtime {
+    fn serve() -> Self {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let socket = dir.path().join("docker.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(answer(stream));
+            }
+        });
+        let host = format!("unix://{}", socket.display());
+        Self {
+            _dir: dir,
+            environment: [("DOCKER_HOST", host)].into_iter().collect(),
+        }
+    }
+}
+
+/// Answer the one request `stream` sends, if any: the check that the
+/// socket is reachable sends none.
+async fn answer(mut stream: tokio::net::UnixStream) {
+    let mut request = Vec::new();
+    let mut buffer = [0; 1024];
+    while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+        match stream.read(&mut buffer).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => request.extend_from_slice(&buffer[..read]),
+        }
+    }
+    let request = String::from_utf8_lossy(&request).into_owned();
+    let path = request.split_whitespace().nth(1).unwrap_or_default();
+    let (status, body) = if path == "/_ping" {
+        (200, "OK")
+    } else if path == "/info" {
+        (200, r#"{"SecurityOptions": ["name=rootless"]}"#)
+    } else if path.starts_with("/containers/json") {
+        (200, "[]")
+    } else {
+        (404, r#"{"message": "no such object"}"#)
+    };
+    let response = format!(
+        "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes()).await;
+}
+
+/// Run 3's job 7, which asks for Docker alone.
+async fn docker_job(runtime: &Runtime) -> Fixture {
+    let job = json!({"handle": "h3", "id": 7, "run_id": 3, "name": "rust", "runs_on": ["docker"], "status": "waiting"});
+    let settings = "[machine.containers]\nruntime = \"docker\"\n";
+    fixture_inheriting(vec![job], settings, runtime.environment.clone()).await
+}
+
+#[tokio::test]
+async fn a_docker_job_runs_in_its_task_space_through_a_restart_until_it_ends() {
+    let runtime = Runtime::serve();
+    let fixture = docker_job(&runtime).await;
+    let manager = &fixture.manager;
+
+    admit_and_claim(manager).await;
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    assert_eq!(claimed.len(), 1);
+    let space = claimed[0].space_id.clone();
+    let selector = SpaceSelector::id(&space);
+    let shown = manager.spaces.space_with_task(&selector).await.unwrap();
+    assert_eq!(
+        (shown.task(), shown.hidden),
+        (Some(SpaceTask::CiJob), false)
+    );
+    assert!(manager.spaces.workspace_by_id(&space).await.is_err());
+    let workspaces = manager.repositories.repository(&fixture.repository).await;
+    let workspaces = workspaces.unwrap().workspaces_dir;
+    assert!(!workspaces.join("ci-rust-7").exists(), "{workspaces:?}");
+
+    let (command, started) = LAUNCHED.lock().unwrap().remove(&space).unwrap();
+    let directory = manager.runner.job_directory(&claimed[0].id);
+    assert_eq!(started.plan.space.path, directory);
+    let argv: Vec<_> = (command.argv.iter())
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        argv.windows(2)
+            .any(|pair| pair[0] == "--label" && pair[1].starts_with("docker:docker://")),
+        "{argv:?}"
+    );
+
+    // A restart's sweep keeps the space a claimed job runs in.
+    (manager.spaces.remove_leftover_tasks(HashSet::new()))
+        .await
+        .unwrap();
+    finish_ended_jobs(manager).await;
+    assert!(manager.spaces.space_with_task(&selector).await.is_ok());
+
+    manager
+        .agents
+        .finish_execution(
+            &**manager,
+            started.plan.id.clone(),
+            ExecutionKind::Command,
+            Some(0),
+        )
+        .await
+        .unwrap();
+    finish_ended_jobs(manager).await;
+    assert!(manager.spaces.space_with_task(&selector).await.is_err());
+    assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
+    assert!(!directory.exists());
+}
+
+#[tokio::test]
+async fn stopping_a_docker_jobs_task_space_cancels_its_run() {
+    let runtime = Runtime::serve();
+    let fixture = docker_job(&runtime).await;
+    let manager = &fixture.manager;
+    admit_and_claim(manager).await;
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
+
+    let stopped = manager
+        .agents
+        .stop_space_manually(
+            &**manager,
+            &SpaceSelector::id(&claimed[0].space_id),
+            false,
+            QueuedLaunches::Cancel,
+        )
+        .await
+        .unwrap();
+    assert!(
+        stopped
+            .cancelled_run
+            .is_some_and(|run| run.ends_with("/team/repo/actions/runs/3"))
+    );
+    assert_eq!(logged_stops(manager), [JobStop::Stop]);
+}

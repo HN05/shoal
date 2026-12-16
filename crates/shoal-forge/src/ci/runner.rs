@@ -136,7 +136,6 @@ pub struct JobLaunch<'a> {
     pub program: &'a Path,
     pub name: &'a str,
     pub work_dir: &'a Path,
-    pub workspace: &'a Path,
     pub labels: &'a [String],
     pub job: &'a WaitingJob,
     pub backend: JobBackend<'a>,

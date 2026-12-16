@@ -102,4 +102,12 @@ impl SpaceRecords for Recorded {
     fn remove_job_space(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
+
+    fn show_job_space(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
+        Ok(())
+    }
+
+    fn hide_job_space(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
+        Ok(())
+    }
 }

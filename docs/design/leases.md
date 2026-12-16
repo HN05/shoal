@@ -21,7 +21,9 @@ its work needs one.
 Shoal records and counts what it hands out, and use is cooperative. User
 scripts own the integration with the underlying resources.
 
-Chats have no leases, since they run nothing on the machine, as
+A space holds leases while it runs code on the machine: a workspace, and the
+task space a claimed CI job runs in without a worktree, which holds the job's
+permit. A chat never runs code on the machine, so it holds none, as
 [chats](chats.md) says.
 
 ## Commands
@@ -114,7 +116,8 @@ A changed resource definition never revokes a permit held under the old one.
 Definitions that conflict only refuse new permits.
 
 Resource hooks run in the daemon after Shoal records a permit and before it
-frees one. A failed hook keeps the permit, so Shoal never loses track of a
+frees one. A CI job's task space has no worktree for a hook to run in, so its
+permit runs none. A failed hook keeps the permit, so Shoal never loses track of a
 resource the hook may have left in use.
 Shoal refuses a lease change when recovery skipped its resource hook, section
 or file. A skipped release hook keeps the permit until the

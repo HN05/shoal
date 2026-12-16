@@ -444,31 +444,40 @@ room, grants, give-backs, the forge's runners and the hub going away, as
 A waiting job gets a [task space](spaces.md#task-spaces) when the runner
 queues it, in the transaction that queues it, so `shoal queue` shows the job
 with a number that `queue start` and `queue cancel` take. Its claim takes
-that space for the job's workspace, so the job keeps its number while it
-runs, and its end removes the space. A job that leaves the queue unclaimed,
-as another runner took it, its run was cancelled or superseded, or it was
-passed over, has its space removed at once, which frees its number.
+that space for the job's workspace, or runs the job in it as it is for a job
+without a worktree, so the job keeps its number while it runs, and its end
+removes the space. A job that leaves the queue unclaimed, as another runner
+took it, its run was cancelled or superseded, or it was passed over, has its
+space removed at once, which frees its number.
 
 A claim can give way before the job runs: its repository's permit pool is
 full, or the system shuts down. The claim then removes the worktree it
-checked out and gives the space back to the job, which waits again under its
-number. A claim the daemon's crash cut off ends as any claim does, its space
+checked out, or hides the task space again, and gives the space back to the
+job, which waits again under its number. A claim the daemon's crash cut off ends as any claim does, its space
 and entry with it, and the next poll queues the job again in a new space. A
 crash that came after the job's space became its workspace but before the claim
 was recorded leaves the entry to claim again, which takes that workspace while
 its worktree is still pending.
 
-### A job runs in a disposable workspace
+### A job runs in a disposable space
 
-Each job runs as a tracked execution in a disposable workspace at its commit.
-The workspace goes once the forge's runner exits. A container job gets one
-too, which its containers reach only for a `[shoal, docker]` job. A job on the
-host runs at low CPU priority, so a build takes only the cores agents and the
-user leave idle. A container job's containers run at the priority their
-runtime gives them.
+Each job runs as a tracked execution of its space. A job that carries `shoal`,
+on the host or as `[shoal, docker]` in containers, runs in a disposable
+workspace at its commit, checked out from the seed. A job whose containers
+reach nothing of the host checks out its own code in Docker volumes, so it
+gets no worktree: it runs in its task space, without a fetch of its commit or
+the repository's Git gate. The choice is a pure decision over the job's
+labels, made before the claim records anything. Its runner runs in the job's
+directory under the state directory, never in the repository's checkout.
 
-The workspace sits below [the system space](spaces.md#the-system-space), as
-the machine's own work. Its steps run a PR's code, a fork's included, so the
+The space goes once the forge's runner exits, with its executions, leftover
+processes, permit lease and temporary directory. A task space has no worktree
+to remove and no checkpoint to keep. A job on the host runs at low CPU
+priority, so a build takes only the cores agents and the user leave idle. A
+container job's containers run at the priority their runtime gives them.
+
+The space sits below [the system space](spaces.md#the-system-space), as the
+machine's own work. Its steps run a PR's code, a fork's included, so the
 system space's `system` mode denies them every permission: through Shoal they
 open no issue or PR, push nothing and ask the user for nothing.
 
@@ -479,8 +488,8 @@ job's record keeps whether the forge said this machine's runner took it, so a
 daemon restart does not ask again.
 
 The spaces that link a run's PR, and the workspace that owns its branch, list
-the job in their status. None of them is its parent, lends it a build or
-reaches it with its scope.
+the job's space in their status. None of them is its parent, lends it a build
+or reaches it with its scope.
 
 ### A job's steps reach its jobserver
 
@@ -609,7 +618,7 @@ come before its containers, so a job it lists that neither holds has ended.
 
 A process a step left can hold the forge's runner open after the forge has
 finished the run. Once a grace period passes, Shoal ends such a runner with
-every process of the job's workspace.
+every process of the job's space.
 
 ## Attested checks
 
@@ -660,15 +669,14 @@ would without them.
 
 ## Proposals
 
-Container jobs on GitHub, a container job without a workspace, a
-repository's opt-in to the runtime's socket for its own branches' jobs, a PR
-job's restores from a base branch other than the default branch, and forges
-other than Forgejo and GitHub remain proposals.
+Container jobs on GitHub, a repository's opt-in to the runtime's socket for
+its own branches' jobs, a PR job's restores from a base branch other than the
+default branch, and forges other than Forgejo and GitHub remain proposals.
 
 ## The crate's boundary
 
 The `Runner` service fires the triggers from its timer loop and webhook
 listener. It launches their agents through the crate's interface, as
 `shoal start` does. It registers each repository's runner, and queues, claims
-and ends its jobs. The jobs' workspaces, permits and executions stay with the
+and ends its jobs. The jobs' spaces, permits and executions stay with the
 daemon, which the interface reaches.

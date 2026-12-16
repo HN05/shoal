@@ -1,5 +1,5 @@
 //! Claiming the jobs admission admitted: each runs the forge's runner in a
-//! workspace of its own.
+//! workspace of its own, or in its task space when it needs no worktree.
 use std::{
     collections::BTreeMap,
     io::Write as _,
@@ -15,7 +15,7 @@ use shoal_core::{
     tmp_dirs::Layout,
 };
 use shoal_daemon_base::alerts::{About, NewAlert};
-use shoal_daemon_base::containers::ContainerOwner;
+use shoal_daemon_base::containers::{ContainerOwner, JobRuntime};
 use shoal_forge::ci::runner::{
     Installation, JobBackend, JobCommand, JobContainers, JobLaunch, RunnerRequests,
 };
@@ -28,7 +28,7 @@ use shoal_protocol::{
     state::{QueueKind, QueueState},
 };
 
-use super::backend::{Backend, Reach, job_backend};
+use super::backend::{Backend, Reach, job_backend, needs_worktree};
 use super::claimed::records;
 use super::{ClaimedJob, Registration, host_labels};
 use crate::{
@@ -57,10 +57,49 @@ enum Claim {
 /// What starting a claimed job needs.
 struct Claimed<'a> {
     entry: &'a QueueEntry,
-    workspace: &'a Workspace,
+    /// The space the job runs in and the directory its runner runs in.
+    place: &'a JobPlace,
+    /// The workspace the job runs in; none for a job in its task space.
+    workspace: Option<&'a Workspace>,
     forge: &'a ForgeRepo,
     registration: &'a Registration,
     runner: &'a RunnerSettings,
+    /// The runtime of this machine's container jobs, if any.
+    runtime: Option<&'a JobRuntime>,
+    backend: &'a Backend,
+}
+
+impl Claimed<'_> {
+    /// The workspace of a job that needs one, which every host job and
+    /// every job whose containers reach its workspace does.
+    fn workspace(&self) -> Result<&Workspace> {
+        self.workspace
+            .context("the job runs in its task space, which has no worktree")
+    }
+}
+
+/// Where a claimed job runs.
+enum ClaimedSpace {
+    /// A workspace from the seed at the job's commit.
+    Workspace(Box<Workspace>),
+    /// Its task space, for a job whose containers check out their own code.
+    Task(SpaceId),
+}
+
+impl ClaimedSpace {
+    fn id(&self) -> &SpaceId {
+        match self {
+            Self::Workspace(workspace) => &workspace.id,
+            Self::Task(id) => id,
+        }
+    }
+
+    fn workspace(&self) -> Option<&Workspace> {
+        match self {
+            Self::Workspace(workspace) => Some(workspace.as_ref()),
+            Self::Task(_) => None,
+        }
+    }
 }
 
 impl Runner {
@@ -124,21 +163,114 @@ impl Runner {
         if (self.cancel_if_superseded(daemon, &entry.name, &forge, &job.run)).await? {
             return Ok(Claim::Superseded);
         }
-        let workspace = (self.create_claimed_workspace(daemon, entry, &forge, job)).await?;
+        let runtime = self.job_runtime(daemon, &forge).await;
+        let backend = job_backend(&job.job.labels, std::env::consts::OS, runtime.clone())?;
+        let space = self.claim_space(daemon, entry, &forge, job).await?;
+        let place = self.claimed_place(entry, &space);
         let claim = Claimed {
             entry,
-            workspace: &workspace,
+            place: &place,
+            workspace: space.workspace(),
             forge: &forge,
             registration: &registration,
             runner: &settings.runner,
+            runtime: runtime.as_ref(),
+            backend: &backend,
         };
         let started = self.start_claimed(daemon, claim).await;
         match &started {
             Ok(Claim::Started) => {}
-            Ok(Claim::PermitsBusy | Claim::Suspended) => give_way(daemon, &workspace.id).await,
-            _ => discard_job_workspace(daemon, &workspace.id).await,
+            Ok(Claim::PermitsBusy | Claim::Suspended) => self.give_way(daemon, &space).await,
+            _ => discard_claimed_space(daemon, space.id()).await,
         }
         started
+    }
+
+    /// Record the claim of `entry`'s job in the space it runs in: a
+    /// workspace from the seed for a job that needs a worktree, else its
+    /// task space.
+    async fn claim_space(
+        &self,
+        daemon: &dyn Daemon,
+        entry: &QueueEntry,
+        forge: &ForgeRepo,
+        job: &QueuedJob,
+    ) -> Result<ClaimedSpace> {
+        Ok(match needs_worktree(&job.job.labels) {
+            true => {
+                let workspace = self.create_claimed_workspace(daemon, entry, forge, job);
+                ClaimedSpace::Workspace(Box::new(workspace.await?))
+            }
+            false => ClaimedSpace::Task(self.claim_task_space(daemon, entry, forge, job).await?),
+        })
+    }
+
+    /// Where the runner of `entry`'s job runs in `space`: a workspace's
+    /// worktree, or the job's directory under the state directory.
+    fn claimed_place(&self, entry: &QueueEntry, space: &ClaimedSpace) -> JobPlace {
+        let directory = match space {
+            ClaimedSpace::Workspace(workspace) => workspace.path.clone(),
+            ClaimedSpace::Task(_) => self.job_directory(&entry.id),
+        };
+        JobPlace {
+            space: space.id().clone(),
+            directory,
+        }
+    }
+
+    /// Record the claim of `entry`'s job in its task space, which shows it
+    /// from then on, without a worktree, a fetch or the repository's Git
+    /// gate. It records the claim before it takes a permit or runs
+    /// anything, so the claim's end removes the space with what it holds,
+    /// also after a restart.
+    async fn claim_task_space(
+        &self,
+        daemon: &dyn Daemon,
+        entry: &QueueEntry,
+        forge: &ForgeRepo,
+        job: &QueuedJob,
+    ) -> Result<SpaceId> {
+        let space = entry.space().context("the job's entry names no space")?;
+        let claim = self.new_claim(daemon, entry, space, forge, job).await?;
+        let (records, id) = (self.records.clone(), space.clone());
+        (self.store)
+            .write(move |tx| {
+                records.spaces().show_job_space(tx, &id)?;
+                records::add(tx, &claim)
+            })
+            .await?;
+        Ok(space.clone())
+    }
+
+    /// Give `space`, whose claim gave way before the job started, back to
+    /// the job as the task space it waits in again. Should that fail, the
+    /// space goes with its entry, and the next poll queues the job anew.
+    async fn give_way(&self, daemon: &dyn Daemon, space: &ClaimedSpace) {
+        let returned = match space {
+            ClaimedSpace::Workspace(workspace) => {
+                daemon
+                    .workspaces()
+                    .return_job_workspace(&workspace.id)
+                    .await
+            }
+            ClaimedSpace::Task(id) => self.return_task_space(id).await,
+        };
+        if let Err(error) = returned {
+            log!("runner: the claimed job's space could not wait again: {error:#}");
+            discard_claimed_space(daemon, space.id()).await;
+        }
+    }
+
+    /// Forget the claim of the task space `id` and hide it again, where its
+    /// job waits under its entry.
+    async fn return_task_space(&self, id: &SpaceId) -> Result<()> {
+        let (records, id) = (self.records.clone(), id.clone());
+        self.store
+            .write(move |tx| {
+                records::forget_of(tx, &id);
+                records.spaces().hide_job_space(tx, &id)
+            })
+            .await
     }
 
     /// Create the workspace `entry`'s job runs in, claimed by the job, and
@@ -155,7 +287,7 @@ impl Runner {
         let id = recorded.id().clone();
         let created = recorded.check_out().await;
         if created.is_err() {
-            discard_job_workspace(daemon, &id).await;
+            discard_claimed_space(daemon, &id).await;
         }
         created
     }
@@ -184,7 +316,7 @@ impl Runner {
         if let Err(error) = self.record_claim(daemon, entry, &id, forge, job).await {
             // The removal takes the repository's Git gate it holds.
             drop(recorded);
-            discard_job_workspace(daemon, &id).await;
+            discard_claimed_space(daemon, &id).await;
             return Err(error);
         }
         Ok(recorded)
@@ -194,7 +326,7 @@ impl Runner {
         if let Some(pool) = &claim.runner.permit
             && !daemon
                 .leases()
-                .hold_permit(&claim.workspace.id, pool, PERMIT)
+                .hold_permit(&claim.place.space, pool, PERMIT)
                 .await?
         {
             return Ok(Claim::PermitsBusy);
@@ -207,9 +339,9 @@ impl Runner {
         if daemon.queue().queue_suspended() {
             return Ok(Claim::Suspended);
         }
-        let (command, backend, jobserver) = self.job_command(daemon, &claim, job).await?;
+        let (command, jobserver) = self.job_command(daemon, &claim, job).await?;
         let runner = command.runner;
-        let launched = (self.launch_claimed(daemon, &claim, command, (backend, jobserver))).await;
+        let launched = (self.launch_claimed(daemon, &claim, command, jobserver)).await;
         if !matches!(launched, Ok(Claim::Started))
             && let Some(runner) = runner
             && let Err(error) = claim
@@ -222,21 +354,21 @@ impl Runner {
         launched
     }
 
-    /// Put in place what `command` needs and run it for `claim`'s job on
-    /// `backend`, under a jobserver at `jobserver` where one is named,
-    /// keeping the runner it registered for the job alone with the claim.
+    /// Put in place what `command` needs and run it for `claim`'s job,
+    /// under a jobserver at `jobserver` where one is named, keeping the
+    /// runner it registered for the job alone with the claim.
     async fn launch_claimed(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         command: JobCommand,
-        (backend, jobserver): (Backend, Option<PathBuf>),
+        jobserver: Option<PathBuf>,
     ) -> Result<Claim> {
         if let Some(runner) = command.runner {
             self.record_job_runner(&claim.entry.id, runner).await?;
         }
-        if let Backend::Container { docker_host, .. } = &backend {
-            (self.record_container_job(&claim.workspace.id, docker_host)).await?;
+        if let Backend::Container { docker_host, .. } = claim.backend {
+            (self.record_container_job(&claim.place.space, docker_host)).await?;
         }
         {
             // The sweep of unclaimed directories waits while one is filled.
@@ -248,37 +380,47 @@ impl Runner {
         }
         self.take_over_entry(&claim.entry.id).await?;
         let log = self.job_directory(&claim.entry.id).join("job.log");
-        let place = JobPlace {
-            space: claim.workspace.id.clone(),
-            directory: claim.workspace.path.clone(),
-        };
         let execution = daemon
             .executions()
-            .launch_job_command(&place, (log, jobserver), command)
+            .launch_job_command(claim.place, (log, jobserver), command)
             .await?;
         self.record_job_execution(&claim.entry.id, execution)
             .await?;
         Ok(Claim::Started)
     }
 
-    /// Record the job of `entry` as claimed in `workspace`, with the
-    /// spaces its run links now. Its entry keeps the job's slot until
+    /// Record the job of `entry` as claimed in `space`, with the spaces
+    /// its run links now. Its entry keeps the job's slot until
     /// [`Self::take_over_entry`], so a claim that cannot go on puts the job
     /// back.
     async fn record_claim(
         &self,
         daemon: &dyn Daemon,
         entry: &QueueEntry,
-        workspace: &SpaceId,
+        space: &SpaceId,
         forge: &ForgeRepo,
         job: &QueuedJob,
     ) -> Result<()> {
+        let claim = self.new_claim(daemon, entry, space, forge, job).await?;
+        self.store.write(move |tx| records::add(tx, &claim)).await
+    }
+
+    /// The claim of `entry`'s job in `space`, with the spaces its run links
+    /// now, which nothing ran yet.
+    async fn new_claim(
+        &self,
+        daemon: &dyn Daemon,
+        entry: &QueueEntry,
+        space: &SpaceId,
+        forge: &ForgeRepo,
+        job: &QueuedJob,
+    ) -> Result<records::Claim> {
         let repository = entry.job_repository()?;
         let linked = self.link_job(daemon, forge, repository, job.job.clone(), job.run.clone());
         let claimed = ClaimedJob {
             id: entry.id.clone(),
             repository_id: repository.clone(),
-            space_id: workspace.to_owned(),
+            space_id: space.to_owned(),
             execution_id: None,
             launched_at: None,
             job: super::bounds::with_bound_of(linked.await?, job),
@@ -286,12 +428,11 @@ impl Runner {
             taken: false,
         };
         let admitted = daemon.queue().take_admitted_job(&entry.id);
-        let claim = records::Claim {
+        Ok(records::Claim {
             may_use: admitted.and_then(|admitted| admitted.may_use),
             band: admitted.map(|admitted| admitted.band),
             ..records::Claim::new(claimed, UnixTime::now())
-        };
-        self.store.write(move |tx| records::add(tx, &claim)).await
+        })
     }
 
     /// The claimed job of the entry `id` takes over the slot its entry held.
@@ -303,20 +444,18 @@ impl Runner {
     }
 
     /// The command that runs `claim`'s job on its backend, with its files in
-    /// the job's directory, that backend, and the fifo of the jobserver it
-    /// runs under, if any.
+    /// the job's directory, and the fifo of the jobserver it runs under, if
+    /// any.
     async fn job_command(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         job: &QueuedJob,
-    ) -> Result<(JobCommand, Backend, Option<PathBuf>)> {
-        let runtime = self.job_runtime(daemon, claim.forge).await;
-        let labels = host_labels(&claim.runner.labels, runtime.as_ref()).names;
-        let backend = job_backend(&job.job.labels, std::env::consts::OS, runtime)?;
+    ) -> Result<(JobCommand, Option<PathBuf>)> {
+        let labels = host_labels(&claim.runner.labels, claim.runtime).names;
         let jobserver = self.job_fifo(claim, job).await?;
         let reached = jobserver.as_deref();
-        let command = match &backend {
+        let command = match claim.backend {
             Backend::Host => {
                 self.host_job_command(daemon, claim, job, (&labels, reached))
                     .await
@@ -329,7 +468,7 @@ impl Runner {
                 self.forge_job_command(claim, job, &labels, backend).await
             }
         }?;
-        Ok((command, backend, jobserver))
+        Ok((command, jobserver))
     }
 
     /// The fifo of the jobserver `claim`'s job runs under, as
@@ -342,7 +481,7 @@ impl Runner {
         }
         let repository = shoal_store::repositories::repository(&self.store.state(), repository_id)
             .context("the job's repository is no longer registered")?;
-        super::jobserver::fifo(&Layout::of(&repository), &claim.workspace.id)
+        super::jobserver::fifo(&Layout::of(&repository), &claim.place.space)
     }
 
     /// The command that runs `claim`'s job on the host, with the variables
@@ -355,10 +494,11 @@ impl Runner {
         job: &QueuedJob,
         (labels, jobserver): (&[String], Option<&Path>),
     ) -> Result<JobCommand> {
-        let env = job_env(claim.workspace, jobserver);
+        let workspace = claim.workspace()?;
+        let env = job_env(workspace, jobserver);
         let backend = JobBackend::Host { env: &env };
         let mut command = self.forge_job_command(claim, job, labels, backend).await?;
-        let environment = preset_job_environment(daemon, claim.workspace).await?;
+        let environment = preset_job_environment(daemon, workspace).await?;
         command.env.extend(environment);
         Ok(command)
     }
@@ -376,12 +516,12 @@ impl Runner {
         let owner = ContainerOwner::of_state(&self.paths.state);
         let (mounts, env) = match reach {
             Reach::Nothing => (Vec::new(), Vec::new()),
-            Reach::Workspace => workspace_reach(daemon, claim.workspace, jobserver).await?,
+            Reach::Workspace => workspace_reach(daemon, claim.workspace()?, jobserver).await?,
         };
         Ok(JobContainers {
             image: claim.runner.default_image.clone(),
             docker_host,
-            labels: owner.job_labels(&claim.workspace.id),
+            labels: owner.job_labels(&claim.place.space),
             mounts,
             env,
         })
@@ -405,7 +545,6 @@ impl Runner {
             program: &program,
             name: &name,
             work_dir: &self.job_directory(&claim.entry.id),
-            workspace: &claim.workspace.path,
             labels,
             job: &job.job,
             backend,
@@ -471,20 +610,9 @@ impl Runner {
     }
 }
 
-/// Give the job workspace `id`, whose claim gave way before the job started,
-/// back to the job as the space it waits in again. Should that fail, the
-/// workspace goes with its space and entry, and the next poll queues the job
-/// anew.
-async fn give_way(daemon: &dyn Daemon, id: &SpaceId) {
-    if let Err(error) = daemon.workspaces().return_job_workspace(id).await {
-        log!("runner: the claimed job's workspace could not wait again: {error:#}");
-        discard_job_workspace(daemon, id).await;
-    }
-}
-
-/// Remove the job workspace `id` that a claim could not use, logging a
-/// removal that fails.
-async fn discard_job_workspace(daemon: &dyn Daemon, id: &SpaceId) {
+/// Remove the space `id` that a claim could not use, a workspace or a task
+/// space, logging a removal that fails.
+async fn discard_claimed_space(daemon: &dyn Daemon, id: &SpaceId) {
     if let Err(error) = daemon.workspaces().remove_claimed_space(id).await {
         log!("runner: {error:#}");
     }
@@ -529,7 +657,7 @@ async fn preset_job_environment(
 /// Put in place what `command` needs before it runs: its files, readable by
 /// the user alone, a copy of the runner's installation, and the links to the
 /// job's `workspace` where the runner looks for its working directory.
-async fn prepare_job_files(workspace: &Workspace, command: &JobCommand) -> Result<()> {
+async fn prepare_job_files(workspace: Option<&Workspace>, command: &JobCommand) -> Result<()> {
     for (path, contents) in &command.files {
         write_private(path, contents)?;
     }
@@ -537,6 +665,8 @@ async fn prepare_job_files(workspace: &Workspace, command: &JobCommand) -> Resul
         copy_installation(installation).await?;
     }
     for link in &command.workspace_links {
+        let workspace =
+            workspace.context("the job's runner looks for a workspace it has none of")?;
         link_workspace(workspace, link)?;
     }
     Ok(())

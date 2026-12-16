@@ -87,7 +87,16 @@ pub(super) struct Fixture {
 }
 
 pub(super) async fn fixture(jobs: Vec<Value>, settings: &str) -> Fixture {
-    let (root, manager) = manager().await;
+    fixture_inheriting(jobs, settings, Default::default()).await
+}
+
+/// [`fixture`] over a daemon whose environment is `inherited`.
+pub(super) async fn fixture_inheriting(
+    jobs: Vec<Value>,
+    settings: &str,
+    inherited: shoal_core::env::Environment,
+) -> Fixture {
+    let (root, manager) = crate::daemon::test_support::manager_inheriting(inherited).await;
     let path = repository(root.path(), "repo");
     let repo = manager
         .repositories
@@ -1359,7 +1368,7 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
 }
 
 /// What stopped each job whose stop Shoal's log recorded.
-fn logged_stops(manager: &Manager) -> Vec<JobStop> {
+pub(super) fn logged_stops(manager: &Manager) -> Vec<JobStop> {
     let stops = manager.runner.jobs().stops.lock().unwrap();
     stops.iter().map(|(_, cause)| cause.clone()).collect()
 }
@@ -2445,6 +2454,7 @@ pub(super) async fn runner_exits(manager: &Arc<Manager>, workspace: &SpaceId) {
         .unwrap();
 }
 
+mod containers;
 mod pooled;
 mod single_use;
 mod superseded;

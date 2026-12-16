@@ -34,8 +34,8 @@ pub(super) fn removal(recorded: Option<Option<SpaceTask>>, id: &SpaceId) -> Resu
 }
 
 /// Refuses to take the space `id`, whose task is `recorded`, for a job's
-/// workspace unless it still waits as a CI job's: one that left the queue
-/// meanwhile is gone, and a claim took it already.
+/// claim unless it still waits as a CI job's: one that left the queue
+/// meanwhile is gone, and a claim for a workspace took it already.
 pub(super) fn taking(recorded: Option<Option<SpaceTask>>, id: &SpaceId) -> Result<()> {
     match recorded {
         Some(Some(SpaceTask::CiJob)) => Ok(()),

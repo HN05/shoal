@@ -156,7 +156,6 @@ async fn a_job_runs_a_just_in_time_runner_from_a_copy_of_the_installation() {
         program: &program,
         name: "shoal-host-11",
         work_dir: &work,
-        workspace: Path::new("/work/ci-rust-11"),
         labels: &labels,
         job: &job,
         backend: JobBackend::Host {

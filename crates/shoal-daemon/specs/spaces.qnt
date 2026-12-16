@@ -109,8 +109,9 @@ module spaces {
 
   // What a CI job's own space is: none, the task space it waits in, the
   // workspace a claim recorded in that space before it recorded the claim,
-  // or the workspace of a recorded claim (`shoal_spaces::tasks`).
-  type JobSpace = NoJobSpace | JobTask | JobRecorded | JobWorkspace
+  // the workspace of a recorded claim, or the task space a recorded claim
+  // runs a job without a worktree in (`shoal_spaces::tasks`).
+  type JobSpace = NoJobSpace | JobTask | JobRecorded | JobWorkspace | JobTaskClaimed
 
   type State = {
     presence: str -> (str -> Presence),
@@ -1245,16 +1246,17 @@ module spaces {
       // (`remove_leftover_tasks`).
       seedBuild: st.seedBuild.set(m, REPOSITORIES.mapBy(r => false)),
       taskSpaces: st.taskSpaces.set(m, 0),
-      // A claim the crash cut off before its job ran ends: its workspace
-      // goes with its space and entry, and the next poll queues the job
-      // anew. One cut off before it recorded the claim keeps its entry,
-      // whose next claim takes the workspace again. A running job outlives
-      // the daemon.
+      // A claim the crash cut off before its job ran ends: its space goes
+      // with its entry, and the next poll queues the job anew. One cut off
+      // before it recorded the claim keeps its entry, whose next claim
+      // takes the workspace again. A running job outlives the daemon, and
+      // the next start keeps the task space a claim names.
       jobEntry: st.jobEntry.set(m, JOBS.mapBy(j =>
         st.jobEntry.get(m).get(j)
           and Set(JobTask, JobRecorded).contains(st.jobSpace.get(m).get(j)))),
       jobSpace: st.jobSpace.set(m, JOBS.mapBy(j =>
-        if (st.jobSpace.get(m).get(j) == JobWorkspace and not(st.jobRuns.get(m).get(j)))
+        if (Set(JobWorkspace, JobTaskClaimed).contains(st.jobSpace.get(m).get(j))
+            and not(st.jobRuns.get(m).get(j)))
           NoJobSpace
         else st.jobSpace.get(m).get(j))),
       agent: st.agent.keys().mapBy(s =>
@@ -1487,8 +1489,8 @@ module spaces {
   }
 
   // The repository's runner is turned off: every job entry goes, with the
-  // task spaces they name. A claim under way keeps the workspace it made,
-  // which its own end settles.
+  // task spaces they name. A claim under way keeps the space it made or
+  // runs its job in, which its own end settles (`remove_job_spaces`).
   action jobsForgotten(m: str): bool = all {
     JOBS.exists(j => st.jobEntry.get(m).get(j)),
     st' = { ...st,
@@ -1516,21 +1518,30 @@ module spaces {
     st' = setJob(m, j, true, JobWorkspace),
   }
 
+  // A job whose containers check out their own code needs no worktree:
+  // its claim records itself on the task space it waits in, keeping its
+  // number, without a checkout (`claim_task_space`).
+  action jobTaskClaimed(m: str, j: str): bool = all {
+    st.jobEntry.get(m).get(j),
+    st.jobSpace.get(m).get(j) == JobTask,
+    st' = setJob(m, j, true, JobTaskClaimed),
+  }
+
   // The claim gives way before the job runs, as its permit pool is full or
-  // the system shuts down: the worktree goes and the space waits again as
-  // the job's task space (`return_job_workspace`). One whose entry went
-  // meanwhile goes too.
+  // the system shuts down: a worktree goes, and the space waits again as
+  // the job's task space (`return_job_workspace`, `return_task_space`).
+  // One whose entry went meanwhile goes too.
   action claimGivesWay(m: str, j: str): bool = all {
-    st.jobSpace.get(m).get(j) == JobWorkspace,
+    Set(JobWorkspace, JobTaskClaimed).contains(st.jobSpace.get(m).get(j)),
     not(st.jobRuns.get(m).get(j)),
     val entry = st.jobEntry.get(m).get(j)
     st' = setJob(m, j, entry, if (entry) JobTask else NoJobSpace),
   }
 
-  // The claim fails, as its record or its checkout does: the workspace goes
-  // with its space and entry, and the job is passed over.
+  // The claim fails, as its record, its checkout or its launch does: the
+  // space goes with its entry, and the job is passed over.
   action claimFails(m: str, j: str): bool = all {
-    Set(JobRecorded, JobWorkspace).contains(st.jobSpace.get(m).get(j)),
+    Set(JobRecorded, JobWorkspace, JobTaskClaimed).contains(st.jobSpace.get(m).get(j)),
     not(st.jobRuns.get(m).get(j)),
     st' = setJob(m, j, false, NoJobSpace),
   }
@@ -1539,13 +1550,13 @@ module spaces {
   // slot over in the same space.
   action jobLaunches(m: str, j: str): bool = all {
     st.jobEntry.get(m).get(j),
-    st.jobSpace.get(m).get(j) == JobWorkspace,
-    st' = { ...setJob(m, j, false, JobWorkspace),
+    Set(JobWorkspace, JobTaskClaimed).contains(st.jobSpace.get(m).get(j)),
+    st' = { ...setJob(m, j, false, st.jobSpace.get(m).get(j)),
       jobRuns: st.jobRuns.setBy(m, jobs => jobs.set(j, true)),
     },
   }
 
-  // The forge ends the job, and its workspace goes with its space.
+  // The forge ends the job, and its space goes.
   action jobEnds(m: str, j: str): bool = all {
     st.jobRuns.get(m).get(j),
     st' = { ...setJob(m, j, false, NoJobSpace),
@@ -1648,6 +1659,7 @@ module spaces {
       jobsForgotten(m),
       jobWorkspaceRecorded(m, j),
       jobClaimed(m, j),
+      jobTaskClaimed(m, j),
       claimGivesWay(m, j),
       claimFails(m, j),
       jobLaunches(m, j),
@@ -1703,9 +1715,11 @@ module spaces {
   val jobTaskSpaceHasItsEntry = MACHINES.forall(m => JOBS.forall(j =>
     st.jobSpace.get(m).get(j) == JobTask implies st.jobEntry.get(m).get(j)))
 
-  // A running job runs in the workspace its claim made of its space.
+  // A running job runs in the workspace its claim made of its space, or in
+  // that space as it is for a job without a worktree.
   val runningJobKeepsItsSpace = MACHINES.forall(m => JOBS.forall(j =>
-    st.jobRuns.get(m).get(j) implies st.jobSpace.get(m).get(j) == JobWorkspace))
+    st.jobRuns.get(m).get(j)
+      implies Set(JobWorkspace, JobTaskClaimed).contains(st.jobSpace.get(m).get(j))))
 
   // A start that waits in the hub's pool has no record on any machine.
   val pooledStartHasOneRecord = SPACES.forall(s => st.pooled.get(s) implies gone(s))
@@ -1820,6 +1834,23 @@ module spaces {
       .then(daemonCrashes("m1"))
       .expect(st.jobSpace.get("m1").get("j1") == JobTask
         and st.jobSpace.get("m1").get("j2") == JobWorkspace and invariants)
+  // A job without a worktree runs in its task space under its number,
+  // through a restart, and its end frees the space; its claim gives way as
+  // a workspace's does.
+  run aJobWithoutAWorktreeRunsInItsTaskSpaceTest =
+    init
+      .then(jobQueues("m1", "j1"))
+      .then(jobTaskClaimed("m1", "j1"))
+      .then(claimGivesWay("m1", "j1"))
+      .expect(st.jobSpace.get("m1").get("j1") == JobTask and st.jobEntry.get("m1").get("j1"))
+      .then(jobTaskClaimed("m1", "j1"))
+      .then(jobLaunches("m1", "j1"))
+      .then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .expect(st.jobSpace.get("m1").get("j1") == JobTaskClaimed
+        and st.jobRuns.get("m1").get("j1") and invariants)
+      .then(jobEnds("m1", "j1"))
+      .expect(st.jobSpace.get("m1").get("j1") == NoJobSpace)
   // A claim a crash cut off once it recorded the job's workspace, before
   // it recorded itself, is made again in that workspace, and the job runs
   // under its number.

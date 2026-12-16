@@ -143,7 +143,6 @@ fn one_job_claims_the_handle_on_the_host_backend_with_its_files_in_the_work_dire
         program: Path::new("/bin/forgejo-runner"),
         name: "shoal-host-1",
         work_dir: Path::new("/work dir"),
-        workspace: Path::new("/work/ci rust"),
         labels: &labels,
         job: &job,
         backend: JobBackend::Host {
@@ -228,7 +227,6 @@ fn a_container_job_runs_every_label_in_the_image_without_shoal_s_variables_or_th
         program: Path::new("/bin/forgejo-runner"),
         name: "shoal-host-1",
         work_dir: Path::new("/work"),
-        workspace: Path::new("/work/ci rust"),
         labels: &labels,
         job: &job,
         backend: JobBackend::Container(&containers),
@@ -294,7 +292,6 @@ fn a_workspace_s_container_job_mounts_its_directories_and_gets_its_variables() {
         program: Path::new("/bin/forgejo-runner"),
         name: "shoal-host-1",
         work_dir: Path::new("/work"),
-        workspace: Path::new("/work/ci rust"),
         labels: &labels,
         job: &job,
         backend: JobBackend::Container(&containers),

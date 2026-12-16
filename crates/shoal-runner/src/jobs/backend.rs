@@ -70,6 +70,13 @@ pub fn workspace_containers(
     }
 }
 
+/// Whether a job on `labels` runs in a workspace from the seed: every job
+/// but one whose steps run in containers that reach nothing of the host,
+/// which check out their own code.
+pub(super) fn needs_worktree(labels: &[String]) -> bool {
+    !labels.iter().any(|label| label == CONTAINER_LABEL) || in_workspace_containers(labels)
+}
+
 /// The backend of a job that runs on `labels`, on a machine of `os` whose
 /// container runtime is `runtime`, if any.
 pub(super) fn job_backend(

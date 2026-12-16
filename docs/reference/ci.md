@@ -491,12 +491,17 @@ names.
 ### Run a job
 
 An admitted job runs the forge's runner as a tracked execution, at the
-[work's priority](load.md#priorities). It
+[work's priority](load.md#priorities). A job that carries `shoal`
 runs in a disposable workspace at the job's commit, fetched from its PR's or
 branch's ref, or else by commit. The workspace takes the job's own space,
 and its directory takes its queue entry's name. It skips setup and starts from the
 [seed build](setup.md#seed-builds) like any workspace, so the job rebuilds
 only what its commit changed.
+
+A [container job](#container-jobs) without `shoal` checks out its own code in
+its containers, so it gets no workspace: it runs in its own space as it is,
+with no fetch and no checkout. Its runner runs in the job's directory under
+the state directory.
 
 On Forgejo, the runner is `forgejo-runner one-job --handle <handle>`. A job
 whose labels include `docker` runs with each label on the Docker backend, as
@@ -564,7 +569,7 @@ own fails. Its containers carry two labels: `shoal.space`, the job's space,
 and `shoal.daemon`, the daemon's state directory. With them, Shoal finds the
 job's containers, and only those.
 
-The job's containers count in its workspace's usage, which `shoal list`
+The job's containers count in its space's usage, which `shoal list`
 shows, and in what admission learns the job uses. Load protection counts them
 when it picks the work to stop.
 
@@ -576,8 +581,8 @@ the API that started them, also after `machine.containers.runtime` or the
 Docker context changes, and retries a removal while that API does not
 answer.
 
-The job still runs in a workspace of its own, which its containers do not
-reach.
+The job runs in its own space, without a worktree, as
+[Run a job](#run-a-job) says.
 
 ### Workspace container jobs
 
@@ -657,34 +662,35 @@ runner took it, its run was cancelled or superseded, or it was passed over,
 frees its number at once.
 
 While the job waits, its space stays out of `shoal list`'s tree. `shoal
-list` shows a running job's workspace below the first workspace that links
-its run's PR, or that owns the branch the run ran on. The row shows the job
-and what its processes use.
+list` shows a running job's space, a workspace or the job's own space, below
+the first workspace that links its run's PR, or that owns the branch the run
+ran on. The row shows the job and what its processes use.
 
 The `usage` section of every space that links the run's PR, and of the
 workspace that owns its branch, lists the job. It lists each job still
 waiting to start as a `waiting job`, with what holds it back, as
 `shoal queue` shows it.
 
-The job's workspace is a child of the [system
+The job's space is a child of the [system
 space](../design/spaces.md#the-system-space), not of any of them, and no
 agent's scope there reaches it. `shoal list --hidden` lists the system space,
-and shows the job's workspace below it instead.
+and shows the job's space below it instead.
 
 ### How a job ends
 
 Once the job's execution ends, however it ended, Shoal removes the job's
 [containers](#container-jobs) and stops what its steps left running in the
-workspace. A `job_ended` event in the workspace's
-[log](log.md) names them. The workspace then goes, whatever it holds, with its
-permit. A removal that fails is tried again until it succeeds.
+job's space. A `job_ended` event in the space's
+[log](log.md) names them. The space then goes, whatever it holds, with its
+permit and its temporary directory. A removal that fails is tried again until
+it succeeds.
 
 The runner can also outlive its job:
 
 - When a runner is still running a minute after the forge reports the job's
   run finished, cancelled or timed out, Shoal ends it. This happens when a
   process a step left behind holds the runner's output open. Shoal stops every
-  process of the job's workspace, including leftovers in other process groups
+  process of the job's space, including leftovers in other process groups
   or whose parent exited, then the runner, and records a `job_ended` event.
 - Once a GitHub runner has waited a minute without a job, while no job waits
   for its labels, Shoal deletes it.
@@ -692,10 +698,10 @@ The runner can also outlive its job:
   stops the runner at the read that sees it, if the job's log names another
   runner as the one that took it, or the job ended before any runner took it.
 
-The workspace of such a runner goes as well.
+The space of such a runner goes as well.
 
 A job that cannot start is passed over with a `runner_failed` alert, and its
-workspace goes. So is a job whose checkout failed, or that a restart cut
+space goes. So is a job whose checkout failed, or that a restart cut
 short. After a daemon restart, a job whose runner is gone goes the same way,
 and the forge times it out.
 
@@ -707,12 +713,12 @@ what stopped it and whether the run or the job was cancelled.
 [Load protection](load.md#stopped-ci-jobs) may stop a running job. Disk protection never
 does, and the workflow's `timeout-minutes` bounds the job.
 
-`shoal stop` on the job's workspace, and `shoal ci cancel`, cancel the job's
+`shoal stop` on the job's space, and `shoal ci cancel`, cancel the job's
 run on the forge, which cancels each of its jobs. The forge's runner then stops
-the job, and its workspace goes. `shoal stop` says which run it asked the
+the job, and its space goes. `shoal stop` says which run it asked the
 forge to cancel, in `cancelled_run` with `--json`.
 
-`shoal rm` of a running job's workspace and `shoal daemon stop` cancel the run
+`shoal rm` of a running job's space and `shoal daemon stop` cancel the run
 before they stop the runner. A signal to the daemon, a
 [restart](daemon.md#exits-that-keep-work-running) and the service manager's
 stop of the service after the daemon exited leave the job running for the next

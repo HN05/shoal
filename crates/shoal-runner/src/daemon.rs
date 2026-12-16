@@ -497,6 +497,14 @@ pub trait SpaceRecords: Send + Sync {
     /// frees its number. One that is gone, or that a claim took for the
     /// job's workspace, stays as it is.
     fn remove_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
+
+    /// Show the task space `id` of a job its claim runs there without a
+    /// worktree, as lists show a job's workspace.
+    fn show_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
+
+    /// Hide the task space `id` of a job whose claim gave way before the
+    /// job started, where the job waits again.
+    fn hide_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
 }
 
 /// The job entries a poll keeps and the spaces of those it forgot.

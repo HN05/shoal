@@ -70,3 +70,12 @@ fn only_a_rootless_runtime_on_linux_runs_a_workspace_s_containers() {
         Err(NoWorkspaceContainers::NoRuntime)
     );
 }
+
+#[test]
+fn only_a_container_job_without_shoal_runs_without_a_worktree() {
+    assert!(!needs_worktree(&labels(&["docker"])));
+    assert!(!needs_worktree(&labels(&["docker", "linux"])));
+    assert!(needs_worktree(&labels(&["shoal", "docker"])));
+    assert!(needs_worktree(&labels(&["shoal"])));
+    assert!(needs_worktree(&labels(&["linux"])));
+}

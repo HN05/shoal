@@ -191,6 +191,22 @@ pub(crate) fn take_for_workspace(tx: &Write<'_>, id: &SpaceId) -> Result<SpaceNu
         .ok_or_else(|| anyhow::anyhow!("space {id} has no number"))
 }
 
+/// Show the CI job's task space `id`, which its claim runs the job in
+/// without a worktree. Lists then show it below the space its run is for,
+/// as they show a job's workspace.
+pub fn show_running_job(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    decide::taking(task(&tx.state(), id), id)?;
+    crate::spaces::record::update(tx, id, |stored| stored.hidden = false)?;
+    Ok(())
+}
+
+/// Hide the CI job's task space `id` again, where the job waits once its
+/// claim gave way before the job started.
+pub fn hide_waiting_job(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    crate::spaces::record::update(tx, id, |stored| stored.hidden = true)?;
+    Ok(())
+}
+
 /// Give the job workspace `id`, whose worktree and workspace record are
 /// gone, back to its task as the space it waited in.
 pub(crate) fn return_to_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {

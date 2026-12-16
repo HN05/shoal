@@ -60,6 +60,14 @@ impl SpaceRecords for RunnerRecords {
     fn remove_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
         shoal_spaces::tasks::remove_job_space(db, id)
     }
+
+    fn show_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
+        shoal_spaces::tasks::show_running_job(db, id)
+    }
+
+    fn hide_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
+        shoal_spaces::tasks::hide_waiting_job(db, id)
+    }
 }
 
 impl QueueRecords for RunnerRecords {

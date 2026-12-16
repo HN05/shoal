@@ -89,11 +89,18 @@ pub async fn import_file_as(
 /// Its global config removes eligible workspaces on their first sweep, as
 /// reopened managers also read; grace period tests set their own.
 pub async fn manager() -> (tempfile::TempDir, Arc<Manager>) {
+    manager_inheriting(Default::default()).await
+}
+
+/// [`manager`] whose process inherited the environment `inherited`.
+pub async fn manager_inheriting(
+    inherited: shoal_core::env::Environment,
+) -> (tempfile::TempDir, Arc<Manager>) {
     crate::daemon::log::install_for_test();
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let paths = Paths::for_test(root.path());
     write_global_config(&paths, "[cleanup]\ngrace_minutes = 0\n");
-    let manager = Manager::open(paths, Default::default(), crate::daemon::Workers::Fake)
+    let manager = Manager::open(paths, inherited, crate::daemon::Workers::Fake)
         .await
         .unwrap();
     // Admission needs room under the defaults. Disk wait tests raise the
