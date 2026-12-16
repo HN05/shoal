@@ -539,9 +539,9 @@ different references are two alerts.
 `shoal-protocol` renders a text with its references as plain text, which the
 CLI, Quay and the hooks that deliver alerts to agents share: each `[[selector]]`
 becomes the selector the reader reads, with what it named, such as
-`pr42 (Fix login, open)`. An alert sent to another machine's space, or
-passed up to a coordinator there, goes there rendered with whole selectors,
-since that machine cannot read the writer's context.
+`pr42 (Fix login, open)`. A post, note or alert sent to another machine's
+space, or an alert passed up to a coordinator there, goes there rendered with
+whole selectors, since that machine cannot read the writer's context.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their

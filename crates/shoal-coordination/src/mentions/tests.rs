@@ -249,3 +249,19 @@ async fn the_users_notice_of_a_post_renders_its_references() {
         "{texts:?}"
     );
 }
+
+#[tokio::test]
+async fn a_text_for_another_machine_writes_its_references_by_whole_selector() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let rendered = tree.fixture.coordination.rendered_whole(
+        &*tree.fixture.daemon,
+        &child,
+        None,
+        "See [[pr42]], not `[[pr7]]`",
+    );
+    assert_eq!(
+        rendered.await.unwrap(),
+        "See r12/pr42 (Fix login, open), not `[[pr7]]`"
+    );
+}

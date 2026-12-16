@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Result, ensure};
-use shoal_protocol::references::{MAX_REFERENCES, Mention};
+use shoal_protocol::references::{MAX_REFERENCES, Mention, rendered_mentions};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 
@@ -37,6 +37,20 @@ impl Coordination {
             mentions.push(mention);
         }
         Ok(mentions)
+    }
+
+    /// `text` with each `[[selector]]` it writes resolved as
+    /// [`Self::mentions`] resolves it and written out by whole selector, for
+    /// another machine, which cannot resolve it where it was written.
+    pub async fn rendered_whole(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        directory: Option<&Path>,
+        text: &str,
+    ) -> Result<String> {
+        let mentions = self.mentions(daemon, caller, directory, text).await?;
+        Ok(rendered_mentions(text, &mentions))
     }
 }
 
