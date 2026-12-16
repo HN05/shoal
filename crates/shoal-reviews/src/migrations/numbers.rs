@@ -5,8 +5,7 @@ use serde_json::Value;
 use shoal_store::Key;
 use shoal_store::schema::Sources;
 
-/// Each review with its number among its workspace's reviews, from 1 in
-/// the order of the reviews' IDs, which is the order they began in.
+/// Review IDs follow the order the reviews began in.
 pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
     let id = |review: &Value| review["id"].as_i64().context("a review has no ID");
     let mut reviews = sources.records("reviews")?;
