@@ -70,15 +70,7 @@ async fn readers_count_only_visible_spaces_and_controls_edit_their_own_worktrees
         control_any_space: Some(Acting::Deny),
         ..Default::default()
     };
-    let lead = given_chat(
-        &manager,
-        "lead",
-        "chat",
-        Some(&repo),
-        None,
-        confined.clone(),
-    )
-    .await;
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, confined).await;
     let own = SpaceSelector::id(&lead.id);
     let caller = caller_in(&own);
     let change = SpaceChange {
