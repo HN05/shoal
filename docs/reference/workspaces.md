@@ -226,10 +226,60 @@ A new space takes the first of these names:
 Only `shoal set --name` changes it later. A branch rename leaves it as it is, and
 `shoal restore` gives a workspace back the name it had.
 
+### Labels
+
+Give a workspace or chat labels when you create it. Repeat each flag to
+add or remove several labels in one edit.
+
+```sh
+shoal start --label ios --label gpu=amd
+shoal create --label release
+shoal set s42 --add-label gpu=nvidia --remove-label gpu
+shoal set r12 --add-label ios
+shoal set m. --add-label xcode
+shoal set w3 --add-label benchmark
+shoal set profile.codex --add-label review
+shoal set resource.phone --add-label ios
+```
+
+Shoal compares the whole string. Removing `gpu` leaves both `gpu=amd` and
+`gpu=nvidia`. Assigning a label twice has the same effect as assigning it
+once. When one edit adds and removes the same label, removal wins.
+Omit the value of `--add-label` or `--remove-label` to pick a visible label.
+Shell completion offers the same labels.
+
+Edit a space you control or a worktree you can write. A space keeps its
+labels when it moves. A child, its worktree and its linked issues each
+keep their own labels. Use `issue edit` and `pr edit` for forge labels.
+
+Repository label edits use the [shared repository config](network.md#shared-repository-settings)
+even for an unshared registration. Only the user can make those edits.
+Use `config set --repo r12 labels '["ios"]'` to replace the machine-local
+array. Machine edits use this machine's global config. Use `m.` for this
+machine or its number on the network. Profiles and resources use the local
+repository config when the repository defines them and the local global
+config otherwise. Each edit requires permission to change that layer.
+The result shows the sources that still supply a removed label.
+
+```sh
+shoal view labels
+shoal view m/labels
+shoal view s42/labels
+shoal view r:ios/s/labels
+shoal view m:xcode/s/labels
+```
+
+The first command counts visible entities of each kind once per label.
+The others group labels by entity and show every source. The last two
+select spaces by a label on their repository or machine. Shoal reports
+incomplete results when a source such as a forge cannot answer.
+[Built-in labels](../design/cli.md#entity-labels) reflect current state
+and are read-only on their own kind.
+
 ### Edit a space
 
 `shoal set [SPACE]` changes the display name, [queue priority](queue.md#priority)
-and [blockers](progress.md#edit-space-blockers) for a workspace or chat you
+[labels](#labels) and [blockers](progress.md#edit-space-blockers) for a workspace or chat you
 control. The space can have an agent in any state or no agent at all. Without a target, Shoal uses the current space
 or opens a picker on a terminal. Without an edit, Shoal prompts for a name.
 

@@ -37,7 +37,7 @@ pub enum SpaceCommand {
     /// shows events from all spaces and the daemon. Use a removed space's ID to read
     /// its log while available. Events appear oldest first in local time.
     Log(LogArgs),
-    /// Set a workspace or chat's name, priority or blockers.
+    /// Edit labels or set a space's name, priority or blockers.
     ///
     /// Use the current space or pick one on a terminal. Without an edit,
     /// prompt for a name. A name changes lists and tabs. The branch,
