@@ -54,11 +54,15 @@ impl Spaces {
 
     /// Remove the spaces the tasks of an earlier daemon left, which ended
     /// with it, apart from those among `queued` that a queue entry still
-    /// names, such as a waiting CI job's.
+    /// names, such as a waiting CI job's, and those a claimed CI job runs
+    /// in.
     pub async fn remove_leftover_tasks(&self, queued: HashSet<SpaceId>) -> Result<()> {
+        let records = self.records.clone();
         self.store
             .write(move |tx| {
-                for id in decide::leftovers(tasks(&tx.state()), &queued) {
+                let state = tx.state();
+                let claimed = records.jobs().claimed_spaces(&state);
+                for id in decide::leftovers(tasks(&state), &queued, &claimed) {
                     remove(tx, &id)?;
                 }
                 Ok(())

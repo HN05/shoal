@@ -56,15 +56,17 @@ pub(super) fn job_removal(recorded: Option<Option<SpaceTask>>) -> Removal {
 
 /// The spaces among `spaces` that tasks of an earlier daemon left: every
 /// one with a task but those among `queued`, which a queue entry still
-/// names. A seed build never outlives its daemon, while a waiting CI job's
-/// entry stays in the store.
+/// names, and those among `claimed`, which a claimed CI job runs in. A
+/// seed build never outlives its daemon, while a waiting CI job's entry
+/// and a running one's claim stay in the store.
 pub(super) fn leftovers(
     spaces: Vec<(SpaceId, Option<SpaceTask>)>,
     queued: &HashSet<SpaceId>,
+    claimed: &HashSet<SpaceId>,
 ) -> Vec<SpaceId> {
     (spaces.into_iter())
         .filter_map(|(id, task)| task.map(|_| id))
-        .filter(|id| !queued.contains(id))
+        .filter(|id| !queued.contains(id) && !claimed.contains(id))
         .collect()
 }
 

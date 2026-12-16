@@ -3,6 +3,7 @@ use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::QueuedJob;
 use shoal_store::{State, Write};
+use std::collections::HashSet;
 
 use crate::{Runner, daemon::Records};
 
@@ -62,13 +63,16 @@ pub(super) fn passed_over(state: &State, repository: &RepositoryId, handle: &str
 }
 
 /// Remove the spaces of jobs that left the queue unclaimed. A claim keeps
-/// the space it took for its job's workspace.
+/// the space it took for its job's workspace or runs its job in, which the
+/// claim's own end removes.
 pub(super) fn remove_job_spaces<'a>(
     records: &dyn Records,
     tx: &Write<'_>,
     spaces: impl IntoIterator<Item = &'a SpaceId>,
 ) -> Result<()> {
-    for space in spaces {
+    let state = tx.state();
+    let claimed: HashSet<&SpaceId> = super::claimed::records::spaces(&state).collect();
+    for space in spaces.into_iter().filter(|space| !claimed.contains(space)) {
         records.spaces().remove_job_space(tx, space)?;
     }
     Ok(())

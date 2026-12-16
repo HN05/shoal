@@ -28,7 +28,10 @@ fn a_tasks_end_refuses_a_space_of_no_task() {
 fn a_restart_removes_only_task_spaces() {
     let (task, chat) = (SpaceId::generate(), SpaceId::generate());
     let spaces = vec![(chat, None), (task.clone(), Some(SpaceTask::SeedBuild))];
-    assert_eq!(leftovers(spaces, &HashSet::new()), vec![task]);
+    assert_eq!(
+        leftovers(spaces, &HashSet::new(), &HashSet::new()),
+        vec![task]
+    );
 }
 
 #[test]
@@ -39,7 +42,18 @@ fn a_restart_keeps_the_space_of_a_job_that_still_waits() {
         (gone.clone(), Some(SpaceTask::CiJob)),
     ];
     let queued = HashSet::from([waiting]);
-    assert_eq!(leftovers(spaces, &queued), vec![gone]);
+    assert_eq!(leftovers(spaces, &queued, &HashSet::new()), vec![gone]);
+}
+
+#[test]
+fn a_restart_keeps_the_space_a_claimed_job_runs_in() {
+    let (running, gone) = (SpaceId::generate(), SpaceId::generate());
+    let spaces = vec![
+        (running.clone(), Some(SpaceTask::CiJob)),
+        (gone.clone(), Some(SpaceTask::CiJob)),
+    ];
+    let claimed = HashSet::from([running]);
+    assert_eq!(leftovers(spaces, &HashSet::new(), &claimed), vec![gone]);
 }
 
 #[test]
