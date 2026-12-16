@@ -1779,9 +1779,30 @@ how closely the neighbours matched, or taking the highest neighbour rather
 than the median, left more steps short for the memory they freed. Most of
 the runs matched one neighbour, so the highest and the median agree.
 
-The replay holds each run's curve alone. How much earlier the work waiting
-behind these runs starts depends on what else runs, which only a replay of
-the queue with each run counted along its curve would show.
+A simulation of overlapping runs shows what the freed memory does for the
+work waiting behind them. It records the first 25 whole runs of the same
+fixture with their shortfalls, then runs the 28 after them on a machine
+whose memory follows each run's curve, with 6 to 12 GiB used outside Shoal.
+The next run starts once its estimate fits below the warning level, at 85%
+of RAM, beside what the running ones reserve. Past a critical level 1 GiB
+higher, protection stops the newest run, which waits again and loses its
+progress. With runs arriving 4 every 5 minutes:
+
+| RAM | Margin | Last run ends after | Mean wait | Mean runs at once |
+|---|---|---|---|---|
+| 32 GiB | The key's | 70 min | 26 min | 1.13 |
+| 32 GiB | From shortfalls | 64 min | 21 min | 1.24 |
+| 40 GiB | The key's | 66 min | 22 min | 1.20 |
+| 40 GiB | From shortfalls | 49 min | 11 min | 1.61 |
+| 64 GiB | The key's | 40 min | 1.7 min | 1.97 |
+| 64 GiB | From shortfalls | 40 min | 0.9 min | 1.97 |
+
+At 24 GiB nothing changes: a waiting run counts at its whole estimate of
+about 16 GiB until its curve matches, which fits only beside an idle
+machine. No setting, arrival pattern or margin stopped a run, and
+the highest memory each reached stayed the same with either margin. The
+simulation holds one key's runs and memory outside Shoal that does not
+grow, so it shows the rule's effect on overlap, not a machine's whole load.
 
 `shoal queue` lists the commands, seed builds and CI jobs its machine runs,
 above the waiting entries, each with what it holds, what it reserves beyond
