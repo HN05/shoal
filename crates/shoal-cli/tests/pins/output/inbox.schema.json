@@ -3510,6 +3510,13 @@
           },
           "type": "array"
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "machine": {
           "$ref": "#/$defs/MemberId"
         },
@@ -6507,6 +6514,13 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "links": {
           "$ref": "#/$defs/SpaceLinks",
           "default": {
@@ -6705,6 +6719,13 @@
         },
         "id": {
           "$ref": "#/$defs/SpaceId"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
         },
         "links": {
           "$ref": "#/$defs/SpaceLinks",

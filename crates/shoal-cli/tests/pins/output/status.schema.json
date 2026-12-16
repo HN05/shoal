@@ -780,6 +780,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "labels": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Source"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
         "light_free": {
           "type": "boolean"
         },
@@ -1868,6 +1877,17 @@
         "error"
       ],
       "type": "object"
+    },
+    "ConfigLayer": {
+      "enum": [
+        "built_in_default",
+        "shared_config",
+        "global_config",
+        "worktree_file",
+        "shared_repository",
+        "local_config"
+      ],
+      "type": "string"
     },
     "ConflictPolicy": {
       "enum": [
@@ -4839,6 +4859,13 @@
             "$ref": "#/$defs/OwnedItem"
           },
           "type": "array"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
         },
         "machine": {
           "$ref": "#/$defs/MemberId"
@@ -8492,6 +8519,30 @@
       ],
       "type": "object"
     },
+    "Source": {
+      "oneOf": [
+        {
+          "enum": [
+            "state",
+            "record",
+            "forge"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "config": {
+              "$ref": "#/$defs/ConfigLayer"
+            }
+          },
+          "required": [
+            "config"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Space": {
       "anyOf": [
         {
@@ -8576,6 +8627,13 @@
         },
         "id": {
           "$ref": "#/$defs/SpaceId"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
         },
         "links": {
           "$ref": "#/$defs/SpaceLinks",
@@ -8775,6 +8833,13 @@
         },
         "id": {
           "$ref": "#/$defs/SpaceId"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
         },
         "links": {
           "$ref": "#/$defs/SpaceLinks",

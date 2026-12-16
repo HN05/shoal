@@ -199,6 +199,9 @@
     "launch": {
       "key": "issue-12",
       "launch": {
+        "labels": [
+          "ios"
+        ],
         "model": {
           "model": "sonnet"
         },

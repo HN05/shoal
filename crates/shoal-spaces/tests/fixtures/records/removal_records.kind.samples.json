@@ -101,6 +101,9 @@
       }
     ],
     "cause": "manual",
+    "labels": [
+      "ios"
+    ],
     "last_sessions": [
       {
         "agent": "claude",

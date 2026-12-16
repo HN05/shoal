@@ -2230,6 +2230,13 @@
       },
       "type": "array"
     },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "last_sessions": {
       "items": {
         "$ref": "#/$defs/LastSession"

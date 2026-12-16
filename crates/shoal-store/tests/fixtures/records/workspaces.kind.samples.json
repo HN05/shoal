@@ -13,6 +13,9 @@
       "branch": "topic"
     },
     "id": "work",
+    "labels": [
+      "ios"
+    ],
     "path": "/work/0",
     "repository_id": "repo",
     "setup_finished": true,

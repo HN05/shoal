@@ -1,5 +1,16 @@
 {
   "$defs": {
+    "ConfigLayer": {
+      "enum": [
+        "built_in_default",
+        "shared_config",
+        "global_config",
+        "worktree_file",
+        "shared_repository",
+        "local_config"
+      ],
+      "type": "string"
+    },
     "Failure": {
       "properties": {
         "error": {
@@ -15,11 +26,161 @@
       ],
       "type": "object"
     },
+    "Group": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Owner"
+        },
+        "labels": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Source"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "selector": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "selector",
+        "kind",
+        "labels"
+      ],
+      "type": "object"
+    },
+    "Owner": {
+      "enum": [
+        "space",
+        "worktree",
+        "repository",
+        "machine",
+        "profile",
+        "resource",
+        "pr",
+        "issue",
+        "ci",
+        "thread",
+        "alert"
+      ],
+      "type": "string"
+    },
     "Priority": {
       "format": "uint8",
       "maximum": 255,
       "minimum": 0,
       "type": "integer"
+    },
+    "Report": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "alert": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "ci": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "issue": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "machine": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "pr": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "profile": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "repository": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "resource": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "space": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "thread": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "worktree": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "type": "array"
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entities"
+      ],
+      "type": "object"
+    },
+    "Source": {
+      "oneOf": [
+        {
+          "enum": [
+            "state",
+            "record",
+            "forge"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "config": {
+              "$ref": "#/$defs/ConfigLayer"
+            }
+          },
+          "required": [
+            "config"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "SpaceEdit": {
       "properties": {
@@ -95,6 +256,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
+    {
+      "$ref": "#/$defs/Report"
+    },
     {
       "$ref": "#/$defs/SpaceEdit"
     },

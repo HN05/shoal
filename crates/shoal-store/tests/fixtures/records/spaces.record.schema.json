@@ -19,6 +19,13 @@
     "hidden": {
       "type": "boolean"
     },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "mode": {
       "type": [
         "string",

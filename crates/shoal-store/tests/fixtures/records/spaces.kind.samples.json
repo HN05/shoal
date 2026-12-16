@@ -18,6 +18,9 @@
     "agent_started": true,
     "created_at": 1,
     "id": "work",
+    "labels": [
+      "ios"
+    ],
     "mode": "worker",
     "name": "Fix login",
     "number": 1,

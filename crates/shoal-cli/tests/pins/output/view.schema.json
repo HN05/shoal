@@ -684,6 +684,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "labels": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Source"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
         "light_free": {
           "type": "boolean"
         },
@@ -1718,6 +1727,17 @@
         "error"
       ],
       "type": "object"
+    },
+    "ConfigLayer": {
+      "enum": [
+        "built_in_default",
+        "shared_config",
+        "global_config",
+        "worktree_file",
+        "shared_repository",
+        "local_config"
+      ],
+      "type": "string"
     },
     "ConflictCheck": {
       "properties": {
@@ -3734,6 +3754,31 @@
         "failed"
       ],
       "type": "string"
+    },
+    "Group": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Owner"
+        },
+        "labels": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Source"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "selector": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "selector",
+        "kind",
+        "labels"
+      ],
+      "type": "object"
     },
     "HandedBack": {
       "properties": {
@@ -6481,6 +6526,22 @@
       ],
       "type": "object"
     },
+    "Owner": {
+      "enum": [
+        "space",
+        "worktree",
+        "repository",
+        "machine",
+        "profile",
+        "resource",
+        "pr",
+        "issue",
+        "ci",
+        "thread",
+        "alert"
+      ],
+      "type": "string"
+    },
     "Party": {
       "oneOf": [
         {
@@ -7886,6 +7947,91 @@
       "required": [
         "step",
         "total"
+      ],
+      "type": "object"
+    },
+    "Report": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "alert": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "ci": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "issue": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "machine": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "pr": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "profile": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "repository": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "resource": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "space": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "thread": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "worktree": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "type": "array"
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entities"
       ],
       "type": "object"
     },
@@ -9473,6 +9619,30 @@
       ],
       "type": "string"
     },
+    "Source": {
+      "oneOf": [
+        {
+          "enum": [
+            "state",
+            "record",
+            "forge"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "config": {
+              "$ref": "#/$defs/ConfigLayer"
+            }
+          },
+          "required": [
+            "config"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "SpaceHold": {
       "properties": {
         "created_at": {
@@ -10456,6 +10626,9 @@
         "type": "string"
       },
       "type": "array"
+    },
+    {
+      "$ref": "#/$defs/Report"
     },
     {
       "$ref": "#/$defs/CheckLog"

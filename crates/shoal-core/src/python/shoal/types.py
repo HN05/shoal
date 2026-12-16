@@ -491,6 +491,7 @@ class Capabilities:
 
 @dataclass(frozen=True)
 class Capacity:
+    labels: Optional[Dict[str, List[Source]]] = _runtime.field(absent=None)
     repositories: Optional[List[Registered2]] = _runtime.field(absent=None)
     agents: Optional[List[str]] = _runtime.field(absent=None)
     default_agent: Optional[str] = _runtime.field(absent=None)
@@ -648,6 +649,7 @@ class ChecksPending:
 
 @dataclass(frozen=True)
 class ChildAt:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -695,6 +697,7 @@ class ChildAt:
 
 @dataclass(frozen=True)
 class ChildBranch:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -1396,6 +1399,7 @@ class ContentUsage:
 @dataclass(frozen=True)
 class ConvertedAt:
     worktree: bool
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -1444,6 +1448,7 @@ class ConvertedAt:
 @dataclass(frozen=True)
 class ConvertedBranch:
     worktree: bool
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -2339,6 +2344,13 @@ class Granted:
     number: SpaceNumber
     name: SpaceName
     machine: str
+
+
+@dataclass(frozen=True)
+class Group:
+    selector: str
+    kind: Owner
+    labels: Dict[str, List[Source]]
 
 
 @dataclass(frozen=True)
@@ -3961,6 +3973,7 @@ class LinkedPr:
 @dataclass(frozen=True)
 class Listed:
     machine: MemberId
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -4013,6 +4026,7 @@ class ListedCommits:
 @dataclass(frozen=True)
 class ListedSpaceAt:
     controls: bool
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -4062,6 +4076,7 @@ class ListedSpaceAt:
 @dataclass(frozen=True)
 class ListedSpaceBranch:
     controls: bool
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -4111,6 +4126,7 @@ class ListedSpaceBranch:
 @dataclass(frozen=True)
 class ListedSpaceLinks:
     controls: bool
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -4145,6 +4161,7 @@ class ListedSpaceLinks:
 class ListedSpaceMachine:
     controls: bool
     machine: MemberId
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -6273,6 +6290,7 @@ class RemovedRepository:
 
 @dataclass(frozen=True)
 class RemovedSpace:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     workspace_id: SpaceId
     repository_id: Optional[RepositoryId]
     name: SpaceName
@@ -6334,6 +6352,28 @@ class Report:
     caches: List[CacheCleanup]
     outputs: List[OutputCleanup]
     branches: List[KeptBranch]
+
+
+@dataclass(frozen=True)
+class Report2:
+    entities: List[Group]
+    counts: Optional[Dict[str, Report2CountsValue]] = _runtime.field(absent=None)
+    partial: Optional[List[str]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class Report2CountsValue:
+    alert: Optional[int] = _runtime.field(absent=None)
+    ci: Optional[int] = _runtime.field(absent=None)
+    issue: Optional[int] = _runtime.field(absent=None)
+    machine: Optional[int] = _runtime.field(absent=None)
+    pr: Optional[int] = _runtime.field(absent=None)
+    profile: Optional[int] = _runtime.field(absent=None)
+    repository: Optional[int] = _runtime.field(absent=None)
+    resource: Optional[int] = _runtime.field(absent=None)
+    space: Optional[int] = _runtime.field(absent=None)
+    thread: Optional[int] = _runtime.field(absent=None)
+    worktree: Optional[int] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7279,7 +7319,13 @@ class SourceStatus:
 
 
 @dataclass(frozen=True)
+class SourceVariant1:
+    config: ConfigLayer
+
+
+@dataclass(frozen=True)
 class Space2At:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -7328,6 +7374,7 @@ class Space2At:
 
 @dataclass(frozen=True)
 class Space2Branch:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -7376,6 +7423,7 @@ class Space2Branch:
 
 @dataclass(frozen=True)
 class Space2Variant3:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -7408,6 +7456,7 @@ class Space2Variant3:
 
 @dataclass(frozen=True)
 class SpaceAt:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -7455,6 +7504,7 @@ class SpaceAt:
 
 @dataclass(frozen=True)
 class SpaceBranch:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -8706,6 +8756,7 @@ ConfigLayer = Literal[
     "shared_config",
     "global_config",
     "worktree_file",
+    "shared_repository",
     "local_config",
 ]
 ConflictPolicy = Literal["auto", "suggest"]
@@ -8849,7 +8900,13 @@ ExecutionState = Literal[
 ]
 FileCheck = Union[FileCheckValid, FileCheckInvalid, FileCheckUnchecked]
 FileEventKind = Literal["file_added", "file_removed"]
-FileLayer = Literal["shared_config", "global_config", "worktree_file", "local_config"]
+FileLayer = Literal[
+    "shared_config",
+    "global_config",
+    "worktree_file",
+    "shared_repository",
+    "local_config",
+]
 FileSource = Literal["message", "added", "result", "alert", "thread", "handoff"]
 Fired = Union[FiredRan, FiredDropped]
 FiringId = str
@@ -9190,6 +9247,19 @@ OutputSkip = Union[
     OutputSkipTracked,
     OutputSkipFilesystem,
 ]
+Owner = Literal[
+    "space",
+    "worktree",
+    "repository",
+    "machine",
+    "profile",
+    "resource",
+    "pr",
+    "issue",
+    "ci",
+    "thread",
+    "alert",
+]
 PairingCode = str
 Party = Union[PartyUser, PartyShoal, PartySpace, PartyUnnumbered]
 Percent = float
@@ -9318,7 +9388,7 @@ Selector = str
 Sender = Literal["user", "space", "shoal"]
 SentFile = Union[SentFilePath, SentFileMachine]
 ServiceLimit = Literal["rate_limited", "exhausted"]
-Set = Optional[Union[SpaceEdit, SpaceEdits]]
+Set = Optional[Union[Report2, SpaceEdit, SpaceEdits]]
 Settling = Union[SettlingFalsePositive, SettlingWontFix, SettlingDeferred, SettlingWithdrawn]
 Severity = Literal["blocker", "should-fix", "nit"]
 ShoalEventKind = Literal[
@@ -9352,6 +9422,7 @@ SkippedBy = Literal[
     "no_heavy_agents",
 ]
 Sleep = Literal["turn", "permanent", "manual"]
+Source = Union[Literal["state", "record", "forge"], SourceVariant1]
 SourceKind = Literal["timer", "webhook", "unowned_issue", "pull_request"]
 Space = Union[SpaceBranch, SpaceAt]
 Space2 = Union[Space2Branch, Space2At, Space2Variant3]
@@ -9442,7 +9513,17 @@ UpdateKind = Literal[
 ]
 Value = Union[str, ValueEnv, ValueCmd]
 Verdict = Literal["approve", "comment", "request_changes"]
-Viewed = Union[List[Shown], List[str], CheckLog, RunView, Thread, Review, Overview3, Content]
+Viewed = Union[
+    List[Shown],
+    List[str],
+    Report2,
+    CheckLog,
+    RunView,
+    Thread,
+    Review,
+    Overview3,
+    Content,
+]
 ViewerSetting = Union[bool, List[str]]
 Watched = Union[Updates, Review]
 Weight = Literal["light", "heavy"]

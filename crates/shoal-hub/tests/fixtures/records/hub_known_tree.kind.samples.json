@@ -16,6 +16,9 @@
     "spaces": [
       {
         "id": "child",
+        "labels": [
+          "ios"
+        ],
         "machine": "laptop",
         "name": "child",
         "number": 4,

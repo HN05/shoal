@@ -72,6 +72,13 @@
         "null"
       ]
     },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "lifecycle_generation": {
       "format": "int64",
       "type": "integer"

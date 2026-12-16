@@ -17,6 +17,9 @@
       "from": "source",
       "starting_checkpoint": 3
     },
+    "labels": [
+      "ios"
+    ],
     "observed_branch": "topic-2"
   },
   {
