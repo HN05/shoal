@@ -163,6 +163,11 @@ impl KeptLaunch {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptWorktree {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    pub labels: shoal_protocol::labels::Labels,
     pub checkpoint: Checkpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<super::Base>,

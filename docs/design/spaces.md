@@ -18,8 +18,10 @@ flag that selects one is `--space`.
 
 Each space owns its labels from the transaction that creates it. A
 queued start keeps the labels on its launch. Moves and restores carry
-the space's labels. A parent, issue, repository or machine supplies
-none of them.
+the space's labels and the worktree's separate labels. The removal
+record keeps the worktree labels with its checkpoint. The creation
+transaction restores them when both IDs match. A parent, issue,
+repository or machine supplies none of them.
 
 The space's machine checks the name, labels, priority and
 [blocker changes](progress.md#editing-space-blockers) before committing

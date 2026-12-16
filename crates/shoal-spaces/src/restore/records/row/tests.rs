@@ -145,6 +145,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "size": 40}],
             "cause": "manual", "removed_at": 40,
             "worktree": {
+                "labels": ["benchmark"],
                 "checkpoint": checkpoint(1, "removal", 200),
                 "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
                 "branch": "topic", "setup_skipped": true,

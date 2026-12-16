@@ -97,9 +97,10 @@ impl Spaces {
             let worktree = worktree.workspace();
             kept.push(KeptHeldWorktree {
                 worktree: *crate::restore::records::kept_worktree(
+                    &self.store.state(),
                     &worktree.repository.worktree,
                     checkpoint,
-                ),
+                )?,
                 access,
             });
         }

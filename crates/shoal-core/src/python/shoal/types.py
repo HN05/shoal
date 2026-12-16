@@ -3735,6 +3735,7 @@ class KeptWorktreeAt:
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     setup_skipped: Optional[bool] = _runtime.field(absent=None)
     at: StartingCommit
 
@@ -3744,6 +3745,7 @@ class KeptWorktreeBranch:
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     setup_skipped: Optional[bool] = _runtime.field(absent=None)
     branch: BranchName
 

@@ -242,6 +242,9 @@
         "repository_id": "repo",
         "worktree_id": "work"
       },
+      "labels": [
+        "benchmark"
+      ],
       "setup_skipped": true
     }
   },

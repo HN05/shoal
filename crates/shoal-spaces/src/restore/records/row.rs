@@ -107,6 +107,25 @@ fn put(db: &Write<'_>, removed: &RemovedSpace, sequence: i64) {
     db.put(&RemovalWriter::new(), row);
 }
 
+pub(crate) fn kept_labels(
+    state: &State,
+    space: &SpaceId,
+    worktree: &WorktreeId,
+) -> shoal_protocol::labels::Labels {
+    state
+        .get::<RemovalKind>(&Key::new(space.as_str()))
+        .and_then(|row| {
+            row.record
+                .worktree
+                .as_deref()
+                .into_iter()
+                .chain(row.record.held_worktrees.iter().map(|held| &held.worktree))
+                .find(|kept| kept.checkpoint.worktree_id() == worktree)
+        })
+        .map(|kept| kept.labels.clone())
+        .unwrap_or_default()
+}
+
 /// The removal record of `id`, expired or not.
 pub(super) fn read(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
     let core = removed_spaces::removed(state, id)?;
@@ -310,6 +329,11 @@ impl StoredHeld {
 /// What the record keeps of the space's worktree.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredWorktree {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    labels: shoal_protocol::labels::Labels,
     /// The checkpoint taken at removal.
     checkpoint: StoredCheckpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -326,6 +350,7 @@ impl StoredWorktree {
     /// The record of `kept`.
     fn split(kept: KeptWorktree) -> Self {
         let KeptWorktree {
+            labels,
             checkpoint,
             base,
             head,
@@ -334,6 +359,7 @@ impl StoredWorktree {
         } = kept;
         let checkpoint = StoredCheckpoint::from(checkpoint);
         Self {
+            labels,
             checkpoint,
             base,
             head,
@@ -345,6 +371,7 @@ impl StoredWorktree {
     /// What this record keeps of the worktree.
     fn kept(self) -> KeptWorktree {
         let Self {
+            labels,
             checkpoint,
             base,
             head,
@@ -353,6 +380,7 @@ impl StoredWorktree {
         } = self;
         let checkpoint = Checkpoint::from(checkpoint);
         KeptWorktree {
+            labels,
             checkpoint,
             base,
             head,
