@@ -1,12 +1,14 @@
-use std::{ffi::OsStr, sync::Arc};
+use std::{any::TypeId, ffi::OsStr, sync::Arc};
 
-use clap::Command;
+use clap::{Command, builder::PossibleValue};
 use clap_complete::engine::{
     ArgValueCompleter, CompletionCandidate, PathCompleter, ValueCompleter,
 };
 
+use shoal_selectors::{Accepts, Kind};
+
 use super::{typed::Typed, values::Fixed};
-use crate::cli::ui;
+use crate::cli::{args::space_arg::SpaceArg, ui};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Target {
@@ -52,11 +54,11 @@ pub(super) enum Target {
     AttachedFileIds,
     KeptBranches,
     Blockers,
-    /// The spaces a new blocker names, by their IDs.
-    BlockingSpaces,
     /// The spaces by their IDs and queued agents by their entries' IDs,
     /// which a start waits for.
     BlockingWork,
+    /// The selectors a position accepts.
+    Selectors(Accepts),
 }
 
 pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> Command {
@@ -79,19 +81,25 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
                 return arg.hide(true);
             }
             match completion_of(arg.get_id().as_str(), parent, name.as_str()) {
+                Some(Completion::Live(Target::Selectors(accepts))) => {
+                    let named = arg.get_possible_values();
+                    arg.add(selectors(accepts, named, typed.clone()))
+                }
                 Some(Completion::Live(target)) => {
-                    arg.add(live(target, offer_all && !typed.all, typed.clone()))
+                    let sets = arg.get_value_parser().type_id() == TypeId::of::<SpaceArg>();
+                    let offer_all = offer_all && !typed.all;
+                    arg.add(live(target, offer_all, sets, typed.clone()))
                 }
                 Some(Completion::PathThenText) => {
                     let id = arg.get_id().to_string();
                     let path = |_: &Typed, current: &OsStr| PathCompleter::file().complete(current);
                     arg.add(then_text(id, typed.clone(), path))
                 }
-                Some(Completion::ThreadThenText) => {
+                Some(Completion::ThenText(target)) => {
                     let id = arg.get_id().to_string();
-                    let thread =
-                        |typed: &Typed, current: &OsStr| typed.complete(Target::Threads, current);
-                    arg.add(then_text(id, typed.clone(), thread))
+                    let first =
+                        move |typed: &Typed, current: &OsStr| typed.complete(target, current);
+                    arg.add(then_text(id, typed.clone(), first))
                 }
                 Some(Completion::Fixed(fixed)) => {
                     let typed = typed.clone();
@@ -115,19 +123,29 @@ pub(super) enum Completion {
     Fixed(Fixed),
     /// A file's path then free text, such as a line comment's.
     PathThenText,
-    /// A thread then free text, such as a post's.
-    ThreadThenText,
+    /// A value of the target then free text, such as a thread then a
+    /// post's text.
+    ThenText(Target),
 }
 
 /// The completer of `target`'s values, which offers `--all` first among
-/// the spaces when `offer_all`.
-fn live(target: Target, offer_all: bool, typed: Arc<Typed>) -> ArgValueCompleter {
-    let offer_all = offer_all
-        && matches!(
-            target,
-            Target::Workspaces | Target::Spaces | Target::ResumeSpaces
-        );
+/// the spaces when `offer_all`. A word with an owner or a filter names a
+/// set of spaces where the argument takes `sets`.
+fn live(target: Target, offer_all: bool, sets: bool, typed: Arc<Typed>) -> ArgValueCompleter {
+    let spaces = matches!(
+        target,
+        Target::Workspaces | Target::Spaces | Target::ResumeSpaces
+    );
+    let offer_all = offer_all && spaces;
     ArgValueCompleter::new(move |current: &OsStr| {
+        let selector = current
+            .to_str()
+            .is_some_and(|word| word.contains(['/', ':']));
+        let target = match target {
+            _ if !selector => target,
+            _ if spaces && sets => Target::Selectors(SPACE_SETS),
+            target => target,
+        };
         let mut values = typed.complete(target, current);
         if offer_all && "--all".starts_with(current.to_string_lossy().as_ref()) {
             let all = CompletionCandidate::new("--all").help(Some(ui::ALL_WORKSPACES.into()));
@@ -137,12 +155,26 @@ fn live(target: Target, offer_all: bool, typed: Arc<Typed>) -> ArgValueCompleter
     })
 }
 
+/// The completer of a position that `accepts` selectors, which also
+/// offers the `named` words its parser takes, such as a kind alone.
+fn selectors(accepts: Accepts, named: Vec<PossibleValue>, typed: Arc<Typed>) -> ArgValueCompleter {
+    ArgValueCompleter::new(move |current: &OsStr| {
+        let text = current.to_string_lossy();
+        let mut values: Vec<_> = (named.iter())
+            .filter(|value| !value.is_hide_set() && value.get_name().starts_with(text.as_ref()))
+            .map(|value| CompletionCandidate::new(value.get_name()).help(value.get_help().cloned()))
+            .collect();
+        values.extend(typed.complete(Target::Selectors(accepts), current));
+        values
+    })
+}
+
 /// The completer of the argument `id`'s pairs of a value then text, which
 /// offers what `first` gives for the value and nothing for the text.
 fn then_text(
     id: String,
     typed: Arc<Typed>,
-    first: fn(&Typed, &OsStr) -> Vec<CompletionCandidate>,
+    first: impl Fn(&Typed, &OsStr) -> Vec<CompletionCandidate> + Send + Sync + 'static,
 ) -> ArgValueCompleter {
     ArgValueCompleter::new(
         move |current: &OsStr| match typed.completes_second_of_pair(&id) {
@@ -158,7 +190,10 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
     }
     match (id, parent, name) {
         ("lines" | "old_lines", "pr", "review") => return Some(Completion::PathThenText),
-        ("args", "", "send") => return Some(Completion::ThreadThenText),
+        ("args", "", "send") => return Some(Completion::ThenText(Target::Threads)),
+        ("args", "", "link" | "unlink") => {
+            return Some(Completion::ThenText(Target::Selectors(one(LINKED))));
+        }
         _ => {}
     }
     let fixed = match (id, parent, name) {
@@ -192,6 +227,9 @@ fn own_first(arg: clap::Arg) -> clap::Arg {
 }
 
 fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
+    if let Some(accepts) = selectors_of(id, parent, name) {
+        return Some(Target::Selectors(accepts));
+    }
     match (id, parent, name) {
         ("number" | "duplicate_of_approval", _, "approvals")
         | ("number", "approvals", "withdraw") => Some(Target::ApprovalRequests),
@@ -255,9 +293,60 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
         ("ids", "files", "add" | "cp") => Some(Target::AttachedFileIds),
         ("remove_blocker", "", "progress" | "set") => Some(Target::Blockers),
-        ("add_blocker", "", "progress") => Some(Target::BlockingSpaces),
         ("add_blocker", "", "start" | "set") => Some(Target::BlockingWork),
         ("names", "cleanup", "branches") => Some(Target::KeptBranches),
         _ => None,
     }
+}
+
+/// A set of spaces, such as `m1/s:-done`, which `SpaceArg` takes.
+const SPACE_SETS: Accepts = Accepts {
+    kinds: &[Kind::Space],
+    sets: true,
+    sections: false,
+};
+
+/// The issues, PRs, CI runs and threads `link` and `unlink` take.
+const LINKED: &[Kind] = &[Kind::Issue, Kind::Pr, Kind::Ci, Kind::Thread];
+
+/// A position that takes one entity of `kinds`.
+pub(super) const fn one(kinds: &'static [Kind]) -> Accepts {
+    Accepts {
+        kinds,
+        sets: false,
+        sections: false,
+    }
+}
+
+/// What the positions that take selectors of several kinds, or an issue,
+/// PR or CI run, accept. Other positions of one kind complete their own
+/// records.
+fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
+    use Kind::*;
+    Some(match (id, parent, name) {
+        ("item", "", "view") => Accepts {
+            kinds: &Kind::ALL,
+            sets: false,
+            sections: true,
+        },
+        ("space", "", "status") => Accepts {
+            kinds: &Kind::ALL,
+            sets: true,
+            sections: false,
+        },
+        ("item", "", "watch") => one(&[Issue, Pr, Ci, Review]),
+        ("item", "", "ready") => one(&[Issue, Pr, Ci]),
+        ("add_blocker", "", "progress") => one(&[Space, Issue, Pr, Ci]),
+        ("blockers", "issue", "open") | ("add_blocker" | "remove_blocker", "issue", "edit") => {
+            one(&[Issue, Pr])
+        }
+        ("id", "alert", "withdraw") => one(&[Alert]),
+        // A space starts work on an issue it links, which completes by its
+        // bare number instead.
+        ("issue", "", "start" | "create") | ("issue", "convert", "workspace") => return None,
+        ("issue", _, _) | ("item", "issue", _) => one(&[Issue]),
+        ("pr", _, _) | ("item", "pr", _) => one(&[Pr]),
+        ("run", "ci", _) | ("ci", "", "start") => one(&[Ci]),
+        _ => return None,
+    })
 }

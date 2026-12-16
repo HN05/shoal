@@ -6,7 +6,6 @@ use super::super::decorate::Target;
 use crate::client::connection::CommandPaths;
 use crate::model::{QueueEntry, Spaces};
 use crate::state::QueueKind;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::DecisionStatus;
 use shoal_protocol::edits::Edit;
 use shoal_protocol::files::AttachedFile;
@@ -180,19 +179,17 @@ pub(super) async fn blocking_work(
     spaces: &Spaces,
 ) -> Result<Vec<CompletionCandidate>> {
     let entries = crate::client::queue::entries(paths).await?;
-    let mut candidates = blocking_space_candidates(spaces, None);
+    let mut candidates = blocking_space_candidates(spaces);
     candidates.extend(queued_agent_candidates(&entries));
     Ok(candidates)
 }
 
-/// Each space but `blocked`, which cannot block itself, by its ID, which
-/// a blocker takes, described by its number and name.
+/// Each space by its ID, which a blocker takes, described by its number
+/// and name.
 pub(in crate::cli::completion) fn blocking_space_candidates(
     spaces: &Spaces,
-    blocked: Option<&SpaceId>,
 ) -> Vec<CompletionCandidate> {
     (spaces.iter())
-        .filter(|space| Some(&space.id) != blocked)
         .map(|space| {
             let help = format!("{} {}", Selector::from(space.number), space.name);
             CompletionCandidate::new(space.id.to_string()).help(Some(help.into()))

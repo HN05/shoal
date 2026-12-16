@@ -820,12 +820,8 @@ fn a_queue_entry_completes_by_its_agents_space_else_its_id() {
 }
 
 #[test]
-fn a_new_blocker_completes_spaces_by_id_and_queued_agents() {
+fn a_launch_blocker_completes_spaces_by_id_and_queued_agents() {
     let live = |target| Some(Completion::Live(target));
-    assert_eq!(
-        completion_for(&["progress"], "add-blocker"),
-        live(Target::BlockingSpaces)
-    );
     assert_eq!(
         completion_for(&["start"], "add-blocker"),
         live(Target::BlockingWork)
@@ -837,14 +833,11 @@ fn a_new_blocker_completes_spaces_by_id_and_queued_agents() {
     };
     let spaces = Spaces(vec![space("fix", "repo"), space("other", "elsewhere")]);
     // The daemon decides a launch's repository, so every space is offered.
-    let every = shown(coordination::blocking_space_candidates(&spaces, None));
+    let every = shown(coordination::blocking_space_candidates(&spaces));
     assert_eq!(
         every,
         [described("fix", "s1 fix"), described("other", "s1 other")]
     );
-    // A space cannot block itself.
-    let others = coordination::blocking_space_candidates(&spaces, Some(&"fix".into()));
-    assert_eq!(shown(others), [described("other", "s1 other")]);
     let entry = |id: &str, kind: &str| -> QueueEntry {
         record(serde_json::json!({
             "id": id,
@@ -1132,7 +1125,7 @@ fn an_installed_runtime_or_device_completes_by_its_identifier() {
 fn send_completes_a_thread_then_no_text() {
     assert_eq!(
         completion_for(&["send"], "args"),
-        Some(Completion::ThreadThenText)
+        Some(Completion::ThenText(Target::Threads))
     );
     let second = |line: &str| {
         let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
@@ -1601,5 +1594,163 @@ fn a_files_id_completes_from_the_space_it_takes_files_from() {
     assert_eq!(
         cp.workspace.as_ref().map(ToString::to_string),
         Some("s3".into())
+    );
+}
+
+fn accepts(path: &[&str], flag: &str) -> shoal_selectors::Accepts {
+    match completion_for(path, flag) {
+        Some(Completion::Live(Target::Selectors(accepts))) => accepts,
+        Some(Completion::ThenText(Target::Selectors(accepts))) => accepts,
+        other => panic!("{path:?} {flag} completes {other:?}"),
+    }
+}
+
+/// A selector of `kind` that a position of one kind takes.
+fn sample(kind: shoal_selectors::Kind) -> &'static str {
+    use shoal_selectors::Kind::*;
+    match kind {
+        Space => "s3",
+        Machine => "m1",
+        Repository => "r2",
+        Alert => "a7",
+        Issue => "i42",
+        Pr => "pr42",
+        Ci => "ci7",
+        Thread => "t2",
+        Approval => "s3/ap4",
+        Post => "s3/t2/post1",
+        Review => "s3/review2",
+    }
+}
+
+#[test]
+fn a_selector_position_completes_each_kind_its_parser_takes() {
+    for (path, flag) in [
+        (&["view"][..], "item"),
+        (&["watch"], "item"),
+        (&["ready"], "item"),
+        (&["merge"], "pr"),
+        (&["pr", "edit"], "item"),
+        (&["pr", "revert"], "item"),
+        (&["issue", "comment"], "item"),
+        (&["issue", "open"], "blocker"),
+        (&["issue", "edit"], "add-blocker"),
+        (&["ci", "rerun"], "run"),
+        (&["ci", "ls"], "pr"),
+        (&["start"], "ci"),
+        (&["alert", "withdraw"], "id"),
+    ] {
+        let parser = argument(path, flag).get_value_parser().clone();
+        let command = clap::Command::new("shoal").arg(clap::Arg::new("value").value_parser(parser));
+        for kind in accepts(path, flag).kinds {
+            let sample = sample(*kind);
+            let parsed = command.clone().try_get_matches_from(["shoal", sample]);
+            assert!(
+                parsed.is_ok(),
+                "{path:?} {flag} refuses {sample}: {parsed:?}"
+            );
+        }
+    }
+    let blockers = shoal_protocol::progress::NamedBlocker::POSITION.kinds();
+    assert_eq!(accepts(&["progress"], "add-blocker").kinds, blockers);
+    assert_eq!(
+        accepts(&["link"], "args").kinds,
+        accepts(&["unlink"], "args").kinds
+    );
+    assert!(accepts(&["status"], "space").sets);
+    assert!(accepts(&["view"], "item").sections);
+}
+
+#[test]
+fn an_issue_a_space_starts_on_completes_from_its_links() {
+    for path in [&["start"][..], &["create"], &["convert", "workspace"]] {
+        assert_eq!(
+            completion_for(path, "issue"),
+            Some(Completion::Live(Target::LinkedIssues)),
+            "{path:?}"
+        );
+    }
+}
+
+/// What the decorated completer of `path`'s `flag` offers for `current`,
+/// with no daemon to name entities.
+fn completed(path: &[&str], flag: &str, current: &str) -> Vec<String> {
+    let line = format!("shoal {} {current}", path.join(" "));
+    let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+    let env: crate::env::Environment = [
+        (crate::env::TEST_COMPLETION_LIMIT_MS, "1"),
+        (crate::env::STATE_DIR, "/nonexistent/shoal-completion-test"),
+    ]
+    .into_iter()
+    .collect();
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, env);
+    let mut command = crate::cli::Cli::command();
+    command.build();
+    let mut command = super::decorate::decorate(command, &[], typed);
+    for name in path {
+        command = command.find_subcommand(name).unwrap().clone();
+        command.build();
+    }
+    let arg = (command.get_arguments())
+        .find(|arg| arg.get_long() == Some(flag) || arg.get_id() == flag)
+        .unwrap();
+    let completer = arg
+        .get::<clap_complete::engine::ArgValueCompleter>()
+        .unwrap();
+    let values = completer.complete(current.as_ref());
+    (values.iter())
+        .map(|value| value.get_value().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn an_owner_goes_on_with_its_steps_and_sections_without_a_daemon() {
+    assert_eq!(completed(&["view"], "item", "pr42/c"), ["pr42/commit"]);
+    assert_eq!(completed(&["status"], "space", "m1/s:wo"), ["m1/s:working"]);
+    assert_eq!(completed(&["view"], "space", "m1/"), ["m1/s"]);
+    // A parent is one space, never a set.
+    assert!(completed(&["create"], "parent", "m1/").is_empty());
+}
+
+#[test]
+fn a_view_offers_the_kinds_it_takes_alone() {
+    let alone = completed(&["view"], "item", "");
+    for kind in ["i", "pr", "ci", "review"] {
+        assert!(alone.contains(&kind.to_owned()), "{alone:?}");
+    }
+}
+
+#[test]
+fn a_grammar_word_and_an_entity_complete_with_what_they_name() {
+    use shoal_selectors::{Accepts, Kind};
+    let status = Accepts {
+        kinds: &Kind::ALL,
+        sets: true,
+        sections: false,
+    };
+    let words = shown(super::candidates::selectors::words(status, "r2/"));
+    assert!(words.contains(&described("r2/i", "issues")), "{words:?}");
+    assert!(words.contains(&described("r2/m", "machines")), "{words:?}");
+    let entity = shoal_protocol::entities::Candidate {
+        selector: "r2/pr42".parse().unwrap(),
+        name: "Fix login".into(),
+    };
+    assert_eq!(
+        shown(vec![super::candidates::selectors::entity_candidate(
+            &entity
+        )]),
+        [described("r2/pr42", "Fix login")]
+    );
+}
+
+#[test]
+fn a_repository_completes_by_its_selector_and_its_name() {
+    let repository =
+        shoal_protocol::test_support::repository("repo", std::path::Path::new("/repos/shoal"));
+    let offered = shown(repository::repository_candidates(&[repository], ""));
+    assert!(offered.contains(&described("r1", "shoal")), "{offered:?}");
+    assert!(
+        offered.iter().any(|(value, _)| value == "shoal"),
+        "{offered:?}"
     );
 }

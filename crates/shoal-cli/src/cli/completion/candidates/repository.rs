@@ -2,6 +2,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
+use shoal_selectors::Selector;
 
 use super::super::decorate::Target;
 use crate::client::connection::CommandPaths;
@@ -29,7 +30,7 @@ pub(super) async fn branch_candidates(
     Ok(names.into_iter().map(CompletionCandidate::new).collect())
 }
 
-pub(super) fn repository_candidates(
+pub(in crate::cli::completion) fn repository_candidates(
     repos: &[crate::model::Repository],
     current: &str,
 ) -> Vec<CompletionCandidate> {
@@ -44,6 +45,8 @@ pub(super) fn repository_candidates(
             repo.path.to_string_lossy().into_owned()
         };
         candidates.push(CompletionCandidate::new(target).help(Some(repo.source.clone().into())));
+        let selector = Selector::Repository(repo.number).to_string();
+        candidates.push(CompletionCandidate::new(selector).help(Some(name.to_owned().into())));
         if !current.is_empty() {
             for alternate in [
                 &repo.id.to_string(),

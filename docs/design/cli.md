@@ -340,6 +340,26 @@ as a space's number comes with its name. An argument that names an issue
 completes the issues its space links; the forge's other issues do not
 complete.
 
+A position that takes selectors completes them as the grammar goes on.
+`shoal-selectors` decides the words, and the daemon names the entities:
+
+- A word without `/` completes to the selectors of the kinds the position
+  takes, each described by its entity's name, and where the position takes
+  sets, to each kind alone, such as `pr`.
+- After an owner and `/`, it completes to the items the owner numbers, such
+  as `r12/pr42` or `s3/t2`, to the steps toward kinds the position takes where
+  it takes sets, such as `m1/s`, and for `view` to the owner's sections, such
+  as `s12/progress`.
+- After a set's `:` or `,`, it completes to the filters of the set's kind.
+
+The daemon answers from its view and the records it keeps, never the forge or
+the hub: the spaces and repositories the caller reads, its unread alerts, the
+open threads and pending approval requests a space numbers, and the issues,
+PRs and CI runs that the spaces of a repository link. An item without its
+owner comes from the space the command acts in. Machines come from the hub's
+member listing. The grammar's words complete even when the daemon does not
+answer in time.
+
 ## Prompts
 
 A prompt needs a person on stdin and stderr, and no JSON output. A flow that

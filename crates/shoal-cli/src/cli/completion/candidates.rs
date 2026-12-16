@@ -4,7 +4,10 @@ use std::{ffi::OsStr, future::Future, time::Duration};
 use anyhow::{Context as _, Result};
 use clap_complete::engine::CompletionCandidate;
 
-use super::{decorate::Target, typed::Typed};
+use super::{
+    decorate::{Target, one},
+    typed::Typed,
+};
 use crate::scoping::Scoping;
 use crate::{
     client::connection::CommandPaths,
@@ -15,12 +18,14 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::progress::StepNumber;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Kind;
 
 pub(super) mod agents;
 pub(super) mod coordination;
 pub(super) mod leases;
 pub(super) mod machines;
 pub(super) mod repository;
+pub(super) mod selectors;
 pub(super) mod spaces;
 
 impl Typed {
@@ -30,6 +35,11 @@ impl Typed {
         };
         let target = match target {
             Target::RemovedSpaces => self.restore.target(),
+            // Another space's thread or approval request follows its owner.
+            Target::Threads if current.contains('/') => Target::Selectors(one(&[Kind::Thread])),
+            Target::ApprovalRequests if current.contains('/') => {
+                Target::Selectors(one(&[Kind::Approval]))
+            }
             target => target,
         };
         if matches!(target, Target::Commands) {
@@ -46,10 +56,12 @@ impl Typed {
         else {
             return vec![];
         };
-        let values = runtime.block_on(live(self.limit, self.candidates(target, current)));
-        let Ok(mut values) = values else {
-            return vec![];
+        let mut values = match target {
+            Target::Selectors(accepts) => selectors::words(accepts, current),
+            _ => Vec::new(),
         };
+        let found = runtime.block_on(live(self.limit, self.candidates(target, current)));
+        values.extend(found.unwrap_or_default());
         let workspaces = matches!(
             target,
             Target::Workspaces | Target::Spaces | Target::ResumeSpaces | Target::RemovedSpaces
@@ -92,6 +104,7 @@ impl Typed {
                 agents::checkpoints(&paths, source).await
             }
             Target::Machines => machines::members(&paths).await,
+            Target::Selectors(accepts) => self.selector_entities(&paths, accepts, current).await,
             Target::KeptBranches => {
                 repository::kept_branches(&paths, self.cleanup_repository.clone()).await
             }
@@ -119,11 +132,6 @@ impl Typed {
             // An issue or PR names another space than the current one, which
             // only the daemon's item lookup resolves.
             _ if self.item_target => Ok(vec![]),
-            Target::BlockingSpaces => {
-                let acting = self.acting_space(self.workspace.as_ref(), &spaces);
-                let blocked = acting.map(|space| &space.id);
-                Ok(coordination::blocking_space_candidates(&spaces, blocked))
-            }
             Target::BlockingWork => coordination::blocking_work(paths, &spaces).await,
             Target::Edits => {
                 let context =
