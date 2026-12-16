@@ -552,7 +552,7 @@ shoal pr review [<number>] --comment --body-file F --line PATH:LINE 'text'
 shoal issue open --title T --body-file F [--link] [--repo OWNER/NAME] [--blocker ITEM]
 shoal issue edit [N] --add-blocker ITEM --remove-blocker ITEM
 shoal issue ls <words> [--match keyword|meaning|both] [--state all] [--label L] [--author A] [--limit N]
-shoal repo labels
+shoal label ls [--repo R]
 ```
 
 These commands act on the linked item, or on the number or URL given. Shoal
@@ -564,7 +564,8 @@ first assigned issue gives the default title. Without a body, the PR gets a
 `Closes #<number>` line for each assigned issue; a given body is used as it
 is. Opening refuses an item that lacks a label `required_labels` asks for.
 `pr open`, `issue open` and `ready` report `warnings` for missing labels or
-template headings. `repo labels` lists each label with its meaning.
+template headings. `label ls` lists the labels issues and PRs can take, with
+their meanings, and marks those inherited from an organization or group.
 
 `pr edit` also takes `--body-file`, `--add-reviewer`, `--add-assignee`,
 `--milestone` and `--draft`; `shoal pr reviewers` lists who can review.

@@ -18,9 +18,6 @@ use crate::cli::{args::repository::RepoCommand, context::Context};
 
 pub(super) async fn run(ctx: Context, command: RepoCommand) -> Result<i32> {
     match command {
-        RepoCommand::Labels(args) => {
-            super::labels::labels(&ctx.typed(&args), args.repository).await
-        }
         RepoCommand::Sync(args) => sync::sync(&ctx.typed(&args), args.repository).await,
         RepoCommand::Config(args) => configuration::show(&ctx.typed(&args), args.repository).await,
         RepoCommand::Add(args) => {

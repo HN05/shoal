@@ -1,5 +1,5 @@
 use crate::cli::{
-    args::repository::{ForgeCommand, RepoCommand, RepositoryCommand},
+    args::repository::{ForgeCommand, LabelCommand, RepoCommand, RepositoryCommand},
     ui::Acting,
 };
 
@@ -9,8 +9,7 @@ pub(super) fn acting(command: &RepositoryCommand) -> Option<Acting> {
             command:
                 None
                 | Some(
-                    RepoCommand::Labels(_)
-                    | RepoCommand::Sync(_)
+                    RepoCommand::Sync(_)
                     | RepoCommand::Config(_)
                     | RepoCommand::Add(_)
                     | RepoCommand::Rename(_)
@@ -28,6 +27,9 @@ pub(super) fn acting(command: &RepositoryCommand) -> Option<Acting> {
                 | ForgeCommand::Reactions(_)
                 | ForgeCommand::Api(_)
                 | ForgeCommand::Download(_),
+        }
+        | RepositoryCommand::Label {
+            command: LabelCommand::Ls(_),
         } => None,
     }
 }

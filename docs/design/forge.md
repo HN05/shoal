@@ -235,8 +235,10 @@ reports as a warning. When assigning a PR it created fails, the space records it
 as opened.
 
 Repository conventions reach agents where they open and mark items, not only in
-the instructions they read at launch. `shoal repo labels` serves the forge's
-label scheme with its descriptions. Required labels refuse a new item before it
+the instructions they read at launch. `shoal label ls` serves the forge's
+label scheme with its descriptions. Each label records whether the repository
+defines it or inherits it from an organization or group, since a forge that
+lists both in one response marks the difference only there. Required labels refuse a new item before it
 exists. Missing labels or template headings come back as warnings, which never
 fail a change that already happened. Shoal never fills a template in, because an
 unfilled template says less than a closing reference.

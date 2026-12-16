@@ -318,7 +318,7 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
         "GET repos/team/project/pulls/8": {"body": pr},
     });
     fixture.respond(responses.clone());
-    let labels = fixture.ok_in_topic(&["repo", "labels"]);
+    let labels = fixture.ok_in_topic(&["label", "ls"]);
     assert_eq!(
         labels,
         json!([
@@ -342,7 +342,7 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
     responses[organization] = json!({"status": 404, "body": {"message": "GetOrgByName"}});
     responses[teams] = json!({"status": 401, "body": {"message": "token is required"}});
     fixture.respond(responses.clone());
-    let labels = fixture.ok_in_topic(&["repo", "labels"]);
+    let labels = fixture.ok_in_topic(&["label", "ls"]);
     assert_eq!(labels.as_array().map(Vec::len), Some(1), "{labels}");
 
     // A token without the read:organization scope learns that a user owns the
@@ -350,7 +350,7 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
     responses[organization] = json!({"status": 403, "body": {"message": "token scope"}});
     responses[teams] = user_owned();
     fixture.respond(responses);
-    let labels = fixture.ok_in_topic(&["repo", "labels"]);
+    let labels = fixture.ok_in_topic(&["label", "ls"]);
     assert_eq!(labels.as_array().map(Vec::len), Some(1), "{labels}");
     let reviewers = fixture.ok(&["pr", "reviewers", "8", "--space", &fixture.id("topic")]);
     assert_eq!(
@@ -362,7 +362,7 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
         "GET repos/ann/tool/labels?limit=50&page=1": {"body": [{"name": "type/bug"}]},
         "GET orgs/ann": {"status": 404, "body": {"message": "GetOrgByName"}},
     }));
-    let labels = fixture.ok_in_topic(&["repo", "labels", "--repo", "ann/tool"]);
+    let labels = fixture.ok_in_topic(&["label", "ls", "--repo", "ann/tool"]);
     assert_eq!(
         labels,
         json!([{"name": "type/bug", "description": "", "color": "", "exclusive": false,
@@ -378,7 +378,7 @@ fn a_workspace_process_names_a_registered_repository_by_its_number_or_name() {
         "GET orgs/team": {"status": 404, "body": {"message": "GetOrgByName"}},
     }));
     for repo in ["1", "repo"] {
-        let labels = scoped(&fixture, &["repo", "labels", "--repo", repo]);
+        let labels = scoped(&fixture, &["label", "ls", "--repo", repo]);
         assert_eq!(labels[0]["name"], "type/bug", "--repo {repo}: {labels}");
     }
 }
@@ -735,7 +735,7 @@ fn unknown_hosts_are_asked_once_which_forge_they_serve() {
             .collect()
     };
     for _ in 0..2 {
-        let labels = fixture.ok_in_topic(&["repo", "labels"]);
+        let labels = fixture.ok_in_topic(&["label", "ls"]);
         assert_eq!(labels[0]["name"], "bug");
     }
     let label_list = "GET repos/team/project/labels?per_page=100&page=1";
@@ -6313,7 +6313,7 @@ fn item_commands_act_from_a_registered_checkout() {
         "GET repos/team/tool/labels?per_page=100&page=1": {"body": [{"name": "bug"}]},
         "GET repos/team/tool": {"body": {"name": "tool"}},
     }));
-    let labels = in_checkout(&["--json", "repo", "labels", "--repo", "team/tool"]);
+    let labels = in_checkout(&["--json", "label", "ls", "--repo", "team/tool"]);
     let labels: Value = serde_json::from_slice(&labels.stdout).unwrap();
     assert_eq!(labels[0]["name"], "bug", "{labels}");
     let api = [
@@ -6374,7 +6374,7 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
     );
     let listed = read(&["issue", "ls", "flaky", "--repo", "repo"]);
     assert_eq!(listed[0]["url"], format!("{}/issues/40", fixture.web));
-    let labels = read(&["repo", "labels", "--repo", "repo"]);
+    let labels = read(&["label", "ls", "--repo", "repo"]);
     assert_eq!(labels[0]["name"], "bug", "{labels}");
     let url = format!("{}/issues/40", fixture.web);
     let viewed = read(&["view", &url, "--no-comments"]);

@@ -160,7 +160,7 @@ fn refusal(kind: ItemKind, missing: &[&str], available: &[Label]) -> String {
 
 fn missing_warning(item: &Item, missing: &[&str]) -> String {
     format!(
-        "{} has no label starting with {}; shoal repo labels lists them and {} adds one",
+        "{} has no label starting with {}; shoal label ls lists them and {} adds one",
         item.selector(),
         missing.join(", "),
         edit(item, "--add-label")
@@ -169,7 +169,7 @@ fn missing_warning(item: &Item, missing: &[&str]) -> String {
 
 fn unlabeled_warning(item: &Item) -> String {
     format!(
-        "{} has no labels; shoal repo labels lists the repository's labels and {} adds them",
+        "{} has no labels; shoal label ls lists the labels it can take and {} adds them",
         item.selector(),
         edit(item, "--add-label")
     )

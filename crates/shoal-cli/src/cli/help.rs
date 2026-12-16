@@ -70,6 +70,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "pr",
             "issue",
             "ci",
+            "label",
             "link",
             "unlink",
             "view",

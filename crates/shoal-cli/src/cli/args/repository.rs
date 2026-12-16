@@ -19,6 +19,11 @@ pub enum RepositoryCommand {
         #[command(subcommand)]
         command: ForgeCommand,
     },
+    /// List the labels a repository's issues and PRs can take.
+    Label {
+        #[command(subcommand)]
+        command: LabelCommand,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -42,8 +47,17 @@ pub struct ReactionsArgs {
     pub repository: RepositoryArgs,
 }
 
+#[derive(Debug, Subcommand)]
+#[command(defer = true)]
+pub enum LabelCommand {
+    /// List the labels the repository's issues and PRs can take, with their
+    /// colors and descriptions: the repository's own, then those it inherits
+    /// from its organization or group.
+    Ls(LabelLsArgs),
+}
+
 #[derive(Debug, Args)]
-pub struct LabelsArgs {
+pub struct LabelLsArgs {
     #[command(flatten)]
     pub repository: RepositoryArgs,
 }
@@ -111,8 +125,6 @@ pub enum ForgeCommand {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum RepoCommand {
-    /// List the repository's labels with their descriptions.
-    Labels(LabelsArgs),
     /// Fetch a repository's remote and fast-forward its default branch.
     ///
     /// Never pushes or changes workspace branches; rebase or merge onto the

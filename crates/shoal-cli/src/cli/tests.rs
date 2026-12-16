@@ -152,6 +152,21 @@ fn done_remains_available_to_agents() {
 }
 
 #[test]
+fn label_ls_reads_a_named_repository_without_a_permission() {
+    let parsed = Cli::try_parse_from(["shoal", "label", "ls", "--repo", "team/tool"]);
+    let command = parsed.unwrap().command.unwrap();
+    assert_eq!(command.permission(), None);
+    let Command::Repository(RepositoryCommand::Label {
+        command: args::repository::LabelCommand::Ls(listing),
+    }) = command
+    else {
+        panic!("label ls parsed as {command:?}");
+    };
+    assert_eq!(listing.repository.repo.as_deref(), Some("team/tool"));
+    assert!(Cli::try_parse_from(["shoal", "repo", "labels"]).is_err());
+}
+
+#[test]
 fn config_show_and_reference_are_available_to_workspace_processes() {
     let show = Cli::try_parse_from(["shoal", "config", "show", "4"]).unwrap();
     assert_eq!(show.command.unwrap().permission(), None);

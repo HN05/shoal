@@ -6,7 +6,6 @@ from ._runtime import PathArg, Text
 from . import _runtime
 from .types import (
     Grouped,
-    Label,
     LocalConfig,
     MovedRepository,
     RemovedRepository,
@@ -41,14 +40,6 @@ def config(
     stdin: Optional[Union[str, bytes]] = None,
 ) -> LocalConfig:
     return _runtime.call("repo config", [], [repository], stdin=stdin)
-
-
-def labels(
-    *,
-    repo: Optional[Text] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> List[Label]:
-    return _runtime.call("repo labels", [_runtime.value("--repo", repo)], stdin=stdin)
 
 
 def ls(*, stdin: Optional[Union[str, bytes]] = None) -> List[Grouped]:

@@ -114,7 +114,7 @@ as in `shoal pr comment pr. --body-file notes.md` or `shoal review request --pr 
 Workspace processes act only from their own workspace. `pr open` needs a
 workspace, and `pr revert` a space.
 
-Commands that need only a repository, such as `issue ls`, `repo labels` and the
+Commands that need only a repository, such as `issue ls`, `label ls` and the
 `forge` commands, read the repository of the workspace or registered checkout
 they run in, a chat's included.
 
@@ -728,19 +728,37 @@ the items with the fields every other item command reports.
 ## Repository conventions
 
 ```sh
-shoal repo labels                        # the repository's labels with their descriptions
-shoal repo labels --repo team/review-bot # another repository's
+shoal label ls                        # the labels the repository's items can take
+shoal label ls --repo team/review-bot # another repository's
 ```
 
 ### Labels
 
-`shoal repo labels` lists the labels the repository's items can take, as the
-forge reports them, a group's or organization's included. It shows each label's
-description. It marks `exclusive` a label that allows no other of its scope:
-Forgejo's exclusive labels and GitLab's `key::value` labels.
+`shoal label ls` lists the labels the repository's items can take, as the
+forge reports them on each read. It lists the repository's own labels under
+`Repository labels`, then those it inherits from its Forgejo or Gitea
+organization or GitLab group under `Inherited labels`. Each row shows the
+label's name, color and description. It marks `exclusive` a label that allows
+no other of its scope: Forgejo's exclusive labels and GitLab's `key::value`
+labels. GitHub has no inherited labels. On a terminal, a row longer than the
+terminal's width ends in `…`; `--json` keeps the whole description.
 
-Reading a Forgejo organization's labels needs a token with the
-`read:organization` scope. Bitbucket has no labels.
+```text
+Repository labels
+bug           #d73a4a             Something is broken
+type/feature  #a2eeef  exclusive  New behavior
+
+Inherited labels
+area/cli      #0052cc             Command line
+```
+
+`--json` gives each label's `name`, `description`, `color` as `#rrggbb`,
+`exclusive` and `source`, `repository` or `inherited`.
+
+Any space reads the labels, as does the user's terminal; listing them needs no
+permission to change labels. Reading a Forgejo organization's labels needs a
+token with the `read:organization` scope. Bitbucket has no labels, so
+`label ls` refuses there and says so.
 
 ### Required labels
 

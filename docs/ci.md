@@ -301,4 +301,4 @@ None of these is a required check.
 The review workflow follows review-bot's latest `main` commit.
 
 `.forgejo/scripts/labels.py` creates the repository's label scheme, which
-`shoal repo labels` lists.
+`shoal label ls` lists.

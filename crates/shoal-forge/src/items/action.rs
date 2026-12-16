@@ -195,7 +195,7 @@ impl ForgeRepo {
             return Err(error);
         }
         Err(error.context(format!(
-            "the repository has no label {}; shoal repo labels lists its labels",
+            "the repository has no label {}; shoal label ls lists the labels its items can take",
             unknown.join(", ")
         )))
     }

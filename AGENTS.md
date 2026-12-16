@@ -386,7 +386,7 @@ hang guards generous durations.
 
 ## Issues
 
-Use `shoal repo labels` to classify issues and PRs. Assign at least one
+Use `shoal label ls` to classify issues and PRs. Assign at least one
 `area/`, exactly one `type/` and one `complexity/`. Choose the type by
 purpose. Speeding up tests is `type/test`.
 

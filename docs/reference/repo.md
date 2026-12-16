@@ -3,8 +3,8 @@
 This file says what the `repo` commands do: registering, contributing to,
 deleting and moving repositories, and Git profiles.
 
-Other files cover the other `repo` commands: [Issues](issues.md#repository-conventions)
-covers `repo labels`, [Configuration](config.md) covers `repo config`, and
+Other files cover the other `repo` commands: [Configuration](config.md)
+covers `repo config`, and
 [Network](network.md#shared-repositories) covers sharing repositories between
 machines.
 

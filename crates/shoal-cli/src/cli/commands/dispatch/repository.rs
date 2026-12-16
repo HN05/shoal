@@ -1,8 +1,8 @@
 use anyhow::Result;
 
 use crate::cli::{
-    args::repository::{ForgeCommand, RepositoryCommand},
-    commands::{api, capabilities, download, reactions, repositories},
+    args::repository::{ForgeCommand, LabelCommand, RepositoryCommand},
+    commands::{api, capabilities, download, labels, reactions, repositories},
     context::Context,
 };
 
@@ -17,6 +17,9 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: RepositoryComma
             }
             ForgeCommand::Api(args) => api::api(&ctx.typed(&args), args).await,
             ForgeCommand::Download(args) => download::download(&ctx.typed(&args), args).await,
+        },
+        RepositoryCommand::Label { command } => match command {
+            LabelCommand::Ls(args) => labels::list(&ctx.typed(&args), args.repository).await,
         },
         RepositoryCommand::Repo {
             command: Some(command),
