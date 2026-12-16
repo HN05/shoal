@@ -46,8 +46,11 @@ impl Containers for NoRuntime {
     }
 }
 
-/// A runtime that removes every container a test asks it to, and records
-/// each name.
+/// The ID of every image [`Removing`] has.
+pub(crate) const IMAGE_ID: &str = "sha256:1";
+
+/// A runtime that has every image, as [`IMAGE_ID`], and removes every
+/// container a test asks it to, recording each name.
 #[derive(Clone, Default)]
 pub(crate) struct Removing {
     pub(crate) removed: Arc<Mutex<Vec<String>>>,
@@ -68,11 +71,11 @@ impl Containers for Removing {
         _: &'a JobRuntime,
         _: &'a str,
     ) -> BoxFuture<'a, Result<Option<String>>> {
-        Box::pin(async { bail!("the runtime keeps no images") })
+        Box::pin(async { Ok(Some(IMAGE_ID.to_owned())) })
     }
 
     fn pull_image<'a>(&'a self, _: &'a JobRuntime, _: &'a str) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { bail!("the runtime pulls no images") })
+        Box::pin(async { Ok(()) })
     }
 
     fn container_usage<'a>(

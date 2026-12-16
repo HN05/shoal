@@ -40,7 +40,7 @@ use super::{
 };
 use crate::{
     Repositories,
-    daemon::{Daemon, SeedAdmission},
+    daemon::{Daemon, SeedAdmission, SeedJobs},
 };
 
 mod decide;
@@ -64,6 +64,16 @@ impl Plan {
         match self.image {
             Some(_) => WorkPlace::JobContainers,
             None => WorkPlace::Host,
+        }
+    }
+
+    /// How many jobs the build's steps run at once: a build in an image's
+    /// container runs without the jobserver, whose descriptor no process the
+    /// runtime starts inherits.
+    pub(super) fn jobs(&self) -> SeedJobs {
+        match self.image {
+            Some(_) => SeedJobs::Unbounded,
+            None => SeedJobs::Granted,
         }
     }
 
@@ -214,6 +224,7 @@ impl Repositories {
         // the tip again.
         match self.wanted_build(repo, &layout, &plan).await? {
             Some(queued) => {
+                let queued = (queued, plan.jobs());
                 self.build_when_admitted(daemon, repo, &layout, queued)
                     .await
             }
@@ -254,31 +265,35 @@ impl Repositories {
         Ok((refresh == Refresh::Build).then_some(wanted))
     }
 
-    /// Build the seed once the agent queue admits a build, at the default
-    /// branch's tip then, so one build covers every commit that arrived
-    /// while it waited. A failure before the admission counts against
-    /// `queued`, the build that asked for it.
+    /// Build the seed once the agent queue admits a build that runs its
+    /// `jobs` so, at the default branch's tip then, so one build covers
+    /// every commit that arrived while it waited. A failure before the
+    /// admission counts against `queued`, the build that asked for it.
     async fn build_when_admitted(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         layout: &Layout,
-        queued: SeedBuild,
+        (queued, jobs): (SeedBuild, SeedJobs),
     ) -> Result<()> {
         let slot = self.seeds.slot(&repo.id);
         let _build = slot.gate().lock().await;
         if self.repository(&repo.id).await.is_err() {
             return Ok(());
         }
-        let admission = match self.admitted_build(daemon, &repo.id, &slot).await {
+        let admission = match self.admitted_build(daemon, (&repo.id, jobs), &slot).await {
             Ok(admission) => admission,
             Err(error) => return self.record_build(daemon, repo, queued, Err(error)).await,
         };
         // A repository that no longer configures a seed loses it at the
-        // next refresh.
+        // next refresh, and a seed whose jobs changed meanwhile asks again
+        // for the memory they take.
         let Some(plan) = (self.seed_plan(daemon, repo, layout, Fetch::Refresh)).await? else {
             return Ok(());
         };
+        if plan.jobs() != jobs {
+            return Ok(());
+        }
         let Some(build) = self.wanted_build(repo, layout, &plan).await? else {
             return Ok(());
         };
@@ -436,13 +451,13 @@ impl Repositories {
     async fn admitted_build<'a>(
         &self,
         daemon: &'a dyn Daemon,
-        repository: &'a RepositoryId,
+        (repository, jobs): (&'a RepositoryId, SeedJobs),
         slot: &SeedSlot,
     ) -> Result<Box<dyn SeedAdmission + 'a>> {
         let after_stop = self.seeds.stopped_last(repository);
         let mut admission = daemon
             .queue()
-            .admit_seed_build(repository, after_stop)
+            .admit_seed_build(repository, jobs, after_stop)
             .await?;
         let (mut cancel, mut stopped) = (slot.cancelled(), admission.stopped());
         tokio::select! {

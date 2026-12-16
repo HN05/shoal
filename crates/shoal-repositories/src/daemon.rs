@@ -305,18 +305,31 @@ pub trait Containers: Send + Sync {
 /// The agent queue, which admits seed builds beside agents.
 #[interface]
 pub trait Queue: Send + Sync {
-    /// Ask the agent queue to admit a build of the seed of `repository` at
-    /// the memory its earlier builds estimate, once readings are healthy
-    /// too `after_stop`. The admission ends when the returned value drops.
+    /// Ask the agent queue to admit a build of the seed of `repository`,
+    /// whose steps run their `jobs` as a jobserver's grants allow or all at
+    /// once, at the memory its earlier builds estimate, once readings are
+    /// healthy too `after_stop`. The admission ends when the returned value
+    /// drops.
     fn admit_seed_build<'a>(
         &'a self,
         repository: &'a RepositoryId,
+        jobs: SeedJobs,
         after_stop: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>>;
 
     /// Weigh the waiting entries again, since whether work waits for its
     /// seed's pending build changed.
     fn seed_waits_changed(&self);
+}
+
+/// How many jobs a seed build's steps run at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedJobs {
+    /// As many as the jobserver's grants allow, which the queue sizes.
+    Granted,
+    /// As many as the build's tools choose, which no jobserver reaches, as
+    /// in an image's container.
+    Unbounded,
 }
 
 /// A seed build's admission in the agent queue, which it holds while it

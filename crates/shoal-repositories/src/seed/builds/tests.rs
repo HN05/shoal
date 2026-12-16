@@ -12,7 +12,7 @@ use shoal_protocol::{
 
 use super::run;
 use crate::{
-    daemon::Daemon,
+    daemon::{Daemon, SeedJobs},
     seed::{Layout, Snapshot, state::Progress},
     stand_in::{self, Fixture},
 };
@@ -423,6 +423,32 @@ async fn the_first_refresh_removes_an_earlier_daemon_s_container_before_any_buil
     refresh(&fixture).await;
     let removed = runtime.removed.lock().unwrap().clone();
     assert_eq!(removed, [format!("shoal-seed-{}", repo.id)]);
+}
+
+#[tokio::test]
+async fn a_build_in_an_image_asks_for_its_whole_memory_and_one_on_the_host_for_grants() {
+    let runtime = stand_in::containers::Removing::default();
+    let supplied = runtime.clone();
+    let fixture = Fixture::supplying(move |daemon| daemon.containers = Box::new(supplied)).await;
+    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let builds = fixture.recorded.seed_builds.clone();
+    refresh(&fixture).await;
+    // The runner takes the repository's `[shoal, docker]` jobs from now on.
+    fixture.recorded.run_job_in_containers(&"ci".into());
+    fs::write(
+        checkout.join(".shoal.toml"),
+        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\nimage = 'rust:1'\n",
+    )
+    .unwrap();
+    commit(&checkout, ".shoal.toml");
+    builds.hold(&repo.id);
+    let asked = async {
+        builds.asked_for(2).await;
+        builds.release(&repo.id);
+    };
+    tokio::join!(refresh(&fixture), asked);
+    let jobs = builds.jobs.lock().unwrap().clone();
+    assert_eq!(jobs, [SeedJobs::Granted, SeedJobs::Unbounded]);
 }
 
 #[tokio::test]

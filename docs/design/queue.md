@@ -941,8 +941,11 @@ Build tools size their parallelism by the cores, never by memory, so a
 build's memory is mostly how many jobs it runs at once, times what one job
 costs. Shoal therefore sets how many jobs a build runs, rather than guessing
 what it will use. Each admitted command runs under a make jobserver of its
-own, which its wrapper holds. A seed build's steps share one, which the
-daemon holds, since it runs them. A CI job's steps share one that its
+own, which its wrapper holds. A seed build's steps on the host share one,
+which the daemon holds, since it runs them. A seed build [in an
+image](repositories.md#seeds-in-an-image) runs without one, since no process
+the runtime starts inherits its descriptor, so admission counts it at its
+whole estimate. A CI job's steps share one that its
 wrapper holds, which only `CARGO_MAKEFLAGS` names, as
 [A job's steps reach its jobserver](runner.md#a-jobs-steps-reach-its-jobserver)
 says.

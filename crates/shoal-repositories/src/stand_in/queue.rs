@@ -13,7 +13,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::scope_tokens::ScopeToken;
 
 use super::Recorded;
-use crate::daemon::{Queue, SeedAdmission};
+use crate::daemon::{Queue, SeedAdmission, SeedJobs};
 
 /// The seed builds the agent queue admitted: whether protection stops the
 /// running one, the repositories whose builds wait to be let go, the builds
@@ -30,6 +30,8 @@ pub(crate) struct SeedBuilds {
     /// None where the daemon leaves builds' jobs to their tools.
     pub(crate) jobserver_grants: Arc<Mutex<Option<tokio::sync::watch::Sender<u32>>>>,
     pub(crate) jobserver_holds: Arc<Mutex<Vec<shoal_protocol::runs::Tokens>>>,
+    /// How many jobs each build that asked for an admission runs at once.
+    pub(crate) jobs: Arc<Mutex<Vec<SeedJobs>>>,
 }
 
 impl Default for SeedBuilds {
@@ -43,6 +45,7 @@ impl Default for SeedBuilds {
             scope_token: ScopeToken::generate(),
             jobserver_grants: Default::default(),
             jobserver_holds: Default::default(),
+            jobs: Default::default(),
         }
     }
 }
@@ -127,8 +130,10 @@ impl Queue for Recorded {
     fn admit_seed_build<'a>(
         &'a self,
         repository: &'a RepositoryId,
+        jobs: SeedJobs,
         _: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
+        self.seed_builds.jobs.lock().unwrap().push(jobs);
         let admission: Box<dyn SeedAdmission> = Box::new(self.seed_builds.admission(repository));
         self.seed_builds.asked.send_modify(|asked| *asked += 1);
         Box::pin(async { Ok(admission) })

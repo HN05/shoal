@@ -14,7 +14,7 @@ use shoal_daemon_base::run_usage::{
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
-use shoal_repositories::daemon::{Host, Queue, SeedAdmission};
+use shoal_repositories::daemon::{Host, Queue, SeedAdmission, SeedJobs};
 use shoal_spaces::tasks::TaskSpace;
 use tokio::sync::watch;
 
@@ -50,12 +50,19 @@ impl Queue for Manager {
     fn admit_seed_build<'a>(
         &'a self,
         repository: &'a RepositoryId,
+        jobs: SeedJobs,
         after_stop: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
         Box::pin(async move {
             let state = self.store.state();
             let estimate = expected_memory(&state, repository, &RunKey::SeedBuild);
-            let per_job = (self.agents).per_job(&state, (repository, &RunKey::SeedBuild), estimate);
+            // A build whose jobs no jobserver bounds takes its whole estimate.
+            let per_job = match jobs {
+                SeedJobs::Granted => {
+                    (self.agents).per_job(&state, (repository, &RunKey::SeedBuild), estimate)
+                }
+                SeedJobs::Unbounded => None,
+            };
             let forecast = (self.agents).forecast(&state, (repository, &RunKey::SeedBuild));
             let interruptions = interruptions(&state, repository, &RunKey::SeedBuild);
             // Recorded before the entry, which names it.
