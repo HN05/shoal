@@ -33,7 +33,9 @@ impl<'a> Planned<'a> {
         let log = root.join("server.log");
         let mut child = self.spawn(root, &log, env)?;
         tokio::select! {
-            result = ready(endpoint) => result,
+            result = ready(endpoint) => result.with_context(|| {
+                format!("Rex startup failed: {}", diagnostic(&log))
+            }),
             status = child.wait() => bail!("Rex exited during startup ({}): {}", status?, diagnostic(&log)),
         }
     }
@@ -134,5 +136,8 @@ pub(super) async fn wait_for_bundle_launch(socket: &Path) -> Result<()> {
 fn diagnostic(log: &Path) -> String {
     let mut bytes = Vec::new();
     let _ = File::open(log).and_then(|file| file.take(8192).read_to_end(&mut bytes));
+    if bytes.is_empty() {
+        return format!("no output in {}", log.display());
+    }
     shoal_subprocess::diagnostic(&bytes)
 }

@@ -622,7 +622,9 @@ extent and SHA-256, including `_CodeSignature/CodeResources`.
 Shoal verifies every file before publishing under
 `rex/releases/<executable-sha256>/` in the state directory. It renames
 the executable into place last, at `rex` on Linux or
-`Rex Server.rex/Contents/MacOS/rex` on macOS. Concurrent installers can
+`Rex Server.app/Contents/MacOS/rex` on macOS. Rex packages its nested
+helper with a `.rex` extension and uses `.app` for a standalone server.
+Shoal keeps the signed contents unchanged. Concurrent installers can
 publish only identical bytes. Shoal checks the cached release before
 selection, repairs incomplete installs and needs no network on a cache hit.
 

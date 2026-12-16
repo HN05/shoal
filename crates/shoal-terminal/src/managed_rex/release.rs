@@ -68,19 +68,19 @@ pub(super) fn pinned() -> Result<Release> {
                 executable: 278_528..99_863_856,
                 resources: vec![
                     Resource {
-                        path: "Rex Server.rex/Contents/_CodeSignature/CodeResources",
+                        path: "Rex Server.app/Contents/_CodeSignature/CodeResources",
                         extent: 274_432..276_880,
                         hash: "560ddc37434fab93ad1ed1486fffd41492c1a454488256790318d2ea21fac035"
                             .into(),
                     },
                     Resource {
-                        path: "Rex Server.rex/Contents/Resources/App Icon.icns",
+                        path: "Rex Server.app/Contents/Resources/App Icon.icns",
                         extent: 99_864_576..99_938_182,
                         hash: "a0407a1799bb96c9bb74b731f284f24215fcd4a9eb57cda872a4d064cc5cc2fe"
                             .into(),
                     },
                     Resource {
-                        path: "Rex Server.rex/Contents/Info.plist",
+                        path: "Rex Server.app/Contents/Info.plist",
                         extent: 99_938_304..99_941_567,
                         hash: "99b755106992147494a56545aa5609cf89cc73b479f7d8acc5b1eb3e7f6a0d19"
                             .into(),
@@ -114,7 +114,7 @@ pub(super) fn verify(bytes: &[u8], expected: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) const MAC_PROGRAM: &str = "Rex Server.rex/Contents/MacOS/rex";
+pub(super) const MAC_PROGRAM: &str = "Rex Server.app/Contents/MacOS/rex";
 
 impl Package {
     pub(super) fn program(&self) -> &'static str {

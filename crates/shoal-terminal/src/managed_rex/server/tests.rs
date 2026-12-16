@@ -1,5 +1,5 @@
 use super::*;
-use crate::managed_rex::{PROGRAM, publish, release, release_dir};
+use crate::managed_rex::{PROGRAM, publish, release};
 use sha2::{Digest, Sha256};
 use shoal_core::test_support::install_test_script;
 use std::os::unix::net::UnixListener;
@@ -111,6 +111,8 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     let dir = directory();
     let root = &dir.path().join("rex");
     let endpoint = publish_server(root, &binary)?;
+    #[cfg(target_os = "macos")]
+    verify_bundle(&endpoint.binary).await?;
     let env = Environment::default().with([
         ("HOME", root.as_os_str()),
         ("PATH", "/bin:/usr/bin".as_ref()),
@@ -229,9 +231,13 @@ fn publish_server(root: &Path, binary: &Path) -> Result<Endpoint> {
     fs::write(staged, bytes)?;
     let mut package = release::pinned()?.package;
     if let release::Package::DiskImage { resources, .. } = &mut package {
-        let source = release_dir(binary)?;
+        let contents = binary
+            .ancestors()
+            .nth(2)
+            .context("missing helper Contents")?;
         for resource in resources {
-            let bytes = fs::read(source.join(resource.path))?;
+            let relative = Path::new(resource.path).strip_prefix("Rex Server.app/Contents")?;
+            let bytes = fs::read(contents.join(relative))?;
             resource.hash = hex::encode(Sha256::digest(&bytes));
             let path = work.path().join(resource.path);
             fs::create_dir_all(path.parent().unwrap())?;
@@ -246,8 +252,24 @@ fn publish_server(root: &Path, binary: &Path) -> Result<Endpoint> {
 }
 
 #[cfg(target_os = "macos")]
+async fn verify_bundle(binary: &Path) -> Result<()> {
+    let bundle = crate::managed_rex::release_dir(binary)?.join("Rex Server.app");
+    let mut command = Command::new("/usr/bin/codesign");
+    command
+        .env_clear()
+        .args(["--verify", "--strict", "--verbose=2"])
+        .arg(bundle);
+    Run::new(command)
+        .timeout(Duration::from_secs(60))
+        .checked()
+        .await?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
 fn installed_rex() -> Option<PathBuf> {
-    let helper = Path::new("/Applications/Rex.app/Contents/Helpers").join(PROGRAM);
+    let helper =
+        PathBuf::from("/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex");
     helper.is_file().then_some(helper)
 }
 

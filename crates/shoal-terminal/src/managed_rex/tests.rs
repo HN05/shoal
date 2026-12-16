@@ -268,12 +268,12 @@ async fn signed_resources_survive_extraction_and_a_damaged_cache_is_repaired() -
     };
     resources.extend([
         release::Resource {
-            path: "Rex Server.rex/Contents/Info.plist",
+            path: "Rex Server.app/Contents/Info.plist",
             extent: 9..13,
             hash: hash(b"tail"),
         },
         release::Resource {
-            path: "Rex Server.rex/Contents/_CodeSignature/CodeResources",
+            path: "Rex Server.app/Contents/_CodeSignature/CodeResources",
             extent: 0..6,
             hash: hash(b"prefix"),
         },
@@ -281,10 +281,10 @@ async fn signed_resources_survive_extraction_and_a_damaged_cache_is_repaired() -
     let install = || stage(root.path(), &release, async { Ok(bytes.clone()) });
     let binary = install().await?;
     let dir = root.path().join(&release.binary);
-    assert_eq!(binary, dir.join("Rex Server.rex/Contents/MacOS/rex"));
-    let plist = dir.join("Rex Server.rex/Contents/Info.plist");
+    assert_eq!(binary, dir.join("Rex Server.app/Contents/MacOS/rex"));
+    let plist = dir.join("Rex Server.app/Contents/Info.plist");
     assert_eq!(
-        fs::read(dir.join("Rex Server.rex/Contents/_CodeSignature/CodeResources"))?,
+        fs::read(dir.join("Rex Server.app/Contents/_CodeSignature/CodeResources"))?,
         b"prefix"
     );
     assert_eq!(fs::read(&plist)?, b"tail");
@@ -302,7 +302,7 @@ async fn wrong_resource_checksum_prevents_publishing_the_executable() {
     };
     let expected = hash(b"other metadata");
     resources.push(release::Resource {
-        path: "Rex Server.rex/Contents/Info.plist",
+        path: "Rex Server.app/Contents/Info.plist",
         extent: 9..13,
         hash: expected.clone(),
     });
