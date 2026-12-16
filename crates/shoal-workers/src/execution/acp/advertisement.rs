@@ -7,7 +7,9 @@ use super::session_file;
 
 /// What the agent that ran `session` advertised, as the last answer to
 /// its `initialize` request in the session's file records it, whichever
-/// space's directory holds the file; none without a record.
+/// space's directory holds the file; none without a record. Agents choose
+/// their session IDs, so two spaces can hold files of one ID: where their
+/// records disagree, none, and the wrapper finds out from the agent.
 pub(crate) fn recorded_advertisement(
     paths: &Paths,
     session: &AgentSessionId,
@@ -17,10 +19,20 @@ pub(crate) fn recorded_advertisement(
         return None;
     }
     let spaces = std::fs::read_dir(paths.state.join(ACP_SESSIONS)).ok()?;
-    let file = (spaces.flatten())
+    let recorded = (spaces.flatten())
         .map(|space| session_file::path(&space.path(), id))
-        .find(|file| file.is_file())?;
-    last_advertisement(&std::fs::read_to_string(file).ok()?)
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .filter_map(|lines| last_advertisement(&lines));
+    agreed(recorded)
+}
+
+/// The one advertisement all of `recorded` agree on; none for none or for
+/// any two that differ.
+fn agreed(
+    mut recorded: impl Iterator<Item = shoal_acp::Advertised>,
+) -> Option<shoal_acp::Advertised> {
+    let first = recorded.next()?;
+    recorded.all(|other| other == first).then_some(first)
 }
 
 /// What the last `initialize` answer among a session file's `lines`

@@ -390,8 +390,10 @@ restore of an ACP agent needs no terminal host, since the agent runs detached.
 A fork works the same way through `session/fork`, which ACP v1 still marks
 unstable. Whether an agent forks depends on what it advertises, not on
 config, so the check reads the agent's advertisements before the launch. The
-wrapper records the agent's answer to `initialize` in each session file. A
-fork of a session whose file records no fork support is refused, and a
+wrapper records the agent's answer to `initialize` in each session file.
+Agents choose their session IDs, so files in two spaces can share one; where
+their records disagree, the check reads none. A fork of a session whose file
+records no fork support is refused, and a
 conversion starts a new agent told how the space changed instead. Without a
 record, the wrapper refuses the fork itself, so a fork never starts a new
 session in silence.
