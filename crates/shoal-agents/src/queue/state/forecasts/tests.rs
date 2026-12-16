@@ -92,11 +92,7 @@ fn a_command_without_a_prediction_counts_at_its_estimate() {
 fn a_controlled_command_costs_each_job_what_its_prediction_says() {
     let queue = AgentQueue::default();
     let repository: RepositoryId = "repo".into();
-    let per_job = PerJob {
-        job_cost: 8 * GIB,
-        margin: 2 * GIB,
-        at_least: 0,
-    };
+    let per_job = PerJob::flat(8 * GIB, 2 * GIB, 0);
     let admission =
         queue.request_measured(&repository, None, measured(Some(per_job)), false, |_| {});
     admission.grants_with(JobserverKnown::Offered, |_| {});

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use shoal_daemon_base::run_usage::{Jobs, RecordedJobCost};
+use shoal_daemon_base::run_usage::{JobModel, Jobs, RecordedJobCost};
 use shoal_protocol::runs::{Estimate, EstimateSource, Margin, Tokens};
 
 use super::*;
@@ -56,6 +56,31 @@ fn a_waiting_job_under_a_jobserver_counts_at_one_job() {
     assert_eq!(waiting_job_cost(cost(true)).memory(), Some(3 * GIB));
     let margin = waiting_job_cost(cost(true)).estimate.unwrap().margin;
     assert_eq!(margin, cost(true).estimate.unwrap().margin);
+}
+
+#[test]
+fn a_waiting_job_its_runs_fit_shows_the_margin_of_one_job() {
+    let mut cost = cost(true);
+    cost.jobs = (cost.jobs).map(|jobs| Jobs {
+        model: Some(JobModel {
+            base: 4 * GIB,
+            per_job: GIB,
+            fitted_jobs: 8,
+            margin_per_job: GIB / 2,
+            errors: EstimateSource::Repository,
+            floor: None,
+        }),
+        ..jobs
+    });
+
+    let estimate = waiting_job_cost(cost).estimate.unwrap();
+
+    assert_eq!(estimate.memory, 5 * GIB + GIB / 2);
+    let margin = Margin {
+        memory: GIB / 2,
+        errors: EstimateSource::Repository,
+    };
+    assert_eq!(estimate.margin, Some(margin));
 }
 
 #[test]

@@ -17,11 +17,7 @@ fn controlled_command(
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("build".into())),
         estimate: None,
-        per_job: Some(PerJob {
-            job_cost: GIB,
-            margin: 0,
-            at_least: 0,
-        }),
+        per_job: Some(PerJob::flat(GIB, 0, 0)),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
@@ -58,11 +54,7 @@ fn a_running_command_counts_whole_until_its_wrapper_reports_a_jobserver() {
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("build".into())),
         estimate: None,
-        per_job: Some(PerJob {
-            job_cost: GIB,
-            margin: 0,
-            at_least: 0,
-        }),
+        per_job: Some(PerJob::flat(GIB, 0, 0)),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
@@ -161,11 +153,7 @@ fn a_warning_begins_only_at_the_first_pass_past_it() {
 /// A CI job in the space `job` whose jobs cost a GiB each, holding a GiB.
 fn job_run() -> JobRun {
     JobRun {
-        per_job: PerJob {
-            job_cost: GIB,
-            margin: 0,
-            at_least: 0,
-        },
+        per_job: PerJob::flat(GIB, 0, 0),
         using: GIB,
         ends_in: None,
     }
@@ -222,11 +210,7 @@ fn a_command_without_a_jobserver_runs_at_the_jobs_granted_as_it_started() {
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Argv(vec!["xcodebuild".into()])),
         estimate: None,
-        per_job: Some(PerJob {
-            job_cost: GIB,
-            margin: 0,
-            at_least: 0,
-        }),
+        per_job: Some(PerJob::flat(GIB, 0, 0)),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});

@@ -482,11 +482,7 @@ async fn a_displaced_command_names_the_work_that_took_its_memory_and_its_space()
 fn controlled() -> Controlled {
     use super::super::concurrency::PerJob;
     Controlled {
-        per_job: PerJob {
-            job_cost: 1 << 30,
-            margin: 0,
-            at_least: 0,
-        },
+        per_job: PerJob::flat(1 << 30, 0, 0),
         jobserver: true,
         granted: 1,
         reported: shoal_protocol::runs::Tokens {

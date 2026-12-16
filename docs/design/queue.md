@@ -844,21 +844,25 @@ its wrapper reads the fifo every second, and the grants and reports travel
 over its execution's connection. A build whose clients hold every token
 would run more jobs, so its report wakes the queue.
 
-A command or CI job counts at what its jobs are expected to use: each job at its cost,
-plus its margin, or what it holds now with the cost of each job younger than
-a minute, whichever is more. A job's cost is the most memory a job of its
-key's recorded runs held, a step's memory shared among the jobs it ran, else
-the most of its repository's runs. Without either, its estimate covers a job
-on each core, which its tools ran without a jobserver, so its tokens need no
-room until they pass the cores. A key whose runs show it never reads the
-fifo counts at no less than its whole estimate. A run shows that only where
-a token waited in its fifo throughout a step and no client took it, and no
-step of the key's runs saw a client take one. A run can show nothing while
-no token waits, so a key whose steps show neither counts as reading the
-fifo. Each step records this apart from its concurrency, which counts the
-jobs Shoal set, so a run whose concurrency Shoal set otherwise, as
-[at its start](#concurrency-at-start), never makes its key look like one
-that reads the fifo. So a command or CI job waits only until one job fits, and grows from there.
+A command or CI job counts at what its jobs are expected to use, as
+[Expected memory by jobs](#expected-memory-by-jobs) says, or at what it holds
+now with the cost of each job younger than a minute, whichever is more. A
+job's cost past the jobs its key's runs say anything of is the most memory a
+job of its key's recorded runs held, a step's memory shared among the jobs
+it ran, else the most of its repository's runs. Without either, its estimate
+covers a job on each core, which its tools ran without a jobserver, so its
+tokens need no room until they pass the cores. A key without a fit whose
+runs show it never reads the fifo counts at no less than its whole estimate.
+A key with a fit counts by it either way: its runs at the jobs they recorded
+show what its tools ran, and tokens it never takes let it grow no further. A
+run shows that it never reads the fifo only where a token waited in its fifo
+throughout a step and no client took it, and no step of the key's runs saw a
+client take one. A run can show nothing while no token waits, so a key whose
+steps show neither counts as reading the fifo. Each step records this apart
+from its concurrency, which counts the jobs Shoal set, so a run whose
+concurrency Shoal set otherwise, as [at its start](#concurrency-at-start),
+never makes its key look like one that reads the fifo. So a command or CI job
+waits only until one job fits, and grows from there.
 A CI job runs under a jobserver only where its steps reach Shoal and its
 fifo's path, its estimate is known and memory protection reads memory, so a
 waiting job counts at one job only then. Admitted, it counts at one job until its
@@ -902,6 +906,54 @@ it at its whole estimate until its wrapper reports a jobserver, and then
 takes up the grant the wrapper follows. A command or seed build whose
 jobserver cannot be made fails rather than run as many jobs as its tools
 choose, since admission counted it at one job. So does a CI job's wrapper.
+
+### Expected memory by jobs
+
+A build's peak is mostly what it holds whatever its jobs, plus what each job
+it runs at once adds. A key's runs at different jobs thus peak far apart: one
+CI job's runs at sixteen jobs reached 26 GiB, and its runs at one job about
+6 GiB. A median and margin over all of them would count a build admitted at
+one job at what sixteen used.
+
+So a key whose runs recorded the jobs Shoal let them run is fitted as a fixed
+overhead plus a cost per job. The fit reads the latest 20 whole runs that
+recorded their jobs, at least 3. The cost per job is the median of the slopes
+between each two runs at different jobs, never below nothing, and the
+overhead the median of what each run held beyond its jobs' cost. A median of
+slopes moves little for one run far from the rest, such as a cold build
+among warm ones. Runs at one number of jobs alone fit a cost of nothing per
+job up to it, and the median of their peaks as the overhead.
+
+The fit says what the build holds up to the most jobs a run it read ran.
+Each job past that costs the job cost [Concurrency](#concurrency) gives, the
+most a job of the key's runs held, so a build grows past what its runs have
+shown only as that cautious cost fits.
+
+The margin covers how far the fit misses per job. Each run that recorded its
+jobs misses the fit of the runs before it by its peak less that fit's
+prediction at its jobs, shared among its jobs. A run past the most jobs that
+fit read tells nothing, since its job cost prices it. The margin is the miss
+per job that 95 in 100 of these reach no higher than, times the jobs. A
+build at one job then carries the miss of one job rather than that of
+sixteen. A key with fewer than 10 misses of its own takes its repository's:
+those of every key, each against its own runs.
+
+A run stopped past its estimate at known jobs needed more than it reached at
+those jobs. Until a whole run follows, the build counts at no less than the
+highest such peak from the fewest jobs such a run ran, and that run's miss
+joins the margin where it passed the fit. A stop says nothing of fewer jobs,
+so it holds back no smaller grant.
+
+The fit and margin count only builds under a jobserver, whose jobs Shoal
+sets. A key with fewer than 3 whole runs at known jobs, or whose repository
+has no misses at known jobs, counts as [Concurrency](#concurrency) says
+without them. The key's whole estimate still reads every run, and a build
+Shoal sets no jobs for counts at it.
+
+The runs a fit reads are the latest by count, not by time, so a quiet day or
+two loses nothing. Newer runs carry no more weight: a replay found that
+weighting by recency added stops while workloads stayed alike, and did
+little once they changed.
 
 ### Concurrency at start
 

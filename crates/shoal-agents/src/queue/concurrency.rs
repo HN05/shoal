@@ -3,7 +3,10 @@
 //! Concurrency at start.
 use std::time::Duration;
 
-use shoal_daemon_base::{jobs::JobCost, run_usage::Jobs};
+use shoal_daemon_base::{
+    jobs::JobCost,
+    run_usage::{JobModel, Jobs},
+};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{Estimate, Tokens};
 
@@ -13,29 +16,64 @@ use super::timeline::Booking;
 /// memory has yet to grow.
 pub const JOB_SHOWS_ITS_SIZE_AFTER: Duration = Duration::from_secs(60);
 
+/// What a build is expected to hold at each number of jobs. With a model,
+/// its key's runs at known jobs say what each number up to the most they
+/// ran holds, and each job past it costs `job_cost`. Without one, each job
+/// costs `job_cost` and the build holds `margin` more and `at_least`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PerJob {
     pub job_cost: u64,
     pub margin: u64,
     pub at_least: u64,
+    pub model: Option<JobModel>,
+    /// What a running build's prediction says each of its jobs costs from
+    /// now on.
+    pub predicted_per_job: Option<u64>,
 }
 
 impl PerJob {
+    /// A build that holds `job_cost` for each job, with `margin` more and
+    /// no less than `at_least`.
+    pub fn flat(job_cost: u64, margin: u64, at_least: u64) -> Self {
+        Self {
+            job_cost,
+            margin,
+            at_least,
+            model: None,
+            predicted_per_job: None,
+        }
+    }
+
     pub fn of(estimate: &Estimate, jobs: Jobs, cores: u32) -> Self {
         let margin = estimate.margin.map_or(0, |margin| margin.memory);
-        match (jobs.job_cost, jobs.reads_fifo) {
-            (None, _) => Self::estimate_spread_over_cores(estimate, margin, cores),
+        let per_job = match (jobs.job_cost, jobs.reads_fifo, jobs.model) {
+            (None, ..) => Self::estimate_spread_over_cores(estimate, margin, cores),
+            // Its runs say what it holds at the jobs they ran, whether or
+            // not its tools read the jobserver.
+            (Some(cost), _, Some(model)) => Self {
+                model: Some(model),
+                ..Self::flat(cost.bytes, 0, 0)
+            },
             // Its tools read no jobserver, so they run what they choose.
-            (Some(cost), Some(false)) => Self {
-                job_cost: cost.bytes,
-                margin,
-                at_least: estimate.memory,
-            },
-            (Some(cost), _) => Self {
-                job_cost: cost.bytes,
-                margin,
-                at_least: 0,
-            },
+            (Some(cost), Some(false), None) => Self::flat(cost.bytes, margin, estimate.memory),
+            (Some(cost), ..) => Self::flat(cost.bytes, margin, 0),
+        };
+        Self {
+            predicted_per_job: jobs.predicted_per_job,
+            ..per_job
+        }
+    }
+
+    /// What a running build costs from now on once `prediction` predicts
+    /// it: each job no more than the prediction says, and its whole
+    /// estimate as a floor no more than one job at the prediction with its
+    /// margin.
+    pub fn predicted(self, prediction: &shoal_curves::Prediction) -> Self {
+        Self {
+            job_cost: prediction.per_unit.min(self.job_cost),
+            at_least: (self.at_least).min(prediction.memory(1, self.margin)),
+            predicted_per_job: Some(prediction.per_unit),
+            ..self
         }
     }
 
@@ -57,18 +95,50 @@ impl PerJob {
     /// Without a jobserver, its tools ran a job on each core, so the
     /// estimate covers that many jobs.
     fn estimate_spread_over_cores(estimate: &Estimate, margin: u64, cores: u32) -> Self {
-        Self {
-            job_cost: estimate.central().div_ceil(u64::from(cores.max(1))),
-            margin,
-            at_least: estimate.memory,
+        let job_cost = estimate.central().div_ceil(u64::from(cores.max(1)));
+        Self::flat(job_cost, margin, estimate.memory)
+    }
+
+    /// What it holds at `jobs`, `young_jobs` of them younger than
+    /// [`JOB_SHOWS_ITS_SIZE_AFTER`], while it holds `using` bytes.
+    pub fn expected(&self, jobs: u32, young_jobs: u32, using: u64) -> u64 {
+        let by_jobs = self.central(jobs);
+        let young = by_jobs.saturating_sub(self.central(jobs.saturating_sub(young_jobs)));
+        let expected = by_jobs.max(using.saturating_add(young));
+        let at_least = self.at_least.max(self.floor(jobs));
+        expected.saturating_add(self.margin(jobs)).max(at_least)
+    }
+
+    /// What it is predicted to hold at `jobs` before its margin.
+    fn central(&self, jobs: u32) -> u64 {
+        let by_jobs = match &self.model {
+            Some(model) => {
+                let past = u64::from(jobs.saturating_sub(model.fitted_jobs));
+                (model.fitted(jobs)).saturating_add(self.job_cost.saturating_mul(past))
+            }
+            None => self.job_cost.saturating_mul(u64::from(jobs)),
+        };
+        match self.predicted_per_job {
+            Some(per_job) => by_jobs.min(per_job.saturating_mul(u64::from(jobs))),
+            None => by_jobs,
         }
     }
 
-    pub fn expected(&self, jobs: u32, young_jobs: u32, using: u64) -> u64 {
-        let by_jobs = self.job_cost.saturating_mul(u64::from(jobs));
-        let young = self.job_cost.saturating_mul(u64::from(young_jobs));
-        let expected = by_jobs.max(using.saturating_add(young));
-        expected.saturating_add(self.margin).max(self.at_least)
+    fn margin(&self, jobs: u32) -> u64 {
+        (self.model).map_or(self.margin, |model| model.margin(jobs))
+    }
+
+    /// What runs stopped at `jobs` or fewer say it needs at least, no more
+    /// than its prediction with its margin.
+    fn floor(&self, jobs: u32) -> u64 {
+        let floor = (self.model).map_or(0, |model| model.floor(jobs));
+        match self.predicted_per_job {
+            Some(per_job) => {
+                let predicted = per_job.saturating_mul(u64::from(jobs.max(1)));
+                floor.min(predicted.saturating_add(self.margin(jobs)))
+            }
+            None => floor,
+        }
     }
 }
 

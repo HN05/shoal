@@ -148,11 +148,7 @@ impl OneShot {
     /// where that is less than its key's runs say of any job.
     fn per_job_now(&self, per_job: PerJob) -> PerJob {
         match self.prediction() {
-            Some(prediction) => PerJob {
-                job_cost: prediction.per_unit.min(per_job.job_cost),
-                margin: per_job.margin,
-                at_least: (per_job.at_least).min(prediction.memory(1, per_job.margin)),
-            },
+            Some(prediction) => per_job.predicted(&prediction),
             None => per_job,
         }
     }

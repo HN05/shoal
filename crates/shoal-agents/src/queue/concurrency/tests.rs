@@ -1,4 +1,4 @@
-use shoal_daemon_base::run_usage::RecordedJobCost;
+use shoal_daemon_base::run_usage::{JobFloor, RecordedJobCost};
 use shoal_protocol::runs::{EstimateSource, Margin};
 
 use super::*;
@@ -9,11 +9,7 @@ const GIB: u64 = 1 << 30;
 /// tokens, all of them held, holding what its jobs cost.
 fn build(name: &str, granted: u32) -> (QueueEntryId, Controlled) {
     let build = Controlled {
-        per_job: PerJob {
-            job_cost: GIB,
-            margin: 0,
-            at_least: 0,
-        },
+        per_job: PerJob::flat(GIB, 0, 0),
         jobserver: true,
         granted,
         reported: Tokens {
@@ -222,6 +218,103 @@ fn a_build_whose_runs_never_took_a_token_counts_at_its_whole_estimate() {
     assert_eq!(per_job.expected(1, 0, 0), 6 * GIB);
 }
 
+/// The model #5867's `rust (fmt, clippy, test)` runs at one job make: they
+/// peaked at 5.9 to 6.5 GiB, so its fit holds 6.2 GiB there and a job
+/// costs no more up to one; the job cost its runs recorded is their
+/// highest peak at one job. No step showed whether its clients read the
+/// fifo.
+fn one_job_model() -> Jobs {
+    Jobs {
+        job_cost: Some(RecordedJobCost {
+            bytes: 6 * GIB + GIB / 2,
+            source: EstimateSource::Own,
+        }),
+        reads_fifo: None,
+        model: Some(JobModel {
+            base: 6 * GIB + GIB / 5,
+            per_job: 0,
+            fitted_jobs: 1,
+            margin_per_job: GIB,
+            errors: EstimateSource::Repository,
+            floor: None,
+        }),
+        predicted_per_job: None,
+    }
+}
+
+#[test]
+fn a_build_whose_runs_ran_one_job_counts_at_them_rather_than_its_whole_estimate() {
+    let whole = estimate(26 * GIB + GIB / 2, 14 * GIB + 3 * GIB / 4);
+    let free = 21 * GIB + GIB / 10;
+    let unfitted = Jobs {
+        model: None,
+        ..one_job_model()
+    };
+    let at_one_job = PerJob::of(&whole, unfitted, 16).expected(1, 0, 0);
+    assert_eq!(at_one_job, 6 * GIB + GIB / 2 + whole.margin.unwrap().memory);
+    assert!(at_one_job > free, "its whole margin keeps it waiting");
+
+    let per_job = PerJob::of(&whole, one_job_model(), 16);
+
+    assert_eq!(per_job.expected(1, 0, 0), 7 * GIB + GIB / 5);
+    let past = per_job.expected(2, 0, 0) - per_job.expected(1, 0, 0);
+    assert_eq!(past, 6 * GIB + GIB / 2 + GIB, "the job cost and its margin");
+}
+
+#[test]
+fn a_fitted_build_counts_its_overhead_once_and_its_jobs_up_to_those_it_ran() {
+    let mut jobs = one_job_model();
+    jobs.model = jobs.model.map(|model| JobModel {
+        base: 4 * GIB,
+        per_job: GIB,
+        fitted_jobs: 8,
+        margin_per_job: GIB / 4,
+        ..model
+    });
+    let per_job = PerJob::of(&estimate(26 * GIB, 14 * GIB), jobs, 16);
+
+    assert_eq!(per_job.expected(4, 0, 0), 9 * GIB);
+    assert_eq!(
+        per_job.expected(9, 0, 0),
+        12 * GIB + 6 * GIB + GIB / 2 + 9 * GIB / 4
+    );
+    assert_eq!(
+        per_job.expected(4, 4, 0),
+        9 * GIB,
+        "young jobs cost what they add"
+    );
+}
+
+#[test]
+fn a_stop_raises_what_a_build_needs_at_its_jobs_and_more() {
+    let mut jobs = one_job_model();
+    jobs.model = jobs.model.map(|model| JobModel {
+        floor: Some(JobFloor {
+            jobs: 2,
+            bytes: 20 * GIB,
+        }),
+        ..model
+    });
+    let per_job = PerJob::of(&estimate(26 * GIB, 14 * GIB), jobs, 16);
+
+    assert_eq!(per_job.expected(1, 0, 0), 7 * GIB + GIB / 5);
+    assert_eq!(per_job.expected(2, 0, 0), 20 * GIB);
+}
+
+#[test]
+fn a_prediction_lowers_what_each_job_of_a_fitted_build_costs() {
+    let per_job = PerJob::of(&estimate(26 * GIB, 14 * GIB), one_job_model(), 16);
+    let prediction = shoal_curves::Prediction {
+        per_unit: 2 * GIB,
+        neighbours: 3,
+    };
+
+    let predicted = per_job.predicted(&prediction);
+
+    assert_eq!(predicted.expected(1, 0, 0), 3 * GIB);
+    assert_eq!(predicted.expected(3, 0, 0), 9 * GIB);
+}
+
 #[test]
 fn without_a_recorded_job_cost_the_estimate_covers_a_job_on_each_core() {
     let per_job = PerJob::of(&estimate(17 * GIB, GIB), Jobs::default(), 16);
@@ -238,11 +331,7 @@ fn without_a_recorded_job_cost_the_estimate_covers_a_job_on_each_core() {
 
 /// A waiting build of `name` whose jobs cost a GiB each.
 fn starting(name: &str) -> (QueueEntryId, Starting) {
-    let per_job = PerJob {
-        job_cost: GIB,
-        margin: 0,
-        at_least: 0,
-    };
+    let per_job = PerJob::flat(GIB, 0, 0);
     let starting = Starting {
         per_job,
         runs_for: None,
@@ -366,11 +455,7 @@ fn running_builds() -> impl proptest::strategy::Strategy<Value = Vec<(QueueEntry
     );
     let build = build.prop_map(
         |(granted, beyond, idle, young, using, cost, whole)| Controlled {
-            per_job: PerJob {
-                job_cost: cost * GIB,
-                margin: GIB / 2,
-                at_least: if whole { 12 * GIB } else { 0 },
-            },
+            per_job: PerJob::flat(cost * GIB, GIB / 2, if whole { 12 * GIB } else { 0 }),
             jobserver: true,
             granted,
             reported: Tokens {

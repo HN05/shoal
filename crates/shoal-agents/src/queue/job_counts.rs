@@ -104,14 +104,14 @@ fn counted(activity: Activity, controlled: Option<&Controlled>) -> Activity {
         return activity;
     };
     let starting = age.is_zero();
-    let counted = match (controlled, PerJob::of_job(&cost, cores())) {
-        (Some(controlled), _) => controlled.expected(),
-        (None, Some(per_job)) if starting => per_job.expected(1, 0, 0),
+    let cost = match (controlled, PerJob::of_job(&cost, cores())) {
+        (Some(controlled), _) => counted_at(cost, controlled.expected()),
+        (None, Some(per_job)) if starting => at_one_job(cost, &per_job),
         (None, _) => return activity,
     };
     Activity::Job {
         age,
-        cost: counted_at(cost, counted),
+        cost,
         memory,
         outlasting,
     }
@@ -121,8 +121,29 @@ fn counted(activity: Activity, controlled: Option<&Controlled>) -> Activity {
 /// under a jobserver, since it grows from there, else its whole estimate.
 pub fn waiting_job_cost(cost: JobCost) -> JobCost {
     match PerJob::of_job(&cost, cores()) {
-        Some(per_job) => counted_at(cost, per_job.expected(1, 0, 0)),
+        Some(per_job) => at_one_job(cost, &per_job),
         None => cost,
+    }
+}
+
+/// `cost` counted at one job of `per_job`, with the margin of one job
+/// where its key's runs at known jobs set it.
+fn at_one_job(cost: JobCost, per_job: &PerJob) -> JobCost {
+    let counted = counted_at(cost, per_job.expected(1, 0, 0));
+    let Some(model) = per_job.model else {
+        return counted;
+    };
+    let margin = shoal_protocol::runs::Margin {
+        memory: model.margin(1),
+        errors: model.errors,
+    };
+    let estimate = (counted.estimate).map(|estimate| shoal_protocol::runs::Estimate {
+        margin: Some(margin),
+        ..estimate
+    });
+    JobCost {
+        estimate,
+        ..counted
     }
 }
 
