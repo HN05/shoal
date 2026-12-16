@@ -450,6 +450,26 @@ it polls the PR:
   [`shoal forge capabilities`](issues.md#forges) shows. Reopening the forge
   thread reopens the finding.
 
-A finding in the review's body has no forge thread, and does not sync. Shoal
-reads a PR's forge threads at most every two minutes while its findings hold
-nothing new for the forge.
+A settled finding takes no post, so a reply on the forge waits until the
+finding reopens. A finding in the review's body has no forge thread, and does
+not sync. Shoal reads a PR's forge threads at most every two minutes while its
+findings hold nothing new for the forge.
+
+### Reviews people write on the forge
+
+Shoal imports each review that someone other than the agent account submits on
+a PR a workspace owns, as a finished review of that workspace by its author,
+`<login> on the forge`. Its body is the summary, and each line comment that
+starts a thread becomes a comment thread the workspace holds, which syncs with
+its forge thread as a published finding does. The workspace's agent receives
+the review as it receives one you write. A review with neither a body, a line
+comment nor a verdict, such as a lone reply, is not imported; the thread it
+replies in syncs it. Reviews the PR already held when Shoal first read it are
+not imported.
+
+The [review gates](#review-gates) count an imported review of yours, from your
+own login, as one you wrote: it covers its commit once its comments are
+resolved, or when it approves. Anyone else's review covers no commit, though
+its open comments still block the gates. A review whose forge names no
+reviewed commit, such as a GitLab verdict or a Bitbucket review, neither covers
+nor blocks a commit; its comments still sync and reach the agent.

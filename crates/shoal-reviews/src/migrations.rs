@@ -2,6 +2,7 @@
 //! changes that each add a migration conflict here.
 use shoal_store::schema::{FieldChange, Migration, RecordEdit, Schema, Step};
 
+use crate::import::baselines::BaselineKind;
 use crate::influences::InfluencesKind;
 use crate::store::{records::ReviewKind, reopens::ReopenKind};
 use crate::sync::records::LinkKind;
@@ -22,6 +23,7 @@ pub static SCHEMA: Schema = Schema {
         ReviewKind::INFO,
         ReopenKind::INFO,
         LinkKind::INFO,
+        BaselineKind::INFO,
     ],
 };
 

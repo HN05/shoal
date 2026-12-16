@@ -57,6 +57,20 @@ pub(super) fn reviews() -> Vec<StoredReview> {
             "published": {"publication": "sending", "url": "https://forge.example/team/repo/pulls/12"},
             "created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c", "ended_at": 3,
         },
+        {
+            "id": 9, "workspace_id": "work", "number": 9, "target": workspace, "opener": "forge",
+            "opener_id": "00000000-0000-0000-0000-000000000000", "state": "finished",
+            "verdict": "approve", "created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c",
+            "ended_at": 3,
+            "forge": {"login": "ann", "user": true, "key": "ann 2026-12-16T10:00:00Z"},
+        },
+        {
+            "id": 10, "workspace_id": "work", "number": 10, "target": workspace, "opener": "forge",
+            "opener_id": "00000000-0000-0000-0000-000000000000", "state": "finished",
+            "verdict": "request_changes", "created_at": 1, "head": "a1b2c3d",
+            "base": "f0e1d2c", "ended_at": 3, "summary": "Two points.",
+            "forge": {"login": "bob", "key": "bob 2026-12-16T11:00:00Z"},
+        },
     ]);
     serde_json::from_value(reviews).unwrap()
 }

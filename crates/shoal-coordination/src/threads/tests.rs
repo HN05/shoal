@@ -1180,6 +1180,37 @@ pub(crate) async fn finding_of(
 }
 
 #[tokio::test]
+async fn a_forge_comment_opens_a_finding_the_user_wrote() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let workspace = tree.child.id.clone();
+    let opened = (fixture.store())
+        .write(move |tx| {
+            let comment = super::findings::ForgeComment {
+                review: ReviewId(1),
+                workspace: &workspace,
+                author: "ann",
+                body: "Rename it.\nIt reads as a count.",
+                post: "**ann** on the forge:\n\nRename it.",
+                code: Vec::new(),
+            };
+            let thread = super::findings::open_forge_comment(tx, &comment)?;
+            Ok(super::findings::by_ids(&tx.read(), &[thread])?.remove(0))
+        })
+        .await
+        .unwrap();
+    assert_eq!(opened.name, "Rename it.");
+    let finding = opened.finding.expect("it is a finding");
+    assert!(
+        !finding.reviewer && finding.severity.is_none(),
+        "{finding:?}"
+    );
+    let first = &opened.posts[0];
+    assert_eq!(first.sender, Sender::User);
+    assert_eq!(first.post.text, "**ann** on the forge:\n\nRename it.");
+}
+
+#[tokio::test]
 async fn the_user_s_threads_list_past_larger_newer_threads() {
     let tree = tree().await;
     let fixture = &tree.fixture;

@@ -169,6 +169,13 @@ pub enum Author {
     Space {
         space: ThreadSpace,
     },
+    /// Someone's review on the PR's forge, which Shoal imported; `user`
+    /// when `login` is the user's own.
+    Forge {
+        login: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        user: bool,
+    },
 }
 
 impl Author {
@@ -177,6 +184,7 @@ impl Author {
             Self::Reviewer { space, .. } => space.label(),
             Self::User => "the user".into(),
             Self::Space { space } => space.label(),
+            Self::Forge { login, .. } => format!("{login} on the forge"),
         }
     }
 }
@@ -290,7 +298,7 @@ impl Review {
     pub fn reviewer(&self) -> Option<&ThreadSpace> {
         match &self.author {
             Author::Reviewer { space, .. } => Some(space),
-            Author::User | Author::Space { .. } => None,
+            Author::User | Author::Space { .. } | Author::Forge { .. } => None,
         }
     }
 
@@ -316,13 +324,15 @@ impl Review {
 
     /// Whether it covers its commit for the review gates: finished, with
     /// every thread it opened or reopened resolved, and, written by the user
-    /// or a space, with comments or approving the work.
+    /// or a space, with comments or approving the work. A review on the
+    /// forge covers it only from the user, since anyone with access to the
+    /// PR can write one there and resolve its comments.
     pub fn covers(&self) -> bool {
+        let approves = self.verdict == Some(Verdict::Approve);
         let judged = match self.author {
             Author::Reviewer { .. } => true,
-            Author::User | Author::Space { .. } => {
-                !self.threads.is_empty() || self.verdict == Some(Verdict::Approve)
-            }
+            Author::User | Author::Space { .. } => !self.threads.is_empty() || approves,
+            Author::Forge { user, .. } => user && (!self.threads.is_empty() || approves),
         };
         self.state == ReviewState::Finished && judged && self.unresolved().next().is_none()
     }
@@ -372,7 +382,7 @@ impl Review {
             ReviewState::Pending => {
                 let state = match self.author {
                     Author::Reviewer { .. } => "reviewing",
-                    Author::User | Author::Space { .. } => "pending",
+                    Author::User | Author::Space { .. } | Author::Forge { .. } => "pending",
                 };
                 match severity_counts(&self.threads) {
                     counts if counts.is_empty() => state.into(),

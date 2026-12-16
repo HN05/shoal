@@ -487,17 +487,19 @@ review gates enforce the reviews, so the forge review only informs.
 ### A published finding links to its forge thread
 
 Publishing links each finding it placed as a line comment to the forge
-thread that comment starts, by the comment's ID, unless `--no-sync`. Not
-every forge's answer to a review names its comments, so Shoal reads the
-PR's review comments after the post and finds each line comment among the
-agent account's by its file, line and text. A finding in the review's body
-has no thread, so it does not sync. The link is a record of its own, which
-goes with its review.
+thread that comment starts, unless `--no-sync`. Not every forge's answer to
+a review names its comments, so the link records the line comment it
+posted, and the next sync pass finds it among the agent account's comments
+by its file, line and text. A pass that cannot read the forge leaves the
+link pending for the next one, so a failed read never loses the sync. A
+finding in the review's body has no thread, so it does not sync. The link
+is a record of its own, which goes with its review.
 
 ### One pass reconciles both sides
 
-Each poll of a PR with linked findings runs a sync pass. It reads the PR's
-forge threads once, and for each link one pure decision, over the thread's
+Each poll of an open PR a space follows runs a sync pass in the workspace
+whose reviews the PR's are, as the review status finds it. One pass runs at a
+time. It reads the PR's forge threads once, and for each link one pure decision, over the thread's
 comments, the finding's posts and what the link recorded as carried, gives
 the posts and resolutions to make on each side. So the forge needs no
 webhook, and a pass that finds nothing new changes nothing.
@@ -512,12 +514,44 @@ webhook, and a pass that finds nothing new changes nothing.
   threads, so it counts as the user's agreement, and a dismissed blocker
   needs no reviewer's.
 - Settling the finding resolves the forge thread, and reopening either side
-  reopens the other, where the forge resolves threads through its API.
+  reopens the other, where the forge resolves threads through its API. A
+  settled finding takes no post, so a reply on the forge waits until the
+  finding reopens; a reopen on the forge reopens it before its reply lands.
 
-The link records each step before the pass makes it, so a crash leaves a
-step undone rather than made twice. A pass reads the forge at once when a
-finding holds a post the forge lacks, and otherwise at most every two
-minutes, since a forge's poll does not always show a resolve or a reply.
+The link records each post before the pass makes it, so a crash leaves a post
+undone rather than made twice, and takes the record back when the post fails,
+so the next pass makes it. A resolution is recorded once made, since a pass
+that finds it made only records it. A pass reads the forge at once when a
+finding holds a post the forge lacks or a link awaits its thread that the last
+read did not already try, and otherwise at most every two minutes, since a
+forge's poll does not always show a resolve or a reply. So a link the forge
+never shows, or a reply it keeps refusing, costs a read only every two
+minutes.
+
+### People's forge reviews import as written reviews
+
+A sync pass also imports each review someone other than the agent account
+submitted on the PR, as a finished review of the owning workspace by its
+author. So a colleague's review on the forge reaches the agent as a review the
+user wrote would, and its line comments become threads that sync both ways.
+An imported review is keyed by its author, submission time and verdict, so a
+pass imports each once. GitLab and Bitbucket report only each person's current
+verdict, without a time, so a verdict there imports when it changes, and one
+that returns to an earlier verdict does not import again. The first read of a PR records the keys of the reviews it
+already holds as the PR's baseline, which imports skip, so a workspace imports
+only reviews written after it started syncing, not the PR's whole history.
+
+An imported review covers the commit the forge says it reviewed, and none
+where the forge names no commit, since the workspace's HEAD may hold commits
+the forge never received. A thread resolved on the forge when it imports is
+dismissed on the next pass. An imported review covers its commit only when
+its author's login is the user's own, since the attestation guards the user's
+judgment, and anyone with access to the PR can approve it there, or comment and
+resolve the comment. Anyone else's comments still block the gates while they
+are open. An import whose forge names no commit, as GitLab's verdicts and
+Bitbucket's reviews come, neither covers nor blocks a commit, since the gates
+read a review by the commit it covers; its threads still sync and reach the
+agent.
 
 ## Reviews across machines
 

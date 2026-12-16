@@ -27,7 +27,7 @@ pub(crate) mod reopens;
 pub(crate) mod select;
 pub(crate) mod target;
 
-pub(crate) use opener::{Opener, OpenerKind};
+pub(crate) use opener::{Opener, OpenerKind, StoredForge};
 
 pub(crate) fn ensure_moved(moved: Transition<ReviewState>) -> Result<()> {
     match moved {
@@ -75,6 +75,7 @@ pub(crate) fn insert(
         head: commits.as_ref().map(|commits| commits.head.clone()),
         base: commits.as_ref().map(|commits| commits.base.clone()),
         part,
+        forge: opener.forge(),
         ..StoredReview::new(
             (id, number),
             (workspace_id, target::stored(target)),
@@ -179,6 +180,12 @@ fn of_workspace<'s>(
     workspace: &SpaceId,
 ) -> impl Iterator<Item = &'s StoredReview> {
     state.find::<ReviewKind>(&BY_WORKSPACE, &Key::new(workspace.as_str()))
+}
+
+pub(crate) fn forge_keys(state: &State, workspace_id: &SpaceId) -> Vec<String> {
+    (of_workspace(state, workspace_id))
+        .filter_map(|review| review.forge.as_ref().map(|forge| forge.key.clone()))
+        .collect()
 }
 
 fn written_by<'s>(
@@ -496,7 +503,7 @@ pub fn set_published(tx: &Write<'_>, id: ReviewId, publication: &Publication) {
 }
 
 pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
-    let Some(review) = stored(db.state(), id).map(review) else {
+    let Some(review) = stored(db.state(), id).map(review).transpose()? else {
         return Ok(None);
     };
     named(db, records, review)?
@@ -525,7 +532,7 @@ pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec
     reviews.sort_by_key(|review| std::cmp::Reverse(review.id));
     let mut listed = Vec::new();
     for review in reviews {
-        if let Some(review) = named(db, records, self::review(review))? {
+        if let Some(review) = named(db, records, self::review(review)?)? {
             listed.push(with_details(db, records, review)?);
         }
     }
@@ -573,8 +580,8 @@ fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {
         .max()
 }
 
-fn review(stored: &StoredReview) -> Review {
-    Review {
+fn review(stored: &StoredReview) -> Result<Review> {
+    Ok(Review {
         id: stored.id,
         number: stored.number,
         workspace_id: stored.workspace_id.clone(),
@@ -582,7 +589,7 @@ fn review(stored: &StoredReview) -> Review {
         workspace: SpaceName::from(String::new()),
         workspace_number: None,
         target: target::read(&stored.target),
-        author: author(stored),
+        author: author(stored)?,
         state: stored.state,
         head: stored.head.clone(),
         base: stored.base.clone(),
@@ -597,19 +604,31 @@ fn review(stored: &StoredReview) -> Review {
         influences: Vec::new(),
         outdated: None,
         part: stored.part.clone().map(CommitPart::from),
-    }
+    })
 }
 
-fn author(stored: &StoredReview) -> Author {
+fn author(stored: &StoredReview) -> Result<Author> {
     let space = || ThreadSpace::here(stored.opener_id.clone());
-    match (stored.opener, &stored.agent) {
+    Ok(match (stored.opener, &stored.agent) {
         (OpenerKind::Reviewer, Some(agent)) => Author::Reviewer {
             space: space(),
             agent: agent.clone(),
         },
         (OpenerKind::User, _) => Author::User,
+        (OpenerKind::Forge, _) => {
+            let forge = (stored.forge.as_ref()).with_context(|| {
+                format!(
+                    "review {} came from the forge but names no author there",
+                    stored.id
+                )
+            })?;
+            Author::Forge {
+                login: forge.login.clone(),
+                user: forge.user,
+            }
+        }
         (OpenerKind::Space | OpenerKind::Reviewer, _) => Author::Space { space: space() },
-    }
+    })
 }
 
 fn with_details(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {

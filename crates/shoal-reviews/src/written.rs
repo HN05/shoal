@@ -272,7 +272,9 @@ fn writes(review: &Review, writer: &Writer) -> bool {
         // The request's scope reached the reviewed workspace, whose
         // reviewer's review is the workspace's to cancel.
         (crate::reviews::Author::Reviewer { .. }, Writer::Space(_)) => true,
-        (crate::reviews::Author::User, Writer::Space(_)) => false,
+        (crate::reviews::Author::User | crate::reviews::Author::Forge { .. }, Writer::Space(_)) => {
+            false
+        }
     }
 }
 

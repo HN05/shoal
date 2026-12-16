@@ -22,6 +22,7 @@ mod code;
 pub mod daemon;
 mod delivery;
 mod head_status;
+mod import;
 pub mod influences;
 mod migrations;
 mod publish;

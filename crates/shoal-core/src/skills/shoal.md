@@ -922,7 +922,10 @@ finding on a line the PR's changes show becomes a line comment, whose
 forge thread then syncs with the finding unless `--no-sync`: a reply on
 the forge lands in the finding, a post in the finding replies there, and a
 resolve on the forge by anyone but the agent account settles the finding
-as `dismissed`. A review a trigger started publishes itself.
+as `dismissed`. A review a trigger started publishes itself. A review
+someone else submits on the forge arrives as a review by `<login> on the
+forge`, whose line comments are threads that sync the same way; an
+approval there counts for the gates only from the user.
 
 ### Your own review of a space below
 

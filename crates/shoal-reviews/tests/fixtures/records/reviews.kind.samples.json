@@ -153,5 +153,47 @@
     },
     "verdict": "comment",
     "workspace_id": "work"
+  },
+  {
+    "base": "f0e1d2c",
+    "created_at": 1,
+    "ended_at": 3,
+    "forge": {
+      "key": "ann 2026-12-16T10:00:00Z",
+      "login": "ann",
+      "user": true
+    },
+    "head": "a1b2c3d",
+    "id": 9,
+    "number": 9,
+    "opener": "forge",
+    "opener_id": "00000000-0000-0000-0000-000000000000",
+    "state": "finished",
+    "target": {
+      "kind": "workspace"
+    },
+    "verdict": "approve",
+    "workspace_id": "work"
+  },
+  {
+    "base": "f0e1d2c",
+    "created_at": 1,
+    "ended_at": 3,
+    "forge": {
+      "key": "bob 2026-12-16T11:00:00Z",
+      "login": "bob"
+    },
+    "head": "a1b2c3d",
+    "id": 10,
+    "number": 10,
+    "opener": "forge",
+    "opener_id": "00000000-0000-0000-0000-000000000000",
+    "state": "finished",
+    "summary": "Two points.",
+    "target": {
+      "kind": "workspace"
+    },
+    "verdict": "request_changes",
+    "workspace_id": "work"
   }
 ]

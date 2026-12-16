@@ -68,6 +68,6 @@ pub fn writer(state: &State, id: ReviewId) -> Option<Writer> {
     match crate::store::opener(state, id)? {
         (OpenerKind::User, _) => Some(Writer::User),
         (OpenerKind::Space, id) => Some(Writer::Space(id)),
-        (OpenerKind::Reviewer, _) => None,
+        (OpenerKind::Reviewer | OpenerKind::Forge, _) => None,
     }
 }

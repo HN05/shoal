@@ -51,6 +51,7 @@ fn forge_threads(
             comments,
         }],
         agent: AGENT.into(),
+        user: None,
         resolves: true,
     }
 }

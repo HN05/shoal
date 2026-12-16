@@ -255,6 +255,10 @@ fn unresolved(review: &Review, head: &CommitId) -> String {
             "has unresolved findings; resolve each with shoal thread resolve"
         }
         Author::User | Author::Space { .. } => "has unresolved comments, which its writer resolves",
+        Author::Forge { .. } => {
+            "has unresolved comments from the forge, which settle as their forge threads do or \
+             as you resolve them"
+        }
     };
     let mut text = format!("{} of {} {resolves}:", review.selector(), head.short());
     for thread in review.unresolved() {

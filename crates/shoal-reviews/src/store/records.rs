@@ -6,7 +6,7 @@ use shoal_refs::CommitId;
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
 use shoal_store::{Key, State};
 
-use super::{OpenerKind, target::Stored as StoredTarget};
+use super::{OpenerKind, opener::StoredForge, target::Stored as StoredTarget};
 use crate::agent::Agent;
 use crate::reviews::{CommitPart, Publication, ReviewId, ReviewState, Verdict};
 
@@ -115,6 +115,9 @@ pub(crate) struct StoredReview {
     pub vouched: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<StoredPart>,
+    /// Who wrote it on the forge, for a review Shoal imported from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forge: Option<StoredForge>,
 }
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
@@ -188,6 +191,7 @@ impl StoredReview {
             untold: false,
             vouched: 0,
             part: None,
+            forge: None,
         }
     }
 }

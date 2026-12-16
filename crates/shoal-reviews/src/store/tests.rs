@@ -478,3 +478,15 @@ fn other_reviewer(tx: &Write<'_>) -> Result<SpaceId> {
     shoal_store::test_support::seeds::workspace(tx, &other)?;
     Ok(other.id)
 }
+
+#[test]
+fn a_review_from_the_forge_without_its_author_there_is_refused() {
+    let stored: records::StoredReview = serde_json::from_value(serde_json::json!({
+        "id": 9, "workspace_id": "work", "number": 9, "target": {"kind": "workspace"},
+        "opener": "forge", "opener_id": "00000000-0000-0000-0000-000000000000",
+        "state": "finished", "verdict": "approve", "created_at": 1, "ended_at": 3,
+    }))
+    .unwrap();
+    let refused = review(&stored).unwrap_err();
+    assert!(refused.to_string().contains("names no author"), "{refused}");
+}

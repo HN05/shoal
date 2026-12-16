@@ -362,6 +362,13 @@ class AuditEntry:
 
 
 @dataclass(frozen=True)
+class AuthorForge:
+    by: Literal["forge"]
+    login: str
+    user: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class AuthorReviewer:
     by: Literal["reviewer"]
     space: ThreadSpace
@@ -8634,7 +8641,7 @@ Allowed = Literal["deny", "direct"]
 Approvals = Union[ApprovalRequest, List[ApprovalRequest]]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]
 Attacher = Union[AttacherUser, AttacherAgent]
-Author = Union[AuthorReviewer, AuthorUser, AuthorSpace]
+Author = Union[AuthorReviewer, AuthorUser, AuthorSpace, AuthorForge]
 Availability = Literal["always_on", "intermittent"]
 BlockerKind = Literal["space", "launch", "issue", "pr", "ci_run", "setup"]
 Blocking = Union[BlockingEntity, BlockingNamed]

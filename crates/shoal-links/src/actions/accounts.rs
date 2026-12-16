@@ -19,6 +19,11 @@ impl Links {
         }
     }
 
+    /// The user's own logins.
+    pub fn user_account(&self) -> Account {
+        self.forges.user_account()
+    }
+
     /// The forge of the workspace's `origin`, with the agent account.
     pub async fn workspace_forge_account(
         &self,

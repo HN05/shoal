@@ -197,6 +197,8 @@ pub struct ForgeThreads {
     pub reviews: Vec<ForgeReview>,
     /// The login Shoal posts as, whose comments are its own.
     pub agent: String,
+    /// The user's own login there, where the user has one.
+    pub user: Option<String>,
     /// Whether the forge resolves threads through its API.
     pub resolves: bool,
 }
@@ -235,6 +237,16 @@ pub struct FindingThread<'a> {
     pub code: &'a [FindingCode],
 }
 
+pub struct ForgeCommentThread<'a> {
+    pub review: ReviewId,
+    pub workspace: &'a SpaceId,
+    pub author: &'a str,
+    pub body: &'a str,
+    /// The opening post, normalized as the forge thread's replies are.
+    pub post: &'a str,
+    pub code: &'a [FindingCode],
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FindingCode {
     pub commit: CommitId,
@@ -262,6 +274,8 @@ pub trait ThreadRecords: Send + Sync {
     /// The thread holds its posts until its review is submitted, and tells
     /// no one: the review's own alert names its threads.
     fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64>;
+
+    fn open_forge_comment(&self, tx: &Write<'_>, comment: &ForgeCommentThread<'_>) -> Result<i64>;
 
     fn fixed_finding(
         &self,

@@ -24,8 +24,9 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 use shoal_reviews::daemon::{
-    FindingThread, Forge, ForgeThreads, Messages, NewReviewer, Pulls, Records, Repositories,
-    ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
+    FindingThread, Forge, ForgeCommentThread, ForgeThreads, Messages, NewReviewer, Pulls, Records,
+    Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads,
+    Worktrees,
 };
 
 use super::{
@@ -316,13 +317,16 @@ impl Forge for Manager {
             let (forge, account) = self.links.origin_forge_account(workdir).await?;
             pull.belongs_to(&forge)?;
             let number = PullNumber::new(pull.number().get());
-            let (reviews, agent) = tokio::try_join!(
+            let user_account = self.links.user_account();
+            let (reviews, agent, user) = tokio::try_join!(
                 forge.pr_reviews(&account, number),
                 forge.account_login(&account),
+                forge.signed_in_login(&user_account),
             )?;
             Ok(ForgeThreads {
                 reviews,
                 agent,
+                user,
                 resolves: forge.supports(Capability::ResolveThreads),
             })
         })
@@ -408,6 +412,25 @@ impl ThreadRecords for ReviewRecords {
             code,
         };
         super::threads::findings::open(tx, &finding)
+    }
+
+    fn open_forge_comment(&self, tx: &Write<'_>, comment: &ForgeCommentThread<'_>) -> Result<i64> {
+        let code = (comment.code.iter())
+            .map(|code| super::threads::findings::FindingCode {
+                commit: &code.commit,
+                at: &code.at,
+                snippet: code.snippet.as_deref(),
+            })
+            .collect();
+        let comment = super::threads::findings::ForgeComment {
+            review: comment.review,
+            workspace: comment.workspace,
+            author: comment.author,
+            body: comment.body,
+            post: comment.post,
+            code,
+        };
+        super::threads::findings::open_forge_comment(tx, &comment)
     }
 
     fn fixed_finding(

@@ -16,7 +16,8 @@
       "enum": [
         "reviewer",
         "user",
-        "space"
+        "space",
+        "forge"
       ],
       "type": "string"
     },
@@ -76,6 +77,25 @@
           "type": "object"
         }
       ]
+    },
+    "StoredForge": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "user": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "login",
+        "key"
+      ],
+      "type": "object"
     },
     "StoredPart": {
       "additionalProperties": false,
@@ -226,6 +246,16 @@
       "anyOf": [
         {
           "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "forge": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredForge"
         },
         {
           "type": "null"

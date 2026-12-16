@@ -23,9 +23,9 @@ use crate::{
     Reviews,
     config::{Config, Effective, repo::ConfigLayers},
     daemon::{
-        Alerts, Daemon, FindingCode, FindingThread, Forge, ForgeThreads, Machines, Messages,
-        Notices, Pulls, Records, Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords,
-        Spaces, ThreadRecords, Threads, Worktrees,
+        Alerts, Daemon, FindingCode, FindingThread, Forge, ForgeCommentThread, ForgeThreads,
+        Machines, Messages, Notices, Pulls, Records, Repositories, ReviewerSpaces, Scope, Settings,
+        SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
     },
     forge::items::{action::ThreadChange, reference::ItemRef, review::NewReview},
     model::Workspace,
@@ -399,6 +399,29 @@ impl SpaceRecords for StandInRecords {
 }
 
 impl ThreadRecords for StandInRecords {
+    fn open_forge_comment(&self, tx: &Write<'_>, comment: &ForgeCommentThread<'_>) -> Result<i64> {
+        let finding = FindingThread {
+            review: comment.review,
+            reviewer: comment.workspace,
+            workspace: comment.workspace,
+            severity: Severity::Nit,
+            title: comment.body,
+            body: comment.post,
+            code: comment.code,
+        };
+        let id = self.open_finding(tx, &finding)?;
+        let mut threads = self.threads.lock().unwrap();
+        if let Some(thread) = threads.iter_mut().find(|thread| thread.id == id) {
+            thread.finding = Some(Finding {
+                severity: None,
+                review: Some(comment.review),
+                reviewer: false,
+            });
+            (thread.opener, thread.opener_space, thread.held) = (Sender::User, None, false);
+        }
+        Ok(id)
+    }
+
     fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
         let mut threads = self.threads.lock().unwrap();
         let item = u32::try_from(threads.len()).unwrap() + 1;

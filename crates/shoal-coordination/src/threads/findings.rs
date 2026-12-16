@@ -92,6 +92,66 @@ pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
     Ok(id)
 }
 
+/// A comment of someone's review on the forge, whose thread the user opens
+/// for its author in the reviewed workspace, which holds it.
+pub struct ForgeComment<'a> {
+    pub review: ReviewId,
+    pub workspace: &'a SpaceId,
+    /// Who wrote it on the forge.
+    pub author: &'a str,
+    pub body: &'a str,
+    /// The opening post, which names its author.
+    pub post: &'a str,
+    /// Where it is in the reviewed commit.
+    pub code: Vec<FindingCode<'a>>,
+}
+
+/// Open the `review` thread of `comment` for the user, numbered in the
+/// reviewed workspace, named for the body's first line and opened with its
+/// post; the thread's record ID.
+pub fn open_forge_comment(tx: &Write<'_>, comment: &ForgeComment<'_>) -> Result<i64> {
+    let first = comment.body.lines().find(|line| !line.trim().is_empty());
+    let name = shoal_text::cut_bytes(one_line(first.unwrap_or(comment.author)), MAX_MESSAGE_LEN);
+    let holder = ThreadSpace::here(comment.workspace.clone());
+    let new = NewThread {
+        kind: ThreadKind::Review,
+        finding: Some(Finding {
+            severity: None,
+            review: Some(comment.review),
+            reviewer: false,
+        }),
+        held: false,
+        name: &name,
+        opener: Opener::User,
+        space_id: comment.workspace,
+        holder: Some(&holder),
+    };
+    let id = records::insert_thread(tx, &new)?;
+    let code = (comment.code.iter())
+        .map(|code| finding_code(&tx.read(), comment.workspace, code))
+        .collect::<Result<Vec<_>>>()?;
+    let post = NewPost {
+        text: comment.post.to_owned(),
+        ..NewPost::default()
+    };
+    let new = NewRecord {
+        thread: id,
+        author: Author {
+            side: Some(Side::Opener),
+            sender: Sender::User,
+            space: None,
+        },
+        post: &post,
+        files: &[],
+        code: &code,
+        in_chat: false,
+        forwards: None,
+        invited: &[],
+    };
+    records::insert_post(tx, &new)?;
+    Ok(id)
+}
+
 /// The reference to `code` the opening post of a finding's thread makes, in
 /// the worktree of the workspace `workspace` that holds it.
 fn finding_code(db: &Read<'_>, workspace: &SpaceId, code: &FindingCode<'_>) -> Result<NewCode> {

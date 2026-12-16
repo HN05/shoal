@@ -28,6 +28,7 @@ use crate::{
 mod decide;
 pub(crate) mod records;
 
+pub(crate) use decide::imported_text;
 use decide::{Settle, Steps, decide};
 use records::{ForgeThread, LinkWriter, StoredLink};
 
@@ -75,8 +76,9 @@ impl Reviews {
 
     /// Carry what is new on each side between the published findings of
     /// `pull`, which the workspace `owner` owns, and their forge threads,
-    /// when [`read_due`] says to read the forge. One pass runs at a time, so
-    /// two polls of the PR never carry a step twice.
+    /// and import the reviews people wrote there since, when [`read_due`]
+    /// says to read the forge. One pass runs at a time, so two polls of the
+    /// PR never carry a step twice.
     pub async fn sync_pull(
         &self,
         daemon: &dyn Daemon,
@@ -85,9 +87,6 @@ impl Reviews {
     ) -> Result<()> {
         let _syncing = self.syncing.lock().await;
         let links = records::of_pull(&self.store.state(), pull);
-        if links.is_empty() {
-            return Ok(());
-        }
         let findings = self.findings(&links).await?;
         if !self.forge_read_due(pull, &links, &findings) {
             return Ok(());
@@ -113,7 +112,7 @@ impl Reviews {
                 log!("syncing finding {} with {pull}: {error:#}", link.thread);
             }
         }
-        Ok(())
+        self.import_reviews(daemon, &space, pull, &read).await
     }
 
     /// The findings `links` link.

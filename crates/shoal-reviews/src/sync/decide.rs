@@ -83,7 +83,7 @@ pub(crate) fn decide(
 
 /// A forge comment by `author` as a post takes it: lines without other
 /// control characters, cut to the length of a post.
-fn imported_text(author: &str, body: &str) -> String {
+pub(crate) fn imported_text(author: &str, body: &str) -> String {
     let body: String = (body.replace("\r\n", "\n").chars())
         .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
         .collect();

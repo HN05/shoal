@@ -597,6 +597,26 @@
             "space"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by": {
+              "const": "forge",
+              "type": "string"
+            },
+            "login": {
+              "type": "string"
+            },
+            "user": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "by",
+            "login"
+          ],
+          "type": "object"
         }
       ]
     },

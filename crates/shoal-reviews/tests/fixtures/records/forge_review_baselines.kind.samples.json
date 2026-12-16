@@ -1,0 +1,9 @@
+[
+  {
+    "keys": [
+      "bot 2026-12-16T10:00:00Z"
+    ],
+    "pull": "https://forge.example/team/repo/pulls/12",
+    "workspace_id": "work"
+  }
+]
