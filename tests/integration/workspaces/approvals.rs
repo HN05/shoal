@@ -1224,7 +1224,11 @@ fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
     let workspace = fixture.add("agent");
     let args = ["acquire", "resource", "signing", "--reason", "sign build"];
     let previous = pending_approval(scoped_command(&fixture, "agent", &args));
-    fs::write(fixture.root.path().join(".config/shoal/config.toml"), "").unwrap();
+    fs::write(
+        fixture.root.path().join(".config/shoal/config.toml"),
+        support::fixture::NO_HOST_LOAD,
+    )
+    .unwrap();
     fs::write(
         Path::new(workspace["path"].as_str().unwrap()).join(".shoal.toml"),
         config,
@@ -1238,7 +1242,8 @@ fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
         "--approve",
         current["selector"].as_str().unwrap(),
     ]);
-    assert!(scoped_command(&fixture, "agent", &args).status.success());
+    let acquired = scoped_command(&fixture, "agent", &args);
+    assert!(acquired.status.success(), "{}", printed(&acquired));
     fixture.ok(&[
         "release",
         "resource",

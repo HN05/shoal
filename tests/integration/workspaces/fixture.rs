@@ -530,19 +530,16 @@ pub(crate) fn scoped_hook(
 
 pub(crate) fn scoped_command(fixture: &Fixture, workspace: &str, args: &[&str]) -> Output {
     let workspace = fixture.id(workspace);
-    fixture
-        .command()
-        .args([
-            "run",
-            "--workspace",
-            &workspace,
-            "--",
-            support::shoal_binary(),
-            "--json",
-        ])
-        .args(args)
-        .output()
-        .unwrap()
+    let mut command = fixture.command();
+    command.args([
+        "run",
+        "--workspace",
+        &workspace,
+        "--",
+        support::shoal_binary(),
+        "--json",
+    ]);
+    fixture.output(command.args(args))
 }
 
 pub(crate) fn ask(fixture: &Fixture, workspace: &str, name: &str, post: &[&str]) -> Value {
