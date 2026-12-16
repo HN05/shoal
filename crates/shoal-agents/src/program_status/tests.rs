@@ -1,3 +1,5 @@
+mod reporting;
+
 use super::{decision, facts::Facts};
 use crate::daemon::{Steps, Waiting};
 use crate::state::{AgentState, TurnFailure};

@@ -996,6 +996,8 @@ pub trait SpaceRecords: Send + Sync {
     /// until it ends.
     fn moving_spaces(&self, state: &State) -> HashSet<SpaceId>;
 
+    fn status_interests(&self, id: &SpaceId) -> Vec<shoal_store::watches::Interest>;
+
     /// What the space `id` records that its agent's terminal shows, with
     /// `pushing` telling which operations still push what the user
     /// approved; none once the space is gone.

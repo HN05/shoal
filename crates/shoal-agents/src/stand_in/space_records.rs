@@ -6,7 +6,9 @@ use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::{Read, State, Write};
+use shoal_store::space_records::SpaceKind;
+use shoal_store::watches::Interest;
+use shoal_store::{Key, Read, State, Write};
 
 use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
@@ -73,6 +75,10 @@ impl SpaceRecords for Recorded {
     /// No move takes a space.
     fn moving_spaces(&self, _: &State) -> HashSet<SpaceId> {
         HashSet::new()
+    }
+
+    fn status_interests(&self, id: &SpaceId) -> Vec<Interest> {
+        vec![Interest::one::<SpaceKind>(Key::new(id.as_str()))]
     }
 
     fn space_status(

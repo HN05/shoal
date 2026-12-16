@@ -667,6 +667,21 @@ coordinating agent holds does not, since `blocked` means the user must act.
 Completion and ready marks show as `done` only between the agent's turns, so a
 new turn replaces them.
 
+### When the daemon reads status
+
+Once a wrapper opts in, the daemon [watches](daemon.md#announced-changes)
+the inputs for its space and execution before reading the first report.
+A post reaches the space that shows the question. A stop reaches the space
+that queued the automatic restore. A move reaches both the former and new
+owners. Unlinking a ready item removes its [mark](progress.md#ready-marks)
+in the same commit.
+
+The first relevant change starts a 200 ms window. Later changes share
+that window without extending it. When the window ends, the daemon drains
+pending changes and reads all the current facts, even after overflow.
+Changes during a read or send stay pending for the next window. The daemon
+sends only changed reports and stops watching when the execution ends.
+
 ### The wrapper writes reports
 
 The daemon decides each report from the space's records. It sends the report

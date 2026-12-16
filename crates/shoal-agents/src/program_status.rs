@@ -3,10 +3,12 @@
 //! execution wrapper once the wrapper says its terminal reads the protocol.
 pub mod decision;
 pub mod facts;
+mod inputs;
 
-use std::{future::Future, time::Duration};
+use std::time::Duration;
 
 use shoal_protocol::program_status::ProgramStatus;
+use shoal_store::watches::Watch;
 use tokio::sync::watch;
 
 use crate::agent::Agent;
@@ -41,39 +43,25 @@ impl Reports {
         let Some(agent) = &self.agent else {
             return;
         };
-        // Watch before reading, so a change in between still reports.
-        let mut changes = agents.store.watch_changes();
-        let wanted = async { wanted.wait_for(|wanted| *wanted).await.ok().map(drop) };
-        if !before_end(&mut ended, wanted).await {
-            return;
+        tokio::select! {
+            biased;
+            _ = ended.wait_for(|ended| *ended) => return,
+            Ok(_) = wanted.wait_for(|wanted| *wanted) => {}
         }
         let reports_itself = self.reports_itself(daemon, agent).await;
-        let mut sent = None;
-        while self
-            .send_change(agents, controls, reports_itself, &mut sent)
-            .await
-            && before_end(&mut ended, settled(&mut changes)).await
-        {}
-    }
-
-    /// Send the space's status unless it is the one `sent`; whether the
-    /// wrapper still hears it.
-    async fn send_change(
-        &self,
-        agents: &Agents,
-        controls: &Controls,
-        reports_itself: bool,
-        sent: &mut Option<ProgramStatus>,
-    ) -> bool {
-        let status = self.status(agents, reports_itself).await;
-        let Some(status) = status.filter(|status| sent.as_ref() != Some(status)) else {
-            return true;
-        };
-        let control = Control::ProgramStatus {
-            status: status.clone(),
-        };
-        *sent = Some(status);
-        controls.send(&control).await.is_ok()
+        let changes = inputs::watch(agents, &self.space.id, &self.execution);
+        report(
+            changes,
+            ended,
+            || self.status(agents, reports_itself),
+            async |status| {
+                controls
+                    .send(&Control::ProgramStatus { status })
+                    .await
+                    .is_ok()
+            },
+        )
+        .await;
     }
 
     /// Whether `agent` reports its own turns to the terminal.
@@ -101,30 +89,32 @@ impl Reports {
     }
 }
 
-/// The next change of the store, once a burst of changes settles; none once
-/// the store stops.
-async fn settled(changes: &mut watch::Receiver<()>) -> Option<()> {
-    changes.changed().await.ok()?;
-    tokio::time::sleep(SETTLE).await;
-    changes.borrow_and_update();
-    Some(())
+async fn report(
+    mut changes: Watch,
+    mut ended: watch::Receiver<bool>,
+    mut read: impl AsyncFnMut() -> Option<ProgramStatus>,
+    mut send: impl AsyncFnMut(ProgramStatus) -> bool,
+) {
+    let mut sent = None;
+    loop {
+        if let Some(status) = read().await.filter(|status| sent.as_ref() != Some(status)) {
+            if !send(status.clone()).await {
+                return;
+            }
+            sent = Some(status);
+        }
+        tokio::select! {
+            biased;
+            _ = ended.wait_for(|ended| *ended) => return,
+            () = settled(&mut changes) => {}
+        }
+    }
 }
 
-/// Whether `wait` gives a value before the connection ends. A wait that
-/// gives none, such as on a closed channel, waits for the end.
-async fn before_end(
-    ended: &mut watch::Receiver<bool>,
-    wait: impl Future<Output = Option<()>>,
-) -> bool {
-    let waited = tokio::select! {
-        biased;
-        _ = ended.wait_for(|ended| *ended) => return false,
-        waited = wait => waited,
-    };
-    if waited.is_none() {
-        let _ = ended.wait_for(|ended| *ended).await;
-    }
-    waited.is_some()
+async fn settled(changes: &mut Watch) {
+    changes.changed().await;
+    tokio::time::sleep(SETTLE).await;
+    changes.drain();
 }
 
 #[cfg(test)]

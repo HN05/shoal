@@ -64,6 +64,13 @@ impl SpaceRecords for AgentRecords {
         shoal_spaces::spaces::export::records::taken::moving_spaces(state)
     }
 
+    fn status_interests(&self, id: &SpaceId) -> Vec<shoal_store::watches::Interest> {
+        let mut interests = Vec::from(spaces::status::terminal_interests(id));
+        interests.extend(threads::user_turn_interests(id));
+        interests.push(approvals::request_interest(id));
+        interests
+    }
+
     fn space_status(
         &self,
         db: &Read<'_>,
