@@ -1,8 +1,12 @@
-use super::{Identity, Image, Lineage, alive, lineage, platform};
+use super::{Identity, Lineage, alive, lineage, platform};
 use crate::protocol::timing;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
-use std::time::Duration;
+pub(super) use visibility::{Visibility, visibility};
+#[cfg(test)]
+pub(super) use visibility::visibility_with;
+
+mod visibility;
 
 pub(super) struct Observed {
     pub(super) lineage: Lineage,
@@ -27,11 +31,8 @@ pub(super) enum Marker {
 }
 
 impl Marks {
-    pub(super) fn read(environment: &[Vec<u8>]) -> Self {
-        // Inventories read every process's environment, few of whose entries
-        // are Shoal's; only those are searched for each marker.
-        let shoal: Vec<&[u8]> = (environment.iter())
-            .map(Vec::as_slice)
+    fn read<'a>(environment: impl Iterator<Item = &'a [u8]>) -> Self {
+        let shoal: Vec<_> = environment
             .filter(|entry| entry.starts_with(SHOAL_PREFIX.as_bytes()))
             .collect();
         let value = |variable: &str| {
@@ -76,6 +77,17 @@ pub(super) enum Evidence {
     Elevated,
 }
 
+impl Evidence {
+    pub(super) fn read<'a>(environment: impl Iterator<Item = &'a [u8]>) -> Self {
+        let marks = Marks::read(environment);
+        if marks.is_empty() {
+            Self::Unmarked
+        } else {
+            Self::Marked(marks)
+        }
+    }
+}
+
 /// Whether `identity` was started with `variable` set. An environment that
 /// cannot be read counts as without it.
 pub(crate) fn started_with(identity: &Identity, variable: &str) -> bool {
@@ -101,7 +113,7 @@ pub(super) fn observe_with(
         return Ok(None);
     };
     let evidence = match visibility(&lineage.identity, deadline)? {
-        Visibility::Environment(environment) if environment.is_empty() && hides(pid) => {
+        Visibility::Empty if hides(pid) => {
             // A process that exited fails the check as if it hid its
             // environment.
             if !alive(&lineage.identity)? {
@@ -110,13 +122,9 @@ pub(super) fn observe_with(
             Evidence::Hidden
         }
         Visibility::Environment(environment) => {
-            let marks = Marks::read(&environment);
-            if marks.is_empty() {
-                Evidence::Unmarked
-            } else {
-                Evidence::Marked(marks)
-            }
+            Evidence::read(environment.iter().map(Vec::as_slice))
         }
+        Visibility::Empty => Evidence::Unmarked,
         Visibility::Unreadable => Evidence::Unreadable,
         Visibility::Gone => return Ok(None),
     };
@@ -128,73 +136,6 @@ pub(super) fn observe_elevated(pid: u32) -> Result<Option<Observed>> {
         lineage,
         evidence: Evidence::Elevated,
     }))
-}
-
-pub(super) enum Visibility {
-    Environment(Vec<Vec<u8>>),
-    Unreadable,
-    Gone,
-}
-
-/// Linux reads an empty environment while a process replaces its image and
-/// after an exiting process releases its memory; neither is evidence about
-/// ownership. Wait for loading images, then confirm a settled empty read.
-pub(super) fn visibility(identity: &Identity, deadline: std::time::Instant) -> Result<Visibility> {
-    visibility_with(identity, deadline, platform::environment)
-}
-
-pub(super) fn visibility_with(
-    identity: &Identity,
-    deadline: std::time::Instant,
-    mut environment: impl FnMut(u32) -> Result<Vec<Vec<u8>>>,
-) -> Result<Visibility> {
-    loop {
-        let read = environment(identity.pid);
-        if !alive(identity)? {
-            return Ok(Visibility::Gone);
-        }
-        match read {
-            Ok(environment) if !environment.is_empty() => {
-                return Ok(Visibility::Environment(environment));
-            }
-            // Without CAP_SYS_PTRACE, Linux refuses an exiting process's
-            // environment. A refusal also hides env_end, so never wait on it.
-            Err(_) => match platform::image(identity.pid)? {
-                Image::Ended => return Ok(Visibility::Gone),
-                _ if platform::REFUSED_WHILE_LOADING && std::time::Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(1));
-                    continue;
-                }
-                _ => return Ok(Visibility::Unreadable),
-            },
-            Ok(_) => {}
-        }
-        match platform::image(identity.pid)? {
-            Image::Ended => return Ok(Visibility::Gone),
-            Image::Loading if std::time::Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            Image::Loading => return Ok(Visibility::Unreadable),
-            // The image may have settled after the empty read.
-            Image::Settled => {
-                let read = environment(identity.pid);
-                // The PID may have gone to another process since the read.
-                if !alive(identity)? {
-                    return Ok(Visibility::Gone);
-                }
-                match read {
-                    Ok(environment) => return Ok(Visibility::Environment(environment)),
-                    Err(_)
-                        if platform::REFUSED_WHILE_LOADING
-                            && std::time::Instant::now() < deadline =>
-                    {
-                        std::thread::sleep(Duration::from_millis(1));
-                    }
-                    Err(_) => return Ok(Visibility::Unreadable),
-                }
-            }
-        }
-    }
 }
 
 /// Whether the process's own environment, read rather than hidden, lacks

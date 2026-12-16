@@ -631,10 +631,8 @@ async fn an_adopted_job_with_a_hidden_environment_is_unreadable() -> Result<()> 
     let pid = std::str::from_utf8(&output.stdout)?.trim().parse()?;
     let job = capture(pid)?.context("background job")?;
     let deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
-    let hidden = matches!(
-        visibility(&job, deadline)?,
-        Visibility::Environment(environment) if environment.is_empty()
-    ) && platform::hides_environment(pid);
+    let hidden = matches!(visibility(&job, deadline)?, Visibility::Empty)
+        && platform::hides_environment(pid);
     // Its own memory, which no other test's inventory can tell about the job.
     let scan = super::Inventories::default()
         .scan_marked(
@@ -880,10 +878,10 @@ async fn settled_empty_environment_is_readable_and_has_no_execution_marker() {
         .unwrap();
     let identity = capture(child.id().unwrap()).unwrap().unwrap();
     let deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
-    let Visibility::Environment(environment) = visibility(&identity, deadline).unwrap() else {
-        panic!("settled empty environment must be readable");
-    };
-    assert!(environment.is_empty());
+    assert!(matches!(
+        visibility(&identity, deadline).unwrap(),
+        Visibility::Empty
+    ));
     let scan = Inventories::default()
         .scan(HashSet::from(["unrelated-execution".into()]))
         .await
