@@ -1,47 +1,14 @@
 //! The recorded runs of a key replayed as each ran: matched step by step
 //! against the whole runs before it, and counted at what that predicts,
 //! within the estimate those runs set.
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
-use serde::Deserialize;
 use shoal_curves::{Cpu, Forecast, Programs, READ_STEP, Reading, Step};
 use shoal_protocol::runs::CommandKey;
 
 use super::*;
-use crate::run_usage::{RunUsage, expected_memory, record_run};
-use crate::time::UnixTime;
-
-/// A key's runs as `scripts/run_curves.py` writes them, the earliest first.
-#[derive(Deserialize)]
-struct Fixture {
-    runs: Vec<RecordedRun>,
-}
-
-#[derive(Deserialize)]
-struct RecordedRun {
-    ended_at: UnixTime,
-    whole: bool,
-    oom_killed: bool,
-    peak_memory: u64,
-    duration: u64,
-    curve: Curve,
-}
-
-impl RecordedRun {
-    fn usage(&self) -> RunUsage {
-        RunUsage {
-            ended_at: self.ended_at,
-            peak_memory: self.peak_memory,
-            duration: Duration::from_secs(self.duration),
-            whole: self.whole,
-            oom_killed: self.oom_killed,
-            estimate: None,
-            pauses: Vec::new(),
-            stop: None,
-            curve: self.curve.clone(),
-        }
-    }
-}
+use crate::run_usage::recorded::{Fixture, RecordedRun};
+use crate::run_usage::{expected_memory, record_run};
 
 /// What one run's replay predicted at each step it predicted: the cost
 /// per unit, what that counts the run at, and the most the run used per
@@ -142,8 +109,7 @@ fn replay(fixture: &Fixture) -> Vec<Replayed> {
 }
 
 fn test_runs() -> Vec<Replayed> {
-    let fixture = include_str!("../../../tests/fixtures/test_curves.json");
-    replay(&serde_json::from_str(fixture).expect("a fixture of run_curves.py"))
+    replay(&Fixture::test_runs())
 }
 
 #[test]

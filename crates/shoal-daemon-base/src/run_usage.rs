@@ -28,6 +28,8 @@ mod estimates;
 mod history;
 mod jobs;
 mod lower_bounds;
+#[cfg(test)]
+mod recorded;
 pub use calibration::{COVERED, overrun_bound};
 use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use curves::{earlier_curves, predicted_memory};
