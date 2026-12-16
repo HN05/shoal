@@ -414,6 +414,7 @@ impl Agents {
             return Ok(false);
         };
         self.mark_backfilled(&granted, &admission.backfilled);
+        self.rank_granted_jobs(&work, &granted);
         self.limit_to_room(&granted, &admission.margin_given_way);
         let now = clock();
         let waits = self.leaving_waits(&work, &granted, agent_memory, now);
@@ -532,6 +533,20 @@ impl Agents {
             .cloned()
             .collect();
         self.agent_queue.mark_backfilled(&passed);
+    }
+
+    /// Keep the band each granted CI job of `work` ranks in, by the space
+    /// it runs in, which its jobs' grants compare with a booking's.
+    fn rank_granted_jobs(&self, work: &WaitingWork, granted: &Granted) {
+        let jobs = (work.entries.iter())
+            .filter(|entry| matches!(entry.work, Work::Job { .. } | Work::PooledJob { .. }))
+            .filter(|entry| granted.entries.contains(&entry.id));
+        let spaces = (jobs.filter_map(|entry| {
+            let (space, _) = (work.spaced.iter()).find(|(_, (id, _))| *id == entry.id)?;
+            Some((space.clone(), entry.band))
+        }))
+        .collect::<Vec<_>>();
+        self.agent_queue.rank_granted_jobs(spaces);
     }
 
     /// Record the bytes each granted run that started only as its margin
@@ -689,8 +704,12 @@ impl Agents {
         let memory = self.agent_queue.memory_reading(healthy);
         let starting = self.agent_queue.starting_runs();
         let ordered = in_rank_order(builds.collect(), &ranked.builds_highest_first);
+        // The stop order ranks no running CI job, so each keeps the band it
+        // started in.
+        let mut bands = self.agent_queue.running_job_bands();
+        bands.extend(ranked.build_bands.clone());
         JobsOfBuilds {
-            bands: ranked.build_bands.clone(),
+            bands,
             ..JobsOfBuilds::new(ordered, (memory, starting))
         }
     }

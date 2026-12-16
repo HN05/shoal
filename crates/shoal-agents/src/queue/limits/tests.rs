@@ -2398,3 +2398,30 @@ fn a_booking_counts_the_booked_build_at_its_whole_margin() {
         "{held:?}"
     );
 }
+
+/// A pooled job of a 6 GiB median and a 4 GiB margin bids at 8 GiB beside
+/// running builds whose margins pool to 3 GiB. Once the hub grants it, its
+/// claim counts it as its bid did, so 9 GiB free lets it start.
+#[test]
+fn a_won_job_claims_what_it_bid_beside_the_running_builds_pool() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let noisy = |id| noisy_job(id, 6 * GIB, 4 * GIB);
+    let Work::Job { cost } = noisy("won").work else {
+        unreachable!("a noisy job is a job");
+    };
+    let limits = Limits {
+        won: vec![Won {
+            job: Some(cost),
+            ..won_start("won", new)
+        }],
+        margin_pool: 3 * GIB,
+        budget: Some(capacity::Budget {
+            free: 9 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        ..dynamic(free(9 * GIB))
+    };
+    let pass = super::admit(&[], &[noisy("won")], &limits, false);
+    assert_eq!(pass.admitted, ["won"], "{:?}", pass.held);
+}

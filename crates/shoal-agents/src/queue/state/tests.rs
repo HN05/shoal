@@ -306,3 +306,27 @@ fn disk_emergency_stops_running_seeds_and_holds_waiting_seeds() {
     queue.end_disk_emergency();
     assert_eq!(queue.admit_oneshot(&waiting.id()), Some(true));
 }
+
+/// The stop order ranks no running CI job, so the queue keeps the band each
+/// started in until it ends, for its jobs' grants.
+#[test]
+fn a_running_ci_job_keeps_the_band_it_started_in_until_it_ends() {
+    use crate::queue::concurrency::Build;
+    use shoal_protocol::{
+        priority::Priority,
+        rank::{Band, Tier},
+    };
+    let queue = AgentQueue::default();
+    let band = Band::Ranked {
+        priority: Priority::NORMAL,
+        tier: Tier::Checking,
+    };
+    let space: SpaceId = "ci".into();
+    queue.rank_granted_jobs([(space.clone(), band)]);
+    assert_eq!(
+        queue.running_job_bands(),
+        HashMap::from([(Build::Job(space.clone()), band)])
+    );
+    queue.job_ended(&space);
+    assert!(queue.running_job_bands().is_empty());
+}

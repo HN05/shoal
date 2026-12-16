@@ -24,6 +24,7 @@ use shoal_curves::Forecast;
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_daemon_base::run_usage::Interruptions;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::rank::Band;
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
 
@@ -52,6 +53,9 @@ pub struct AgentQueue {
     /// The bytes an idle machine let each admitted CI job use as its margin
     /// gave way, by its entry, until its runner claims it.
     job_rooms: StdMutex<HashMap<QueueEntryId, u64>>,
+    /// The band each admitted CI job ranked in, by the space it runs in,
+    /// until it ends: the stop order ranks no running job.
+    job_bands: StdMutex<HashMap<SpaceId, Band>>,
     /// What each waiting entry waited for at the last admission pass.
     entry_waits: StdMutex<EntryWaits>,
     /// What held back each waiting entry over the passes it waited

@@ -102,6 +102,15 @@ impl Won {
             ..self.clone()
         }
     }
+
+    /// `self` counted at what its job's margin adds to the running builds'
+    /// margins pooled into `pool`, as its bid counted it.
+    fn pooled(&self, pool: u64) -> Self {
+        Self {
+            job: self.job.map(|cost| pooled_cost(cost, pool)),
+            ..self.clone()
+        }
+    }
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -263,10 +272,10 @@ impl Work {
                 after_stop,
             },
             Work::Job { cost } => Work::Job {
-                cost: pooled_cost(cost, pooled(cost.memory().unwrap_or(0)), added),
+                cost: pooled_cost(cost, pool),
             },
             Work::PooledJob { cost } => Work::PooledJob {
-                cost: pooled_cost(cost, pooled(cost.memory().unwrap_or(0)), added),
+                cost: pooled_cost(cost, pool),
             },
             work => work,
         }
@@ -516,7 +525,7 @@ impl<'a> AdmissionPass<'a> {
             // Check outside memory before the claim, which could displace
             // running work for a job that cannot start.
             let fit = won_beside_outside(&limits.measured, &won).and_then(|may_use| {
-                let claim = target.claim_won(&won);
+                let claim = target.claim_won(&won.pooled(limits.margin_pool));
                 claim.map_err(|held| target.held_after_claim(Some(held)))?;
                 Ok(may_use)
             });
@@ -1069,16 +1078,20 @@ fn job_fits(
     Ok(fit)
 }
 
-/// `cost` counted at `memory` bytes, its margin at the `added` bytes it
-/// adds to the running builds' pooled margins.
-fn pooled_cost(cost: capacity::JobCost, memory: u64, added: u64) -> capacity::JobCost {
-    let estimate = (cost.estimate).map(|estimate| shoal_protocol::runs::Estimate {
-        memory,
-        margin: (estimate.margin).map(|margin| shoal_protocol::runs::Margin {
-            memory: added,
-            ..margin
-        }),
-        ..estimate
+/// `cost` counted at what its margin adds to the running builds' margins,
+/// pooled into `pool`, rather than at the whole of it.
+fn pooled_cost(cost: capacity::JobCost, pool: u64) -> capacity::JobCost {
+    let estimate = (cost.estimate).map(|estimate| {
+        let margin = estimate.margin.map_or(0, |margin| margin.memory);
+        let added = capacity::added_to_pool(pool, margin);
+        shoal_protocol::runs::Estimate {
+            memory: estimate.memory.saturating_sub(margin) + added,
+            margin: (estimate.margin).map(|margin| shoal_protocol::runs::Margin {
+                memory: added,
+                ..margin
+            }),
+            ..estimate
+        }
     });
     capacity::JobCost { estimate, ..cost }
 }
