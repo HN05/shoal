@@ -360,8 +360,11 @@ impl Hub {
         if numbering.refresh_completions {
             self.reported.asked.notify_one();
         }
-        self.acknowledge_restores(std::mem::take(&mut numbering.accepted_restores))
-            .await?;
+        self.acknowledge_restores(
+            std::mem::take(&mut numbering.accepted_restores),
+            numbering.notice_floor,
+        )
+        .await?;
         let answered = numbering.answered_in;
         let renumbered = (numbering.renumbered.iter())
             .map(|renumbering| (renumbering.space.clone(), renumbering.number))

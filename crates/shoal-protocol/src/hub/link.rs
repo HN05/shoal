@@ -723,7 +723,7 @@ pub enum Call {
     /// A member waits for the hub to commit every recipient before it retires this notice.
     SubmitNotice {
         member: Option<MemberId>,
-        number: u64,
+        number: Option<u64>,
         notice: Notice,
     },
     /// Only the hub sends a delivery. Its ID survives a lost answer on either link.

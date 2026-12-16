@@ -45,17 +45,26 @@ impl Hub {
             .await
     }
 
-    pub(crate) async fn acknowledge_restores(&self, restored: Vec<SpaceId>) -> Result<()> {
+    pub(crate) async fn acknowledge_restores(
+        &self,
+        restored: Vec<SpaceId>,
+        notice_floor: u64,
+    ) -> Result<()> {
         if restored.is_empty() {
             return Ok(());
         }
         self.store
             .write(move |tx| {
+                crate::notices::observe(tx, notice_floor);
                 for id in restored {
-                    tx.remove(&PendingRestoreWriter::new(), &Key::new(id.as_str()));
+                    if tx.remove(&PendingRestoreWriter::new(), &Key::new(id.as_str())) {
+                        crate::outbox::confirm(tx, &id)?;
+                    }
                 }
                 Ok(())
             })
-            .await
+            .await?;
+        self.wake_outbox();
+        Ok(())
     }
 }

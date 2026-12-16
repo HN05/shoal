@@ -26,6 +26,7 @@ struct State {
     queue: VecDeque<u64>,
     online: bool,
     active: bool,
+    deferred: bool,
     closed: bool,
 }
 
@@ -34,7 +35,7 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 15] = [
+    let actions: [(&str, Action<State>); 16] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
@@ -42,6 +43,7 @@ fn replay() -> Replay<State, State> {
         ("importSpace", import_space),
         ("importHere", import_here),
         ("removeAfterMove", remove_after_move),
+        ("restoreOffline", restore_offline),
         ("restoreAfterMove", restore_after_move),
         ("submit", submit),
         ("acknowledge", acknowledge),
@@ -92,8 +94,15 @@ fn remove_after_move(state: &mut State, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-fn restore_after_move(state: &mut State, picks: &Picks) -> Result<()> {
+fn restore_offline(state: &mut State, picks: &Picks) -> Result<()> {
     remove_after_move(state, picks)?;
+    state.deferred = true;
+    Ok(())
+}
+
+fn restore_after_move(state: &mut State, _: &Picks) -> Result<()> {
+    ensure!(state.deferred && state.online);
+    state.deferred = false;
     let observed = accept(Channel::Issued, state.issued, state.applied).unwrap();
     apply(state, observed.number + 1, ThreadChange::Restored);
     Ok(())

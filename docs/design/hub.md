@@ -1121,7 +1121,11 @@ when issuing the next notice.
 
 The hub also advances its sequence when admitting notices. A restore claim
 returns that sequence so the former owner can restore a retained record
-before it hears of a later removal.
+before it hears of a later removal. While an offline restore awaits the
+hub's [confirmation](#the-pool), the outbox keeps its
+thread changes in order without delivery numbers. In the transaction that
+accepts confirmation, the member numbers these changes above the hub's
+sequence and updates the local receipts. A retry keeps those numbers.
 
 A removal carries the opener's last completion or undo.
 The receiver applies that decision first if its original sequence is new.

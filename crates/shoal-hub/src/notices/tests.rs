@@ -124,7 +124,7 @@ async fn connected_member_retries_the_same_notice_before_sending_the_next() -> R
     let heard = sent.clone();
     let _link = test_support::join_stand_in(&hub, "desk", move |call| {
         let Call::SubmitNotice {
-            number,
+            number: Some(number),
             notice: Notice::Threads { change, .. },
             ..
         } = call
@@ -298,7 +298,7 @@ async fn a_former_hubs_pending_notice_does_not_block_its_new_membership() -> Res
             sent.as_slice(),
             [Call::SubmitNotice {
                 member: Some(_),
-                number: 2,
+                number: Some(2),
                 ..
             }]
         ),
@@ -312,7 +312,7 @@ async fn a_former_hubs_pending_notice_does_not_block_its_new_membership() -> Res
                 _,
                 Ok(Call::SubmitNotice {
                     member: None,
-                    number: 1,
+                    number: Some(1),
                     ..
                 })
             ))
@@ -336,5 +336,67 @@ async fn a_member_cannot_submit_an_out_of_range_sequence() -> Result<()> {
         )
         .await;
     assert!(result.is_err(), "{result:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_offline_restore_numbers_its_changes_once_after_the_hub_confirms_ownership() -> Result<()>
+{
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let heard = sent.clone();
+    let _link = test_support::join_stand_in(&hub, "desk", move |call| {
+        let Call::SubmitNotice {
+            number: Some(number),
+            notice: Notice::Threads { change, .. },
+            ..
+        } = call
+        else {
+            panic!("{call:?}");
+        };
+        let mut heard = heard.lock().unwrap();
+        heard.push((number, change));
+        if heard.len() == 1 {
+            Reply::RetryNotice
+        } else {
+            Reply::Delivered
+        }
+    })
+    .await;
+    let opener = SpaceId::from("removed");
+    hub.defer_restore_claim(opener.clone()).await?;
+    hub.store
+        .write(|tx| {
+            let opener = SpaceId::from("removed");
+            record(tx, false, change(ThreadChange::Restored))?;
+            let removed = ThreadChange::Removed { completion: None };
+            assert!(!take_thread_change(tx, &opener, 10, removed));
+            record(tx, false, change(ThreadChange::Undone))?;
+            assert!(!take_thread_change(tx, &opener, 9, ThreadChange::Completed));
+            let completion = sequence(&tx.state(), &opener).completion;
+            record(tx, false, change(ThreadChange::Removed { completion }))?;
+            Ok(())
+        })
+        .await?;
+    let daemon = StandIn::default();
+    hub.send_outbox(&daemon).await;
+    assert!(sent.lock().unwrap().is_empty());
+    hub.acknowledge_restores(vec![opener.clone()], 10).await?;
+    hub.send_outbox(&daemon).await;
+    hub.acknowledge_restores(vec![opener], 20).await?;
+    hub.send_outbox(&daemon).await;
+    let removal = ThreadChange::Removed {
+        completion: Some(CompletionNotice::Undone(12)),
+    };
+    assert_eq!(
+        *sent.lock().unwrap(),
+        [
+            (11, ThreadChange::Restored),
+            (11, ThreadChange::Restored),
+            (12, ThreadChange::Undone),
+            (13, removal),
+        ]
+    );
     Ok(())
 }

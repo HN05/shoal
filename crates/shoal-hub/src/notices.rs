@@ -35,7 +35,7 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
     }
     let number = cursor::issue(tx)?;
     if let Notice::Threads { opener, change } = &notice {
-        take_thread_change(tx, opener, number, *change);
+        record_receipt(tx, opener, number, *change);
     }
     if standalone {
         return Ok(None);
@@ -44,9 +44,13 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         mark_files(&mut notice, &joined.membership.name);
         joined.membership.member
     });
+    let deferred = member.is_some()
+        && matches!(
+            &notice, Notice::Threads { opener, .. } if crate::pending_restores::pending(&tx.state(), opener)
+        );
     let call = Call::SubmitNotice {
         member,
-        number,
+        number: (!deferred).then_some(number),
         notice,
     };
     outbox::push_outbox(tx, &call)?;
@@ -68,11 +72,20 @@ pub fn take_thread_change(
     number: u64,
     change: ThreadChange,
 ) -> bool {
+    if crate::pending_restores::pending(&tx.state(), opener)
+        && outbox::supersedes(&tx.state(), opener, change)
+    {
+        return false;
+    }
+    record_receipt(tx, opener, number, change)
+}
+
+fn record_receipt(tx: &Write<'_>, opener: &SpaceId, number: u64, change: ThreadChange) -> bool {
     let receipts = cursor::Receipts::read(&tx.state(), opener);
     let Some(next) = receipts.take(opener, number, change) else {
         return false;
     };
-    cursor::advance(tx, cursor::Channel::Issued, number);
+    observe(tx, number);
     sequence::remember(tx, opener, number, change);
     cursor::save(tx, next);
     true

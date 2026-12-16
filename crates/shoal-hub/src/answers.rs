@@ -1,6 +1,6 @@
 mod membership;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use shoal_protocol::hub::{
     Member, Overview,
     dark::Clocks,
@@ -309,6 +309,7 @@ impl Hub {
                 number,
                 notice,
             } => {
+                let number = number.ok_or_else(|| anyhow!("the notice awaits a restore claim"))?;
                 self.submit_notice(&member.id, sender, number, notice)
                     .await?
             }

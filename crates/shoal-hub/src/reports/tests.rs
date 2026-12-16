@@ -270,9 +270,11 @@ async fn an_offline_archive_claim_stays_in_reports_until_acknowledged_after_rest
     let hub = crate::stand_in::hub(&root, Default::default()).await;
     let held = hub.held().await.unwrap();
     assert_eq!(held.kept.restored, [id]);
-    hub.acknowledge_restores(Vec::new()).await.unwrap();
+    hub.acknowledge_restores(Vec::new(), 0).await.unwrap();
     assert_eq!(hub.held().await.unwrap().kept.restored, held.kept.restored);
-    hub.acknowledge_restores(held.kept.restored).await.unwrap();
+    hub.acknowledge_restores(held.kept.restored, 0)
+        .await
+        .unwrap();
     assert_eq!(
         hub.held().await.unwrap().kept.restored,
         Vec::<SpaceId>::new()

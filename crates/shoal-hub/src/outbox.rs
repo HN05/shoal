@@ -106,7 +106,7 @@ impl Hub {
             }
             Call::SubmitNotice {
                 member: None,
-                number,
+                number: Some(number),
                 notice,
             } => {
                 if !self.is_hub(daemon) {
@@ -171,6 +171,10 @@ pub(super) fn next_outbox(tx: &Write<'_>, hub: bool) -> Result<Option<(i64, Call
 pub(super) fn first_outbox(state: &State, hub: bool) -> Option<(i64, Result<Call>)> {
     state.all::<OutboxKind>().find_map(|row| {
         let call = kept_messages::take::<Call>(&row.call);
+        if matches!(&call, Ok(Call::SubmitNotice { member: Some(sender), number: None, .. })
+            if membership::load(state).is_some_and(|j| !j.revoked && j.membership.member == *sender)) {
+            return None;
+        }
         let local = matches!(call, Ok(Call::SubmitNotice { member: None, .. }));
         (call.is_err() || local == hub).then_some((row.seq, call))
     })
@@ -179,6 +183,9 @@ pub(super) fn first_outbox(state: &State, hub: bool) -> Option<(i64, Result<Call
 fn remove_outbox(tx: &Write<'_>, seq: i64) {
     tx.remove(&OutboxWriter::new(), &outbox_key(seq));
 }
+
+mod deferred;
+pub(super) use deferred::{confirm, supersedes};
 
 #[cfg(test)]
 mod tests;

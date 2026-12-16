@@ -11,6 +11,7 @@ pub struct Numbering {
     pub refresh_completions: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accepted_restores: Vec<SpaceId>,
+    pub notice_floor: u64,
     /// The numbers the machine gives its new spaces, smallest first.
     pub spares: Vec<SpaceNumber>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
