@@ -72,12 +72,15 @@ impl Texts {
             kind: AlertKind::ThreadPosted,
             agent: fitted(thread, agent, actions, &tail, switch_reminder.len()),
             switch_reminder,
-            user: match edited {
-                Some((size, _)) => shoal_text::cut_bytes(
-                    format!("{} [{size}]", thread.notice_saying(&said)),
-                    crate::validate::MAX_MESSAGE_LEN,
-                ),
-                None => thread.notice_saying(&said),
+            user: {
+                let said = rendered_mentions(&said, &references);
+                match edited {
+                    Some((size, _)) => shoal_text::cut_bytes(
+                        format!("{} [{size}]", thread.notice_saying(&said)),
+                        crate::validate::MAX_MESSAGE_LEN,
+                    ),
+                    None => thread.notice_saying(&said),
+                }
             },
             references,
         }
@@ -98,7 +101,7 @@ impl Texts {
         Self {
             kind: AlertKind::ThreadPosted,
             user: shoal_text::cut_bytes(
-                text.replace(['\n', '\t'], " "),
+                one_line(&text, &references),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
             switch_reminder: String::new(),
@@ -139,7 +142,7 @@ impl Texts {
             user: shoal_text::cut_bytes(
                 format!(
                     "{} (shoal view {number})",
-                    heading.replace('\n', " "),
+                    one_line(&heading, &references),
                     number = number.thread()
                 ),
                 crate::validate::MAX_MESSAGE_LEN,
@@ -186,7 +189,7 @@ impl Texts {
         Self {
             kind: AlertKind::ThreadInvited,
             user: shoal_text::cut_bytes(
-                format!("{} (shoal view {number})", heading.replace('\n', " ")),
+                format!("{} (shoal view {number})", one_line(&heading, &references)),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
             switch_reminder: String::new(),
@@ -224,6 +227,12 @@ impl Texts {
             references: Vec::new(),
         }
     }
+}
+
+/// `text` in one line for the user, its references written out while
+/// Markdown still reads its code as it does across lines.
+fn one_line(text: &str, references: &[Mention]) -> String {
+    rendered_mentions(text, references).replace(['\n', '\t'], " ")
 }
 
 /// `text`, which `post` wrote, as an alert that quotes it with the

@@ -251,6 +251,25 @@ async fn the_users_notice_of_a_post_renders_its_references() {
 }
 
 #[tokio::test]
+async fn the_users_notice_renders_a_reference_before_joining_the_posts_lines() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, Caller::root(), Some(&tree.child)).await;
+    let text = "Run `shoal view\n\nSee [[pr42]], then `shoal ready`";
+    post_as(&tree, &thread, text).await.unwrap();
+    let unread = tree.fixture.notifications.list(true, 50).await.unwrap();
+    let texts: Vec<String> = unread
+        .iter()
+        .map(|alert| alert.rendered_message())
+        .collect();
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("See r12/pr42 (Fix login, open)")),
+        "{texts:?}"
+    );
+}
+
+#[tokio::test]
 async fn a_text_for_another_machine_writes_its_references_by_whole_selector() {
     let tree = one_pr_tree().await;
     let child = caller(&tree.child);
