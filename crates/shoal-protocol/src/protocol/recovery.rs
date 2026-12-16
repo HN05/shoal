@@ -60,6 +60,34 @@ pub enum RecoveryMethod {
         workspace: Option<SpaceSelector>,
         options: ReconcileOptions,
     },
+    /// Keep, as a checkpoint of `workspace` named for the machine `from`,
+    /// the work its copy there held beyond the package this machine took
+    /// it over from, which that machine retires. Once the daemon answers
+    /// with [`Body::Ok`](super::Body::Ok), the caller writes the bundle
+    /// `sent` names, or nothing, and ends its side. The daemon answers
+    /// again with the checkpoint it kept.
+    ReceiveCheckpoint {
+        workspace: SpaceSelector,
+        from: String,
+        sent: crate::model::SentCheckpoint,
+    },
+}
+
+impl RecoveryMethod {
+    pub fn lifetime(&self) -> super::Lifetime {
+        match self {
+            Self::ReceiveCheckpoint { .. } => super::Lifetime::Open,
+            Self::Checkpoint { .. }
+            | Self::Checkpoints { .. }
+            | Self::RestoreCheckpoint { .. }
+            | Self::Saved { .. }
+            | Self::ClaimSaved { .. }
+            | Self::ReleaseSaved { .. }
+            | Self::TakeCommands { .. }
+            | Self::SavedSummaries
+            | Self::Reconcile { .. } => super::Lifetime::Reply,
+        }
+    }
 }
 
 impl RecoveryMethod {
@@ -71,7 +99,8 @@ impl RecoveryMethod {
             | Self::ClaimSaved { .. }
             | Self::ReleaseSaved { .. }
             | Self::TakeCommands { .. }
-            | Self::Reconcile { .. } => false,
+            | Self::Reconcile { .. }
+            | Self::ReceiveCheckpoint { .. } => false,
         }
     }
 
@@ -85,7 +114,8 @@ impl RecoveryMethod {
             | Self::RestoreCheckpoint { .. }
             | Self::ClaimSaved { .. }
             | Self::TakeCommands { .. }
-            | Self::Reconcile { .. } => false,
+            | Self::Reconcile { .. }
+            | Self::ReceiveCheckpoint { .. } => false,
         }
     }
 }
@@ -103,6 +133,8 @@ impl RecoveryMethod {
             | Self::ReleaseSaved { .. }
             | Self::TakeCommands { .. }
             | Self::Reconcile { .. } => Forwarding::Online,
+            // Raw bytes follow its answer, which only a duplex stream carries.
+            Self::ReceiveCheckpoint { .. } => Forwarding::Duplex,
             Self::SavedSummaries => Forwarding::Never,
         }
     }
@@ -123,7 +155,8 @@ impl RecoveryMethod {
                 space: workspace, ..
             } => Some(Target::Space(workspace)),
             Self::Reconcile { workspace, .. } => workspace.as_ref().map(Target::Space),
-            Self::SavedSummaries => None,
+            // The machine that retires its copy sends it to the space's.
+            Self::SavedSummaries | Self::ReceiveCheckpoint { .. } => None,
         }
     }
 }

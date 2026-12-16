@@ -281,6 +281,7 @@ const REQUESTS: &[&str] = &[
     r#"{"plan_merged_branch_deletion":{"space":{"space":"fix"}}}"#,
     r#"{"delete_forge_branches":{"checkout":"repo","repository":"team/tool","deletion":{"named":{"branches":["old-fix"],"force":true}}}}"#,
     r#"{"reconcile":{"workspace":null,"options":{"repair":true,"stop":false,"acknowledge_stopped":false,"reclaim":false}}}"#,
+    r#"{"receive_checkpoint":{"workspace":"fix","from":"laptop","sent":{"branch":"fix","head":"0123456789abcdef0123456789abcdef01234567","commit":"89abcdef0123456789abcdef0123456789abcdef","files_omitted":false,"prerequisite":"fedcba9876543210fedcba9876543210fedcba98","bundled":true}}}"#,
     r#"{"list_alerts":{"recorded_on":"here","to":{"space":{"space":"fix"}},"unread_only":false,"limit":50}}"#,
     r#"{"mark_alerts_read":{"alerts":[{"id":1,"seq":5},{"id":2,"seq":6}],"elsewhere":{"desk":[{"id":3,"seq":9}]}}}"#,
     r#""clear_alerts""#,

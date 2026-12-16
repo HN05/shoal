@@ -104,6 +104,12 @@ pub trait Requester: Copy {
     /// process does.
     fn reads_change_log(self) -> bool;
 
+    /// Whether it hands this machine the work another machine's retired
+    /// copy of a space held, which this machine keeps as a checkpoint of
+    /// the space, as that machine's daemon does as the root. No space's
+    /// process does.
+    fn hands_on_retired_work(self) -> bool;
+
     /// Whether its merge of a PR passes the merge's review gate when the
     /// daemon receives the request, as the user's does. A scoped caller's
     /// passes it in its scope, before its permission.
@@ -243,6 +249,10 @@ impl Requester for &Caller {
     }
 
     fn reads_change_log(self) -> bool {
+        self.is_root()
+    }
+
+    fn hands_on_retired_work(self) -> bool {
         self.is_root()
     }
 

@@ -1,5 +1,6 @@
 //! The daemon's answers to [`RecoveryMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use std::sync::Arc;
 
@@ -74,6 +75,22 @@ pub(super) async fn handle(
                 .reconcile_workspaces(&**manager, workspace.as_ref(), options)
                 .await?,
         ),
+        RecoveryMethod::ReceiveCheckpoint {
+            workspace,
+            from,
+            sent,
+        } => {
+            let manager = manager.clone();
+            let received = (workspace, from, sent);
+            return Ok(Answer::connection(
+                move |stream, request_id, guard| async move {
+                    manager
+                        .spaces
+                        .receive_checkpoint(&*manager, stream, request_id, received, guard)
+                        .await
+                },
+            ));
+        }
     }))
 }
 
@@ -96,7 +113,7 @@ impl Checked for RecoveryMethod {
             | Self::TakeCommands { .. } => Some(TargetCheck::Space),
             Self::Checkpoint { .. } => Some(TargetCheck::CheckpointedWorkspace),
             Self::RestoreCheckpoint { .. } | Self::Reconcile { .. } => Some(TargetCheck::Workspace),
-            Self::SavedSummaries => None,
+            Self::SavedSummaries | Self::ReceiveCheckpoint { .. } => None,
         }
     }
 }
@@ -108,6 +125,13 @@ impl Scoped for RecoveryMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
+        if let RecoveryMethod::ReceiveCheckpoint { .. } = self {
+            anyhow::ensure!(
+                caller.hands_on_retired_work(),
+                "only a machine that retires its copy of the space sends its work here"
+            );
+            return Ok(None);
+        }
         if let RecoveryMethod::Reconcile { workspace, .. } = self {
             manager
                 .coordination
@@ -140,7 +164,7 @@ impl Scoped for RecoveryMethod {
             | RecoveryMethod::ReleaseSaved { space, .. }
             | RecoveryMethod::TakeCommands { space, .. } => Some(space),
             RecoveryMethod::Reconcile { workspace, .. } => workspace.as_mut(),
-            RecoveryMethod::SavedSummaries => None,
+            RecoveryMethod::SavedSummaries | RecoveryMethod::ReceiveCheckpoint { .. } => None,
         })
     }
 
@@ -152,7 +176,8 @@ impl Scoped for RecoveryMethod {
             }
             RecoveryMethod::Checkpoint { .. }
             | RecoveryMethod::RestoreCheckpoint { .. }
-            | RecoveryMethod::Reconcile { .. } => Need::Control,
+            | RecoveryMethod::Reconcile { .. }
+            | RecoveryMethod::ReceiveCheckpoint { .. } => Need::Control,
             RecoveryMethod::ClaimSaved { .. }
             | RecoveryMethod::ReleaseSaved { .. }
             | RecoveryMethod::TakeCommands { .. } => Need::Below,

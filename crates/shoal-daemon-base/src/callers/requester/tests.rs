@@ -60,6 +60,7 @@ fn roots_own_acts(requester: &Caller) -> Vec<(&'static str, bool)> {
         ("clones_repositories", requester.clones_repositories()),
         ("manages_hub", requester.manages_hub()),
         ("reads_change_log", requester.reads_change_log()),
+        ("hands_on_retired_work", requester.hands_on_retired_work()),
         ("gates_merge_at_request", requester.gates_merge_at_request()),
         ("decisions reach the agent", !requester.decides_as_agent()),
         ("resolves_any_thread", requester.resolves_any_thread()),

@@ -47,6 +47,21 @@ pub struct Checkpoint {
     pub expires_at: crate::time::UnixTime,
 }
 
+/// A checkpoint another machine sends of a workspace, whose commits come as
+/// a bundle unless `bundled` is false, when the default branch has its
+/// commit. The bundle leaves out `prerequisite`, a commit of the default
+/// branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SentCheckpoint {
+    pub branch: Option<BranchName>,
+    pub head: CommitId,
+    pub commit: CommitId,
+    pub files_omitted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prerequisite: Option<String>,
+    pub bundled: bool,
+}
+
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RestoredCheckpoint {
     pub workspace: Workspace,

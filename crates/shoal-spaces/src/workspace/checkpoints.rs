@@ -482,6 +482,7 @@ fn page(checkpoints: Vec<Checkpoint>) -> Result<Vec<Checkpoint>> {
 
 mod expiry;
 pub(crate) mod numbers;
+mod received;
 mod retention;
 pub(crate) mod rows;
 mod snapshot;

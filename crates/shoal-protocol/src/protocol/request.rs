@@ -242,6 +242,7 @@ impl Operation {
             Self::App(method) => method.lifetime(),
             Self::Hub(method) => method.lifetime(),
             Self::File(method) => method.lifetime(),
+            Self::Recovery(method) => method.lifetime(),
             Self::Daemon(_)
             | Self::Workspace(_)
             | Self::Place(_)
@@ -251,7 +252,6 @@ impl Operation {
             | Self::Chat(_)
             | Self::Conversion(_)
             | Self::Removal(_)
-            | Self::Recovery(_)
             | Self::Assignment(_)
             | Self::Hold(_)
             | Self::Overview(_)

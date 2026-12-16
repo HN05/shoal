@@ -29,7 +29,7 @@ pub use agents::{
     Protection, RunningAgent, TurnInterruption,
 };
 pub use chats::{ChatHome, chat_mode};
-pub use checkpoints::{Checkpoint, CheckpointCause, RestoredCheckpoint};
+pub use checkpoints::{Checkpoint, CheckpointCause, RestoredCheckpoint, SentCheckpoint};
 pub use cleanup::CleanupReason;
 pub use completion::{Completion, HandedBack};
 pub use conflicts::{

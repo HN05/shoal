@@ -308,7 +308,7 @@ impl Spaces {
     }
 
     /// The export builds on `commit`.
-    async fn fetch_missing(
+    pub(crate) async fn fetch_missing(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
