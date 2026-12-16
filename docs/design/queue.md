@@ -157,6 +157,24 @@ below the threshold fills with what the work is predicted to use. Under
 so the reserve stays in RAM. So it does beside zram, which holds its pages in
 RAM, and without swap.
 
+The running builds' margins pool into one reserve: the root of the sum of
+their squares, as independent misses add. Each margin covers nine in ten of
+its own key's misses, so their sum reserves for every build missing at once,
+which happens far less often. One build keeps its whole margin, and three of
+6 GiB reserve 10 GiB rather than 18 GiB. A waiting build counts at its
+central prediction plus what its margin adds to the pool, and each build a
+pass starts joins it. A build keeps the margin it has yet to use, which it
+uses last: one past its central prediction has used part of it. Its own
+estimate keeps its whole margin, so its runs calibrate it as before.
+
+Pooling lets a machine partly busy with long builds start more beside them,
+and grants their jobservers more tokens. A replay of a day on a 24 GiB
+machine cut the time work waited for memory or behind a booking by 7% and
+39%, and pauses for higher-ranked work from 23 to 14, with no more
+protection stops. Builds of one repository that change together miss
+together, which pooling does not see. Protection stays the backstop for
+that, and a stop past a build's estimate raises it.
+
 ### Memory outside Shoal
 
 Memory outside Shoal's work, such as the desktop, a browser or other tools,

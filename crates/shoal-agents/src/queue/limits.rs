@@ -66,6 +66,9 @@ pub struct Limits {
     pub timeline: Timeline,
     /// What admission counts a build's memory at most at.
     pub cap: MachineCap,
+    /// The running builds' margins, pooled as [`capacity::pooled_margin`]
+    /// says, which a waiting build's margin joins.
+    pub margin_pool: u64,
     /// What holds every heavy start on the machine, which the pass records.
     pub held_machine: Option<HoldCause>,
     pub jobs_of_builds: JobsOfBuilds,
@@ -138,6 +141,7 @@ impl Limits {
             paced: true,
             timeline: Timeline::default(),
             cap: MachineCap::default(),
+            margin_pool: 0,
             held_machine: None,
             jobs_of_builds: JobsOfBuilds::default(),
         }
@@ -219,6 +223,52 @@ impl Work {
                 (work, capped)
             }
             work => (work, false),
+        }
+    }
+
+    /// What a job's, command's or seed build's estimate adds for how far
+    /// its predictions miss, none for other work.
+    fn margin(self) -> u64 {
+        match self {
+            Work::Measured {
+                expected: Some(expected),
+                footprint: Some(footprint),
+                ..
+            } => (footprint.whole - footprint.central).min(expected),
+            Work::Job { cost } | Work::PooledJob { cost } => {
+                let margin = cost.estimate.and_then(|estimate| estimate.margin);
+                margin.map_or(0, |margin| margin.memory)
+            }
+            _ => 0,
+        }
+    }
+
+    /// The job, command or seed build `self` counted at what its margin
+    /// adds to the running builds' margins, pooled into `pool`, rather
+    /// than at the whole of it.
+    fn pooled(self, pool: u64) -> Self {
+        let margin = self.margin();
+        let added = capacity::added_to_pool(pool, margin);
+        let pooled = |memory: u64| (memory.saturating_sub(margin)).saturating_add(added);
+        match self {
+            Work::Measured {
+                expected,
+                footprint,
+                runs_for,
+                after_stop,
+            } => Work::Measured {
+                expected: expected.map(pooled),
+                footprint,
+                runs_for,
+                after_stop,
+            },
+            Work::Job { cost } => Work::Job {
+                cost: pooled_cost(cost, pooled(cost.memory().unwrap_or(0)), added),
+            },
+            Work::PooledJob { cost } => Work::PooledJob {
+                cost: pooled_cost(cost, pooled(cost.memory().unwrap_or(0)), added),
+            },
+            work => work,
         }
     }
 
@@ -444,6 +494,9 @@ struct AdmissionPass<'a> {
     /// How each won job fits beside memory outside Shoal and in its claim.
     won_fits: HashMap<QueueEntryId, WonFit>,
     builds: Builds<'a>,
+    /// The margins of the running builds and of those the pass started,
+    /// pooled.
+    margin_pool: u64,
     /// Whether healthy readings let one stopped run start this pass.
     recovered: bool,
     admission: Admission,
@@ -479,6 +532,7 @@ impl<'a> AdmissionPass<'a> {
             target,
             won_fits,
             builds: Builds::new(&limits.timeline, limits.jobs.gates_jobs_beside()),
+            margin_pool: limits.margin_pool,
             recovered,
             admission,
         }
@@ -489,12 +543,15 @@ impl<'a> AdmissionPass<'a> {
     fn admit_build(&mut self, entry: &Waiting) {
         let (work, capped) = entry.work.capped(self.limits.cap);
         let entry = &Waiting {
-            work,
+            work: work.pooled(self.margin_pool),
             ..entry.clone()
         };
-        if let Err(held) = self.weigh_build(entry) {
-            let held = held.map(|held| needs_whole_machine(held, capped));
-            self.admission.hold(entry, held);
+        match self.weigh_build(entry) {
+            Ok(()) => self.margin_pool = capacity::pooled_margin([self.margin_pool, work.margin()]),
+            Err(held) => {
+                let held = held.map(|held| needs_whole_machine(held, capped));
+                self.admission.hold(entry, held);
+            }
         }
     }
 
@@ -974,6 +1031,20 @@ fn job_fits(
     Ok(fit)
 }
 
+/// `cost` counted at `memory` bytes, its margin at the `added` bytes it
+/// adds to the running builds' pooled margins.
+fn pooled_cost(cost: capacity::JobCost, memory: u64, added: u64) -> capacity::JobCost {
+    let estimate = (cost.estimate).map(|estimate| shoal_protocol::runs::Estimate {
+        memory,
+        margin: (estimate.margin).map(|margin| shoal_protocol::runs::Margin {
+            memory: added,
+            ..margin
+        }),
+        ..estimate
+    });
+    capacity::JobCost { estimate, ..cost }
+}
+
 /// What a CI job expected to use `cost` needs beside memory outside Shoal,
 /// none while its estimate is unknown.
 fn job_footprint(cost: &capacity::JobCost) -> Option<capacity::Footprint> {
@@ -1358,6 +1429,7 @@ impl Agents {
             budget: capacity::budget(&sample, counted(), overload),
             paced: overload.memory.enabled,
             cap,
+            margin_pool: counted().margin_reserve,
             held_machine: capacity::machine_hold(&sample, &measured.memory, overload),
             ..Limits::new(room, capacity::measured_room(&sample, counted(), overload))
         };

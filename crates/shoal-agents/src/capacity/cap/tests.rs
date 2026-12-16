@@ -53,7 +53,9 @@ fn a_running_build_above_the_machine_reserves_no_more_than_it() {
 
     let agents = Agents::count([cap.activity(command), cap.activity(job)]);
 
-    assert_eq!(agents.command_reservation, 41 * GIB);
+    // The command has 41 GiB left, 37 GiB of it its margin's.
+    assert_eq!(agents.command_reservation, 4 * GIB);
+    assert_eq!(agents.margin_reserve, 37 * GIB);
     assert_eq!(agents.job_reservation, 41 * GIB);
     assert_eq!(agents.margins, 37 * GIB);
 }

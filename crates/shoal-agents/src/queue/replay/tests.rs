@@ -433,6 +433,41 @@ fn a_job_stopped_past_the_room_its_margin_gave_way_to_waits_rather_than_rerun() 
     assert_eq!(report.finished, 0, "{}", report.render());
 }
 
+/// Three hour-long builds of one command, whose runs mostly peak at 4 GiB
+/// and one in five at 10 GiB, a 4 GiB median and a margin of about 6 GiB,
+/// on a machine whose work may use 24 GiB. Each peaks at 4 GiB.
+fn three_noisy_builds() -> Recording {
+    let key = RunKey::Command(CommandKey::Named("test".into()));
+    let mut history = RunHistory::default();
+    for run in 0..20 {
+        let peak = if run % 5 == 4 { 10 } else { 4 };
+        history.record(&key, &whole(run, peak * GIB));
+    }
+    let build = |space: &str| Arrival {
+        run: Some(RunOf {
+            repository: "repo".into(),
+            key: key.clone(),
+        }),
+        ..build(space, 0, 4, minutes(60))
+    };
+    Recording {
+        history: HashMap::from([("repo".into(), history)]),
+        ..recording(24, vec![build("a"), build("b"), build("c")])
+    }
+}
+
+/// Summed, their margins leave room for two at once, and the third waits
+/// an hour while the machine holds 8 GiB. Pooled, all three run together.
+#[test]
+fn builds_beside_running_builds_pool_their_margins_and_run_together() {
+    let report = replay(&three_noisy_builds(), PAST_LIMITS, Estimates::Calibrated);
+
+    let commands = report.waits.by_kind[&WaitKind::Command];
+    assert!(commands.max < minutes(5).as_secs(), "{}", report.render());
+    assert_eq!(report.finished, 3, "{}", report.render());
+    assert_eq!(report.protection.stops(), 0, "{}", report.render());
+}
+
 /// Protection stops the lowest-ranked work first, as the daemon's stop
 /// order says: a new agent before a finishing build that passed its
 /// estimate.

@@ -95,14 +95,20 @@ pub struct Agents {
     /// and how many of them it counts.
     pub settled_memory: u64,
     pub measured: u32,
-    /// The memory the jobs starting or running have yet to use: what each
-    /// is expected to use beyond what its workspace holds now.
+    /// The memory the jobs starting or running have yet to use of their
+    /// central predictions: what each is expected to use beyond what its
+    /// workspace holds now, less what its margin has left.
     pub job_reservation: u64,
     /// Commands and seed builds running.
     pub commands: u32,
-    /// The memory the commands and seed builds running have yet to use:
-    /// what each is expected to use beyond what it holds now.
+    /// The memory the commands and seed builds running have yet to use of
+    /// their central predictions: what each is expected to use beyond what
+    /// it holds now, less what its margin has left.
     pub command_reservation: u64,
+    /// What the running builds' margins have left, pooled as
+    /// [`pooled_margin`] says: the reserve their mispredictions take
+    /// together.
+    pub margin_reserve: u64,
     /// What the estimates of the jobs, commands and seed builds running
     /// add for how far their predictions miss: admission's reserve for
     /// mispredictions.
@@ -378,8 +384,16 @@ impl Agents {
         }
         // A job or command without an estimate counts at an agent's start,
         // which the agents set.
-        agents.job_reservation = agents.job_reservation(&activities);
-        agents.command_reservation = agents.command_reservation(&activities);
+        let agent = agents.agent_memory();
+        let jobs: Vec<YetToUse> = (activities.iter())
+            .filter_map(|activity| job_yet_to_use(*activity, agent))
+            .collect();
+        let commands: Vec<YetToUse> = (activities.iter())
+            .filter_map(|activity| command_yet_to_use(*activity, agent))
+            .collect();
+        agents.job_reservation = jobs.iter().map(|left| left.central).sum();
+        agents.command_reservation = commands.iter().map(|left| left.central).sum();
+        agents.margin_reserve = pooled_margin(jobs.iter().chain(&commands).map(|left| left.margin));
         agents
     }
 
@@ -435,41 +449,6 @@ impl Agents {
         self.newest = Some(self.newest.map_or(age, |newest| newest.min(age)));
     }
 
-    /// The memory the jobs among `activities` have yet to use: each one's
-    /// expected memory, or an agent's start before it has run, less what its
-    /// workspace holds now, the whole of it without a reading. The machine's
-    /// memory reading already holds what a job uses.
-    fn job_reservation(&self, activities: &[Activity]) -> u64 {
-        let agent = self.agent_memory();
-        activities
-            .iter()
-            .filter_map(|activity| match *activity {
-                Activity::Job { cost, memory, .. } => Some(
-                    cost.memory()
-                        .unwrap_or(agent)
-                        .saturating_sub(memory.unwrap_or(0)),
-                ),
-                _ => None,
-            })
-            .fold(0, u64::saturating_add)
-    }
-
-    /// The memory the commands and seed builds among `activities` have yet
-    /// to use: each one's expected memory, or an agent's start while its
-    /// estimate is unknown, less what it holds now.
-    fn command_reservation(&self, activities: &[Activity]) -> u64 {
-        let agent = self.agent_memory();
-        activities
-            .iter()
-            .filter_map(|activity| match *activity {
-                Activity::Measured {
-                    expected, using, ..
-                } => Some(expected.unwrap_or(agent).saturating_sub(using)),
-                _ => None,
-            })
-            .fold(0, u64::saturating_add)
-    }
-
     /// The memory an agent's start counts at: what the settled agents'
     /// workspaces use on average, at least [`MIN_AGENT_MEMORY`], or
     /// [`ASSUMED_AGENT_MEMORY`] before any has settled.
@@ -488,7 +467,75 @@ impl Agents {
             .saturating_mul(u64::from(self.warming))
             .saturating_add(self.job_reservation)
             .saturating_add(self.command_reservation)
+            .saturating_add(self.margin_reserve)
     }
+}
+
+/// What a running build has yet to use: of its central prediction, and of
+/// its margin, which it uses last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct YetToUse {
+    central: u64,
+    margin: u64,
+}
+
+impl YetToUse {
+    /// What a build expected to use `expected` bytes, `margin` of them for
+    /// how far its predictions miss, that holds `using` has yet to use.
+    fn of(expected: u64, margin: u64, using: u64) -> Self {
+        let left = expected.saturating_sub(using);
+        let margin = margin.min(left);
+        Self {
+            central: left - margin,
+            margin,
+        }
+    }
+}
+
+/// What the job `activity` has yet to use, or an agent's start, `agent`,
+/// before it has an estimate, less what its workspace holds now, the whole
+/// of it without a reading. The machine's memory reading already holds
+/// what a job uses.
+fn job_yet_to_use(activity: Activity, agent: u64) -> Option<YetToUse> {
+    let Activity::Job { cost, memory, .. } = activity else {
+        return None;
+    };
+    let margin = cost.estimate.and_then(|estimate| estimate.margin);
+    let margin = margin.map_or(0, |margin| margin.memory);
+    let expected = cost.memory().unwrap_or(agent);
+    Some(YetToUse::of(expected, margin, memory.unwrap_or(0)))
+}
+
+/// What the command or seed build `activity` has yet to use, or an agent's
+/// start, `agent`, while its estimate is unknown, less what it holds now.
+fn command_yet_to_use(activity: Activity, agent: u64) -> Option<YetToUse> {
+    let Activity::Measured {
+        expected,
+        margin,
+        using,
+    } = activity
+    else {
+        return None;
+    };
+    Some(YetToUse::of(expected.unwrap_or(agent), margin, using))
+}
+
+/// The reserve that builds whose margins have `margins` left take together
+/// for their mispredictions: the root of the sum of their squares, as
+/// independent misses add. Each margin covers nine in ten of its own key's
+/// misses, and the sum of the margins would reserve for every build
+/// missing at once. One build keeps its whole margin.
+pub fn pooled_margin(margins: impl IntoIterator<Item = u64>) -> u64 {
+    let squares = (margins.into_iter()).fold(0u128, |sum, margin| {
+        sum.saturating_add(u128::from(margin) * u128::from(margin))
+    });
+    u64::try_from(squares.isqrt()).unwrap_or(u64::MAX)
+}
+
+/// What a build whose margin is `margin` adds to the reserve that running
+/// builds' margins pooled into `pool` take.
+pub fn added_to_pool(pool: u64, margin: u64) -> u64 {
+    pooled_margin([pool, margin]).saturating_sub(pool)
 }
 
 /// One reading of the machine's memory as admission takes it.

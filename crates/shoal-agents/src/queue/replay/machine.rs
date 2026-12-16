@@ -247,7 +247,8 @@ impl Work {
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
                 expected: self.expected(),
-                margin: 0,
+                margin: (self.estimate.and_then(|estimate| estimate.margin))
+                    .map_or(0, |margin| margin.memory),
                 using: arrival.peak,
             },
         })
@@ -652,6 +653,7 @@ impl Machine {
             },
             givers: self.givers(stops),
             cap,
+            margin_pool: counted().margin_reserve,
             budget: capacity::budget(&sample, counted(), &overload),
             timeline: Timeline {
                 now: self.now,

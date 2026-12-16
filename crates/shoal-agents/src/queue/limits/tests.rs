@@ -886,6 +886,48 @@ fn a_build_whose_whole_estimate_fits_beside_outside_memory_keeps_its_margin() {
     );
 }
 
+/// Beside running builds whose margins pool to 3 GiB, a job of a 6 GiB
+/// median and a 4 GiB margin grows the pool by 2 GiB, so it needs 8 GiB
+/// rather than 10 GiB.
+#[test]
+fn a_build_beside_running_builds_reserves_what_its_margin_adds_to_their_pool() {
+    let pooled = |pool| {
+        let limits = Limits {
+            margin_pool: pool,
+            ..dynamic(free(9 * GIB))
+        };
+        let job = noisy_job("rust", 6 * GIB, 4 * GIB);
+        super::admit(&[], &[job], &limits, false).admitted
+    };
+    assert_eq!(pooled(3 * GIB), ["rust"]);
+    assert!(pooled(0).is_empty(), "alone, it keeps its whole margin");
+}
+
+/// Each build the pass starts joins the pool, so the next adds less.
+#[test]
+fn builds_a_pass_starts_join_the_pool() {
+    let limits = Limits {
+        margin_pool: 3 * GIB,
+        ..dynamic(free(17 * GIB))
+    };
+    let noisy = |id| Waiting {
+        work: Work::Measured {
+            expected: Some(10 * GIB),
+            footprint: Some(capacity::Footprint {
+                whole: 10 * GIB,
+                central: 6 * GIB,
+            }),
+            runs_for: None,
+            after_stop: false,
+        },
+        ..job(id, 0)
+    };
+    let queue = [noisy("first"), noisy("second")];
+    let pass = super::admit(&[], &queue, &limits, false);
+    // 8 GiB, then 6 GiB and the 1.4 GiB the second margin adds to 5 GiB.
+    assert_eq!(pass.admitted, ["first", "second"]);
+}
+
 #[test]
 fn a_job_beside_agents_and_no_build_starts_whatever_its_estimate() {
     // Agents run, but no job, command or seed build.

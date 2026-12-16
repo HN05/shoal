@@ -129,7 +129,9 @@ fn slots_count_by_how_far_their_memory_shows() {
             // used, then half of 1 GiB.
             job_reservation: GIB + 2 * GIB + GIB / 2,
             commands: 1,
-            command_reservation: 3 * GIB,
+            // 3 GiB left, the last of it its margin's.
+            command_reservation: 2 * GIB,
+            margin_reserve: GIB,
             margins: GIB,
             newest: Some(MINUTE),
         }
@@ -829,4 +831,45 @@ fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outsi
         unknown.fits_beside_outside(build(gib(100), gib(100))),
         Ok(None)
     );
+}
+
+/// Three builds each missing by their whole margin at once is far rarer
+/// than one in ten, so their margins reserve the root of the sum of their
+/// squares together. One build keeps its whole margin.
+#[test]
+fn running_builds_pool_what_their_margins_have_left() {
+    let build = |margin| Activity::Measured {
+        expected: Some(10 * GIB),
+        margin,
+        using: GIB,
+    };
+    let one = Agents::count([build(4 * GIB)]);
+    assert_eq!(
+        (one.command_reservation, one.margin_reserve),
+        (5 * GIB, 4 * GIB)
+    );
+
+    let three = Agents::count([build(4 * GIB), build(4 * GIB), build(4 * GIB)]);
+    assert_eq!(three.command_reservation, 15 * GIB);
+    assert_eq!(three.margin_reserve, pooled_margin([4 * GIB; 3]));
+    assert!(three.margin_reserve < 7 * GIB, "{}", three.margin_reserve);
+
+    // A build past its central prediction has used part of its margin.
+    let past = Activity::Measured {
+        expected: Some(10 * GIB),
+        margin: 4 * GIB,
+        using: 8 * GIB,
+    };
+    let past = Agents::count([past]);
+    assert_eq!(
+        (past.command_reservation, past.margin_reserve),
+        (0, 2 * GIB)
+    );
+}
+
+#[test]
+fn a_build_adds_only_what_its_margin_grows_the_pool_by() {
+    assert_eq!(added_to_pool(0, 4 * GIB), 4 * GIB);
+    assert_eq!(added_to_pool(3 * GIB, 4 * GIB), 2 * GIB);
+    assert_eq!(added_to_pool(3 * GIB, 0), 0);
 }
