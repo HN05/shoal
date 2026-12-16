@@ -388,8 +388,10 @@ it runs the full sequence in order.
 4. It removes the workspaces that idle cleanup would remove, without waiting
    for their idle delay. A repository with idle cleanup disabled keeps its
    workspaces.
-5. It empties the [shared caches](setup.md#shared-caches) that nothing uses.
-6. It deletes the [files](files.md) kept for removed workspaces and chats,
+5. It deletes the [CI cache](ci.md#cache) entries that jobs restored least
+   recently, across repositories, until enough space is available.
+6. It empties the [shared caches](setup.md#shared-caches) that nothing uses.
+7. It deletes the [files](files.md) kept for removed workspaces and chats,
    oldest first, until enough space is available. Each deletion records a
    `results_deleted` alert.
 

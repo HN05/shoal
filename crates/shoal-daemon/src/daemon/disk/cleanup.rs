@@ -105,6 +105,7 @@ async fn clean_up(
             return Ok(());
         }
         free_space(manager, settings, workspaces, filesystem, &available).await?;
+        evict_actions_entries(manager, settings, filesystem, &available).await?;
         empty_caches(manager, settings, filesystem, &available).await?;
         delete_results(manager, settings, filesystem, &available).await
     }
@@ -209,6 +210,42 @@ async fn free_space(
             );
         }
         filesystem.free = available(&filesystem.path)?;
+    }
+    Ok(())
+}
+
+/// Delete the `actions/cache` entries on the filesystem that jobs used
+/// least recently, across its repositories, until it has enough space.
+/// Each is disposable, so only the log records it.
+async fn evict_actions_entries(
+    manager: &Manager,
+    settings: &Disk,
+    filesystem: &mut Filesystem,
+    available: impl Fn(&Path) -> io::Result<u64>,
+) -> Result<()> {
+    if filesystem.free >= settings.cleanup_free_bytes() {
+        return Ok(());
+    }
+    let repositories: Vec<Repository> = (manager.repositories.list().into_iter())
+        .filter(|repo| caches_on(repo, filesystem))
+        .collect();
+    let listing = tokio::task::spawn_blocking(move || {
+        shoal_runner::actions_cache::eviction_order(&repositories)
+    });
+    let mut deleted = 0;
+    for entry in listing.await?? {
+        if filesystem.free >= settings.cleanup_free_bytes() {
+            break;
+        }
+        tokio::task::spawn_blocking(move || entry.delete()).await??;
+        deleted += 1;
+        filesystem.free = available(&filesystem.path)?;
+    }
+    if deleted > 0 {
+        log!(
+            "disk space cleanup deleted {deleted} actions cache entries; {}",
+            filesystem.describe()
+        );
     }
     Ok(())
 }
