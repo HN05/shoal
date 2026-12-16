@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
-use shoal_daemon_base::{alerts::About, log};
-use shoal_ids::space_ids::SpaceId;
+use shoal_daemon_base::log;
 use shoal_protocol::{
     alerts::AlertKind,
     links::{OpenOutcome, revert::RevertOutcome},
@@ -13,7 +12,7 @@ use super::{
     decide::{self, Ending, RevertEnd},
     record::RevertRecord,
 };
-use crate::daemon::Daemon;
+use crate::{daemon::Daemon, operations::resumed::tell_caller};
 
 pub(super) async fn ended(
     daemon: &dyn Daemon,
@@ -33,7 +32,8 @@ pub(super) async fn ended(
         remove_files(files).await;
     }
     if record.resumed {
-        tell_caller(daemon, record, resumed_end(record, &end, number)).await;
+        let message = resumed_end(record, &end, number);
+        tell_caller(daemon, &record.scope, AlertKind::RevertEnded, message).await;
     }
     match end {
         RevertEnd::Opened { warning } => {
@@ -78,24 +78,4 @@ fn resumed_end(record: &RevertRecord, end: &RevertEnd, number: Option<Selector>)
             )
         }
     }
-}
-
-/// Tell the agent of the space that asked for the revert, or else its
-/// coordinator or the user.
-async fn tell_caller(daemon: &dyn Daemon, record: &RevertRecord, message: String) {
-    let scope = &record.scope;
-    let kind = AlertKind::RevertEnded;
-    if *scope != SpaceId::root()
-        && daemon
-            .alerts()
-            .tell_space(scope, kind, message.clone())
-            .await
-    {
-        return;
-    }
-    let about = About {
-        id: (*scope != SpaceId::root()).then(|| scope.clone()),
-        ..About::default()
-    };
-    daemon.alerts().notify_about(about, kind, message).await;
 }
