@@ -251,6 +251,10 @@ pub trait Queue: Send + Sync {
         repository: &'a RepositoryId,
         after_stop: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>>;
+
+    /// Weigh the waiting entries again, since whether work waits for its
+    /// seed's pending build changed.
+    fn seed_waits_changed(&self);
 }
 
 /// A seed build's admission in the agent queue, which it holds while it

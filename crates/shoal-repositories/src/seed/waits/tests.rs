@@ -1,0 +1,113 @@
+use std::{collections::HashSet, fs};
+
+use shoal_core::{
+    presets::Preset,
+    test_support::{commit, install_test_script, repository},
+};
+
+use super::{SeedWaits, awaits_build};
+use crate::{seed::build::Build, stand_in::Fixture};
+
+fn changed(files: &[&str]) -> HashSet<String> {
+    files.iter().map(|file| (*file).to_owned()).collect()
+}
+
+#[test]
+fn work_waits_only_for_a_build_that_brings_build_inputs_no_snapshot_has() {
+    let cargo = Build::Presets(vec![Preset::Cargo]);
+    let lock = changed(&["Cargo.lock", "src/lib.rs"]);
+    let code = changed(&["src/lib.rs"]);
+    let cases = [
+        // The pending build has its inputs, and no snapshot does.
+        (vec![lock.clone()], code.clone(), true),
+        // A snapshot has them already.
+        (vec![lock.clone(), code.clone()], code.clone(), false),
+        // The pending build lacks them too, so waiting gains nothing.
+        (vec![lock.clone()], lock.clone(), false),
+        // Without a snapshot, a build with its inputs is worth the wait.
+        (vec![], code.clone(), true),
+    ];
+    for (from_snapshots, from_pending, expected) in cases {
+        let awaits = awaits_build(&cargo, &from_snapshots, &from_pending);
+        assert_eq!(awaits, expected, "{from_snapshots:?} {from_pending:?}");
+    }
+    // A command of the repository's own names no build inputs, so its
+    // work waits only while no snapshot exists.
+    let script = Build::Script("seed.sh".into());
+    assert!(awaits_build(&script, &[], &lock));
+    assert!(!awaits_build(&script, std::slice::from_ref(&lock), &lock));
+}
+
+fn consumer(revision: &str) -> (shoal_ids::repository_ids::RepositoryId, Option<String>) {
+    ("repo".into(), Some(revision.to_owned()))
+}
+
+#[test]
+fn a_decision_stands_until_its_seed_moves_on_and_is_then_due_again() {
+    let mut waits = SeedWaits::default();
+    assert_eq!(waits.lookup(consumer("a")), None);
+    let due = waits.take_due();
+    assert_eq!(due, [(consumer("a"), 0)]);
+    // An undecided consumer waits already.
+    assert!(!waits.record(consumer("a"), 0, true));
+    assert_eq!(waits.lookup(consumer("a")), Some(true));
+    assert!(!waits.has_due());
+
+    waits.forget(&"repo".into());
+    // The stale decision answers meanwhile.
+    assert_eq!(waits.lookup(consumer("a")), Some(true));
+    let due = waits.take_due();
+    assert_eq!(due, [(consumer("a"), 1)]);
+    // A decision made under a generation that moved on is due again.
+    waits.forget(&"repo".into());
+    assert!(!waits.record(consumer("a"), 1, false));
+    assert_eq!(waits.take_due(), [(consumer("a"), 2)]);
+    assert!(waits.record(consumer("a"), 2, false));
+    assert_eq!(waits.lookup(consumer("a")), Some(false));
+}
+
+#[test]
+fn a_consumer_nobody_looked_up_for_a_generation_is_forgotten() {
+    let mut waits = SeedWaits::default();
+    waits.lookup(consumer("old"));
+    waits.take_due();
+    waits.record(consumer("old"), 0, true);
+    waits.forget(&"repo".into());
+    waits.forget(&"repo".into());
+    assert_eq!(waits.lookup(consumer("old")), None);
+}
+
+#[tokio::test]
+async fn work_waits_for_the_first_seed_build_until_it_ends() {
+    let fixture = Fixture::new().await;
+    let checkout = repository(fixture.root.path(), "repo");
+    install_test_script(checkout.join("seed.sh"), "#!/bin/sh\nmkdir -p out\n");
+    let config = "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n";
+    fs::write(checkout.join(".shoal.toml"), config).unwrap();
+    for file in ["seed.sh", ".shoal.toml"] {
+        commit(&checkout, file);
+    }
+    let repo = fixture.register(checkout.display()).await;
+    let repositories = &fixture.repositories;
+    assert!(
+        !repositories.awaits_seed_build(&repo.id, None),
+        "no build waits"
+    );
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let checking = async {
+        builds.asked_for(1).await;
+        assert!(repositories.awaits_seed_build(&repo.id, None), "undecided");
+        assert!(!repositories.decide_seed_waits().await);
+        assert!(
+            repositories.awaits_seed_build(&repo.id, None),
+            "no snapshot"
+        );
+        builds.release(&repo.id);
+    };
+    tokio::join!(repositories.refresh_seeds(&*fixture.daemon), checking);
+    // Built, or failed where the filesystem cannot clone: either way no
+    // build is pending.
+    assert!(!repositories.awaits_seed_build(&repo.id, None));
+}

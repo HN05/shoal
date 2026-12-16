@@ -450,6 +450,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "seed spares", |manager| {
         shoal_repositories::seed::builds::run_spares(manager.repositories.clone(), manager)
     });
+    spawn_supervised(&mut background, &manager, "seed waits", |manager| {
+        shoal_repositories::seed::waits::run(manager.repositories.clone(), manager)
+    });
     spawn_supervised(&mut background, &manager, "runner", |manager| {
         shoal_runner::jobs::run(manager.runner.clone(), manager)
     });

@@ -99,6 +99,10 @@ impl Queue for Manager {
             Ok(Box::new(admission) as Box<dyn SeedAdmission>)
         })
     }
+
+    fn seed_waits_changed(&self) {
+        self.agents.agent_queue().wake();
+    }
 }
 
 /// A seed build's admission in the daemon's agent queue.

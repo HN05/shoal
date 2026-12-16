@@ -1,0 +1,216 @@
+//! Whether work that starts from a repository's seed waits for the seed
+//! build that waits for admission or runs, as
+//! `docs/design/queue.md#work-that-waits-for-its-seed` says. Such work
+//! waits only for a build that brings it build inputs no snapshot has.
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
+
+use anyhow::Result;
+use shoal_daemon_base::log;
+use shoal_git as git;
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::model::Repository;
+use shoal_refs::CommitId;
+
+use super::{Layout, build::Build, builds::Plan, starts::decide, state::Progress};
+use crate::{Repositories, daemon::Daemon};
+
+/// A consumer of a repository's seed: the repository and the revision its
+/// worktree checks out, such as a CI job's commit or a new workspace's
+/// base, none for the default branch.
+type Consumer = (RepositoryId, Option<String>);
+
+/// Whether a consumer whose commit differs from each compatible snapshot's
+/// in the files `from_snapshots`, and from the pending build's commit in
+/// `from_pending`, waits for that build under `build`: the build brings
+/// its build inputs and no snapshot has them.
+pub(crate) fn awaits_build(
+    build: &Build,
+    from_snapshots: &[HashSet<String>],
+    from_pending: &HashSet<String>,
+) -> bool {
+    let shares_inputs = |changed: &HashSet<String>| !changed.iter().any(|f| build.reads_input(f));
+    shares_inputs(from_pending) && !from_snapshots.iter().any(shares_inputs)
+}
+
+/// What the daemon decided about each consumer, by the generation of its
+/// repository's seed it decided under. A seed's generation moves whenever
+/// its snapshots or its pending build may have changed.
+#[derive(Debug, Default)]
+pub(crate) struct SeedWaits {
+    decided: HashMap<Consumer, (u64, bool)>,
+    generations: HashMap<RepositoryId, u64>,
+    /// The consumers to decide under their repository's current generation.
+    due: HashSet<Consumer>,
+}
+
+impl SeedWaits {
+    /// Whether `consumer` waits, as last decided, marking it due when that
+    /// decision predates its seed's generation; none before any decision.
+    pub(crate) fn lookup(&mut self, consumer: Consumer) -> Option<bool> {
+        let generation = self.generation(&consumer.0);
+        let decided = self.decided.get(&consumer).copied();
+        if decided.is_none_or(|(at, _)| at < generation) {
+            self.due.insert(consumer);
+        }
+        decided.map(|(_, awaits)| awaits)
+    }
+
+    /// Move the repository's generation on, so each consumer is decided
+    /// again once looked up, and forget the consumers nobody looked up
+    /// since the generation before.
+    pub(crate) fn forget(&mut self, repository: &RepositoryId) {
+        let generation = self.generations.entry(repository.clone()).or_default();
+        *generation += 1;
+        let current = *generation;
+        self.decided
+            .retain(|(of, _), (at, _)| of != repository || *at + 1 >= current);
+    }
+
+    /// The consumers due, each with the generation to decide it under.
+    pub(crate) fn take_due(&mut self) -> Vec<(Consumer, u64)> {
+        let due = std::mem::take(&mut self.due);
+        (due.into_iter())
+            .map(|consumer| {
+                let generation = self.generation(&consumer.0);
+                (consumer, generation)
+            })
+            .collect()
+    }
+
+    /// Keep that `consumer` `awaits` under `generation`, unless the
+    /// generation moved on meanwhile. Returns whether that changes what a
+    /// lookup answers, where an undecided consumer waits.
+    pub(crate) fn record(&mut self, consumer: Consumer, generation: u64, awaits: bool) -> bool {
+        if generation < self.generation(&consumer.0) {
+            self.due.insert(consumer);
+            return false;
+        }
+        let previous = self.decided.insert(consumer, (generation, awaits));
+        previous.is_none_or(|(_, was)| was) != awaits
+    }
+
+    pub(crate) fn has_due(&self) -> bool {
+        !self.due.is_empty()
+    }
+
+    fn generation(&self, repository: &RepositoryId) -> u64 {
+        self.generations
+            .get(repository)
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+/// Decide the consumers that lookups found due, and wake the agent queue
+/// when a decision changed, until the daemon ends.
+pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
+    loop {
+        repositories.seeds.waits_due().await;
+        let deciding = repositories.decide_seed_waits();
+        if repositories.slow_record.pass("seed waits", deciding).await {
+            daemon.queue().seed_waits_changed();
+        }
+    }
+}
+
+impl Repositories {
+    /// Whether work that checks out `revision` of `repository`, its default
+    /// branch where none, and starts from its seed waits for the seed build
+    /// that waits or runs. Without such a build nothing waits. A consumer
+    /// not yet decided waits until [`run`] decides it, which this asks for.
+    pub fn awaits_seed_build(&self, repository: &RepositoryId, revision: Option<&str>) -> bool {
+        let pending = matches!(
+            self.seeds.progress(repository),
+            Some(Progress::Behind | Progress::Building { .. })
+        );
+        pending && (self.seeds).lookup_wait((repository.clone(), revision.map(str::to_owned)))
+    }
+
+    /// Decide each consumer due. Returns whether a decision changed.
+    async fn decide_seed_waits(&self) -> bool {
+        let mut changed = false;
+        for ((repository, revision), generation) in self.seeds.take_due_waits() {
+            let awaits = match self.seed_wait(&repository, revision.as_deref()).await {
+                Ok(awaits) => awaits,
+                Err(error) => {
+                    let revision = revision.as_deref().unwrap_or("the default branch");
+                    log!("could not tell whether {revision} waits for its seed: {error:#}");
+                    false
+                }
+            };
+            let consumer = (repository, revision);
+            changed |= self.seeds.record_wait(consumer, generation, awaits);
+        }
+        changed
+    }
+
+    /// Whether work at `revision` of `repository`, its default branch where
+    /// none, waits for its seed's pending build, as [`awaits_build`] decides.
+    async fn seed_wait(&self, repository: &RepositoryId, revision: Option<&str>) -> Result<bool> {
+        let repo = self.repository(repository).await?;
+        let layout = Layout::of(&repo);
+        let Some(plan) = self.seed_plan(&repo, &layout).await? else {
+            return Ok(false);
+        };
+        let Some(pending) = self.pending_commit(&repo, &plan).await? else {
+            return Ok(false);
+        };
+        let target = match revision {
+            Some(revision) => git::resolve_commit(&repo.path, revision, git::run).await?,
+            None => git::seed::branch_commit(&repo.path, &plan.branch).await?,
+        };
+        let from_pending =
+            git::seed::changed_between(&repo.path, pending.as_str(), target.as_str()).await?;
+        let from_snapshots = self.changes_from_snapshots(&repo, &plan, &target).await?;
+        Ok(awaits_build(
+            &plan.settings.build,
+            &from_snapshots,
+            &from_pending,
+        ))
+    }
+
+    /// The commit the seed's pending build builds: the running build's, or
+    /// the default branch's tip for one that waits; none without either.
+    async fn pending_commit(&self, repo: &Repository, plan: &Plan) -> Result<Option<CommitId>> {
+        Ok(match self.seeds.progress(&repo.id) {
+            Some(Progress::Building { .. }) => self.seeds.building_commit(&repo.id),
+            Some(Progress::Behind) => {
+                Some(git::seed::branch_commit(&repo.path, &plan.branch).await?)
+            }
+            Some(Progress::Current | Progress::Failed) | None => None,
+        })
+    }
+
+    /// The files `target` differs in from the commit of each snapshot that
+    /// work under `plan` may start from, leaving out those whose commit the
+    /// repository lost.
+    async fn changes_from_snapshots(
+        &self,
+        repo: &Repository,
+        plan: &Plan,
+        target: &CommitId,
+    ) -> Result<Vec<HashSet<String>>> {
+        let snapshots = {
+            let slot = self.seeds.slot(&repo.id);
+            let _reading = slot.snapshot().read().await;
+            self.snapshots(&Layout::of(repo)).await?
+        };
+        let compatible = (snapshots.into_iter())
+            .filter(|snapshot| decide::differences(&plan.settings, &snapshot.settings).is_empty());
+        let mut changes = Vec::new();
+        for snapshot in compatible {
+            let commit = snapshot.commit.as_str();
+            let changed = git::seed::changed_between(&repo.path, commit, target.as_str());
+            if let Ok(changed) = changed.await {
+                changes.push(changed);
+            }
+        }
+        Ok(changes)
+    }
+}
+
+#[cfg(test)]
+mod tests;

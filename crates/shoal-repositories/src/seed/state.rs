@@ -2,12 +2,14 @@
 //! and the guards that keep them out of a repository.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::time::UnixTime;
+use shoal_refs::CommitId;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
 };
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock, watch};
 
+use super::waits::SeedWaits;
 use crate::Repositories;
 
 /// The build of a seed: the commit and the settings it was built with.
@@ -33,8 +35,8 @@ pub struct Seeds {
     /// Where each repository's seed stood when its last refresh or build
     /// looked, never `Building`.
     found: Mutex<HashMap<RepositoryId, Progress>>,
-    /// When each running build began.
-    building: Mutex<HashMap<RepositoryId, UnixTime>>,
+    /// When each running build began, and the commit it builds.
+    building: Mutex<HashMap<RepositoryId, (UnixTime, CommitId)>>,
     /// The build that last failed, per repository.
     failures: Mutex<HashMap<RepositoryId, Build>>,
     /// Running seed builds, which repository removal cancels and waits for.
@@ -44,6 +46,10 @@ pub struct Seeds {
     stopped: Mutex<std::collections::HashSet<RepositoryId>>,
     /// Woken when a snapshot needs a spare.
     spares: tokio::sync::Notify,
+    /// Whether work that starts from a seed waits for its pending build.
+    waits: Mutex<SeedWaits>,
+    /// Woken when a lookup found a consumer to decide.
+    waits_due: tokio::sync::Notify,
 }
 
 impl Seeds {
@@ -61,7 +67,7 @@ impl Seeds {
     /// no refresh looked yet.
     pub fn progress(&self, repository_id: &RepositoryId) -> Option<Progress> {
         let building = self.building.lock().expect("seed builds lock");
-        if let Some(since) = building.get(repository_id) {
+        if let Some((since, _)) = building.get(repository_id) {
             return Some(Progress::Building { since: *since });
         }
         let found = self.found.lock().expect("seed progress lock");
@@ -69,27 +75,77 @@ impl Seeds {
     }
 
     /// Remember where the repository's seed stands, none once it has none.
+    /// Its snapshots or its pending build may have changed, so the work
+    /// that starts from it is decided again.
     pub(crate) fn record_progress(&self, repository_id: &RepositoryId, found: Option<Progress>) {
         let mut progress = self.found.lock().expect("seed progress lock");
         match found {
             Some(found) => progress.insert(repository_id.to_owned(), found),
             None => progress.remove(repository_id),
         };
+        self.forget_waits(repository_id);
     }
 
-    /// Count the repository's seed as building from `since` until the
-    /// returned guard drops.
+    /// Count the repository's seed as building `commit` from `since` until
+    /// the returned guard drops.
     pub(crate) fn start_building(
         &self,
         repository_id: &RepositoryId,
-        since: UnixTime,
+        (since, commit): (UnixTime, CommitId),
     ) -> Building<'_> {
         let mut building = self.building.lock().expect("seed builds lock");
-        building.insert(repository_id.to_owned(), since);
+        building.insert(repository_id.to_owned(), (since, commit));
+        drop(building);
+        self.forget_waits(repository_id);
         Building {
             seeds: self,
             repository_id: repository_id.to_owned(),
         }
+    }
+
+    /// The commit the repository's running build builds.
+    pub(crate) fn building_commit(&self, repository_id: &RepositoryId) -> Option<CommitId> {
+        let building = self.building.lock().expect("seed builds lock");
+        building
+            .get(repository_id)
+            .map(|(_, commit)| commit.clone())
+    }
+
+    /// Whether `consumer` waits for its seed's pending build, as last
+    /// decided, or until it is decided when it never was. A decision due
+    /// wakes [`Self::waits_due`].
+    pub(crate) fn lookup_wait(&self, consumer: (RepositoryId, Option<String>)) -> bool {
+        let mut waits = self.waits.lock().expect("seed waits lock");
+        let awaits = waits.lookup(consumer);
+        if waits.has_due() {
+            self.waits_due.notify_one();
+        }
+        awaits.unwrap_or(true)
+    }
+
+    pub(crate) fn take_due_waits(&self) -> Vec<((RepositoryId, Option<String>), u64)> {
+        self.waits.lock().expect("seed waits lock").take_due()
+    }
+
+    pub(crate) fn record_wait(
+        &self,
+        consumer: (RepositoryId, Option<String>),
+        generation: u64,
+        awaits: bool,
+    ) -> bool {
+        let mut waits = self.waits.lock().expect("seed waits lock");
+        waits.record(consumer, generation, awaits)
+    }
+
+    /// Resolves once a lookup found a consumer to decide since the last
+    /// wait, or at once when one did.
+    pub async fn waits_due(&self) {
+        self.waits_due.notified().await;
+    }
+
+    fn forget_waits(&self, repository_id: &RepositoryId) {
+        let mut waits = self.waits.lock().expect("seed waits lock");
+        waits.forget(repository_id);
     }
 
     /// The repository's build that last failed.
@@ -147,6 +203,8 @@ impl Drop for Building<'_> {
     fn drop(&mut self) {
         let mut building = self.seeds.building.lock().expect("seed builds lock");
         building.remove(&self.repository_id);
+        drop(building);
+        self.seeds.forget_waits(&self.repository_id);
     }
 }
 

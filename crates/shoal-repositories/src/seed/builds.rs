@@ -47,7 +47,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 
 /// What one repository's seed builds, from its resolved `[setup.seed]` table.
 pub(super) struct Plan {
-    branch: BranchName,
+    pub(super) branch: BranchName,
     pub(super) settings: Settings,
     caches: BTreeMap<String, shoal_core::config::repo::Cache>,
 }
@@ -241,7 +241,7 @@ impl Repositories {
             return Ok(());
         };
         let admitted = (&*slot, &*admission);
-        let building = self.seeds.start_building(&repo.id, UnixTime::now());
+        let building = (self.seeds).start_building(&repo.id, (UnixTime::now(), build.0.clone()));
         let result = self
             .build_seed(repo, layout, (&plan, &build), admitted)
             .await;

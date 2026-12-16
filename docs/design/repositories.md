@@ -312,6 +312,23 @@ daemon log names the chosen commit and why.
 Only the current snapshot has a spare, since most new worktrees start from
 the default branch's tip. A worktree that chooses a kept snapshot clones it.
 
+### Seed waits
+
+While a seed build waits or runs, the agent queue asks whether each CI job
+and new worktree that would start from the seed
+[waits for it](queue.md#work-that-waits-for-its-seed). The work waits when
+the build's commit has its commit's build inputs and no snapshot its
+settings may use does. The pending commit is the commit the build builds,
+or the default branch's tip while the seed is behind.
+
+The answer needs Git diffs, so ranking never computes it. A task of the
+daemon decides the work that ranking looked up and wakes the queue when an
+answer changes. Until the task decides, the work waits, so it never starts
+from a snapshot the build is about to replace. A failed decision lets the
+work start. A new build, a published snapshot or a failed build makes every
+answer of the repository stale, and the task decides each again. Answers
+nobody looked up for a while go.
+
 ### Cloning into a new workspace
 
 A clone of a large build tree takes minutes. So creation clones after its Git

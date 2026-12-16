@@ -133,4 +133,6 @@ impl Queue for Recorded {
         self.seed_builds.asked.send_modify(|asked| *asked += 1);
         Box::pin(async { Ok(admission) })
     }
+
+    fn seed_waits_changed(&self) {}
 }

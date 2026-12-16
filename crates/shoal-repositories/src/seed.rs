@@ -30,6 +30,7 @@ pub mod reset;
 mod starts;
 pub mod state;
 mod steps;
+pub mod waits;
 mod worktree;
 
 pub use worktree::is_seed_worktree;
