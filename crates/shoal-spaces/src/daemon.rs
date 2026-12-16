@@ -1544,6 +1544,9 @@ pub trait JobRecords: Send + Sync {
     /// Forgets the claim of the job that runs in the space `id`, which
     /// gives way to the job's task space again.
     fn forget_claim(&self, tx: &Write<'_>, id: &SpaceId);
+
+    /// The spaces the claimed jobs run in, workspaces and task spaces.
+    fn claimed_spaces(&self, state: &State) -> HashSet<SpaceId>;
 }
 
 /// The numbers of spaces, which a hub's sequence gives.

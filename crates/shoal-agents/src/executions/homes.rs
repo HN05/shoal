@@ -43,6 +43,19 @@ pub enum Home {
         /// The removals under way, which its registration must not race.
         removals: std::sync::Arc<dyn crate::daemon::Removals>,
     },
+    /// The task space a claimed CI job runs in without a worktree, where
+    /// only the job's runner runs.
+    Job {
+        space: Space,
+        repository: Option<Repository>,
+        settings: Effective,
+        /// The job's directory under the state directory, where its runner
+        /// runs.
+        path: PathBuf,
+        /// Its temporary directory, created when missing.
+        tmp_dir: Option<PathBuf>,
+        removals: std::sync::Arc<dyn crate::daemon::Removals>,
+    },
 }
 
 /// What an execution's plan reads from its space in the transaction that
@@ -73,8 +86,9 @@ impl Agents {
     }
 
     /// The space `id` as a place to run an execution: a workspace whose
-    /// worktree is there and verified to be its own, or a chat whose home
-    /// is there. Running there counts as the space's activity.
+    /// worktree is there and verified to be its own, a chat whose home is
+    /// there, or the task space a claimed CI job runs in. Running there
+    /// counts as the space's activity.
     pub async fn execution_home(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Home> {
         let space = daemon.spaces().space_by_id(id).await?;
         let home = match space.into_workspace() {
@@ -95,6 +109,7 @@ impl Agents {
                     settings,
                 }
             }
+            Err(space) if space.task().is_some() => self.job_execution_home(daemon, space).await?,
             Err(chat) => self.chat_execution_home(daemon, chat).await?,
         };
         self.follow_up(daemon, FollowUps::call(Call::Touch(id.clone())))
@@ -129,6 +144,31 @@ impl Agents {
         })
     }
 
+    /// The task space `space` a claimed CI job runs in, as the place its
+    /// runner runs: the job's directory, which must be there, its settings
+    /// and its temporary directory.
+    async fn job_execution_home(&self, daemon: &dyn Daemon, space: Space) -> Result<Home> {
+        let path = (daemon.jobs().job_directory(&space.id).await)
+            .with_context(|| format!("no claimed CI job runs in space {}", space.name))?;
+        ensure!(
+            off_runtime::is_dir(&path).await?,
+            "the directory of CI job {} is missing at {}",
+            space.name,
+            path.display()
+        );
+        let repository = daemon.chats().chat_repository(&space).await?;
+        let tmp_dir = daemon.chats().chat_tmp_dir(repository.as_ref(), &space)?;
+        let settings = daemon.settings().space_settings(&space.clone()).await?;
+        Ok(Home::Job {
+            space,
+            repository,
+            settings,
+            path,
+            tmp_dir,
+            removals: self.removals.clone(),
+        })
+    }
+
     /// The directory the agents of `space` run in, which tells their
     /// processes apart: a workspace's worktree, or a chat's directory.
     pub async fn space_directory(&self, space: &Space) -> Result<PathBuf> {
@@ -146,7 +186,7 @@ impl Home {
     pub fn id(&self) -> &SpaceId {
         match self {
             Self::Workspace { workspace, .. } => &workspace.id,
-            Self::Chat { chat, .. } => &chat.id,
+            Self::Chat { chat: space, .. } | Self::Job { space, .. } => &space.id,
         }
     }
 
@@ -154,9 +194,12 @@ impl Home {
     pub fn plan_space(&self) -> ExecutionSpace {
         match self {
             Self::Workspace { workspace, .. } => workspace.into(),
-            Self::Chat { chat, path, .. } => ExecutionSpace {
-                id: chat.id.clone(),
-                number: chat.number,
+            Self::Chat {
+                chat: space, path, ..
+            }
+            | Self::Job { space, path, .. } => ExecutionSpace {
+                id: space.id.clone(),
+                number: space.number,
                 worktree: None,
                 path: path.clone(),
             },
@@ -167,7 +210,7 @@ impl Home {
     pub fn into_space(self) -> Space {
         match self {
             Self::Workspace { workspace, .. } => Space::from(workspace),
-            Self::Chat { chat, .. } => chat,
+            Self::Chat { chat: space, .. } | Self::Job { space, .. } => space,
         }
     }
 
@@ -175,9 +218,9 @@ impl Home {
     /// processes.
     pub fn caches(&self) -> BTreeMap<String, crate::config::repo::Cache> {
         match self {
-            Self::Workspace { settings, .. } | Self::Chat { settings, .. } => {
-                settings.caches.clone()
-            }
+            Self::Workspace { settings, .. }
+            | Self::Chat { settings, .. }
+            | Self::Job { settings, .. } => settings.caches.clone(),
         }
     }
 
@@ -223,6 +266,31 @@ impl Home {
                 );
                 Ok(())
             }
+            Self::Job {
+                space, removals, ..
+            } => {
+                ensure!(
+                    kind == ExecutionKind::Command && !agent,
+                    "the space of CI job {} runs only the job's runner",
+                    space.name
+                );
+                ensure!(
+                    shoal_store::spaces::exists(&tx.state(), &space.id),
+                    "the space of CI job {} was removed",
+                    space.name
+                );
+                ensure!(
+                    !removals.being_removed(&space.id),
+                    "the space of CI job {} is being removed",
+                    space.name
+                );
+                ensure!(
+                    shoal_store::executions::of_space(&tx.state(), &space.id).is_empty(),
+                    "the runner of CI job {} runs already",
+                    space.name
+                );
+                Ok(())
+            }
         }
     }
 
@@ -231,7 +299,7 @@ impl Home {
     /// chat's agent the chat's own, which lasts as long as the chat.
     pub fn scope_token(&self, state: &State) -> Result<ScopeToken> {
         match self {
-            Self::Workspace { .. } => Ok(ScopeToken::generate()),
+            Self::Workspace { .. } | Self::Job { .. } => Ok(ScopeToken::generate()),
             Self::Chat { chat, records, .. } => records
                 .scope()
                 .agent_token(state, &chat.id)
@@ -261,6 +329,11 @@ impl Home {
                 repository,
                 tmp_dir,
                 ..
+            }
+            | Self::Job {
+                repository,
+                tmp_dir,
+                ..
             } => Ok(Provisions {
                 ports: Vec::new(),
                 directories: ProcessDirectories::of_chat(
@@ -275,7 +348,9 @@ impl Home {
     /// The settings of the space, as its config layers resolve them.
     pub fn settings(&self) -> &Effective {
         match self {
-            Self::Workspace { settings, .. } | Self::Chat { settings, .. } => settings,
+            Self::Workspace { settings, .. }
+            | Self::Chat { settings, .. }
+            | Self::Job { settings, .. } => settings,
         }
     }
 
@@ -301,13 +376,19 @@ impl Home {
                 directories.tmp_dir.as_deref(),
             ),
             Self::Chat {
-                chat,
+                chat: space,
+                repository,
+                settings,
+                ..
+            }
+            | Self::Job {
+                space,
                 repository,
                 settings,
                 ..
             } => crate::env::render_configured_environment(
                 &settings.env,
-                chat,
+                space,
                 repository.as_ref().map(Repository::display_name),
                 ports,
                 &directories.caches,

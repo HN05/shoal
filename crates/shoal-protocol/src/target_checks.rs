@@ -32,6 +32,9 @@ pub enum TargetCheck {
     /// A ready workspace, or one in a lifecycle operation that passes, which
     /// the request waits out; or a chat.
     AwaitedReadySpace,
+    /// Where a claimed CI job's runner starts: its workspace, judged as
+    /// `AwaitedReadySpace`, or the task space it runs in.
+    JobSpace,
     /// Preparing, ready or failed, with no execution in it but the caller's
     /// own.
     SetupWorkspace,
@@ -130,6 +133,7 @@ impl TargetCheck {
             Self::ReadyWorkspace
             | Self::ReadySpace
             | Self::AwaitedReadySpace
+            | Self::JobSpace
             | Self::SetupWorkspace
             | Self::SettledWorkspace
             | Self::SettledSpace
@@ -149,6 +153,20 @@ impl TargetCheck {
         check == Some(Self::AnySpace)
     }
 
+    /// Whether the request acts on the task space a claimed CI job runs
+    /// in, as on a job's workspace: its runner's start, a stop and a
+    /// removal do.
+    pub fn reaches_running_job(check: Option<Self>) -> bool {
+        matches!(
+            check,
+            Some(
+                Self::JobSpace
+                    | Self::Lifecycle(LifecycleEvent::Remove)
+                    | Self::Agent(AgentEvent::Stop)
+            )
+        )
+    }
+
     pub fn judge(self, space: &Space) -> Verdict {
         if let Some(task) = space.task().filter(|_| !Self::takes_task(Some(self))) {
             return Verdict::Lacking(Some(task.refusal(space.number)));
@@ -166,7 +184,7 @@ impl TargetCheck {
             Self::Workspace => workspace(space, |_| Verdict::Accepted),
             Self::ReadyWorkspace => workspace(space, |w| ready(space, w.state)),
             Self::ReadySpace => ready_space(space),
-            Self::AwaitedReadySpace => awaited_ready(space),
+            Self::AwaitedReadySpace | Self::JobSpace => awaited_ready(space),
             Self::SetupWorkspace => setup(space),
             Self::SettledWorkspace => workspace(space, |w| settled(space, w.state)),
             Self::SettledSpace => settled_space(space),

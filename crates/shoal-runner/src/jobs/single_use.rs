@@ -7,7 +7,7 @@ use super::claimed::records;
 use anyhow::Result;
 use shoal_forge::ci::runner::{RunnerRequests, took_job};
 use shoal_forge_types::numbers::RunnerId;
-use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 use super::ClaimedJob;
 use crate::{Runner, log, time::UnixTime};
@@ -19,6 +19,14 @@ const IDLE_AFTER: Duration = Duration::from_secs(60);
 impl Runner {
     pub fn job_directory(&self, id: &QueueEntryId) -> PathBuf {
         self.paths.state.join("runner").join(id)
+    }
+
+    /// The directory of the job claimed in the space `id`, if a claim
+    /// names it.
+    pub fn claimed_job_directory(&self, id: &SpaceId) -> Option<PathBuf> {
+        let claims = super::claimed::claims(&self.store.state());
+        let claim = claims.into_iter().find(|claim| claim.space_id == *id)?;
+        Some(self.job_directory(&claim.id))
     }
 
     /// Keep `runner`, registered for the claimed job `id` alone, with its

@@ -12,6 +12,7 @@ use crate::{
     model::Space,
     protocol::Target,
     scope::Caller,
+    spaces::selection::{Found, found},
     target_checks::{Facts, TargetCheck},
 };
 
@@ -34,8 +35,9 @@ impl Spaces {
             ) => selector,
             Some(Target::Item(_) | Target::Record(_)) | None => return Ok(()),
         };
-        if !TargetCheck::takes_task(check) {
-            self.refuse_task(selector).await?;
+        // The handler judges a running job's task space itself.
+        if !TargetCheck::takes_task(check) && self.reaches_running_job(selector, check)? {
+            return Ok(());
         }
         let Some(check) = check.filter(|check| check.refuses_before_handler()) else {
             return Ok(());
@@ -54,12 +56,28 @@ impl Spaces {
         facts.judge(check, &space).require()
     }
 
-    /// Refuses the space `selector` names when a task holds it, which a
-    /// request for a workspace or a chat cannot act on.
-    async fn refuse_task(&self, selector: &SpaceSelector) -> Result<()> {
-        match self.task_of(selector).await? {
-            Some((number, task)) => Err(task.refusal(number)),
-            None => Ok(()),
+    /// Whether the space `selector` names is the task space a claimed CI
+    /// job runs in, which a request that `check` lets reach a running job
+    /// acts on. Refuses any other space a task holds, which a request for a
+    /// workspace or a chat cannot act on.
+    fn reaches_running_job(
+        &self,
+        selector: &SpaceSelector,
+        check: Option<TargetCheck>,
+    ) -> Result<bool> {
+        let state = self.store.state();
+        let Some(Found {
+            id,
+            number,
+            task: Some(task),
+        }) = found(&state, selector)
+        else {
+            return Ok(false);
+        };
+        let claimed = self.records.jobs().claimed_spaces(&state).contains(&id);
+        match claimed && TargetCheck::reaches_running_job(check) {
+            true => Ok(true),
+            false => Err(task.refusal(number)),
         }
     }
 

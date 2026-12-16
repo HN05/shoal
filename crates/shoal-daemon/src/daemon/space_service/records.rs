@@ -426,6 +426,10 @@ impl JobRecords for SpaceRecords {
     fn forget_claim(&self, tx: &Write<'_>, id: &SpaceId) {
         shoal_runner::jobs::forget_claim_of(tx, id);
     }
+
+    fn claimed_spaces(&self, state: &State) -> HashSet<SpaceId> {
+        shoal_runner::jobs::claimed_spaces(state).cloned().collect()
+    }
 }
 
 impl NumberRecords for SpaceRecords {

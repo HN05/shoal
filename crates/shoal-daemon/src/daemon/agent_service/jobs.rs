@@ -37,6 +37,10 @@ impl Jobs for Manager {
         Box::pin(self.runner.runs_job(id))
     }
 
+    fn job_directory<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Option<std::path::PathBuf>> {
+        Box::pin(async move { self.runner.claimed_job_directory(id) })
+    }
+
     fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
         Box::pin(self.runner.job_workspaces())
     }

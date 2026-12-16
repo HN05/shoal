@@ -714,6 +714,10 @@ pub trait Jobs: Send + Sync {
 
     fn runs_job<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
+    /// The directory under the state directory where the runner of the CI
+    /// job claimed in the space `id` runs; none where no claim names it.
+    fn job_directory<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Option<PathBuf>>;
+
     fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>>;
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>>;

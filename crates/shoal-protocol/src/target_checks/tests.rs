@@ -57,6 +57,29 @@ fn only_a_request_that_reads_a_space_takes_a_task_space() {
 }
 
 #[test]
+fn only_a_runners_start_a_stop_and_a_removal_reach_a_running_job() {
+    let reaching = [
+        TargetCheck::JobSpace,
+        TargetCheck::Lifecycle(LifecycleEvent::Remove),
+        TargetCheck::Agent(AgentEvent::Stop),
+    ];
+    for check in reaching {
+        assert!(TargetCheck::reaches_running_job(Some(check)), "{check:?}");
+    }
+    let others = [
+        TargetCheck::AnySpace,
+        TargetCheck::Space,
+        TargetCheck::AwaitedReadySpace,
+        TargetCheck::Lifecycle(LifecycleEvent::Restore),
+        TargetCheck::Agent(AgentEvent::Restart),
+    ];
+    for check in others {
+        assert!(!TargetCheck::reaches_running_job(Some(check)), "{check:?}");
+    }
+    assert!(!TargetCheck::reaches_running_job(None));
+}
+
+#[test]
 fn a_ready_request_refuses_a_workspace_in_another_state_as_not_ready() {
     let ready = TargetCheck::ReadyWorkspace;
     assert!(matches!(

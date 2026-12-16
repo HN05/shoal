@@ -6,7 +6,6 @@ use super::candidacy::Baseline;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::Notice;
-use crate::jobs::JobStop;
 use crate::model::EventCause;
 use crate::space_processes::WorktreeTies;
 use crate::stops::StopRequest;
@@ -398,15 +397,6 @@ impl Spaces {
             );
         }
         Ok(())
-    }
-
-    /// Ends what the commands' stop leaves alone: a CI job ends through its
-    /// forge before its runner stops.
-    pub async fn stop_worktree_work(&self, daemon: &dyn Daemon, worktree: &WorktreeStage) {
-        daemon
-            .runner()
-            .cancel_job_before_stopping(&worktree.workspace.id, JobStop::Removal)
-            .await;
     }
 
     /// A deleted directory runs none.

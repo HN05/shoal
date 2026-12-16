@@ -106,8 +106,9 @@ pub(super) async fn handle(
 impl Checked for ExecutionMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::Execute { kind, .. } => Some(match kind {
+            Self::Execute { kind, job, .. } => Some(match kind {
                 ExecutionKind::Setup => TargetCheck::SetupWorkspace,
+                ExecutionKind::Command if *job => TargetCheck::JobSpace,
                 ExecutionKind::Command | ExecutionKind::Merge | ExecutionKind::Unmerge => {
                     TargetCheck::AwaitedReadySpace
                 }

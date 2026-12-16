@@ -448,8 +448,7 @@ impl Checked for RemovalMethod {
                 }))
             }
             Self::RestoreSpace { .. } => Some(TargetCheck::Lifecycle(LifecycleEvent::Restore)),
-            Self::CheckStop { .. }
-            | Self::CopySpace { .. }
+            Self::CopySpace { .. }
             | Self::EndMovedSpace { .. }
             | Self::AbandonMove { .. }
             | Self::DeliverMove { .. }
@@ -457,7 +456,9 @@ impl Checked for RemovalMethod {
             | Self::ReadHeldPackage { .. }
             | Self::ReleaseHeldMove { .. }
             | Self::SettleMove { .. } => Some(TargetCheck::Space),
-            Self::StopSpace { .. } => Some(TargetCheck::Agent(AgentEvent::Stop)),
+            Self::CheckStop { .. } | Self::StopSpace { .. } => {
+                Some(TargetCheck::Agent(AgentEvent::Stop))
+            }
             Self::StopProcesses { .. } => Some(TargetCheck::SettledSpace),
             Self::StopTargets
             | Self::Cleanup { .. }

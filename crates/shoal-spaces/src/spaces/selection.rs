@@ -24,7 +24,7 @@ use shoal_protocol::{
 impl Spaces {
     /// Running or stopped.
     pub async fn space(&self, selector: &SpaceSelector) -> Result<Space> {
-        let found = selected(&self.store.state(), selector)?;
+        let found = selected_reaching_jobs(&self.store.state(), &*self.records, selector)?;
         self.selected_space(selector, found).await
     }
 
@@ -57,7 +57,7 @@ impl Spaces {
 
     /// The ID of the space here that `selector` names, if any.
     pub async fn held_space_id(&self, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
-        selected(&self.store.state(), selector)
+        selected_reaching_jobs(&self.store.state(), &*self.records, selector)
     }
 
     /// Another joined machine may have it. A space selected by the ID of a
@@ -225,6 +225,22 @@ pub fn selected(state: &State, selector: &SpaceSelector) -> Result<Option<SpaceI
             ..
         }) => Err(task.refusal(number)),
         found => Ok(found.map(|found| found.id)),
+    }
+}
+
+/// The ID of the space `selector` names, as [`selected`] reads it, or the
+/// task space a claimed CI job runs in, which only the requests the request
+/// gate lets reach a running job act on.
+pub(crate) fn selected_reaching_jobs(
+    state: &State,
+    records: &dyn crate::daemon::Records,
+    selector: &SpaceSelector,
+) -> Result<Option<SpaceId>> {
+    match found(state, selector) {
+        Some(Found {
+            id, task: Some(_), ..
+        }) if records.jobs().claimed_spaces(state).contains(&id) => Ok(Some(id)),
+        _ => selected(state, selector),
     }
 }
 

@@ -8,10 +8,7 @@ use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_protocol::{
-    scope_tokens::ScopeToken,
-    space_names::{SpaceName, SpaceSelector},
-};
+use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceName};
 use shoal_store::among::Among;
 use shoal_store::{State, Store, Write};
 
@@ -72,16 +69,6 @@ impl Spaces {
     /// The task of the space `id`, while it is a task's.
     pub async fn task(&self, id: &SpaceId) -> Result<Option<SpaceTask>> {
         Ok(task(&self.store.state(), id).flatten())
-    }
-
-    /// The task of the space `selector` names, with its number, while it is
-    /// a task's.
-    pub async fn task_of(
-        &self,
-        selector: &SpaceSelector,
-    ) -> Result<Option<(SpaceNumber, SpaceTask)>> {
-        let found = crate::spaces::selection::found(&self.store.state(), selector);
-        Ok(found.and_then(|found| Some((found.number, found.task?))))
     }
 }
 

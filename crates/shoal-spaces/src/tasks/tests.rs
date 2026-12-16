@@ -226,3 +226,46 @@ async fn a_pooled_job_s_space_claimed_again_journals_its_creation_once() {
         .unwrap();
     assert_eq!(kinds, ["created"]);
 }
+
+#[tokio::test]
+async fn a_running_job_s_task_space_takes_only_a_stop_a_removal_and_its_runner() {
+    let claims = crate::stand_in::job_records::Claimed::default();
+    let held = claims.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        supplied.alone();
+        supplied.job_records = Box::new(held.clone());
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let id = job_space(&manager, &repo.id, "rust").await;
+    let selector = SpaceSelector::id(&id);
+    let checked = async |check| {
+        let target = Some(crate::protocol::Target::Space(&selector));
+        let caller = crate::scope::Caller::root();
+        (manager
+            .spaces
+            .check_target(&*manager, Some(check), target, caller))
+        .await
+    };
+    use crate::target_checks::{AgentEvent, LifecycleEvent, TargetCheck};
+    let reaching = [
+        TargetCheck::JobSpace,
+        TargetCheck::Lifecycle(LifecycleEvent::Remove),
+        TargetCheck::Agent(AgentEvent::Stop),
+    ];
+
+    // While the job waits, its space refuses every one of them.
+    assert!(manager.spaces.space(&selector).await.is_err());
+    for check in reaching {
+        assert!(checked(check).await.is_err(), "{check:?}");
+    }
+
+    claims.0.lock().unwrap().insert(id.clone());
+    let selected = manager.spaces.space(&selector).await.unwrap();
+    assert_eq!(selected.task(), Some(SpaceTask::CiJob));
+    for check in reaching {
+        assert!(checked(check).await.is_ok(), "{check:?}");
+    }
+    let refusal = format!("{:#}", checked(TargetCheck::Space).await.unwrap_err());
+    assert!(refusal.contains("CI job"), "{refusal}");
+}

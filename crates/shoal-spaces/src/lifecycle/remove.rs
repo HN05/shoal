@@ -6,6 +6,7 @@ use super::worktree::{WorktreeRemoval, WorktreeStage};
 use super::{Removal, Stage};
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::jobs::JobStop;
 use crate::model::EventCause;
 use crate::stops::{HandoverHold, StopRequest};
 use crate::{
@@ -676,7 +677,8 @@ impl Spaces {
     }
 
     /// Also stops what else runs in its worktree. Keeps the agent for the
-    /// removal record, unless its worktree's directory is gone.
+    /// removal record, unless its worktree's directory is gone. A CI job
+    /// the space runs ends through its forge before its runner stops.
     async fn stop_for_removal(
         &self,
         daemon: &dyn Daemon,
@@ -684,11 +686,11 @@ impl Spaces {
         removal: Removal<'_>,
         worktree: Option<&WorktreeStage>,
     ) -> Result<()> {
+        (daemon.runner())
+            .cancel_job_before_stopping(&space.id, JobStop::Removal)
+            .await;
         let request = match worktree {
-            Some(worktree) => {
-                self.stop_worktree_work(daemon, worktree).await;
-                worktree.stop_request()
-            }
+            Some(worktree) => worktree.stop_request(),
             None => StopRequest::restorable_removal(),
         }
         .within(removal.handover_hold());

@@ -29,6 +29,10 @@ impl Jobs for Recorded {
         Box::pin(async { false })
     }
 
+    fn job_directory<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Option<std::path::PathBuf>> {
+        Box::pin(async { None })
+    }
+
     fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
         Box::pin(async { HashSet::new() })
     }
