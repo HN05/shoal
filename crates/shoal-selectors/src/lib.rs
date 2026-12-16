@@ -3,6 +3,7 @@
 //! as `m1/s:-done`, or the current one, such as `.` or `s.`.
 //! `docs/design/cli.md` states the grammar.
 
+mod completion;
 mod current;
 mod filters;
 mod kinds;
@@ -14,6 +15,7 @@ mod sections;
 mod selectors;
 mod sets;
 
+pub use completion::{Accepts, Names, Typing, Word};
 pub use current::Current;
 pub use filters::{Filter, Filters, Term};
 pub use kinds::Kind;
