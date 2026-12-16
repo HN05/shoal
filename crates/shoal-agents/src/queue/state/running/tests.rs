@@ -48,10 +48,10 @@ fn a_running_build_reserves_what_admission_counts_it_at_under_the_machines_cap()
 }
 
 #[test]
-fn a_running_build_without_an_estimate_reserves_an_agents_start() {
+fn a_running_build_without_an_estimate_reserves_an_agents_start_beyond_the_cap() {
     let queue = AgentQueue::default();
     let _admission = running(&queue, None);
-    queue.keep_counting(counting(None));
+    queue.keep_counting(counting(Some(GIB)));
     assert_eq!(reserves(&queue), GIB);
 }
 

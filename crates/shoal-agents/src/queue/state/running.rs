@@ -30,7 +30,10 @@ impl Counting {
     /// What admission reserves for a build it counts at `expected`, none
     /// while unknown, which holds `holds` now.
     pub fn reserves(self, expected: Option<u64>, holds: u64) -> u64 {
-        let expected = self.cap.memory(expected.unwrap_or(self.unestimated));
+        let expected = match expected {
+            Some(expected) => self.cap.memory(expected),
+            None => self.unestimated,
+        };
         expected.saturating_sub(holds)
     }
 }
