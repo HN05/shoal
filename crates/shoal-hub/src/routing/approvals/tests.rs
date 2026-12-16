@@ -1,7 +1,4 @@
-use shoal_protocol::{
-    approvals::{ActionSpecification, action::ApprovalUse},
-    config::permissions::PermissionKey,
-};
+use shoal_protocol::{approvals::action::ApprovalUse, config::permissions::PermissionKey};
 
 use super::*;
 use crate::{
@@ -29,7 +26,7 @@ async fn only_the_connected_claimant_can_answer_before_the_requesters_first_repo
             detail: Some("inspection finished".into()),
         },
     };
-    let ask = || hub.route_action_approval(&daemon, proposal.clone());
+    let ask = || hub.route_action_approval(&daemon, proposal.clone(), None);
     let missing = ask().await.unwrap_err().to_string();
     assert!(missing.contains(proposal.requester.as_str()), "{missing}");
 
@@ -49,9 +46,10 @@ async fn only_the_connected_claimant_can_answer_before_the_requesters_first_repo
 
     let expected = proposal.specification.clone();
     let link = answering(move |call| match call {
-        Call::ActionApproval { proposal }
-            if proposal.specification == expected && proposal.usage == ApprovalUse::Take =>
-        {
+        Call::ActionApproval {
+            proposal,
+            origin: None,
+        } if proposal.specification == expected && proposal.usage == ApprovalUse::Take => {
             Reply::ActionDecision(ActionDecision::Approved)
         }
         _ => Reply::Left,
@@ -63,4 +61,20 @@ async fn only_the_connected_claimant_can_answer_before_the_requesters_first_repo
         matches!(reply, Reply::ActionDecision(ActionDecision::Approved)),
         "{reply:?}"
     );
+}
+
+#[test]
+fn an_unregistered_repository_still_binds_the_approval() {
+    let mut specification = ActionSpecification {
+        action: "release the hold".into(),
+        repository: Some(RepositoryId::from("away".to_owned())),
+        space: None,
+        worktree: None,
+        detail: Some("inspection finished".into()),
+    };
+    localize_repository(&mut specification, None);
+    assert_eq!(specification.repository, None);
+    let detail = specification.detail.unwrap();
+    assert!(detail.contains("away"), "{detail}");
+    assert!(detail.contains("inspection finished"), "{detail}");
 }

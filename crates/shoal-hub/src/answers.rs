@@ -282,8 +282,9 @@ impl Hub {
                 (self.route_stream(daemon, &machine, request, answering)).await?
             }
             Call::Devices { keeping } => Reply::Devices(daemon.devices().keep(keeping).await?),
-            Call::ActionApproval { proposal } => {
-                self.route_action_approval(&**daemon, proposal).await?
+            Call::ActionApproval { proposal, origin } => {
+                self.route_action_approval(&**daemon, proposal, origin)
+                    .await?
             }
             Call::Tell { told } => self.route_told(&**daemon, &member.id, told).await?,
             Call::App {

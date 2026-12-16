@@ -716,7 +716,10 @@ pub enum Call {
     Tell { told: Told },
     /// Only the requester's machine may consume the approval. The hub must
     /// never queue this call for later delivery.
-    ActionApproval { proposal: ActionProposal },
+    ActionApproval {
+        proposal: ActionProposal,
+        origin: Option<String>,
+    },
     /// The hub's call to a machine whose queued request or event expired.
     /// Answered with [`Reply::Delivered`].
     Expired { expired: Expired },
@@ -793,7 +796,7 @@ impl Call {
             | Self::Serve { request }
             | Self::Stream { request, .. }
             | Self::ServeStream { request, .. } => request.acts_for(),
-            Self::ActionApproval { proposal } => Some(proposal.requester.clone()),
+            Self::ActionApproval { proposal, .. } => Some(proposal.requester.clone()),
             Self::Tell { told } => Some(told.above.clone()),
             Self::Expired { expired } => expired.from.clone(),
             Self::Pair

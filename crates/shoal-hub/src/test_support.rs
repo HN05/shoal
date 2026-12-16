@@ -80,6 +80,10 @@ pub async fn join_stand_in(
     link
 }
 
+pub async fn answer_hub_call(hub: &Hub, daemon: &dyn crate::daemon::Daemon, call: Call) -> Reply {
+    hub.answer_hub_call(daemon, call).await.unwrap()
+}
+
 pub async fn keep_reporting(hub: &Hub, daemon: &dyn crate::daemon::Daemon, calls: &Calls) {
     match hub.keep_reporting(daemon, calls).await {}
 }

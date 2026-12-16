@@ -753,9 +753,15 @@ never forwards a forwarded request again.
 
 When the owning machine finds that an action needs approval, it sends the
 permission key and the full action specification through the hub to the
-requesting space's machine. That machine records and routes the request
-as for a local action. It returns the pending or denied request to the
-caller. On retry, the owning machine checks the caller again and asks for
+requesting space's machine. That machine matches the action's repository by
+origin so a chat without a repository checks permissions in the local
+checkout. Without a match, the remote registration stays in the action's
+details and the usual permissions for an action without a local repository
+apply.
+
+The requester's machine records and routes the request as for a local action.
+It returns the pending or denied request to the caller. On retry, the
+owning machine checks the caller again and asks for
 the decision on the action it now plans. A preliminary check leaves the
 approval in place. Taking the action consumes the approval before the
 requester's machine replies. If the link loses that reply, the action cannot

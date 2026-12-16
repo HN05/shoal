@@ -223,7 +223,9 @@ impl Hub {
         parent_takes_children(summary)?;
         ensure_not_machine_work(&directory, parent, &summary.name)?;
         let origin = match repository {
-            ChildRepository::Local(Some(id)) => self.repository_origin(daemon, id).await?,
+            ChildRepository::Local(Some(id)) => {
+                crate::origins::repository_origin(daemon, id).await?
+            }
             ChildRepository::Local(None) => None,
             ChildRepository::ToClone(origin) => Some(url_key(origin)),
         };
@@ -334,13 +336,12 @@ impl Hub {
         let Some(origin) = self.origin_elsewhere(daemon, id).await? else {
             return Ok(SpaceRepository::Without);
         };
-        let repositories = daemon.registrations().repositories().await?;
-        let registered =
-            crate::repository::with_origin(&repositories, &origin, &shoal_git::origins()).await;
-        Ok(match registered {
-            Some(repository) => SpaceRepository::Registered(repository.id.clone()),
-            None => SpaceRepository::Unregistered,
-        })
+        Ok(
+            match crate::origins::registered_by_origin(daemon, &origin).await? {
+                Some(repository) => SpaceRepository::Registered(repository),
+                None => SpaceRepository::Unregistered,
+            },
+        )
     }
 
     async fn origin_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<String>> {
@@ -367,21 +368,6 @@ impl Hub {
         };
         let listed = (directory.tree_spaces()).find(|listed| &listed.space.id == id);
         Ok(listed.and_then(|listed| listed.space.repository.clone()))
-    }
-
-    async fn repository_origin(
-        &self,
-        daemon: &dyn Daemon,
-        id: &RepositoryId,
-    ) -> Result<Option<String>> {
-        let repositories = daemon.registrations().repositories().await?;
-        let Some(repository) = repositories.iter().find(|repository| &repository.id == id) else {
-            return Ok(None);
-        };
-        Ok(shoal_git::origins()
-            .identity(&repository.source)
-            .await
-            .unwrap_or_default())
     }
 
     async fn try_ancestors_elsewhere(
