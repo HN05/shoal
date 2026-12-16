@@ -933,6 +933,35 @@ async fn a_pending_reviews_comments_show_in_the_review_to_its_writers_side_only(
 }
 
 #[tokio::test]
+async fn a_pending_reviews_comment_completes_for_its_writers_side_only() {
+    let tree = tree().await;
+    let (manager, parent) = (&tree.manager, caller(&tree.parent));
+    let opening = ThreadOpening {
+        severity: Some(Severity::Nit),
+        ..ThreadOpening::named("Rename it")
+    };
+    let to = SpaceSelector::id(&tree.child.id);
+    let opened = (manager.coordination).open_thread(&**manager, &parent, opening, None, Some(&to));
+    assert!(opened.await.unwrap().held);
+    let kinds = [shoal_selectors::Kind::Thread];
+    let completed = |caller: Caller| async move {
+        let asked = crate::daemon::selector_candidates::Asked {
+            kinds: &kinds,
+            owner: Some(shoal_selectors::Selector::Space(tree.child.number)),
+            context: None,
+            repository: None,
+        };
+        manager
+            .selector_candidates(&caller, asked)
+            .await
+            .unwrap()
+            .len()
+    };
+    assert_eq!(completed(caller(&tree.child)).await, 0);
+    assert_eq!(completed(parent).await, 1);
+}
+
+#[tokio::test]
 async fn a_review_status_line_counts_only_the_comments_its_reader_reads() {
     use shoal_resolver::daemon::{Numbered, Reviews};
     let tree = tree().await;

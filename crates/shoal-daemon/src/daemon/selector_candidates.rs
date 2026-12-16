@@ -77,7 +77,17 @@ impl Manager {
             held.origin = shoal_git::origins().source_url_in_time(&source).await;
         }
         if let Some(space) = numbered.as_ref().filter(|_| wants(Kind::Thread)) {
-            held.threads = self.shown_threads(Some(space), ThreadState::Open).await?;
+            let threads = self.shown_threads(Some(space), ThreadState::Open).await?;
+            for thread in threads {
+                // A pending review's comments stay with the spaces that
+                // read them.
+                if (self.coordination)
+                    .reads_held(self, caller, &thread)
+                    .await?
+                {
+                    held.threads.push(thread);
+                }
+            }
         }
         if let Some(space) = numbered.as_ref().filter(|_| wants(Kind::Approval)) {
             held.approvals = self.shown_approvals(Some(space)).await?;
