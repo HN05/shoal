@@ -65,6 +65,33 @@ async fn standalone_and_rolled_back_writes_leave_no_pending_notice() -> Result<(
 }
 
 #[tokio::test]
+async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joining() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let wake = hub
+        .store
+        .write(|tx| {
+            continue_sequence(tx, 2)?;
+            record(
+                tx,
+                false,
+                change(ThreadChange::Closed(CloseCause::Completion)),
+            )
+        })
+        .await?;
+    assert_eq!(wake, None);
+    assert_eq!(test_support::outbox_len(&hub.store.state()), 0);
+    assert_eq!(sequence(&hub.store.state()), 3);
+    let _link = test_support::join_stand_in(&hub, "desk", |call| panic!("{call:?}")).await;
+    let applied = hub
+        .store
+        .write(|tx| Ok(take_thread_change(tx, &SpaceId::from("removed"), 2)))
+        .await?;
+    assert!(!applied);
+    Ok(())
+}
+
+#[tokio::test]
 async fn connected_member_retries_the_same_notice_before_sending_the_next() -> Result<()> {
     let root = tempfile::tempdir()?;
     let hub = stand_in::hub(&root, Config::default()).await;

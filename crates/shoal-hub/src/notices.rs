@@ -15,19 +15,25 @@ pub(crate) mod cursor;
 pub(crate) mod routing;
 
 pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wake>> {
-    let member = if hub {
-        None
-    } else {
-        let Some(joined) = membership::load(&tx.state()).filter(|joined| !joined.revoked) else {
-            return Ok(None);
-        };
-        mark_files(&mut notice, &joined.membership.name);
-        Some(joined.membership.member)
-    };
+    let joined = (!hub)
+        .then(|| membership::load(&tx.state()))
+        .flatten()
+        .filter(|joined| !joined.revoked);
+    let standalone = !hub && joined.is_none();
+    if standalone && !matches!(notice, Notice::Threads { .. }) {
+        return Ok(None);
+    }
     let number = cursor::issue(tx)?;
     if let Notice::Threads { opener, .. } = &notice {
         cursor::advance(tx, cursor::Channel::Applied(opener.clone()), number);
     }
+    if standalone {
+        return Ok(None);
+    }
+    let member = joined.map(|joined| {
+        mark_files(&mut notice, &joined.membership.name);
+        joined.membership.member
+    });
     let call = Call::SubmitNotice {
         member,
         number,
