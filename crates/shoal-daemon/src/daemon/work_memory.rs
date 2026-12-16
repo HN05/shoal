@@ -38,6 +38,8 @@ impl Manager {
             .spaces
             .usage
             .with_workspaces(|usages| usages.memory(now));
+        let seed_containers = self.repositories.seeds().container_memory();
+        let sampled = sampled.map(|sampled| sampled.with_outside(seed_containers));
         Some(WorkLimit { limit, sampled })
     }
 }

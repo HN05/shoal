@@ -391,6 +391,8 @@ the runtime confirms the container gone, and the build keeps its gate and
 admission meanwhile: the container could otherwise write to the worktree and
 its caches once the build ends, beyond the queue's count. The build's memory
 is the container's, as the runtime's stats report it. The runtime runs the
+container outside the work slice, so the limit on Shoal's work counts each
+running seed container's latest reading as work outside it. The runtime runs the
 container's processes outside the CLI's control group, so a step reads an OOM
 kill from the container's state, which stays until its removal.
 

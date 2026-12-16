@@ -20,7 +20,7 @@ use shoal_core::{
 use shoal_daemon_base::log;
 use shoal_ids::repository_ids::RepositoryId;
 
-use super::{Layout, image::SeedImage};
+use super::{Layout, image::SeedImage, state::Seeds};
 use crate::daemon::Containers;
 
 /// The container a seed build's steps run in, one at a time under one name.
@@ -32,17 +32,22 @@ pub(super) struct StepContainer<'a> {
     containers: &'a dyn Containers,
     /// Where the build records that a step's container may run.
     marker: PathBuf,
+    repository: RepositoryId,
+    /// Where the daemon keeps what the container holds, which runs outside
+    /// the work slice.
+    seeds: &'a Seeds,
 }
 
 impl<'a> StepContainer<'a> {
     /// The container the steps of the seed of `repository`, in `layout`,
-    /// run in, in `image`, through `containers`. It mounts the seed
-    /// worktree, the repository's Git directory and `caches`.
+    /// run in, in `image`, through `containers`, its readings kept in
+    /// `seeds`. It mounts the seed worktree, the repository's Git directory
+    /// and `caches`.
     pub(super) async fn prepare(
         image: &'a SeedImage,
         (repository, layout): (&RepositoryId, &Layout),
         caches: impl IntoIterator<Item = PathBuf>,
-        containers: &'a dyn Containers,
+        (containers, seeds): (&'a dyn Containers, &'a Seeds),
     ) -> Result<Self> {
         let worktree = layout.worktree();
         let git = shoal_git::common_dir(&worktree).await?;
@@ -54,6 +59,8 @@ impl<'a> StepContainer<'a> {
             mounts,
             containers,
             marker: layout.container_marker(),
+            repository: repository.to_owned(),
+            seeds,
         })
     }
 
@@ -95,7 +102,9 @@ impl<'a> StepContainer<'a> {
     pub(super) async fn usage(&self) -> Option<TreeUsage> {
         let docker_host = &self.image.runtime.docker_host;
         let usage = self.containers.container_usage(docker_host, &self.name);
-        usage.await.ok().flatten()
+        let usage = usage.await.ok().flatten()?;
+        (self.seeds).record_container_memory(&self.repository, Some(usage.memory));
+        Some(usage)
     }
 
     /// Whether the kernel's OOM killer killed a process of the step's
@@ -114,6 +123,7 @@ impl<'a> StepContainer<'a> {
     pub(super) async fn remove(&self) {
         let docker_host = &self.image.runtime.docker_host;
         remove_until_gone(self.containers, docker_host, &self.name).await;
+        self.seeds.record_container_memory(&self.repository, None);
         forget_launch(&self.marker);
     }
 }

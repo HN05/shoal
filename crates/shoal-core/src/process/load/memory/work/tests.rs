@@ -60,3 +60,18 @@ fn work_reads_against_the_slices_throttle_where_it_is_lower() {
     assert_eq!(work.within(Some(slice(u64::MAX))).limit, 1000);
     assert_eq!(work.within(None).limit, 1000);
 }
+
+#[test]
+fn work_outside_the_slice_counts_in_all_and_outside_it() {
+    let sampled = SampledWork {
+        all: 10,
+        outside_slice: 2,
+    };
+    assert_eq!(
+        sampled.with_outside(5),
+        SampledWork {
+            all: 15,
+            outside_slice: 7,
+        }
+    );
+}

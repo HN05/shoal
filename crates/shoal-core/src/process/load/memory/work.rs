@@ -21,6 +21,18 @@ pub struct SampledWork {
     pub outside_slice: u64,
 }
 
+impl SampledWork {
+    /// This work with `bytes` more that runs outside the work slice, as a
+    /// container's processes that the runtime starts do.
+    #[must_use]
+    pub fn with_outside(self, bytes: u64) -> Self {
+        Self {
+            all: self.all.saturating_add(bytes),
+            outside_slice: self.outside_slice.saturating_add(bytes),
+        }
+    }
+}
+
 /// The work's memory against its limit, what of it RAM holds in use, and
 /// its stall where the kernel reports it.
 pub(super) struct Read {

@@ -63,6 +63,9 @@ pub struct Seeds {
     /// started, which a step's container of an earlier daemon no longer
     /// outlives.
     refreshed: Mutex<std::collections::HashSet<RepositoryId>>,
+    /// The memory the running step's container of each repository's seed
+    /// held at its latest reading, which runs outside the work slice.
+    containers: Mutex<HashMap<RepositoryId, u64>>,
 }
 
 struct Moved(watch::Sender<()>);
@@ -256,6 +259,25 @@ impl Seeds {
     pub(crate) fn first_refresh(&self, repository_id: &RepositoryId) -> bool {
         let mut refreshed = self.refreshed.lock().expect("seed refreshes lock");
         refreshed.insert(repository_id.to_owned())
+    }
+
+    /// The memory the running seed containers held at their latest
+    /// readings, together.
+    pub fn container_memory(&self) -> u64 {
+        let containers = self.containers.lock().expect("seed containers lock");
+        containers
+            .values()
+            .fold(0, |total, bytes| total.saturating_add(*bytes))
+    }
+
+    /// Keep the latest reading of the running step's container of the
+    /// repository's seed, or forget it once the container is gone.
+    pub(crate) fn record_container_memory(&self, repository_id: &RepositoryId, bytes: Option<u64>) {
+        let mut containers = self.containers.lock().expect("seed containers lock");
+        match bytes {
+            Some(bytes) => containers.insert(repository_id.to_owned(), bytes),
+            None => containers.remove(repository_id),
+        };
     }
 
     /// Whether protection stopped the repository's last build.
@@ -474,3 +496,6 @@ impl Drop for Preparing<'_> {
         preparing.remove(&self.space);
     }
 }
+
+#[cfg(test)]
+mod tests;
