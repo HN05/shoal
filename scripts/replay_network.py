@@ -14,6 +14,7 @@ first. The stores must have the shape this checkout reads:
 import argparse
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from store_copy import copy_store
@@ -56,18 +57,21 @@ def parse(argv):
     return options
 
 
-def copy_paths(options):
-    # Name the copies by position: a machine's name is only a label, and
-    # copy_store replaces whatever file it writes to.
-    return [COPIES / f"machine-{index}.db" for index in range(len(options.machine))]
+def copy_paths(options, directory):
+    # Name the copies by position in a directory of this run: a machine's
+    # name is only a label, copy_store replaces whatever file it writes to,
+    # and no input can lie in a directory made after the options named it.
+    return [directory / f"machine-{index}.db" for index in range(len(options.machine))]
 
 
 def main(argv):
     options = parse(argv)
-    copies = copy_paths(options)
-    for (_, _, store), copy in zip(options.machine, copies):
-        copy_store(store, copy)
-    return subprocess.run(replay_command(copies, options), cwd=ROOT, check=False).returncode
+    COPIES.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=COPIES) as directory:
+        copies = copy_paths(options, Path(directory))
+        for (_, _, store), copy in zip(options.machine, copies):
+            copy_store(store, copy)
+        return subprocess.run(replay_command(copies, options), cwd=ROOT, check=False).returncode
 
 
 if __name__ == "__main__":
