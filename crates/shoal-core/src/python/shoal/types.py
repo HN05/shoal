@@ -3732,20 +3732,20 @@ class KeptProgress:
 
 @dataclass(frozen=True)
 class KeptWorktreeAt:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    labels: Optional[List[str]] = _runtime.field(absent=None)
     setup_skipped: Optional[bool] = _runtime.field(absent=None)
     at: StartingCommit
 
 
 @dataclass(frozen=True)
 class KeptWorktreeBranch:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    labels: Optional[List[str]] = _runtime.field(absent=None)
     setup_skipped: Optional[bool] = _runtime.field(absent=None)
     branch: BranchName
 
