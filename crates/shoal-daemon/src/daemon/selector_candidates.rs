@@ -166,7 +166,7 @@ fn of_kind(
             None => Vec::new(),
         },
         Kind::Thread | Kind::Approval => match &numbering.space {
-            Some(space) => numbered_in(held, space, owner.is_some(), kind),
+            Some(space) => numbered_in(held, space, kind),
             None => Vec::new(),
         },
         Kind::Space | Kind::Repository | Kind::Alert => Vec::new(),
@@ -231,10 +231,11 @@ fn item_candidate(
 }
 
 /// The open threads or pending approval requests `space` numbers, with
-/// its number when `owned`.
-fn numbered_in(held: &Held, space: &Space, owned: bool, kind: Kind) -> Vec<Candidate> {
+/// its number, which a thread or approval request needs wherever the
+/// command runs.
+fn numbered_in(held: &Held, space: &Space, kind: Kind) -> Vec<Candidate> {
     let item = |number: u32| SpaceItem {
-        space: owned.then_some(space.number),
+        space: Some(space.number),
         number,
     };
     match kind {

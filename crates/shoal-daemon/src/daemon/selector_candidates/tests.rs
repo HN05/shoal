@@ -195,7 +195,7 @@ fn a_space_numbers_each_thread_it_takes_part_in_in_its_own_sequence() {
     let context = SpaceId::from("s3");
     assert_eq!(
         offered(&asked(&kinds, None, Some(&context))),
-        pairs(&[("t2", "Which database?"), ("t6", "Lease race")])
+        pairs(&[("s3/t2", "Which database?"), ("s3/t6", "Lease race")])
     );
 }
 
