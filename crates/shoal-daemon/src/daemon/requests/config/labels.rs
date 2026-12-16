@@ -3,7 +3,7 @@ use anyhow::{Context, ensure};
 use shoal_core::config_file::edits::Edits;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::{space_ids::SpaceId, worktree_ids::WorktreeNumber};
-use shoal_protocol::labels::{Change, EditTarget, Report};
+use shoal_protocol::labels::{Change, EditTarget, Query, Report};
 use shoal_store::workspace_records::WorkspaceKind;
 
 pub(super) async fn authorize(
@@ -74,7 +74,7 @@ pub(super) async fn edit(
             configured(manager, caller, context, target, change).await?
         }
     }
-    super::super::overviews::labels::read(manager, caller, context, Some(&selector)).await
+    super::super::overviews::labels::query(manager, caller, context, Query::Target(selector)).await
 }
 
 async fn worktree(

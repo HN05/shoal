@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::{Caller, reach::Question};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    labels::{Group, Owner, Report, Source, Sources},
+    labels::{Group, Owner, Query, Report, Source, Sources},
     protocol::ConfigTarget,
     space_names::SpaceSelector,
 };
@@ -18,14 +18,12 @@ mod machines;
 mod spaces;
 mod worktrees;
 
-pub(in crate::daemon::requests) async fn read(
+pub(in crate::daemon::requests) async fn query(
     manager: &Manager,
     caller: &Caller,
     context: Option<&SpaceId>,
-    target: Option<&str>,
+    query: Query,
 ) -> Result<Report> {
-    let mut report = Report::default();
-    let (path, conditions) = split(target.unwrap_or(""));
     if let Some(space) = context {
         manager
             .coordination
@@ -43,14 +41,12 @@ pub(in crate::daemon::requests) async fn read(
         caller,
         context,
     };
-    inventory.collect(path, &mut report).await?;
-    if let Some(conditions) = conditions {
-        report.entities.retain(|entity| entity.matches(conditions));
+    match query {
+        Query::Target(target) => inventory.groups(&target).await,
+        Query::Count | Query::Suggest => {
+            Ok(inventory.counts(matches!(query, Query::Suggest)).await)
+        }
     }
-    if target.is_none() {
-        report.aggregate();
-    }
-    Ok(report)
 }
 
 fn split(path: &str) -> (&str, Option<&str>) {
@@ -68,64 +64,88 @@ struct Inventory<'a> {
 }
 
 impl Inventory<'_> {
+    async fn counts(&self, suggest: bool) -> Report {
+        let reads = ["s", "m", "r", "w", "config", "a", "forge"].map(|kind| async move {
+            let mut report = Report::default();
+            let read = self.all_of(kind, &mut report);
+            let complete = if suggest {
+                // Leave time for the shell to receive local results within its 500 ms limit.
+                tokio::time::timeout(std::time::Duration::from_millis(300), read)
+                    .await
+                    .is_ok_and(|result| result.is_ok())
+            } else {
+                read.await.is_ok()
+            };
+            if !complete {
+                report.partial.push(kind.to_owned());
+            }
+            report
+        });
+        let mut report = Report::default();
+        for part in futures_util::future::join_all(reads).await {
+            report.entities.extend(part.entities);
+            report.partial.extend(part.partial);
+        }
+        report.aggregate();
+        report
+    }
+
+    async fn all_of(&self, kind: &str, report: &mut Report) -> Result<()> {
+        match kind {
+            "s" => self.spaces(None, "", report).await,
+            "config" => {
+                report.entities.extend(self.configured("").await?);
+                Ok(())
+            }
+            "forge" => self.forge(None, "", report).await,
+            _ => self.collect(kind, report).await,
+        }
+    }
+
+    async fn groups(&self, target: &str) -> Result<Report> {
+        let mut report = Report::default();
+        let (path, conditions) = split(target);
+        self.collect(path, &mut report).await?;
+        if let Some(conditions) = conditions {
+            report.entities.retain(|entity| entity.matches(conditions));
+        }
+        Ok(report)
+    }
+
     async fn collect(&self, path: &str, report: &mut Report) -> Result<()> {
-        let all = path.is_empty();
         let (parent, word) = path
             .rsplit_once('/')
             .map_or((None, path), |(owner, word)| (Some(owner), word));
+        let is = |prefix| word == prefix || numbered(word, prefix);
+        let forge = is("pr") || is("i") || is("ci");
         ensure!(
-            parent.is_none()
-                || ["s", "t", "pr", "i", "ci"]
-                    .iter()
-                    .any(|prefix| word == *prefix || numbered(word, prefix)),
+            parent.is_none() || is("s") || is("t") || forge,
             "unsupported label path {path}"
         );
-        let mut requested = false;
-        if all || word == "s" || numbered(word, "s") || word == "t" || numbered(word, "t") {
+        if is("s") || is("t") {
             self.spaces(parent, word, report).await?;
-            requested = true;
-        }
-        if all || word == "m" || numbered(word, "m") || word == "m." {
+        } else if is("m") || word == "m." {
             report.entities.extend(
                 self.machines(word)
                     .await?
                     .into_iter()
                     .map(|(_, group)| group),
             );
-            requested = true;
-        }
-        if all || word == "r" || numbered(word, "r") {
+        } else if is("r") {
             report.entities.extend(self.repositories(word).await?);
-            requested = true;
-        }
-        if all || word == "w" || numbered(word, "w") {
-            report.entities.extend(self.worktrees(word).await?);
-            requested = true;
-        }
-        if all || word.starts_with("profile.") || word.starts_with("resource.") {
+        } else if is("w") {
+            self.worktrees(word, report).await?;
+        } else if word.starts_with("profile.") || word.starts_with("resource.") {
             report.entities.extend(self.configured(word).await?);
-            requested = true;
-        }
-        if all || word == "a" || numbered(word, "a") {
-            if let Err(error) = self.alerts(word, report).await {
-                if !all {
-                    return Err(error);
-                }
-                report.partial.push("a".into());
-            }
-            requested = true;
-        }
-        if all
-            || ["pr", "i", "ci"]
-                .iter()
-                .any(|prefix| word == *prefix || numbered(word, prefix))
-        {
+        } else if is("a") {
+            self.alerts(word, report).await?;
+        } else if forge {
             self.forge(parent, word, report).await?;
-            requested = true;
+        } else {
+            anyhow::bail!("unknown label target {path}");
         }
-        ensure!(requested, "unknown label target {path}");
         ensure!(
-            all || !report.entities.is_empty()
+            !report.entities.is_empty()
                 || ["s", "r", "w", "m", "t", "i", "pr", "ci", "a"].contains(&word),
             "no readable entity {path}"
         );

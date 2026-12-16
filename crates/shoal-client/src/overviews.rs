@@ -50,8 +50,8 @@ pub async fn section(
 
 pub async fn labels(
     daemon: &impl Daemon,
-    target: Option<String>,
+    query: shoal_protocol::labels::Query,
     space: Option<SpaceSelector>,
 ) -> Result<shoal_protocol::labels::Report> {
-    request(daemon, OverviewMethod::ViewLabels { target, space }).await
+    request(daemon, OverviewMethod::ViewLabels { query, space }).await
 }

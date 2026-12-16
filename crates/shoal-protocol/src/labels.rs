@@ -6,6 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub type Labels = BTreeSet<String>;
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Query {
+    Count,
+    Suggest,
+    Target(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EditTarget {

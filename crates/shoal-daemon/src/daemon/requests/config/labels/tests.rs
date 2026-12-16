@@ -1,4 +1,4 @@
-use super::super::super::overviews::labels::read;
+use super::super::super::overviews::labels::query as read;
 use super::*;
 use crate::daemon::test_support::{caller_in, chat, manager, repository, workspace_below};
 use crate::protocol::SpaceChange;
@@ -105,16 +105,18 @@ async fn readers_count_only_visible_spaces_and_controls_edit_their_own_worktrees
         "{report:?}"
     );
     std::fs::write(child.path.join("new"), "changed")?;
-    let dirty = read(&manager, &caller, None, Some("w:dirty")).await?;
+    let dirty = read(&manager, &caller, None, Query::Target("w:dirty".into())).await?;
     assert_eq!(dirty.entities.len(), 1, "{dirty:?}");
     let other = given_chat(&manager, "other", "chat", Some(&repo), None, confined).await;
     let other = caller_in(&SpaceSelector::id(&other.id));
     edit(&manager, &other, None, target, add("denied"))
         .await
         .unwrap_err();
-    let private = read(&manager, &other, None, None).await?;
-    for label in ["tree-label", "chat-label"] {
-        assert!(!private.counts.contains_key(label), "{private:?}");
+    for query in [Query::Count, Query::Suggest] {
+        let private = read(&manager, &other, None, query).await?;
+        for label in ["tree-label", "chat-label"] {
+            assert!(!private.counts.contains_key(label), "{private:?}");
+        }
     }
     edit(
         &manager,
@@ -124,13 +126,13 @@ async fn readers_count_only_visible_spaces_and_controls_edit_their_own_worktrees
         add("ios"),
     )
     .await?;
-    let found = read(&manager, &caller, None, Some("r:ios/s")).await?;
+    let found = read(&manager, &caller, None, Query::Target("r:ios/s".into())).await?;
     assert_eq!(found.entities.len(), 2, "{found:?}");
     for group in &found.entities {
         assert!(!group.labels.0.contains_key("ios"), "{group:?}");
         assert!(!group.labels.0.contains_key("tree-label"), "{group:?}");
     }
-    let visible = read(&manager, &caller, None, None).await?;
+    let visible = read(&manager, &caller, None, Query::Count).await?;
     assert_eq!(visible.counts["chat-label"][&Owner::Space], 1);
     let change = SpaceChange {
         labels: Change {
@@ -143,7 +145,7 @@ async fn readers_count_only_visible_spaces_and_controls_edit_their_own_worktrees
         .spaces
         .set_space(&*manager, &caller, &own, change)
         .await?;
-    let removed = read(&manager, &caller, None, None).await?;
+    let removed = read(&manager, &caller, None, Query::Count).await?;
     assert!(!removed.counts.contains_key("chat-label"), "{removed:?}");
     Ok(())
 }
@@ -166,13 +168,13 @@ async fn space_readers_cannot_discover_resources_in_a_restricted_repository() ->
     let path = manager.repositories.local_config_path(&second.id).await?;
     std::fs::create_dir_all(path.parent().unwrap())?;
     std::fs::write(path, "[resources.phone]\nlabels = ['private']")?;
-    let resource = Some("resource.phone");
-    let visible = read(&manager, Caller::root(), Some(&other.id), resource).await?;
+    let resource = || Query::Target("resource.phone".into());
+    let visible = read(&manager, Caller::root(), Some(&other.id), resource()).await?;
     assert_eq!(
         visible.entities[0].labels.0["private"],
         [Source::Config(ConfigLayer::LocalConfig)]
     );
-    read(&manager, &caller, Some(&other.id), resource)
+    read(&manager, &caller, Some(&other.id), resource())
         .await
         .unwrap_err();
     Ok(())
@@ -183,7 +185,7 @@ async fn machine_labels_filter_related_chats_without_changing_the_chats() -> Res
     let (_root, manager) = manager().await;
     let space = chat(&manager, "planning", "chat", None, None).await;
     let caller = Caller::root();
-    let machines = read(&manager, caller, None, Some("m")).await?;
+    let machines = read(&manager, caller, None, Query::Target("m".into())).await?;
     assert_eq!(machines.entities.len(), 1, "{machines:?}");
     let labels = &machines.entities[0].labels.0;
     assert_eq!(labels["online"], [Source::State]);
@@ -194,7 +196,7 @@ async fn machine_labels_filter_related_chats_without_changing_the_chats() -> Res
         changed.entities[0].labels.0["xcode"],
         [Source::Config(ConfigLayer::GlobalConfig)]
     );
-    let chats = read(&manager, caller, None, Some("m:xcode/s")).await?;
+    let chats = read(&manager, caller, None, Query::Target("m:xcode/s".into())).await?;
     assert_eq!(chats.entities.len(), 1, "{chats:?}");
     assert_eq!(
         chats.entities[0].selector,
@@ -209,7 +211,7 @@ async fn machine_labels_filter_related_chats_without_changing_the_chats() -> Res
         ..Default::default()
     };
     edit(&manager, caller, None, target, remove).await?;
-    let chats = read(&manager, caller, None, Some("m:xcode/s")).await?;
+    let chats = read(&manager, caller, None, Query::Target("m:xcode/s".into())).await?;
     assert!(chats.entities.is_empty(), "{chats:?}");
     Ok(())
 }

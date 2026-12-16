@@ -13,7 +13,7 @@ use crate::space_names::SpaceSelector;
 #[serde(rename_all = "snake_case")]
 pub enum OverviewMethod {
     ViewLabels {
-        target: Option<String>,
+        query: crate::labels::Query,
         space: Option<SpaceSelector>,
     },
     /// The overview of the entity `selector` names. Answers with

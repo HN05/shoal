@@ -5,7 +5,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use shoal_protocol::{
-    labels::{Change, Labels, Owner},
+    labels::{Change, Labels, Owner, Query},
     space_names::SpaceSelector,
 };
 
@@ -14,7 +14,7 @@ pub async fn label_suggestions(
     space: Option<SpaceSelector>,
     owner: Owner,
 ) -> Result<Vec<String>> {
-    let report = overviews::labels(paths, None, space).await?;
+    let report = overviews::labels(paths, Query::Suggest, space).await?;
     Ok(report
         .counts
         .into_keys()

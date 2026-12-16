@@ -38,12 +38,10 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        OverviewMethod::ViewLabels { target, space } => {
+        OverviewMethod::ViewLabels { query, space } => {
             let context =
                 super::spaces::resolution_context(manager, caller, space.as_ref()).await?;
-            Body::EntityLabels(
-                labels::read(manager, caller, context.as_ref(), target.as_deref()).await?,
-            )
+            Body::EntityLabels(labels::query(manager, caller, context.as_ref(), query).await?)
         }
         OverviewMethod::ViewOverview {
             selector,
