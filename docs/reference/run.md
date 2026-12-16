@@ -110,6 +110,10 @@ command's estimate above what the stopped run reached, so it runs again only
 where that much fits, however often it was stopped. Any stop of a run past its
 estimate does the same, such as a pause past its limit or `shoal stop`.
 
+A command that runs again after a stop keeps its place in the queue: it waits
+ahead of the work of its tier that arrived after its first request, and
+`shoal queue` counts its wait from that request.
+
 A stopped command runs again only once Shoal has verified that no process of
 the stopped run survives. Otherwise it exits non-zero, saying so, and
 `shoal stop` stops what is left.
@@ -150,7 +154,7 @@ A paused command waits in [`shoal queue`](queue.md) for its resume, and
 any kind thaws a paused command first, so it ends as a running one does. A
 paused command holds only what stays in RAM. A command that fails after a
 pause, such as one whose own timeout ran out while it was frozen, runs again
-as a stopped command does, and counts toward its three stops.
+as a stopped command does.
 
 ## Attest a CI check
 

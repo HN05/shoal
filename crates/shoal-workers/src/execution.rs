@@ -112,7 +112,9 @@ pub async fn run_command(
         if next != AfterStop::RunsAgain {
             return Ok(if code == 0 { 1 } else { code });
         }
-        admit_as = AdmitAs::AfterStop;
+        admit_as = AdmitAs::AfterStop {
+            stopped: admission.execution(),
+        };
     }
 }
 

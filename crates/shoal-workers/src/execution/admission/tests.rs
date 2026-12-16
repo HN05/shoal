@@ -175,12 +175,15 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
     let paths = Paths::for_test(temp.path());
     paths.prepare()?;
     let listener = UnixListener::bind(&paths.socket)?;
-    let wrapper = waiting_wrapper(paths, test_run(), AdmitAs::AfterStop);
+    let after_stop = AdmitAs::AfterStop {
+        stopped: Some("stopped".into()),
+    };
+    let wrapper = waiting_wrapper(paths, test_run(), after_stop.clone());
     // A daemon that restarts while the command waits.
     let (_, stream) = bounded(accept_waiting(&listener)).await?;
     drop(stream);
     let (admit_as, mut stream) = bounded(accept_waiting(&listener)).await?;
-    assert_eq!(admit_as, AdmitAs::AfterStop);
+    assert_eq!(admit_as, after_stop);
     protocol::write(
         &mut stream,
         &AdmissionFrame::Admitted {

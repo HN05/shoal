@@ -143,7 +143,7 @@ impl Admission {
     ) -> Result<Self> {
         // `--now` starts the first run alone: a run protection stopped
         // waits for healthy readings however it was started.
-        let now = run.now && !matches!(admit_as, AdmitAs::AfterStop);
+        let now = run.now && !matches!(admit_as, AdmitAs::AfterStop { .. });
         let request = Request {
             paths,
             space,
@@ -209,6 +209,11 @@ impl Admission {
         let holder = tokio::spawn(holding.hold(link, reads, end));
         *shared.holder.lock().unwrap() = Some(holder);
         Ok(Self(shared))
+    }
+
+    /// The execution the run registered, once it did.
+    pub(super) fn execution(&self) -> Option<ExecutionId> {
+        self.0.execution.borrow().clone()
     }
 
     /// The run registered as `execution`.

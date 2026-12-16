@@ -313,7 +313,8 @@ and tier:
 - Running work that no longer fits gives its memory back. An idle agent goes
   to [sleep](sleep.md#making-room). A `shoal run` command
   [pauses](run.md#paused-commands), or stops where a pause frees no memory.
-  A paused command resumes once it fits again.
+  A paused command resumes once it fits again. A stopped command runs again
+  however often it is stopped, and keeps its place in the queue.
 
 Only work of a higher priority or tier takes memory from running work. For
 example, a CI job of an open PR stops the build of a new workspace's agent to
@@ -908,9 +909,10 @@ Within a tier, entries start in this order:
 2. The space with the larger share of its plan steps done.
 3. The space created earliest.
 4. A CI job ahead of an agent of the same space.
-5. The entry that arrived first. Within one CI run, its jobs that carry
-   `shoal` and not `docker` take the run's earliest places, and its other
-   jobs the rest.
+5. The entry that arrived first. A `shoal run` command that runs again after
+   a stop arrived with its first request. Within one CI run, its jobs that
+   carry `shoal` and not `docker` take the run's earliest places, and its
+   other jobs the rest.
 
 An area is a label with the
 [`[issue] area_prefix`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues).

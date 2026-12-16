@@ -442,16 +442,18 @@ resume. The machine's reading needs no such step: it reads RAM, which those
 pages have left.
 
 Shoal needs no knowledge of which commands can pause. A command that exits
-with a failure after a pause runs again, as a stopped command does, and counts
-toward its three stops. A stop already assumes that every `shoal run` command
-runs again safely, and a pause never loses more than a stop. A frozen run may
-wake with its wall-clock guards expired, which is such a failure.
+with a failure after a pause runs again, as a stopped command does. A stop
+already assumes that every `shoal run` command runs again safely, and a pause
+never loses more than a stop. A frozen run may wake with its wall-clock guards
+expired, which is such a failure.
 
 `crates/shoal-agents/specs/pauses.qnt` models one command's pause across the
 daemon and its wrapper: the reclaim, resume, cancel, stop and a daemon
-restart. Its invariants say that the daemon offers a command for resume only
-once its reclaim reported, that a frozen command is one whose pause stands,
-and that a cancelled command runs no more.
+restart, and the place the run after a stop asks for. Its invariants say that
+the daemon offers a command for resume only once its reclaim reported, that a
+frozen command is one whose pause stands, that a cancelled command runs no
+more, and that the run after a stop keeps its first request's place unless a
+restart or the keep's limit lost it.
 
 CI jobs never pause: the forge gives up on a job that stops reporting.
 
@@ -1372,6 +1374,22 @@ An area only orders. It never holds a launch while a slot is free, and every
 area counts the same. A launch that shares areas waits while launches that
 share fewer keep coming, as lower-priority work waits for higher. Only new
 workspaces move, since other work's branch already exists.
+
+### Arrival
+
+Within a tier, once the other rules leave entries equal, the entry that arrived
+first goes first. A command that runs again after a stop keeps the place its
+first request took, however often it is stopped, and `shoal queue` counts its
+wait from that request. A stop for higher-ranked work thus costs the command
+its run but not its place behind the work that arrived since. No count of
+stops exempts a command from giving way: its kept place bounds what each stop
+costs instead.
+
+The wrapper names the stopped run's execution as it asks again, and sends no
+time of its own. The daemon keeps where each command's run waited for ten
+minutes after it ends, by its execution, and gives that place only to the same
+command in the same space. A daemon restart forgets it, so the run after a stop
+then arrives anew.
 
 ### Jobs of one run
 

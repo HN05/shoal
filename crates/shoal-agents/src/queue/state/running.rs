@@ -61,7 +61,7 @@ impl AgentQueue {
                     repository: run.repository.clone(),
                     serving: run.serving.as_ref().map(|serving| serving.space.clone()),
                     measured: measured.clone(),
-                    requested_at: run.requested_at,
+                    requested_at: run.arrival.requested_at,
                     reservation: run.reservation(counting),
                 })
             })

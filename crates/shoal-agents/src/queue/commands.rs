@@ -42,8 +42,8 @@ use tokio::{
 use super::{
     concurrency::PerJob,
     state::{
-        Admitted, JobserverKnown, Measured, MeasuredKind, OneShotAdmission, Pausing, RunProcesses,
-        Serving,
+        Admitted, JobserverKnown, Measured, MeasuredKind, OneShotAdmission, Pausing, Place,
+        RunProcesses, Serving,
     },
     store::last_number,
 };
@@ -138,7 +138,7 @@ pub async fn admit_command(
     if admitting.jobserver() {
         let known = match request.admit_as {
             AdmitAs::Running { .. } => JobserverKnown::OnceReported,
-            AdmitAs::New | AdmitAs::AfterStop => JobserverKnown::Offered,
+            AdmitAs::New | AdmitAs::AfterStop { .. } => JobserverKnown::Offered,
         };
         admission.grants_with(known, move |tokens| {
             let _ = grants.send(tokens);
@@ -189,7 +189,7 @@ pub async fn admit_command(
 fn started_with(admit_as: &AdmitAs) -> Option<u32> {
     match admit_as {
         AdmitAs::Running { jobs_at_start, .. } => *jobs_at_start,
-        AdmitAs::New | AdmitAs::AfterStop => None,
+        AdmitAs::New | AdmitAs::AfterStop { .. } => None,
     }
 }
 
@@ -479,30 +479,31 @@ impl Agents {
         request: &CommandRequest,
         stops: mpsc::UnboundedSender<String>,
     ) -> Result<OneShotAdmission<'_>> {
-        let queued_after = last_number(&self.store.state());
-        let serving = Serving {
-            space: admitting.space.clone(),
-            queued_after,
-        };
         let measured = Measured {
             kind: MeasuredKind::Command(request.command.clone()),
             estimate: admitting.estimate,
             per_job: admitting.per_job,
         };
-        let after_stop = request.admit_as == AdmitAs::AfterStop;
-        let admission = self.agent_queue.request_measured(
-            &admitting.repository,
-            Some(serving),
-            measured,
-            after_stop,
-            move |reason: &str| drop(stops.send(reason.to_owned())),
-        );
+        let stop = move |reason: &str| drop(stops.send(reason.to_owned()));
+        let queue = &self.agent_queue;
+        let repository = &admitting.repository;
+        let admission = match (self.kept_place(admitting, request), &request.admit_as) {
+            (Some(place), _) => queue.request_in_place(repository, place, measured, stop),
+            (None, admit_as) => {
+                let serving = Serving {
+                    space: admitting.space.clone(),
+                    queued_after: last_number(&self.store.state()),
+                };
+                let after_stop = matches!(admit_as, AdmitAs::AfterStop { .. });
+                queue.request_measured(repository, Some(serving), measured, after_stop, stop)
+            }
+        };
         match &request.admit_as {
             AdmitAs::Running { execution, .. } => {
                 admission.runs_as(Some(RunProcesses::Execution(execution.clone())));
             }
             // A daemon that missed the run's start cannot match its curve.
-            AdmitAs::New | AdmitAs::AfterStop => {
+            AdmitAs::New | AdmitAs::AfterStop { .. } => {
                 if let Some(forecast) = admitting.forecast.clone() {
                     admission.forecasts_with(forecast);
                 }
@@ -514,6 +515,19 @@ impl Agents {
             admission.admit_now();
         }
         Ok(admission)
+    }
+
+    /// Where the run before the command `request` names, for `admitting`,
+    /// waited, where protection stopped that run and the daemon still knows
+    /// it.
+    fn kept_place(&self, admitting: &Admitting, request: &CommandRequest) -> Option<Place> {
+        let AdmitAs::AfterStop {
+            stopped: Some(stopped),
+        } = &request.admit_as
+        else {
+            return None;
+        };
+        (self.agent_queue).place_of(stopped, &admitting.space, &request.command)
     }
 
     /// Admit the waiting work that fits now, as the queue's next pass would,

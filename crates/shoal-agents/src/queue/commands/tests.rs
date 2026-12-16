@@ -731,3 +731,53 @@ async fn a_command_s_registered_execution_takes_its_place_in_the_oom_scores() {
         tokio::task::yield_now().await;
     }
 }
+
+#[tokio::test]
+async fn a_command_run_again_after_a_stop_waits_ahead_of_work_that_arrived_since() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    let mut stopped = admit(&fixture, &workspace, true).await;
+    assert!(matches!(
+        stopped.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
+    let registered = RunReport::Registered {
+        execution: "stopped".into(),
+    };
+    protocol::write(&mut stopped.writer, &registered)
+        .await
+        .unwrap();
+    let queue = &fixture.agents.agent_queue;
+    let id = queue.running_measured()[0].id.clone();
+    while queue.measured_processes(&id).is_none() {
+        tokio::task::yield_now().await;
+    }
+    // A suspended queue admits nothing, so both commands wait.
+    fixture.agents.suspend_queue(true).await;
+    let lint = CommandKey::Named("lint".into());
+    let later = admit_command_key(&fixture, &workspace, lint, false).await;
+    let stop = CommandStop::Displaced { by: None };
+    assert!(queue.stop_measured(&id, stop, "higher-ranked work"));
+    assert!(matches!(stopped.frame().await, AdmissionFrame::Stop { .. }));
+    stopped.end(stopped_run(GIB)).await;
+
+    let after_stop = AdmitAs::AfterStop {
+        stopped: Some("stopped".into()),
+    };
+    let (response, again) = request(&fixture, &workspace, test_command(), false, after_stop).await;
+    assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
+
+    let daemon = &*fixture.daemon;
+    let entries = loop {
+        let entries = fixture.agents.queue_entries(daemon).await.unwrap();
+        if entries.len() == 2 {
+            break entries;
+        }
+        tokio::task::yield_now().await;
+    };
+    let commands: Vec<_> = (entries.iter())
+        .map(|entry| entry.command.as_deref())
+        .collect();
+    assert_eq!(commands, [Some("test"), Some("lint")]);
+    drop((later, again));
+}

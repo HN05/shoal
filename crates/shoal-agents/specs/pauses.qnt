@@ -4,7 +4,9 @@
 // (`state.rs`, `commands.rs`, `dispatch.rs`), and the wrapper's admission
 // and scope watch in `crates/shoal-workers/src/execution` (`admission.rs`,
 // `scope_memory.rs`, `supervise.rs`). The link carries at most one frame
-// each way at a time, and a daemon restart drops both.
+// each way at a time, and a daemon restart drops both. After a stop, the
+// wrapper asks again for the place the run waited at, which the daemon
+// keeps in `state/arrivals.rs`.
 module pauses {
   // The daemon's record of the run.
   type Daemon =
@@ -36,6 +38,20 @@ module pauses {
   // Whether the run ended to run again.
   var runsAgain: bool
 
+  // Where the run after a stop waits: not asked for yet, at the place the
+  // first request took, or behind the work that arrived since.
+  type Again = NotYet | InPlace | Anew
+
+  // Whether the daemon still holds the run's admission, which ends once it
+  // recorded the run's end.
+  var admissionLives: bool
+  // Whether the daemon keeps the place of the run's ended admission.
+  var kept: bool
+  // Whether a restart or the keep's limit lost the place the first request
+  // took.
+  var forgot: bool
+  var again: Again
+
   action init = all {
     daemon' = Running,
     wrapper' = Runs,
@@ -44,6 +60,10 @@ module pauses {
     reclaimedSent' = false,
     cancelled' = false,
     runsAgain' = false,
+    admissionLives' = true,
+    kept' = false,
+    forgot' = false,
+    again' = NotYet,
   }
 
   // `give_memory_back`'s `pause_measured`: higher-ranked work takes the
@@ -56,6 +76,7 @@ module pauses {
     toWrapper' = Pause,
     wrapper' = wrapper, connected' = connected, reclaimedSent' = reclaimedSent,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // The scope watch freezes the scope on the pause.
@@ -66,6 +87,7 @@ module pauses {
     toWrapper' = NoFrame,
     daemon' = daemon, connected' = connected, reclaimedSent' = reclaimedSent,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // `Reclaim::run` freed enough: it reports the reclaim with its readings.
@@ -76,6 +98,7 @@ module pauses {
     reclaimedSent' = true,
     daemon' = daemon, connected' = connected, toWrapper' = toWrapper,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // A reclaim that freed too little thaws the scope and stops the command
@@ -85,6 +108,7 @@ module pauses {
     wrapper' = Ends,
     daemon' = daemon, connected' = connected, toWrapper' = toWrapper,
     reclaimedSent' = reclaimedSent, cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // `OneShotAdmission::reclaimed`: the daemon reads the report.
@@ -95,6 +119,7 @@ module pauses {
     reclaimedSent' = false,
     wrapper' = wrapper, connected' = connected, toWrapper' = toWrapper,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // `admit_oneshot` resumes a paused command once it fits again.
@@ -106,6 +131,7 @@ module pauses {
     toWrapper' = Resume,
     wrapper' = wrapper, connected' = connected, reclaimedSent' = reclaimedSent,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   action thaw = all {
@@ -114,6 +140,7 @@ module pauses {
     toWrapper' = NoFrame,
     daemon' = daemon, connected' = connected, reclaimedSent' = reclaimedSent,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // `cancel_waiting` of a paused command.
@@ -125,6 +152,7 @@ module pauses {
     toWrapper' = Cancel,
     wrapper' = wrapper, connected' = connected, reclaimedSent' = reclaimedSent,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // Protection's stop, or `stop_long_paused` once a pause outlasts its
@@ -137,6 +165,7 @@ module pauses {
     toWrapper' = Stop,
     wrapper' = wrapper, connected' = connected, reclaimedSent' = reclaimedSent,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // The wrapper thaws the scope before every stop, a cancel's included.
@@ -148,6 +177,7 @@ module pauses {
     toWrapper' = NoFrame,
     daemon' = daemon, connected' = connected, reclaimedSent' = reclaimedSent,
     runsAgain' = runsAgain,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // The command ends; a stop's runs again unless it was cancelled.
@@ -157,6 +187,7 @@ module pauses {
     runsAgain' = not(cancelled),
     daemon' = daemon, connected' = connected, toWrapper' = toWrapper,
     reclaimedSent' = reclaimedSent, cancelled' = cancelled,
+    admissionLives' = admissionLives, kept' = kept, forgot' = forgot, again' = again,
   }
 
   // The daemon restarts, dropping the frames in flight and its record.
@@ -167,6 +198,7 @@ module pauses {
     toWrapper' = NoFrame,
     reclaimedSent' = false,
     wrapper' = wrapper, cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = false, kept' = false, forgot' = true, again' = again,
   }
 
   // `Holding::again`: the wrapper asks for its admission again as the
@@ -181,11 +213,51 @@ module pauses {
     toWrapper' = NoFrame,
     reclaimedSent' = false,
     cancelled' = cancelled, runsAgain' = runsAgain,
+    // The new daemon admits it at a new place.
+    admissionLives' = true, kept' = kept, forgot' = forgot, again' = again,
+  }
+
+  // The daemon recorded the run's end and drops its admission, keeping
+  // where it waited: `KeptArrivals::keep`.
+  action release = all {
+    connected,
+    wrapper == Ended,
+    admissionLives,
+    admissionLives' = false,
+    kept' = true,
+    daemon' = daemon, wrapper' = wrapper, connected' = connected, toWrapper' = toWrapper,
+    reclaimedSent' = reclaimedSent, cancelled' = cancelled, runsAgain' = runsAgain,
+    forgot' = forgot, again' = again,
+  }
+
+  // The kept place outlasts its limit.
+  action lapse = all {
+    kept,
+    kept' = false,
+    forgot' = true,
+    daemon' = daemon, wrapper' = wrapper, connected' = connected, toWrapper' = toWrapper,
+    reclaimedSent' = reclaimedSent, cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, again' = again,
+  }
+
+  // The wrapper asks again, naming the stopped run, as soon as the daemon
+  // acknowledged its end, perhaps before the daemon dropped its admission:
+  // `AgentQueue::place_of` reads the admission that is ending, else the
+  // kept place.
+  action askAgain = all {
+    wrapper == Ended,
+    runsAgain,
+    again == NotYet,
+    again' = if (admissionLives or kept) InPlace else Anew,
+    kept' = false,
+    daemon' = daemon, wrapper' = wrapper, connected' = connected, toWrapper' = toWrapper,
+    reclaimedSent' = reclaimedSent, cancelled' = cancelled, runsAgain' = runsAgain,
+    admissionLives' = admissionLives, forgot' = forgot,
   }
 
   action step = any {
     pause, freeze, reclaim, reclaimFails, readReclaimed, resume, thaw, cancel, stop,
-    takeStop, end, restart, reconnect,
+    takeStop, end, restart, reconnect, release, lapse, askAgain,
   }
 
   // The daemon offers a paused command for resume only once the wrapper
@@ -204,8 +276,12 @@ module pauses {
   // A cancelled command never runs again.
   val cancelledRunsNoMore = cancelled implies not(runsAgain)
 
+  // The run after a stop waits at the place its first request took,
+  // unless a restart or the keep's limit lost it.
+  val keepsItsPlaceUnlessForgotten = again == Anew implies forgot
+
   val invariants = resumesOnlyAfterTheReclaim and frozenOnlyWhileThePauseStands
-    and cancelledRunsNoMore
+    and cancelledRunsNoMore and keepsItsPlaceUnlessForgotten
 
   // A pause whose reclaim reports, then a resume.
   run aPauseResumesOnlyAfterItsReclaimTest =
@@ -249,4 +325,26 @@ module pauses {
       .then(reclaimFails)
       .then(end)
       .expect(wrapper == Ended and runsAgain and invariants)
+
+  // The wrapper asks again before the daemon dropped the stopped run's
+  // admission, and still takes its place.
+  run aRunAfterAStopKeepsItsPlaceBeforeTheAdmissionEndsTest =
+    init
+      .then(stop)
+      .then(takeStop)
+      .then(end)
+      .then(askAgain)
+      .expect(again == InPlace and invariants)
+
+  // A restart after the stop forgets the place: the run after it arrives
+  // anew.
+  run aRestartAfterAStopForgetsThePlaceTest =
+    init
+      .then(stop)
+      .then(takeStop)
+      .then(end)
+      .then(release)
+      .then(restart)
+      .then(askAgain)
+      .expect(again == Anew and invariants)
 }

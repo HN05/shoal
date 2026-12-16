@@ -209,7 +209,7 @@ const REQUESTS: &[&str] = &[
     r#"{"cancel_pooled":{"space":"fix"}}"#,
     r#"{"blocker_done":{"space":"fix"}}"#,
     r#"{"grant_pooled":{"space":"fix","machine":{"named":"desk"}}}"#,
-    r#"{"admit_command":{"space":"fix","command":{"named":"test"},"now":true,"admit_as":"after_stop"}}"#,
+    r#"{"admit_command":{"space":"fix","command":{"named":"test"},"now":true,"admit_as":{"after_stop":{"stopped":"e1"}}}}"#,
     r#"{"list_demos":{"workspace":null,"purpose":"watch"}}"#,
     r#"{"read_demo_screen":{"workspace":"fix","name":"tui","lines":10}}"#,
     r#"{"stop_demos":{"workspace":"fix","name":"web"}}"#,

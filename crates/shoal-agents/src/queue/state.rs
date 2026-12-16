@@ -114,6 +114,8 @@ impl PooledWaits {
 struct OneShots {
     next: u64,
     runs: BTreeMap<u64, OneShot>,
+    /// Where the commands' ended runs arrived, for the runs after them.
+    arrivals: arrivals::KeptArrivals,
 }
 
 /// A one-shot run's request for admission in `repository`, for the work it
@@ -126,7 +128,7 @@ struct OneShot {
     using: u64,
     /// Its processes, once it said where they run.
     processes: Option<RunProcesses>,
-    requested_at: UnixTime,
+    arrival: Arrival,
     /// Whether protection stopped its earlier run, so it waits for healthy
     /// readings as a stopped agent's restore does.
     after_stop: bool,
@@ -509,6 +511,17 @@ pub struct Serving {
     pub queued_after: i64,
 }
 
+/// When a one-shot request arrived, which a command's run after a stop
+/// keeps from the request before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Arrival {
+    /// The number of the request it arrived as, which orders the requests
+    /// that arrived after the same queue entry.
+    pub number: u64,
+    /// When it asked, which its wait counts from.
+    pub requested_at: UnixTime,
+}
+
 /// The queue ID of one-shot request `number`, which no stored entry has.
 fn oneshot_id(number: u64) -> QueueEntryId {
     format!("{ONESHOT_PREFIX}{number}").into()
@@ -764,7 +777,9 @@ impl AgentQueue {
         stop: impl FnOnce() + Send + Sync + 'static,
     ) -> OneShotAdmission<'_> {
         let review = (Some(serving), OneShotWork::Review);
-        self.request(repository, review, after_stop, move |_: &str| stop())
+        self.request(repository, review, (after_stop, None), move |_: &str| {
+            stop()
+        })
     }
 
     /// Ask for admission in `repository` for a command or seed build,
@@ -779,20 +794,38 @@ impl AgentQueue {
         stop: impl FnOnce(&str) + Send + Sync + 'static,
     ) -> OneShotAdmission<'_> {
         let run = (serving, OneShotWork::Measured(measured));
-        self.request(repository, run, after_stop, stop)
+        self.request(repository, run, (after_stop, None), stop)
+    }
+
+    /// Ask for admission in `repository` for the command `measured` once
+    /// protection stopped its run before, which arrived at `place`: the
+    /// request waits there, as [`Self::request_measured`] says.
+    pub fn request_in_place(
+        &self,
+        repository: &RepositoryId,
+        place: Place,
+        measured: Measured,
+        stop: impl FnOnce(&str) + Send + Sync + 'static,
+    ) -> OneShotAdmission<'_> {
+        let run = (Some(place.serving), OneShotWork::Measured(measured));
+        self.request(repository, run, (true, Some(place.arrival)), stop)
     }
 
     fn request(
         &self,
         repository: &RepositoryId,
         (serving, work): (Option<Serving>, OneShotWork),
-        after_stop: bool,
+        (after_stop, kept): (bool, Option<Arrival>),
         stop: impl FnOnce(&str) + Send + Sync + 'static,
     ) -> OneShotAdmission<'_> {
         let (admitted, waiting) = watch::channel(None);
         let mut oneshots = self.oneshots.lock().unwrap();
         let number = oneshots.next;
         oneshots.next += 1;
+        let arrival = kept.unwrap_or(Arrival {
+            number,
+            requested_at: UnixTime::now(),
+        });
         oneshots.runs.insert(
             number,
             OneShot {
@@ -801,7 +834,7 @@ impl AgentQueue {
                 work,
                 using: 0,
                 processes: None,
-                requested_at: UnixTime::now(),
+                arrival,
                 after_stop,
                 admitted,
                 stop: Some(Box::new(stop)),
@@ -831,22 +864,23 @@ impl AgentQueue {
     /// Hold an admission in `repository` until the daemon restarts, for a run a
     /// stopped daemon left whose processes could not be proven stopped.
     pub fn hold_oneshot(&self, repository: &RepositoryId) {
-        let admission = self.request(repository, (None, OneShotWork::Review), false, |_| {});
+        let review = (None, OneShotWork::Review);
+        let admission = self.request(repository, review, (false, None), |_| {});
         if let Some(run) = self.oneshots.lock().unwrap().runs.get(&admission.number) {
             run.admitted.send_replace(Some(Instant::now()));
         }
         admission.keep();
     }
 
-    /// The one-shot requests still waiting, oldest first.
+    /// The one-shot requests still waiting, in the order they arrived.
     pub fn waiting_oneshots(&self) -> Vec<WaitingOneShot> {
-        self.oneshots
-            .lock()
-            .unwrap()
-            .runs
-            .iter()
+        let oneshots = self.oneshots.lock().unwrap();
+        let mut waiting: Vec<_> = (oneshots.runs.iter())
             // A paused command resumes only once its reclaim reported.
             .filter(|(_, run)| run.waits() || matches!(run.pause_state, PauseState::Paused { .. }))
+            .collect();
+        waiting.sort_by_key(|(_, run)| run.arrival.number);
+        (waiting.into_iter())
             .map(|(number, run)| WaitingOneShot {
                 id: oneshot_id(*number),
                 repository: run.repository.clone(),
@@ -855,7 +889,7 @@ impl AgentQueue {
                 weight: run.weight(),
                 footprint: run.footprint(),
                 runs_for: run.runs_for(),
-                requested_at: run.requested_at,
+                requested_at: run.arrival.requested_at,
                 after_stop: run.after_stop && !run.pause_state.paused(),
                 resume: run.pause_state.paused(),
             })
@@ -1383,12 +1417,11 @@ impl OneShotAdmission<'_> {
 
 impl Drop for OneShotAdmission<'_> {
     fn drop(&mut self) {
-        self.queue
-            .oneshots
-            .lock()
-            .unwrap()
-            .runs
-            .remove(&self.number);
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        if let Some(run) = oneshots.runs.remove(&self.number) {
+            oneshots.arrivals.keep(&run, Instant::now());
+        }
+        drop(oneshots);
         // A freed slot may let another entry start.
         self.queue.wake();
     }
@@ -1417,9 +1450,11 @@ impl Drop for RestoreLink<'_> {
     }
 }
 
+mod arrivals;
 mod forecasts;
 mod jobs;
 mod running;
+pub use arrivals::Place;
 pub use jobs::{JobRun, JobserverKnown};
 pub use running::{Counting, RunningOneShot};
 #[cfg(test)]

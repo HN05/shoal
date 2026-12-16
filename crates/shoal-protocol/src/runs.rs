@@ -115,7 +115,12 @@ pub enum EstimateSource {
 pub enum AdmitAs {
     #[default]
     New,
-    AfterStop,
+    /// Once protection stopped its run, the execution `stopped`, whose
+    /// place in the queue it keeps where the daemon still knows it.
+    AfterStop {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stopped: Option<ExecutionId>,
+    },
     /// The run of `execution`, running already, whose wrapper lost the
     /// daemon that admitted it: admitted at once, only to that wrapper.
     /// Its tools still run the `jobs_at_start` an earlier daemon granted.

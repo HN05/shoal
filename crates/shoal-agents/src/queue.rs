@@ -52,7 +52,7 @@ pub mod worker;
 
 pub use blockers::Readiness;
 pub use dispatch::Start;
-pub use state::{AgentQueue, OneShotAdmission, OneShotStop, RestoreLink, Serving};
+pub use state::{AgentQueue, OneShotAdmission, OneShotStop, Place, RestoreLink, Serving};
 pub use store::last_number;
 pub use wake::Grant;
 
