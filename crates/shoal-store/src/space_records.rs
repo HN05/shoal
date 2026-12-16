@@ -22,6 +22,21 @@ use crate::workspace_records::WorkspaceKind;
 use crate::{Key, State};
 use shoal_protocol::subscriptions::changes::Affected;
 
+pub struct ChangedNumbers;
+
+impl crate::watches::Route for ChangedNumbers {
+    type Source = SpaceKind;
+    type Target = SpaceKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let number = |state: &State| state.get::<SpaceKind>(key).and_then(|space| space.number);
+        (number(before) != number(after))
+            .then(|| key.clone())
+            .into_iter()
+            .collect()
+    }
+}
+
 crate::stored_record! {
     /// What a space's row keeps beside its keys and where it runs.
     pub SpaceRecord(StoredSpace) in spaces.record;

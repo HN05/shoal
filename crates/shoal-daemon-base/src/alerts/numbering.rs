@@ -171,9 +171,13 @@ pub fn numbered_by_hub(state: &State) -> bool {
     numbering(state).is_some()
 }
 
+pub fn spare_pool(state: &State) -> Option<&[i64]> {
+    numbering(state).map(|pool| pool.spares.as_slice())
+}
+
 /// The spares the hub gave this machine that no alert took, in order.
 pub fn spares(state: &State) -> Vec<i64> {
-    numbering(state).map_or_else(Vec::new, |numbering| numbering.spares.clone())
+    spare_pool(state).unwrap_or_default().to_vec()
 }
 
 /// The numbers alerts here took that wait for the hub to confirm them, in

@@ -119,3 +119,31 @@ async fn a_notification_repeats_only_with_the_same_copies_in_the_same_order() {
     assert_ne!(reordered, first);
     assert_eq!((again, new), (first, 0));
 }
+
+#[tokio::test]
+async fn a_higher_number_seen_elsewhere_leaves_the_report_asleep() -> Result<()> {
+    let (_temp, store) = store().await;
+    store
+        .write(|tx| {
+            numbering::keep_spares(tx, &[5]);
+            Ok(())
+        })
+        .await?;
+    let mut watch = store.watch_records(reporting::interests());
+    let waiting = shoal_store::test_support::watches::wait(&mut watch);
+    store
+        .write(|tx| {
+            numbering::saw(tx, 20);
+            Ok(())
+        })
+        .await?;
+    assert_eq!(waiting.wakes(), 0);
+    store
+        .write(|tx| {
+            assert_eq!(numbering::next(tx)?, Some(5));
+            Ok(())
+        })
+        .await?;
+    assert_eq!(waiting.wakes(), 1);
+    Ok(())
+}

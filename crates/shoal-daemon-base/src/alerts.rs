@@ -18,6 +18,7 @@ pub mod numbering;
 pub(crate) mod places;
 pub(crate) mod record;
 mod relayed;
+pub mod reporting;
 mod retraction;
 
 pub use marks::{mark_in_chat, mark_read, mark_read_in_chat, mark_waking};
@@ -116,14 +117,17 @@ impl NewAlert {
 
 /// The alerts `kept`, as a listing shows them, each with its files.
 pub fn shown<'k>(db: &Read<'_>, kept: impl IntoIterator<Item = &'k Kept>) -> Result<Vec<Alert>> {
-    kept.into_iter().map(|kept| alert(db, kept)).collect()
+    Ok(kept
+        .into_iter()
+        .map(|kept| shown_alert(db.state(), kept))
+        .collect())
 }
 
 /// The alert `kept`, with the spaces it names as the store records them
 /// now, and its files.
-fn alert(db: &Read<'_>, kept: &Kept) -> Result<Alert> {
+pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
     let recipient = match kept.recipient() {
-        Some(id) => numbered(db, id)?.map(|(number, name)| Recipient {
+        Some(id) => numbered(state, id).map(|(number, name)| Recipient {
             number,
             id: id.clone(),
             name,
@@ -131,12 +135,12 @@ fn alert(db: &Read<'_>, kept: &Kept) -> Result<Alert> {
         None => None,
     };
     let number = match &kept.space_id {
-        Some(id) => numbered(db, id)?.map(|(number, _)| number),
+        Some(id) => numbered(state, id).map(|(number, _)| number),
         None => None,
     };
-    let mut files = kept_files(db.state(), kept.attachments());
+    let mut files = kept_files(state, kept.attachments());
     files.extend(relayed::sent(kept.relayed_files()));
-    Ok(Alert {
+    Alert {
         id: kept.id,
         seq: kept.seq,
         created_at: kept.created_at,
@@ -150,13 +154,13 @@ fn alert(db: &Read<'_>, kept: &Kept) -> Result<Alert> {
         read: kept.read,
         files,
         machine: None,
-    })
+    }
 }
 
 /// The number and name of the space `id`, while it has a number.
-fn numbered(db: &Read<'_>, id: &SpaceId) -> Result<Option<(SpaceNumber, SpaceName)>> {
-    let named = shoal_store::spaces::named(db.state(), id);
-    Ok(named.and_then(|named| Some((named.number?, named.name))))
+fn numbered(state: &State, id: &SpaceId) -> Option<(SpaceNumber, SpaceName)> {
+    let named = shoal_store::spaces::named(state, id)?;
+    Some((named.number?, named.name))
 }
 
 /// The records of the files this machine keeps at `paths`, in their

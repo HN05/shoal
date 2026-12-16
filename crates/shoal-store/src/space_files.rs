@@ -60,6 +60,21 @@ crate::stored_record! {
     samples = tests::removed();
 }
 
+pub struct ChangedPaths;
+
+impl crate::watches::Route for ChangedPaths {
+    type Source = SpaceFileKind;
+    type Target = SpaceFileKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        [before, after]
+            .into_iter()
+            .filter_map(|state| state.get::<SpaceFileKind>(key))
+            .filter_map(FILE_BY_PATH.key)
+            .collect()
+    }
+}
+
 /// The file each path holds.
 pub const FILE_BY_PATH: Index<SpaceFileRow> = Index {
     name: "by_path",
