@@ -519,6 +519,14 @@ impl Spaces {
                 let Some(earlier) = row::read(&db.state(), &id) else {
                     return Ok(None);
                 };
+                let mut held = held;
+                for unopened in &earlier.held_worktrees {
+                    let worktree = &unopened.worktree.checkpoint.worktree_id;
+                    if !(held.iter()).any(|kept| kept.worktree.checkpoint.worktree_id == *worktree)
+                    {
+                        held.push(unopened.clone());
+                    }
+                }
                 let kept = RemovedSpace {
                     held_worktrees: held,
                     ..earlier
