@@ -1122,9 +1122,10 @@ when issuing the next notice.
 The hub also advances its sequence when admitting notices and recording
 directory reports. Each member reads its sequence after collecting the
 spaces to report. This covers a removal whose report reaches the hub
-before the outbox submits the removal notice. A restore claim
-returns that sequence so the former owner can restore a retained record
-before it hears of a later removal. While an offline restore awaits the
+before the outbox submits the removal notice. A claim returns that sequence
+so the new owner issues changes after those the hub has already accepted,
+even when the new owner imports an older package or restores a retained
+record before it hears of a later removal. While an offline restore awaits the
 hub's [confirmation](#the-pool), the outbox keeps its
 thread changes in order without delivery numbers. Each change has a stable
 identity from the member and its local sequence. The hub reserves an order

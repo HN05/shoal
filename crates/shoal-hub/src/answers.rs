@@ -199,11 +199,16 @@ impl Hub {
                 takeover,
             } => {
                 let claim = (ticket.as_ref(), takeover);
-                Reply::Claimed(self.record_space_claim(&member.id, &space, claim).await?)
+                let (number, notice_floor) =
+                    self.record_space_claim(&member.id, &space, claim).await?;
+                Reply::Claimed {
+                    number,
+                    notice_floor,
+                }
             }
             Call::ClaimRestored { space } => {
                 let (number, notice_floor) = self.record_restore_claim(&member.id, &space).await?;
-                Reply::RestoreClaimed {
+                Reply::Claimed {
                     number,
                     notice_floor,
                 }

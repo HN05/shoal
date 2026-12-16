@@ -77,7 +77,7 @@ fn desk() -> shoal_protocol::hub::Member {
 async fn a_restore_refuses_a_space_another_machine_runs() {
     let (checked, heard) = checked(
         false,
-        Reply::RestoreClaimed {
+        Reply::Claimed {
             number: None,
             notice_floor: 12,
         },
@@ -97,7 +97,7 @@ async fn a_restore_refuses_a_space_another_machine_runs() {
 async fn a_restore_claims_a_space_its_machine_reported_moved_away() {
     let (checked, heard) = checked(
         true,
-        Reply::RestoreClaimed {
+        Reply::Claimed {
             number: None,
             notice_floor: 12,
         },
@@ -117,4 +117,28 @@ async fn a_restore_fails_when_the_hub_refuses_its_claim() {
     let (checked, _) = checked(true, refused).await;
     let refused = format!("{:#}", checked.unwrap_err());
     assert!(refused.contains("spare claims the space"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_takeover_issues_notices_after_changes_the_hub_already_accepted() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let machine = crate::stand_in::hub(&root, Default::default()).await;
+    let _link = crate::test_support::join_stand_in(&machine, "desk", |call| {
+        assert!(
+            matches!(call, Call::Claim { takeover: true, .. }),
+            "{call:?}"
+        );
+        Reply::Claimed {
+            number: None,
+            notice_floor: 20,
+        }
+    })
+    .await;
+    let daemon = crate::stand_in::StandIn::default();
+    machine
+        .claim_taken_over(&daemon, &SpaceId::from("chat"))
+        .await
+        .unwrap();
+    assert_eq!(crate::notices::floor(&machine.store.state()), 20);
+    Ok(())
 }

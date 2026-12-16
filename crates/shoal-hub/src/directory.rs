@@ -182,7 +182,7 @@ impl Hub {
         member: &MemberId,
         id: &SpaceId,
         (ticket, takeover): (Option<&MoveTicket>, bool),
-    ) -> Result<Option<SpaceNumber>> {
+    ) -> Result<(Option<SpaceNumber>, u64)> {
         let (member, id, ticket) = (member.clone(), id.clone(), ticket.cloned());
         let run = self.claims.run().as_str().to_owned();
         let own = self.own_member().await?;
@@ -206,7 +206,8 @@ impl Hub {
                     }
                 };
                 space_claims::claim(tx, &member, &id)?;
-                Ok((numbers::keep_for_claim(tx, &member, &id)?, follow_ups))
+                let number = numbers::keep_for_claim(tx, &member, &id)?;
+                Ok(((number, crate::notices::floor(&tx.state())), follow_ups))
             })
             .await?;
         self.follow_up(follow_ups);

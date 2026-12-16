@@ -68,7 +68,7 @@ impl Hub {
             return Ok(());
         }
         let claimed = self.claim_restore_at_hub(daemon, id).await;
-        match self.keep_claimed_number(id, claimed).await {
+        match self.keep_claim(id, claimed).await {
             Err(ClaimFailure::Refused(error)) => Err(error.context("the hub took no claim of it")),
             result => self.finish_import_claim(id, result).await,
         }
@@ -78,27 +78,12 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-    ) -> Result<Option<SpaceNumber>> {
+    ) -> Result<(Option<SpaceNumber>, u64)> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            let (number, _) = self.record_restore_claim(&own, id).await?;
-            return Ok(number);
+            return self.record_restore_claim(&own, id).await;
         }
-        let reply = self
-            .through_hub(Call::ClaimRestored { space: id.clone() })
-            .await?;
-        let Reply::RestoreClaimed {
-            number,
-            notice_floor,
-        } = reply
-        else {
-            bail!("the hub answered with an unexpected {reply:?}");
-        };
-        self.store
-            .write(move |tx| {
-                crate::notices::observe(tx, notice_floor);
-                Ok(number)
-            })
+        self.claim_through_hub(Call::ClaimRestored { space: id.clone() })
             .await
     }
 
@@ -107,7 +92,7 @@ impl Hub {
             return Ok(());
         }
         let claimed = self.claim_at_hub(daemon, id, (None, false)).await;
-        let result = self.keep_claimed_number(id, claimed).await;
+        let result = self.keep_claim(id, claimed).await;
         self.finish_import_claim(id, result).await
     }
 
@@ -137,7 +122,7 @@ impl Hub {
         ticket: &MoveTicket,
     ) -> Result<(), ClaimFailure> {
         let claimed = self.claim_at_hub(daemon, id, (Some(ticket), false)).await;
-        self.keep_claimed_number(id, claimed).await
+        self.keep_claim(id, claimed).await
     }
 
     /// A claim whose answer never came may stand.
@@ -147,15 +132,25 @@ impl Hub {
         id: &SpaceId,
     ) -> Result<(), ClaimFailure> {
         let claimed = self.claim_at_hub(daemon, id, (None, true)).await;
-        self.keep_claimed_number(id, claimed).await
+        self.keep_claim(id, claimed).await
     }
 
-    async fn keep_claimed_number(
+    async fn keep_claim(
         &self,
         id: &SpaceId,
-        claimed: Result<Option<SpaceNumber>>,
+        claimed: Result<(Option<SpaceNumber>, u64)>,
     ) -> Result<(), ClaimFailure> {
-        if let Some(number) = claimed.map_err(ClaimFailure::of)?
+        let (number, notice_floor) = claimed.map_err(ClaimFailure::of)?;
+        if notice_floor > crate::notices::floor(&self.store.state()) {
+            self.store
+                .write(move |tx| {
+                    crate::notices::observe(tx, notice_floor);
+                    Ok(())
+                })
+                .await
+                .map_err(ClaimFailure::Unknown)?;
+        }
+        if let Some(number) = number
             && let Err(error) = self.keep_imported_number(id, number).await
         {
             log!("hub: could not keep the number of space {id}: {error:#}");
@@ -168,7 +163,7 @@ impl Hub {
         daemon: &dyn Daemon,
         id: &SpaceId,
         (ticket, takeover): (Option<&MoveTicket>, bool),
-    ) -> Result<Option<SpaceNumber>> {
+    ) -> Result<(Option<SpaceNumber>, u64)> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
             return self.record_space_claim(&own, id, (ticket, takeover)).await;
@@ -178,8 +173,15 @@ impl Hub {
             ticket: ticket.cloned(),
             takeover,
         };
+        self.claim_through_hub(call).await
+    }
+
+    async fn claim_through_hub(&self, call: Call) -> Result<(Option<SpaceNumber>, u64)> {
         match self.through_hub(call).await? {
-            Reply::Claimed(number) => Ok(number),
+            Reply::Claimed {
+                number,
+                notice_floor,
+            } => Ok((number, notice_floor)),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
     }
