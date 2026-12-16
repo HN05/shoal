@@ -392,9 +392,14 @@ admission meanwhile: the container could otherwise write to the worktree and
 its caches once the build ends, beyond the queue's count. The build's memory
 is the container's, as the runtime's stats report it. The runtime runs the
 container outside the work slice, so the limit on Shoal's work counts each
-running seed container's latest reading as work outside it. The runtime runs the
-container's processes outside the CLI's control group, so a step reads an OOM
-kill from the container's state, which stays until its removal.
+running seed container's latest reading as work outside it. Until a
+container's first read succeeds, while its reads fail, and once its reading is
+older than 30 seconds, the work counts as unread, as it does when a
+workspace's container cannot be read. The alert that tells the user unread
+work holds back starts names the repository of each unread seed container.
+The runtime runs the container's processes outside the CLI's control group,
+so a step reads an OOM kill from the container's state, which stays until its
+removal.
 
 A build in an image runs without the jobserver a build on the host shares
 among its steps. The jobserver hands each step a descriptor, and the runtime

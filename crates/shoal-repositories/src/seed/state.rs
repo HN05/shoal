@@ -6,6 +6,7 @@ use shoal_refs::CommitId;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock, watch};
 
@@ -63,9 +64,9 @@ pub struct Seeds {
     /// started, which a step's container of an earlier daemon no longer
     /// outlives.
     refreshed: Mutex<std::collections::HashSet<RepositoryId>>,
-    /// The memory the running step's container of each repository's seed
-    /// held at its latest reading, which runs outside the work slice.
-    containers: Mutex<HashMap<RepositoryId, u64>>,
+    /// The latest reading of the running step's container of each
+    /// repository's seed, which runs outside the work slice.
+    containers: Mutex<HashMap<RepositoryId, ContainerReading>>,
 }
 
 struct Moved(watch::Sender<()>);
@@ -261,23 +262,34 @@ impl Seeds {
         refreshed.insert(repository_id.to_owned())
     }
 
-    /// The memory the running seed containers held at their latest
-    /// readings, together.
-    pub fn container_memory(&self) -> u64 {
+    /// The memory the running seed containers hold together at `now`, or
+    /// none while one of them has no reading newer than [`STALE_READING`].
+    pub fn container_memory(&self, now: Instant) -> Option<u64> {
         let containers = self.containers.lock().expect("seed containers lock");
-        containers
-            .values()
-            .fold(0, |total, bytes| total.saturating_add(*bytes))
+        total_memory(containers.values(), now)
     }
 
-    /// Keep the latest reading of the running step's container of the
-    /// repository's seed, or forget it once the container is gone.
-    pub(crate) fn record_container_memory(&self, repository_id: &RepositoryId, bytes: Option<u64>) {
+    /// The repositories whose running seed container has no reading newer
+    /// than [`STALE_READING`] at `now`, which leave the work unread.
+    pub fn unread_containers(&self, now: Instant) -> Vec<RepositoryId> {
+        let containers = self.containers.lock().expect("seed containers lock");
+        (containers.iter())
+            .filter(|(_, reading)| reading.fresh_bytes(now).is_none())
+            .map(|(repository, _)| repository.clone())
+            .collect()
+    }
+
+    /// Keep the latest reading of the step's container of the repository's
+    /// seed, which runs from its launch until [`Self::forget_container`].
+    pub(crate) fn record_container(&self, repository_id: &RepositoryId, reading: ContainerReading) {
         let mut containers = self.containers.lock().expect("seed containers lock");
-        match bytes {
-            Some(bytes) => containers.insert(repository_id.to_owned(), bytes),
-            None => containers.remove(repository_id),
-        };
+        containers.insert(repository_id.to_owned(), reading);
+    }
+
+    /// Forget the step's container of the repository's seed, which is gone.
+    pub(crate) fn forget_container(&self, repository_id: &RepositoryId) {
+        let mut containers = self.containers.lock().expect("seed containers lock");
+        containers.remove(repository_id);
     }
 
     /// Whether protection stopped the repository's last build.
@@ -320,6 +332,45 @@ impl Drop for Building<'_> {
         drop(building);
         self.seeds.forget_waits(&self.repository_id);
     }
+}
+
+/// Longest a seed container's reading counts for the work's memory, past
+/// which the work counts as unread, as a workspace's sample does.
+pub(crate) const STALE_READING: Duration = Duration::from_secs(30);
+
+/// What the latest read of a running seed container found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContainerReading {
+    /// No read has succeeded since the container's launch or since the last
+    /// one failed.
+    Unread,
+    Read {
+        bytes: u64,
+        at: Instant,
+    },
+}
+
+impl ContainerReading {
+    /// The bytes it read, none while it is unread or older than
+    /// [`STALE_READING`] at `now`.
+    fn fresh_bytes(&self, now: Instant) -> Option<u64> {
+        match self {
+            Self::Read { bytes, at } if now.duration_since(*at) <= STALE_READING => Some(*bytes),
+            Self::Read { .. } | Self::Unread => None,
+        }
+    }
+}
+
+/// The memory `readings` count together at `now`, or none while one is
+/// unread or older than [`STALE_READING`], since the work could then hold
+/// more than the sample says.
+fn total_memory<'a>(
+    readings: impl IntoIterator<Item = &'a ContainerReading>,
+    now: Instant,
+) -> Option<u64> {
+    readings.into_iter().try_fold(0u64, |total, reading| {
+        Some(total.saturating_add(reading.fresh_bytes(now)?))
+    })
 }
 
 /// One repository's seed build: held while a build runs, and set to cancel it.

@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::protocol::{ScopeMemory, SliceMemoryCap, WorkMemoryLimit};
 use shoal_protocol::space_names::SpaceSelector;
@@ -38,8 +39,14 @@ impl Manager {
             .spaces
             .usage
             .with_workspaces(|usages| usages.memory(now));
-        let seed_containers = self.repositories.seeds().container_memory();
-        let sampled = sampled.map(|sampled| sampled.with_outside(seed_containers));
+        // A seed container that cannot be read leaves the work unread, as a
+        // workspace's container does.
+        let seed_containers = self
+            .repositories
+            .seeds()
+            .container_memory(std::time::Instant::now());
+        let sampled = (sampled.zip(seed_containers))
+            .map(|(sampled, seed_containers)| sampled.with_outside(seed_containers));
         Some(WorkLimit { limit, sampled })
     }
 }
@@ -50,8 +57,9 @@ fn unread_work_holds(config: &Config) -> bool {
     config.machine.overload.memory.enabled && config.machine.work_memory_limit().limit.is_some()
 }
 
-/// Tells the user once, while containers the usage samples cannot read hold
-/// back work under the limit, and again after they have been read.
+/// Tells the user once, while containers the usage samples or the seed
+/// builds cannot read hold back work under the limit, and again after they
+/// have been read.
 #[derive(Default)]
 pub(crate) struct UnreadContainers {
     warned: bool,
@@ -59,16 +67,25 @@ pub(crate) struct UnreadContainers {
 
 impl UnreadContainers {
     /// Follow a sample that could not read the containers `missed` names,
-    /// or read them all without it, telling the user when unread work
-    /// begins to hold back starts.
+    /// or read them all without it, and the seed build containers that
+    /// cannot be read, telling the user when unread work begins to hold
+    /// back starts.
     pub(crate) async fn observe(&mut self, manager: &Manager, missed: Option<Vec<MissedReading>>) {
-        let holding = missed.filter(|_| unread_work_holds(&manager.config()));
-        if !self.begins(holding.is_some()) {
+        let seeds = (manager.repositories.seeds()).unread_containers(std::time::Instant::now());
+        let unread = missed.is_some() || !seeds.is_empty();
+        if !self.begins(unread && unread_work_holds(&manager.config())) {
             return;
         }
-        let missed = missed_text(manager, holding.unwrap_or_default()).await;
+        let mut texts = Vec::new();
+        if let Some(missed) = missed {
+            texts.push(missed_text(manager, missed).await);
+        }
+        if !seeds.is_empty() {
+            texts.push(seed_containers_text(manager, &seeds));
+        }
+        let unread = texts.join("; ");
         let message = format!(
-            "Shoal's work memory cannot be read under its memory limit, so no agent starts and no stopped agent recovers until every running container project can be read, or memory_limit = \"none\" lifts the limit: {missed}"
+            "Shoal's work memory cannot be read under its memory limit, so no agent starts and no stopped agent recovers until every running container project and seed build container can be read, or memory_limit = \"none\" lifts the limit: {unread}"
         );
         let kind = crate::daemon::alerts::AlertKind::LoadWarning;
         manager
@@ -101,6 +118,19 @@ async fn missed_text(manager: &Manager, missed: Vec<MissedReading>) -> String {
         log!("spaces unread for the container readings Shoal missed: {error:#}");
         String::new()
     })
+}
+
+/// What the unread seed build containers of `repositories` are, naming each
+/// repository.
+fn seed_containers_text(manager: &Manager, repositories: &[RepositoryId]) -> String {
+    let registered = manager.repositories.list();
+    let names: Vec<&str> = (repositories.iter())
+        .map(|id| match registered.iter().find(|repo| repo.id == *id) {
+            Some(repo) => repo.display_name(),
+            None => id.as_str(),
+        })
+        .collect();
+    format!("the seed build container of {}", names.join(", "))
 }
 
 /// The bytes `config` limits Shoal's work to on this machine; none without
