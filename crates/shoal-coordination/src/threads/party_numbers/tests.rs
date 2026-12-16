@@ -3,7 +3,7 @@ use shoal_protocol::threads::{Thread, ThreadNumber};
 
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use crate::threads::tests::{caller, forward, open, tree};
+use crate::threads::tests::{caller, forward, open, send, tree};
 
 use super::StoredPartyNumber;
 
@@ -84,10 +84,11 @@ async fn a_forward_numbers_the_thread_for_its_new_party_and_changes_no_number() 
 }
 
 #[tokio::test]
-async fn a_thread_outlives_the_space_it_was_opened_in_while_a_party_numbers_it() {
+async fn a_thread_outlives_the_space_it_was_opened_in_while_two_holders_remain() {
     let tree = tree().await;
     let fixture = &tree.fixture;
     let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    send(fixture, Caller::root(), &thread, "Keep me posted").await;
     let numbered = thread.number_of(&tree.child.id).unwrap();
     let parent = tree.parent.id.clone();
     (fixture.store())

@@ -1167,6 +1167,10 @@ makes an approval request to its coordinator. Holding a space
 below it needs no approval. Scoped callers release the holds agents placed,
 and the user's as their `user_holds` permission allows.
 
+A thread goes at the end of the restore window once a removal leaves it one
+holder or none. `shoal acquire hold s3/t2 --reason <why>` keeps a thread you
+read whatever its holders, until `shoal release hold s3/t2`.
+
 ## Remove, restore and move
 
 ```sh

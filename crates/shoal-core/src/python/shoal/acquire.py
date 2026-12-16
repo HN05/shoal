@@ -35,11 +35,12 @@ def containers(
 
 
 def hold(
+    thread: Optional[Text] = None,
     *,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
-    name: Text,
+    name: Optional[Text] = None,
     reason: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> HoldAcquired:
@@ -52,6 +53,7 @@ def hold(
             _runtime.value("--name", name),
             _runtime.value("--reason", reason),
         ],
+        [thread],
         stdin=stdin,
     )
 

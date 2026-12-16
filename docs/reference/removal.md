@@ -467,6 +467,21 @@ Scoped processes release the holds agents placed, on their own space or below
 it. They release the user's as their space's
 [`user_holds` permission](modes.md#permitted-actions) allows.
 
+### Holds on threads
+
+```sh
+shoal acquire hold s3/t2 --reason "The design note"  # Keep this thread
+shoal release hold s3/t2
+```
+
+A thread goes at the end of the restore window once a removal leaves it one
+holder or none, as [thread lifetime](../design/coordination.md#thread-lifetime)
+says. A hold on the thread keeps it whatever its holders. Any party that reads
+the thread may hold it, and each releases only its own hold. A space's hold
+goes when the space is removed. Releasing the last hold of a thread that
+nothing else keeps deletes it then. `shoal view` lists a thread's holds, with
+each review that holds the threads of its findings.
+
 ## Automatic cleanup
 
 Shoal removes idle, clean, fully pushed worktrees once they have been idle for

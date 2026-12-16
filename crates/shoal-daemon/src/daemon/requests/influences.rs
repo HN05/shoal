@@ -142,6 +142,8 @@ impl Influencing for ThreadMethod {
             | Self::Post { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
+            | Self::HoldThread { .. }
+            | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }

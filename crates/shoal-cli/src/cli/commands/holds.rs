@@ -2,7 +2,7 @@ use crate::cli::args::resources::{AcquireHoldArgs, LeasesArgs, ReleaseHoldArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
-use crate::client::output::leases::HoldAcquired;
+use crate::client::output::leases::{HoldAcquired, ThreadHeld};
 use anyhow::{Result, ensure};
 use shoal_protocol::reach::Question;
 
@@ -19,6 +19,7 @@ use crate::{
     model::{HoldPlacer, SpaceHold},
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::threads::ThreadNumber;
 
 /// Exit 2 means a pending or denied approval: a scoped process that holds its
 /// own space asks first.
@@ -57,6 +58,37 @@ pub(super) async fn acquire(
         },
         std::convert::identity,
     )
+}
+
+/// Keep `thread` whatever its holders, as the caller's hold.
+pub(super) async fn hold_thread(
+    ctx: &CommandContext<AcquireHoldArgs>,
+    thread: ThreadNumber,
+    reason: Option<String>,
+) -> Result<i32> {
+    let held = crate::client::threads::hold(&ctx.paths, thread, reason).await?;
+    let text = format!("{} kept until you release it", held.number.thread());
+    let held = ThreadHeld {
+        thread: held.number,
+        holds: held.holds,
+    };
+    ctx.emit_styled(Style::Success, &text, HoldAcquired::ThreadHeld(held))?;
+    Ok(0)
+}
+
+/// Release the caller's hold on `thread`, which deletes the thread when
+/// nothing else keeps it.
+pub(super) async fn release_thread(
+    ctx: &CommandContext<ReleaseHoldArgs>,
+    thread: ThreadNumber,
+) -> Result<i32> {
+    let selector = thread.to_string();
+    let text = match crate::client::threads::release(&ctx.paths, thread).await? {
+        Some(kept) => format!("Hold released; {} stays", kept.number.thread()),
+        None => format!("Hold released; {selector} is deleted, since nothing keeps it"),
+    };
+    ctx.emit_styled(Style::Success, &text, Released { released: true })?;
+    Ok(0)
 }
 
 pub(super) async fn release(

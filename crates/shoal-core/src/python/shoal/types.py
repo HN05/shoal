@@ -7985,6 +7985,12 @@ class ThreadEvent:
 
 
 @dataclass(frozen=True)
+class ThreadHeld:
+    thread: ItemNumber
+    holds: List[ThreadHold]
+
+
+@dataclass(frozen=True)
 class ThreadHoldReview:
     reason: Optional[str] = _runtime.field(absent=None)
     created_at: UnixTime
@@ -8928,7 +8934,7 @@ HeldBy = Union[
     HeldByOomBackoff,
     HeldByUpstreamLimit,
 ]
-HoldAcquired = Union[SpaceHold, NotAcquired]
+HoldAcquired = Union[SpaceHold, ThreadHeld, NotAcquired]
 HoldCause = Union[HoldCauseMemory, HoldCauseNativeMemory, HoldCauseDisk, HoldCauseReading]
 HoldPlacer = Literal["user", "agent"]
 Holder = Union[HolderUser, HolderSpace]

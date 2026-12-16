@@ -469,6 +469,12 @@ async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
             .collect::<Vec<_>>()
     };
     assert_eq!(edits_named().await, [Some("work".to_owned())]);
+    // Once the workspace is forgotten, the asker is the thread's only
+    // holder, so the asker's hold keeps the thread.
+    let held = manager
+        .coordination
+        .hold_thread(&**manager, &asker, number, None);
+    held.await.unwrap();
     let id = fixture.workspace.id.clone();
     (manager.store)
         .write(move |db| {

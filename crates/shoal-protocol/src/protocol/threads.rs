@@ -114,6 +114,18 @@ pub enum ThreadMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
     },
+    /// Keep the thread whatever its holders, as the caller's hold with
+    /// `reason`, until the caller releases it.
+    HoldThread {
+        thread: ThreadNumber,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    /// Release the caller's hold on the thread. Answered with the thread,
+    /// or `ok` once nothing keeps it and it goes.
+    ReleaseThread {
+        thread: ThreadNumber,
+    },
     ResolveThread {
         thread: ThreadNumber,
         #[serde(flatten)]
@@ -199,6 +211,8 @@ impl ThreadMethod {
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
             | Self::InviteToThread { .. }
+            | Self::HoldThread { .. }
+            | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
@@ -229,6 +243,8 @@ impl ThreadMethod {
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
             | Self::InviteToThread { .. }
+            | Self::HoldThread { .. }
+            | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
@@ -255,6 +271,8 @@ impl ThreadMethod {
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
             | Self::InviteToThread { .. }
+            | Self::HoldThread { .. }
+            | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
@@ -278,6 +296,8 @@ impl ThreadMethod {
             | Self::OpenComment { .. }
             | Self::ForwardThread { .. }
             | Self::InviteToThread { .. }
+            | Self::HoldThread { .. }
+            | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
@@ -302,6 +322,8 @@ impl ThreadMethod {
             Self::Post { thread, .. }
             | Self::ForwardThread { thread, .. }
             | Self::InviteToThread { thread, .. }
+            | Self::HoldThread { thread, .. }
+            | Self::ReleaseThread { thread }
             | Self::ResolveThread { thread, .. }
             | Self::ShowThread { thread }
             | Self::AnsweredOffer { thread, .. } => thread.full().map(Target::Item),

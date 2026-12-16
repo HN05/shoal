@@ -58,9 +58,17 @@ pub struct Suggested {
     pub reserved: bool,
 }
 
+/// A thread the caller's hold keeps, with every hold on it, oldest first.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ThreadHeld {
+    pub thread: shoal_protocol::item_numbers::ItemNumber,
+    pub holds: Vec<shoal_protocol::threads::ThreadHold>,
+}
+
 one_of! {
     pub enum HoldAcquired {
         Held(shoal_protocol::model::SpaceHold),
+        ThreadHeld(ThreadHeld),
         Refused(NotAcquired),
     }
 }

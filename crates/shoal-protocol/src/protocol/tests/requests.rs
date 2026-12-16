@@ -303,6 +303,8 @@ const REQUESTS: &[&str] = &[
     r#"{"forward_thread":{"thread":6,"to":"part","note":"You built the cache"}}"#,
     r#"{"invite_to_thread":{"thread":6,"spaces":["part","0"],"note":"Agree the plan"}}"#,
     r#"{"resolve_thread":{"thread":6,"outcome":"duplicate","of":{"space_number":2,"item":1,"number":"2.1"},"expected":41}}"#,
+    r#"{"hold_thread":{"thread":{"space_number":2,"item":6,"number":"2.6"},"reason":"Keep the design note"}}"#,
+    r#"{"release_thread":{"thread":6}}"#,
     r#"{"list_threads":{"space":"fix","state":"open","for_user":true}}"#,
     r#"{"show_thread":{"thread":{"space_number":2,"item":6,"number":"2.6"}}}"#,
     r#"{"answered_offer":{"thread":4,"from":"fix"}}"#,

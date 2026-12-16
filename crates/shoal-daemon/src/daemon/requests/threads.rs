@@ -191,6 +191,20 @@ pub(super) async fn handle(
                 .collect();
             Body::SpaceThreads(listing)
         }
+        ThreadMethod::HoldThread {
+            thread: number,
+            reason,
+        } => {
+            let held = (manager.coordination).hold_thread(&**manager, caller, number, reason);
+            thread(caller, held.await?)
+        }
+        ThreadMethod::ReleaseThread { thread: number } => {
+            let released = (manager.coordination).release_thread(&**manager, caller, number);
+            match released.await? {
+                Some(kept) => thread(caller, kept),
+                None => Body::Ok,
+            }
+        }
         ThreadMethod::ShowThread { thread: number } => thread(
             caller,
             manager
@@ -290,6 +304,8 @@ impl Checked for ThreadMethod {
             | Self::Post { .. }
             | Self::ForwardThread { .. }
             | Self::InviteToThread { .. }
+            | Self::HoldThread { .. }
+            | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::ShowThread { .. }
             | Self::AnsweredOffer { .. }
@@ -349,6 +365,8 @@ impl Scoped for ThreadMethod {
             // checks.
             ThreadMethod::Post { .. }
             | ThreadMethod::InviteToThread { .. }
+            | ThreadMethod::HoldThread { .. }
+            | ThreadMethod::ReleaseThread { .. }
             | ThreadMethod::AwaitPost { .. }
             | ThreadMethod::ResolveThread { .. }
             | ThreadMethod::ShowThread { .. }
@@ -378,6 +396,8 @@ impl Scoped for ThreadMethod {
             | ThreadMethod::RepliedInChat { .. }
             | ThreadMethod::ForwardThread { .. }
             | ThreadMethod::InviteToThread { .. }
+            | ThreadMethod::HoldThread { .. }
+            | ThreadMethod::ReleaseThread { .. }
             | ThreadMethod::ResolveThread { .. }
             | ThreadMethod::LinkThread { .. }
             | ThreadMethod::UnlinkThread { .. }

@@ -4,7 +4,7 @@ use shoal_protocol::{
     code::NewCodeRef,
     files::NewFile,
     item_numbers::ItemNumber,
-    protocol::ThreadMethod,
+    protocol::{Body, ThreadMethod},
     space_names::SpaceSelector,
     threads::{
         Answer, Listing, NewPost, Post, Resolving, Thread, ThreadKind, ThreadNumber, ThreadOpening,
@@ -12,7 +12,7 @@ use shoal_protocol::{
     },
 };
 
-use crate::connection::{Daemon, Prepared, await_reply, request};
+use crate::connection::{Daemon, Prepared, await_reply, call, request};
 
 /// Open a thread of `kind` with the space `to`, else with the caller's
 /// coordinator or the user, acting as the space `from`, with `opening`.
@@ -141,6 +141,26 @@ pub async fn invite(
         from,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
+}
+
+/// Keep `thread` whatever its holders, as the caller's hold with
+/// `reason`.
+pub async fn hold(
+    daemon: &impl Daemon,
+    thread: ThreadNumber,
+    reason: Option<String>,
+) -> Result<Thread> {
+    let method = ThreadMethod::HoldThread { thread, reason };
+    Ok(*request::<Box<Thread>>(daemon, method).await?)
+}
+
+/// Release the caller's hold on `thread`: the thread, or none once nothing
+/// keeps it and it goes.
+pub async fn release(daemon: &impl Daemon, thread: ThreadNumber) -> Result<Option<Thread>> {
+    match call(daemon, ThreadMethod::ReleaseThread { thread }).await? {
+        Body::Ok => Ok(None),
+        body => Ok(Some(*Box::<Thread>::try_from(body)?)),
+    }
 }
 
 /// Resolve `thread` as `resolving` says, refused where `expected` names

@@ -1,6 +1,7 @@
 use crate::cli::args::space_arg::SpaceArg;
 use crate::forge::items::reference::ItemInput;
 use clap::{Args, Subcommand, ValueEnum};
+use shoal_protocol::threads::ThreadNumber;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -139,7 +140,7 @@ pub struct LeaseOptions {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum AcquireKind {
-    /// Keep a space, a workspace or a chat, against automatic cleanup until released.
+    /// Keep a space against automatic cleanup, or a thread whatever its holders, until released.
     Hold(AcquireHoldArgs),
     /// Reserve a named TCP port, or return the existing reservation.
     Port(AcquirePortArgs),
@@ -157,8 +158,11 @@ pub enum AcquireKind {
 
 #[derive(Debug, Args)]
 pub struct AcquireHoldArgs {
-    #[arg(long)]
-    pub name: String,
+    /// Thread to keep, such as s3/t2; without it, the hold is on the space.
+    pub thread: Option<ThreadNumber>,
+    /// Name of the space's hold.
+    #[arg(long, required_unless_present = "thread", conflicts_with = "thread")]
+    pub name: Option<String>,
     #[arg(long)]
     pub reason: Option<String>,
 }
@@ -258,7 +262,7 @@ pub struct PoolSelection {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum ReleaseKind {
-    /// Release a named hold; omit its name to choose one.
+    /// Release a space's named hold or your hold on a thread; omit both to choose a space's hold.
     Hold(ReleaseHoldArgs),
     /// Release a port reservation, or every one.
     Port(ReleasePortArgs),
@@ -276,7 +280,9 @@ pub enum ReleaseKind {
 
 #[derive(Debug, Args)]
 pub struct ReleaseHoldArgs {
-    #[arg(long)]
+    /// Thread whose hold of yours to release, such as s3/t2.
+    pub thread: Option<ThreadNumber>,
+    #[arg(long, conflicts_with = "thread")]
     pub name: Option<String>,
 }
 

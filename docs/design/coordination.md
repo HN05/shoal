@@ -458,11 +458,26 @@ Shoal's closing posts. A thread something resolved since stays resolved. A
 thread a removal closed reopens once every space it involves is back: the
 space it was opened in, its opener, its holder and the removed space.
 
-### Thread holds
+### Thread lifetime
 
-A thread records the holds on it, and `shoal view` lists them. A review holds
-the threads of its findings while it exists. The review goes with its
-workspace, so the review's hold goes with that workspace too.
+A thread's holders are the spaces this machine keeps that number it, and the
+user once the user opened, held or posted in it. A thread with someone left to
+talk to stays.
+
+A removal that leaves a thread one holder or none schedules its removal for
+the end of the restore window. When Shoal forgets the removed space, it
+deletes the thread with its posts and the edits made for it. A restore before
+then, or a space that joins the thread meanwhile, keeps the thread. A thread
+also waits while another space that numbers it is removed but restorable, so
+the last restore window decides.
+
+A hold keeps a thread whatever its holders. `shoal acquire hold s3/t2` places
+the caller's hold, and `shoal release hold s3/t2` releases it. A thread that
+would have gone without the hold goes at that release.
+A space's hold goes with the space's record. A review holds the threads of its
+findings while it exists. The review goes with its workspace, so the findings
+outlast a reviewer that was removed before the work it reviewed. `shoal view`
+lists a thread's holds.
 
 ## Code references
 

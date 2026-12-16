@@ -18,7 +18,7 @@ use shoal_store::{Key, Read, State, Write, kind_ids};
 use super::holds::{self, Keeper};
 use super::journal::{self, Posted, Subject};
 use super::stored::{self, StoredParty, StoredPost, StoredResolution, StoredThread};
-use super::{party_numbers, post_columns, post_files};
+use super::{lifetime, party_numbers, post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
 use crate::time::UnixTime;
@@ -1057,37 +1057,25 @@ fn ids_of_space(state: &State, id: &SpaceId) -> Vec<i64> {
 }
 
 /// Drop the numbers the space `id` gives threads, once this machine keeps
-/// no record of the space, and delete each thread it took part in that no
-/// space numbers any more, with its posts and the edits made for it.
+/// no record of the space, and delete each thread it took part in that its
+/// removal left one holder or none, with its posts and the edits made for
+/// it.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let state = tx.state();
     let mut touched = ids_of_space(&state, id);
     touched.extend(party_numbers::threads_of(&state, id));
     party_numbers::forget_space(tx, id);
     let state = tx.state();
-    let unnumbered: Vec<i64> = (touched.into_iter())
-        .filter(|thread| !numbered_by_any(&state, *thread, id))
+    let ended: Vec<i64> = (touched.into_iter())
+        .filter(|thread| lifetime::ends(&state, *thread, Some(id)))
         .collect();
-    delete(tx, &unnumbered)
+    delete(tx, &ended)
 }
 
 /// The space of this machine that opened `thread`, none for the user or a
 /// space of another machine, whose machine guards its removal.
 pub(super) fn opener_here<'a>(state: &State, thread: &'a Thread) -> Option<&'a SpaceId> {
     (thread.opener_id()).filter(|opener| shoal_store::spaces::exists(state, opener))
-}
-
-/// Whether a space other than `forgotten` numbers the thread `id`: the
-/// space it was opened in, while this machine keeps it or a removal record
-/// that restores it, or a party.
-fn numbered_by_any(state: &State, id: i64, forgotten: &SpaceId) -> bool {
-    let opened_in = stored::get(state, id).map(|thread| &thread.space_id);
-    let kept = opened_in.is_some_and(|space| {
-        space != forgotten
-            && (shoal_store::spaces::exists(state, space)
-                || shoal_store::removed_spaces::is_removed(state, space))
-    });
-    kept || !party_numbers::of_thread(state, id).is_empty()
 }
 
 /// Delete the threads `ids`, with what goes with each. An edit for one is

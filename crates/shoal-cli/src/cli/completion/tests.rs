@@ -202,8 +202,8 @@ fn a_line_names_the_request_its_command_sends_once_it_parses() {
         acting("shoal stop "),
         Some(Operation::Removal(RemovalMethod::StopSpace { .. }))
     ));
-    // A hold names its required name before it parses.
-    assert!(acting("shoal acquire hold ").is_none());
+    // A secret names its required name before it parses.
+    assert!(acting("shoal acquire secret ").is_none());
     assert!(acting("shoal repo ls ").is_none());
 }
 

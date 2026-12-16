@@ -44,6 +44,7 @@ def containers(
 
 
 def hold(
+    thread: Optional[Text] = None,
     *,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
@@ -59,6 +60,7 @@ def hold(
             _runtime.value("--issue", issue),
             _runtime.value("--name", name),
         ],
+        [thread],
         stdin=stdin,
     )
 

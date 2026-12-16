@@ -1,5 +1,5 @@
-//! The holds on threads, as `docs/design/coordination.md` states under
-//! Thread holds.
+//! The holds that keep a thread whatever its holders, as
+//! `docs/design/coordination.md` states under Thread lifetime.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -74,6 +74,16 @@ pub(crate) enum Keeper {
 }
 
 impl Keeper {
+    /// The party `party` stands for, space 0 for the user.
+    pub(crate) fn party(party: &SpaceId) -> Self {
+        match party.is_root() {
+            true => Self::User,
+            false => Self::Space {
+                space_id: party.clone(),
+            },
+        }
+    }
+
     /// The space the hold goes with: the one that placed it, or the
     /// workspace of the review that holds it.
     fn space(&self) -> Option<&SpaceId> {
@@ -106,6 +116,11 @@ pub(crate) fn place(tx: &Write<'_>, thread: i64, keeper: Keeper, reason: Option<
         created_at,
     };
     tx.put(&ThreadHoldWriter::new(), hold);
+}
+
+/// Release `keeper`'s hold on the thread `thread`; whether it had one.
+pub(crate) fn release(tx: &Write<'_>, thread: i64, keeper: &Keeper) -> bool {
+    tx.remove(&ThreadHoldWriter::new(), &hold_key(thread, keeper))
 }
 
 /// The holds on the thread `thread`, oldest first.

@@ -38,12 +38,19 @@ pub(super) async fn acquire(
     kind: AcquireKind,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
+    if let AcquireKind::Hold(args) = &kind
+        && let Some(thread) = &args.thread
+    {
+        let reason = args.reason.clone();
+        return super::holds::hold_thread(&ctx.typed(args), *thread, reason).await;
+    }
     let holds = matches!(kind, AcquireKind::Hold(_));
     let workspace = select_target(&ctx, acquiring(&kind), holds, space).await?;
     match kind {
         AcquireKind::Hold(args) => {
             let ctx = ctx.typed(&args);
-            super::holds::acquire(&ctx, workspace, args.name, args.reason).await
+            let name = args.name.context("name the space's hold with --name")?;
+            super::holds::acquire(&ctx, workspace, name, args.reason).await
         }
         AcquireKind::Port(args) => {
             let ctx = ctx.typed(&args);
@@ -190,6 +197,11 @@ pub(super) async fn release(
     kind: Option<ReleaseKind>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
+    if let Some(ReleaseKind::Hold(args)) = &kind
+        && let Some(thread) = &args.thread
+    {
+        return super::holds::release_thread(&ctx.typed(args), *thread).await;
+    }
     let holds = matches!(kind, Some(ReleaseKind::Hold(_)));
     let workspace = select_target(&ctx, releasing(kind.as_ref()), holds, space).await?;
     match kind {
