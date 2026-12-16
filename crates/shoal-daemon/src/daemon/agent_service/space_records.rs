@@ -10,6 +10,7 @@ use crate::{
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::threads::Post;
 use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
@@ -85,9 +86,7 @@ impl SpaceRecords for AgentRecords {
             thread: threads::newest_waiting_for_user(db, id)?.map(|thread| Waiting {
                 number: thread.number,
                 about: first_line(
-                    thread
-                        .last_turn()
-                        .map_or(&thread.name, |post| &post.post.text),
+                    &(thread.last_turn()).map_or_else(|| thread.name.clone(), Post::rendered_text),
                 ),
             }),
             approval: approvals::oldest_for_user(db, id, pushing)?.map(|request| Waiting {
