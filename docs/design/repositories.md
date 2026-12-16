@@ -301,6 +301,17 @@ Copy-on-write snapshots share the blocks that no later build rewrote. A kept
 snapshot thus costs the outputs the builds since rewrote, which a
 dependency update makes most of the third-party outputs.
 
+### Choosing a snapshot
+
+A new worktree compares each snapshot its settings may use with its own
+commit. It starts from the snapshot whose commit has its build inputs, then
+from the one whose commit differs in the fewest files, then from the newest.
+A merge base would miss a branch that changed its build inputs itself. The
+daemon log names the chosen commit and why.
+
+Only the current snapshot has a spare, since most new worktrees start from
+the default branch's tip. A worktree that chooses a kept snapshot clones it.
+
 ### Cloning into a new workspace
 
 A clone of a large build tree takes minutes. So creation clones after its Git

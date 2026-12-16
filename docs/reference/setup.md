@@ -393,6 +393,10 @@ Its `[env]` must match too, unless
 [`tracks_env`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
 is `true`. The seed itself still rebuilds after any `[env]` change.
 
+Of the snapshots that match, the worktree takes the one whose commit has the
+same build inputs as its own, then the one whose commit differs from its own in
+the fewest files, then the newest. The daemon log names the commit it chose.
+
 The worktree keeps any path that already exists. The daemon keeps one spare
 clone of the newest snapshot in `.seed/snapshot`, which a new worktree without
 any of the paths takes instead of cloning. The daemon clones the next spare in

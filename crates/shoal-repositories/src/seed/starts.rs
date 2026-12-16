@@ -1,6 +1,6 @@
 //! Start a new workspace from its repository's seed snapshot, and give up
 //! the outputs it took from there when it goes.
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
 use shoal_core::{
@@ -14,9 +14,11 @@ use shoal_daemon_base::{log, notifications::About};
 use shoal_git as git;
 use shoal_protocol::model::{Repository, Workspace};
 
+use self::choice::Fit;
 use super::{Layout, Snapshot, build, builds::Plan, state::SeedSlot};
 use crate::{Repositories, daemon::Daemon};
 
+mod choice;
 pub(super) mod decide;
 
 impl Repositories {
@@ -37,17 +39,16 @@ impl Repositories {
             };
             let slot = self.seeds.slot(&repo.id);
             let _snapshot = slot.snapshot().read().await;
-            let Some(snapshot) = Snapshot::open(&layout)? else {
-                return Ok(());
-            };
-            layout.ensure_owned()?;
-            let differences = decide::differences(&plan.settings, &snapshot.settings);
-            if !differences.is_empty() {
-                log_settings_differ(workspace, &differences);
+            let snapshots = layout.snapshots()?;
+            if snapshots.is_empty() {
                 return Ok(());
             }
+            layout.ensure_owned()?;
+            let Some(chosen) = choose_snapshot(workspace, &plan, snapshots).await else {
+                return Ok(());
+            };
             let paths = &plan.settings.paths;
-            self.start_from_snapshot(&slot, &layout, &snapshot, &workspace.path, paths)
+            self.start_from_snapshot(&slot, &layout, &chosen, &workspace.path, paths)
                 .await
         };
         if let Err(error) = started.await {
@@ -57,26 +58,25 @@ impl Repositories {
         }
     }
 
-    /// Give the new `worktree` the snapshot's outputs among `paths`: the
-    /// spare's, which the spare task then replaces, or else a clone of them.
-    /// The caller reads the snapshot under `slot`.
+    /// Give the new `worktree` the `chosen` snapshot's outputs among
+    /// `paths`: the spare's, which the spare task then replaces, or else a
+    /// clone of them. The caller reads the snapshot under `slot`.
     async fn start_from_snapshot(
         &self,
         slot: &SeedSlot,
         layout: &Layout,
-        snapshot: &Snapshot,
+        chosen: &Chosen,
         worktree: &Path,
         paths: &[String],
     ) -> Result<()> {
+        let snapshot = &chosen.snapshot;
         let outputs = self
             .stage_outputs(slot, layout, snapshot, worktree, paths)
             .await?;
         if outputs.is_empty() {
             return Ok(());
         }
-        let changed =
-            git::seed::changed_between(worktree, snapshot.commit.as_str(), "HEAD").await?;
-        snapshot.restore_times(worktree, &changed)
+        snapshot.restore_times(worktree, &chosen.changed)
     }
 
     pub(super) async fn stage_outputs(
@@ -126,6 +126,85 @@ impl Repositories {
     }
 }
 
+/// A snapshot a new worktree starts from, with the files its commit
+/// differs in from the worktree's.
+struct Chosen {
+    snapshot: Snapshot,
+    changed: HashSet<String>,
+}
+
+/// The snapshot among `snapshots`, current first, that best fits the new
+/// worktree of `workspace` under `plan`, as [`choice::best`] ranks those
+/// its settings may use and whose commit the repository has. Logs the
+/// choice, or why there is none.
+async fn choose_snapshot(
+    workspace: &Workspace,
+    plan: &Plan,
+    snapshots: Vec<Snapshot>,
+) -> Option<Chosen> {
+    let compatible = match compatible(plan, snapshots) {
+        Ok(compatible) => compatible,
+        Err(differences) => {
+            log_settings_differ(workspace, &differences);
+            return None;
+        }
+    };
+    let mut known = with_changes(&workspace.path, compatible).await;
+    let fits: Vec<_> = (known.iter())
+        .map(|chosen| Fit::of(&plan.settings.build, &chosen.changed))
+        .collect();
+    let Some((index, fit)) = choice::best(&fits) else {
+        log!(
+            "{} starts without the seed: no snapshot's commit is known",
+            workspace.name
+        );
+        return None;
+    };
+    let chosen = known.swap_remove(index);
+    let commit = &chosen.snapshot.commit;
+    log!(
+        "{} starts from the seed built at {commit}: {fit}",
+        workspace.name
+    );
+    Some(chosen)
+}
+
+/// The `snapshots` whose settings a worktree under `plan` may use, in
+/// their order, or else how the first of them differs.
+fn compatible(
+    plan: &Plan,
+    snapshots: Vec<Snapshot>,
+) -> Result<Vec<Snapshot>, Vec<decide::Difference>> {
+    let mut first_differences = None;
+    let mut compatible = Vec::new();
+    for snapshot in snapshots {
+        let differences = decide::differences(&plan.settings, &snapshot.settings);
+        if differences.is_empty() {
+            compatible.push(snapshot);
+        } else if first_differences.is_none() {
+            first_differences = Some(differences);
+        }
+    }
+    match first_differences {
+        Some(differences) if compatible.is_empty() => Err(differences),
+        _ => Ok(compatible),
+    }
+}
+
+/// Each of `snapshots`, in their order, with the files its commit differs
+/// in from `worktree`'s HEAD, leaving out those whose commit the
+/// repository lost.
+async fn with_changes(worktree: &Path, snapshots: Vec<Snapshot>) -> Vec<Chosen> {
+    let mut known = Vec::new();
+    for snapshot in snapshots {
+        let commit = snapshot.commit.as_str();
+        if let Ok(changed) = git::seed::changed_between(worktree, commit, "HEAD").await {
+            known.push(Chosen { snapshot, changed });
+        }
+    }
+    known
+}
+
 /// Log that `workspace` starts without the seed because of `differences`.
 fn log_settings_differ(workspace: &Workspace, differences: &[decide::Difference]) {
     let parts: Vec<_> = differences.iter().map(ToString::to_string).collect();
@@ -135,3 +214,6 @@ fn log_settings_differ(workspace: &Workspace, differences: &[decide::Difference]
         parts.join("; ")
     );
 }
+
+#[cfg(test)]
+mod tests;
