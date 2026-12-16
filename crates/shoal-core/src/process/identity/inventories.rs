@@ -1,11 +1,12 @@
+#[cfg(target_os = "linux")]
+pub(super) use super::linux::observations::observe_all;
+#[cfg(target_os = "macos")]
 use super::{
-    Runs,
-    attribution::Inventory,
-    listed,
+    Runs, listed,
     marks::{Observed, observe, observe_elevated},
-    owners::Owners,
-    platform::Subreaper,
 };
+use super::{attribution::Inventory, owners::Owners, platform::Subreaper};
+#[cfg(target_os = "macos")]
 use crate::protocol::timing;
 use anyhow::{Context, Result};
 use std::sync::Arc;
@@ -50,6 +51,7 @@ impl Inventories {
     }
 }
 
+#[cfg(target_os = "macos")]
 pub(super) fn observe_all(mut record: impl FnMut(Observed)) -> Result<()> {
     let processes = listed()?;
     let deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;

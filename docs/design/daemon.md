@@ -1422,3 +1422,13 @@ for a process another user seems to run, and for every process while Shoal
 runs as root. A listing reads it to find the setuid programs this user
 started. A capture reads it to recognize this user's processes that are not
 dumpable, as a child is for a moment during its exec.
+
+A Linux inventory opens one process directory at a time. Linux keeps the
+directory handle tied to that process even if another process takes its PID.
+The inventory reads the owner, start time, parent and environment through
+that handle. It keeps only Shoal's markers. A nonempty environment without
+markers needs no further reads. An empty or unreadable environment still
+needs the [exit and exec checks](#unreadable-processes).
+
+The inventory checks a matching process's identity again before returning
+it from a marker scan. [Signalling](#signals) always uses a fresh check.

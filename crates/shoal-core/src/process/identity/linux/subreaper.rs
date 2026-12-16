@@ -70,7 +70,7 @@ async fn probe() -> Result<Adopter> {
         .context("invalid orphaned process ID")?;
     // The shell has exited, and the kernel hands its children to the adopter
     // before then.
-    let orphan = proc_lineage(orphan, |_| true)?.context("the orphaned process exited")?;
+    let orphan = proc_lineage(orphan)?.context("the orphaned process exited")?;
     signal(&orphan.identity, Signal::KILL)?;
     if orphan.parent_pid == 1 {
         return Ok(Adopter::Init);
@@ -80,5 +80,5 @@ async fn probe() -> Result<Adopter> {
 }
 
 fn identify(pid: u32) -> Result<Option<Identity>> {
-    Ok(proc_lineage(pid, |_| true)?.map(|lineage| lineage.identity))
+    Ok(proc_lineage(pid)?.map(|lineage| lineage.identity))
 }

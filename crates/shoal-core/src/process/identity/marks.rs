@@ -2,9 +2,11 @@ use super::{Identity, Lineage, alive, lineage, platform};
 use crate::protocol::timing;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
-pub(super) use visibility::{Visibility, visibility};
+#[cfg(target_os = "linux")]
+pub(super) use visibility::settle;
 #[cfg(test)]
 pub(super) use visibility::visibility_with;
+pub(super) use visibility::{Visibility, visibility};
 
 mod visibility;
 
@@ -131,6 +133,7 @@ pub(super) fn observe_with(
     Ok(Some(Observed { lineage, evidence }))
 }
 
+#[cfg(target_os = "macos")]
 pub(super) fn observe_elevated(pid: u32) -> Result<Option<Observed>> {
     Ok(platform::elevated_lineage(pid)?.map(|lineage| Observed {
         lineage,

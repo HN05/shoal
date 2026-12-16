@@ -40,35 +40,21 @@ pub(super) fn current_boot() -> Option<&'static str> {
 /// moment during its exec, so [`runs`] settles the user.
 pub(super) fn lineage(pid: u32) -> Result<Option<Lineage>> {
     match runs(pid, rustix::process::geteuid().as_raw())? {
-        Some(Runs::AsUser) => proc_lineage(pid, |_| true),
+        Some(Runs::AsUser) => proc_lineage(pid),
         Some(Runs::Elevated) | None => Ok(None),
     }
 }
 
-pub(super) fn elevated_lineage(pid: u32) -> Result<Option<Lineage>> {
-    proc_lineage(pid, |owner| owner != rustix::process::geteuid().as_raw())
+fn proc_lineage(pid: u32) -> Result<Option<Lineage>> {
+    live_stat(pid)?
+        .map(|stat| stat_lineage(pid, &stat))
+        .transpose()
 }
 
-fn proc_lineage(pid: u32, owned: impl Fn(u32) -> bool) -> Result<Option<Lineage>> {
-    use std::os::unix::fs::MetadataExt;
-    let path = format!("/proc/{pid}");
-    let metadata = match std::fs::metadata(&path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    if !owned(metadata.uid()) {
-        return Ok(None);
-    }
-    let Some(stat) = Stat::read(pid)? else {
-        return Ok(None);
-    };
-    if stat.exited()? {
-        return Ok(None);
-    }
+fn stat_lineage(pid: u32, stat: &Stat) -> Result<Lineage> {
     let boot = current_boot().context("read the boot ID")?;
     // Linux keeps no record of an exited parent, so lineage ends with it.
-    Ok(Some(Lineage {
+    Ok(Lineage {
         identity: Identity {
             pid,
             birth: format!("{boot}:{}", stat.text(Field::Start)?),
@@ -80,7 +66,7 @@ fn proc_lineage(pid: u32, owned: impl Fn(u32) -> bool) -> Result<Option<Lineage>
         // Linux shows every environment, so nothing depends on how a process
         // came to init. An inventory marks the children of a subreaper.
         adopted: false,
-    }))
+    })
 }
 
 pub(super) fn unreaped(identity: &Identity) -> Result<bool> {
@@ -133,7 +119,11 @@ fn stat_image(stat: &Stat) -> Result<Image> {
 /// A `/proc` record of a process, whose name may be any bytes; `None` once
 /// the process has exited or when `/proc` hides it.
 pub(in crate::process) fn read_process_stat(path: &str) -> Result<Option<String>> {
-    match std::fs::read(path) {
+    process_record(std::fs::read(path))
+}
+
+fn process_record(read: std::io::Result<Vec<u8>>) -> Result<Option<String>> {
+    match read {
         Ok(stat) => Ok(Some(String::from_utf8_lossy(&stat).into_owned())),
         Err(error) if process_record_unavailable(&error) => Ok(None),
         Err(error) => Err(error.into()),
@@ -154,17 +144,19 @@ fn record_unavailable(errno: Errno) -> bool {
     )
 }
 
+fn pids() -> Result<impl Iterator<Item = std::io::Result<u32>>> {
+    Ok(std::fs::read_dir("/proc")?.filter_map(|entry| {
+        entry
+            .map(|entry| entry.file_name().to_str()?.parse().ok())
+            .transpose()
+    }))
+}
+
 pub(super) fn listed() -> Result<Vec<Listed>> {
     let user = rustix::process::geteuid().as_raw();
     let mut listed = Vec::new();
-    for entry in std::fs::read_dir("/proc")? {
-        let Some(pid) = entry?
-            .file_name()
-            .to_str()
-            .and_then(|name| name.parse().ok())
-        else {
-            continue;
-        };
+    for pid in pids()? {
+        let pid = pid?;
         let Some(runs) = runs(pid, user)? else {
             continue;
         };
@@ -189,15 +181,27 @@ pub(super) fn listed() -> Result<Vec<Listed>> {
 /// one that has exited, from the owner of its `/proc` directory as
 /// `docs/design/daemon.md` says.
 fn runs(pid: u32, user: u32) -> Result<Option<Runs>> {
-    match rustix::fs::stat(format!("/proc/{pid}")) {
-        Ok(directory) if owner_runs_as(directory.st_uid, user) => {
-            return Ok(Some(Runs::AsUser));
-        }
-        Ok(_) => {}
+    let directory = rustix::fs::stat(format!("/proc/{pid}"));
+    runs_as(pid, user, directory, || {
+        read_process_stat(&format!("/proc/{pid}/status"))
+    })
+}
+
+fn runs_as(
+    pid: u32,
+    user: u32,
+    directory: rustix::io::Result<rustix::fs::Stat>,
+    status: impl FnOnce() -> Result<Option<String>>,
+) -> Result<Option<Runs>> {
+    let owner = match directory {
+        Ok(directory) => directory.st_uid,
         Err(errno) if record_unavailable(errno) => return Ok(None),
         Err(errno) => return Err(errno.into()),
+    };
+    if owner_runs_as(owner, user) {
+        return Ok(Some(Runs::AsUser));
     }
-    let Some(status) = read_process_stat(&format!("/proc/{pid}/status"))? else {
+    let Some(status) = status()? else {
         return Ok(None);
     };
     let (uid, real_uid) = status_users(&status)
@@ -385,6 +389,7 @@ pub(super) fn recorded_in(identity: Identity, boot: &str) -> Identity {
     }
 }
 
+pub(super) mod observations;
 pub(in crate::process) mod stat;
 mod subreaper;
 #[cfg(test)]
