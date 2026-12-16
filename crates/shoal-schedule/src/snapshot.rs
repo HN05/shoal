@@ -46,6 +46,9 @@ pub struct Entry {
     /// machine's own entry, and for a pooled start how many joined
     /// machines fit it.
     pub scarcity: u32,
+    /// Whether the seed build of its repository that waits or runs would
+    /// bring it build inputs no snapshot has, should it start from the seed.
+    pub awaits_seed_build: bool,
 }
 
 /// The scarcity of an entry only its own machine starts.

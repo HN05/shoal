@@ -46,10 +46,14 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         after_stop: false,
         resume: false,
     };
+    let lookups = Lookups {
+        conflicting: &|_| Ok(false),
+        awaits_seed_build: &|_, _| Ok(false),
+    };
     let entries = waiting(
         &fixture.agents.store.state(),
         &HashMap::new(),
-        &|_| Ok(false),
+        &lookups,
         &[review],
     )
     .unwrap();

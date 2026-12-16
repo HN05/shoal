@@ -38,6 +38,7 @@ impl Scheduler for Ranking {
                 name: placed.name,
                 rank: placed.rank,
                 base: placed.base,
+                awaits_seed: placed.awaits_seed,
             })
             .collect()
     }
@@ -269,6 +270,7 @@ struct Placed {
     /// A CI job or review, which goes ahead of its space's agent.
     serves: bool,
     arrival: usize,
+    awaits_seed: bool,
 }
 
 impl Placed {
@@ -334,6 +336,7 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
         started: space.map_or(entry.queued_at, |space| space.created_at),
         serves: matches!(entry.work, Work::Job { .. } | Work::OneShot { .. }),
         arrival: entry.arrival,
+        awaits_seed: seeds::awaits_seed(entry, snapshot),
     }
 }
 

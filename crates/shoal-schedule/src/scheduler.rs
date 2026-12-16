@@ -29,4 +29,7 @@ pub struct Ranked {
     pub rank: QueueRank,
     /// The tier its work has before it takes rank from other work.
     pub base: Tier,
+    /// Whether it starts from its repository's seed and waits for the seed
+    /// build that waits or runs, which then goes first.
+    pub awaits_seed: bool,
 }

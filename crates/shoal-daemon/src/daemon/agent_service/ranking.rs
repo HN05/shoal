@@ -7,11 +7,14 @@ use crate::{
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Ranking;
+use shoal_agents::queue::ranking::entries::{Lookups, SeedConsumer, waiting};
 use shoal_agents::queue::{pooled::PooledOffer, state::WaitingOneShot};
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::rank::CarriedRank;
+use shoal_repositories::Repositories;
 use shoal_schedule::snapshot::Snapshot;
+use shoal_spaces::workspace::{SeededRevision, seeded_revision};
 use shoal_store::{Read, State};
 use std::collections::{HashMap, hash_map};
 
@@ -29,10 +32,11 @@ impl Manager {
         let pooled = self.pooled_offers().await?;
         let oneshots = self.agents.agent_queue().waiting_oneshots();
         let leases = self.leases.waiters();
+        let repositories = self.repositories.clone();
         let (mut snapshot, labelled, areas) = (self.store)
             .read(move |tx| {
                 Ok((
-                    snapshot(tx, (&jobs, &pooled), &oneshots, &leases)?,
+                    snapshot(tx, (&jobs, &pooled), &oneshots, &leases, &repositories)?,
                     spaces::labelled(tx)?,
                     areas::labels(tx)?,
                 ))
@@ -104,10 +108,17 @@ fn snapshot(
     (jobs, pooled): (&HashMap<QueueEntryId, Vec<SpaceId>>, &[PooledOffer]),
     oneshots: &[WaitingOneShot],
     leases: &[(Target, SpaceId)],
+    repositories: &Repositories,
 ) -> Result<Snapshot> {
     let conflicting = |run: &JobRun| conflicting(tx.state(), run);
-    let mut entries =
-        shoal_agents::queue::ranking::entries::waiting(tx.state(), jobs, &conflicting, oneshots)?;
+    let awaits_seed_build = |repository: &RepositoryId, consumer: SeedConsumer<'_>| {
+        awaits_seed_build(tx.state(), repositories, repository, consumer)
+    };
+    let lookups = Lookups {
+        conflicting: &conflicting,
+        awaits_seed_build: &awaits_seed_build,
+    };
+    let mut entries = waiting(tx.state(), jobs, &lookups, oneshots)?;
     let arrived = entries.len();
     for (index, offer) in pooled.iter().enumerate() {
         entries.push(offer.ranked(arrived + index, &conflicting)?);
@@ -136,6 +147,25 @@ fn conflicting(state: &State, run: &JobRun) -> Result<bool> {
         &pull,
         &run.commit,
     ))
+}
+
+/// Whether `consumer`'s work waits for the seed build of `repository`
+/// that waits or runs.
+fn awaits_seed_build(
+    state: &State,
+    repositories: &Repositories,
+    repository: &RepositoryId,
+    consumer: SeedConsumer<'_>,
+) -> Result<bool> {
+    let revision = match consumer {
+        SeedConsumer::Job(run) => Some(run.commit.to_string()),
+        SeedConsumer::Launch(space) => match seeded_revision(state, space)? {
+            None => return Ok(false),
+            Some(SeededRevision::DefaultBranch) => None,
+            Some(SeededRevision::Named(revision)) => Some(revision),
+        },
+    };
+    Ok(repositories.awaits_seed_build(repository, revision.as_deref()))
 }
 
 impl Ranking for Manager {

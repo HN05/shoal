@@ -19,7 +19,7 @@ use anyhow::{Context, Result, bail, ensure};
 #[cfg(any(test, feature = "test-support"))]
 pub use pending::pending_copy_source;
 pub(super) use pending::{PendingWorktree, start_on_space_branch};
-pub use pending::{awaits_seeded_worktree, pending_revisions};
+pub use pending::{SeededRevision, awaits_seeded_worktree, pending_revisions, seeded_revision};
 use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber,

@@ -6,23 +6,26 @@ use futures_util::future::BoxFuture;
 use shoal_schedule::snapshot::Snapshot;
 
 use super::Recorded;
-use crate::daemon::Ranking;
+use crate::{
+    daemon::Ranking,
+    queue::ranking::entries::{Lookups, waiting},
+};
 
 impl Ranking for Recorded {
     /// The queue's waiting entries and the pooled starts a test offers,
     /// with no space ranked of its own, nothing waiting on anything and no
-    /// PR conflicting, which the stand-in records none of.
+    /// PR conflicting, which the stand-in records none of. Its work waits
+    /// for a seed build while a test says so.
     fn ranking_snapshot(&self) -> BoxFuture<'_, Result<Snapshot>> {
         let agents = self.service();
         Box::pin(async move {
             let oneshots = agents.agent_queue.waiting_oneshots();
             let state = agents.store.state();
-            let entries = crate::queue::ranking::entries::waiting(
-                &state,
-                &HashMap::new(),
-                &|_| Ok(false),
-                &oneshots,
-            )?;
+            let lookups = Lookups {
+                conflicting: &|_| Ok(false),
+                awaits_seed_build: &|_, _| Ok(self.awaits_seed_build()),
+            };
+            let entries = waiting(&state, &HashMap::new(), &lookups, &oneshots)?;
             let offers = self.pool_offers.lock().unwrap().clone();
             let arrived = entries.len();
             let pooled = (offers.iter().enumerate())

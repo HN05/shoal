@@ -528,6 +528,37 @@ pub fn awaits_seeded_worktree(state: &State, id: &SpaceId) -> Result<bool> {
     Ok(rows::read(state, id)?.is_some_and(|plan| plan.source.takes_seed()))
 }
 
+/// The revision a worktree that the workspace `id` waits for checks out
+/// and starts from the seed: its base ref, or the commit it is detached
+/// at; [`SeededRevision::DefaultBranch`] for a new branch without a base.
+/// None while it waits for no such worktree, or for one whose revision is
+/// read only at its creation, such as a stacked branch's.
+pub fn seeded_revision(state: &State, id: &SpaceId) -> Result<Option<SeededRevision>> {
+    let Some(plan) = rows::read(state, id)? else {
+        return Ok(None);
+    };
+    Ok(match plan.source {
+        PendingSource::New { base: None, .. } => Some(SeededRevision::DefaultBranch),
+        PendingSource::New {
+            base: Some(PendingBase::Ref(base)),
+            ..
+        } => Some(SeededRevision::Named(base)),
+        PendingSource::Commit { head } => Some(SeededRevision::Named(head.to_string())),
+        PendingSource::New { .. }
+        | PendingSource::Existing { .. }
+        | PendingSource::Restore { .. }
+        | PendingSource::Copy { .. }
+        | PendingSource::Outside { .. } => None,
+    })
+}
+
+/// What a pending worktree checks out, as [`seeded_revision`] gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SeededRevision {
+    DefaultBranch,
+    Named(String),
+}
+
 /// The workspace a copy pending in the workspace `id` copies, while it
 /// waits for its worktree.
 #[cfg(any(test, feature = "test-support"))]

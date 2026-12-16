@@ -1183,8 +1183,10 @@ a copy of a live workspace, which takes that workspace's files instead, or a
 CI job the hub offers other machines too, until this machine wins it, so no
 bidder builds a seed for a job another machine may win.
 
-It therefore goes just ahead of the first waiting entry that starts from its
-seed, at that entry's priority and tier, as [Rank taken from other
+Such work waits for the build only where the build brings its build inputs,
+as [Work that waits for its seed](#work-that-waits-for-its-seed) says. The
+build therefore goes just ahead of the first waiting entry that waits for it,
+at that entry's priority and tier, as [Rank taken from other
 work](#rank-taken-from-other-work) says. It takes memory from running work
 only where that entry would. A merge that moves the default branch thus
 pauses or stops no running work, unless the work that needs the seed
@@ -1199,6 +1201,15 @@ fills memory, so agents' commands wait while it builds.
 Several seed builds, of different repositories, go in arrival order. Its
 entry names its [task space](spaces.md#task-spaces), whose priority it never
 takes.
+
+#### Work that waits for its seed
+
+Work that starts from its seed waits for a seed build that waits or runs
+when the build's commit has the build inputs of the work's commit and no
+kept snapshot does. Its commit is a job's run commit, or the revision a
+waiting launch's new worktree checks out. The
+[seed waits](repositories.md#seed-waits) decide this from the diffs of the
+commits. Other work starts from the best snapshot it has at once.
 
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon

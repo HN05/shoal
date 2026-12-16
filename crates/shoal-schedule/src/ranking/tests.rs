@@ -34,6 +34,7 @@ fn entry(snapshot: &mut Snapshot, id: &str, work: Work) {
         repository: None,
         areas: Vec::new(),
         scarcity: PINNED,
+        awaits_seed_build: true,
     });
 }
 
@@ -817,6 +818,28 @@ fn a_seed_build_goes_ahead_of_a_launch_whose_worktree_is_yet_to_be_made() {
     assert_eq!(
         rank.priority_from,
         inherited("#pending", Dependency::Serves)
+    );
+}
+
+#[test]
+fn a_seed_build_goes_ahead_of_no_work_whose_build_inputs_a_snapshot_has() {
+    let mut snapshot = snapshot();
+    entry(&mut snapshot, "ready", spaceless_job(Tier::Checking));
+    entry(&mut snapshot, "awaiting", spaceless_job(Tier::Checking));
+    entry(&mut snapshot, "seed", Work::SeedBuild);
+    for id in ["ready", "awaiting", "seed"] {
+        in_repository(&mut snapshot, id, "a");
+    }
+    snapshot.entries[0].awaits_seed_build = false;
+
+    let ranked = Ranking.rank(&snapshot);
+
+    let awaiting: Vec<(&str, bool)> = (ranked.iter())
+        .map(|ranked| (ranked.id.as_str(), ranked.awaits_seed))
+        .collect();
+    assert_eq!(
+        awaiting,
+        [("ready", false), ("seed", false), ("awaiting", true)]
     );
 }
 

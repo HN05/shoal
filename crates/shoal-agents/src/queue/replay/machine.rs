@@ -566,6 +566,9 @@ impl Machine {
                     repository: work.arrival.repository.clone(),
                     areas: Vec::new(),
                     scarcity: work.scarcity(),
+                    // Recordings keep no commits, so every seed build goes
+                    // ahead of the first work that starts from its seed.
+                    awaits_seed_build: true,
                 })
             })
             .collect();
