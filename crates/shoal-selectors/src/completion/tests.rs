@@ -4,18 +4,21 @@ const VIEW: Accepts = Accepts {
     kinds: &Kind::ALL,
     sets: false,
     sections: true,
+    owned: true,
 };
 
 const STATUS: Accepts = Accepts {
     kinds: &Kind::ALL,
     sets: true,
     sections: false,
+    owned: true,
 };
 
 const SPACES: Accepts = Accepts {
     kinds: &[Kind::Space],
     sets: true,
     sections: false,
+    owned: true,
 };
 
 fn selector(text: &str) -> Selector {
@@ -90,4 +93,10 @@ fn an_owner_numbers_only_the_kinds_it_owns() {
     assert_eq!(numbered(SPACES, "s"), [Kind::Space]);
     assert!(numbered(SPACES, "m1/").is_empty());
     assert!(numbered(STATUS, "m1/s:").is_empty());
+    let bare = Accepts {
+        owned: false,
+        ..VIEW
+    };
+    assert!(numbered(bare, "r12/").is_empty());
+    assert_eq!(numbered(bare, "pr"), Kind::ALL);
 }

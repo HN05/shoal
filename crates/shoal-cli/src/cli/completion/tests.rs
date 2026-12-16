@@ -1623,6 +1623,18 @@ fn sample(kind: shoal_selectors::Kind) -> &'static str {
     }
 }
 
+/// A selector of `kind` after its owner, for a kind an owner numbers.
+fn owned_sample(kind: shoal_selectors::Kind) -> Option<&'static str> {
+    use shoal_selectors::Kind::*;
+    match kind {
+        Issue => Some("r2/i42"),
+        Pr => Some("r2/pr42"),
+        Ci => Some("r2/ci7"),
+        Thread => Some("s3/t2"),
+        _ => None,
+    }
+}
+
 #[test]
 fn a_selector_position_completes_each_kind_its_parser_takes() {
     for (path, flag) in [
@@ -1642,12 +1654,22 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
     ] {
         let parser = argument(path, flag).get_value_parser().clone();
         let command = clap::Command::new("shoal").arg(clap::Arg::new("value").value_parser(parser));
-        for kind in accepts(path, flag).kinds {
+        let accepts = accepts(path, flag);
+        for kind in accepts.kinds {
             let sample = sample(*kind);
             let parsed = command.clone().try_get_matches_from(["shoal", sample]);
             assert!(
                 parsed.is_ok(),
                 "{path:?} {flag} refuses {sample}: {parsed:?}"
+            );
+            let Some(owned) = owned_sample(*kind) else {
+                continue;
+            };
+            let parsed = command.clone().try_get_matches_from(["shoal", owned]);
+            assert_eq!(
+                parsed.is_ok(),
+                accepts.owned,
+                "{path:?} {flag} {owned}: {parsed:?}"
             );
         }
     }
@@ -1727,6 +1749,7 @@ fn a_grammar_word_and_an_entity_complete_with_what_they_name() {
         kinds: &Kind::ALL,
         sets: true,
         sections: false,
+        owned: true,
     };
     let words = shown(super::candidates::selectors::words(status, "r2/"));
     assert!(words.contains(&described("r2/i", "issues")), "{words:?}");

@@ -9,6 +9,9 @@ pub struct Accepts {
     pub sets: bool,
     /// Whether it takes one section of an entity, such as `s12/progress`.
     pub sections: bool,
+    /// Whether it takes an item after its owner, such as `r12/pr42`, or
+    /// only one of the space it acts in.
+    pub owned: bool,
 }
 
 /// What the word typed so far at a selector position goes on with.
@@ -103,11 +106,11 @@ impl Accepts {
     }
 
     /// The kinds whose entities complete `typing` here: all of them alone,
-    /// and after an owner those it numbers.
+    /// and after an owner those it numbers where the position takes them so.
     pub fn numbered(self, typing: &Typing) -> Vec<Kind> {
         let owned = |kind: &Kind| match typing {
             Typing::Alone => true,
-            Typing::After(owner) => kind.owner() == Some(owner.kind()),
+            Typing::After(owner) => self.owned && kind.owner() == Some(owner.kind()),
             Typing::Filter { .. } | Typing::Nothing => false,
         };
         self.kinds.iter().copied().filter(owned).collect()

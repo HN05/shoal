@@ -304,6 +304,7 @@ const SPACE_SETS: Accepts = Accepts {
     kinds: &[Kind::Space],
     sets: true,
     sections: false,
+    owned: true,
 };
 
 /// The issues, PRs, CI runs and threads `link` and `unlink` take.
@@ -315,6 +316,16 @@ pub(super) const fn one(kinds: &'static [Kind]) -> Accepts {
         kinds,
         sets: false,
         sections: false,
+        owned: true,
+    }
+}
+
+/// A position that takes one item of `kinds` of the space's own
+/// repository, never after its owner.
+const fn bare(kinds: &'static [Kind]) -> Accepts {
+    Accepts {
+        owned: false,
+        ..one(kinds)
     }
 }
 
@@ -328,25 +339,28 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
             kinds: &Kind::ALL,
             sets: false,
             sections: true,
+            owned: true,
         },
         ("space", "", "status") => Accepts {
             kinds: &Kind::ALL,
             sets: true,
             sections: false,
+            owned: true,
         },
         ("item", "", "watch") => one(&[Issue, Pr, Ci, Review]),
         ("item", "", "ready") => one(&[Issue, Pr, Ci]),
         ("add_blocker", "", "progress") => one(&[Space, Issue, Pr, Ci]),
         ("blockers", "issue", "open") | ("add_blocker" | "remove_blocker", "issue", "edit") => {
-            one(&[Issue, Pr])
+            bare(&[Issue, Pr])
         }
         ("id", "alert", "withdraw") => one(&[Alert]),
         // A space starts work on an issue it links, which completes by its
         // bare number instead.
         ("issue", "", "start" | "create") | ("issue", "convert", "workspace") => return None,
-        ("issue", _, _) | ("item", "issue", _) => one(&[Issue]),
-        ("pr", _, _) | ("item", "pr", _) => one(&[Pr]),
-        ("run", "ci", _) | ("ci", "", "start") => one(&[Ci]),
+        ("pr", "", "merge") => one(&[Pr]),
+        ("issue", _, _) | ("item", "issue", _) => bare(&[Issue]),
+        ("pr", _, _) | ("item", "pr", _) => bare(&[Pr]),
+        ("run", "ci", _) | ("ci", "", "start") => bare(&[Ci]),
         _ => return None,
     })
 }
