@@ -75,22 +75,18 @@ impl Repositories {
     /// Returns whether it deleted any.
     #[must_use = "Recheck free space after any deletion, even a partial one"]
     pub async fn delete_kept_snapshots_on(&self, repo: &Repository, device: u64) -> bool {
-        let layout = Layout::of(repo);
-        let retired = {
-            let slot = self.seeds.slot(&repo.id);
-            let Ok(_changing) = slot.snapshot().try_write() else {
-                return false;
-            };
-            layout.retire_kept_on(device)
+        let slot = self.seeds.slot(&repo.id);
+        let Ok(changing) = slot.snapshot().try_write() else {
+            return false;
         };
+        let Some(cleanup) = self.kept_cleanup_on(repo, device).await else {
+            return false;
+        };
+        let retired = off_runtime::run(move || cleanup.retire()).await;
+        drop(changing);
         let deleted = match retired {
-            Ok(true) => off_runtime::run(move || layout.remove_retired_kept()).await,
-            Ok(false) => return false,
-            Err(error) => {
-                let name = repo.display_name();
-                log!("could not retire the kept seed snapshots of {name}: {error:#}");
-                return false;
-            }
+            Ok(retired) => off_runtime::run(move || delete_retired(&retired)).await,
+            Err(error) => Err(error),
         };
         if let Err(error) = deleted {
             let name = repo.display_name();
@@ -98,6 +94,54 @@ impl Repositories {
         }
         true
     }
+
+    /// What disk cleanup deletes of the kept snapshots of `repo` on the
+    /// filesystem `device`, read under the stall check of the seed
+    /// directory; none when there is nothing or the check failed.
+    async fn kept_cleanup_on(&self, repo: &Repository, device: u64) -> Option<KeptCleanup> {
+        let layout = Layout::of(repo);
+        let path = layout.root().to_owned();
+        let check = off_runtime::run(move || layout.kept_cleanup_on(device));
+        let checked = self.file_access.checked(&self.notifications, &path, check);
+        checked.await.unwrap_or_else(|error| {
+            let name = repo.display_name();
+            log!("could not check the kept seed snapshots of {name}: {error:#}");
+            None
+        })
+    }
+}
+
+/// The kept snapshots of a seed on one filesystem that disk cleanup
+/// deletes: those a build still keeps and those a build or an earlier
+/// cleanup retired without deleting them.
+#[derive(Debug)]
+struct KeptCleanup {
+    kept: Vec<PathBuf>,
+    retired: Vec<PathBuf>,
+}
+
+impl KeptCleanup {
+    /// Retire the kept snapshots, so no worktree chooses them, returning
+    /// every retired directory to delete. Callers exclude readers.
+    fn retire(self) -> Result<Vec<PathBuf>> {
+        let mut retired = self.retired;
+        for dir in self.kept {
+            let name = retired_name(&dir);
+            if !retired.contains(&name) {
+                retired.push(name.clone());
+            }
+            remove_snapshot_dir(&name, &[])?;
+            rename(&dir, &name)?;
+        }
+        Ok(retired)
+    }
+}
+
+fn delete_retired(retired: &[PathBuf]) -> Result<()> {
+    for dir in retired {
+        remove_snapshot_dir(dir, &[])?;
+    }
+    Ok(())
 }
 
 impl Layout {
@@ -165,34 +209,31 @@ impl Layout {
         }
     }
 
-    /// Retire every kept snapshot on the filesystem `device`, returning
-    /// whether there were any. Callers exclude readers.
-    fn retire_kept_on(&self, device: u64) -> Result<bool> {
+    /// The kept and retired snapshots on the filesystem `device`, none
+    /// when there are none there. A seed directory Shoal did not create is
+    /// refused.
+    fn kept_cleanup_on(&self, device: u64) -> Result<Option<KeptCleanup>> {
         use std::os::unix::fs::MetadataExt;
         match self.kept().symlink_metadata() {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error).context("read kept seed snapshots"),
-            Ok(metadata) if metadata.dev() != device => return Ok(false),
+            Ok(metadata) if metadata.dev() != device => return Ok(None),
             Ok(_) => {}
         }
         self.ensure_owned()?;
-        let kept = self.kept_dirs()?;
-        for (_, dir) in &kept {
-            let retired = retired_name(dir);
-            remove_snapshot_dir(&retired, &[])?;
-            rename(dir, &retired)?;
-        }
-        Ok(!kept.is_empty())
+        let kept: Vec<PathBuf> = self.kept_dirs()?.into_iter().map(|(_, dir)| dir).collect();
+        let retired: Vec<PathBuf> = (self.kept_entries()?.into_iter())
+            .filter(|dir| is_retired(dir))
+            .collect();
+        Ok((!kept.is_empty() || !retired.is_empty()).then_some(KeptCleanup { kept, retired }))
     }
 
     /// Delete the kept snapshots newer ones retired.
     pub(super) fn remove_retired_kept(&self) -> Result<()> {
-        for dir in self.kept_entries()? {
-            if dir.to_str().is_some_and(|name| name.ends_with(RETIRED)) {
-                remove_snapshot_dir(&dir, &[])?;
-            }
-        }
-        Ok(())
+        let retired: Vec<PathBuf> = (self.kept_entries()?.into_iter())
+            .filter(|dir| is_retired(dir))
+            .collect();
+        delete_retired(&retired)
     }
 
     /// Delete every kept snapshot and the directory that holds them.
@@ -235,6 +276,10 @@ fn retire_spares(dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn is_retired(dir: &Path) -> bool {
+    dir.to_str().is_some_and(|name| name.ends_with(RETIRED))
 }
 
 fn retired_name(dir: &Path) -> PathBuf {

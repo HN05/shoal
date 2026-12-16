@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{Older, retained};
+use super::{Older, delete_retired, retained};
 use crate::seed::{
     Layout, Snapshot, Toolchains,
     tests::{built, copy, settings},
@@ -72,7 +72,7 @@ async fn kept_snapshots_follow_the_current_one_newest_first_until_retired() {
 
     let workspace = root.path().join("workspace");
     let c2 = layout.snapshots().unwrap().remove(1);
-    let cloned = c2.clone_outputs(&workspace, &["target".into()]).await;
+    let cloned = (c2.clone_outputs_with(&copy, &workspace, &["target".into()])).await;
     assert_eq!(cloned.unwrap(), ["target"]);
     assert!(Path::new(&workspace.join("target/app")).exists());
 
@@ -80,21 +80,44 @@ async fn kept_snapshots_follow_the_current_one_newest_first_until_retired() {
     assert!(!kept.exists());
 }
 
+/// Delete what disk cleanup finds of the kept snapshots on `device`,
+/// returning whether it found any.
+fn clean_up(layout: &Layout, device: u64) -> bool {
+    let Some(cleanup) = layout.kept_cleanup_on(device).unwrap() else {
+        return false;
+    };
+    delete_retired(&cleanup.retire().unwrap()).unwrap();
+    true
+}
+
 #[tokio::test]
-async fn disk_cleanup_retires_only_the_kept_snapshots_on_its_filesystem() {
+async fn disk_cleanup_deletes_only_the_kept_snapshots_on_its_filesystem() {
     use std::os::unix::fs::MetadataExt;
     let root = tempfile::tempdir().unwrap();
     let layout = built(root.path(), &["target/app"]);
     freeze(&layout, "c1", &[]).await;
     freeze(&layout, "c2", &["c1"]).await;
     let device = std::fs::metadata(layout.root()).unwrap().dev();
-    assert!(!layout.retire_kept_on(device.wrapping_add(1)).unwrap());
+    assert!(!clean_up(&layout, device.wrapping_add(1)));
     assert_eq!(commits(&layout), ["c2", "c1"]);
 
-    assert!(layout.retire_kept_on(device).unwrap());
-    layout.remove_retired_kept().unwrap();
+    assert!(clean_up(&layout, device));
     assert_eq!(commits(&layout), ["c2"]);
-    assert!(!layout.retire_kept_on(device).unwrap());
+    assert!(!clean_up(&layout, device));
+}
+
+#[test]
+fn disk_cleanup_deletes_snapshots_an_interrupted_deletion_left_retired() {
+    use std::os::unix::fs::MetadataExt;
+    let root = tempfile::tempdir().unwrap();
+    let layout = built(root.path(), &[]);
+    let left = layout.kept().join("1.old");
+    std::fs::create_dir_all(left.join("outputs")).unwrap();
+    let device = std::fs::metadata(layout.root()).unwrap().dev();
+
+    assert!(clean_up(&layout, device));
+
+    assert!(!left.exists());
 }
 
 #[test]
@@ -103,12 +126,18 @@ fn disk_cleanup_leaves_kept_snapshots_in_a_seed_directory_shoal_did_not_create()
     let root = tempfile::tempdir().unwrap();
     let layout = Layout::new(root.path(), &"repo".into());
     let device = std::fs::metadata(root.path()).unwrap().dev();
-    assert!(!layout.retire_kept_on(device).unwrap(), "no seed, nothing kept");
+    assert!(
+        layout.kept_cleanup_on(device).unwrap().is_none(),
+        "no seed, nothing kept"
+    );
 
     let kept = layout.root().join("kept/1");
     std::fs::create_dir_all(&kept).unwrap();
-    let refused = layout.retire_kept_on(device).unwrap_err();
+    let refused = layout.kept_cleanup_on(device).unwrap_err();
 
-    assert!(format!("{refused:#}").contains("not a directory Shoal created"), "{refused:#}");
+    assert!(
+        format!("{refused:#}").contains("not a directory Shoal created"),
+        "{refused:#}"
+    );
     assert!(kept.exists());
 }
