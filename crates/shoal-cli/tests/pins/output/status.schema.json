@@ -422,6 +422,9 @@
         "created_at": {
           "$ref": "#/$defs/UnixTime"
         },
+        "decidable": {
+          "type": "boolean"
+        },
         "decided_at": {
           "anyOf": [
             {

@@ -637,11 +637,14 @@ fn agents_withdraw_requests_they_no_longer_need() {
 }
 
 /// The picker row id of an approval request as `fixture` lists it now: its
-/// number and a digest of the record, serialized with sorted keys.
+/// number and a digest of the record without the caller's `decidable`,
+/// serialized with sorted keys.
 fn approval_row(fixture: &Fixture, request: &Value) -> String {
     use sha2::Digest;
     let id = request["selector"].as_str().unwrap().to_owned();
-    let record = serde_json::to_vec(&fixture.ok(&["approvals", &id])).unwrap();
+    let mut shown = fixture.ok(&["approvals", &id]);
+    shown.as_object_mut().unwrap().remove("decidable");
+    let record = serde_json::to_vec(&shown).unwrap();
     let digest: String = sha2::Sha256::digest(record)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -845,6 +848,7 @@ fn resource_approvals_bind_a_member_even_when_the_pool_is_busy() {
     assert_eq!(pending["specification"]["mode"], "permit");
     let mut routed = pending.clone();
     routed["routed"] = true.into();
+    routed["decidable"] = true.into();
     assert_eq!(fixture.ok(&["approvals"])[0], routed);
     let overview = fixture.ok(&["leases", "resource", "--space", &fixture.id("agent")]);
     assert_eq!(overview["pools"][0]["used"], 1);

@@ -128,6 +128,10 @@ pub trait Requester: Copy {
     /// escalation ends, does. A scoped caller decides those that reach it.
     fn decides_every_request(self) -> bool;
 
+    /// Whether it may change what its scope reaches, deciding a request
+    /// among it. A read-only caller, such as the gate's run, only reads.
+    fn changes_anything(self) -> bool;
+
     /// Whether the processes that act for it carry a scope token, by which
     /// the daemon tells them: a space's do, and the root's send none.
     fn carries_token(self) -> bool;
@@ -260,6 +264,10 @@ impl Requester for &Caller {
 
     fn decides_every_request(self) -> bool {
         self.is_root()
+    }
+
+    fn changes_anything(self) -> bool {
+        self.access == super::Access::Full
     }
 
     fn carries_token(self) -> bool {

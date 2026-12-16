@@ -329,6 +329,88 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
 }
 
 #[tokio::test]
+async fn a_shown_request_is_decidable_where_a_decision_would_be_taken() {
+    let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
+    let repo = fixture.repository("repo").await;
+    fixture.configure(
+        "[modes.chat.permissions]\nadmin = 'direct'\n\
+         [modes.plan.permissions]\ndecide = 'direct'\n",
+    );
+    fixture.set_local_config(&repo, "[modes.orchestrate.permissions]\ndecide = 'deny'\n");
+    let master = chat(&fixture, "master", "orchestrate", None, None).await;
+    let lead = chat(&fixture, "lead", "chat", None, Some(&master.id)).await;
+    let reader = chat(&fixture, "reader", "plan", None, Some(&master.id)).await;
+    let in_repo = chat(&fixture, "in-repo", "worker", Some(&repo), Some(&lead.id)).await;
+    let plain = chat(&fixture, "plain", "worker", None, Some(&lead.id)).await;
+    let asked = async |space: &Space, action: Action| {
+        let caller = Caller::of_space(space.id.clone());
+        let result = fixture
+            .coordination
+            .authorize_action(&**fixture, &caller, action);
+        let request = undecided(result.await);
+        fixture
+            .coordination
+            .show_approval(request.number)
+            .await
+            .unwrap()
+    };
+    let setup = || Action::new(PermissionKey::Admin, "shoal setup --skip 3");
+    let requests = vec![
+        asked(&in_repo, setup().in_repository(repo.clone())).await,
+        asked(&plain, setup()).await,
+        asked(&master, restart()).await,
+    ];
+    assert_eq!(requests[0].decider.as_ref(), Some(&lead.id));
+    assert_eq!(requests[1].decider.as_ref(), Some(&lead.id));
+    let decidable = async |caller: &Caller| {
+        let mut shown = requests.clone();
+        (fixture
+            .coordination
+            .mark_decidable(&**fixture, caller, &mut shown))
+        .await
+        .unwrap();
+        shown
+            .iter()
+            .map(|request| request.decidable)
+            .collect::<Vec<_>>()
+    };
+
+    // The lead decides what was routed to it, though its own `decide` is
+    // `deny`; the master decides as the user only where its `decide`,
+    // resolved in the request's repository, is `direct`, and never its
+    // own request; a space that only reads the requests, or a read-only
+    // caller, decides none.
+    assert_eq!(decidable(Caller::root()).await, [true, true, true]);
+    let of = |space: &Space| Caller::of_space(space.id.clone());
+    assert_eq!(decidable(&of(&lead)).await, [true, true, false]);
+    assert_eq!(decidable(&of(&master)).await, [false, true, false]);
+    assert_eq!(decidable(&of(&reader)).await, [false, false, false]);
+    assert_eq!(decidable(&of(&plain)).await, [false, false, false]);
+    let read_only = Caller {
+        access: shoal_daemon_base::callers::Access::ReadOnly,
+        ..of(&lead)
+    };
+    assert_eq!(decidable(&read_only).await, [false, false, false]);
+
+    let decided = fixture.coordination.decide_approval_as(
+        &**fixture,
+        Caller::root(),
+        requests[1].number,
+        false,
+        None,
+        Default::default(),
+        None,
+    );
+    let mut shown = vec![decided.await.unwrap()];
+    (fixture
+        .coordination
+        .mark_decidable(&**fixture, Caller::root(), &mut shown))
+    .await
+    .unwrap();
+    assert!(!shown[0].decidable, "{:?}", shown[0]);
+}
+
+#[tokio::test]
 async fn a_chat_without_a_repository_takes_an_action_as_its_repository_allows() {
     let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;

@@ -376,6 +376,38 @@ impl Coordination {
         Ok(permissions.acting(PermissionKey::Decide) == crate::config::permissions::Acting::Direct)
     }
 
+    /// Whether `caller` may approve or deny `request`, as the daemon checks
+    /// a decision: none where it changes nothing, else any request where it
+    /// decides every one, or one routed to its space or one it decides as
+    /// the user does. Approving one may still need a permission or a grant.
+    pub async fn decides_approval(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        request: &ApprovalRequest,
+    ) -> Result<bool> {
+        if !caller.changes_anything() {
+            return Ok(false);
+        }
+        Ok(caller.decides_every_request()
+            || request.decider.as_ref() == Some(&caller.space_id)
+            || self.decides_as_user(daemon, caller, request).await?)
+    }
+
+    /// Mark each pending request of `requests` that `caller` decides.
+    pub async fn mark_decidable(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        requests: &mut [ApprovalRequest],
+    ) -> Result<()> {
+        for request in requests {
+            request.decidable = request.status == DecisionStatus::Pending
+                && self.decides_approval(daemon, caller, request).await?;
+        }
+        Ok(())
+    }
+
     /// Record the decision and tell the requesting workspace's agents about a
     /// new one. With `shown`, the request the user was shown, a later request
     /// reusing its number is refused. Only proposals take `details`; an

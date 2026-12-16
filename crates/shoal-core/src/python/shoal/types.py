@@ -253,6 +253,7 @@ class ApprovalRequest:
     active: bool
     routed: Optional[bool] = _runtime.field(absent=None)
     decider: Optional[SpaceId] = _runtime.field(absent=None)
+    decidable: Optional[bool] = _runtime.field(absent=None)
     url: Optional[ItemRef] = _runtime.field(absent=None)
     warnings: Optional[List[str]] = _runtime.field(absent=None)
     operation: Optional[str] = _runtime.field(absent=None)

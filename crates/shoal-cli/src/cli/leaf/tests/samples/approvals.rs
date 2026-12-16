@@ -58,7 +58,7 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
                 "member": "lock",
                 "mode": "write",
             }),
-            json!({"gate": {"state": "allowed"}}),
+            json!({"gate": {"state": "allowed"}, "decidable": true}),
         ),
         request(
             4,

@@ -36,11 +36,19 @@ pub(super) async fn handle(
             ))
         }
         ApprovalMethod::ListApprovals { space } => {
-            Body::ApprovalRequests(manager.shown_approvals(space.as_ref()).await?)
+            let mut requests = manager.shown_approvals(space.as_ref()).await?;
+            (manager.coordination)
+                .mark_decidable(&**manager, caller, &mut requests)
+                .await?;
+            Body::ApprovalRequests(requests)
         }
         ApprovalMethod::ShowApproval { number } => {
             let number = approval_number(manager, caller, number).await?;
-            Body::ApprovalRequest(Box::new(show_approval(manager, caller, number).await?))
+            let mut request = show_approval(manager, caller, number).await?;
+            (manager.coordination)
+                .mark_decidable(&**manager, caller, std::slice::from_mut(&mut request))
+                .await?;
+            Body::ApprovalRequest(Box::new(request))
         }
         ApprovalMethod::DecideApproval {
             number,

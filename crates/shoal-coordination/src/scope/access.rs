@@ -264,8 +264,7 @@ impl Coordination {
     ) -> Result<ApprovalRequest> {
         let request = self.show_approval(number).await?;
         ensure!(
-            request.decider.as_ref() == Some(&caller.space_id)
-                || self.decides_as_user(daemon, caller, &request).await?,
+            self.decides_approval(daemon, caller, &request).await?,
             "workspace processes decide only the approval requests routed to them, or of the spaces below as their decide permission allows; ask the user to run this command"
         );
         Ok(request)

@@ -49,6 +49,7 @@ impl ApprovalRequestExt for ApprovalRequest {
             active: true,
             routed: false,
             decider: None,
+            decidable: false,
             url: None,
             warnings: Vec::new(),
             operation: None,

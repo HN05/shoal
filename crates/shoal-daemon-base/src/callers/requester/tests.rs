@@ -24,6 +24,16 @@ fn a_scoped_caller_acts_as_an_agent_and_the_root_as_the_user() {
 }
 
 #[test]
+fn a_read_only_caller_changes_nothing() {
+    let reader = Caller {
+        access: super::super::Access::ReadOnly,
+        ..agent()
+    };
+    assert!(!reader.changes_anything());
+    assert!(agent().changes_anything());
+}
+
+#[test]
 fn only_the_root_reads_and_controls_every_space_unasked() {
     assert!(!agent().reads_every_space());
     assert!(!agent().controls_every_space());

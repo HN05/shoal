@@ -418,6 +418,10 @@ pub struct ApprovalRequest {
     pub routed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decider: Option<SpaceId>,
+    /// Whether the caller that read the pending request may decide it, as
+    /// the daemon checks a decision; set on each answer, never stored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub decidable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<crate::forge::items::reference::ItemRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

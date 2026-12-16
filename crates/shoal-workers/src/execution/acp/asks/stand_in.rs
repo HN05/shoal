@@ -322,6 +322,7 @@ pub(in crate::execution::acp) fn approval(
         active: true,
         routed: false,
         decider: None,
+        decidable: false,
         url: None,
         warnings: Vec::new(),
         operation: None,

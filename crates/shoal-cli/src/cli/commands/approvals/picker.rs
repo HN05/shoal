@@ -162,9 +162,14 @@ fn status_cell(status: DecisionStatus) -> ui::Cell {
 
 /// A row's id: the request's number and a digest of its record as shown,
 /// since a later request may reuse the number and a proposal may change.
-/// A record serializes the same way each time, so it has one digest.
+/// A record serializes the same way each time, so it has one digest. The
+/// digest leaves out `decidable`, which depends on the caller that asks.
 fn row_id(request: &ApprovalRequest) -> Result<String> {
-    let record = serde_json::to_vec(&serde_json::to_value(request)?)?;
+    let record = ApprovalRequest {
+        decidable: false,
+        ..request.clone()
+    };
+    let record = serde_json::to_vec(&serde_json::to_value(record)?)?;
     let digest = hex::encode(Sha256::digest(record));
     Ok(format!("{}:{digest}", request.number.approval()))
 }
