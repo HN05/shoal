@@ -278,9 +278,8 @@ impl Session {
     }
 
     /// Set the session's option `id` to the value `value` names.
-    /// Set the session's option `id` to `value`, and return the session's
-    /// options as they stand after it, which may differ, as when another
-    /// model offers other efforts.
+    /// Returns the session's options after the change, since another model
+    /// can offer other efforts.
     pub async fn set_option(&self, id: &str, value: &str) -> anyhow::Result<Vec<ConfigOption>> {
         let request = SetSessionConfigOptionRequest::new(self.id.clone(), id.to_owned(), value);
         (self.connection.send_request(request).block_task().await)
