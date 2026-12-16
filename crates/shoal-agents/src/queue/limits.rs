@@ -546,7 +546,8 @@ impl<'a> AdmissionPass<'a> {
             work: work.pooled(self.margin_pool),
             ..entry.clone()
         };
-        match self.weigh_build(entry) {
+        let discount = work.margin() - capacity::added_to_pool(self.margin_pool, work.margin());
+        match self.weigh_build(entry, discount) {
             Ok(Weighed::Started) => {
                 self.margin_pool = capacity::pooled_margin([self.margin_pool, work.margin()]);
             }
@@ -560,8 +561,11 @@ impl<'a> AdmissionPass<'a> {
 
     /// Weigh the build `entry`: it starts where it fits and passes any
     /// booking, and otherwise waits for what this returns, booking its
-    /// start where it is the first to wait for memory.
-    fn weigh_build(&mut self, entry: &Waiting) -> Result<Weighed, Unfit> {
+    /// start where it is the first to wait for memory. Its cost is pooled
+    /// beside the running builds' margins, which `discount` takes off its
+    /// own; a booking counts it whole, since the pool may have shrunk by
+    /// then.
+    fn weigh_build(&mut self, entry: &Waiting, discount: u64) -> Result<Weighed, Unfit> {
         let (memory, after_stop, slotted) = match entry.work {
             Work::Measured {
                 expected,
@@ -574,8 +578,9 @@ impl<'a> AdmissionPass<'a> {
         if after_stop && !self.recovered {
             return Ok(Weighed::LeftOut);
         }
-        let fit = (self.build_fit(entry))
-            .map_err(|held| (self.builds).held((memory, slotted, entry.band), *held))?;
+        let whole = memory.map(|memory| memory + discount);
+        let fit = (self.build_fit(entry, discount))
+            .map_err(|held| (self.builds).held((whole, slotted, entry.band), discount, *held))?;
         self.builds.passed(fit.pass);
         self.rooms.start(memory, slotted);
         // A won job's claim counted it already.
@@ -589,8 +594,9 @@ impl<'a> AdmissionPass<'a> {
         Ok(Weighed::Started)
     }
 
-    /// What holds back the build `entry`, or how it fits.
-    fn build_fit(&mut self, entry: &Waiting) -> Result<BuildFit, Box<Held>> {
+    /// What holds back the build `entry`, or how it fits, where a booking
+    /// counts `discount` more of it.
+    fn build_fit(&mut self, entry: &Waiting, discount: u64) -> Result<BuildFit, Box<Held>> {
         let (builds, target, rooms) = (&self.builds, &mut self.target, &self.rooms);
         match entry.work {
             Work::Measured {
@@ -602,12 +608,18 @@ impl<'a> AdmissionPass<'a> {
                 (builds, target, rooms),
                 entry,
                 (expected, footprint, runs_for),
+                discount,
             ),
             Work::Job { cost } | Work::PooledJob { cost } => {
                 let won = (self.admission.won.contains(&entry.id))
                     .then(|| self.won_fits.get(&entry.id).cloned().unwrap_or(Ok(None)));
                 let jobs = (&self.limits.jobs, self.jobs);
-                job_fits((builds, target, rooms), jobs, (entry, cost), won)
+                job_fits(
+                    (builds, target, rooms),
+                    jobs,
+                    (entry, cost),
+                    (won, discount),
+                )
             }
             _ => Ok(BuildFit::default()),
         }
@@ -891,7 +903,12 @@ impl<'a> Builds<'a> {
     /// for the first that waits for memory with an estimate. A build counts
     /// as waiting only for memory, which every build takes, rather than a
     /// limit of its kind, such as `machine.max_jobs`.
-    fn held(&mut self, (memory, job, band): (Option<u64>, bool, Band), held: Held) -> Unfit {
+    fn held(
+        &mut self,
+        (memory, job, band): (Option<u64>, bool, Band),
+        discount: u64,
+        held: Held,
+    ) -> Unfit {
         let for_memory = matches!(
             held.unfit,
             Some(HeldBy::Memory { .. } | HeldBy::Unestimated)
@@ -905,7 +922,7 @@ impl<'a> Builds<'a> {
             (Some(HeldBy::Memory { needed, left, .. }), Some(_), None) => {
                 self.booked_job = job;
                 self.booked_band = Some(band);
-                self.book(needed, left, held.target)
+                self.book((needed, discount), left, held.target)
             }
             (unfit, ..) => unfit,
         }
@@ -913,8 +930,10 @@ impl<'a> Builds<'a> {
 
     /// Book the start of the highest-ranked build that waits for memory,
     /// which needs more than `needed` where `left` is left, as `target`
-    /// says where its memory stands, and say what holds it back.
-    fn book(&mut self, needed: u64, left: u64, target: InTarget) -> Unfit {
+    /// says where its memory stands, and say what holds it back. Its
+    /// booking counts the `discount` that pooling its margin took off too,
+    /// since running builds that end by then leave a smaller pool.
+    fn book(&mut self, (needed, discount): (u64, u64), left: u64, target: InTarget) -> Unfit {
         let free = match target {
             // Its start waits only for the memory displaced work gives back.
             InTarget::Claimed => {
@@ -928,7 +947,7 @@ impl<'a> Builds<'a> {
             InTarget::Short(free) => free,
             InTarget::Unweighed | InTarget::Outside => i128::from(left),
         };
-        let booking = self.timeline.booking(needed, free);
+        let booking = self.timeline.booking(needed + discount, free);
         self.booking = Some(booking);
         let at = self.booked_at(booking);
         Some(HeldBy::Booked {
@@ -988,9 +1007,10 @@ fn measured_fit(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     entry: &Waiting,
     (expected, footprint, runs_for): (Option<u64>, Option<capacity::Footprint>, Option<Duration>),
+    discount: u64,
 ) -> Result<BuildFit, Box<Held>> {
     let build = Build {
-        memory: expected,
+        memory: expected.map(|expected| expected + discount),
         runs_for,
         job: false,
     };
@@ -1017,7 +1037,7 @@ fn job_fits(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     (limits, running): (&JobLimits, u32),
     (entry, cost): (&Waiting, capacity::JobCost),
-    won: Option<WonFit>,
+    (won, discount): (Option<WonFit>, u64),
 ) -> Result<BuildFit, Box<Held>> {
     let fit = match won {
         Some(fit) => BuildFit {
@@ -1026,7 +1046,7 @@ fn job_fits(
         },
         None => {
             let build = Build {
-                memory: cost.memory(),
+                memory: cost.memory().map(|memory| memory + discount),
                 runs_for: cost.estimate.and_then(|estimate| estimate.runs_for()),
                 job: true,
             };

@@ -693,6 +693,9 @@ impl Machine {
     /// The running commands, in `stops`' order, each with what it holds and
     /// has yet to use, which give their memory back to higher-ranked work.
     fn givers(&self, stops: &StopOrder) -> Vec<Giver> {
+        let running =
+            (self.work.iter()).filter_map(|work| work.running_build(self.now, self.cap()));
+        let pool = capacity::pooled_margin(running.map(|running| running.margin));
         (stops.stops().iter())
             .filter_map(|stop| {
                 let (Some(band), stopping::Work::Run(id), Some(_)) =
@@ -702,10 +705,13 @@ impl Machine {
                 };
                 let work = self.work.iter().find(|work| work.arrival.id == *id)?;
                 let running = work.running_build(self.now, self.cap())?;
+                // Its margin gives back only what it releases of the pool.
+                let gives = running.holds - running.margin
+                    + capacity::released_from_pool(pool, running.margin);
                 Some(Giver {
                     ends_in: running.ends_in,
                     settling: work.running_for(self.now)? < SHOWS_SIZE,
-                    ..Giver::new(Giving::Run(id.clone()), band, running.holds)
+                    ..Giver::new(Giving::Run(id.clone()), band, gives)
                 })
             })
             .collect()

@@ -2360,3 +2360,41 @@ fn a_pass_grows_only_the_running_builds_that_rank_with_the_booked_one_or_above()
     );
     assert!(grants_beside_a_waiting_job(band(Priority::LOW, Tier::Finishing)).is_empty());
 }
+
+/// Running margins of 4 and 3 GiB pool into 5 GiB, beside which a waiting
+/// job's 4 GiB margin adds 1.4 GiB now. Once the 4 GiB build ends at the
+/// booking, the pool is 3 GiB, beside which it adds 2 GiB: the booking
+/// counts it whole, so it leaves no spare that a build beside it would take
+/// from the booked job.
+#[test]
+fn a_booking_counts_the_booked_build_at_its_whole_margin() {
+    let running = |holds, margin, minutes: u64| crate::queue::timeline::Running {
+        holds,
+        margin,
+        ends_in: Some(Duration::from_secs(minutes * 60)),
+    };
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 6 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        margin_pool: capacity::pooled_margin([4 * GIB, 3 * GIB]),
+        timeline: Timeline {
+            running: vec![running(8 * GIB, 4 * GIB, 5), running(6 * GIB, 3 * GIB, 60)],
+            ..Timeline::default()
+        },
+        ..dynamic(free(6 * GIB))
+    };
+    let queue = [
+        noisy_job("head", 6 * GIB, 4 * GIB),
+        command("beside", 3 * GIB),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    let held = pass.held.get(&QueueEntryId::from("beside"));
+    assert!(
+        matches!(held, Some(HeldBy::BehindBooking { .. })),
+        "{held:?}"
+    );
+}
