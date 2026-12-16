@@ -1,3 +1,5 @@
+use std::io::Write as _;
+
 use anyhow::{Context as _, Result};
 use rustix::{
     stdio::stdin,
@@ -5,7 +7,6 @@ use rustix::{
 };
 use shoal_core::execution::INPUT_MODES_RESET;
 
-use super::show_bytes;
 use crate::env::Environment;
 
 pub(super) fn prepare_for_session(env: &Environment) -> Result<()> {
@@ -49,4 +50,22 @@ impl Drop for RawTerminal {
         }
         let _ = tcsetattr(stdin(), OptionalActions::Now, &self.previous);
     }
+}
+
+/// The host's client there can no longer switch off the input modes it turned
+/// on here, such as mouse tracking, so this terminal does.
+pub(super) fn lost_notice(machine: &str, running: &str) {
+    show_bytes(
+        format!(
+            "{INPUT_MODES_RESET}\r\nshoal: lost connection to {machine}. {running} is still running on {machine}. Reconnecting. Press Ctrl-C to stop reconnecting\r\n"
+        )
+        .as_bytes(),
+    )
+    .ok();
+}
+
+pub(super) fn show_bytes(bytes: &[u8]) -> Result<()> {
+    let mut stdout = std::io::stdout().lock();
+    stdout.write_all(bytes)?;
+    Ok(stdout.flush()?)
 }

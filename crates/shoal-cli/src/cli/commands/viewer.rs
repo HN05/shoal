@@ -6,7 +6,7 @@
 //! the installed release takes it up.
 use std::{
     ffi::OsString,
-    io::{Read as _, Write as _},
+    io::Read as _,
     path::{Path, PathBuf},
 };
 
@@ -21,24 +21,22 @@ use tokio::{
     sync::mpsc,
 };
 
-use shoal_core::execution::INPUT_MODES_RESET;
-
 use crate::{
     cli::{
         args::sessions::{View, ViewedAgain},
         context::Context,
     },
-    client::following::{self, Again, Ended, Event, Followed, Follower},
+    client::following::{self, Again, Ended, Followed, Follower},
     env::Environment,
     installed,
     model::QueueEntry,
 };
 
+mod display;
 mod terminal;
 
+use display::Shown;
 use terminal::RawTerminal;
-
-const CTRL_C: u8 = 0x03;
 
 pub(in crate::cli::commands) async fn session(
     env: &Environment,
@@ -198,78 +196,6 @@ async fn keep_attached(
     }
 }
 
-struct Shown<'a> {
-    machine: &'a str,
-    link: Link,
-    resume: Resume,
-}
-
-/// Whether the follower is attached, which makes Ctrl-C a key it sends on.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Link {
-    Attaching,
-    Attached,
-    Down,
-}
-
-impl<'a> Shown<'a> {
-    fn new(state: &Path, followed: &Followed, machine: &'a str) -> Self {
-        let resume = Resume {
-            state: state.to_owned(),
-            space: followed.space().clone(),
-            machine: machine.to_owned(),
-        };
-        if let Some(view) = resume_point(followed) {
-            resume.register(view);
-        }
-        Self {
-            machine,
-            link: Link::Attaching,
-            resume,
-        }
-    }
-
-    fn show(&mut self, event: Option<Event>, env: &Environment) -> Result<Option<Ended>> {
-        let Some(event) = event else {
-            bail!("stopped following machine {}", self.machine);
-        };
-        match event {
-            Event::Attached => {
-                terminal::prepare_for_session(env)?;
-                self.link = Link::Attached;
-            }
-            Event::Screen(bytes) => show_bytes(&bytes)?,
-            Event::Chosen(session) => self.resume.chosen(session.place),
-            Event::Conversation => self.resume.register(View::Conversation),
-            Event::Lost { running, .. } => {
-                self.link = Link::Down;
-                lost_notice(self.machine, &running);
-            }
-            Event::Ended(ended) => return Ok(Some(ended)),
-            Event::Failed(error) => return Err(error),
-        }
-        Ok(None)
-    }
-
-    /// The terminal is raw, so Ctrl-C is a key, which stops attaching while
-    /// the follower is not attached.
-    fn typed(&self, typed: Option<Vec<u8>>) -> Result<ToSession> {
-        let Some(typed) = typed else {
-            bail!("the terminal's input ended");
-        };
-        let machine = self.machine;
-        match self.link {
-            Link::Attaching if typed.contains(&CTRL_C) => {
-                bail!("stopped attaching to machine {machine}")
-            }
-            Link::Down if typed.contains(&CTRL_C) => {
-                bail!("stopped attaching again to machine {machine}")
-            }
-            _ => Ok(ToSession::Keys(typed)),
-        }
-    }
-}
-
 /// Where the installed release takes the view up after an update, once it
 /// has a session or start to return to.
 struct Resume {
@@ -354,24 +280,6 @@ fn resume_arguments(state: &Path, again: &ViewedAgain) -> Vec<OsString> {
         again.into(),
     ]
     .into()
-}
-
-/// The host's client there can no longer switch off the input modes it turned
-/// on here, such as mouse tracking, so this terminal does.
-fn lost_notice(machine: &str, running: &str) {
-    show_bytes(
-        format!(
-            "{INPUT_MODES_RESET}\r\nshoal: lost connection to {machine}. {running} is still running on {machine}. Reconnecting. Press Ctrl-C to stop reconnecting\r\n"
-        )
-        .as_bytes(),
-    )
-    .ok();
-}
-
-fn show_bytes(bytes: &[u8]) -> Result<()> {
-    let mut stdout = std::io::stdout().lock();
-    stdout.write_all(bytes)?;
-    Ok(stdout.flush()?)
 }
 
 async fn this_terminal(env: &Environment) -> Terminal {
