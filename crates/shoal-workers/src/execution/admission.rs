@@ -40,6 +40,7 @@ use crate::client::{
 };
 use crate::protocol::timing;
 
+use super::curve_reads::ReadReports;
 use super::jobs::{Concurrent, Jobs};
 
 /// How often the wrapper tells the daemon what its command holds.
@@ -79,6 +80,8 @@ struct Shared {
     cached: watch::Sender<u64>,
     /// The CPU time the command used since it started, where that reads.
     cpu_time: watch::Sender<Option<Duration>>,
+    /// The most memory a read found since the latest usage report.
+    peak: Arc<AtomicU64>,
     /// How the command's scope carried out each pause.
     reports: watch::Sender<Option<PauseReport>>,
     /// Counts each pause, thaw and reconnect, which outdate the reclaims
@@ -168,6 +171,7 @@ impl Admission {
             swapped,
             cached,
             cpu_time,
+            peak: Arc::new(AtomicU64::new(0)),
             reports,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
@@ -196,6 +200,7 @@ impl Admission {
             swapped: swapped_now,
             cached: cached_now,
             cpu_time: cpu_time_now,
+            peak: shared.peak.clone(),
             reported,
             registered,
             tokens: shared.jobs.as_ref().map(Jobs::tokens),
@@ -235,8 +240,11 @@ impl Admission {
     }
 
     /// Where the run's reads report the CPU time it used since it started.
-    pub(super) fn cpu_usage(&self) -> watch::Sender<Option<Duration>> {
-        self.0.cpu_time.clone()
+    pub(super) fn read_reports(&self) -> ReadReports {
+        ReadReports {
+            cpu_time: self.0.cpu_time.clone(),
+            peak: self.0.peak.clone(),
+        }
     }
 
     /// Where the reads of a run in no scope report what of its usage they
@@ -470,6 +478,7 @@ struct Reads {
     swapped: watch::Receiver<u64>,
     cached: watch::Receiver<u64>,
     cpu_time: watch::Receiver<Option<Duration>>,
+    peak: Arc<AtomicU64>,
     reported: watch::Receiver<Option<PauseReport>>,
     registered: watch::Receiver<Option<ExecutionId>>,
     tokens: Option<watch::Receiver<Tokens>>,
@@ -736,6 +745,7 @@ impl Holding {
                             swapped: ByteCount(swapped),
                             cached: ByteCount(cached),
                             cpu_ms: cpu_time.map(|cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
+                            peak: ByteCount(reads.peak.swap(0, Ordering::Relaxed)),
                         };
                         let _ = link.report(report).await;
                     }

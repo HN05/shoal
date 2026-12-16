@@ -183,7 +183,8 @@ pub enum RunReport {
     /// The memory the running command holds now, what of it is in swap,
     /// and what of it is active page cache, which outlasts the command. A
     /// paused command's `memory` leaves its swap out. `cpu_ms` is the CPU
-    /// time it used since it started, none where that does not read.
+    /// time it used since it started, none where that does not read, and
+    /// `peak` the most memory a read found since its previous report.
     Using {
         memory: ByteCount,
         #[serde(default, skip_serializing_if = "is_zero")]
@@ -192,6 +193,8 @@ pub enum RunReport {
         cached: ByteCount,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cpu_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        peak: ByteCount,
     },
     Tokens(Tokens),
     /// The paused command's memory went to swap, so its pause freed what

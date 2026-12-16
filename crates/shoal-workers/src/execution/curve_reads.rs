@@ -1,5 +1,9 @@
 //! The curve of a command's memory, CPU, concurrency and programs, which its
 //! watch builds from its reads each second.
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 use std::time::Duration;
 
 use shoal_curves::{CpuCounter, Curve, Programs, READ_STEP, Reading, Recording};
@@ -23,8 +27,18 @@ pub(super) struct CurveReads {
     recording: Recording,
     cpu: CpuCounter,
     concurrent: Concurrent,
-    /// Where each read reports the CPU time the command used.
-    cpu_time: Option<watch::Sender<Option<Duration>>>,
+    reports: Option<ReadReports>,
+}
+
+/// Where a command's reads report to its admission what its usage reports
+/// send the daemon.
+#[derive(Clone)]
+pub(super) struct ReadReports {
+    /// The CPU time the command used since it started.
+    pub(super) cpu_time: watch::Sender<Option<Duration>>,
+    /// The most memory a read found since the latest usage report took it,
+    /// as its curve's steps keep the most of their reads.
+    pub(super) peak: Arc<AtomicU64>,
 }
 
 impl Default for CurveReads {
@@ -34,15 +48,12 @@ impl Default for CurveReads {
 }
 
 impl CurveReads {
-    pub(super) fn following(
-        concurrent: Concurrent,
-        cpu_time: Option<watch::Sender<Option<Duration>>>,
-    ) -> Self {
+    pub(super) fn following(concurrent: Concurrent, reports: Option<ReadReports>) -> Self {
         Self {
             recording: Recording::new(READ_STEP),
             cpu: CpuCounter::default(),
             concurrent,
-            cpu_time,
+            reports,
         }
     }
 
@@ -56,8 +67,11 @@ impl CurveReads {
         cpu_time: Option<Duration>,
         programs: Programs,
     ) {
-        if let (Some(total), Some(reported)) = (cpu_time, &self.cpu_time) {
-            reported.send_replace(Some(total));
+        if let Some(reports) = &self.reports {
+            reports.peak.fetch_max(memory, Ordering::Relaxed);
+            if let Some(total) = cpu_time {
+                reports.cpu_time.send_replace(Some(total));
+            }
         }
         let cpu = cpu_time.and_then(|total| self.cpu.used(at, total));
         let reading = Reading {
@@ -85,3 +99,6 @@ impl CurveReads {
         self.recording.curve()
     }
 }
+
+#[cfg(test)]
+mod tests;

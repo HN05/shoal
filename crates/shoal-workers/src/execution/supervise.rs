@@ -231,7 +231,7 @@ impl MemoryWatch {
         let swapped = admission.map(|admission| admission.swap_usage());
         let curve = CurveReads::following(
             admission.map(Admission::concurrent).unwrap_or_default(),
-            admission.map(|admission| admission.cpu_usage()),
+            admission.map(Admission::read_reports),
         );
         match (baseline, using, pausing, swapped) {
             (Some(baseline), using, pausing, _) => {

@@ -1495,7 +1495,9 @@ predict it still needs per job, rather than at its whole estimate until it
 ends.
 
 The daemon keeps each running command's and seed build's curve from the
-reports it receives: a command's wrapper sends its CPU time with its memory.
+reports it receives: a command's wrapper sends its CPU time with its memory,
+and the most memory a read found since its previous report, as the steps of
+a recorded curve keep the most of their reads.
 A CI job's curve is its claim's. A run's admission reads the curves of its
 key's latest whole runs that the OOM killer did not hit, as many as its
 central prediction reads. A daemon that restarted while a command ran missed
