@@ -551,6 +551,15 @@ If the filesystem lacks preallocation or allocates too few blocks after
 a sync, the daemon writes random bytes to resist compression. It verifies
 that the synced file still has a link and enough allocated blocks, then
 samples free space again before reopening admission.
+
+ZFS can count a synced file's blocks seconds later. When the written
+reserve still shows too few blocks, the daemon keeps the file and remembers
+its device and inode. Admission stays closed while later monitor passes
+check the same file again without writing. If the file reaches its full
+allocation, admission reopens once free space allows. If five minutes pass,
+the daemon releases the file and writes a new one on the next pass. A file
+it did not write, such as a sparse file or one left by an earlier daemon,
+is replaced at once.
 Before opening the store it checks the allocation and releases it if the
 state filesystem is critical. A critical reading during operation releases
 the reserve before recording stops. The monitor replaces a missing or

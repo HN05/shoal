@@ -7,9 +7,15 @@ use std::{
     io::{self, Read},
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
 };
+use tokio::time::Instant;
 
 const BYTES: u64 = 512 << 20;
+
+/// ZFS has counted a reserve's blocks seconds after `fsync` returned.
+const BLOCK_COUNT_DEADLINE: Duration = Duration::from_secs(300);
 
 #[derive(Clone)]
 pub(crate) struct Reserve {
@@ -17,6 +23,38 @@ pub(crate) struct Reserve {
     bytes: u64,
     preallocate: fn(&File, u64) -> rustix::io::Result<()>,
     available: fn(&Path) -> io::Result<u64>,
+    allocated_bytes: Arc<dyn Fn(&fs::Metadata) -> u64 + Send + Sync>,
+    written: Arc<Mutex<Option<Written>>>,
+}
+
+/// A reserve this daemon wrote in full and synced, whose block count may
+/// still lag behind its data.
+#[derive(Clone, Copy)]
+struct Written {
+    device: u64,
+    inode: u64,
+    synced: Instant,
+}
+
+impl Written {
+    fn of(metadata: &fs::Metadata, synced: Instant) -> Self {
+        Self {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+            synced,
+        }
+    }
+
+    fn describes(&self, metadata: &fs::Metadata) -> bool {
+        (self.device, self.inode) == (metadata.dev(), metadata.ino())
+    }
+}
+
+enum Verdict {
+    Allocated,
+    Pending(Written),
+    Unallocated,
+    Underallocated,
 }
 
 impl Reserve {
@@ -26,6 +64,8 @@ impl Reserve {
             bytes: BYTES,
             preallocate: |file, bytes| fallocate(file, FallocateFlags::empty(), 0, bytes),
             available: available_bytes,
+            allocated_bytes: Arc::new(|metadata| metadata.blocks() * 512),
+            written: Arc::default(),
         }
     }
 
@@ -35,14 +75,14 @@ impl Reserve {
         }
     }
 
-    pub(crate) fn ready(&self, settings: &Disk) -> bool {
-        self.maintain(settings).unwrap_or_else(|error| {
+    pub(crate) fn ready(&self, settings: &Disk, now: Instant) -> bool {
+        self.maintain(settings, now).unwrap_or_else(|error| {
             log!("cannot maintain {}: {error}", self.path.display());
             false
         })
     }
 
-    fn maintain(&self, settings: &Disk) -> io::Result<bool> {
+    fn maintain(&self, settings: &Disk, now: Instant) -> io::Result<bool> {
         let state = self.path.parent().unwrap();
         let free = (self.available)(state)?;
         if !settings.enabled || free < settings.stop_free_bytes() {
@@ -50,52 +90,112 @@ impl Reserve {
             return Ok(!settings.enabled);
         }
         let cleanup = settings.cleanup_free_bytes();
-        if !self.ensure(free, cleanup)? {
+        if !self.ensure(free, cleanup, now)? {
             return Ok(false);
         }
         Ok((self.available)(state)? >= cleanup)
     }
 
-    fn ensure(&self, free: u64, cleanup: u64) -> io::Result<bool> {
-        match fs::symlink_metadata(&self.path) {
-            Ok(metadata) if !metadata.is_file() => {
-                return Err(io::Error::other("invalid reserve file"));
-            }
-            Ok(metadata) if self.allocated(&metadata) => return Ok(true),
-            Ok(_) => self.release()?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+    fn ensure(&self, free: u64, cleanup: u64, now: Instant) -> io::Result<bool> {
+        let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(ready) = self.check_existing(&mut written, now)? {
+            return Ok(ready);
         }
         if free.saturating_sub(cleanup) <= self.bytes {
             return Ok(false);
         }
+        *written = self.create(now)?;
+        Ok(written.is_none())
+    }
+
+    /// Whether the reserve at the path is ready, or `None` when the path
+    /// is vacant.
+    fn check_existing(
+        &self,
+        written: &mut Option<Written>,
+        now: Instant,
+    ) -> io::Result<Option<bool>> {
+        let metadata = match fs::symlink_metadata(&self.path) {
+            Ok(metadata) if !metadata.is_file() => {
+                return Err(io::Error::other("invalid reserve file"));
+            }
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                *written = None;
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
+        match self.verdict(&metadata, written.take(), now) {
+            Verdict::Allocated => Ok(Some(true)),
+            Verdict::Pending(pending) => {
+                *written = Some(pending);
+                Ok(Some(false))
+            }
+            Verdict::Unallocated => {
+                self.release()?;
+                Ok(None)
+            }
+            Verdict::Underallocated => {
+                self.release()?;
+                Err(io::Error::other(format!(
+                    "filesystem did not allocate the full store reserve within {} seconds \
+                     of syncing it",
+                    BLOCK_COUNT_DEADLINE.as_secs()
+                )))
+            }
+        }
+    }
+
+    /// The new reserve, if its block count still lags behind its data.
+    fn create(&self, now: Instant) -> io::Result<Option<Written>> {
         let file = File::create_new(&self.path)?;
-        self.allocate(file).inspect_err(|_| self.release_or_log())?;
-        Ok(true)
+        let metadata = self
+            .allocate(&file)
+            .inspect_err(|_| self.release_or_log())?;
+        Ok((!self.allocated(&metadata)).then(|| Written::of(&metadata, now)))
+    }
+
+    fn verdict(&self, metadata: &fs::Metadata, written: Option<Written>, now: Instant) -> Verdict {
+        if self.allocated(metadata) {
+            return Verdict::Allocated;
+        }
+        match written {
+            Some(written) if written.describes(metadata) && metadata.len() == self.bytes => {
+                if now.duration_since(written.synced) < BLOCK_COUNT_DEADLINE {
+                    Verdict::Pending(written)
+                } else {
+                    Verdict::Underallocated
+                }
+            }
+            _ => Verdict::Unallocated,
+        }
     }
 
     fn allocated(&self, metadata: &fs::Metadata) -> bool {
-        metadata.len() == self.bytes && metadata.blocks() * 512 >= self.bytes
+        metadata.len() == self.bytes && (self.allocated_bytes)(metadata) >= self.bytes
     }
 
-    fn allocate(&self, file: File) -> io::Result<()> {
-        match (self.preallocate)(&file, self.bytes) {
-            Ok(()) if self.sync_and_check(&file)? => return Ok(()),
-            Ok(()) | Err(Errno::OPNOTSUPP | Errno::NOSYS) => {}
+    /// The synced reserve's metadata, whose block count may lag behind the
+    /// written data.
+    fn allocate(&self, file: &File) -> io::Result<fs::Metadata> {
+        match (self.preallocate)(file, self.bytes) {
+            Ok(()) => {
+                let metadata = Self::synced_metadata(file)?;
+                if self.allocated(&metadata) {
+                    return Ok(metadata);
+                }
+            }
+            Err(Errno::OPNOTSUPP | Errno::NOSYS) => {}
             Err(error) => return Err(error.into()),
         }
-        self.write_reserve(&file)?;
-        if !self.sync_and_check(&file)? {
-            return Err(io::Error::other(
-                "filesystem did not allocate the full store reserve",
-            ));
-        }
-        Ok(())
+        self.write_reserve(file)?;
+        Self::synced_metadata(file)
     }
 
-    fn sync_and_check(&self, file: &File) -> io::Result<bool> {
+    fn synced_metadata(file: &File) -> io::Result<fs::Metadata> {
         file.sync_all()?;
-        Ok(self.allocated(&Self::linked_metadata(file)?))
+        Self::linked_metadata(file)
     }
 
     fn linked_metadata(file: &File) -> io::Result<fs::Metadata> {

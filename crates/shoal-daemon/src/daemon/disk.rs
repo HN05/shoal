@@ -104,7 +104,7 @@ async fn watch_state(manager: &Manager, incident: tokio::sync::watch::Sender<()>
 
 async fn monitor(manager: &Manager, incidents: tokio::sync::watch::Receiver<()>) {
     let mut monitor = Monitor {
-        reserve: Some(Reserve::new(&manager.paths.state)),
+        reserve: Some(manager.disk_reserve.clone()),
         incidents: Some(incidents.clone()),
         ..Monitor::default()
     };
@@ -213,8 +213,10 @@ impl Monitor {
         let recovered = match (healthy, self.reserve.clone()) {
             (true, Some(reserve)) => {
                 let config = config.clone();
-                tokio::task::spawn_blocking(move || reserve.ready(&config.machine.overload.disk))
-                    .await?
+                tokio::task::spawn_blocking(move || {
+                    reserve.ready(&config.machine.overload.disk, now)
+                })
+                .await?
             }
             _ => healthy,
         };
@@ -293,7 +295,7 @@ fn emergency(manager: &Manager, stop: shoal_daemon_base::jobs::JobStop) {
     };
     manager.runner.plan_disk_stops(stop);
     queue.signal_disk_stop(protection);
-    Reserve::new(&manager.paths.state).release_or_log();
+    manager.disk_reserve.release_or_log();
 }
 
 async fn stop_writers(manager: &Manager, settings: &Disk, critical: &Filesystem) {

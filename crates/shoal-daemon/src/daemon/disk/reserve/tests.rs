@@ -1,4 +1,17 @@
 use super::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// A reserve without preallocation whose block count reads `reported`.
+fn lagging(root: &Path, reported: &Arc<AtomicU64>) -> Reserve {
+    let reported = reported.clone();
+    Reserve {
+        bytes: 1 << 20,
+        preallocate: |_, _| Err(Errno::OPNOTSUPP),
+        available: |_| Ok(u64::MAX),
+        allocated_bytes: Arc::new(move |_| reported.load(Ordering::SeqCst)),
+        ..Reserve::new(root)
+    }
+}
 
 #[test]
 fn sparse_reserve_waits_for_headroom_then_releases_allocated_blocks() {
@@ -12,16 +25,20 @@ fn sparse_reserve_waits_for_headroom_then_releases_allocated_blocks() {
         .set_len(reserve.bytes)
         .unwrap();
     let cleanup = 5 << 30;
-    assert!(!reserve.ensure(cleanup + reserve.bytes, cleanup).unwrap());
+    assert!(
+        !reserve
+            .ensure(cleanup + reserve.bytes, cleanup, Instant::now())
+            .unwrap()
+    );
     assert!(!reserve.path.exists());
     assert!(
         reserve
-            .ensure(cleanup + reserve.bytes + 1, cleanup)
+            .ensure(cleanup + reserve.bytes + 1, cleanup, Instant::now())
             .unwrap()
     );
     let allocated = reserve.path.metadata().unwrap().blocks() * 512;
     assert!(allocated >= reserve.bytes, "{allocated}");
-    assert!(reserve.ensure(cleanup, cleanup).unwrap());
+    assert!(reserve.ensure(cleanup, cleanup, Instant::now()).unwrap());
     reserve.release().unwrap();
     reserve.release().unwrap();
     assert!(!reserve.path.exists());
@@ -59,7 +76,7 @@ fn a_full_disk_does_not_trigger_the_write_fallback() {
         preallocate: |_, _| Err(Errno::NOSPC),
         ..Reserve::new(root.path())
     };
-    let error = reserve.ensure(u64::MAX, 0).unwrap_err();
+    let error = reserve.ensure(u64::MAX, 0, Instant::now()).unwrap_err();
     assert_eq!(Errno::from_io_error(&error), Some(Errno::NOSPC));
     assert!(!reserve.path.exists());
 }
@@ -75,11 +92,11 @@ fn sparse_preallocation_fills_the_reserve_and_reuses_it_without_headroom() {
         },
         ..Reserve::new(root.path())
     };
-    assert!(reserve.ensure(u64::MAX, 0).unwrap());
+    assert!(reserve.ensure(u64::MAX, 0, Instant::now()).unwrap());
     let metadata = reserve.path.metadata().unwrap();
     assert_eq!(metadata.len(), reserve.bytes);
     assert!(metadata.blocks() * 512 >= reserve.bytes, "{metadata:?}");
-    assert!(reserve.ensure(0, 0).unwrap());
+    assert!(reserve.ensure(0, 0, Instant::now()).unwrap());
 }
 
 #[test]
@@ -92,6 +109,85 @@ fn final_check_rejects_a_released_reserve() {
     let file = File::create_new(&reserve.path).unwrap();
     reserve.write_reserve(&file).unwrap();
     reserve.release().unwrap();
-    let error = reserve.sync_and_check(&file).unwrap_err();
+    let error = Reserve::synced_metadata(&file).unwrap_err();
     assert!(error.to_string().contains("released"), "{error}");
+}
+
+#[test]
+fn a_written_reserve_is_kept_until_its_block_count_catches_up() {
+    let root = tempfile::tempdir().unwrap();
+    let reported = Arc::new(AtomicU64::new(512));
+    let reserve = lagging(root.path(), &reported);
+    let synced = Instant::now();
+    assert!(!reserve.ensure(u64::MAX, 0, synced).unwrap());
+    let written = File::open(&reserve.path).unwrap();
+    reported.store(reserve.bytes / 2, Ordering::SeqCst);
+    let later = synced + Duration::from_secs(8);
+    assert!(!reserve.ensure(0, 0, later).unwrap());
+    reported.store(reserve.bytes, Ordering::SeqCst);
+    assert!(reserve.ensure(0, 0, later).unwrap());
+    let metadata = written.metadata().unwrap();
+    assert_eq!(metadata.nlink(), 1, "{metadata:?}");
+    assert_eq!(metadata.len(), reserve.bytes);
+}
+
+#[test]
+fn a_reserve_whose_blocks_never_count_is_written_again_after_the_deadline() {
+    let root = tempfile::tempdir().unwrap();
+    let reported = Arc::new(AtomicU64::new(512));
+    let reserve = lagging(root.path(), &reported);
+    let synced = Instant::now();
+    assert!(!reserve.ensure(u64::MAX, 0, synced).unwrap());
+    let expired = synced + BLOCK_COUNT_DEADLINE;
+    let error = reserve.ensure(u64::MAX, 0, expired).unwrap_err();
+    assert!(error.to_string().contains("did not allocate"), "{error}");
+    assert!(!reserve.path.exists());
+    assert!(!reserve.ensure(u64::MAX, 0, expired).unwrap());
+    reported.store(reserve.bytes, Ordering::SeqCst);
+    assert!(reserve.ensure(0, 0, expired).unwrap());
+}
+
+#[test]
+fn a_sparse_file_replacing_a_pending_reserve_is_released() {
+    let root = tempfile::tempdir().unwrap();
+    let reported = Arc::new(AtomicU64::new(512));
+    let reserve = lagging(root.path(), &reported);
+    let now = Instant::now();
+    assert!(!reserve.ensure(u64::MAX, 0, now).unwrap());
+    let _written = File::open(&reserve.path).unwrap();
+    reserve.release().unwrap();
+    File::create_new(&reserve.path)
+        .unwrap()
+        .set_len(reserve.bytes)
+        .unwrap();
+    assert!(!reserve.ensure(0, 0, now).unwrap());
+    assert!(!reserve.path.exists());
+}
+
+#[tokio::test]
+async fn the_monitor_admits_agents_once_a_lagging_block_count_catches_up() {
+    let (_root, manager) = crate::daemon::test_support::manager().await;
+    let reported = Arc::new(AtomicU64::new(512));
+    let reserve = lagging(&manager.paths.state, &reported);
+    let mut monitor = super::super::Monitor {
+        reserve: Some(reserve.clone()),
+        ..Default::default()
+    };
+    let now = tokio::time::Instant::now();
+    monitor.check(&manager, now, |_| Ok(0)).await.unwrap();
+    for _ in 0..2 {
+        monitor
+            .check(&manager, now, |_| Ok(u64::MAX))
+            .await
+            .unwrap();
+        assert!(manager.agents.agent_queue().holds_admission());
+    }
+    let written = File::open(&reserve.path).unwrap();
+    reported.store(reserve.bytes, Ordering::SeqCst);
+    monitor
+        .check(&manager, now, |_| Ok(u64::MAX))
+        .await
+        .unwrap();
+    assert!(!manager.agents.agent_queue().holds_admission());
+    assert_eq!(written.metadata().unwrap().nlink(), 1);
 }

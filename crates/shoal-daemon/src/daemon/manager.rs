@@ -52,8 +52,9 @@ impl Manager {
     ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
+        let disk_reserve = super::disk::Reserve::new(&paths.state);
         let disk_ready = workers != Workers::Real
-            || super::disk::Reserve::new(&paths.state).ready(&config.machine.overload.disk);
+            || disk_reserve.ready(&config.machine.overload.disk, tokio::time::Instant::now());
         let store = Store::open(paths.database(), super::schemas::SCHEMAS).await?;
         let config_state = Arc::new(super::config_state::ConfigState::new(config, inherited));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
@@ -249,6 +250,7 @@ impl Manager {
         let view = Arc::new(super::view::View::new(store.clone(), spaces.reader()));
         let manager = Arc::new(Self {
             disk_status: tokio::sync::watch::channel(None).0,
+            disk_reserve,
             config_state,
             notifications,
             leases,
