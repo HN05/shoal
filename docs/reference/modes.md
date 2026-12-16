@@ -379,10 +379,9 @@ The agent:
    forge's dependencies or its comments;
 2. tells you which sub-issues need a plan and leaves their plan chats to you
 3. starts each sub-issue whose plan is settled with `shoal start --issue`
-4. uses [blockers](queue.md#blockers) to order work and
-   [`--base`](workspaces.md#base-branch) to build on an open PR, or waits
-   for the merge and issue closure when the next agent needs the changes
-   on the default branch
+4. orders work with [blockers](queue.md#blockers) and starts children from
+   the default branch unless the
+   [plan calls for stacking](../design/modes.md#the-coordinate-mode)
 5. answers its children's threads and approvals, passes on what it cannot
    decide, and tells you when a PR waits for you;
 6. comments on the issue once every sub-issue is closed, closes it, and runs

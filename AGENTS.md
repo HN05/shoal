@@ -523,8 +523,7 @@ specifies. Those workers cannot delegate. Existing CI, review automation
 and background commands are outside this rule.
 
 Check `shoal list` before planning approved parallel work. Minimize conflicts
-with active branches. Use `--add-blocker <space>` to wait for a space to
-finish. Use `--base <space>` to build on its branch.
+with active branches.
 
 ### Browser automation
 

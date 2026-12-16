@@ -229,26 +229,27 @@ It starts each sub-issue's agent with `shoal start --issue`. The agent is then
 its child and reports to it, and the sub-issue's label decides its mode, as
 for any start.
 
-The coordinator decides separately when a child can start and which commits
-it needs. [Blockers](../reference/queue.md#blockers) hold a launch. Shoal
-uses the default branch for a new branch unless the coordinator names a
-[base](../reference/workspaces.md#base-branch) with `--base`. Shoal reads
-that base when it creates the worktree.
+The coordinator starts new branches from the default branch. Stacking on
+an open PR can leave a child behind the default branch and cause conflicts
+when the child rebases. The coordinator uses [blockers](../reference/queue.md#blockers)
+to order work. A blocker delays worktree creation without changing the base
+branch.
 
 For example, workspace s12 implements issue 41. `shoal ready` alerts the
 coordinator and clears no blockers. If the repository reserves `shoal done`
 for after merge and CI, closing issue 41 at merge clears the wait on i41.
 The wait on s12 lasts until its agent runs `shoal done` at the current HEAD.
-If a workspace that links issue 41 finishes first, its `shoal done` also
-[clears the wait on i41](../reference/progress.md#when-a-blocker-clears).
+A workspace that links issue 41 can also [clear the issue
+blocker](../reference/progress.md#when-a-blocker-clears) by finishing
+before issue 41 closes. When issue 42 needs the merged changes, the
+coordinator waits for the merge and issue closure, then runs
+`shoal start --issue 42`.
 
-If issue 42 can use the commits already on s12's branch, the coordinator
-can run `shoal start --issue 42 --base s12` while the PR is open.
-`--base` leaves any inherited blockers in place. Once those commits satisfy
-the dependency, the coordinator can [remove that wait for the child
-alone](../reference/progress.md#edit-space-blockers). If issue 42 needs
-the changes on the default branch, the coordinator waits for the merge and
-issue 41's closure before starting the child.
+The coordinator sets an explicit [base](../reference/workspaces.md#base-branch)
+only if the plan calls for building on s12's open PR before merge. Once
+s12 has the required commits, the coordinator runs
+`shoal start --issue 42 --base s12`. Any existing blockers still hold the
+launch. Shoal reads s12's branch when it creates the child's worktree.
 
 The coordinator starts only sub-issues whose plans are settled. It tells
 the user which still need a plan. The user starts those plan chats so each

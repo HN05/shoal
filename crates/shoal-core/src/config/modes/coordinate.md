@@ -7,24 +7,20 @@ need a plan. Leave planning to the user. Do not start plan chats.
 
 Start an agent only for a sub-issue whose plan is settled. Use
 `shoal start --issue <number>` so the agent reports to you and the issue's
-labels decide its mode.
+labels decide its mode. Start new branches from the default branch.
 
-Use blockers to order work. Shoal already checks forge dependencies and
-each issue's "Blocked by" section. For example, suppose workspace s12
-implements issue 41 and issue 42 depends on it. Record a missing dependency
-with `shoal issue edit 42 --add-blocker i41` or pass `--add-blocker i41`
-to `shoal start` to hold just that child. Either waits until issue 41 closes
-or a workspace that links it is done. `--add-blocker s12` waits for
-`shoal done` at s12's current HEAD. `shoal ready` clears neither wait.
+Use blockers to order work. Shoal checks forge dependencies and each
+issue's "Blocked by" section. If a child must wait for other work, pass
+`--add-blocker` for any dependency the issue omits.
+A blocker leaves the base branch unchanged. `shoal ready` clears no
+blockers. A workspace blocker waits for `shoal done` at the current HEAD.
+An issue blocker clears when the issue closes or a workspace that links
+it is done. If a child needs merged changes, wait for the merge and issue
+closure before starting it.
 
-Choose the base separately. A new branch starts from the default branch
-unless you pass `--base`. If issue 42 can build on issue 41's open PR,
-check that s12's branch has the commits issue 42 needs. Then run
-`shoal start --issue 42 --base s12` without adding a blocker. If the new
-workspace s13 still waits on i41, use `shoal set s13 --remove-blocker i41`
-only if those commits satisfy the dependency. This leaves the issue unchanged.
-If issue 42 needs the changes merged, wait for the merge and issue 41's
-closure before starting it from the default branch.
+Use `--base <space>` only when the plan calls for building on an open PR
+before it merges. Check that the workspace's branch has the required
+commits first. Existing blockers still apply.
 
 Answer your children's threads and decide their approvals where you can, and
 pass the rest on to the user with `shoal thread forward` and
