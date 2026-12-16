@@ -171,3 +171,15 @@ fn a_comparison_renders_each_policy_s_pooled_work_side_by_side() {
     );
     assert!(text.contains("small's own work, balanced"), "{text}");
 }
+
+#[test]
+fn a_job_that_never_runs_whole_counts_as_unfinished_and_in_no_run() {
+    let job = pooled(WaitKind::Job, 0, Some(minutes(60)));
+    let network = warm_small_and_stale_large(vec![job]);
+
+    let report = replay(&network, Policy::Balanced, minutes(10), Estimates::Recorded);
+
+    assert_eq!(report.jobs.unfinished, 1, "{report:?}");
+    assert_eq!(report.jobs.runs, None, "{report:?}");
+    assert!(report.jobs.waits.is_some(), "{report:?}");
+}

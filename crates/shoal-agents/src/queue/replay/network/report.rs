@@ -38,13 +38,17 @@ pub struct MachineReport {
 pub struct PooledStats {
     /// From joining the pool until starting on the machine the hub granted.
     pub waits: Option<WaitStats>,
-    /// How long a CI job ran there.
+    /// How long a CI job took there, from its start until it ran whole,
+    /// stops and runs again included.
     pub runs: Option<WaitStats>,
     /// How far behind that machine's seed was as the hub granted it, of the
     /// work whose machine could tell.
     pub seed_delays: Option<WaitStats>,
     /// Those that never started before the replay ended.
     pub unstarted: usize,
+    /// The CI jobs that started but never ran whole before the replay
+    /// ended, whose runs count in no run.
+    pub unfinished: usize,
 }
 
 /// A pooled task that started.
@@ -52,7 +56,8 @@ pub(super) struct Started {
     pub(super) kind: WaitKind,
     pub(super) waited: Duration,
     pub(super) seed_delay: Option<Duration>,
-    /// How long a CI job ran.
+    /// How long it took from its start until it ran whole, none where it
+    /// never did.
     pub(super) ran: Option<Duration>,
 }
 
@@ -78,15 +83,25 @@ impl PooledStats {
     /// `counts`.
     fn of(started: &[Started], unstarted: &[WaitKind], counts: impl Fn(WaitKind) -> bool) -> Self {
         let started: Vec<&Started> = started.iter().filter(|task| counts(task.kind)).collect();
+        let jobs = |kind: WaitKind| kind == WaitKind::Job;
         let stats = |seconds: Vec<Duration>| {
             let seconds: Vec<u64> = seconds.iter().map(Duration::as_secs).collect();
             (!seconds.is_empty()).then(|| WaitStats::of(seconds))
         };
         Self {
             waits: stats(started.iter().map(|task| task.waited).collect()),
-            runs: stats(started.iter().filter_map(|task| task.ran).collect()),
+            runs: stats(
+                started
+                    .iter()
+                    .filter(|task| jobs(task.kind))
+                    .filter_map(|task| task.ran)
+                    .collect(),
+            ),
             seed_delays: stats(started.iter().filter_map(|task| task.seed_delay).collect()),
             unstarted: unstarted.iter().filter(|kind| counts(**kind)).count(),
+            unfinished: (started.iter())
+                .filter(|task| jobs(task.kind) && task.ran.is_none())
+                .count(),
         }
     }
 
@@ -111,6 +126,12 @@ impl PooledStats {
                 "  never started".to_owned(),
                 each.iter()
                     .map(|stats| stats.unstarted.to_string())
+                    .collect(),
+            ),
+            (
+                "  never finished".to_owned(),
+                each.iter()
+                    .map(|stats| stats.unfinished.to_string())
                     .collect(),
             ),
         ]

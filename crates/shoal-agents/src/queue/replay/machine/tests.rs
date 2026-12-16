@@ -82,13 +82,13 @@ fn a_machine_bids_for_an_offer_admission_picks_and_starts_it_once_won() {
 
     machine.step(&Ranking, STEP);
     assert_eq!(machine.bids().get(&id), Some(&Bidding { displaces: false }));
-    assert_eq!(machine.take_pooled_starts(), Vec::new());
+    assert_eq!(machine.take_pooled_events(), Vec::new());
 
     machine.grant(&id, Some(Duration::from_secs(600)));
     machine.step(&Ranking, STEP);
     assert_eq!(machine.bids(), HashMap::new());
     assert_eq!(
-        machine.take_pooled_starts(),
-        vec![(id, UnixTime::EPOCH + STEP)]
+        machine.take_pooled_events(),
+        vec![(id, PooledEvent::Started(UnixTime::EPOCH + STEP))]
     );
 }

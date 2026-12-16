@@ -28,8 +28,8 @@ use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
 use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
 
-pub(super) use pool::Bidding;
 use pool::Claim;
+pub(super) use pool::{Bidding, PooledEvent};
 
 mod outside;
 mod pool;
@@ -336,9 +336,8 @@ pub(super) struct Machine {
     ahead: VecDeque<Arrival>,
     /// The work that arrived, in the order it did.
     work: Vec<Work>,
-    /// The pooled tasks that started since the replay last took them, with
-    /// when each did.
-    pooled_starts: Vec<(QueueEntryId, UnixTime)>,
+    /// What the pooled tasks did since the replay last took it.
+    pooled_events: Vec<(QueueEntryId, PooledEvent)>,
     /// The spaces of the work that has arrived, as its latest arrival
     /// describes each.
     spaces: HashMap<SpaceId, Space>,
@@ -364,7 +363,7 @@ impl Machine {
             outside: outside::Followed::new(outside),
             ahead: arrivals.into(),
             work: Vec::new(),
-            pooled_starts: Vec::new(),
+            pooled_events: Vec::new(),
             spaces: HashMap::new(),
             estimator,
             tallies: Tallies::new(start),
@@ -460,6 +459,10 @@ impl Machine {
                     ended: self.now,
                 };
                 self.tallies.finished += usize::from(!work.pooled);
+                if work.pooled {
+                    let ended = PooledEvent::Ended(self.now);
+                    self.pooled_events.push((work.arrival.id.clone(), ended));
+                }
                 let ran = (self.now, self.now.duration_since(since));
                 (self.estimator).ended(&work.arrival, work.estimate, ran, Ended::Whole);
             }
@@ -799,7 +802,8 @@ impl Machine {
         }
         work.started = true;
         if work.pooled {
-            self.pooled_starts.push((id.clone(), now));
+            self.pooled_events
+                .push((id.clone(), PooledEvent::Started(now)));
             return;
         }
         let waited = (

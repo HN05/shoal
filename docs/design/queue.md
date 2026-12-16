@@ -1687,8 +1687,9 @@ cost the bid window weighs. A start's agent runs as long wherever it starts,
 so its seed delay shows only in the report.
 
 The report gives the pooled starts' and jobs' waits from arrival to start
-under each policy, the jobs' runs, the seed delays of the machines they went
-to, and how much pooled work each machine started.
+under each policy, how long each job took from its start until it ran whole,
+the jobs that never did, the seed delays of the machines they went to, and
+how much pooled work each machine started.
 
 ## Pooled starts
 

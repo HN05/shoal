@@ -20,7 +20,7 @@ use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, arbitrate_job
 
 use super::report::{MachineReport, NetworkReport, Started};
 use super::{Network, Policy, PooledArrival, entry, seeds};
-use crate::queue::replay::machine::{Bidding, Machine};
+use crate::queue::replay::machine::{Bidding, Machine, PooledEvent};
 use crate::queue::waits::WaitKind;
 
 /// The agent every replayed machine launches, by name.
@@ -51,11 +51,12 @@ enum Task {
     },
     /// The hub granted it a machine, where it runs as `granted` says.
     Granted { machine: usize, granted: Granted },
-    /// It started on a machine at `at`.
+    /// It started on a machine at `at`, and ran whole by `ended`.
     Started {
         machine: usize,
         granted: Granted,
         at: UnixTime,
+        ended: Option<UnixTime>,
     },
 }
 
@@ -115,12 +116,12 @@ impl<'a> Hub<'a> {
         }
     }
 
-    /// Note the pooled tasks the `machines` started by `now`, and arbitrate
-    /// the bids for the others.
+    /// Note the pooled tasks the `machines` started or ended by `now`, and
+    /// arbitrate the bids for the others.
     pub(super) fn follow(&mut self, machines: &mut [Machine], now: UnixTime) {
         for (index, machine) in machines.iter_mut().enumerate() {
-            for (id, at) in machine.take_pooled_starts() {
-                self.started(index, &id, at);
+            for (id, event) in machine.take_pooled_events() {
+                self.note(index, &id, event);
             }
         }
         let network = self.network;
@@ -158,6 +159,7 @@ impl<'a> Hub<'a> {
                 machine,
                 granted,
                 at,
+                ended,
             } = task
             else {
                 unstarted.push(kind);
@@ -168,7 +170,7 @@ impl<'a> Hub<'a> {
                 kind,
                 waited: at.duration_since(pooled.arrival.at),
                 seed_delay: granted.seed_delay.map(SeedDelay::duration),
-                ran: granted.runs_for.filter(|_| kind == WaitKind::Job),
+                ran: ended.map(|ended| ended.duration_since(*at)),
             });
         }
         let machines = (machines
@@ -210,20 +212,28 @@ impl<'a> Hub<'a> {
         };
     }
 
-    /// Note that the machine at `index` started the pooled task `id` at
-    /// `at`.
-    fn started(&mut self, index: usize, id: &QueueEntryId, at: UnixTime) {
+    /// Note that the pooled task `id` did `event` on the machine at
+    /// `index`.
+    fn note(&mut self, index: usize, id: &QueueEntryId, event: PooledEvent) {
         let Some(&task) = self.by_entry.get(id) else {
             return;
         };
-        if let Task::Granted { machine, granted } = self.tasks[task]
-            && machine == index
-        {
-            self.tasks[task] = Task::Started {
-                machine,
-                granted,
-                at,
-            };
+        let task = &mut self.tasks[task];
+        match (&mut *task, event) {
+            (&mut Task::Granted { machine, granted }, PooledEvent::Started(at))
+                if machine == index =>
+            {
+                *task = Task::Started {
+                    machine,
+                    granted,
+                    at,
+                    ended: None,
+                };
+            }
+            (Task::Started { machine, ended, .. }, PooledEvent::Ended(at)) if *machine == index => {
+                *ended = Some(at);
+            }
+            _ => {}
         }
     }
 

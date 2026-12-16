@@ -37,6 +37,15 @@ impl Claim {
     }
 }
 
+/// What a pooled task did on the machine the hub granted it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::queue::replay) enum PooledEvent {
+    /// It started for the first time.
+    Started(UnixTime),
+    /// It ran whole.
+    Ended(UnixTime),
+}
+
 /// A machine's bid for a pooled task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::queue::replay) struct Bidding {
@@ -93,9 +102,11 @@ impl Machine {
         self.work.retain(|work| work.arrival.id != *id);
     }
 
-    /// The pooled tasks that started here since the last call, with when.
-    pub(in crate::queue::replay) fn take_pooled_starts(&mut self) -> Vec<(QueueEntryId, UnixTime)> {
-        std::mem::take(&mut self.pooled_starts)
+    /// What the pooled tasks did here since the last call, by their entry.
+    pub(in crate::queue::replay) fn take_pooled_events(
+        &mut self,
+    ) -> Vec<(QueueEntryId, PooledEvent)> {
+        std::mem::take(&mut self.pooled_events)
     }
 
     /// The runs of `repository`'s seed build that started here: those that
