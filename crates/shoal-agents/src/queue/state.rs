@@ -1489,7 +1489,7 @@ mod overruns;
 mod running;
 pub use arrivals::Place;
 pub use jobs::{JobRun, JobserverKnown};
-pub use overruns::{Passed, Weighed};
+pub use overruns::{Passed, Weighed, job_ending};
 pub use running::{Counting, RunningOneShot};
 #[cfg(test)]
 mod tests;

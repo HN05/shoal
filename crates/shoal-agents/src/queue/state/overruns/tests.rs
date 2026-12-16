@@ -55,3 +55,62 @@ fn runs_outside_the_candidates_count_by_their_predicted_ends() {
     assert_eq!(runs, [run("own", None, 3)]);
     assert_eq!(others, [ending(2, 1), ending(4, 6)]);
 }
+
+/// A CI job predicted to take 10 minutes, 4 of them gone, reserving 8 GiB
+/// and holding `memory`, `outlasting` of it in swap and page cache.
+fn job(memory: Option<u64>, outlasting: Option<u64>) -> Activity {
+    use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
+    let mut cost = shoal_daemon_base::jobs::JobCost::counted_at(8 * GIB);
+    if let Some(estimate) = cost.estimate.as_mut() {
+        estimate.duration = Some(ExpectedDuration {
+            seconds: 600,
+            margin: 0,
+            source: EstimateSource::Own,
+            errors: EstimateSource::Own,
+        });
+    }
+    Activity::Job {
+        age: minutes(4),
+        cost,
+        memory,
+        outlasting,
+    }
+}
+
+#[test]
+fn a_jobs_end_frees_what_it_holds_in_ram_not_its_reservation() {
+    let freed = job_ending(&job(Some(3 * GIB), Some(GIB)), 0);
+
+    assert_eq!(freed, Some(ending(6, 2)));
+    assert_eq!(job_ending(&job(None, None), 0), None);
+}
+
+#[test]
+fn a_commands_stop_and_pause_leave_its_page_cache_out() {
+    let run = RunningMeasured {
+        id: "command".into(),
+        repository: "repo".into(),
+        space: Some("space".into()),
+        running_for: minutes(1),
+        active: minutes(1),
+        runs_for: None,
+        using: 5 * GIB,
+        expected: 5 * GIB,
+        margin: 0,
+        swapped: 0,
+        cached: 2 * GIB,
+        pause: crate::queue::state::PauseState::Running,
+        backfilled: false,
+        by_hand: false,
+        interruptions: Default::default(),
+    };
+    let hold = CommandHold {
+        resident: 5 * GIB,
+        pausable: true,
+    };
+
+    let weighed = weighed_run(run, hold, 16 * GIB);
+
+    assert_eq!(weighed.stop_frees, 3 * GIB);
+    assert_eq!(weighed.pause_frees, Some(3 * GIB));
+}

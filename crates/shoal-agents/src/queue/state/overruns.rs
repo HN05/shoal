@@ -7,8 +7,9 @@ use std::time::Instant;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_schedule::overrun::{Ending, Run, Share};
 
-use super::AgentQueue;
-use crate::queue::target::swap_takes;
+use super::{AgentQueue, RunningMeasured};
+use crate::capacity::Activity;
+use crate::queue::target::{CommandHold, swap_takes};
 use crate::queue::timeline::Running;
 
 /// What the latest admission pass found of the running work that is no
@@ -47,17 +48,7 @@ impl AgentQueue {
         let runs = (self.running_measured().into_iter())
             .filter_map(|run| {
                 let hold = self.measured_hold(&run.id)?;
-                let pauses = hold.pausable && swap_takes(hold.resident, pause_swap);
-                let interruptions = run.interruptions;
-                Some(Run {
-                    ends_in: Running::command(&run).and_then(|running| running.ends_in),
-                    active: run.active,
-                    stop_frees: hold.resident,
-                    pause_frees: pauses.then_some(hold.resident),
-                    kept: Share::new(interruptions.kept_by_stop.unwrap_or(0.0)),
-                    pause_risk: Share::new(interruptions.failed_by_pause.unwrap_or(0.0)),
-                    id: run.id,
-                })
+                Some(weighed_run(run, hold, pause_swap))
             })
             .collect();
         Weighed {
@@ -66,6 +57,42 @@ impl AgentQueue {
             shedding: passed.shedding,
         }
     }
+}
+
+/// `run`, which holds `hold`, as the overrun decision weighs it, where swap
+/// on disk has `pause_swap` bytes free for paused commands. Its active page
+/// cache outlasts it, so neither its stop nor its pause counts that.
+fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_swap: u64) -> Run {
+    let frees = hold.resident.saturating_sub(run.cached);
+    let pauses = hold.pausable && swap_takes(hold.resident, pause_swap);
+    let interruptions = run.interruptions;
+    Run {
+        ends_in: Running::command(&run).and_then(|running| running.ends_in),
+        active: run.active,
+        stop_frees: frees,
+        pause_frees: pauses.then_some(frees),
+        kept: Share::new(interruptions.kept_by_stop.unwrap_or(0.0)),
+        pause_risk: Share::new(interruptions.failed_by_pause.unwrap_or(0.0)),
+        id: run.id,
+    }
+}
+
+/// When the running CI job of `activity` is predicted to end, counted at
+/// `agent` without an estimate, and the RAM its end frees: what it holds
+/// beyond its swap and active page cache. A bid holds none yet, and neither
+/// does a job whose memory cannot be read.
+pub fn job_ending(activity: &Activity, agent: u64) -> Option<Ending> {
+    let Activity::Job {
+        memory: Some(using),
+        outlasting,
+        ..
+    } = *activity
+    else {
+        return None;
+    };
+    let frees = using.saturating_sub(outlasting.unwrap_or(0));
+    let ends_in = Running::job(activity, agent)?.ends_in?;
+    (frees > 0).then_some(Ending { ends_in, frees })
 }
 
 /// The CI jobs' ends `passed` predicted, as far as they are from `now`;

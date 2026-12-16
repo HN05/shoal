@@ -208,6 +208,10 @@ passes its stop level, protection only stops, whatever memory in use reads.
 Where memory in use is not past the plan, as under stall alone, the stop
 order decides alone.
 
+A run's end, stop or pause frees only what it holds in RAM, less its active
+page cache, which outlasts it. A CI job a bid only reserves room for frees
+nothing, and a build sheds only tokens beyond the jobs it started with.
+
 The monitor's thread reads no store. It reads the commands and seed builds
 from the queue's memory, and the CI jobs' predicted ends and whether a build
 sheds tokens from what the latest admission pass found, as values.

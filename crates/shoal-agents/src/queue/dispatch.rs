@@ -24,7 +24,7 @@ use super::{
     limits::{Admission, Waiting, Wake, Won, Work, admit},
     pooled::{ClaimedWork, PooledOffer},
     slots::Slot,
-    state::{OneShotWork, Passed, WaitingOneShot},
+    state::{OneShotWork, Passed, WaitingOneShot, job_ending},
     store::{QueuedRow, queued_rows},
     timeline::{Running, Timeline},
     waits::{
@@ -53,7 +53,6 @@ use shoal_store::transitions::Transition;
 mod updates;
 use updates::Updates;
 
-use shoal_schedule::overrun::Ending;
 pub(crate) use shoal_schedule::overrun::PAUSE_LIMIT;
 
 /// Why a command that stayed paused that long stopped.
@@ -710,14 +709,7 @@ impl Agents {
         (agent, cap): (u64, MachineCap),
         shedding: bool,
     ) {
-        let ends = (jobs.iter())
-            .filter_map(|job| Running::job(&cap.activity(*job), agent))
-            .filter_map(|job| {
-                Some(Ending {
-                    ends_in: job.ends_in?,
-                    frees: job.holds,
-                })
-            });
+        let ends = (jobs.iter()).filter_map(|job| job_ending(&cap.activity(*job), agent));
         self.agent_queue.keep_passed(Passed {
             at: Some(std::time::Instant::now()),
             jobs: ends.collect(),
