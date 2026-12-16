@@ -572,8 +572,6 @@ struct Deleted {
     follow_ups: FollowUps,
 }
 
-/// The agent that carries on in the chat a conversion makes, which the
-/// removal record leaves out.
 /// Refuses `worktree` once a space works there again.
 fn ensure_unworked(state: &shoal_store::State, worktree: &WorktreeId) -> Result<()> {
     if let Some(worker) = shoal_store::spaces::working_in(state, worktree).next() {
@@ -585,6 +583,8 @@ fn ensure_unworked(state: &shoal_store::State, worktree: &WorktreeId) -> Result<
     Ok(())
 }
 
+/// The agent that carries on in the chat a conversion makes, which the
+/// removal record leaves out.
 fn carried_on<'a>(removal: Removal<'a>) -> Option<&'a ExecutionId> {
     match removal {
         Removal::Converted {

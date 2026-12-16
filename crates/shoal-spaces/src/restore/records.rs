@@ -42,8 +42,6 @@ pub(crate) fn set_completion(tx: &Write<'_>, id: &SpaceId, completed: bool) {
     }
 }
 
-// A removal record can leave the network. Only a hub package can
-// rely on the destination following the same space IDs.
 /// `removed`, kept at least as long as the checkpoints of the worktrees it
 /// held, which it owns.
 fn keeping_held(mut removed: RemovedSpace) -> RemovedSpace {
@@ -52,6 +50,8 @@ fn keeping_held(mut removed: RemovedSpace) -> RemovedSpace {
     removed
 }
 
+// A removal record can leave the network. Only a hub package can
+// rely on the destination following the same space IDs.
 fn for_removal(mut removed: RemovedSpace) -> RemovedSpace {
     if let Some(launch) = &mut removed.launch
         && launch.failed.is_none()
