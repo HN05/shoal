@@ -118,8 +118,15 @@ impl Describing<'_> {
                 name: (alert.space.as_ref()).map_or_else(String::new, ToString::to_string),
             },
         };
+        let to = match &alert.recipient {
+            None => Party::User,
+            Some(recipient) => Party::Space {
+                selector: Selector::Space(recipient.number),
+            },
+        };
         Ok(AlertLine {
             from,
+            to,
             read: alert.read,
             message: alert.message.lines().next().unwrap_or_default().to_owned(),
         })

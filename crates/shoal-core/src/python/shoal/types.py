@@ -199,6 +199,7 @@ class AlertEvent:
 @dataclass(frozen=True)
 class AlertLine:
     from_: Party = _runtime.field(json="from")
+    to: Party
     read: bool
     message: str
 
@@ -3840,6 +3841,7 @@ class Leftover:
 class LineAlert:
     kind: Literal["alert"]
     from_: Party = _runtime.field(json="from")
+    to: Party
     read: bool
     message: str
 

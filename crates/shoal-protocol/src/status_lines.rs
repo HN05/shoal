@@ -259,6 +259,7 @@ pub enum Party {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertLine {
     pub from: Party,
+    pub to: Party,
     pub read: bool,
     /// The first line of its message.
     pub message: String,

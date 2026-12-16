@@ -143,6 +143,7 @@ fn a_thread_and_an_alert_name_the_party_they_concern() {
         from: Party::Space {
             selector: "s3".parse().unwrap(),
         },
+        to: Party::User,
         read: false,
         message: "Network is back".into(),
     });
@@ -150,8 +151,8 @@ fn a_thread_and_an_alert_name_the_party_they_concern() {
     assert_eq!(
         lines,
         [
-            "t5  Lease race  request · waiting on s14",
-            "a7  from s3     unread · Network is back",
+            "t5  Lease race           request · waiting on s14",
+            "a7  from s3 to the user  unread · Network is back",
         ]
     );
 }

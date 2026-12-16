@@ -2141,7 +2141,10 @@
         },
         "kind": "alert",
         "message": "Network is back",
-        "read": false
+        "read": false,
+        "to": {
+          "party": "user"
+        }
       },
       "selector": "a7"
     }
@@ -2208,7 +2211,11 @@
         },
         "kind": "alert",
         "message": "Space s3 stopped",
-        "read": true
+        "read": true,
+        "to": {
+          "party": "space",
+          "selector": "s3"
+        }
       },
       "selector": "a8"
     }
@@ -2221,7 +2228,11 @@
         },
         "kind": "alert",
         "message": "Look at pr14",
-        "read": true
+        "read": true,
+        "to": {
+          "party": "space",
+          "selector": "s12"
+        }
       },
       "selector": "a9"
     }

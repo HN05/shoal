@@ -361,10 +361,14 @@
         },
         "read": {
           "type": "boolean"
+        },
+        "to": {
+          "$ref": "#/$defs/Party"
         }
       },
       "required": [
         "from",
+        "to",
         "read",
         "message"
       ],

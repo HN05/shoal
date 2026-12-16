@@ -162,6 +162,7 @@ async fn an_alert_line_carries_its_first_line() {
             name: String::new()
         }
     );
+    assert_eq!(alert.to, Party::User);
 }
 
 #[tokio::test]
