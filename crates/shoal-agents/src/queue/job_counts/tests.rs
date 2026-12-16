@@ -29,6 +29,7 @@ fn cost(under_jobserver: bool) -> JobCost {
     JobCost {
         estimate: Some(estimate),
         jobs: under_jobserver.then_some(jobs),
+        predicted_floor: None,
     }
 }
 
@@ -96,4 +97,21 @@ fn a_running_job_the_daemon_has_not_heard_from_counts_at_its_whole_estimate() {
     assert_eq!(counted_memory(counted(unreported, None)), Some(20 * GIB));
     let uncontrolled = job(Duration::ZERO, cost(false));
     assert_eq!(counted_memory(counted(uncontrolled, None)), Some(20 * GIB));
+}
+
+#[test]
+fn a_reported_job_whose_runs_ran_one_job_counts_at_its_prediction() {
+    let mut cost = cost(true);
+    cost.jobs = (cost.jobs).map(|jobs| Jobs {
+        ever_ran_two_jobs: Some(false),
+        ..jobs
+    });
+    assert_eq!(PerJob::of_job(&cost, 16).unwrap().at_least, 20 * GIB);
+    let prediction = shoal_curves::Prediction {
+        per_unit: GIB,
+        neighbours: 3,
+    };
+    let predicted = cost.predicted(Some(prediction));
+    assert_eq!(predicted.memory(), Some(20 * GIB), "until its jobs report");
+    assert_eq!(PerJob::of_job(&predicted, 16).unwrap().at_least, 2 * GIB);
 }

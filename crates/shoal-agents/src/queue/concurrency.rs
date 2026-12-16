@@ -41,8 +41,17 @@ impl PerJob {
 
     /// A CI job's, where it runs under a jobserver and its estimate is
     /// known.
+    /// A running job its prediction counts at less than its estimate
+    /// counts by its jobs at no less than that prediction.
     pub fn of_job(cost: &JobCost, cores: u32) -> Option<Self> {
-        Some(Self::of(&cost.estimate?, cost.jobs?, cores))
+        let per_job = Self::of(&cost.estimate?, cost.jobs?, cores);
+        Some(match cost.predicted_floor {
+            Some(floor) => Self {
+                at_least: per_job.at_least.min(floor),
+                ..per_job
+            },
+            None => per_job,
+        })
     }
 
     /// Without a jobserver, its tools ran a job on each core, so the

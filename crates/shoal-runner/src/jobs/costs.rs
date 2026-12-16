@@ -146,7 +146,11 @@ impl Runner {
         };
         let controlled = runs_under_jobserver(&job.job.labels, eligibility);
         let jobs = controlled.then(|| expected_jobs(&state, repository_id, &RunKey::ci_job(job)));
-        Ok(JobCost { estimate, jobs })
+        Ok(JobCost {
+            estimate,
+            jobs,
+            predicted_floor: None,
+        })
     }
 }
 

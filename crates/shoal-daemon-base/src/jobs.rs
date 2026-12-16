@@ -14,6 +14,10 @@ pub struct JobCost {
     /// What its key's runs say of its jobs, where it runs under a
     /// jobserver.
     pub jobs: Option<crate::run_usage::Jobs>,
+    /// What a running job under a jobserver is predicted to need at one
+    /// job, its margin included, which its jobs count at no less than
+    /// once its wrapper reports them.
+    pub predicted_floor: Option<u64>,
 }
 
 impl JobCost {
@@ -30,6 +34,7 @@ impl JobCost {
         Self {
             estimate: Some(estimate),
             jobs: None,
+            predicted_floor: None,
         }
     }
 
@@ -50,6 +55,7 @@ impl JobCost {
             let jobs = crate::run_usage::Jobs { job_cost, ..jobs };
             return Self {
                 jobs: Some(jobs),
+                predicted_floor: Some(crate::run_usage::predicted_memory(&estimate, &prediction)),
                 ..self
             };
         }

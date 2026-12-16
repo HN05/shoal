@@ -64,6 +64,7 @@ fn estimated(jobserver: bool) -> JobCost {
             duration: None,
         }),
         jobs: jobserver.then_some(jobs),
+        predicted_floor: None,
     }
 }
 
