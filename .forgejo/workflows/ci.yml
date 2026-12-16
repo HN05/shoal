@@ -295,7 +295,7 @@ jobs:
     # workspace.
     runs-on: [shoal, macos]
     # A Shoal runner never stops a running job on its own.
-    timeout-minutes: 60
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
