@@ -24,7 +24,7 @@ mod delivery;
 mod head_status;
 pub mod influences;
 mod migrations;
-mod post;
+mod publish;
 pub mod request;
 pub mod required;
 mod series;
@@ -44,6 +44,8 @@ pub struct Reviews {
     gates: Arc<Gates>,
     claims: Arc<Claims>,
     records: Arc<dyn Records>,
+    /// Held while a publish reads what is published and records it.
+    publishing: tokio::sync::Mutex<()>,
 }
 
 impl Reviews {
@@ -58,6 +60,7 @@ impl Reviews {
             gates,
             claims,
             records,
+            publishing: tokio::sync::Mutex::default(),
         }
     }
 }

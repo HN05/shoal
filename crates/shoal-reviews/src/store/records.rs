@@ -8,7 +8,7 @@ use shoal_store::{Key, State};
 
 use super::{OpenerKind, target::Stored as StoredTarget};
 use crate::agent::Agent;
-use crate::reviews::{CommitPart, Posted, ReviewId, ReviewState, Verdict};
+use crate::reviews::{CommitPart, Publication, ReviewId, ReviewState, Verdict};
 
 shoal_store::stored_record! {
     pub(crate) ReviewKind(StoredReview) kind reviews {
@@ -93,7 +93,7 @@ pub(crate) struct StoredReview {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub posted: Option<StoredPosted>,
+    pub published: Option<StoredPublication>,
     pub created_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<CommitId>,
@@ -178,7 +178,7 @@ impl StoredReview {
             agent,
             state: ReviewState::Pending,
             verdict: None,
-            posted: None,
+            published: None,
             created_at: now,
             head: None,
             base: None,
@@ -193,23 +193,26 @@ impl StoredReview {
 }
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "posted", rename_all = "snake_case", deny_unknown_fields)]
-pub enum StoredPosted {
-    Posted { url: String },
+#[serde(tag = "publication", rename_all = "snake_case", deny_unknown_fields)]
+pub enum StoredPublication {
+    Sending { url: String },
+    Published { url: String },
     Failed { error: String },
 }
 
-pub(super) fn stored_posted(posted: &Posted) -> StoredPosted {
-    match posted.clone() {
-        Posted::Posted { url } => StoredPosted::Posted { url },
-        Posted::Failed { error } => StoredPosted::Failed { error },
+pub(super) fn stored_publication(publication: &Publication) -> StoredPublication {
+    match publication.clone() {
+        Publication::Sending { url } => StoredPublication::Sending { url },
+        Publication::Published { url } => StoredPublication::Published { url },
+        Publication::Failed { error } => StoredPublication::Failed { error },
     }
 }
 
-pub(super) fn read_posted(stored: &StoredPosted) -> Posted {
+pub(super) fn read_publication(stored: &StoredPublication) -> Publication {
     match stored.clone() {
-        StoredPosted::Posted { url } => Posted::Posted { url },
-        StoredPosted::Failed { error } => Posted::Failed { error },
+        StoredPublication::Sending { url } => Publication::Sending { url },
+        StoredPublication::Published { url } => Publication::Published { url },
+        StoredPublication::Failed { error } => Publication::Failed { error },
     }
 }
 

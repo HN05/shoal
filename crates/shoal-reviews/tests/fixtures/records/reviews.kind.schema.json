@@ -59,7 +59,7 @@
               "const": "pr",
               "type": "string"
             },
-            "post": {
+            "publish": {
               "type": "boolean"
             },
             "url": {
@@ -71,7 +71,7 @@
             "url",
             "head",
             "base",
-            "post"
+            "publish"
           ],
           "type": "object"
         }
@@ -118,13 +118,13 @@
       ],
       "type": "object"
     },
-    "StoredPosted": {
+    "StoredPublication": {
       "oneOf": [
         {
           "additionalProperties": false,
           "properties": {
-            "posted": {
-              "const": "posted",
+            "publication": {
+              "const": "sending",
               "type": "string"
             },
             "url": {
@@ -132,7 +132,24 @@
             }
           },
           "required": [
-            "posted",
+            "publication",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "publication": {
+              "const": "published",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "publication",
             "url"
           ],
           "type": "object"
@@ -143,13 +160,13 @@
             "error": {
               "type": "string"
             },
-            "posted": {
+            "publication": {
               "const": "failed",
               "type": "string"
             }
           },
           "required": [
-            "posted",
+            "publication",
             "error"
           ],
           "type": "object"
@@ -250,10 +267,10 @@
         }
       ]
     },
-    "posted": {
+    "published": {
       "anyOf": [
         {
-          "$ref": "#/$defs/StoredPosted"
+          "$ref": "#/$defs/StoredPublication"
         },
         {
           "type": "null"

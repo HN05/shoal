@@ -9,8 +9,6 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Review)]
 pub struct ReviewConfig {
-    #[option(default = true)]
-    pub post: Option<bool>,
     #[serde(deserialize_with = "crate::agent::configured")]
     pub agent: Option<Agent>,
     #[option(default = ReviewRequirement::default())]

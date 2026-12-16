@@ -4,7 +4,7 @@ pub(super) fn reviews() -> Vec<StoredReview> {
     let workspace = serde_json::json!({"kind": "workspace"});
     let pr = serde_json::json!({
         "kind": "pr", "url": "https://forge.example/team/repo/pulls/12",
-        "head": "topic", "base": "main", "post": true,
+        "head": "topic", "base": "main", "publish": true,
     });
     let reviews = serde_json::json!([
         {
@@ -31,7 +31,7 @@ pub(super) fn reviews() -> Vec<StoredReview> {
             "id": 5, "workspace_id": "work", "number": 5, "target": pr, "opener": "reviewer",
             "opener_id": "reviewer", "agent": "claude", "state": "finished",
             "verdict": "approve",
-            "posted": {"posted": "posted", "url": "https://forge.example/team/repo/pulls/12#review-3"},
+            "published": {"publication": "published", "url": "https://forge.example/team/repo/pulls/12#review-3"},
             "created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c", "ended_at": 3, "vouched": 2,
         },
         {
@@ -47,8 +47,15 @@ pub(super) fn reviews() -> Vec<StoredReview> {
             "id": 7, "workspace_id": "work", "number": 7, "target": pr, "opener": "user",
             "opener_id": "00000000-0000-0000-0000-000000000000", "state": "finished",
             "verdict": "request_changes",
-            "posted": {"posted": "failed", "error": "the forge refused the review"},
+            "published": {"publication": "failed", "error": "the forge refused the review"},
             "created_at": 1, "ended_at": 3,
+        },
+        {
+            "id": 8, "workspace_id": "work", "number": 8, "target": pr, "opener": "user",
+            "opener_id": "00000000-0000-0000-0000-000000000000", "state": "finished",
+            "verdict": "comment",
+            "published": {"publication": "sending", "url": "https://forge.example/team/repo/pulls/12"},
+            "created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c", "ended_at": 3,
         },
     ]);
     serde_json::from_value(reviews).unwrap()

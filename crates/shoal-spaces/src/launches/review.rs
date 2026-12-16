@@ -3,7 +3,7 @@
 //! there. See `docs/design/reviews.md`.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::config::modes::ModeName;
-use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
+use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::ItemContext;
 use shoal_protocol::reviews::{InfluenceKind, RequestTarget, ReviewId, ReviewRequest};
 use shoal_protocol::space_names::SpaceSelector;
@@ -25,11 +25,12 @@ impl Spaces {
     /// The launch that carries out `launch`, a start of a new reviewer, as
     /// a review request for one: of its agent in the workspace the request
     /// made, which the daemon starts since the request checked the caller,
-    /// with the review it asked for.
+    /// with the review it asked for. A trigger's review publishes itself.
     pub(super) async fn reviewer_launch(
         &self,
         daemon: &dyn Daemon,
         launch: Launch,
+        source: &LaunchSource,
         caller: &Caller,
     ) -> Result<(Launch, ReviewId)> {
         ensure!(
@@ -51,6 +52,7 @@ impl Spaces {
             agent: launch.agent.clone(),
             model: launch.model.clone(),
             fresh: true,
+            publish: matches!(source, LaunchSource::Trigger { .. }),
         };
         let start = daemon.reviews().request_reviewer(request, caller).await?;
         let review = start.review;

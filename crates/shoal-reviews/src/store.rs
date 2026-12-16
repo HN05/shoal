@@ -12,8 +12,8 @@ use crate::{
     git::series::SeriesCommit,
     influences,
     reviews::{
-        self, Author, CommitPart, Influence, Posted, Review, ReviewId, ReviewState, ReviewStatus,
-        ReviewTarget, Verdict,
+        self, Author, CommitPart, Influence, Publication, Review, ReviewId, ReviewState,
+        ReviewStatus, ReviewTarget, Verdict,
     },
 };
 use shoal_protocol::threads::ThreadSpace;
@@ -489,9 +489,9 @@ pub fn cancelled_by(state: &State, id: ReviewId) -> Option<SpaceId> {
     stored(state, id).and_then(|review| review.cancelled_by.clone())
 }
 
-pub fn set_posted(tx: &Write<'_>, id: ReviewId, posted: &Posted) {
+pub fn set_published(tx: &Write<'_>, id: ReviewId, publication: &Publication) {
     change_record(tx, id, |review| {
-        review.posted = Some(records::stored_posted(posted));
+        review.published = Some(records::stored_publication(publication));
     });
 }
 
@@ -592,7 +592,7 @@ fn review(stored: &StoredReview) -> Review {
         verdict: stored.verdict,
         threads: Vec::new(),
         reopened: Vec::new(),
-        posted: stored.posted.as_ref().map(records::read_posted),
+        published: stored.published.as_ref().map(records::read_publication),
         // Read from the influences' records by [`with_details`].
         influences: Vec::new(),
         outdated: None,

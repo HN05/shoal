@@ -58,6 +58,15 @@ pub async fn patch(repo: &Path, rev: &str) -> Result<String> {
     run(repo, &[&args[..], &prefixes[..], &[rev, "--"]].concat()).await
 }
 
+/// The patch of the changes from `from` to `to`, in Git's own format
+/// whatever the config prefers.
+pub async fn patch_between(repo: &Path, from: &CommitId, to: &CommitId) -> Result<String> {
+    let args = ["--no-pager", "diff", "--color=never", "--no-ext-diff"];
+    let prefixes = ["--src-prefix=a/", "--dst-prefix=b/"];
+    let commits = [from.as_str(), to.as_str(), "--"];
+    run(repo, &[&args[..], &prefixes[..], &commits[..]].concat()).await
+}
+
 pub fn shown_elsewhere(repo: &Path, rev: &str, display: DiffDisplay) -> Command {
     let mut command = super::command(repo);
     let color = match display.color {

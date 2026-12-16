@@ -373,8 +373,6 @@
 # capacity = 1
 
 # [review]
-# A reviewer's finished review of a PR posts its findings there.
-# post = true
 # Agent that shoal review request starts as the reviewer (no default); unset,
 # agents.default does.
 # agent = "codex"

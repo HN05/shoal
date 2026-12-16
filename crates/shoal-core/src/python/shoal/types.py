@@ -5726,18 +5726,6 @@ class PostLine:
 
 
 @dataclass(frozen=True)
-class PostedFailed:
-    posted: Literal["failed"]
-    error: str
-
-
-@dataclass(frozen=True)
-class PostedPosted:
-    posted: Literal["posted"]
-    url: str
-
-
-@dataclass(frozen=True)
 class PrCommit:
     id: CommitId
     subject: str
@@ -5935,6 +5923,24 @@ class ProxyRetry:
     failure: TurnFailure
     attempt: int
     next_at: UnixTime
+
+
+@dataclass(frozen=True)
+class PublicationFailed:
+    publication: Literal["failed"]
+    error: str
+
+
+@dataclass(frozen=True)
+class PublicationPublished:
+    publication: Literal["published"]
+    url: str
+
+
+@dataclass(frozen=True)
+class PublicationSending:
+    publication: Literal["sending"]
+    url: str
 
 
 @dataclass(frozen=True)
@@ -6635,7 +6641,7 @@ class Review:
     verdict: Optional[Verdict] = _runtime.field(absent=None)
     threads: Optional[List[Thread]] = _runtime.field(absent=None)
     reopened: Optional[List[Thread]] = _runtime.field(absent=None)
-    posted: Optional[Posted] = _runtime.field(absent=None)
+    published: Optional[Publication] = _runtime.field(absent=None)
     influences: Optional[List[Influence]] = _runtime.field(absent=None)
     outdated: Optional[bool] = _runtime.field(absent=None)
     part: Optional[CommitPart] = _runtime.field(absent=None)
@@ -6700,7 +6706,7 @@ class ReviewTargetPr:
     url: ItemRef
     head: BranchName
     base: BranchName
-    post: bool
+    publish: bool
 
 
 @dataclass(frozen=True)
@@ -7071,7 +7077,7 @@ class ShownReview:
     verdict: Optional[Verdict] = _runtime.field(absent=None)
     threads: Optional[List[Thread]] = _runtime.field(absent=None)
     reopened: Optional[List[Thread]] = _runtime.field(absent=None)
-    posted: Optional[Posted] = _runtime.field(absent=None)
+    published: Optional[Publication] = _runtime.field(absent=None)
     influences: Optional[List[Influence]] = _runtime.field(absent=None)
     outdated: Optional[bool] = _runtime.field(absent=None)
     part: Optional[CommitPart] = _runtime.field(absent=None)
@@ -9219,7 +9225,6 @@ PermissionKey = Literal[
 PermissionSource = Literal["mode", "given", "parent"]
 Policy = Literal["local", "balanced", "external"]
 PortAcquired = Union[PortReservation, Suggested]
-Posted = Union[PostedPosted, PostedFailed]
 PreparationWait = Union[
     PreparationWaitBlockers,
     PreparationWaitBase,
@@ -9246,6 +9251,7 @@ PressureReading = Union[
     PressureReadingCriticalLevel,
 ]
 Priority = int
+Publication = Union[PublicationSending, PublicationPublished, PublicationFailed]
 Pushes = Literal["deny", "propose", "gate", "direct"]
 Queue = Union[ListingOfQueues, QueueEntry, PooledEntry, Granted]
 QueueEntryId = str

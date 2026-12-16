@@ -108,6 +108,7 @@ impl Fixture {
             agent: Some("claude".into()),
             model: Default::default(),
             fresh: false,
+            publish: false,
         };
         let requested = self.reviews.request(&*self.daemon, Caller::root(), request);
         let lead = requested.await.unwrap().review.id;

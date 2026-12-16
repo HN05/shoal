@@ -126,6 +126,10 @@ pub struct ReviewRequest {
     pub model: crate::agent::ModelChoice,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fresh: bool,
+    /// Whether the review publishes itself to its PR once finished, as one
+    /// a trigger started does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub publish: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -148,7 +152,9 @@ pub enum ReviewTarget {
         url: crate::forge::items::reference::ItemRef,
         head: BranchName,
         base: BranchName,
-        post: bool,
+        /// Whether the review publishes itself to the PR once finished, as
+        /// one a trigger started does.
+        publish: bool,
     },
 }
 
@@ -203,8 +209,9 @@ pub struct Review {
     pub threads: Vec<Thread>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reopened: Vec<Thread>,
+    /// What publishing it to its PR did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub posted: Option<Posted>,
+    pub published: Option<Publication>,
     /// How parties other than the user steered its reviewer while it was
     /// pending, or while its findings were open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -241,10 +248,27 @@ pub struct CommitPart {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "posted", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Posted {
-    Posted { url: String },
-    Failed { error: String },
+#[serde(tag = "publication", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Publication {
+    /// Shoal began posting it on `url` and recorded no outcome yet, as
+    /// when the daemon stopped meanwhile, so the forge may hold it.
+    Sending {
+        url: String,
+    },
+    Published {
+        url: String,
+    },
+    Failed {
+        error: String,
+    },
+}
+
+impl Publication {
+    /// Whether publishing may post the review again: only after a post the
+    /// forge never received.
+    pub fn allows_posting(&self) -> bool {
+        matches!(self, Self::Failed { .. })
+    }
 }
 
 /// The selector of the review numbered `number` in the workspace

@@ -53,6 +53,7 @@ fn removed_settings_are_refused() {
         ("[agents.codex]\ndefault_mode = 'cli'\n", "app.default"),
         ("[idle_stop]\nenabled = true\n", "[sleep] enabled"),
         ("[sleep]\nidle = true\n", "[sleep] enabled"),
+        ("[review]\npost = false\n", "shoal review publish"),
         (
             "[terminal.happy]\nenabled = false\n",
             "[agents.profiles.happy]",

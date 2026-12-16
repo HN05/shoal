@@ -1,6 +1,6 @@
 //! The migrations live apart from the rest of the subsystem so that two
 //! changes that each add a migration conflict here.
-use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
+use shoal_store::schema::{FieldChange, Migration, RecordEdit, Schema, Step};
 
 use crate::influences::InfluencesKind;
 use crate::store::{records::ReviewKind, reopens::ReopenKind};
@@ -11,7 +11,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
     package: "crates/shoal-reviews",
-    version: 10,
+    version: 11,
     floor: 7,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -33,6 +33,35 @@ const MIGRATIONS: &[Migration] = &[
             kind: "reviews",
             derive: numbers::derive,
         }])),
+    ),
+    (
+        11,
+        include_str!("migrations/0011_published_reviews.sql"),
+        Some(Step::Records(&[
+            RecordEdit::Field {
+                kind: "reviews",
+                path: &["target", "post"],
+                change: FieldChange::Rename("publish"),
+            },
+            RecordEdit::Field {
+                kind: "reviews",
+                path: &["posted"],
+                change: FieldChange::Rename("published"),
+            },
+            RecordEdit::Field {
+                kind: "reviews",
+                path: &["published", "posted"],
+                change: FieldChange::Rename("publication"),
+            },
+            RecordEdit::Field {
+                kind: "reviews",
+                path: &["published", "publication"],
+                change: FieldChange::Value {
+                    from: "posted",
+                    to: "published",
+                },
+            },
+        ])),
     ),
 ];
 

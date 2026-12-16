@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::{
     attestation::{Attestation, attest},
     forge::ci::commit_status::{CommitStatus, StatusState},
-    reviews::{Author, Posted, Review, ReviewState},
+    reviews::{Author, Publication, Review, ReviewState},
 };
 
 pub const CONTEXT: &str = "shoal/review";
@@ -74,7 +74,7 @@ pub fn head_review<'a>(parts: &[Part<'a>]) -> Option<HeadReview<'a>> {
             .map(|part| part.commits)
             .sum(),
         commits: parts.iter().map(|part| part.commits).sum(),
-        link: attested.iter().find_map(posted),
+        link: attested.iter().find_map(published),
     })
 }
 
@@ -122,7 +122,7 @@ fn open_findings(parts: &[Part<'_>]) -> usize {
         .len()
 }
 
-fn posted<'a>(attestation: &Attestation<'a>) -> Option<&'a str> {
+fn published<'a>(attestation: &Attestation<'a>) -> Option<&'a str> {
     let review = match *attestation {
         Attestation::Failure(review)
         | Attestation::Pending(review)
@@ -132,9 +132,9 @@ fn posted<'a>(attestation: &Attestation<'a>) -> Option<&'a str> {
         } => review,
         Attestation::Unattested { influenced: None } => return None,
     };
-    match &review.posted {
-        Some(Posted::Posted { url }) => Some(url),
-        Some(Posted::Failed { .. }) | None => None,
+    match &review.published {
+        Some(Publication::Published { url }) => Some(url),
+        Some(Publication::Sending { .. } | Publication::Failed { .. }) | None => None,
     }
 }
 

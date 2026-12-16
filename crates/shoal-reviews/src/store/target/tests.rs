@@ -6,7 +6,7 @@ fn a_target_reads_back_as_its_record_keeps_it() {
         url: "https://forge.example/team/repo/pulls/8".parse().unwrap(),
         head: "topic".into(),
         base: "main".into(),
-        post: true,
+        publish: true,
     };
     for target in [pr, ReviewTarget::Workspace] {
         assert_eq!(read(&stored(&target)), target);

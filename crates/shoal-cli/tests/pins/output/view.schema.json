@@ -7112,44 +7112,6 @@
       ],
       "type": "object"
     },
-    "Posted": {
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "posted": {
-              "const": "posted",
-              "type": "string"
-            },
-            "url": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "posted",
-            "url"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "error": {
-              "type": "string"
-            },
-            "posted": {
-              "const": "failed",
-              "type": "string"
-            }
-          },
-          "required": [
-            "posted",
-            "error"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "PrCommit": {
       "properties": {
         "author": {
@@ -7482,6 +7444,61 @@
         "cause"
       ],
       "type": "object"
+    },
+    "Publication": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "publication": {
+              "const": "sending",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "publication",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "publication": {
+              "const": "published",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "publication",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "publication": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "publication",
+            "error"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Pushes": {
       "enum": [
@@ -8303,10 +8320,10 @@
             }
           ]
         },
-        "posted": {
+        "published": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Posted"
+              "$ref": "#/$defs/Publication"
             },
             {
               "type": "null"
@@ -8518,7 +8535,7 @@
               "const": "pr",
               "type": "string"
             },
-            "post": {
+            "publish": {
               "type": "boolean"
             },
             "url": {
@@ -8530,7 +8547,7 @@
             "url",
             "head",
             "base",
-            "post"
+            "publish"
           ],
           "type": "object"
         }
@@ -9218,10 +9235,10 @@
             }
           ]
         },
-        "posted": {
+        "published": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Posted"
+              "$ref": "#/$defs/Publication"
             },
             {
               "type": "null"

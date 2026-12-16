@@ -393,7 +393,7 @@ status, and a draft gets one as a ready PR does.
 The description sums up the series, such as "3/5 commits reviewed, 2
 findings open": its commits from the base the gates read it from, how many
 of them a finished review read, and its open findings, each counted once.
-The status links the deciding review where it was posted to the PR.
+The status links the deciding review where it was published to the PR.
 
 ### The poll reconciles the status
 
@@ -420,6 +420,61 @@ for it, else the PR's top-level reviewer. So a space that links a PR it does
 not own, such as a chat, posts the statuses of the reviews that owner keeps.
 The machine that keeps those reviews and polls the PR posts, as the agent
 account.
+
+## Publishing
+
+### A review is published on request
+
+A review lands as local threads, and `shoal review publish` posts it to its
+PR. So the agent or the user reads a review, and may edit its findings, before
+the PR's other readers see it, and a review that a space or the user wrote
+publishes the same way as a reviewer's. A review a trigger started publishes
+itself once finished, since the forge asked for it and nobody reads it
+locally first. Whoever controls the reviewed workspace may publish its
+reviews, as whoever may act from a space may comment on its PR.
+
+### A published review is of the commit it covers
+
+Shoal posts each review as a forge review of its own commit, with line
+comments on the lines of that commit. So a review of an older commit, or of
+one commit of a series, keeps its findings on the lines they are about, and
+the forge marks them outdated where later commits changed those lines. The
+forge serves only the diff of the PR's head, so Shoal places the comments on
+the diff Git gives from the commit's merge base with the target branch, which
+is the PR's diff at that commit. A forge whose line comments name no commit
+gets every finding in the body instead, once the head has moved past the
+commit.
+
+### A series publishes together
+
+Publishing one review of a series publishes the series' other finished
+reviews, in order, as the agent hears of the series at once. A review still
+being written holds the whole series back, and a review that fails to publish
+stops the series there, so the forge never shows a series with a gap that a
+later publish would fill out of order.
+
+### A review is posted once
+
+One publish runs at a time, from its read of what is published to its record
+of what it posted, so two requests never both post a review. A review the
+forge received counts as published even when what followed failed, such as
+reading the PR back, since posting it again would repeat it on the PR. The
+record says a post is under way before the post starts, so a crash, or a
+failed record of the outcome, leaves the review unconfirmed, which a later
+publish refuses instead of guessing.
+
+### A finding goes inline only at the reviewed commit
+
+A finding becomes a line comment only where its lines are those of the
+reviewed commit. A comment written before later commits points at another
+version of the file, whose line numbers may name other code at the reviewed
+commit, so it goes in the review's body with its location instead.
+
+### A published review neither approves nor requests changes
+
+Shoal posts as the workspace's agent account, and forges refuse an approval
+or a change request from a PR's author, which that account usually is. The
+review gates enforce the reviews, so the forge review only informs.
 
 ## Reviews across machines
 

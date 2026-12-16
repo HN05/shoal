@@ -134,7 +134,7 @@ impl Reviews {
             crate::written::validate_summary(summary)?;
         }
         let writing = self.writing(daemon, id).await?;
-        // A managed update waits for the review's posting and delivery.
+        // A managed update waits for the review's delivery and publication.
         let _operation = self.gates.operation().await;
         let (records, workspace, now) = (
             self.records.clone(),
@@ -158,11 +158,10 @@ impl Reviews {
             .threads()
             .review_threads_changed(&writing.reviewed)
             .await;
-        let review = self.stored(id).await?;
-        self.post(daemon, &review, &writing.reviewed).await;
         if ends_request {
             self.deliver(daemon, id).await;
         }
+        self.publish_requested(daemon, id, ends_request).await;
         self.review(daemon, id).await
     }
 

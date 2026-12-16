@@ -6,7 +6,6 @@ use shoal_store::{Read, State, Write};
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::notifications::About;
-use shoal_forge::transport::account::Account;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_interface_derive::interface;
@@ -25,7 +24,7 @@ use shoal_protocol::protocol::ItemContext;
 use crate::{
     config::Effective,
     forge::PullRequest,
-    forge::{ForgeRepo, items::reference::ItemRef, items::review::NewReview},
+    forge::{items::reference::ItemRef, items::review::NewReview},
     model::{Repository, Space, Workspace},
 };
 
@@ -149,14 +148,9 @@ pub trait Alerts: Send + Sync {
 
 #[interface]
 pub trait Forge: Send + Sync {
-    fn forge_account<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<(ForgeRepo, Account)>>;
-
     fn post<'a>(
         &'a self,
-        workspace: &'a Workspace,
+        space: &'a SpaceId,
         pull: &'a ItemRef,
         review: NewReview,
     ) -> BoxFuture<'a, Result<()>>;

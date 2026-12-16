@@ -12,7 +12,7 @@ pub(crate) enum Stored {
         url: ItemRef,
         head: BranchName,
         base: BranchName,
-        post: bool,
+        publish: bool,
     },
 }
 
@@ -23,12 +23,12 @@ pub(super) fn stored(target: &ReviewTarget) -> Stored {
             url,
             head,
             base,
-            post,
+            publish,
         } => Stored::Pr {
             url,
             head,
             base,
-            post,
+            publish,
         },
     }
 }
@@ -40,12 +40,12 @@ pub(super) fn read(stored: &Stored) -> ReviewTarget {
             url,
             head,
             base,
-            post,
+            publish,
         } => ReviewTarget::Pr {
             url,
             head,
             base,
-            post,
+            publish,
         },
     }
 }

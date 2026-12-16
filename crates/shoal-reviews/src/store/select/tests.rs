@@ -10,7 +10,7 @@ fn pr(number: u32) -> ReviewTarget {
         url: pull(number),
         head: "topic".into(),
         base: "main".into(),
-        post: false,
+        publish: false,
     }
 }
 

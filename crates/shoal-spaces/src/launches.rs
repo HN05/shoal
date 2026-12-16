@@ -50,7 +50,8 @@ impl Spaces {
         if !review::starts_reviewer(&launch) {
             return self.launch_given(daemon, launch, source, caller).await;
         }
-        let (reviewer, review) = self.reviewer_launch(&**daemon, launch, caller).await?;
+        let started = self.reviewer_launch(&**daemon, launch, &source, caller);
+        let (reviewer, review) = started.await?;
         let launched = (self.launch_given(daemon, reviewer, source, Caller::root())).await;
         if launched.is_err() {
             // No agent writes the review its start asked for.

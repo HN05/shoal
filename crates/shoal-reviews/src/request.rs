@@ -56,14 +56,14 @@ struct Subject {
 }
 
 impl Subject {
-    fn target(&self, post: bool) -> ReviewTarget {
+    fn target(&self, publish: bool) -> ReviewTarget {
         match &self.pull {
             None => ReviewTarget::Workspace,
             Some(pull) => ReviewTarget::Pr {
                 url: pull.url.clone(),
                 head: pull.head.clone(),
                 base: pull.base.clone(),
-                post,
+                publish,
             },
         }
     }
@@ -108,7 +108,7 @@ impl Reviews {
         let _claim = self.claims.take(wanted).await?;
         let settings = subject_settings(daemon, &subject).await?;
         let agent = reviewer_agent(request.agent.clone(), &settings)?;
-        let target = subject.target(settings.review.post);
+        let target = subject.target(request.publish);
         let terms = Terms {
             check_after: NonZeroU32::new(settings.review.design_check_after),
             unit: settings.review.unit,

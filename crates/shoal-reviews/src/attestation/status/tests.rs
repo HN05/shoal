@@ -5,7 +5,7 @@ use shoal_core::test_support::properties::config;
 
 use super::*;
 use crate::attestation::fixtures::{influenced, review, reviewer};
-use crate::reviews::ReviewState;
+use crate::reviews::{Publication, ReviewState};
 
 fn whole(reviews: &[Review], commits: u64) -> Vec<Part<'_>> {
     vec![Part {
@@ -169,9 +169,9 @@ fn a_commit_with_only_a_cancelled_review_fails_the_head_while_another_runs() {
 }
 
 #[test]
-fn the_status_links_the_deciding_review_where_it_was_posted() {
-    let posted = Review {
-        posted: Some(Posted::Posted {
+fn the_status_links_the_deciding_review_where_it_was_published() {
+    let published = Review {
+        published: Some(Publication::Published {
             url: "https://forge.test/o/r/pulls/3#review-9".into(),
         }),
         ..review(1, reviewer(), ReviewState::Finished, (0, 0))
@@ -180,14 +180,14 @@ fn the_status_links_the_deciding_review_where_it_was_posted() {
         head_review(&whole(reviews, 1)).and_then(|review| review.status().target_url)
     };
     assert_eq!(
-        link(std::slice::from_ref(&posted)),
+        link(std::slice::from_ref(&published)),
         Some("https://forge.test/o/r/pulls/3#review-9".into())
     );
     let failed = Review {
-        posted: Some(Posted::Failed {
+        published: Some(Publication::Failed {
             error: "refused".into(),
         }),
-        ..posted
+        ..published
     };
     assert_eq!(link(&[failed]), None);
 }

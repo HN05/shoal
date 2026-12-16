@@ -27,11 +27,13 @@ use crate::{
         Records, Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces,
         ThreadRecords, Threads, Worktrees,
     },
+    forge::items::{reference::ItemRef, review::NewReview},
     model::Workspace,
     shoal_dirs, test_support,
 };
 
 mod alerts;
+pub(crate) mod forge;
 mod messages;
 mod notices;
 mod reviewer_spaces;
@@ -87,6 +89,9 @@ impl Fixture {
             notices: Mutex::default(),
             threads_changed: Default::default(),
             in_chat: Default::default(),
+            posted: Mutex::default(),
+            post_failures: Mutex::default(),
+            on_post: Mutex::default(),
         }));
         Self {
             root,
@@ -150,6 +155,12 @@ pub(crate) struct State {
     pub(crate) notices: Mutex<Vec<String>>,
     pub(crate) threads_changed: std::sync::atomic::AtomicUsize,
     pub(crate) in_chat: std::sync::atomic::AtomicBool,
+    /// The reviews posted on the forge, with their PRs.
+    pub(crate) posted: Mutex<Vec<(ItemRef, NewReview)>>,
+    /// How the forge fails the next posts, the first first.
+    pub(crate) post_failures: Mutex<std::collections::VecDeque<forge::PostFailure>>,
+    /// What runs as the forge receives a post, before it records it.
+    pub(crate) on_post: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 impl State {
@@ -196,7 +207,7 @@ impl Supplied {
             threads: Box::new(recorded.clone()),
             messages: Box::new(recorded.clone()),
             alerts: Box::new(recorded.clone()),
-            forge: Box::new(Absent),
+            forge: Box::new(recorded.clone()),
             machines: Box::new(Absent),
             notices: Box::new(recorded.clone()),
             reviewer_spaces: Box::new(recorded.clone()),

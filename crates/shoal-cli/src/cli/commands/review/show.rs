@@ -12,7 +12,7 @@ use crate::{
         output::{Palette, Style},
         ui::{self, Fallback},
     },
-    reviews::{Author, Posted, Review, ReviewState, ReviewTarget, Severity},
+    reviews::{Author, Publication, Review, ReviewState, ReviewTarget, Severity},
 };
 
 use super::Numbered;
@@ -180,11 +180,15 @@ pub(in crate::cli::commands) fn render(review: &Review, palette: Palette) {
         };
         outln!("Influence: {}", palette.paint(style, influence));
     }
-    match &review.posted {
-        Some(Posted::Posted { url }) => outln!("Posted:   {url}"),
-        Some(Posted::Failed { error }) => outln!(
-            "Posted:   {}",
-            palette.paint(Style::Warning, format!("not posted: {error}"))
+    match &review.published {
+        Some(Publication::Published { url }) => outln!("Published: {url}"),
+        Some(Publication::Sending { url }) => outln!(
+            "Published: {}",
+            palette.paint(Style::Warning, format!("{url}, unconfirmed"))
+        ),
+        Some(Publication::Failed { error }) => outln!(
+            "Published: {}",
+            palette.paint(Style::Warning, format!("not published: {error}"))
         ),
         None => {}
     }

@@ -1570,7 +1570,6 @@ and [progress](../../../../../../docs/reference/progress.md).
 ```toml
 [review]
 agent = "codex"            # The reviewer's agent; default: agents.default
-post = true                # Post a reviewer's PR review on the PR
 require_for_pr = "off"     # A new PR needs a finished, resolved review of HEAD
 require_for_ready = "off"  # `shoal ready` needs one too
 require_for_merge = "off"  # `shoal merge` needs one of what merges, a PR or a branch

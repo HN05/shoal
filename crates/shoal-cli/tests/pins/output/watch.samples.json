@@ -255,9 +255,9 @@
       "series": "4083579493ce993013b9bfcee66789b25d020efb",
       "subject": "Read the series"
     },
-    "posted": {
+    "published": {
       "error": "error 1",
-      "posted": "failed"
+      "publication": "failed"
     },
     "reopened": [
       {
@@ -727,7 +727,7 @@
       "base": "base 1",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/13"
     },
     "threads": [
@@ -1040,8 +1040,8 @@
     "created_at": 1795900300,
     "id": 8,
     "number": 1,
-    "posted": {
-      "posted": "posted",
+    "published": {
+      "publication": "published",
       "url": "https://git.example.com/owner/repo/pulls/19"
     },
     "state": "pending",
@@ -1049,7 +1049,7 @@
       "base": "base 5",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/17"
     },
     "verdict": "comment",
@@ -1151,7 +1151,7 @@
       "base": "base 7",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/19"
     },
     "verdict": "request_changes",
@@ -1271,7 +1271,7 @@
       "base": "base 9",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/21"
     },
     "workspace": "workspace 9",
@@ -1389,7 +1389,7 @@
       "base": "base 11",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/23"
     },
     "workspace": "workspace 11",
@@ -1504,7 +1504,7 @@
       "base": "base 13",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/25"
     },
     "workspace": "workspace 13",
@@ -1614,7 +1614,7 @@
       "base": "base 15",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/27"
     },
     "workspace": "workspace 15",
@@ -1741,7 +1741,7 @@
       "base": "base 17",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/29"
     },
     "workspace": "workspace 17",
@@ -1838,7 +1838,7 @@
       "base": "base 19",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
       "kind": "pr",
-      "post": false,
+      "publish": false,
       "url": "https://git.example.com/owner/repo/pulls/31"
     },
     "workspace": "workspace 19",
@@ -2167,5 +2167,28 @@
         "url": "https://git.example.com/owner/repo/pulls/20"
       }
     ]
+  },
+  {
+    "author": {
+      "by": "user"
+    },
+    "created_at": 1795900300,
+    "id": 8,
+    "number": 1,
+    "published": {
+      "publication": "sending",
+      "url": "https://git.example.com/owner/repo/pulls/19"
+    },
+    "state": "pending",
+    "target": {
+      "base": "base 5",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "kind": "pr",
+      "publish": false,
+      "url": "https://git.example.com/owner/repo/pulls/17"
+    },
+    "verdict": "comment",
+    "workspace": "workspace 5",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
   }
 ]

@@ -36,7 +36,7 @@ use super::{
 use crate::{
     config::Effective,
     forge::{
-        ForgeRepo, PullRequest,
+        PullRequest,
         items::{
             action::Action,
             link::ItemKind,
@@ -47,7 +47,6 @@ use crate::{
     model::{Repository, Space, Workspace},
     protocol::ItemContext,
 };
-use shoal_forge::transport::account::Account;
 
 impl Daemon for Manager {
     fn spaces(&self) -> &dyn Spaces {
@@ -264,21 +263,14 @@ impl Threads for Manager {
 }
 
 impl Forge for Manager {
-    fn forge_account<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<(ForgeRepo, Account)>> {
-        Box::pin(self.links.workspace_forge_account(workspace))
-    }
-
     fn post<'a>(
         &'a self,
-        workspace: &'a Workspace,
+        space: &'a SpaceId,
         pull: &'a ItemRef,
         review: NewReview,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
-            let target = ItemContext::space(SpaceSelector::id(&workspace.id)).into();
+            let target = ItemContext::space(SpaceSelector::id(space)).into();
             let pull = Some(pull.clone().into());
             let action = Action::Review(review);
             (self

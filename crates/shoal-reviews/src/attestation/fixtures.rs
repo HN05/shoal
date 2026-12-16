@@ -34,7 +34,7 @@ pub(crate) fn review(
             })
             .collect(),
         reopened: Vec::new(),
-        posted: None,
+        published: None,
         influences: Vec::new(),
         outdated: None,
         part: None,

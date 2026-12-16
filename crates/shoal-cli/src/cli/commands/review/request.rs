@@ -33,6 +33,7 @@ pub(super) async fn request(
         agent: args.agent,
         model: args.model.into(),
         fresh: false,
+        publish: false,
     };
     let review = reviews::request_review(request).send(&ctx.paths).await?;
     ctx.emit(&requested(&review), review)?;
@@ -60,6 +61,7 @@ fn space_request(space: SpaceSelector) -> ReviewRequest {
         agent: None,
         model: Default::default(),
         fresh: false,
+        publish: false,
     }
 }
 

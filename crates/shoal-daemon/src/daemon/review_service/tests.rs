@@ -163,6 +163,7 @@ async fn asked(
         agent: Some("fake".into()),
         model: Default::default(),
         fresh: false,
+        publish: false,
     };
     let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id));
     manager
