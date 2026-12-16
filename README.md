@@ -334,6 +334,9 @@ shoal.send("hello", space=12)
 `shoal python path` prints the directory to put on `PYTHONPATH` elsewhere.
 See [Python](docs/reference/apps.md#python).
 
+A program in another language can run `shoal rpc` and speak JSON-RPC to it
+on standard input and output. See [JSON-RPC](docs/reference/apps.md#json-rpc).
+
 ## Share resources
 
 From a workspace:

@@ -1589,6 +1589,10 @@ with closing(shoal.log(follow=True, limit=1)) as entries:
     print(next(entries).id)
 ```
 
+A program in another language can run `shoal rpc` and speak JSON-RPC on
+standard input and output, as its caller. `shoal rpc --schema` prints the
+methods as an OpenRPC document.
+
 ## Skill
 
 `shoal skill` prints this skill. The daemon keeps the running version

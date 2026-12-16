@@ -1,8 +1,8 @@
 # Apps
 
-This file covers `shoal-apps`: how apps built on Shoal connect to it and keep
-their data in it. The [apps reference](../reference/apps.md) says what an app
-can request.
+This file covers `shoal-apps`, how apps built on Shoal connect to it and keep
+their data in it, and `shoal-rpc`, the public API programs call it through.
+The [apps reference](../reference/apps.md) says what an app can request.
 
 ## Callers
 
@@ -71,3 +71,97 @@ app's entries.
 The daemon's connections keep the socket and the hub link, the scope checks of
 a running watch, and sending this machine's writes of shared entries to its
 hub.
+
+## The public API
+
+The public API is the interface for programs outside Shoal's Rust code, such
+as editor plugins and the bindings of #5755. It is a set of JSON-RPC methods
+that `shoal-rpc` declares and serves through `shoal-client`. The
+[reference](../reference/apps.md#json-rpc) says how a client uses it.
+
+### Boundary
+
+`shoal-client` stays the internal Rust client: it speaks the daemon's
+protocol and refuses a daemon of another release. The public API sits on top
+of it and versions its contract apart from both the release and the daemon's
+protocol. A release that leaves the contract as it was keeps every public
+client working.
+
+Quay still uses `shoal-client`, and the gateway still relays daemon frames to
+remote apps; both keep their release requirement. Moving them onto the public
+API is a proposal for once it covers their needs, such as terminal streams
+and file transfers.
+
+### Versioning
+
+`shoal_rpc::PROTOCOL` holds the contract's version as `major.minor` in a
+string, so that `0.10` stays apart from `0.1`. A client names it in
+`shoal/initialize`, and the session refuses any other value. During 0.x, the
+minor number rises with every change to the contract: a method, a parameter,
+a result, an error or a notification, added, removed or changed. Internal
+changes and fixes that keep the contract leave it as it is. Only the current
+contract exists: no aliases, version ranges or negotiation. Distinguishing
+compatible additions from breaking changes is a proposal for 1.0.
+
+### Declarations
+
+Each method is its parameters type, which implements `Declaration`: the
+method's name, the `shoal-client` operation it calls, whether it reads or
+writes, the parameter naming its target, the refusal codes it reports and
+the notification it starts. Its doc comment describes the method, and its
+`Method::call` delegates to the client operation. `methods::each` lists the
+methods once. The catalog, the session's dispatch and the OpenRPC document
+all walk that list, so a method's schema and the parameters its handler
+reads come from one type.
+
+### Wire representation
+
+The methods reuse `shoal-protocol`'s types. Where their serialization breaks
+the public wire rules, the catalog rewrites their schemas once, and the
+session converts each value along its schema:
+
+- An integer with a 64-bit format travels as a decimal string, so Lua and
+  JavaScript keep it exact. `UnixTime` stays a number, since Unix seconds lie
+  well within the range every client reads exactly. Counts of type `usize`
+  and narrower integers stay numbers.
+- A null field of an object is left out, and the schema makes it optional.
+  Null values of a map stay.
+- A value under a union takes the branch whose constant tag it carries.
+  Where no tag decides, every branch applies, and the catalog tests check
+  that the published schemas describe what the session sends.
+
+A type that differs between what the session reads and what it sends, such
+as one with defaulted fields, gets a second definition with the suffix
+`Input` for its parameters.
+
+Some reused records still carry enum values in kebab case, such as a
+resolution's `false-positive`, and some unions tag their branches by a field
+other than `kind`. Parameters the methods declare themselves use snake case.
+#5862 tracks the records.
+
+### Sessions
+
+`session::serve` reads framed messages from one client until its input ends.
+It answers `shoal/initialize` itself and dispatches other requests on
+tasks, at most 16 running at once; the rest wait for a slot. Responses and
+notifications share one ordered queue to the output.
+
+- A cancellation drops a request that waits for a slot, and interrupts a
+  read in flight. A write runs to its end once dispatched, so a cancellation
+  never claims to undo one. A request gets exactly one response.
+- A subscription sends nothing until its reply is queued. It sends only while
+  it is in the connection's table, under that table's lock, so no update
+  follows an unsubscribe's reply.
+- When the input ends, the session cancels what it can, ends every
+  subscription and waits for the writes in flight.
+
+`shoal rpc` runs without the CLI's supervision. A request that would reach
+spaces outside the caller's scope therefore fails with `scope_denied` and the
+spaces it asked for, rather than requesting an approval of the `shoal rpc`
+command line.
+
+### Later extensions
+
+These are proposals that follow their providers: per-topic space selection
+once #4617 lands, changing an open subscription's selection, and following a
+live selector path such as `s12/t:open` once #5649, #5650 and #5651 land.

@@ -28,6 +28,138 @@ the types they carry. It also holds the logic over them that needs no
 connection, such as where a space's agent sessions keep their files on this
 machine.
 
+## JSON-RPC
+
+A program in any language, such as an editor plugin, calls Shoal through
+`shoal rpc`. The process serves Shoal's public API over JSON-RPC 2.0 on its
+standard input and output until its input ends. One process serves many
+requests at once while subscriptions send updates. It acts as the caller
+that starts it: an agent's process with its scope, the user's terminal as
+the user. Diagnostics go to standard error, never to the protocol stream.
+
+`shoal rpc --schema` prints the API's [OpenRPC](https://spec.open-rpc.org/)
+1.4 description and exits. It needs no daemon. Bindings are generated from it.
+
+### Messages
+
+Each message is a `Content-Length` header giving the body's length in UTF-8
+bytes, a blank line (`\r\n\r\n`), then the JSON body, as in the LSP base
+protocol. Other headers are read and ignored. A malformed header ends the
+session with a parse error. Batches are not supported.
+
+A request names its method and gives its parameters by name, as an object.
+Its ID is an integer or a string, unique among the requests still pending:
+
+```json
+{"jsonrpc": "2.0", "id": 4, "method": "shoal/threads/post",
+ "params": {"thread": "s12/t3", "text": "Looks good!"}}
+```
+
+### Initialize
+
+Send `shoal/initialize` once, before any other request, with the protocol
+the bindings speak and their name:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "shoal/initialize",
+ "params": {"protocol": "0.1", "client": "shoal.lua"}}
+```
+
+The result gives the server's `protocol` and the Shoal release as `version`.
+The protocol must match exactly. Another value fails with
+`protocol_mismatch`, whose details name both, and the connection stays
+uninitialized. Initialize again only on a new connection.
+
+The protocol is `major.minor`, a string. Its minor number rises with every
+change to a method, parameter, result, error or notification, and stays
+through releases that change none.
+
+### Methods
+
+Each method is `shoal/<subject>/<operation>`:
+
+| Method | Does |
+| --- | --- |
+| `shoal/spaces/list` | List the spaces on this machine the caller reads, or with `question: "control"` controls |
+| `shoal/spaces/status` | Inspect a space: links, agents, leases and assignment |
+| `shoal/spaces/resolve` | Resolve one [selector](../design/cli.md#selectors), such as `s12/t3` |
+| `shoal/spaces/resolve_set` | Resolve a page of what selectors name together, such as `s:-done` |
+| `shoal/agents/list` | List the running agents with their turn state |
+| `shoal/threads/list` | List a space's threads, or those of the spaces the caller controls |
+| `shoal/threads/inbox` | Read the threads that wait for the user |
+| `shoal/threads/show` | Read a thread with its posts and edits |
+| `shoal/threads/open` | Open a thread, such as a request on code |
+| `shoal/threads/post` | Post in a thread, with code, a surface or an answer |
+| `shoal/threads/resolve` | Resolve a thread |
+| `shoal/threads/await_post` | Wait for the other side's next post |
+| `shoal/edits/list` | List the edits Shoal attributed in a worktree |
+| `shoal/approvals/list` | List pending approval requests |
+| `shoal/subscriptions/subscribe` | Follow records as they change |
+| `shoal/subscriptions/unsubscribe` | Stop following them |
+
+The OpenRPC description gives each method's parameters, result and the
+`shoal-client` operation it calls.
+
+### Values
+
+- Selectors are strings, such as `s12/t3`. IDs are opaque strings.
+- A 64-bit integer, such as a post's `id`, is a decimal string, so every
+  language keeps it exact. Counts and other integers are numbers.
+- Timestamps are Unix seconds.
+- A field without a value is left out.
+- A choice is a snake-case string, and an object of one of several kinds
+  carries its `kind`. Some records still differ, such as a resolved
+  thread's `outcome: "false-positive"`; the OpenRPC description gives each
+  one's exact values.
+
+### Errors
+
+| `error.code` | Means |
+| --- | --- |
+| -32700 | The body is not JSON, or a header is malformed |
+| -32600 | The message is no valid request, or its ID is pending |
+| -32601 | No such method |
+| -32602 | The parameters are not an object, or not the method's |
+| -32603 | The method failed unexpectedly, a bug to report |
+| -32002 | A request came before `shoal/initialize` |
+| -32800 | The request was cancelled |
+| 1 | Shoal failed the request |
+
+For code 1, `error.data.code` says what failed, such as `not_found`,
+`scope_denied` or `protocol_mismatch`. `error.data.details` carries what a
+client acts on: the approval request of `approval_pending` or
+`approval_denied`, the machine of `held`, the spaces of `scope_denied`. Act
+on the code, never on the message.
+
+### Cancel
+
+`$/cancelRequest` with the request's ID in `params.id` cancels it:
+
+- A request that waits its turn or a read, such as `await_post`, answers
+  with -32800.
+- A request that changes something runs to its end once it started, and
+  answers with its result or error.
+- An unknown or answered ID is ignored, and the notification has no reply.
+
+A connection that closes cancels what it can. A write it closed during may
+have run, so check before repeating it.
+
+### Subscriptions
+
+`shoal/subscriptions/subscribe` takes `topics`, such as `["spaces",
+"threads"]`, and answers with the subscription's ID on this connection.
+Updates follow as `shoal/subscriptions/update` notifications that name it:
+
+- `snapshot`, first, with every record, and again with `resynced` after the
+  daemon restarted; a record it lacks was removed meanwhile;
+- `changed`, with a record as it is now;
+- `removed`, with a record's key;
+- `ended`, with the failure, after which none follow.
+
+Records are those [Follow changes](#follow-changes) describes.
+`shoal/subscriptions/unsubscribe` stops one, and no update follows its
+reply. After reconnecting, subscribe again for a fresh snapshot.
+
 ## Python
 
 A Python script uses Shoal through the package `shoal`, which runs the CLI

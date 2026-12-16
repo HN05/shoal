@@ -103,6 +103,10 @@ The protocol keeps no compatibility promise, as
 [Compatibility](../../AGENTS.md#compatibility) says: a daemon refuses a client
 of another release.
 
+Programs in other languages and editor plugins use the public API instead:
+JSON-RPC methods that `shoal rpc` serves through `shoal-client`, versioned
+apart from the release. [The public API](apps.md#the-public-api) covers it.
+
 ### Crates
 
 The crates split Shoal by who runs the code, so a change rebuilds only the
