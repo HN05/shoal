@@ -13417,5 +13417,49 @@
       "the CI runs of r12 lists only its newest; older ones are left out"
     ],
     "total": 22
+  },
+  {
+    "lines": [
+      {
+        "line": {
+          "blockers": [
+            {
+              "kind": "entity",
+              "selector": "i42"
+            },
+            {
+              "kind": "named",
+              "name": "setup of s6"
+            }
+          ],
+          "chat": false,
+          "kind": "space",
+          "machine": "m1",
+          "mode": "plan",
+          "name": "Fix login",
+          "prs": [
+            {
+              "selector": "pr14",
+              "state": {
+                "checks": {
+                  "names": [
+                    "test"
+                  ],
+                  "state": "failed"
+                },
+                "conflicts": true,
+                "draft": true,
+                "error": "reviews lookup failed: timed out",
+                "review": "changes_requested",
+                "state": "open"
+              }
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s6"
+      }
+    ],
+    "total": 1
   }
 ]

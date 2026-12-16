@@ -71,6 +71,7 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Viewed {
         Items(Vec<crate::output::view::Shown>),
         Urls(Vec<String>),
@@ -79,8 +80,26 @@ crate::output::one_of! {
         Thread(shoal_protocol::threads::Thread),
         Review(shoal_protocol::reviews::Review),
         Overview(shoal_protocol::sections::Overview),
+        Sessions(SessionView),
         Section(shoal_protocol::sections::Content),
     }
+}
+
+/// A space's session section, with what this machine finds of its
+/// sessions: their terminal sessions and transcripts.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct SessionView {
+    pub section: shoal_selectors::Section,
+    #[serde(flatten)]
+    pub sessions: shoal_protocol::sections::Sessions,
+    /// Where its agents' terminals opened.
+    pub places: Vec<shoal_protocol::sessions::Origin>,
+    pub terminal_sessions: Vec<shoal_protocol::sessions::TerminalSession>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_sessions_error: Option<String>,
+    pub transcripts: Vec<shoal_protocol::transcripts::Transcript>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcripts_error: Option<String>,
 }
 
 crate::output::one_of! {

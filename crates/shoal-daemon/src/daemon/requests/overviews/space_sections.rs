@@ -5,7 +5,7 @@ use shoal_protocol::log::LogFilter;
 use shoal_protocol::model::Checkpoint;
 use shoal_protocol::protocol::EditFilter;
 use shoal_protocol::protocol::{ConfigMethod, ConfigTarget, SpaceMethod};
-use shoal_protocol::sections::{Content, DiffPage};
+use shoal_protocol::sections::{Content, DiffPage, SpaceFields};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Kind, Section};
 
@@ -44,10 +44,12 @@ impl<'a> SpaceReads<'a> {
             Section::Progress
             | Section::Blocker
             | Section::Lease
+            | Section::Session
             | Section::Usage
             | Section::Permission
             | Section::Cleanup => {
-                let held = self.status_sections().await?.into_iter();
+                let (_, held) = self.status_sections().await?;
+                let held = held.into_iter();
                 let mut held = held.filter(|content| content.section() == section);
                 held.next()
                     .ok_or_else(|| anyhow::anyhow!("no {section} in the status"))
@@ -58,11 +60,6 @@ impl<'a> SpaceReads<'a> {
             Section::Checkpoint => self.checkpoints().await,
             Section::File => Ok(Content::File {
                 files: self.manager.spaces.attached_files(&self.space).await?,
-            }),
-            Section::Session => Ok(Content::Session {
-                sessions: (self.manager.spaces)
-                    .space_sessions(self.manager, &self.space)
-                    .await?,
             }),
             Section::Diff => self.diff(page).await,
             Section::Config => {
@@ -88,18 +85,25 @@ impl<'a> SpaceReads<'a> {
         }
     }
 
-    /// Every section of the space, its status read once.
-    pub(super) async fn every_section(&self) -> Vec<(Section, Result<Content>)> {
+    /// The space's own fields and every section of the space, its status
+    /// read once.
+    pub(super) async fn every_section(
+        &self,
+    ) -> (Option<SpaceFields>, Vec<(Section, Result<Content>)>) {
         if let Err(error) = self.readable().await {
             let unread = |section: &Section| (*section, Err(anyhow::anyhow!("{error:#}")));
-            return Section::of(Kind::Space).iter().map(unread).collect();
+            return (None, Section::of(Kind::Space).iter().map(unread).collect());
         }
         let mut sections = Vec::new();
+        let mut fields = None;
         match self.status_sections().await {
-            Ok(held) => sections.extend(
-                held.into_iter()
-                    .map(|content| (content.section(), Ok(content))),
-            ),
+            Ok((own, held)) => {
+                fields = Some(own);
+                sections.extend(
+                    held.into_iter()
+                        .map(|content| (content.section(), Ok(content))),
+                );
+            }
             Err(error) => sections.push((Section::Progress, Err(error))),
         }
         for section in Section::of(Kind::Space) {
@@ -115,7 +119,7 @@ impl<'a> SpaceReads<'a> {
                 .position(|kind| kind == section)
         };
         sections.sort_by_key(|(section, _)| order(section));
-        sections
+        (fields, sections)
     }
 
     /// Refuses a space whose sections the caller may not read as its
@@ -141,13 +145,20 @@ impl<'a> SpaceReads<'a> {
         }
     }
 
-    async fn status_sections(&self) -> Result<Vec<Content>> {
+    /// The space's own fields and the sections its status holds.
+    async fn status_sections(&self) -> Result<(SpaceFields, Vec<Content>)> {
         let mut status = (self.manager.spaces)
             .space_status(self.manager, &self.space)
             .await?;
         status.tokens = self.manager.usage.latest_turn(status.space.id()).await?;
         let places = self.manager.agents.space_places(self.manager, &self.space);
-        Ok(Content::of_status(status, places.await?.executions))
+        let sessions = (self.manager.spaces).space_sessions(self.manager, &self.space);
+        let executions = places.await?.executions;
+        let fields = SpaceFields::of(&status);
+        Ok((
+            fields,
+            Content::of_status(status, executions, sessions.await?),
+        ))
     }
 
     async fn log(&self, limit: u32) -> Result<Content> {

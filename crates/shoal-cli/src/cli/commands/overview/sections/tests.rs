@@ -10,10 +10,37 @@ fn cleanup_names_when_its_grace_period_ends() {
         reason: CleanupReason::Held,
         at: Some(UnixTime::from_seconds(1_795_900_000)),
         completion: None,
+        pr_watch: None,
         error: None,
     };
     let lines = cleanup_lines(&cleanup, Palette::stdout(true));
     assert!(lines[1].starts_with("grace period ends at "), "{lines:?}");
+}
+
+#[test]
+fn cleanup_names_each_watched_pr_and_why_the_watch_failed() {
+    let url = "https://forge.example/team/repo/pulls/12";
+    let cleanup = Cleanup {
+        reason: CleanupReason::Held,
+        at: None,
+        completion: None,
+        pr_watch: Some(Registration {
+            kind: RegistrationKind::Watch {
+                urls: vec![url.parse().unwrap()],
+                merged_head: None,
+            },
+            error: Some("the forge refused the lookup".into()),
+        }),
+        error: None,
+    };
+    let lines = cleanup_lines(&cleanup, Palette::stdout(true));
+    assert_eq!(
+        lines[1..],
+        [
+            format!("PR watch: {url}"),
+            "PR watch failed: the forge refused the lookup".to_owned()
+        ]
+    );
 }
 
 #[test]
@@ -163,5 +190,65 @@ fn inherited_labels_say_so() {
     assert_eq!(
         lines(&labels, Palette::stdout(true)),
         ["bug  Meaning", "area/cli (inherited)  Meaning"]
+    );
+}
+
+#[test]
+fn usage_names_each_ci_job_and_what_holds_a_waiting_one() {
+    let job = serde_json::json!({
+        "job": {"handle": "h", "id": 3, "labels": [], "name": "lint", "run": 9},
+        "run": {"commit": "abc", "trigger": {"pull": {"number": 12}},
+            "url": "https://forge.example/team/repo/actions/runs/9"},
+    });
+    let running = shoal_protocol::sections::RunningJob {
+        name: "ci-lint".into(),
+        job: Some(serde_json::from_value(job.clone()).unwrap()),
+        usage: None,
+    };
+    let usage = SpaceUsage {
+        jobs: vec![running],
+        waiting_jobs: serde_json::from_value(serde_json::json!([{
+            "id": "q-1", "kind": "job", "name": "ci-test", "agent": "none", "state": "queued",
+            "position": 1, "created_at": 0, "repository_id": null, "space_id": null,
+            "job": job,
+            "wait": {"state": "held", "held_by": {"reason": "memory", "needed": 3, "left": 1}},
+        }]))
+        .unwrap(),
+        ..SpaceUsage::default()
+    };
+    let lines = usage_lines(&usage);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(
+        lines[0].starts_with("job ci-lint  ") && lines[0].contains("lint"),
+        "{lines:?}"
+    );
+    assert!(
+        lines[1].starts_with("waiting job ci-test  ") && lines[1].contains("held by"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn usage_shows_the_latest_turn_its_tokens_and_context() {
+    let usage = SpaceUsage {
+        tokens: Some(
+            serde_json::from_value(serde_json::json!({
+                "execution": "e1", "session": "s1", "number": 1,
+                "model": "claude-opus-5-5", "responses": 1,
+                "tokens": {"uncached": 3, "cache_read": 2_000, "cache_write_5m": 40,
+                    "cache_write_1h": 0, "output": 7, "reasoning": 0},
+                "cache_hit": true, "context": 2_050,
+            }))
+            .unwrap(),
+        ),
+        ..SpaceUsage::default()
+    };
+    assert_eq!(
+        usage_lines(&usage),
+        [
+            "latest turn: turn 1, claude-opus-5-5, 1 response",
+            "tokens: 3 uncached, 2.0k cache reads, 40 cache writes, 7 output",
+            "context: 2.0k, cache hit on first request",
+        ]
     );
 }

@@ -98,6 +98,7 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         status,
         links: Vec::new(),
         chat: false,
+        mode: None,
         blockers: Vec::new(),
         reported: None,
     }

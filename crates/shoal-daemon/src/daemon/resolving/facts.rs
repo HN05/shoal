@@ -37,6 +37,7 @@ pub(super) fn here(
         status: ListStatus::of(space),
         links,
         chat: space.worktree().is_none(),
+        mode: space.mode.clone(),
         blockers: blockers(space.progress.as_ref()),
         reported: None,
     })
@@ -80,6 +81,7 @@ pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> S
         status: space.status,
         links,
         chat: space.worktree.is_none(),
+        mode: space.mode.clone(),
         blockers: blockers(space.progress.as_ref()),
         reported: Some(Reported {
             threads: space.threads.clone(),

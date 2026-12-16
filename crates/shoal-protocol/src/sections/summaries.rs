@@ -44,13 +44,15 @@ impl Content {
                     + usize::from(leases.containers.is_some());
                 count(held, 0)
             }
-            Self::Session { sessions } => count(sessions.sessions.len(), 0),
+            Self::Session(sessions) => count(sessions.sessions.sessions.len(), 0),
             // Left-running processes or a recorded turn are usage too, once
             // every execution has exited.
             Self::Usage(usage) => {
                 let used = !usage.executions.is_empty()
                     || usage.leftover_count > 0
-                    || usage.tokens.is_some();
+                    || usage.tokens.is_some()
+                    || !usage.jobs.is_empty()
+                    || !usage.waiting_jobs.is_empty();
                 used.then_some(Summary::Count {
                     count: usage.executions.len(),
                     noted: usage.leftover_count,

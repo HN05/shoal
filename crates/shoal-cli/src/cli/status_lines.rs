@@ -1,3 +1,4 @@
+use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::forge::activity::status::ReviewState;
 use shoal_protocol::forge::items::item::ItemState;
 use shoal_protocol::queue::holds::size_label;
@@ -95,6 +96,13 @@ fn space_state(space: &SpaceLine, palette: Palette) -> String {
     if space.chat {
         parts.push("chat".to_owned());
     }
+    let default_mode = if space.chat {
+        ModeName::CHAT
+    } else {
+        ModeName::DEFAULT
+    };
+    let mode = space.mode.as_ref().filter(|mode| **mode != default_mode);
+    parts.extend(mode.map(ToString::to_string));
     parts.push(palette.paint(space.status.style(), space.status.to_string()));
     parts.extend(space.machine.map(|machine| machine.to_string()));
     parts.extend(space.prs.iter().map(|pr| linked_pr(pr, palette)));

@@ -34,6 +34,7 @@ impl Describing<'_> {
         Ok(SpaceLine {
             name: facts.name.clone(),
             chat: facts.chat,
+            mode: facts.mode.clone(),
             status: facts.status,
             machine,
             prs,

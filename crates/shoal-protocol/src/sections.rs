@@ -17,8 +17,10 @@ use crate::time::UnixTime;
 use crate::transcripts::SpaceSessions;
 
 pub use diffs::{DiffPage, FilePatch};
+pub use space_fields::{Setup, SpaceFields, WorktreeFields};
 
 mod diffs;
+mod space_fields;
 mod space_status;
 mod summaries;
 
@@ -54,9 +56,7 @@ pub enum Content {
         files: Vec<SentFile>,
     },
     Lease(Box<Leases>),
-    Session {
-        sessions: SpaceSessions,
-    },
+    Session(Box<Sessions>),
     Usage(Box<SpaceUsage>),
     Permission {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,31 +137,79 @@ pub struct StepBlocker {
 
 #[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Leases {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub holds: Vec<SpaceHold>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub ports: Vec<PortReservation>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub resources: Vec<ResourceLease>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub simulators: Vec<Simulator>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub containers: Option<crate::containers::ContainerProject>,
 }
 
+/// A space's agent, how it runs now, and the sessions its agents
+/// reported.
+#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Sessions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::agent::Agent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<crate::config::modes::ModeName>,
+    /// Its agent's turn, while the agent runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<crate::state::AgentState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_cache_expires_at: Option<UnixTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sleep: Option<crate::state::Sleep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_at: Option<UnixTime>,
+    /// Why its agent is asleep, while it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asleep: Option<crate::model::Asleep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<crate::model::AgentRestart>,
+    /// The launch or restore of its agent while it waits in the queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued: Option<crate::model::QueueEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_retry: Option<crate::executions::TurnRetry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy_retry: Option<crate::executions::ProxyRetry>,
+    pub sessions: SpaceSessions,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceUsage {
     /// The executions of its agents and commands.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub executions: Vec<Execution>,
     /// The processes its commands left running, of `leftover_count` in all.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub leftovers: Vec<Leftover>,
     #[serde(default)]
     pub leftover_count: usize,
     /// The latest turn whose usage its agents recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<crate::usage::Turn>,
+    /// The CI jobs that run for its PRs and branch.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<RunningJob>,
+    /// The CI jobs for its PRs and branch that wait to start.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_jobs: Vec<crate::model::QueueEntry>,
+}
+
+/// A CI job that runs in a workspace of its own, by that workspace's name.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct RunningJob {
+    pub name: crate::space_names::SpaceName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<Box<crate::model::QueuedJob>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<crate::model::WorkspaceUsage>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -171,6 +219,10 @@ pub struct Cleanup {
     pub at: Option<UnixTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion: Option<Completion>,
+    /// The PRs whose merge cleanup waits for, or the head a PR's
+    /// merge was acknowledged at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr_watch: Option<crate::links::pr::Registration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -180,6 +232,8 @@ pub struct Cleanup {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
     pub line: StatusLine,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Box<SpaceFields>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relations: Vec<RelationSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -240,7 +294,7 @@ impl Content {
             Self::Checkpoint { .. } => Section::Checkpoint,
             Self::File { .. } | Self::AlertFile { .. } => Section::File,
             Self::Lease(_) => Section::Lease,
-            Self::Session { .. } => Section::Session,
+            Self::Session(_) => Section::Session,
             Self::Usage(_) => Section::Usage,
             Self::Permission { .. } => Section::Permission,
             Self::Cleanup(_) => Section::Cleanup,

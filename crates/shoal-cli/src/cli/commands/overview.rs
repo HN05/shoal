@@ -1,6 +1,7 @@
-use anyhow::Result;
-use shoal_protocol::sections::{Overview, RelationSummary, SectionSummary, Summary};
-use shoal_selectors::{Kind, Section, Shown, Viewed};
+use anyhow::{Result, bail};
+use shoal_protocol::sections::{Content, Overview, RelationSummary, SectionSummary, Summary};
+use shoal_protocol::time::UnixTime;
+use shoal_selectors::{Kind, Section, Selector, Shown, Viewed};
 
 use crate::cli::{
     args::items::ViewArgs,
@@ -10,7 +11,9 @@ use crate::cli::{
     ui,
 };
 
+mod fields;
 mod sections;
+pub(super) mod sessions;
 
 /// Which part of a long section to show.
 pub(super) struct Page {
@@ -57,7 +60,27 @@ pub(super) async fn show(
                 }
             }
             ctx.show(overview, |overview| {
-                for line in overview_lines(overview, palette) {
+                for line in overview_lines(overview, palette, UnixTime::now()) {
+                    outln!("{line}");
+                }
+            })?;
+        }
+        Some(Section::Session) if let Selector::Space(number) = selector => {
+            let content = crate::client::overviews::section(
+                &ctx.paths,
+                selector,
+                Section::Session,
+                context,
+                repository,
+                page.limit,
+                page.after,
+            );
+            let Content::Session(agent) = content.await? else {
+                bail!("the daemon answered a session section with another section");
+            };
+            let view = sessions::view(ctx, number, *agent).await?;
+            ctx.show(view, |view| {
+                for line in sessions::lines(view, number, palette, UnixTime::now()) {
                     outln!("{line}");
                 }
             })?;
@@ -88,7 +111,7 @@ pub(super) async fn preview(ctx: &crate::cli::context::Context, id: &str) -> Res
     };
     match shown.await {
         Ok(overview) => {
-            for line in overview_lines(&overview, palette) {
+            for line in overview_lines(&overview, palette, UnixTime::now()) {
                 outln!("{line}");
             }
         }
@@ -97,17 +120,19 @@ pub(super) async fn preview(ctx: &crate::cli::context::Context, id: &str) -> Res
     Ok(0)
 }
 
-/// The entity's status line, then a line per relation and per section,
-/// each starting with the relative selector that shows more.
-fn overview_lines(overview: &Overview, palette: Palette) -> Vec<String> {
-    let mut rows: Vec<(String, String)> = (overview.relations.iter())
-        .map(|relation| {
-            (
-                format!("/{}", relation.step.prefix()),
-                relation_text(relation),
-            )
-        })
-        .collect();
+/// The entity's status line, then a line per field a space records, and
+/// a line per relation and per section, each starting with the relative
+/// selector that shows more.
+fn overview_lines(overview: &Overview, palette: Palette, now: UnixTime) -> Vec<String> {
+    let mut rows = (overview.fields.as_deref())
+        .map(|own| fields::rows(own, palette, now))
+        .unwrap_or_default();
+    rows.extend((overview.relations.iter()).map(|relation| {
+        (
+            format!("/{}", relation.step.prefix()),
+            relation_text(relation),
+        )
+    }));
     rows.extend((overview.sections.iter()).map(|summary| {
         (
             format!("/{}", summary.section),

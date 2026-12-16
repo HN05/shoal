@@ -9,6 +9,7 @@ fn space_line() -> StatusLine {
         line: Line::Space(SpaceLine {
             name: "Store change log rollout".into(),
             chat: true,
+            mode: None,
             status: ListStatus::Working,
             machine: Some("m1".parse().unwrap()),
             prs: Vec::new(),
@@ -21,6 +22,7 @@ fn space_line() -> StatusLine {
 fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
     let overview = Overview {
         line: space_line(),
+        fields: None,
         relations: vec![
             RelationSummary {
                 step: Kind::Space,
@@ -51,7 +53,7 @@ fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
         partial: Vec::new(),
     };
     assert_eq!(
-        overview_lines(&overview, Palette::stdout(true)),
+        overview_lines(&overview, Palette::stdout(true), UnixTime::from_seconds(0)),
         [
             "s12  Store change log rollout  chat · working · m1",
             "  /s         2 spaces, 1 blocked or waiting",

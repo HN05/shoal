@@ -1,12 +1,14 @@
 use shoal_protocol::forge::activity::view::ListedCommits;
 use shoal_protocol::forge::ci::run_view::RunJob;
 use shoal_protocol::forge::conventions::labels::LabelSource;
+use shoal_protocol::links::pr::{Registration, RegistrationKind};
 use shoal_protocol::sections::{
     Cleanup, Content, DiffPage, Leases, MachineUsage, SpaceUsage, StepBlocker,
 };
 use shoal_protocol::time::UnixTime;
 
 use crate::cli::output::{Palette, Style};
+use crate::cli::ui;
 
 /// The lines a section shows, or a line saying it holds nothing.
 pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
@@ -34,7 +36,7 @@ pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
             .collect(),
         Content::AlertFile { files } => files.iter().map(|file| file.name.clone()).collect(),
         Content::Lease(leases) => lease_lines(leases),
-        Content::Session { sessions } => (sessions.sessions.iter())
+        Content::Session(sessions) => (sessions.sessions.sessions.iter())
             .map(|session| {
                 let current = if session.current { "  current" } else { "" };
                 format!("{}  {}{current}", session.agent, session.session)
@@ -238,8 +240,13 @@ fn lease_lines(leases: &Leases) -> Vec<String> {
     });
     let ports = (leases.ports.iter())
         .map(|port| format!("port {} {} as {}", port.name, port.port, port.env_var));
-    let resources = (leases.resources.iter())
-        .map(|lease| format!("resource {} {} ({})", lease.pool, lease.name, lease.mode));
+    let resources = (leases.resources.iter()).map(|lease| {
+        let repository = super::super::resources::repository_path(lease);
+        format!(
+            "resource {} {} ({}){repository}",
+            lease.pool, lease.name, lease.mode
+        )
+    });
     let simulators =
         (leases.simulators.iter()).map(|sim| format!("simulator {} {}", sim.device, sim.runtime));
     let containers = leases.containers.iter().map(|_| "containers".to_owned());
@@ -265,9 +272,49 @@ fn usage_lines(usage: &SpaceUsage) -> Vec<String> {
         lines.push(format!("and {unlisted} more processes left running"));
     }
     if let Some(turn) = &usage.tokens {
-        lines.push(format!("latest turn: {}", crate::cli::turns::line(turn)));
+        lines.extend(turn_lines(turn));
     }
+    lines.extend(usage.jobs.iter().map(|job| {
+        let subject = job.job.as_deref().map(ui::job_subject).unwrap_or_default();
+        let used = job.usage.as_ref().map(ui::usage_label).unwrap_or_default();
+        format!("job {}  {subject}  {used}", job.name)
+            .trim_end()
+            .to_owned()
+    }));
+    lines.extend(usage.waiting_jobs.iter().map(|entry| {
+        let subject = entry
+            .job
+            .as_deref()
+            .map(ui::job_subject)
+            .unwrap_or_default();
+        let held = (entry.wait.as_ref())
+            .and_then(|wait| ui::wait_label(wait, false))
+            .unwrap_or_default();
+        format!("waiting job {}  {subject}  {held}", entry.name)
+            .trim_end()
+            .to_owned()
+    }));
     lines
+}
+
+/// The latest turn by its place in its session, then its tokens and the
+/// context of its last response.
+fn turn_lines(turn: &shoal_protocol::usage::Turn) -> [String; 3] {
+    use crate::cli::turns;
+    let responses = match turn.responses {
+        1 => "1 response".to_owned(),
+        count => format!("{count} responses"),
+    };
+    let model = turn.model.as_deref().unwrap_or("unknown model");
+    [
+        format!("latest turn: turn {}, {model}, {responses}", turn.number),
+        format!("tokens: {}", turns::tokens(&turn.tokens)),
+        format!(
+            "context: {}, {}",
+            turns::count(turn.context),
+            turns::cache(turn)
+        ),
+    ]
 }
 
 fn permission_lines(permissions: &shoal_protocol::config::permissions::Permissions) -> Vec<String> {
@@ -284,8 +331,24 @@ fn cleanup_lines(cleanup: &Cleanup, palette: Palette) -> Vec<String> {
     if cleanup.completion.is_some() {
         lines.push("done".to_owned());
     }
+    if let Some(watch) = &cleanup.pr_watch {
+        lines.extend(pr_watch_lines(watch, palette));
+    }
     if let Some(error) = &cleanup.error {
         lines.push(palette.paint(Style::Error, format!("cleanup failed: {error}")));
+    }
+    lines
+}
+
+fn pr_watch_lines(watch: &Registration, palette: Palette) -> Vec<String> {
+    let mut lines: Vec<String> = match &watch.kind {
+        RegistrationKind::Watch { urls, .. } => (urls.iter())
+            .map(|url| format!("PR watch: {url}"))
+            .collect(),
+        RegistrationKind::Acknowledgement { head } => vec![format!("PR watch: {head}")],
+    };
+    if let Some(error) = &watch.error {
+        lines.push(palette.paint(Style::Warning, format!("PR watch failed: {error}")));
     }
     lines
 }

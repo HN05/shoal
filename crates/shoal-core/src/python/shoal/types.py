@@ -886,6 +886,7 @@ class Cleanup:
     reason: CleanupReason
     at: Optional[UnixTime] = _runtime.field(absent=None)
     completion: Optional[Completion] = _runtime.field(absent=None)
+    pr_watch: Optional[Registration2] = _runtime.field(absent=None)
     error: Optional[str] = _runtime.field(absent=None)
 
 
@@ -1260,6 +1261,7 @@ class ContentCleanup:
     reason: CleanupReason
     at: Optional[UnixTime] = _runtime.field(absent=None)
     completion: Optional[Completion] = _runtime.field(absent=None)
+    pr_watch: Optional[Registration2] = _runtime.field(absent=None)
     error: Optional[str] = _runtime.field(absent=None)
 
 
@@ -1325,10 +1327,10 @@ class ContentLabel:
 @dataclass(frozen=True)
 class ContentLease:
     section: Literal["lease"]
-    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
-    ports: Optional[List[PortReservation]] = _runtime.field(absent=None)
-    resources: Optional[List[ResourceLease]] = _runtime.field(absent=None)
-    simulators: Optional[List[Simulator]] = _runtime.field(absent=None)
+    holds: List[SpaceHold]
+    ports: List[PortReservation]
+    resources: List[ResourceLease]
+    simulators: List[Simulator]
     containers: Optional[ContainerProject] = _runtime.field(absent=None)
 
 
@@ -1385,6 +1387,17 @@ class ContentRunUsage:
 @dataclass(frozen=True)
 class ContentSession:
     section: Literal["session"]
+    agent: Optional[Agent] = _runtime.field(absent=None)
+    mode: Optional[str] = _runtime.field(absent=None)
+    turn: Optional[AgentState] = _runtime.field(absent=None)
+    prompt_cache_expires_at: Optional[UnixTime] = _runtime.field(absent=None)
+    sleep: Optional[Sleep] = _runtime.field(absent=None)
+    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
+    asleep: Optional[Asleep] = _runtime.field(absent=None)
+    restart: Optional[AgentRestart] = _runtime.field(absent=None)
+    queued: Optional[QueueEntry] = _runtime.field(absent=None)
+    turn_retry: Optional[TurnRetry] = _runtime.field(absent=None)
+    proxy_retry: Optional[ProxyRetry] = _runtime.field(absent=None)
     sessions: SpaceSessions
 
 
@@ -1397,10 +1410,12 @@ class ContentThreadDiff:
 @dataclass(frozen=True)
 class ContentUsage:
     section: Literal["usage"]
-    executions: Optional[List[Execution]] = _runtime.field(absent=None)
-    leftovers: Optional[List[Leftover]] = _runtime.field(absent=None)
+    executions: List[Execution]
+    leftovers: List[Leftover]
     leftover_count: int
     tokens: Optional[Turn] = _runtime.field(absent=None)
+    jobs: Optional[List[RunningJob]] = _runtime.field(absent=None)
+    waiting_jobs: Optional[List[QueueEntry]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -3843,10 +3858,10 @@ class Leases:
 
 @dataclass(frozen=True)
 class Leases2:
-    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
-    ports: Optional[List[PortReservation]] = _runtime.field(absent=None)
-    resources: Optional[List[ResourceLease]] = _runtime.field(absent=None)
-    simulators: Optional[List[Simulator]] = _runtime.field(absent=None)
+    holds: List[SpaceHold]
+    ports: List[PortReservation]
+    resources: List[ResourceLease]
+    simulators: List[Simulator]
     containers: Optional[ContainerProject] = _runtime.field(absent=None)
 
 
@@ -3941,6 +3956,7 @@ class LineSpace:
     kind: Literal["space"]
     name: SpaceName
     chat: bool
+    mode: Optional[str] = _runtime.field(absent=None)
     status: ListStatus
     machine: Optional[Selector] = _runtime.field(absent=None)
     prs: Optional[List[LinkedPr]] = _runtime.field(absent=None)
@@ -5480,6 +5496,7 @@ class Overview2:
 @dataclass(frozen=True)
 class Overview3:
     line: StatusLine
+    fields: Optional[SpaceFields] = _runtime.field(absent=None)
     relations: Optional[List[RelationSummary]] = _runtime.field(absent=None)
     sections: Optional[List[SectionSummary]] = _runtime.field(absent=None)
     partial: Optional[List[str]] = _runtime.field(absent=None)
@@ -6907,6 +6924,13 @@ class RunningBuild:
 
 
 @dataclass(frozen=True)
+class RunningJob:
+    name: SpaceName
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class RunsApproved:
     approved: List[str]
 
@@ -7022,10 +7046,48 @@ class SessionFile:
 
 
 @dataclass(frozen=True)
+class SessionView:
+    section: Section
+    agent: Optional[Agent] = _runtime.field(absent=None)
+    mode: Optional[str] = _runtime.field(absent=None)
+    turn: Optional[AgentState] = _runtime.field(absent=None)
+    prompt_cache_expires_at: Optional[UnixTime] = _runtime.field(absent=None)
+    sleep: Optional[Sleep] = _runtime.field(absent=None)
+    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
+    asleep: Optional[Asleep] = _runtime.field(absent=None)
+    restart: Optional[AgentRestart] = _runtime.field(absent=None)
+    queued: Optional[QueueEntry] = _runtime.field(absent=None)
+    turn_retry: Optional[TurnRetry] = _runtime.field(absent=None)
+    proxy_retry: Optional[ProxyRetry] = _runtime.field(absent=None)
+    sessions: SpaceSessions
+    places: List[Origin]
+    terminal_sessions: List[TerminalSession]
+    terminal_sessions_error: Optional[str] = _runtime.field(absent=None)
+    transcripts: List[Transcript]
+    transcripts_error: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class Sessions:
     machine: Optional[str] = _runtime.field(absent=None)
     agents: Optional[List[StoppedAgent]] = _runtime.field(absent=None)
     last_sessions: Optional[List[LastSession]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class Sessions2:
+    agent: Optional[Agent] = _runtime.field(absent=None)
+    mode: Optional[str] = _runtime.field(absent=None)
+    turn: Optional[AgentState] = _runtime.field(absent=None)
+    prompt_cache_expires_at: Optional[UnixTime] = _runtime.field(absent=None)
+    sleep: Optional[Sleep] = _runtime.field(absent=None)
+    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
+    asleep: Optional[Asleep] = _runtime.field(absent=None)
+    restart: Optional[AgentRestart] = _runtime.field(absent=None)
+    queued: Optional[QueueEntry] = _runtime.field(absent=None)
+    turn_retry: Optional[TurnRetry] = _runtime.field(absent=None)
+    proxy_retry: Optional[ProxyRetry] = _runtime.field(absent=None)
+    sessions: SpaceSessions
 
 
 @dataclass(frozen=True)
@@ -7054,6 +7116,27 @@ class SettlingWontFix:
     post: int
     outcome: Literal["wont-fix"]
     reason: str
+
+
+@dataclass(frozen=True)
+class SetupFinished:
+    state: Literal["finished"]
+
+
+@dataclass(frozen=True)
+class SetupRunning:
+    state: Literal["running"]
+
+
+@dataclass(frozen=True)
+class SetupSkipped:
+    state: Literal["skipped"]
+
+
+@dataclass(frozen=True)
+class SetupWaiting:
+    state: Literal["waiting"]
+    waits: PreparationWait
 
 
 @dataclass(frozen=True)
@@ -7561,6 +7644,14 @@ class SpaceEdits:
 
 
 @dataclass(frozen=True)
+class SpaceFields:
+    parent: Optional[SpaceRef] = _runtime.field(absent=None)
+    reads: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
+    disposable: Optional[bool] = _runtime.field(absent=None)
+    worktree: Optional[WorktreeFields] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class SpaceHold:
     space_id: SpaceId
     name: str
@@ -7573,6 +7664,7 @@ class SpaceHold:
 class SpaceLine:
     name: SpaceName
     chat: bool
+    mode: Optional[str] = _runtime.field(absent=None)
     status: ListStatus
     machine: Optional[Selector] = _runtime.field(absent=None)
     prs: Optional[List[LinkedPr]] = _runtime.field(absent=None)
@@ -7634,10 +7726,12 @@ class SpaceStopped:
 
 @dataclass(frozen=True)
 class SpaceUsage:
-    executions: Optional[List[Execution]] = _runtime.field(absent=None)
-    leftovers: Optional[List[Leftover]] = _runtime.field(absent=None)
+    executions: List[Execution]
+    leftovers: List[Leftover]
     leftover_count: int
     tokens: Optional[Turn] = _runtime.field(absent=None)
+    jobs: Optional[List[RunningJob]] = _runtime.field(absent=None)
+    waiting_jobs: Optional[List[QueueEntry]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -8474,6 +8568,34 @@ class WorktreeAccess:
     access: Access
     hold: Optional[bool] = _runtime.field(absent=None)
     writers: Optional[List[Writer]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class WorktreeFieldsAt:
+    path: str
+    copied_from: Optional[CopiedFrom] = _runtime.field(absent=None)
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
+    readers: Optional[List[SpaceRef]] = _runtime.field(absent=None)
+    setup: Setup
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
+    sync: Optional[CheckoutSync] = _runtime.field(absent=None)
+    error: Optional[str] = _runtime.field(absent=None)
+    at: StartingCommit
+
+
+@dataclass(frozen=True)
+class WorktreeFieldsBranch:
+    path: str
+    copied_from: Optional[CopiedFrom] = _runtime.field(absent=None)
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
+    readers: Optional[List[SpaceRef]] = _runtime.field(absent=None)
+    setup: Setup
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
+    sync: Optional[CheckoutSync] = _runtime.field(absent=None)
+    error: Optional[str] = _runtime.field(absent=None)
+    branch: BranchName
 
 
 @dataclass(frozen=True)
@@ -9404,6 +9526,7 @@ SentFile = Union[SentFilePath, SentFileMachine]
 ServiceLimit = Literal["rate_limited", "exhausted"]
 Set = Optional[Union[SpaceEdit, SpaceEdits]]
 Settling = Union[SettlingFalsePositive, SettlingWontFix, SettlingDeferred, SettlingWithdrawn]
+Setup = Union[SetupSkipped, SetupFinished, SetupWaiting, SetupRunning]
 Severity = Literal["blocker", "should-fix", "nit"]
 ShoalEventKind = Literal[
     "daemon_started",
@@ -9527,7 +9650,17 @@ UpdateKind = Literal[
 ]
 Value = Union[str, ValueEnv, ValueCmd]
 Verdict = Literal["approve", "comment", "request_changes"]
-Viewed = Union[List[Shown], List[str], CheckLog, RunView, Thread, Review, Overview3, Content]
+Viewed = Union[
+    List[Shown],
+    List[str],
+    CheckLog,
+    RunView,
+    Thread,
+    Review,
+    Overview3,
+    SessionView,
+    Content,
+]
 ViewerSetting = Union[bool, List[str]]
 Watched = Union[Updates, Review]
 Weight = Literal["light", "heavy"]
@@ -9564,5 +9697,6 @@ WorkspaceState = Literal[
     "updating",
     "failed",
 ]
+WorktreeFields = Union[WorktreeFieldsBranch, WorktreeFieldsAt]
 WorktreeId = str
 WorktreeNumber = int

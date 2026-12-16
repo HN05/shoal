@@ -61,6 +61,7 @@ pub struct SpaceFacts {
     pub links: Vec<(Relation, ItemRef)>,
     /// Whether it is a chat, which has no worktree.
     pub chat: bool,
+    pub mode: Option<shoal_protocol::config::modes::ModeName>,
     /// What its progress records as blocking it or one of its steps.
     pub blockers: Vec<RecordedBlocker>,
     /// None for this machine's spaces, whose threads and approval requests

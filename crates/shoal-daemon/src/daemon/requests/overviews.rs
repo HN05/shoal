@@ -7,7 +7,7 @@ use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
-use shoal_protocol::sections::{Content, Overview, SectionSummary, Summary};
+use shoal_protocol::sections::{Content, Overview, SectionSummary, SpaceFields, Summary};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{
     Conversation, Kind, PostItem, Query, RepositoryItem, ReviewItem, Reviewed, Section, Selector,
@@ -164,10 +164,12 @@ async fn overview(
     lines.partial.sort();
     lines.partial.dedup();
     let reads = Reads::of(manager, caller, context, selector).await?;
+    let (fields, sections) = reads.summaries(selector.kind()).await;
     Ok(Overview {
         line,
+        fields: fields.map(Box::new),
         relations,
-        sections: reads.summaries(selector.kind()).await,
+        sections,
         partial: lines.partial,
     })
 }
@@ -234,10 +236,11 @@ impl<'a> Reads<'a> {
         }
     }
 
-    /// Each section of an entity of `kind` with content, in the order its
-    /// kind lists them; one that cannot be read says why.
-    async fn summaries(&self, kind: Kind) -> Vec<SectionSummary> {
-        let contents = match self {
+    /// A space's own fields, where the space's status reads, and each
+    /// section of an entity of `kind` with content, in the order its kind
+    /// lists them; one that cannot be read says why.
+    async fn summaries(&self, kind: Kind) -> (Option<SpaceFields>, Vec<SectionSummary>) {
+        let (fields, contents) = match self {
             Self::Space(reads) => reads.every_section().await,
             Self::Machine(_)
             | Self::Forge(_)
@@ -249,10 +252,10 @@ impl<'a> Reads<'a> {
                     let page = SectionPage::default();
                     contents.push((*section, self.section(*section, &page).await));
                 }
-                contents
+                (None, contents)
             }
         };
-        (contents.into_iter())
+        let summaries = (contents.into_iter())
             .filter_map(|(section, content)| {
                 let summary = match content {
                     Ok(content) => content.summary()?,
@@ -262,7 +265,8 @@ impl<'a> Reads<'a> {
                 };
                 Some(SectionSummary { section, summary })
             })
-            .collect()
+            .collect();
+        (fields, summaries)
     }
 }
 

@@ -55,6 +55,8 @@ pub enum Line {
 pub struct SpaceLine {
     pub name: SpaceName,
     pub chat: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<crate::config::modes::ModeName>,
     pub status: ListStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<Selector>,
