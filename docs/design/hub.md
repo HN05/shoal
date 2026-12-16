@@ -1251,6 +1251,15 @@ where the branch lacks them. Otherwise it continues from the package, whose
 unsaved files apply only on its own HEAD. A remote it cannot read leaves the
 package's copy.
 
+The message that tells the agent of a space taken over where its space moved,
+as any move's does, also says when the machine it left built the package.
+It says that work after the package stays on that machine when the machine
+went away rather than handed the space over. A workspace's agent also hears
+which copy its worktree continues from, with the checkpoint kept of the
+package, and that a rebase or merge in progress there was cut off, since a
+package holds a worktree's commits and files rather than a Git operation.
+The agents of the chats the package carries hear the same of the package.
+
 A machine that last reported the space moved away runs it no longer, though
 the hub lists the space there until that machine reports its end. So no
 machine takes the space over from that machine's package.

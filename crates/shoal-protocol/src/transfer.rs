@@ -369,6 +369,9 @@ pub struct Arrived {
     pub space: crate::model::Space,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queued: Vec<crate::model::QueueEntry>,
+    /// Set for a space taken over from the package the hub kept of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_over: Option<crate::model::TakenOver>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

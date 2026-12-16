@@ -11,6 +11,7 @@ use shoal_protocol::{
 };
 
 use super::PackageInput;
+use super::takeover_notes::Left;
 use crate::{
     model::{RemovedSpace, RestoredSpace},
     time::UnixTime,
@@ -142,7 +143,12 @@ impl Spaces {
         let input = PackageInput::File(file);
         let imported = self.import_package(daemon, &import, input, caller).await?;
         let mut restored = imported.restored;
-        let lacks = lacking(&takeover.machine, takeover.unsent_since, UnixTime::now());
+        let machine = takeover.machine.as_str();
+        if let Some(taken_over) = &restored.taken_over {
+            let told = Some((taken_over, Left::Away(machine)));
+            (self.tell_moved_here(daemon, &restored.space.id, machine, told)).await;
+        }
+        let lacks = lacking(machine, takeover.unsent_since, UnixTime::now());
         restored.warnings.extend(lacks);
         Ok(restored)
     }

@@ -75,6 +75,7 @@ async fn open(
             CarriedRecord::Failed { .. } => None,
         })
         .collect();
+    let taken_over = imported.restored.taken_over.clone();
     let mut reopened = reopening::prepare_set_up(caller, reopening, imported.restored).await?;
     let post_setup = reopening::run_post_setup(paths, reopening, &reopened).await;
     if post_setup.is_ok() && restore {
@@ -86,6 +87,7 @@ async fn open(
     let arrived = Arrived {
         space: reopened.space,
         queued: (reopened.queued).map_or_else(Vec::new, |queued| queued.queued),
+        taken_over,
     };
     Ok((arrived, carried))
 }

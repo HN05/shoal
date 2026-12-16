@@ -11,6 +11,8 @@ use shoal_ids::move_tickets::MoveTicket;
 use shoal_protocol::protocol::{self, Body, Response};
 use tokio::net::UnixStream;
 
+use crate::restore::takeover_notes::{Left, taken_over_note};
+use crate::time::UnixTime;
 use crate::{
     model::Space,
     refusal::Reason,
@@ -19,6 +21,7 @@ use crate::{
     {alerts::AlertKind, frames::OperationGuard, log, restore::PackageInput},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::TakenOver;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub struct Receiving {
@@ -170,17 +173,36 @@ impl Spaces {
         from: &str,
     ) {
         for id in arrived {
-            let told = async {
-                let space = self.space(&SpaceSelector::id(id)).await?;
-                let text = arrived_message(&space, from);
-                daemon
-                    .messages()
-                    .queue_agent_message(id, AlertKind::SpaceMoved, text)
-                    .await
-            };
-            if let Err(error) = told.await {
-                log!("space {id}, which moved here from {from}, is untold: {error:#}");
+            self.tell_moved_here(daemon, id, from, None).await;
+        }
+    }
+
+    /// Tell the agent of the space `id`, which moved here from the machine
+    /// named `from`, where it is now, with what its takeover from a package
+    /// continued from, as `taken_over` says, and what stayed on the machine
+    /// it `left`.
+    pub(crate) async fn tell_moved_here(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        from: &str,
+        taken_over: Option<(&TakenOver, Left<'_>)>,
+    ) {
+        let told = async {
+            let space = self.space(&SpaceSelector::id(id)).await?;
+            let mut text = arrived_message(&space, from);
+            if let Some((taken_over, left)) = taken_over {
+                let worktree = space.worktree().is_some();
+                let note = taken_over_note(taken_over, left, worktree, UnixTime::now());
+                text = format!("{text} {note}");
             }
+            daemon
+                .messages()
+                .queue_agent_message(id, AlertKind::SpaceMoved, text)
+                .await
+        };
+        if let Err(error) = told.await {
+            log!("space {id}, which moved here from {from}, is untold: {error:#}");
         }
     }
 }

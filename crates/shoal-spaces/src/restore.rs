@@ -266,6 +266,7 @@ mod newer_copy;
 pub mod packages;
 mod parent;
 mod record;
+pub(crate) mod takeover_notes;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use imports::SpaceImport;

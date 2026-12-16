@@ -272,6 +272,7 @@ class ApprovalRequest:
 class Arrived:
     space: Space2
     queued: Optional[List[QueueEntry]] = _runtime.field(absent=None)
+    taken_over: Optional[TakenOver] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -1400,6 +1401,25 @@ class ContentUsage:
     leftovers: Optional[List[Leftover]] = _runtime.field(absent=None)
     leftover_count: int
     tokens: Optional[Turn] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContinuedFromPackage:
+    copy: Literal["package"]
+
+
+@dataclass(frozen=True)
+class ContinuedFromPushedBranch:
+    copy: Literal["pushed_branch"]
+    branch: BranchName
+    commit: CommitId
+    kept: Optional[CheckpointNumber] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContinuedFromUnchecked:
+    copy: Literal["unchecked"]
+    error: str
 
 
 @dataclass(frozen=True)
@@ -7950,6 +7970,12 @@ class SyncedRepository:
 
 
 @dataclass(frozen=True)
+class TakenOver:
+    packaged_at: UnixTime
+    from_: ContinuedFrom = _runtime.field(json="from")
+
+
+@dataclass(frozen=True)
 class TerminalSession:
     name: str
     agent: Optional[Agent]
@@ -8799,6 +8825,7 @@ Content = Union[
     ContentRunUsage,
 ]
 ContentKind = Literal["skills"]
+ContinuedFrom = Union[ContinuedFromPackage, ContinuedFromUnchecked, ContinuedFromPushedBranch]
 Converted = Union[ConvertedBranch, ConvertedAt]
 DaemonExit = Union[Kept2, Running]
 DaemonInstall = Union[Installed, Definition2]

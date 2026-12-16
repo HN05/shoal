@@ -6,9 +6,14 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::packages::Departure, model::Space, state::WorkspaceState};
+use shoal_protocol::{
+    hub::packages::Departure,
+    model::{ContinuedFrom, Space, TakenOver},
+    state::WorkspaceState,
+};
 
 use super::receiving::Package;
+use crate::restore::takeover_notes::Left;
 use crate::{
     alerts::AlertKind,
     transfer::{Claim, ImportedMove},
@@ -56,8 +61,17 @@ impl Spaces {
         let package = Package::File(std::fs::File::open(&file)?);
         match self.import_moved(package, &Claim::Takeover, true).await? {
             ImportedMove::Arrived { arrived, carried } => {
-                let arrived = std::iter::once(&arrived.space.id).chain(&carried);
-                self.tell_arrived(daemon, arrived, from).await;
+                let left = match departure {
+                    Departure::HandedOver => Left::HandedOver(from),
+                    Departure::WentDark => Left::Away(from),
+                };
+                let taken_over = (arrived.taken_over.as_ref()).map(|taken_over| (taken_over, left));
+                (self.tell_moved_here(daemon, &arrived.space.id, from, taken_over)).await;
+                let carried_over = (arrived.taken_over.as_ref()).map(from_the_package);
+                for id in &carried {
+                    let taken_over = carried_over.as_ref().map(|taken_over| (taken_over, left));
+                    (self.tell_moved_here(daemon, id, from, taken_over)).await;
+                }
                 Ok(())
             }
             ImportedMove::Failed { error } => {
@@ -97,6 +111,15 @@ impl Spaces {
             changed.changed().await;
         }
         Ok(())
+    }
+}
+
+/// What a takeover continued a space its package carries from: the
+/// package `own` continued from, which holds the carried space as it was.
+fn from_the_package(own: &TakenOver) -> TakenOver {
+    TakenOver {
+        packaged_at: own.packaged_at,
+        from: ContinuedFrom::Package,
     }
 }
 
