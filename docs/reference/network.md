@@ -1203,7 +1203,9 @@ something to do when:
   hub takes over such a space as the event arrives.
 
 The hub takes over a space whatever its package lacks. It places each space as
-a [hand-over](#hand-over) does. The machine it chose
+a [hand-over](#hand-over) does. A workspace whose branch, as pushed, holds commits
+the package lacks continues from the pushed commit, and a checkpoint named
+`Takeover package` keeps the package's own commits and files. The machine it chose
 continues the space under its ID and queues its agents' restores, and the
 launch of an agent that had yet to start. A chat in a
 workspace's worktree goes with that workspace, and only together.

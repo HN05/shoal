@@ -133,6 +133,7 @@ impl Spaces {
             removed,
             session_files,
             warnings,
+            taken_over: None,
         })
     }
 
@@ -261,6 +262,7 @@ async fn tell_failed_launch(daemon: &dyn Daemon, removed: &RemovedSpace) {
 mod access;
 mod forwarded;
 mod imports;
+mod newer_copy;
 pub mod packages;
 mod parent;
 mod record;

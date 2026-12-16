@@ -1240,6 +1240,17 @@ the local repository for that origin before opening any space. If the import
 will clone the repository, the check uses the origin for a parent on another
 machine and leaves the clone to the import.
 
+A workspace on a branch continues from the newer of its package and its
+branch as pushed, since a machine may push after its last package. The import
+fetches the branch from the remote it pushes to and compares it with the
+package's HEAD. Where the branch holds the package's HEAD, or diverged from
+it, the workspace continues from the pushed commit, since a push published
+it, so its next push neither conflicts with nor rewrites that work. A
+checkpoint named `Takeover package` keeps the package's own commits and files
+where the branch lacks them. Otherwise it continues from the package, whose
+unsaved files apply only on its own HEAD. A remote it cannot read leaves the
+package's copy.
+
 A machine that last reported the space moved away runs it no longer, though
 the hub lists the space there until that machine reports its end. So no
 machine takes the space over from that machine's package.

@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     run_isolated,
-    test_support::{git, repository},
+    test_support::{git, git_with_identity, repository},
 };
 use std::fs;
 
@@ -120,4 +120,75 @@ async fn overlapping_operations_keep_distinct_refs_until_consumed() {
     assert_ne!(first, second);
     assert_eq!(git(&repo, &["for-each-ref", "refs/shoal/"]), "");
     assert_eq!(fs::read_to_string(fetch_head).unwrap(), "sentinel\n");
+}
+
+#[tokio::test]
+async fn a_pushed_branch_is_fetched_and_a_missing_one_is_none() {
+    let root = tempfile::tempdir().unwrap();
+    let origin = repository(root.path(), "origin");
+    let clone = root.path().join("clone");
+    git(
+        root.path(),
+        &["clone", "--quiet", origin.to_str().unwrap(), "clone"],
+    );
+    git(&origin, &["checkout", "--quiet", "-b", "work"]);
+    git(
+        &origin,
+        &["commit", "--quiet", "--allow-empty", "-m", "pushed"],
+    );
+    let tip = git(&origin, &["rev-parse", "HEAD"]).trim().to_owned();
+    let work = BranchName::from("work");
+    let fetched = pushed_branch(&clone, &work).await.unwrap();
+    assert_eq!(fetched.as_ref().map(CommitId::as_str), Some(tip.as_str()));
+    assert!(crate::has_commit(&clone, &tip).await.unwrap());
+    let missing = pushed_branch(&clone, &BranchName::from("gone")).await;
+    assert_eq!(missing.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_pushed_branch_comes_from_the_push_url_where_it_differs_from_the_fetch_url() {
+    let root = tempfile::tempdir().unwrap();
+    let origin = repository(root.path(), "origin");
+    let published = root.path().join("published.git");
+    git(
+        root.path(),
+        &[
+            "clone",
+            "--quiet",
+            "--bare",
+            origin.to_str().unwrap(),
+            "published.git",
+        ],
+    );
+    git(
+        root.path(),
+        &["clone", "--quiet", origin.to_str().unwrap(), "clone"],
+    );
+    let clone = root.path().join("clone");
+    git(
+        &clone,
+        &[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            published.to_str().unwrap(),
+        ],
+    );
+    git(&clone, &["checkout", "--quiet", "-b", "work"]);
+    git_with_identity(
+        &clone,
+        &["commit", "--quiet", "--allow-empty", "-m", "published"],
+    );
+    let tip = git(&clone, &["rev-parse", "HEAD"]).trim().to_owned();
+    git(&clone, &["push", "--quiet", "origin", "work"]);
+    git(&clone, &["checkout", "--quiet", "--detach"]);
+    git(&clone, &["branch", "--quiet", "-D", "work"]);
+    git(&clone, &["reflog", "expire", "--expire=now", "--all"]);
+
+    let fetched = pushed_branch(&clone, &BranchName::from("work"))
+        .await
+        .unwrap();
+
+    assert_eq!(fetched.as_ref().map(CommitId::as_str), Some(tip.as_str()));
 }

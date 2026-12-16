@@ -96,7 +96,7 @@ impl Spaces {
             _parts,
             ..
         } = package;
-        let removed = self.record_import(daemon, own, None).await?;
+        let removed = self.record_import(daemon, own, None).await?.removed;
         let opened = (removed.space_id.clone(), removed.space_id);
         let recorded = self.record_carried(daemon, carried, opened).await;
         Ok((recorded.into_iter())
@@ -166,7 +166,8 @@ impl Spaces {
             let name = import.space.name.clone();
             before.place(&mut import);
             records.push(match self.record_import(daemon, import, None).await {
-                Ok(removed) => {
+                Ok(recorded) => {
+                    let removed = recorded.removed;
                     before.add(original, &removed.space_id);
                     let space = removed.space_id;
                     CarriedRecord::Recorded { name, space }

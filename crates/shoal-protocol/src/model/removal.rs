@@ -272,4 +272,34 @@ pub struct RestoredSpace {
     pub session_files: Vec<crate::transcripts::CarriedSessionFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// Set for a space taken over from the package the hub kept of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_over: Option<TakenOver>,
+}
+
+/// What a takeover continued a space from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TakenOver {
+    /// When the machine the space left built the package.
+    pub packaged_at: crate::time::UnixTime,
+    pub from: ContinuedFrom,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", tag = "copy")]
+pub enum ContinuedFrom {
+    /// The package, which holds the branch as pushed, or a space without a
+    /// branch.
+    Package,
+    /// The package, since the branch as pushed could not be read.
+    Unchecked { error: String },
+    /// The branch as pushed, which holds the package's HEAD or diverged
+    /// from it. The checkpoint `kept` keeps the package's commits and files
+    /// that the branch lacks.
+    PushedBranch {
+        branch: BranchName,
+        commit: CommitId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept: Option<shoal_ids::checkpoint_numbers::CheckpointNumber>,
+    },
 }

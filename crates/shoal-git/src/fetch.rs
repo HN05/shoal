@@ -91,6 +91,30 @@ pub async fn reference(repo: &Path, remote: &str, reference: &str) -> Result<Com
     .with_context(|| format!("could not fetch {reference} from {remote}"))
 }
 
+/// The tip of `branch` on the remote it pushes to, fetched into `repo`;
+/// none while that remote lacks the branch.
+pub async fn pushed_branch(repo: &Path, branch: &BranchName) -> Result<Option<CommitId>> {
+    let target = super::push_target(repo, branch).await?;
+    let pushed_to = (super::remote_push_urls(repo, &target.remote).await?)
+        .into_iter()
+        .next()
+        .with_context(|| format!("remote {} has no push URL", target.remote))?;
+    let reference = super::local_ref(&target.branch);
+    let listing = [
+        "ls-remote",
+        "--heads",
+        "--",
+        pushed_to.as_str(),
+        reference.as_str(),
+    ];
+    if super::run_isolated(repo, &listing).await?.trim().is_empty() {
+        return Ok(None);
+    }
+    self::reference(repo, &pushed_to, &reference)
+        .await
+        .map(Some)
+}
+
 pub async fn review_branch(repo: &Path, branch: &BranchName) -> Result<String> {
     let tracking = super::remote_ref("origin", branch.as_str());
     super::run(

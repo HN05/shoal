@@ -12,14 +12,19 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 
+use super::newer_copy;
 use crate::daemon::ClaimFailure;
 use crate::refusal::{Reason, Refusal};
 use crate::transfer::Claim;
 use crate::{
     git,
-    model::{Head, RefWorktree, RemovedSpace, Repository, RestoredSpace, SpaceRef},
+    model::{
+        Checkpoint, Head, RefWorktree, RemovedSpace, Repository, RestoredSpace, SpaceRef, TakenOver,
+    },
     time::UnixTime,
+    workspace::checkpoints,
 };
+use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,8 +75,9 @@ impl Spaces {
     ) -> Result<RestoredSpace> {
         import.space.completed = false;
         let chosen = parent.as_ref().map(|parent| SpaceSelector::id(&parent.id));
-        let id = self.record_import(daemon, import, parent).await?.space_id;
-        (self.reopen_space(
+        let recorded = self.record_import(daemon, import, parent).await?;
+        let id = recorded.removed.space_id;
+        let mut restored = (self.reopen_space(
             daemon,
             &SpaceSelector::id(&id),
             chosen.as_ref(),
@@ -81,7 +87,9 @@ impl Spaces {
         .await
         .with_context(|| {
             format!("Shoal recorded the imported space as removed. Run shoal restore {id} to retry")
-        })
+        })?;
+        restored.taken_over = recorded.taken_over;
+        Ok(restored)
     }
 
     /// Fetches a workspace's checkpoint from its bundle, or else from the
@@ -93,13 +101,14 @@ impl Spaces {
     /// an import whose claim stood, or may have, keeps the record for `shoal
     /// restore`. A move's import records that it claims the space with the
     /// record, so a claim whose answer never came stays recorded for the
-    /// restore to repeat.
+    /// restore to repeat. A takeover's record continues from the newer of
+    /// its package and its branch as pushed.
     pub(super) async fn record_import(
         &self,
         daemon: &dyn Daemon,
         import: SpaceImport,
         parent: Option<SpaceRef>,
-    ) -> Result<RemovedSpace> {
+    ) -> Result<RecordedImport> {
         let id = import.space.space_id.clone();
         let claim = import.claim.clone();
         // Held until the hub answers, so no restore or move of the record
@@ -160,7 +169,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         import: SpaceImport,
         parent: Option<SpaceRef>,
-    ) -> Result<RemovedSpace> {
+    ) -> Result<RecordedImport> {
         self.ensure_not_here(&import.space.space_id, import.copy)
             .await?;
         let repo = match &import.repository {
@@ -180,6 +189,11 @@ impl Spaces {
             chosen_parent: parent,
         };
         let removed = (self.recorded_here(daemon, here, prerequisite, space)).await?;
+        // Read before the gates, which a slow remote would otherwise hold.
+        let pushed = match &import.claim {
+            Claim::Takeover => newer_copy::read_pushed(repo.as_ref(), &removed).await,
+            Claim::Plain | Claim::Move(_) => newer_copy::PushedTip::NoBranch,
+        };
         // A repository move holds this gate; the checkout may have moved.
         let locked = match &repo {
             Some(repo) => Some(
@@ -206,10 +220,21 @@ impl Spaces {
             Claim::Move(ticket) => Some(ticket),
             Claim::Plain | Claim::Takeover => None,
         };
-        let removed = self
-            .record_imported(daemon, removed, &import.session_files, ticket)
+        let (recording, taken_over) = match &import.claim {
+            Claim::Takeover => {
+                let newer = newer_copy::newer_copy(repo, removed, pushed).await?;
+                ((newer.removed, newer.kept_package), Some(newer.taken_over))
+            }
+            Claim::Plain | Claim::Move(_) => ((removed, None), None),
+        };
+        let (removed, kept) = self
+            .record_imported(daemon, recording, &import.session_files, ticket)
             .await?;
-        Ok(removed)
+        let taken_over = taken_over.map(|taken_over| newer_copy::keeping(taken_over, kept));
+        Ok(RecordedImport {
+            removed,
+            taken_over,
+        })
     }
 
     /// Refuses while a space here has the ID, whose kept session files and
@@ -434,26 +459,37 @@ impl Spaces {
 
     /// Keeps the agents' `session_files` first, then records the space in
     /// one transaction, as a removal would, with the claim of the move
-    /// `ticket` names. A failure keeps neither. The caller holds the
-    /// checkpoint gate, and for a space of a repository its Git gate.
+    /// `ticket` names and the checkpoint `kept` beside the record's own.
+    /// Returns the number that checkpoint took. A failure keeps neither. The
+    /// caller holds the checkpoint gate, and for a space of a repository its
+    /// Git gate.
     async fn record_imported(
         &self,
         daemon: &dyn Daemon,
-        removed: RemovedSpace,
+        (removed, kept): (RemovedSpace, Option<Checkpoint>),
         session_files: &[CarriedSessionFile],
         ticket: Option<&MoveTicket>,
-    ) -> Result<RemovedSpace> {
+    ) -> Result<(RemovedSpace, Option<CheckpointNumber>)> {
         let removed = self
             .keep_imported_sessions(daemon, removed, session_files)
             .await?;
         let (record, ticket) = (removed.clone(), ticket.cloned());
-        let recording = move |tx: &Write<'_>| record_import(tx, record, ticket.as_ref());
-        if let Err(error) = self.store.write(recording).await {
-            let _ = self.discard_imported_sessions(daemon, &removed).await;
-            return Err(error);
+        let recording = move |tx: &Write<'_>| record_import(tx, (record, kept), ticket.as_ref());
+        match self.store.write(recording).await {
+            Ok(kept) => Ok((removed, kept)),
+            Err(error) => {
+                let _ = self.discard_imported_sessions(daemon, &removed).await;
+                Err(error)
+            }
         }
-        Ok(removed)
     }
+}
+
+/// A space an import recorded as removed, with what a takeover continued it
+/// from.
+pub struct RecordedImport {
+    pub removed: RemovedSpace,
+    pub taken_over: Option<TakenOver>,
 }
 
 struct Here<'a> {
@@ -484,14 +520,15 @@ fn on_copied_base(removed: &mut RemovedSpace, parent: &SpaceRef, copy: &SpaceRef
 }
 
 /// A workspace's checkpoint goes under its next number, which the record
-/// names. The import of a move through the hub records that it claims the
-/// space with `ticket`. Refuses while a space here has its ID or its
-/// repository is being removed.
+/// names, after the checkpoint `kept`, whose number it returns. The import
+/// of a move through the hub records that it claims the space with
+/// `ticket`. Refuses while a space here has its ID or its repository is
+/// being removed.
 fn record_import(
     tx: &Write<'_>,
-    mut removed: RemovedSpace,
+    (mut removed, kept): (RemovedSpace, Option<Checkpoint>),
     ticket: Option<&MoveTicket>,
-) -> Result<()> {
+) -> Result<Option<CheckpointNumber>> {
     let id = &removed.space_id;
     ensure!(
         !shoal_store::spaces::exists(&tx.state(), id),
@@ -503,9 +540,10 @@ fn record_import(
             "the repository is being removed"
         );
     }
-    if let Some(kept) = removed.worktree.as_deref_mut() {
-        let checkpoint = &mut kept.checkpoint;
-        checkpoint.number = super::super::workspace::checkpoints::insert_numbered(tx, checkpoint);
+    let kept = (kept.as_ref()).map(|kept| checkpoints::insert_numbered(tx, kept));
+    if let Some(worktree) = removed.worktree.as_deref_mut() {
+        let checkpoint = &mut worktree.checkpoint;
+        checkpoint.number = checkpoints::insert_numbered(tx, checkpoint);
     }
     // A record that comes back replaces what an earlier move of it left.
     crate::removed_operations::finish(tx, &removed.space_id)?;
@@ -513,5 +551,5 @@ fn record_import(
     if let Some(ticket) = ticket {
         crate::removed_operations::claiming(tx, &removed.space_id, ticket);
     }
-    Ok(())
+    Ok(kept)
 }
