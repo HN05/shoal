@@ -62,6 +62,7 @@ fn a_restart_or_resume_influences_only_by_changing_permissions() {
     let restart = |change| {
         Operation::Agent(AgentMethod::RestartAgent {
             space: reviewer(),
+            agent: None,
             restart: AgentRestart {
                 change,
                 ..AgentRestart::default()

@@ -195,7 +195,7 @@ impl Influencing for AgentMethod {
         let permissions =
             |space, change: bool| change.then(|| Influenced::of(space, InfluenceKind::Permissions));
         match self {
-            Self::RestartAgent { space, restart } => permissions(
+            Self::RestartAgent { space, restart, .. } => permissions(
                 space,
                 restart.change.as_ref().is_some_and(|c| !c.is_empty()),
             ),

@@ -164,10 +164,14 @@ impl Agents {
             return Ok(None);
         };
         let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
-        let agent = match self.restartable_agent(&space).await? {
+        let agent = match self.restartable_agent(&space, None).await? {
             Ok((agent, execution)) if !self.runs_as_recorded(&recorded, &execution).await? => {
                 let reason = "the agent scheduled for restart is no longer running".to_owned();
                 let agent = Some(agent);
+                Err(RestartOutcome::Skipped { agent, reason })
+            }
+            // Its requests found an agent, so they hear its absence as a skip.
+            Err(RestartOutcome::Absent { agent, reason }) => {
                 Err(RestartOutcome::Skipped { agent, reason })
             }
             agent => agent,

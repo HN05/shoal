@@ -92,7 +92,10 @@ impl<'a> Progress<'a> {
                     waits,
                 });
             }
-            Ok(RestartOutcome::Skipped { agent, reason }) => self.skipped(Skipped {
+            Ok(
+                RestartOutcome::Skipped { agent, reason }
+                | RestartOutcome::Absent { agent, reason },
+            ) => self.skipped(Skipped {
                 space: name.clone(),
                 agent,
                 machine,

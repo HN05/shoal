@@ -7,6 +7,7 @@ use crate::connection::{Daemon, Prepared, call, open, request};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
+    agent::Agent,
     executions::FailedTurn,
     model::{
         AgentRestart, AgentResume, AgentSession, AgentStatus, InterruptedTurns, RestartOutcome,
@@ -116,8 +117,16 @@ pub async fn all(daemon: &impl Daemon) -> Result<Vec<RunningAgent>> {
     request(daemon, AgentMethod::ListAgents).await
 }
 
-pub fn restart(space: SpaceSelector, restart: AgentRestart) -> Prepared<RestartOutcome> {
-    Prepared::new(AgentMethod::RestartAgent { space, restart })
+pub fn restart(
+    space: SpaceSelector,
+    agent: Option<Agent>,
+    restart: AgentRestart,
+) -> Prepared<RestartOutcome> {
+    Prepared::new(AgentMethod::RestartAgent {
+        space,
+        agent,
+        restart,
+    })
 }
 
 pub fn cancel_restart(space: SpaceSelector) -> Prepared<Option<AgentRestart>> {

@@ -246,10 +246,14 @@ pub(super) async fn handle(
                 .await;
             Body::Ok
         }
-        AgentMethod::RestartAgent { space, restart } => Body::Restart(
+        AgentMethod::RestartAgent {
+            space,
+            agent,
+            restart,
+        } => Body::Restart(
             manager
                 .agents
-                .restart_space(&**manager, caller, &space, restart)
+                .restart_space(&**manager, caller, &space, agent.as_ref(), restart)
                 .await?,
         ),
         AgentMethod::CancelRestart { space } => {
