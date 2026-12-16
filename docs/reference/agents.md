@@ -262,11 +262,30 @@ detached session left at its shell after a failed setup.
 With zmx 1.0.2, the first client keeps control when another terminal
 attaches. A [nested session](#nested-zmx-sessions) can already have a client
 in a Rex block. Typing a letter transfers control and sends the letter to
-the program. A plain arrow key or Ctrl+X alone can have no effect.
+the program. A mouse drag, a plain arrow key or Ctrl+X alone can have no
+effect.
 
 If nano ignores Ctrl+X, press Page Up and then Ctrl+X. Page Up transfers
 control without editing the buffer. If you edited the buffer, nano asks
 whether to save it before returning to the session.
+
+### When one selection copies text more than once
+
+When Claude Code or Codex copies a selection through the terminal, zmx
+sends the clipboard request (OSC 52) to every attached terminal, including
+remote viewers. Two windows that share a clipboard can both write to it
+on the same mouse release.
+
+In Ghostty, hold Shift while dragging to select visible text locally,
+even when another zmx client controls the session. With
+`copy-on-select = clipboard`, Ghostty copies the text once on release.
+If automatic copying is off, use Ghostty's Copy command.
+
+To keep using the application's selection, detach the other zmx client
+with Ctrl-\ in that window. To keep both clients attached on Linux, you
+can launch the passive viewer in a separate Ghostty instance with
+`ghostty --gtk-single-instance=false --clipboard-write=deny`. That instance
+ignores clipboard write requests from every program it displays.
 
 ### Places without a zmx session
 
