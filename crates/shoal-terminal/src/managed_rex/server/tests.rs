@@ -23,6 +23,28 @@ async fn only_a_refused_socket_can_be_replaced() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_slow_bundle_launch_can_bind_after_the_request_deadline() -> Result<()> {
+    let root = directory();
+    let socket = root.path().join("control");
+    let bind = async {
+        tokio::time::sleep(Duration::from_secs(45)).await;
+        UnixListener::bind(&socket)
+    };
+    let (ready, listener) = tokio::join!(launch::wait_for_bundle_launch(&socket), bind);
+    let _listener = listener?;
+    ready
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_bundle_that_never_binds_reports_the_missing_socket() {
+    let root = directory();
+    let socket = root.path().join("control");
+    let error = launch::wait_for_bundle_launch(&socket).await.unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains(socket.to_str().unwrap()), "{text}");
+}
+
 #[tokio::test]
 async fn a_live_lock_with_no_socket_refuses_a_second_start() -> Result<()> {
     let state = directory();
@@ -89,9 +111,6 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     let dir = directory();
     let root = &dir.path().join("rex");
     let endpoint = publish_server(root, &binary)?;
-    request(&endpoint, &["version", "--json"])
-        .await
-        .with_context(|| format!("run the published Rex from {}", binary.display()))?;
     let env = Environment::default().with([
         ("HOME", root.as_os_str()),
         ("PATH", "/bin:/usr/bin".as_ref()),
@@ -140,6 +159,7 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     assert_eq!(revision, first.1);
     assert_eq!(starts.get(), 1);
     let server = crate::sessions::rex::Rex::managed(again)?;
+    server.ensure_supported().await?;
     let record = root.join("group.id");
     let group = server.managed_session("manual", &record).await?;
     assert_ne!(session, group);

@@ -7,11 +7,11 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use backon::{ExponentialBuilder, Retryable};
+use backon::{BackoffBuilder, ExponentialBuilder, Retryable};
 use shoal_core::workers::detached_command;
 use tokio::process::Child;
 
-use super::{Endpoint, Environment, stale};
+use super::{Endpoint, Environment, socket_exists, stale};
 
 pub(super) struct Planned<'a> {
     endpoint: &'a Endpoint,
@@ -104,10 +104,31 @@ fn startup_delays() -> ExponentialBuilder {
 }
 
 async fn ready(endpoint: &Endpoint) -> Result<u64> {
+    if cfg!(target_os = "macos") {
+        wait_for_bundle_launch(&endpoint.socket).await?;
+    }
     let check = || endpoint.revision();
     tokio::time::timeout(Duration::from_secs(30), check.retry(startup_delays()))
         .await
         .context("timed out waiting for Rex to start. Check rex/server.log and retry")?
+}
+
+// macOS can spend longer than a control request's deadline checking a new executable.
+pub(super) async fn wait_for_bundle_launch(socket: &Path) -> Result<()> {
+    let mut delays = startup_delays()
+        .without_max_times()
+        .with_total_delay(Some(Duration::from_secs(180)))
+        .build();
+    while !socket_exists(socket)? {
+        let Some(delay) = delays.next() else {
+            bail!(
+                "Rex did not create {} within three minutes. Check rex/server.log and retry",
+                socket.display()
+            );
+        };
+        tokio::time::sleep(delay).await;
+    }
+    Ok(())
 }
 
 fn diagnostic(log: &Path) -> String {

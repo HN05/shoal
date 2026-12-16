@@ -585,10 +585,13 @@ window leaves no extra shell. The session can serve several spaces.
 Removal follows the space's recorded block IDs and leaves the session
 available for later starts. Per-space sessions and Home belong to #5672.
 
-A startup lock serializes callers through readiness. A second lock follows
-the server through its standard input. Before spawning Rex the launcher
-writes the selected executable's digest into that file. If the launcher
-dies before the spawn, both locks release. After the spawn Rex holds the
+A startup lock serializes callers through readiness. On macOS, Shoal allows
+up to three minutes for Rex to bind its socket because macOS checks new
+executables on first launch. The status probe has its own deadline.
+
+A second lock follows the server through its standard input. The launcher
+writes the selected executable's digest into that file before spawning
+Rex. If the launcher dies before the spawn, both locks release. Rex holds the
 second lock until exit, even across a daemon restart. A caller that finds
 the lock held verifies that executable and asks the server for its API
 revision and listeners. A failed probe leaves the server and socket alone.
