@@ -28,9 +28,17 @@ pub(crate) fn taken_over_note(
         Left::HandedOver(machine) => {
             format!("Machine {machine} built the package this space continues from {age} ago.")
         }
-        Left::Away(machine) => format!(
-            "Machine {machine} built the package this space continues from {age} ago; its work after that stays on {machine}."
-        ),
+        Left::Away(machine) => {
+            let stays = format!(
+                "Machine {machine} built the package this space continues from {age} ago; its work after that stays on {machine}"
+            );
+            match worktree {
+                true => format!(
+                    "{stays}, which sends it here as a checkpoint of this space once it is back."
+                ),
+                false => format!("{stays}."),
+            }
+        }
     }];
     sentences.extend(continued(&taken_over.from));
     if worktree {

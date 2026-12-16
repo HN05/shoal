@@ -8,6 +8,8 @@ use crate::execution::recovery::Copied;
 use crate::notifications::AlertKind;
 use crate::restore::SpaceImport;
 use crate::stand_in::Fixture;
+use crate::stand_in::hub::ListedOn;
+use crate::stand_in::relay::{Delivered, KeepingCheckpoints};
 use crate::{
     model::{RemovedSpace, Repository, Space, Workspace},
     protocol::operations::{Ended, Outcome},
@@ -397,9 +399,10 @@ async fn a_retired_workspace_keeps_a_checkpoint_and_leaves_the_spaces_below_it()
     let space = space(&manager, &fix.id).await;
     let opens = manager
         .spaces
-        .retire_space(&*manager, &space)
+        .retire_space(&*manager, &space, false)
         .await
-        .unwrap();
+        .unwrap()
+        .opens;
     let removed = (manager.spaces.removed_spaces().await.unwrap().into_iter())
         .find(|removed| removed.space_id == fix.id)
         .unwrap();
@@ -416,6 +419,101 @@ async fn a_retired_workspace_keeps_a_checkpoint_and_leaves_the_spaces_below_it()
             .unwrap()
             .is_some()
     );
+}
+
+/// A registered repository whose `origin` has its main branch, on machine
+/// `laptop` of a hub that lists every space on machine `desk`, which keeps
+/// each checkpoint delivered to it, as `delivered` records.
+async fn retiring_to_desk(delivered: Delivered) -> (Fixture, Repository) {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        let desk = shoal_protocol::hub::Member::unlisted("desk".to_owned().into());
+        daemon.hub = Box::new(ListedOn(desk));
+        daemon.relay = Box::new(KeepingCheckpoints(delivered.clone()));
+        daemon.machines = Box::new(crate::stand_in::machines::Laptop);
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let origin = manager.root.path().join("origin.git");
+    let origin = origin.to_str().unwrap();
+    git(
+        manager.root.path(),
+        &["init", "-q", "--bare", "-b", "main", origin],
+    );
+    git(&repo.path, &["remote", "add", "origin", origin]);
+    git(&repo.path, &["push", "-q", "-u", "origin", "main"]);
+    git(&repo.path, &["remote", "set-head", "origin", "main"]);
+    (manager, repo)
+}
+
+/// Retire the workspace `fix`, whose copy here changed after its package,
+/// returning what the retirement did and the checkpoint its removal record
+/// keeps.
+async fn retire_changed(
+    manager: &Fixture,
+    fix: &Workspace,
+) -> (
+    shoal_protocol::hub::packages::Retired,
+    crate::model::Checkpoint,
+) {
+    fs::write(fix.path.join("unpackaged.txt"), "work after the package").unwrap();
+    let space = space(manager, &fix.id).await;
+    let retired = manager
+        .spaces
+        .retire_space(&**manager, &space, true)
+        .await
+        .unwrap();
+    let removed = (manager.spaces.removed_spaces().await.unwrap().into_iter())
+        .find(|removed| removed.space_id == fix.id)
+        .unwrap();
+    (retired, removed.worktree.unwrap().checkpoint)
+}
+
+#[tokio::test]
+async fn a_changed_retired_workspace_hands_its_checkpoint_to_the_space_s_machine() {
+    let delivered = Delivered::default();
+    let (manager, repo) = retiring_to_desk(delivered.clone()).await;
+    let fix = manager
+        .create_workspace(repo.id.clone(), "fix".into(), None, None, None)
+        .await
+        .unwrap();
+
+    let (retired, kept_here) = retire_changed(&manager, &fix).await;
+
+    let handed_on = retired.handed_on.unwrap();
+    assert_eq!(
+        (handed_on.machine.as_str(), handed_on.checkpoint.get()),
+        ("desk", 7)
+    );
+    let delivered = delivered.lock().unwrap();
+    let [(machine, sent, bundle)] = delivered.as_slice() else {
+        panic!("delivered {} checkpoints", delivered.len());
+    };
+    assert_eq!(machine, "desk");
+    assert_eq!(sent.commit, kept_here.commit);
+    assert!(
+        sent.bundled && !bundle.is_empty(),
+        "the unsaved file goes in a bundle"
+    );
+}
+
+#[tokio::test]
+async fn a_changed_retired_workspace_whose_work_reaches_no_machine_keeps_it_here() {
+    let (manager, repo) = exporter().await;
+    let fix = manager
+        .create_workspace(repo.id.clone(), "fix".into(), None, None, None)
+        .await
+        .unwrap();
+
+    let (retired, kept_here) = retire_changed(&manager, &fix).await;
+
+    assert_eq!(retired.handed_on, None);
+    assert_ne!(
+        kept_here.commit, kept_here.head,
+        "the record keeps the unsaved file"
+    );
+    let copy = format!("--copy {} --checkpoint {}", fix.id, kept_here.number);
+    assert!(retired.opens.contains(&copy), "{}", retired.opens);
 }
 
 #[tokio::test]

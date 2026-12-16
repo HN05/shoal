@@ -49,7 +49,7 @@ async fn deliver(repos: &[Repository], packaged: &mut PackagedSpace) -> Result<O
 /// reaches the importer: the commit of the default branch a bundle of it
 /// leaves out, or the commit itself without a bundle when the default
 /// branch the importer fetches already has it.
-async fn checkpoint_delivery(
+pub(super) async fn checkpoint_delivery(
     repo: &Path,
     commit: &shoal_refs::CommitId,
 ) -> Result<(Option<String>, bool)> {

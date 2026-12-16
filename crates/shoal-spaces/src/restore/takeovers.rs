@@ -148,7 +148,8 @@ impl Spaces {
             let told = Some((taken_over, Left::Away(machine)));
             (self.tell_moved_here(daemon, &restored.space.id, machine, told)).await;
         }
-        let lacks = lacking(machine, takeover.unsent_since, UnixTime::now());
+        let worktree = restored.space.worktree().is_some();
+        let lacks = lacking((machine, worktree), takeover.unsent_since, UnixTime::now());
         restored.warnings.extend(lacks);
         Ok(restored)
     }
@@ -173,12 +174,22 @@ impl Spaces {
     }
 }
 
-/// Names how old the oldest change is at `now`. None for a package that has
-/// them all.
-pub fn lacking(machine: &str, unsent_since: Option<UnixTime>, now: UnixTime) -> Option<String> {
+/// Names how old the oldest change `machine` made is at `now`, and where
+/// that work goes: a workspace's, with a `worktree`, comes here as a
+/// checkpoint once the machine returns. None for a package that has them
+/// all.
+pub fn lacking(
+    (machine, worktree): (&str, bool),
+    unsent_since: Option<UnixTime>,
+    now: UnixTime,
+) -> Option<String> {
     let since = unsent_since?;
+    let goes = match worktree {
+        true => "until the machine returns and sends it here as a checkpoint of the space",
+        false => "in the machine's own record of the space",
+    };
     Some(format!(
-        "the package lacks changes machine {machine} made, the oldest {} ago; that work stays there, and once the machine returns it removes its copy and alerts you how to open that work",
+        "the package lacks changes machine {machine} made, the oldest {} ago; that work stays there {goes}",
         elapsed(now.duration_since(since)),
     ))
 }

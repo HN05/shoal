@@ -9,6 +9,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::link::{Call, Reply},
+    hub::packages::Retired,
     model::Space,
 };
 
@@ -77,10 +78,11 @@ impl Hub {
 
     async fn retire_one(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
         let diverged = self.diverged(daemon, space).await;
-        let opens = daemon.packages().retire_space(space).await?;
+        let retired = daemon.packages().retire_space(space, diverged).await?;
         if diverged {
             let about = About::space(&space.name, &space.id);
-            let message = diverged_message(space, &opens);
+            let label = format!("{} ({})", space.name, Selector::from(space.number));
+            let message = diverged_message(&label, &retired);
             (self.notify(daemon, about, AlertKind::SpaceDiverged, message)).await;
         }
         Ok(())
@@ -110,11 +112,16 @@ async fn found_spaces(daemon: &dyn Daemon, ids: Vec<SpaceId>) -> (Vec<Space>, Ve
     (found, gone)
 }
 
-fn diverged_message(space: &Space, opens: &str) -> String {
-    let (name, number) = (&space.name, space.number);
+fn diverged_message(label: &str, retired: &Retired) -> String {
+    let kept = match &retired.handed_on {
+        Some(handed_on) => format!(
+            "machine {} keeps that work as checkpoint {} of the space, and its agent heard of it; this machine also keeps it: {}",
+            handed_on.machine, handed_on.checkpoint, retired.opens
+        ),
+        None => format!("this machine keeps that work: {}", retired.opens),
+    };
     format!(
-        "{name} ({number}) changed on this machine after the package another machine took it over from, so the two diverged; this machine removed its copy, keeping that work: {opens}",
-        number = Selector::from(number)
+        "{label} changed on this machine after the package another machine took it over from, so the two diverged; this machine removed its copy, and {kept}"
     )
 }
 

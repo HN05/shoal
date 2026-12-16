@@ -44,3 +44,23 @@ async fn a_space_the_returning_machine_no_longer_has_counts_as_retired() {
         spaces
     );
 }
+
+#[test]
+fn a_diverged_copy_s_alert_names_the_checkpoint_it_handed_its_work_on_as() {
+    let mut retired = Retired {
+        opens: "shoal start --copy plan --checkpoint 3 opens it as a copy".to_owned(),
+        handed_on: None,
+    };
+    let kept_here = diverged_message("plan (s7)", &retired);
+    assert!(kept_here.contains("--checkpoint 3"), "{kept_here}");
+    assert!(!kept_here.contains("machine desk"), "{kept_here}");
+    retired.handed_on = Some(shoal_protocol::hub::packages::HandedOn {
+        machine: "desk".to_owned(),
+        checkpoint: shoal_ids::checkpoint_numbers::CheckpointNumber::new(9),
+    });
+    let handed_on = diverged_message("plan (s7)", &retired);
+    assert!(
+        handed_on.contains("machine desk keeps that work as checkpoint 9"),
+        "{handed_on}"
+    );
+}

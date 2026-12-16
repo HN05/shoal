@@ -1216,7 +1216,10 @@ them there. A space that no machine can take waits on the dark machine, and
 the hub tries again as each machine reports its capacity.
 
 The machine retires its copies of the spaces taken over once its link opens.
-A machine that comes back within its wait, as by waking or booting, keeps
+A workspace's copy that changed after its package sends that work to the
+machine the space went to, which keeps it as a checkpoint named
+`From machine <name>` and tells the space's agent its number. The agent
+decides what to take from it; nothing merges on its own. A machine that comes back within its wait, as by waking or booting, keeps
 everything where it was.
 
 ## Unreachable machines

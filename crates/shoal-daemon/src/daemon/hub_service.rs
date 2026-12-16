@@ -461,8 +461,12 @@ impl Packages for Manager {
         })
     }
 
-    fn retire_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>> {
-        Box::pin(self.spaces.retire_space(self, space))
+    fn retire_space<'a>(
+        &'a self,
+        space: &'a Space,
+        changed: bool,
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retired>> {
+        Box::pin(self.spaces.retire_space(self, space, changed))
     }
 
     fn discard_cut_off_pooled<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {

@@ -1265,7 +1265,16 @@ the hub lists the space there until that machine reports its end. So no
 machine takes the space over from that machine's package.
 
 The machine it was taken from retires its copy through the removal path once
-its link opens. It alerts the user when its copy changed after the package.
+its link opens. A workspace whose copy changed after the package first hands
+that work on: the machine takes a checkpoint of its copy and sends it, with
+the bundle of its commits the default branch lacks, to the machine the hub
+lists the space on. That machine keeps it as a checkpoint named for the
+machine it came from, and alerts the space's agent with its number. Nothing
+merges on its own, since only the agent knows which of the two copies' work
+to keep. A retried retirement takes a new snapshot of the same files, and the
+space's machine keeps no second checkpoint of it nor tells the agent again.
+Work that does not arrive stays in the retiring machine's removal record. The
+user hears of each copy that changed, with where its work went.
 
 The hub records each link of a machine as it opens, with the daemon run that
 registered it, and its end. A link of an earlier run ended with that run. The

@@ -10,6 +10,24 @@ use crate::{
     time::UnixTime,
 };
 
+/// What a returning machine did with its copy of a space another machine
+/// took over: what opens the work it kept, for the user to read, and the
+/// checkpoint of the space it handed that work on as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Retired {
+    pub opens: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handed_on: Option<HandedOn>,
+}
+
+/// The checkpoint `checkpoint` that the machine named `machine` keeps of a
+/// space.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HandedOn {
+    pub machine: String,
+    pub checkpoint: shoal_ids::checkpoint_numbers::CheckpointNumber,
+}
+
 /// The package the hub keeps of a space whose machine is offline: the
 /// space as the package records it, and when its machine built it, so
 /// what changed after is not in it.

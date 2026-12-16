@@ -31,12 +31,14 @@ const WENT_DARK: Departure = Departure::WentDark;
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
 /// A space that goes to another machine, placed by its start, with what its
-/// package lacks.
+/// package lacks and whether it has a worktree, whose work a returning
+/// machine hands on.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Takeover {
     pub start: PackageStart,
     pub space: SpaceId,
     pub lacking: Lacking,
+    pub worktree: bool,
 }
 
 /// What a dark machine's package of a space lacks of the space's work.
@@ -207,8 +209,12 @@ impl Hub {
             return;
         }
         let to = (&decision.machine, decision.name.as_str());
-        let went = (label.as_str(), takeover.lacking);
-        (self.tell_taken_over(daemon, id, (from, dark_at), to, went)).await;
+        let went = Went {
+            label: &label,
+            lacking: takeover.lacking,
+            worktree: takeover.worktree,
+        };
+        (self.tell_taken_over(daemon, id, (from, dark_at), to, &went)).await;
     }
 
     /// Record that the hub takes the space `id` over from the dark machine
@@ -255,21 +261,25 @@ impl Hub {
         let lacking = (dark.as_ref()).map_or(Lacking::Nothing, |machine| lacking(machine, id));
         let name = self.member_name(to).await;
         let label = self.shown_space(id).await.to_string();
-        let went = (label.as_str(), lacking);
-        (self.tell_taken_over(daemon, id, (from, dark_at), (to, &name), went)).await;
+        let went = Went {
+            label: &label,
+            lacking,
+            worktree: has_worktree(&self.store.state(), id),
+        };
+        (self.tell_taken_over(daemon, id, (from, dark_at), (to, &name), &went)).await;
     }
 
     /// Hold for `to`, named `name`, what the hub held for the space `id`,
     /// which the user knows by `label` and which `to` took over from the
-    /// machine `from`, dark since `dark_at`, from a package that lacks what
-    /// `lacking` says, and tell the user where it went.
+    /// machine `from`, dark since `dark_at`, as `went` says, and tell the
+    /// user where it went.
     async fn tell_taken_over(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         (from, dark_at): (&MemberId, UnixTime),
         (to, name): (&MemberId, &str),
-        (label, lacking): (&str, Lacking),
+        went: &Went<'_>,
     ) {
         self.redirect_held(daemon, id, (from, to)).await;
         let from_name = self.member_name(from).await;
@@ -278,7 +288,7 @@ impl Hub {
             dark_at,
             now: UnixTime::now(),
         };
-        let message = taken_over_message(&away, (label, lacking), name);
+        let message = taken_over_message(&away, went, name);
         (self.notify(
             daemon,
             About::named(None),
@@ -327,25 +337,44 @@ struct Away<'a> {
     now: UnixTime,
 }
 
-/// What the user reads of the space the user knows as `label`, which the
-/// hub took over from the machine `away` names to the machine named `to`
-/// from a package that lacks what `lacking` says.
-fn taken_over_message(away: &Away<'_>, (label, lacking): (&str, Lacking), to: &str) -> String {
-    let from = away.machine;
-    let lacks = match lacking {
+/// The space the user knows as `label`, which went to another machine from
+/// a package that lacks what `lacking` says, with or without a `worktree`.
+struct Went<'a> {
+    label: &'a str,
+    lacking: Lacking,
+    worktree: bool,
+}
+
+/// What the user reads of the space `went`, which the hub took over from
+/// the machine `away` names to the machine named `to`.
+fn taken_over_message(away: &Away<'_>, went: &Went<'_>, to: &str) -> String {
+    let (from, label) = (away.machine, went.label);
+    let stays = match went.worktree {
+        true => format!("which {from} sends to {to} as a checkpoint of the space once it is back"),
+        false => format!("which stay on {from}"),
+    };
+    let lacks = match went.lacking {
         Lacking::Nothing => String::new(),
         Lacking::Since(since) => format!(
-            "; its package lacks the changes {from} made in its last {} before it went dark, which stay there",
+            "; its package lacks the changes {from} made in its last {} before it went dark, {stays}",
             elapsed(away.dark_at.duration_since(since)),
         ),
         Lacking::Unknown => {
-            format!("; its package lacks changes {from} made before it went dark, which stay there")
+            format!("; its package lacks changes {from} made before it went dark, {stays}")
         }
     };
     format!(
         "Machine {from} has been away for {} while its spaces had work to do, so {label} continues on machine {to}{lacks}; {from} removes its copies once it is back",
         elapsed(away.now.duration_since(away.dark_at)),
     )
+}
+
+/// Whether the directory lists the space `id` with a worktree; false for
+/// one it no longer lists.
+fn has_worktree(state: &State, id: &SpaceId) -> bool {
+    (crate::directory::listed_spaces(state).into_iter())
+        .find(|listed| &listed.space.id == id)
+        .is_some_and(|listed| listed.space.worktree.is_some())
 }
 
 fn label(directory: &Directory, id: &SpaceId) -> String {
@@ -390,6 +419,7 @@ pub(super) fn movable(
                 start,
                 space: id.clone(),
                 lacking: lacking(machine, id),
+                worktree: listed.space.worktree.is_some(),
             });
         }
     }

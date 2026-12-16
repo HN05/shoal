@@ -26,8 +26,12 @@ impl Packages for ContinuesNone {
         Absent.write_package(space, file)
     }
 
-    fn retire_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>> {
-        Absent.retire_space(space)
+    fn retire_space<'a>(
+        &'a self,
+        space: &'a Space,
+        changed: bool,
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retired>> {
+        Absent.retire_space(space, changed)
     }
 
     fn discard_cut_off_pooled<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {

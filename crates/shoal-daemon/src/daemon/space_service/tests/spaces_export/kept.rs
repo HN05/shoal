@@ -257,9 +257,10 @@ async fn a_retired_chat_keeps_its_agent_s_session_in_its_removal_record() {
     let space = space(&manager, &plan.id).await;
     let opens = manager
         .spaces
-        .retire_space(&*manager, &space)
+        .retire_space(&*manager, &space, false)
         .await
-        .unwrap();
+        .unwrap()
+        .opens;
     assert!(manager.spaces.find_space(&plan.id).await.unwrap().is_none());
     let removed = (manager.spaces.removed_spaces().await.unwrap().into_iter())
         .find(|removed| removed.space_id == plan.id)

@@ -100,3 +100,44 @@ impl Machines for Desk {
         Alone.this_machine()
     }
 }
+
+/// A machine named `laptop` in a hub, which otherwise acts as [`Alone`].
+pub(crate) struct Laptop;
+
+impl Machines for Laptop {
+    fn machine_name(&self) -> BoxFuture<'_, String> {
+        Box::pin(async { "laptop".to_owned() })
+    }
+
+    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
+        Alone.other_machines()
+    }
+
+    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
+        Alone.named_machine(named)
+    }
+
+    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
+        Alone.joined_machines()
+    }
+
+    fn place_start(
+        &self,
+        request: Request,
+        poolable: bool,
+    ) -> BoxFuture<'_, Result<Option<Placing>>> {
+        Alone.place_start(request, poolable)
+    }
+
+    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {
+        Alone.open_modes(request)
+    }
+
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
+        Alone.pool_task(task)
+    }
+
+    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
+        Alone.this_machine()
+    }
+}

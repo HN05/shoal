@@ -27,6 +27,7 @@ fn work_after_the_package_stays_only_on_a_machine_that_went_away() {
 fn a_worktree_hears_that_an_operation_in_progress_was_cut_off() {
     let workspace = note(ContinuedFrom::Package, Left::Away("laptop"), true);
     assert!(workspace.contains("rebase or merge"), "{workspace}");
+    assert!(workspace.contains("as a checkpoint"), "{workspace}");
     let chat = note(ContinuedFrom::Package, Left::Away("laptop"), false);
     assert!(!chat.contains("rebase or merge"), "{chat}");
 }
@@ -61,4 +62,11 @@ fn an_unread_pushed_branch_says_why_and_to_fetch_before_pushing() {
     );
     assert!(unchecked.contains("could not reach origin"), "{unchecked}");
     assert!(unchecked.contains("fetch the branch"), "{unchecked}");
+}
+
+#[test]
+fn a_chat_that_went_away_hears_its_work_stays_without_a_checkpoint() {
+    let chat = note(ContinuedFrom::Package, Left::Away("laptop"), false);
+    assert!(chat.contains("stays on laptop"), "{chat}");
+    assert!(!chat.contains("checkpoint"), "{chat}");
 }

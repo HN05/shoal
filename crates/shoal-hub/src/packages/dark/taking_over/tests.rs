@@ -152,13 +152,39 @@ fn the_takeover_alert_names_how_much_of_its_work_the_package_lacks() {
         dark_at,
         now: dark_at + Duration::from_secs(60 * 60),
     };
-    let alert = |lacking| taken_over_message(&away, ("plan (s3)", lacking), "desk");
-    let current = alert(Lacking::Nothing);
+    let alert = |lacking, worktree| {
+        let went = Went {
+            label: "plan (s3)",
+            lacking,
+            worktree,
+        };
+        taken_over_message(&away, &went, "desk")
+    };
+    let current = alert(Lacking::Nothing, true);
     assert!(!current.contains("lacks"), "{current}");
-    let since = alert(Lacking::Since(dark_at - Duration::from_secs(20 * 60)));
+    let since = alert(Lacking::Since(dark_at - Duration::from_secs(20 * 60)), true);
     assert!(since.contains("last 20m"), "{since}");
-    let unknown = alert(Lacking::Unknown);
+    assert!(since.contains("as a checkpoint"), "{since}");
+    let unknown = alert(Lacking::Unknown, true);
     assert!(unknown.contains("lacks changes laptop made"), "{unknown}");
+}
+
+#[test]
+fn a_chat_s_takeover_alert_promises_no_checkpoint_of_its_lacking_work() {
+    let dark_at = UnixTime::from_seconds(10_000);
+    let away = Away {
+        machine: "laptop",
+        dark_at,
+        now: dark_at + Duration::from_secs(60 * 60),
+    };
+    let went = Went {
+        label: "plan (s3)",
+        lacking: Lacking::Unknown,
+        worktree: false,
+    };
+    let chat = taken_over_message(&away, &went, "desk");
+    assert!(chat.contains("which stay on laptop"), "{chat}");
+    assert!(!chat.contains("checkpoint"), "{chat}");
 }
 
 #[test]
