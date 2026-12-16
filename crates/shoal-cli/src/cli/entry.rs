@@ -73,7 +73,17 @@ pub fn run(daemon: DaemonBuild) {
     // hand-over after a failure tells by the file it started from.
     installed::remember_started();
     profile::start(&env);
-    client::connection::supervise(&super::supervision::Command);
+    // A program speaking the public API connects as an app does: a refusal
+    // outside its scope reaches it as one, rather than as an approval of
+    // the `shoal rpc` command line.
+    if !matches!(
+        cli.command,
+        Some(cli::Command::Integration(
+            cli::args::integration::IntegrationCommand::Rpc(_)
+        ))
+    ) {
+        client::connection::supervise(&super::supervision::Command);
+    }
     run_cli(cli, env, daemon);
 }
 

@@ -22,6 +22,15 @@ pub enum IntegrationCommand {
         #[command(subcommand)]
         command: PythonCommand,
     },
+    /// Serve Shoal's public API to a program over JSON-RPC on standard input and output.
+    Rpc(RpcArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct RpcArgs {
+    /// Print the API's OpenRPC description and exit, without a daemon.
+    #[arg(long)]
+    pub schema: bool,
 }
 
 #[derive(Debug, Subcommand)]

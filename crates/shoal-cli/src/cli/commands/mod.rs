@@ -75,6 +75,7 @@ mod resources;
 mod restart;
 pub(crate) mod restore;
 mod resume;
+mod rpc;
 
 mod create;
 mod review;
@@ -116,7 +117,7 @@ use crate::{
     cli::{
         Cli, Command,
         args::{
-            integration::{IntegrationCommand, ShellCommand, ShellRecoverArgs},
+            integration::{IntegrationCommand, RpcArgs, ShellCommand, ShellRecoverArgs},
             repository::RepositoryCommand,
             space::{InboxArgs, ListArgs, SpaceCommand},
         },
@@ -188,6 +189,12 @@ pub(crate) async fn run(
         &cli.command
     {
         return skill::run(cli.json);
+    }
+    // The description needs no daemon, state directory or credentials.
+    if let Some(Command::Integration(IntegrationCommand::Rpc(RpcArgs { schema: true }))) =
+        &cli.command
+    {
+        return rpc::schema();
     }
     // Shell recovery must also work after cleanup, without daemon configuration.
     if let Some(Command::Integration(IntegrationCommand::Shell {

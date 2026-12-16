@@ -75,6 +75,7 @@ shoal-refs = { path = "crates/shoal-refs" }
 shoal-repositories = { path = "crates/shoal-repositories" }
 shoal-resolver = { path = "crates/shoal-resolver" }
 shoal-retry = { path = "crates/shoal-retry" }
+shoal-rpc = { path = "crates/shoal-rpc" }
 shoal-reviews = { path = "crates/shoal-reviews" }
 shoal-runner = { path = "crates/shoal-runner" }
 shoal-schedule = { path = "crates/shoal-schedule" }

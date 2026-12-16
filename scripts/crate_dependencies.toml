@@ -82,6 +82,7 @@ dependencies = [
     "shoal-ids",
     "shoal-protocol",
     "shoal-refs",
+    "shoal-rpc",
     "shoal-selectors",
     "shoal-terminal",
     "shoal-text",
