@@ -349,6 +349,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "webhooks", |manager| {
         shoal_runner::triggers::serve_webhooks(manager.runner.clone(), manager)
     });
+    spawn_supervised(&mut background, &manager, "actions cache", |manager| {
+        shoal_runner::actions_cache::serve(manager.runner.clone(), manager)
+    });
     spawn_supervised(&mut background, &manager, "usage", |manager| async move {
         manager.usage.run(&*manager).await;
     });

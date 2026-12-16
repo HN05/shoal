@@ -428,6 +428,9 @@ The daemon creates the directory when it starts a process or exports the
 environment. It marks `.caches` with the repository. It refuses to start a
 process while an unmarked `.caches` is in the way.
 
+The [CI cache](ci.md#cache) keeps its entries in the shared cache
+`runner.actions`.
+
 `shoal cleanup caches` and [disk space](load.md#disk-cleanup) cleanup empty a
 repository's caches, configured or not. They do so only while none of its
 tracked executions and no seed build of it runs. They keep `preset.cargo` and

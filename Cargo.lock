@@ -5606,6 +5606,7 @@ dependencies = [
  "shoal-store",
  "tempfile",
  "tokio",
+ "tokio-util",
  "uuid",
 ]
 

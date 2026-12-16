@@ -267,6 +267,47 @@ container job uses, and load protection sees what stopping it frees. The
 daemon label keeps each daemon to its own jobs' containers where several
 daemons, such as a development build's, share one runtime.
 
+### One cache server per machine
+
+forgejo-runner serves `actions/cache` through a proxy in each runner, which
+forwards to a cache server. Left alone, each `one-job` would start its own
+server, and concurrent servers clash over one directory. So the daemon serves
+the cache, one server per machine, and writes it into each job's
+`config.yaml` as the runner's external server. A job on another machine
+misses and saves its own copy: restores stay on local disk and work without
+the hub.
+
+The daemon implements forgejo-runner's server protocol itself, rather than
+running its `cache-server`. That server keeps every repository's entries in
+one database, deletes them on fixed timers and scopes writes only by PR. The
+daemon's server keeps each repository's entries in its
+[shared cache](repositories.md#shared-caches) `runner.actions`, so
+emptying a repository's caches empties them too. A dot keeps a configured
+cache from taking that name.
+
+The server listens on the loopback interface, which only the runners' proxies
+on the machine reach. A host job's steps reach the proxy there too. A container
+reaches it at `host.docker.internal`, which the runtime's `host-gateway`
+maps to the host's address on the job's network. Each proxy signs its requests
+with a secret the daemon writes into the job's configuration. The signature
+covers the repository and the forge's ID of the job's run. The daemon finds
+the job by those among its claims, so a container that reaches the server
+directly cannot name another job. A host job runs as the user and could read
+any job's configuration: its isolation is the user's account, as for every
+other file it writes. The port and the secret outlive a restart, so a job the
+daemon left running reaches the next daemon's server.
+
+Entries are scoped by the ref of the job's run, as GitHub scopes them. A job
+restores its own ref's entries, then the default branch's, and saves under
+its own ref alone. A PR's job saves under the PR's ref, so a fork's PR never
+saves an entry that a branch's job restores. A run whose ref the forge does
+not name, such as one of `pull_request_target`, saves nothing. The forge's
+run, not the job, names the ref, so a job cannot claim another.
+
+No size limit applies. Entries are disposable, so disk cleanup deletes the
+ones jobs restored least recently, across repositories, before it empties
+whole caches. An upload no job finished for an hour goes first.
+
 ### One runner per repository
 
 Shoal registers its runner per repository, with the user's own login. It never
@@ -617,8 +658,9 @@ would without them.
 ## Proposals
 
 Container jobs on GitHub, a container job without a workspace, a
-repository's opt-in to the runtime's socket for its own branches' jobs, and
-forges other than Forgejo and GitHub remain proposals.
+repository's opt-in to the runtime's socket for its own branches' jobs, a PR
+job's restores from a base branch other than the default branch, and forges
+other than Forgejo and GitHub remain proposals.
 
 ## The crate's boundary
 

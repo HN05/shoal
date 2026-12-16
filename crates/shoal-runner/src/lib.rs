@@ -39,6 +39,7 @@ pub struct Runner {
     paths: Paths,
     triggers: triggers::Triggers,
     jobs: jobs::Runners,
+    actions_cache: actions_cache::ActionsCache,
 }
 
 impl Runner {
@@ -69,6 +70,7 @@ impl Runner {
             paths,
             triggers: Default::default(),
             jobs: Default::default(),
+            actions_cache: Default::default(),
         }
     }
 
