@@ -2180,6 +2180,76 @@ async fn a_held_worktree_that_does_not_open_again_stays_in_its_record() {
     assert!(crate::restore::records::keeps_worktree(&state, worktree));
 }
 
+/// A worker removed while `keeper` holds its worktree, which stays.
+async fn worker_gone_from_held_worktree() -> (Fixture, Workspace, Workspace) {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let unsaved = UnsavedWork::default();
+    (manager.spaces)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            manual(&unsaved, false),
+        )
+        .await
+        .unwrap();
+    (manager, workspace, keeper)
+}
+
+#[tokio::test]
+async fn a_worker_s_restore_refuses_the_worktree_its_last_holder_removes() {
+    let (manager, workspace, keeper) = worker_gone_from_held_worktree().await;
+    let worktree = workspace.repository.worktree.id.clone();
+    let unsaved = UnsavedWork::default();
+    let held = (manager.spaces)
+        .reserve_held_worktrees(
+            &keeper.id,
+            std::slice::from_ref(&worktree),
+            manual(&unsaved, false),
+        )
+        .await
+        .unwrap();
+
+    let selector = SpaceSelector::id(&workspace.id);
+    let restored = (manager.spaces)
+        .restore_space(&*manager, &selector, None, crate::scope::Caller::root())
+        .await;
+
+    let error = format!("{:#}", restored.unwrap_err());
+    assert!(error.contains("being removed"), "{error}");
+    (manager.spaces).release_held_worktrees(held).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_last_holder_s_removal_refuses_a_worktree_whose_worker_came_back() {
+    let (manager, workspace, keeper) = worker_gone_from_held_worktree().await;
+    let worktree = workspace.repository.worktree.id.clone();
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager.spaces)
+        .restore_space(&*manager, &selector, None, crate::scope::Caller::root())
+        .await
+        .unwrap();
+    let unsaved = UnsavedWork::default();
+
+    let held = (manager.spaces)
+        .reserve_held_worktrees(
+            &keeper.id,
+            std::slice::from_ref(&worktree),
+            manual(&unsaved, false),
+        )
+        .await;
+
+    let error = format!("{:#}", held.err().expect("the reservation is refused"));
+    assert!(error.contains("again since its restore"), "{error}");
+    let state = manager.store.state();
+    let row = shoal_store::spaces::worktree_row(&state, &worktree).unwrap();
+    assert_eq!(row.state, WorkspaceState::Ready);
+}
+
 #[tokio::test]
 async fn a_restored_worker_works_again_in_the_worktree_that_stayed() {
     let (manager, workspace) = workspace_of_kind(false).await;

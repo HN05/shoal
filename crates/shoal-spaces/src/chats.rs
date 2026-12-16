@@ -350,9 +350,15 @@ fn insert(
 /// Refuses to let `name` work again in `worktree` once it went, as with
 /// the removal of its last holder, or while another space works there.
 fn ensure_worktree_unworked(state: &State, name: &SpaceName, worktree: &WorktreeId) -> Result<()> {
+    let row = store::spaces::worktree_row(state, worktree);
+    let Some(row) = row else {
+        bail!(
+            "the worktree {name} worked in is gone; restore the space whose removal took it first"
+        );
+    };
     ensure!(
-        store::spaces::worktree_row(state, worktree).is_some(),
-        "the worktree {name} worked in is gone; restore the space whose removal took it first"
+        row.state != crate::state::WorkspaceState::Removing,
+        "the worktree {name} worked in is being removed; restore {name} again once that removal ends"
     );
     ensure!(
         store::spaces::working_in(state, worktree).next().is_none(),

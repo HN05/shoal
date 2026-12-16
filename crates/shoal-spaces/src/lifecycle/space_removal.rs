@@ -244,8 +244,9 @@ impl Spaces {
 
     /// Holds each worktree of `worktrees`, whose worker is gone, for its
     /// removal with the record of `id`, as `id` acts in it. One that cannot
-    /// be held returns those held before it and refuses the removal.
-    async fn reserve_held_worktrees(
+    /// be held, or whose worker's restore came first, returns those held
+    /// before it and refuses the removal.
+    pub(super) async fn reserve_held_worktrees(
         &self,
         id: &SpaceId,
         worktrees: &[WorktreeId],
@@ -256,6 +257,13 @@ impl Spaces {
             let reserved = async {
                 let workspace = self.workspace_in(id, worktree).await?;
                 let lifecycle = (self.reserve_worktree(&workspace, removal.of_child())).await?;
+                // A worker's restore refuses a worktree held for its
+                // removal, so one restored before the hold shows here.
+                if let Err(error) = ensure_unworked(&self.store.state(), worktree) {
+                    let error_text = workspace.error.clone();
+                    self.release_lifecycle(lifecycle, error_text).await?;
+                    return Err(error);
+                }
                 anyhow::Ok(HeldWorktree {
                     workspace,
                     lifecycle,
@@ -274,7 +282,7 @@ impl Spaces {
 
     /// Returns each of `held` to the state its reservation replaced, as a
     /// removal that stopped before it began does.
-    async fn release_held_worktrees(&self, held: Vec<HeldWorktree>) -> Result<()> {
+    pub(super) async fn release_held_worktrees(&self, held: Vec<HeldWorktree>) -> Result<()> {
         for worktree in held {
             let error = worktree.workspace.error.clone();
             self.release_lifecycle(worktree.lifecycle, error).await?;
@@ -566,6 +574,17 @@ struct Deleted {
 
 /// The agent that carries on in the chat a conversion makes, which the
 /// removal record leaves out.
+/// Refuses `worktree` once a space works there again.
+fn ensure_unworked(state: &shoal_store::State, worktree: &WorktreeId) -> Result<()> {
+    if let Some(worker) = shoal_store::spaces::working_in(state, worktree).next() {
+        anyhow::bail!(
+            "{} works in worktree {worktree} again since its restore; remove again",
+            shoal_store::spaces::shown(state, &worker.id)
+        );
+    }
+    Ok(())
+}
+
 fn carried_on<'a>(removal: Removal<'a>) -> Option<&'a ExecutionId> {
     match removal {
         Removal::Converted {
