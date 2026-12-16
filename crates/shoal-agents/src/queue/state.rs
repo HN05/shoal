@@ -49,6 +49,9 @@ pub struct AgentQueue {
     oneshots: StdMutex<OneShots>,
     /// The jobservers of running CI jobs, by the space each runs in.
     job_jobservers: StdMutex<HashMap<SpaceId, jobs::RunJobs>>,
+    /// The bytes an idle machine let each admitted CI job use as its margin
+    /// gave way, by its entry, until its runner claims it.
+    job_rooms: StdMutex<HashMap<QueueEntryId, u64>>,
     /// What each waiting entry waited for at the last admission pass.
     entry_waits: StdMutex<EntryWaits>,
     /// What held back each waiting entry over the passes it waited
@@ -1018,16 +1021,27 @@ impl AgentQueue {
         }
     }
 
-    /// Let each run of `may_use` use no more than its bytes, which its
-    /// record counts as the estimate it was admitted at.
+    /// Let each run or CI job of `may_use` use no more than its bytes,
+    /// which its record counts as the estimate it was admitted at.
     pub fn limit_to_room(&self, may_use: &[(QueueEntryId, u64)]) {
         let mut oneshots = self.oneshots.lock().unwrap();
+        let mut jobs = self.job_rooms.lock().unwrap();
         for (id, bytes) in may_use {
-            let run = oneshot_number(id).and_then(|number| oneshots.runs.get_mut(&number));
-            if let Some(run) = run {
-                run.may_use = Some(*bytes);
+            match oneshot_number(id) {
+                Some(number) => {
+                    if let Some(run) = oneshots.runs.get_mut(&number) {
+                        run.may_use = Some(*bytes);
+                    }
+                }
+                None => drop(jobs.insert(id.clone(), *bytes)),
             }
         }
+    }
+
+    /// The bytes the admitted CI job of `entry` may use, as
+    /// [`Self::limit_to_room`] recorded them, for its claim to keep.
+    pub fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64> {
+        self.job_rooms.lock().unwrap().remove(entry)
     }
 
     /// Cancel the waiting command `id` for `reason`, returning whether it

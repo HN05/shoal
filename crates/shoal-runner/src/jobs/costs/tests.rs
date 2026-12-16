@@ -126,6 +126,19 @@ fn claim(peak: Option<u64>, launched: Option<i64>) -> Claim {
 }
 
 #[test]
+fn a_run_an_idle_machine_cut_counts_at_the_room_it_had() {
+    let mut cut = claim(Some(5), None);
+    cut.may_use = Some(6);
+    let counted = |claim: &Claim, estimate| {
+        let run = ended_run(claim, UnixTime::from_seconds(190), estimate).unwrap();
+        run.estimate
+    };
+    assert_eq!(counted(&cut, Some(9)), Some(6));
+    assert_eq!(counted(&cut, Some(4)), Some(4));
+    assert_eq!(counted(&claim(Some(5), None), Some(9)), Some(9));
+}
+
+#[test]
 fn a_launched_run_lasts_from_its_launch_with_what_its_claim_saw() {
     let mut launched = claim(Some(5), Some(130));
     launched.stop = Some(RunStop::Protection);

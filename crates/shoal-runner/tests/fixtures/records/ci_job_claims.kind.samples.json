@@ -35,6 +35,7 @@
       ]
     },
     "launched_at": 1700000010,
+    "may_use": null,
     "number": 1,
     "oom_killed": true,
     "peak_memory": 6000000,
@@ -83,6 +84,7 @@
       }
     },
     "launched_at": null,
+    "may_use": null,
     "number": 2,
     "oom_killed": false,
     "peak_memory": null,
@@ -120,6 +122,7 @@
       }
     },
     "launched_at": null,
+    "may_use": null,
     "number": 3,
     "oom_killed": false,
     "peak_memory": null,
@@ -167,6 +170,7 @@
       ]
     },
     "launched_at": null,
+    "may_use": null,
     "number": 4,
     "oom_killed": false,
     "peak_memory": 1000000,
@@ -214,6 +218,7 @@
       ]
     },
     "launched_at": null,
+    "may_use": null,
     "number": 5,
     "oom_killed": false,
     "peak_memory": 1000000,
@@ -261,6 +266,7 @@
       ]
     },
     "launched_at": null,
+    "may_use": null,
     "number": 6,
     "oom_killed": false,
     "peak_memory": 1000000,
@@ -319,6 +325,7 @@
       }
     },
     "launched_at": null,
+    "may_use": null,
     "number": 10,
     "oom_killed": false,
     "peak_memory": null,

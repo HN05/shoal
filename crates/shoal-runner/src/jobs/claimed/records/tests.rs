@@ -52,6 +52,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             stop: Some(RunStop::Other),
             oom_killed: true,
             taken: true,
+            may_use: None,
         },
         StoredClaim {
             id: "job-1".into(),
@@ -70,6 +71,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             stop: None,
             oom_killed: false,
             taken: false,
+            may_use: None,
         },
         StoredClaim {
             id: "job-2".into(),
@@ -88,6 +90,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             stop: None,
             oom_killed: false,
             taken: false,
+            may_use: None,
         },
     ];
     // A run of each other cause Shoal stops one for, of the first job.
@@ -109,6 +112,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
         stop: Some(stop),
         oom_killed: false,
         taken: true,
+        may_use: None,
     });
     claims.extend(stopped);
     claims.push(StoredClaim {
@@ -128,6 +132,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
         stop: None,
         oom_killed: false,
         taken: false,
+        may_use: None,
     });
     claims
 }

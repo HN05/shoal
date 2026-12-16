@@ -82,15 +82,17 @@ pub fn job_admitted_at(
 /// protection stopped a run of it here that reached `peak` at `jobs`: the
 /// floor its runs set with that run as their latest, after the lower bound
 /// `job` carries. The stopped run counts as a stop does in its estimate,
-/// past what it was counted at. None where nothing says it needs more than
-/// it reached.
+/// past what it was counted at, or what an idle machine's room let it use
+/// where that is less. None where nothing says it needs more than it
+/// reached.
 pub fn lower_bound_after_stop(
     state: &State,
     repository: &RepositoryId,
     job: &QueuedJob,
-    (peak, jobs): (u64, Option<u32>),
+    (peak, jobs, may_use): (u64, Option<u32>, Option<u64>),
 ) -> Option<u64> {
-    let admitted = job_admitted_at(state, repository, job, jobs);
+    let admitted = job_admitted_at(state, repository, job, jobs)
+        .map(|admitted| may_use.map_or(admitted, |may| admitted.min(may)));
     let stop = Stop {
         peak,
         jobs,

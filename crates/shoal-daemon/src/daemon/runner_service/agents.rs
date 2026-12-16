@@ -76,6 +76,10 @@ impl Queue for Manager {
     fn job_tokens(&self, space: &SpaceId) -> Option<Tokens> {
         self.agents.agent_queue().job_reported_tokens(space)
     }
+
+    fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64> {
+        self.agents.agent_queue().take_job_room(entry)
+    }
 }
 
 impl Launches for Manager {

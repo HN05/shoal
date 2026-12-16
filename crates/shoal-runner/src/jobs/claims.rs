@@ -281,7 +281,10 @@ impl Runner {
             runner_id: None,
             taken: false,
         };
-        let claim = records::Claim::new(claimed, UnixTime::now());
+        let claim = records::Claim {
+            may_use: daemon.queue().take_job_room(&entry.id),
+            ..records::Claim::new(claimed, UnixTime::now())
+        };
         self.store.write(move |tx| records::add(tx, &claim)).await
     }
 

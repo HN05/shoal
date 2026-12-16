@@ -57,4 +57,8 @@ impl Queue for Recorded {
     fn job_tokens(&self, space: &SpaceId) -> Option<Tokens> {
         Absent.job_tokens(space)
     }
+
+    fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64> {
+        Absent.take_job_room(entry)
+    }
 }

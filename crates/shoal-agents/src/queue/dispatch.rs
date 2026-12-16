@@ -540,6 +540,7 @@ impl Agents {
     /// where it was stopped.
     fn limit_to_room(&self, granted: &Granted, margin_given_way: &HashMap<QueueEntryId, u64>) {
         let may_use: Vec<_> = (granted.oneshots.iter())
+            .chain(&granted.entries)
             .filter_map(|id| Some((id.clone(), *margin_given_way.get(id)?)))
             .collect();
         self.agent_queue.limit_to_room(&may_use);

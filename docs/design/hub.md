@@ -2067,7 +2067,8 @@ rerun reaches the pool as a new job that any machine may claim. So before the
 stopping machine records the job to rerun, it tells the hub what the job
 needs at least: the floor its own runs set once the stopped run counts, or
 the lower bound the job carried, whichever is higher. A stop that tells
-nothing, as one within the job's estimate, sends nothing new.
+nothing, as one within the job's estimate or the less room an idle machine
+let it use, sends nothing new.
 
 The hub keeps that lower bound by the job's run and name for a day, as long
 as the stopping machine waits for the run to allow the rerun. A later stop of

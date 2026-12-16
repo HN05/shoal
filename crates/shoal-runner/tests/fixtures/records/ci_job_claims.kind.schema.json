@@ -311,6 +311,14 @@
         }
       ]
     },
+    "may_use": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "number": {
       "format": "int64",
       "type": "integer"
@@ -376,7 +384,8 @@
     "usage_recorded",
     "stop",
     "oom_killed",
-    "taken"
+    "taken",
+    "may_use"
   ],
   "title": "StoredClaim",
   "type": "object"

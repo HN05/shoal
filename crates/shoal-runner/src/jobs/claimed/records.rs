@@ -73,6 +73,7 @@ pub(crate) struct StoredClaim {
     stop: Option<RunStop>,
     oom_killed: bool,
     taken: bool,
+    may_use: Option<u64>,
 }
 
 /// A job the runner claimed, with what its row keeps of its run.
@@ -91,6 +92,9 @@ pub struct Claim {
     pub stop: Option<RunStop>,
     /// Whether the kernel's OOM killer killed a process of it.
     pub oom_killed: bool,
+    /// The bytes an idle machine let it use as its margin gave way to
+    /// memory outside Shoal, none where its whole estimate fit.
+    pub may_use: Option<u64>,
 }
 
 impl Claim {
@@ -104,6 +108,7 @@ impl Claim {
             usage_recorded: false,
             stop: None,
             oom_killed: false,
+            may_use: None,
         }
     }
 
@@ -126,6 +131,7 @@ impl Claim {
             stop: self.stop,
             oom_killed: self.oom_killed,
             taken: job.taken,
+            may_use: self.may_use,
         }
     }
 }
@@ -149,6 +155,7 @@ impl StoredClaim {
             usage_recorded: self.usage_recorded,
             stop: self.stop,
             oom_killed: self.oom_killed,
+            may_use: self.may_use,
         }
     }
 }

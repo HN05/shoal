@@ -119,14 +119,19 @@ impl Runner {
     }
 
     /// The bytes the claimed `job` needs at least as protection stops its
-    /// run now, as its runs here, its run's peak so far and the lower bound
-    /// it carries tell; none where nothing says it needs more than it
-    /// reached.
+    /// run now, as its runs here, its run's peak so far, the room an idle
+    /// machine let it use and the lower bound it carries tell; none where
+    /// nothing says it needs more than it reached.
     pub(super) async fn lower_bound_at_stop(&self, job: &ClaimedJob) -> Result<Option<u64>> {
         let state = self.store.state();
         let claim = records::get(&state, &job.id);
-        let ran =
-            claim.and_then(|claim| Some((claim.peak_memory?, claim.curve.curve().most_jobs())));
+        let ran = claim.and_then(|claim| {
+            Some((
+                claim.peak_memory?,
+                claim.curve.curve().most_jobs(),
+                claim.may_use,
+            ))
+        });
         Ok(match ran {
             Some(ran) => lower_bound_after_stop(&state, &job.repository_id, &job.job, ran),
             None => job.job.lower_bound,
@@ -188,8 +193,9 @@ fn usage_unkept(claim: &Claim) -> bool {
     !claim.usage_recorded && claim.peak_memory.is_some()
 }
 
-/// What `claim`, which ended at `now` and was counted at `estimate`, used,
-/// unless no sample saw it run or it is kept already.
+/// What `claim`, which ended at `now` and was counted at `estimate`, or
+/// the less it may use, used, unless no sample saw it run or it is kept
+/// already.
 fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunUsage> {
     if !usage_unkept(claim) {
         return None;
@@ -201,7 +207,7 @@ fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunU
         duration: now.duration_since(launched),
         whole: claim.stop.is_none(),
         oom_killed: claim.oom_killed,
-        estimate,
+        estimate: estimate.map(|estimate| claim.may_use.map_or(estimate, |may| estimate.min(may))),
         // A job never pauses.
         pauses: Vec::new(),
         stop: claim.stop,

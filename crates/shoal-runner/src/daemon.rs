@@ -143,6 +143,12 @@ pub trait Queue: Send + Sync {
     /// The jobs the CI job in the workspace `space` runs under its
     /// jobserver, as its wrapper last reported them.
     fn job_tokens(&self, space: &SpaceId) -> Option<Tokens>;
+
+    /// The bytes an idle machine let the CI job of `entry` use as its
+    /// margin gave way to memory outside Shoal, which its run counts as the
+    /// estimate it was admitted at. None where its whole estimate fit, or
+    /// once taken.
+    fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64>;
 }
 
 /// The agents the daemon tracks.

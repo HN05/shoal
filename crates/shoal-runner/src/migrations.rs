@@ -18,7 +18,7 @@ use crate::triggers::unowned::clock::ClockKind;
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 22,
+    version: 23,
     floor: 16,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -100,6 +100,15 @@ const MIGRATIONS: &[Migration] = &[
             kind: "ci_job_claims",
             path: &["curve", "steps", EACH, "fifo"],
             change: FieldChange::Insert(r#""unknown""#),
+        }])),
+    ),
+    (
+        23,
+        include_str!("migrations/0023_claim_rooms.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "ci_job_claims",
+            path: &["may_use"],
+            change: FieldChange::Insert("null"),
         }])),
     ),
 ];

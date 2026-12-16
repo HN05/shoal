@@ -72,7 +72,12 @@ fn expected(db: &shoal_store::Write<'_>, lower_bound: Option<u64>) -> Option<Est
 }
 
 fn after_stop(db: &shoal_store::Write<'_>, lower_bound: Option<u64>, peak: u64) -> Option<u64> {
-    lower_bound_after_stop(&db.state(), &repository(), &job(lower_bound), (peak, None))
+    lower_bound_after_stop(
+        &db.state(),
+        &repository(),
+        &job(lower_bound),
+        (peak, None, None),
+    )
 }
 
 #[test]
@@ -138,6 +143,22 @@ fn a_stop_past_its_estimate_bounds_the_job_at_its_peak() {
     record(db, (0..4).map(|at| run(at, 8 * GIB)));
 
     assert_eq!(after_stop(db, None, 12 * GIB), Some(12 * GIB));
+}
+
+/// An idle machine let the job use only what memory outside Shoal left,
+/// so a stop past that, though within its estimate, says it needs more.
+#[test]
+fn a_stop_past_the_room_an_idle_machine_left_bounds_the_job_at_its_peak() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, (0..4).map(|at| run(at, 8 * GIB)));
+    let job = job(None);
+    let bound = |may_use| {
+        lower_bound_after_stop(&db.state(), &repository(), &job, (7 * GIB, None, may_use))
+    };
+
+    assert_eq!(bound(None), None);
+    assert_eq!(bound(Some(6 * GIB)), Some(7 * GIB));
 }
 
 #[test]
