@@ -46,6 +46,7 @@ impl Hub {
     }
 
     pub(crate) async fn keep_delivering_here(&self, daemon: &dyn Daemon) {
+        let mut reloaded = self.config.watch();
         loop {
             if self.is_hub(daemon)
                 && let Ok(own) = self.own_member().await
@@ -53,11 +54,15 @@ impl Hub {
                 let wake = self.deliveries.of(&own);
                 self.deliver_held(daemon, Recipient::Here(&own)).await;
                 tokio::select! {
+                    _ = reloaded.changed() => {}
                     () = wake.notified() => {}
                     () = tokio::time::sleep(SWEEP) => {}
                 }
             } else {
-                tokio::time::sleep(SWEEP).await;
+                tokio::select! {
+                    _ = reloaded.changed() => {}
+                    () = tokio::time::sleep(SWEEP) => {}
+                }
             }
         }
     }

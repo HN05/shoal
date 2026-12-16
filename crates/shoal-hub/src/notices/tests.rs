@@ -167,6 +167,36 @@ async fn a_hub_recovers_its_own_notice_without_a_wake_or_an_acknowledgement() ->
 }
 
 #[tokio::test]
+async fn enabling_the_hub_resumes_local_deliveries_without_a_new_notice() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, hub_config()).await;
+    let daemon = StandIn::default()
+        .without_spaces()
+        .telling_user(&hub.notifications);
+    hub.store.write(|tx| record(tx, true, event())).await?;
+    hub.send_outbox(&daemon).await;
+    assert_eq!(test_support::held_calls(&hub.store.state()).len(), 1);
+    hub.config.publish(Config::default());
+    let worker = hub.keep_delivering_here(&daemon);
+    tokio::pin!(worker);
+    tokio::select! {
+        biased;
+        () = &mut worker => panic!("local delivery stopped"),
+        () = std::future::ready(()) => {}
+    }
+    let mut stored = hub.store.watch_changes();
+    hub.config.publish(hub_config());
+    while !test_support::held_calls(&hub.store.state()).is_empty() {
+        tokio::select! {
+            () = &mut worker => panic!("local delivery stopped"),
+            changed = stored.changed() => changed?,
+        }
+    }
+    assert_eq!(hub.notifications.list(false, 10).await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn an_offline_members_outbox_drains_when_the_link_returns() -> Result<()> {
     let root = tempfile::tempdir()?;
     let hub = stand_in::hub(&root, Config::default()).await;

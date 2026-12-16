@@ -1105,7 +1105,8 @@ sender's last accepted number. Only then does it acknowledge the handoff.
 A failed lookup or write leaves the notice in the outbox. A repeated
 submission gets the same acknowledgement without another delivery.
 
-The hub queues even local deliveries. A machine receives its queue in order.
+The hub queues even local deliveries. Enabling the hub wakes the local
+delivery worker. A machine receives its queue in order.
 If the recipient passes an event higher, the hub retargets the same entry,
 keeping its position and expiry. On refusal the hub logs the failure or
 routes the event to the sender's user once, as the writer requested.
