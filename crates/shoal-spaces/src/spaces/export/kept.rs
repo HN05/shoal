@@ -99,6 +99,7 @@ impl Spaces {
         .map(|entry| json!([entry.id, entry.kind, entry.state, entry.blockers]))
         .collect();
         Ok(json!({
+            "completion_notice": self.records.notices().notice_sequence(&self.store.state(), &space.id).completion,
             "name": space.name,
             "mode": space.mode,
             "narrowing": space.narrowing,

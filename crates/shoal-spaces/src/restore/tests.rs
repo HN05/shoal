@@ -1596,7 +1596,7 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
     remove(&manager, &chat.id).await;
     let selector = SpaceSelector::id(&chat.id);
     let mut import = SpaceImport {
-        notice_sequence: 0,
+        notice_sequence: Default::default(),
         repository: Some((&repo.id).into()),
         bundle: None,
         prerequisite: None,

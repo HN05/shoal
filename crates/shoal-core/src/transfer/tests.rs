@@ -92,10 +92,10 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
     }))
     .unwrap();
     let mut manifest = Manifest {
-        notice_sequence: 0,
         remote_url: None,
         sessions: Some(recorded_sessions(Some("m1".into()), &record)),
         space: PackagedSpace {
+            notice_sequence: Default::default(),
             prerequisite: None,
             bundle: None,
             record: moved(record.clone()),
@@ -268,7 +268,6 @@ fn manifest_with_sessions() -> Manifest {
     }))
     .unwrap();
     Manifest {
-        notice_sequence: 0,
         remote_url: None,
         sessions: Some(Sessions {
             machine: Some("m1".into()),
@@ -276,6 +275,7 @@ fn manifest_with_sessions() -> Manifest {
             last_sessions: workspace.last_sessions.clone(),
         }),
         space: PackagedSpace {
+            notice_sequence: Default::default(),
             prerequisite: None,
             bundle: None,
             record: moved(workspace),

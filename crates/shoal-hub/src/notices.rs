@@ -6,13 +6,15 @@ use shoal_protocol::hub::{
     notices::{Notice, NoticeId, ThreadChange},
     routing::ToldRecord,
 };
-use shoal_store::{State, Write};
+use shoal_store::Write;
 
 use crate::{Hub, daemon::Daemon, membership, outbox};
 
 pub(crate) mod admission;
 pub(crate) mod cursor;
 pub(crate) mod routing;
+mod sequence;
+pub use sequence::{continue_sequence, sequence};
 
 pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wake>> {
     let joined = (!hub)
@@ -25,6 +27,7 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
     }
     let number = cursor::issue(tx)?;
     if let Notice::Threads { opener, change } = &notice {
+        sequence::remember(tx, opener, number, *change);
         take_thread_change(tx, opener, number, *change);
     }
     if standalone {
@@ -50,19 +53,6 @@ fn mark_files(notice: &mut Notice, machine: &str) {
             file.copy.kept_on(machine);
         }
     }
-}
-
-pub fn sequence(state: &State) -> u64 {
-    cursor::Channel::Issued.last(state)
-}
-
-pub fn continue_sequence(tx: &Write<'_>, number: u64) -> Result<()> {
-    anyhow::ensure!(
-        number <= i64::MAX as u64,
-        "the package's notice sequence is out of range"
-    );
-    cursor::continue_sequence(tx, number);
-    Ok(())
 }
 
 pub fn take_thread_change(

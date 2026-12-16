@@ -2,3 +2,5 @@ INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_notice
 INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_notice_cursors','accepted/desk',0,X'82A76368616E6E656C81A86163636570746564A46465736BA66E756D62657202');
 INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_notice_cursors','applied/desk',0,X'82A76368616E6E656C81A76170706C696564A46465736BA66E756D62657202');
 INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_notice_cursors','restored/desk',0,X'82A76368616E6E656C81A8726573746F726564A46465736BA66E756D62657202');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_notice_cursors','completed/desk',0,X'82A76368616E6E656C81A9636F6D706C65746564A46465736BA66E756D62657202');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_notice_cursors','undone/desk',0,X'82A76368616E6E656C81A6756E646F6E65A46465736BA66E756D62657202');

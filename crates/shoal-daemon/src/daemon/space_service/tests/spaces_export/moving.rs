@@ -841,7 +841,7 @@ async fn an_import_that_records_nothing_says_so() {
     let packaged = packaged_workspace(&exported.manifest);
 
     let import = SpaceImport {
-        notice_sequence: 0,
+        notice_sequence: Default::default(),
         repository: Some(crate::repository::Selector::from("no-such-repository")),
         bundle: None,
         prerequisite: None,

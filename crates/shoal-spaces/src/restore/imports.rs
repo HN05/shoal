@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone)]
 pub struct SpaceImport {
-    pub notice_sequence: u64,
+    pub notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
     /// None for a chat without a repository.
     pub repository: Option<Selector>,
     /// A Git bundle of a workspace's checkpoint, whose commits it fetches.
@@ -449,7 +449,7 @@ impl Spaces {
         removed: RemovedSpace,
         session_files: &[CarriedSessionFile],
         ticket: Option<&MoveTicket>,
-        notice_sequence: u64,
+        notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
     ) -> Result<RemovedSpace> {
         let removed = self
             .keep_imported_sessions(daemon, removed, session_files)
@@ -457,10 +457,11 @@ impl Spaces {
         let (record, ticket) = (removed.clone(), ticket.cloned());
         let records = self.records.clone();
         let recording = move |tx: &Write<'_>| {
+            let id = record.space_id.clone();
             record_import(tx, record, ticket.as_ref())?;
             records
                 .notices()
-                .continue_notice_sequence(tx, notice_sequence)
+                .continue_notice_sequence(tx, &id, notice_sequence)
         };
         if let Err(error) = self.store.write(recording).await {
             let _ = self.discard_imported_sessions(daemon, &removed).await;

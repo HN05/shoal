@@ -20,5 +20,17 @@
       "restored": "desk"
     },
     "number": 2
+  },
+  {
+    "channel": {
+      "completed": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "undone": "desk"
+    },
+    "number": 2
   }
 ]

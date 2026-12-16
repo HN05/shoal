@@ -41,6 +41,30 @@
             "restored"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "completed": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "completed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "undone": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "undone"
+          ],
+          "type": "object"
         }
       ]
     },

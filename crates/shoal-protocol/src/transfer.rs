@@ -23,7 +23,6 @@ use shoal_ids::space_ids::SpaceId;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
-    pub notice_sequence: u64,
     pub remote_url: Option<String>,
     #[serde(flatten)]
     pub space: PackagedSpace,
@@ -58,6 +57,7 @@ pub enum Carrying {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PackagedSpace {
+    pub notice_sequence: crate::hub::notices::NoticeSequence,
     /// A commit of the default branch the bundle leaves out, which the
     /// importing repository fetches when it lacks it.
     #[serde(default)]

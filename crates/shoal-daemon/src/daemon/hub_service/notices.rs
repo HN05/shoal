@@ -35,12 +35,21 @@ impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
             .unwrap_or_default())
     }
 
-    fn notice_sequence(&self, state: &shoal_store::State) -> u64 {
-        shoal_hub::notices::sequence(state)
+    fn notice_sequence(
+        &self,
+        state: &shoal_store::State,
+        opener: &shoal_ids::space_ids::SpaceId,
+    ) -> shoal_protocol::hub::notices::NoticeSequence {
+        shoal_hub::notices::sequence(state, opener)
     }
 
-    fn continue_notice_sequence(&self, tx: &Write<'_>, number: u64) -> Result<()> {
-        shoal_hub::notices::continue_sequence(tx, number)
+    fn continue_notice_sequence(
+        &self,
+        tx: &Write<'_>,
+        opener: &shoal_ids::space_ids::SpaceId,
+        sequence: shoal_protocol::hub::notices::NoticeSequence,
+    ) -> Result<()> {
+        shoal_hub::notices::continue_sequence(tx, opener, sequence)
     }
 
     fn take_thread_change(

@@ -97,7 +97,7 @@ async fn chat_running(name: &str, script: &str) -> (tempfile::TempDir, Arc<Manag
 /// `repository`, or into none.
 fn chat_import(repository: Option<&crate::model::Repository>, chat: RemovedSpace) -> SpaceImport {
     SpaceImport {
-        notice_sequence: 0,
+        notice_sequence: Default::default(),
         repository: repository.map(|repository| (&repository.id).into()),
         bundle: None,
         prerequisite: None,

@@ -1304,8 +1304,17 @@ pub trait NoticeRecords: Send + Sync {
         tx: &shoal_store::Write<'_>,
         notice: shoal_protocol::hub::notices::Notice,
     ) -> anyhow::Result<crate::follow_ups::FollowUps>;
-    fn notice_sequence(&self, state: &shoal_store::State) -> u64;
-    fn continue_notice_sequence(&self, tx: &Write<'_>, number: u64) -> Result<()>;
+    fn notice_sequence(
+        &self,
+        state: &shoal_store::State,
+        opener: &SpaceId,
+    ) -> shoal_protocol::hub::notices::NoticeSequence;
+    fn continue_notice_sequence(
+        &self,
+        tx: &Write<'_>,
+        opener: &SpaceId,
+        sequence: shoal_protocol::hub::notices::NoticeSequence,
+    ) -> Result<()>;
     fn take_thread_change(
         &self,
         tx: &Write<'_>,

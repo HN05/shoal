@@ -124,7 +124,7 @@ async fn working_below(
 /// `repository`, or into none.
 fn chat_import(repository: Option<&Repository>, chat: RemovedSpace) -> SpaceImport {
     SpaceImport {
-        notice_sequence: 0,
+        notice_sequence: Default::default(),
         repository: repository.map(|repository| (&repository.id).into()),
         bundle: None,
         prerequisite: None,
@@ -254,7 +254,7 @@ async fn import_record(
 ) -> crate::model::RestoredSpace {
     let packaged = packaged_workspace(&import.manifest);
     let import = SpaceImport {
-        notice_sequence: 0,
+        notice_sequence: Default::default(),
         repository: Some((&repo.id).into()),
         bundle: (import.bundles.get(&workspace.space_id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),

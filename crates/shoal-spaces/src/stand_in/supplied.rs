@@ -194,11 +194,20 @@ impl NoticeRecords for Supplied {
         Ok(Default::default())
     }
 
-    fn notice_sequence(&self, _: &shoal_store::State) -> u64 {
-        0
+    fn notice_sequence(
+        &self,
+        _: &shoal_store::State,
+        _: &shoal_ids::space_ids::SpaceId,
+    ) -> shoal_protocol::hub::notices::NoticeSequence {
+        Default::default()
     }
 
-    fn continue_notice_sequence(&self, _: &shoal_store::Write<'_>, _: u64) -> anyhow::Result<()> {
+    fn continue_notice_sequence(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &shoal_ids::space_ids::SpaceId,
+        _: shoal_protocol::hub::notices::NoticeSequence,
+    ) -> anyhow::Result<()> {
         Ok(())
     }
 

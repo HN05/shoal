@@ -22,6 +22,8 @@ pub(crate) enum Channel {
     Accepted(MemberId),
     Applied(SpaceId),
     Restored(SpaceId),
+    Completed(SpaceId),
+    Undone(SpaceId),
 }
 
 impl Channel {
@@ -31,6 +33,8 @@ impl Channel {
             Self::Accepted(member) => Key::new(format!("accepted/{member}")),
             Self::Applied(space) => Key::new(format!("applied/{space}")),
             Self::Restored(space) => Key::new(format!("restored/{space}")),
+            Self::Completed(space) => Key::new(format!("completed/{space}")),
+            Self::Undone(space) => Key::new(format!("undone/{space}")),
         }
     }
 
@@ -89,8 +93,7 @@ pub(super) fn issue(tx: &Write<'_>) -> anyhow::Result<u64> {
     Ok(number)
 }
 
-pub(super) fn continue_sequence(tx: &Write<'_>, number: u64) {
-    let channel = Channel::Issued;
+pub(super) fn advance(tx: &Write<'_>, channel: Channel, number: u64) {
     let last = channel.last(&tx.state());
     if let Some(cursor) = accept(channel, last, number) {
         save(tx, cursor);
@@ -113,6 +116,8 @@ fn samples() -> Vec<Cursor> {
         Channel::Accepted(member),
         Channel::Applied(SpaceId::from("desk")),
         Channel::Restored(SpaceId::from("desk")),
+        Channel::Completed(SpaceId::from("desk")),
+        Channel::Undone(SpaceId::from("desk")),
     ]
     .into_iter()
     .map(|channel| Cursor { channel, number: 2 })

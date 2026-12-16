@@ -288,9 +288,9 @@ fn space_import(
     let id = &space.space_id;
     SpaceImport {
         notice_sequence: if manifest.copy.is_some() {
-            0
+            Default::default()
         } else {
-            manifest.notice_sequence
+            packaged.notice_sequence
         },
         repository: destinations.of(&space),
         bundle: (parts.bundles.get(id)).map(|bundle| bundle.path().to_owned()),

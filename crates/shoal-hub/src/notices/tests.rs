@@ -9,7 +9,7 @@ use crate::{
 use shoal_core::config::Config;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    hub::notices::{Fallback, ThreadChange},
+    hub::notices::{CompletionNotice, Fallback, NoticeSequence, ThreadChange},
     threads::CloseCause,
 };
 
@@ -65,13 +65,35 @@ async fn standalone_and_rolled_back_writes_leave_no_pending_notice() -> Result<(
 }
 
 #[tokio::test]
+async fn a_package_cannot_claim_a_completion_after_its_last_notice() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let invalid = NoticeSequence {
+        issued: 1,
+        completion: Some(CompletionNotice::Completed(2)),
+    };
+    let result = hub
+        .store
+        .write(move |tx| continue_sequence(tx, &SpaceId::from("moved"), invalid))
+        .await;
+    assert!(result.is_err(), "{result:?}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joining() -> Result<()> {
     let root = tempfile::tempdir()?;
     let hub = stand_in::hub(&root, Config::default()).await;
     let wake = hub
         .store
         .write(|tx| {
-            continue_sequence(tx, 2)?;
+            let opener = SpaceId::from("removed");
+            let previous = NoticeSequence {
+                issued: 2,
+                completion: Some(CompletionNotice::Undone(2)),
+            };
+            continue_sequence(tx, &opener, previous)?;
+            assert_eq!(sequence(&tx.state(), &opener), previous);
             record(
                 tx,
                 false,
@@ -81,7 +103,10 @@ async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joinin
         .await?;
     assert_eq!(wake, None);
     assert_eq!(test_support::outbox_len(&hub.store.state()), 0);
-    assert_eq!(sequence(&hub.store.state()), 3);
+    assert_eq!(
+        sequence(&hub.store.state(), &SpaceId::from("removed")).completion,
+        Some(CompletionNotice::Completed(3))
+    );
     let _link = test_support::join_stand_in(&hub, "desk", |call| panic!("{call:?}")).await;
     let applied = hub
         .store
