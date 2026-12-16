@@ -48,9 +48,9 @@ async fn only_the_affected_reporter_wakes_and_reads_before_deduplication() -> Re
                 ready(Some(decision::status(&facts(), false)))
             }
         };
-        let mut reporter = Box::pin(report(changes, ended.clone(), read, async |_| {
+        let mut reporter = Box::pin(report(changes, ended.clone(), read, |_| {
             sends.set(sends.get() + 1);
-            true
+            ready(true)
         }));
         assert!(
             reporter
@@ -102,10 +102,12 @@ async fn changes_during_send_share_a_fixed_window_and_end_cancels_the_next() -> 
             shoal_store::agent_states::get(&agents.store.state(), &id).map(|row| row.state);
         ready(Some(decision::status(&current, false)))
     };
-    let mut reporter = pin!(report(changes, ended, read, async |status| {
+    let mut reporter = pin!(report(changes, ended, read, |status| {
         sent.borrow_mut().push(status.state);
-        release.notified().await;
-        true
+        async {
+            release.notified().await;
+            true
+        }
     }));
     assert!(poll!(&mut reporter).is_pending());
     assert_eq!(*sent.borrow(), [ProgramState::Clear]);

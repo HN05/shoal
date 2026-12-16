@@ -54,7 +54,7 @@ impl Reports {
             changes,
             ended,
             || self.status(agents, reports_itself),
-            async |status| {
+            |status| async move {
                 controls
                     .send(&Control::ProgramStatus { status })
                     .await
@@ -89,12 +89,15 @@ impl Reports {
     }
 }
 
-async fn report(
+async fn report<Read, SendReport>(
     mut changes: Watch,
     mut ended: watch::Receiver<bool>,
-    mut read: impl AsyncFnMut() -> Option<ProgramStatus>,
-    mut send: impl AsyncFnMut(ProgramStatus) -> bool,
-) {
+    mut read: impl FnMut() -> Read,
+    mut send: impl FnMut(ProgramStatus) -> SendReport,
+) where
+    Read: Future<Output = Option<ProgramStatus>> + Send,
+    SendReport: Future<Output = bool> + Send,
+{
     let mut sent = None;
     loop {
         if let Some(status) = read().await.filter(|status| sent.as_ref() != Some(status)) {
