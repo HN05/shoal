@@ -43,11 +43,6 @@ impl RunJobs {
         }
     }
 
-    /// The jobs the run's clients run now, as its wrapper last reported.
-    pub(super) fn jobs(&self) -> Option<u32> {
-        self.reported.map(Tokens::jobs)
-    }
-
     fn runs_a_jobserver(&self) -> bool {
         self.known == JobserverKnown::Offered || self.reported.is_some()
     }
@@ -108,18 +103,6 @@ impl AtStart {
 }
 
 impl OneShot {
-    /// The jobs the run runs now: those its jobserver's clients run, or
-    /// those it took as it started, whichever are more, as its wrapper's
-    /// curve counts them.
-    pub(super) fn concurrency(&self) -> Option<u32> {
-        let following = self.jobs.as_ref().and_then(RunJobs::jobs);
-        let at_start = self
-            .at_start
-            .and_then(AtStart::granted)
-            .map(|(jobs, _)| jobs);
-        following.max(at_start)
-    }
-
     /// Paused, its clients still hold their tokens, and its tools their
     /// jobs.
     fn jobs_held(&self) -> Option<Controlled> {

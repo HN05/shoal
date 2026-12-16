@@ -9,7 +9,7 @@
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -82,6 +82,8 @@ struct Shared {
     cpu_time: watch::Sender<Option<Duration>>,
     /// The most memory a read found since the latest usage report.
     peak: Arc<AtomicU64>,
+    /// The most jobs a read found since the latest usage report, none as 0.
+    jobs_read: Arc<AtomicU32>,
     /// How the command's scope carried out each pause.
     reports: watch::Sender<Option<PauseReport>>,
     /// Counts each pause, thaw and reconnect, which outdate the reclaims
@@ -172,6 +174,7 @@ impl Admission {
             cached,
             cpu_time,
             peak: Arc::new(AtomicU64::new(0)),
+            jobs_read: Arc::new(AtomicU32::new(0)),
             reports,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
@@ -201,6 +204,7 @@ impl Admission {
             cached: cached_now,
             cpu_time: cpu_time_now,
             peak: shared.peak.clone(),
+            jobs_read: shared.jobs_read.clone(),
             reported,
             registered,
             tokens: shared.jobs.as_ref().map(Jobs::tokens),
@@ -244,6 +248,7 @@ impl Admission {
         ReadReports {
             cpu_time: self.0.cpu_time.clone(),
             peak: self.0.peak.clone(),
+            jobs: self.0.jobs_read.clone(),
         }
     }
 
@@ -479,6 +484,7 @@ struct Reads {
     cached: watch::Receiver<u64>,
     cpu_time: watch::Receiver<Option<Duration>>,
     peak: Arc<AtomicU64>,
+    jobs_read: Arc<AtomicU32>,
     reported: watch::Receiver<Option<PauseReport>>,
     registered: watch::Receiver<Option<ExecutionId>>,
     tokens: Option<watch::Receiver<Tokens>>,
@@ -746,6 +752,7 @@ impl Holding {
                             cached: ByteCount(cached),
                             cpu_ms: cpu_time.map(|cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
                             peak: ByteCount(reads.peak.swap(0, Ordering::Relaxed)),
+                            jobs: Some(reads.jobs_read.swap(0, Ordering::Relaxed)).filter(|jobs| *jobs > 0),
                         };
                         let _ = link.report(report).await;
                     }

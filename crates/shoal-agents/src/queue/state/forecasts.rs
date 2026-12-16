@@ -40,9 +40,11 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Add to the running run's curve that it holds `memory` bytes now and
-    /// used `cpu`. A paused run's curve counts nothing over its pause.
-    pub fn reads(&self, memory: u64, cpu: Option<Cpu>) {
+    /// Add to the running run's curve what its reads found since its
+    /// previous report, aggregated as a recorded curve's step: the most
+    /// `memory` and `jobs` a read found, and the `cpu` used. A paused run's
+    /// curve counts nothing over its pause.
+    pub fn reads(&self, memory: u64, cpu: Option<Cpu>, jobs: Option<u32>) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         let Some(run) = oneshots.runs.get_mut(&self.number) else {
             return;
@@ -51,7 +53,6 @@ impl OneShotAdmission<'_> {
             return;
         };
         let paused = run.pause_state.paused();
-        let concurrency = run.concurrency();
         let Some(forecast) = run.forecast.as_mut() else {
             return;
         };
@@ -62,7 +63,7 @@ impl OneShotAdmission<'_> {
             at,
             memory,
             cpu,
-            concurrency,
+            concurrency: jobs,
             programs: Programs::new(),
         });
         run.keep_least_predicted();

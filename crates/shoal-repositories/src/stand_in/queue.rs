@@ -98,7 +98,7 @@ impl SeedAdmission for Admission {
 
     fn using(&self, _: u64, _: u64, _: u64) {}
 
-    fn reads(&self, _: u64, _: Option<Cpu>) {}
+    fn reads(&self, _: u64, _: Option<Cpu>, _: Option<u32>) {}
 
     fn runs_in(&self, group: Option<u32>) {
         self.builds.groups.lock().unwrap().push(group);

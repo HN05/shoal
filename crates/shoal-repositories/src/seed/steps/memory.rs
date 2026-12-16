@@ -159,12 +159,13 @@ impl<'a> BuildMemory<'a> {
         self.admission.using(usage.memory, swapped, cached);
         let at = self.started.elapsed();
         let cpu = cpu.used(at, usage.cpu);
-        self.admission.reads(usage.memory, cpu);
+        let concurrency = self.follow_jobs();
+        self.admission.reads(usage.memory, cpu, concurrency);
         let reading = Reading {
             at,
             memory: usage.memory,
             cpu,
-            concurrency: self.follow_jobs(),
+            concurrency,
             programs: usage.programs,
         };
         (self.curve.lock().expect("curve reads do not panic")).record(reading);

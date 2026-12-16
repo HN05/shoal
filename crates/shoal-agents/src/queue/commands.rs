@@ -286,11 +286,11 @@ impl Link {
                     protocol::write(&mut self.writer, &AdmissionFrame::Grant { tokens }).await?;
                 }
                 report = self.reports.recv() => match report {
-                    Some(Ok(RunReport::Using { memory, swapped, cached, cpu_ms, peak })) => {
+                    Some(Ok(RunReport::Using { memory, swapped, cached, cpu_ms, peak, jobs })) => {
                         admission.using(memory.0, swapped.0);
                         admission.caching(cached.0);
                         let used = cpu.used(cpu_ms, admission.paused());
-                        admission.reads(memory.0.max(peak.0), used);
+                        admission.reads(memory.0.max(peak.0), used, jobs);
                     }
                     Some(Ok(RunReport::Reclaimed { memory, swapped })) => {
                         admission.reclaimed(memory.0, swapped.0);

@@ -266,8 +266,8 @@ pub trait SeedAdmission: Send + Sync {
     fn using(&self, memory: u64, swapped: u64, cached: u64);
 
     /// The build used `cpu` since its previous read, holding `memory`
-    /// bytes, which its curve so far records.
-    fn reads(&self, memory: u64, cpu: Option<Cpu>);
+    /// bytes and running `jobs`, which its curve so far records.
+    fn reads(&self, memory: u64, cpu: Option<Cpu>, jobs: Option<u32>);
 
     /// The build's step runs as the process group `group`, whose processes
     /// take the build's place in the kernel's OOM scores; none once the

@@ -110,23 +110,3 @@ fn a_controlled_command_costs_each_job_what_its_prediction_says() {
     let [(_, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
     assert_eq!(controlled.per_job.job_cost, GIB);
 }
-
-#[test]
-fn a_run_counts_the_jobs_it_took_at_start_beside_an_idle_jobserver() {
-    let queue = AgentQueue::default();
-    let repository: RepositoryId = "repo".into();
-    let per_job = PerJob {
-        job_cost: GIB,
-        margin: 0,
-        at_least: 0,
-    };
-    let admission =
-        queue.request_measured(&repository, None, measured(Some(per_job)), false, |_| {});
-    admission.grants_with(JobserverKnown::Offered, |_| {});
-    admission.admit_now();
-    admission.tokens(Tokens::default());
-    queue.grant_at_start(&[(admission.id(), 4)]);
-    let oneshots = queue.oneshots.lock().unwrap();
-    let run = oneshots.runs.values().next().unwrap();
-    assert_eq!(run.concurrency(), Some(4));
-}

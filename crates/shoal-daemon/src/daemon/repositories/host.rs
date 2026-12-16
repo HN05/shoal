@@ -122,8 +122,8 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
         self.admission.caching(cached);
     }
 
-    fn reads(&self, memory: u64, cpu: Option<Cpu>) {
-        self.admission.reads(memory, cpu);
+    fn reads(&self, memory: u64, cpu: Option<Cpu>, jobs: Option<u32>) {
+        self.admission.reads(memory, cpu, jobs);
     }
 
     fn runs_in(&self, group: Option<u32>) {

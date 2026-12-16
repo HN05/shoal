@@ -2,7 +2,7 @@
 //! watch builds from its reads each second.
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicU32, AtomicU64, Ordering},
 };
 use std::time::Duration;
 
@@ -39,6 +39,9 @@ pub(super) struct ReadReports {
     /// The most memory a read found since the latest usage report took it,
     /// as its curve's steps keep the most of their reads.
     pub(super) peak: Arc<AtomicU64>,
+    /// The most jobs a read found since the latest usage report took it,
+    /// none as 0.
+    pub(super) jobs: Arc<AtomicU32>,
 }
 
 impl Default for CurveReads {
@@ -67,8 +70,12 @@ impl CurveReads {
         cpu_time: Option<Duration>,
         programs: Programs,
     ) {
+        let concurrency = self.concurrent.jobs();
         if let Some(reports) = &self.reports {
             reports.peak.fetch_max(memory, Ordering::Relaxed);
+            reports
+                .jobs
+                .fetch_max(concurrency.unwrap_or(0), Ordering::Relaxed);
             if let Some(total) = cpu_time {
                 reports.cpu_time.send_replace(Some(total));
             }
@@ -78,7 +85,7 @@ impl CurveReads {
             at,
             memory,
             cpu,
-            concurrency: self.concurrent.jobs(),
+            concurrency,
             programs,
         };
         self.recording.record(reading);
