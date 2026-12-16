@@ -1,8 +1,17 @@
+use std::sync::{Arc, Mutex};
+
 use super::*;
-use crate::{stand_in, telling::tests::told, test_support};
+use crate::{
+    stand_in::{self, StandIn},
+    telling::tests::told,
+    test_support,
+};
 use shoal_core::config::Config;
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::notices::Fallback;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::{
+    hub::notices::{Fallback, ThreadChange},
+    threads::CloseCause,
+};
 
 fn event() -> Notice {
     let mut told = told(&[]);
@@ -11,6 +20,17 @@ fn event() -> Notice {
         told,
         fallback: Fallback::Log,
     }
+}
+
+fn change(change: ThreadChange) -> Notice {
+    Notice::Threads {
+        opener: SpaceId::from("removed"),
+        change,
+    }
+}
+
+fn hub_config() -> Config {
+    Config::from_toml("[machine.hub]\nenabled=true").unwrap()
 }
 
 #[tokio::test]
@@ -41,5 +61,136 @@ async fn standalone_and_rolled_back_writes_leave_no_pending_notice() -> Result<(
         () = hub.signals.hub_outbox_woken() => panic!("a rolled back transaction woke the outbox"),
         () = std::future::ready(()) => {}
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn connected_member_retries_the_same_notice_before_sending_the_next() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let heard = sent.clone();
+    let _link = test_support::join_stand_in(&hub, "desk", move |call| {
+        let Call::SubmitNotice {
+            number,
+            notice: Notice::Threads { change, .. },
+            ..
+        } = call
+        else {
+            panic!("{call:?}");
+        };
+        let mut heard = heard.lock().unwrap();
+        heard.push((number, change));
+        match heard.len() {
+            1 => Reply::RetryNotice,
+            2 => Reply::Failed {
+                message: "refused".into(),
+            },
+            _ => Reply::Delivered,
+        }
+    })
+    .await;
+    let close = ThreadChange::Closed(CloseCause::Completion);
+    let reopen = ThreadChange::Reopened(CloseCause::Completion);
+    let wakes = hub
+        .store
+        .write(move |tx| {
+            let first = record(tx, false, change(close))?.unwrap();
+            let second = record(tx, false, change(reopen))?.unwrap();
+            Ok(shoal_daemon_base::signals::Wakes::from(first) | second)
+        })
+        .await?;
+    assert_eq!(test_support::outbox_len(&hub.store.state()), 2);
+    assert!(sent.lock().unwrap().is_empty());
+    hub.signals.wake(wakes);
+    let daemon = StandIn::default();
+    hub.send_outbox(&daemon).await;
+    assert_eq!(test_support::outbox_len(&hub.store.state()), 2);
+    hub.send_outbox(&daemon).await;
+    assert_eq!(test_support::outbox_len(&hub.store.state()), 0);
+    assert_eq!(*sent.lock().unwrap(), [(1, close), (1, close), (2, reopen)]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_hub_recovers_its_own_notice_without_a_wake_or_an_acknowledgement() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, hub_config()).await;
+    let wake = hub.store.write(|tx| record(tx, true, event())).await?;
+    assert_eq!(wake, Some(Wake::HubOutbox));
+    hub.store.shutdown().await;
+    drop(hub);
+
+    let hub = stand_in::hub(&root, hub_config()).await;
+    let daemon = StandIn::default()
+        .without_spaces()
+        .telling_user(&hub.notifications);
+    hub.send_outbox(&daemon).await;
+    let held = test_support::held_calls(&hub.store.state());
+    let [(_, call @ Call::DeliverNotice { id, notice })] = held.as_slice() else {
+        panic!("{held:?}");
+    };
+    hub.answer_hub_call(&daemon, call.clone()).await?;
+    hub.accept_notice(id.clone(), notice.clone()).await?;
+    assert_eq!(test_support::held_calls(&hub.store.state()).len(), 1);
+    hub.deliver_held_here(&daemon).await;
+    assert!(test_support::held_calls(&hub.store.state()).is_empty());
+    assert_eq!(hub.notifications.list(false, 10).await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_offline_members_outbox_drains_when_the_link_returns() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let joined = test_support::joined("desk", false);
+    hub.store
+        .write(move |tx| {
+            membership::save(tx, &joined)?;
+            record(tx, false, event())
+        })
+        .await?;
+    let daemon = StandIn::default();
+    hub.send_outbox(&daemon).await;
+    assert_eq!(test_support::outbox_len(&hub.store.state()), 1);
+    let link = test_support::answering(|_| Reply::Delivered);
+    test_support::serve_welcomed(&hub, link.opener.clone()).await;
+    hub.signals.hub_outbox_woken().await;
+    hub.send_outbox(&daemon).await;
+    assert_eq!(test_support::outbox_len(&hub.store.state()), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lost_submission_reply_cannot_queue_an_old_close_after_a_reopen() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, hub_config()).await;
+    let sender = hub.own_member().await?;
+    hub.store
+        .write(|tx| {
+            test_support::record_machine(tx, "desk", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        })
+        .await?;
+    let id = |number| NoticeId {
+        sender: sender.clone(),
+        number,
+    };
+    let close = change(ThreadChange::Closed(CloseCause::Completion));
+    let reopen = change(ThreadChange::Reopened(CloseCause::Completion));
+    hub.accept_notice(id(1), close.clone()).await?;
+    hub.accept_notice(id(2), reopen).await?;
+    hub.accept_notice(id(1), close).await?;
+    let held = test_support::held_calls(&hub.store.state());
+    let numbers = held
+        .into_iter()
+        .map(|(member, call)| {
+            assert_eq!(member, MemberId::from("desk".to_owned()));
+            let Call::DeliverNotice { id, .. } = call else {
+                panic!("{call:?}")
+            };
+            id.number
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(numbers, [1, 2]);
     Ok(())
 }

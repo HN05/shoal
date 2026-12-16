@@ -257,6 +257,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         listener::run(hub.clone(), daemon.clone()),
         hub.report_own_spaces(&*daemon),
         hub.expire_held(&*daemon),
+        hub.keep_sending_outbox(&*daemon),
         hub.keep_delivering_here(&*daemon),
         hub.escalate_waiting(&*daemon),
         hub.keep_marking_presence(&*daemon),

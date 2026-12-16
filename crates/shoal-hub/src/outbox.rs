@@ -3,13 +3,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::hub::link::{Call, Reply};
 use shoal_store::{Key, State, Write};
+
 use shoal_daemon_base::signals::Wake;
+use shoal_protocol::hub::notices::{Notice, NoticeId};
 
 use crate::{
     Hub,
+    daemon::Daemon,
     kept_messages::{self, Kept},
-    log,
-    session::Calls,
+    log, membership,
+    session::{Unanswered, Unsent},
 };
 
 const OUTBOX_LOOK: std::time::Duration = std::time::Duration::from_secs(60);
@@ -52,10 +55,13 @@ impl Hub {
         self.signals.wake(Wake::HubOutbox.into());
     }
 
-    pub(super) async fn keep_sending_outbox(&self, calls: &Calls) -> std::convert::Infallible {
+    pub(super) async fn keep_sending_outbox(
+        &self,
+        daemon: &dyn Daemon,
+    ) -> std::convert::Infallible {
         loop {
             self.slow_record
-                .pass("hub outbox", self.send_outbox(calls))
+                .pass("hub outbox", self.send_outbox(daemon))
                 .await;
             // A lost wake, at worst, waits for the next look.
             tokio::select! {
@@ -65,22 +71,15 @@ impl Hub {
         }
     }
 
-    async fn send_outbox(&self, calls: &Calls) {
+    pub(crate) async fn send_outbox(&self, daemon: &dyn Daemon) {
         loop {
-            let next = match self.store.write(next_outbox).await {
+            let (seq, call) = match self.store.write(next_outbox).await {
                 Ok(Some(next)) => next,
                 Ok(None) => return,
                 Err(error) => return log!("hub: could not read the outbox: {error:#}"),
             };
-            let (seq, call) = next;
-            match calls.call(call).await {
-                Ok(_) => {}
-                // The hub answered, but could not deliver it, as for a space
-                // it no longer lists.
-                Err(error) if self.member.calls().is_some() => {
-                    log!("hub: an event in the outbox could not be passed up: {error:#}")
-                }
-                Err(_) => return,
+            if !self.handed_off(daemon, call).await {
+                return;
             }
             let removed = self.store.write(move |tx| {
                 remove_outbox(tx, seq);
@@ -90,6 +89,57 @@ impl Hub {
                 return log!("hub: could not drop a sent event: {error:#}");
             }
         }
+    }
+
+    async fn handed_off(&self, daemon: &dyn Daemon, call: Call) -> bool {
+        let calls = match call {
+            Call::SubmitNotice {
+                member: Some(ref sender),
+                ..
+            } => {
+                let joined = membership::load(&self.store.state());
+                if joined.is_none_or(|j| j.revoked || j.membership.member != *sender) {
+                    return true;
+                }
+                self.member.calls_as(sender)
+            }
+            Call::SubmitNotice {
+                member: None,
+                number,
+                notice,
+            } => {
+                if !self.is_hub(daemon) {
+                    return false;
+                }
+                return match self.submit_here(number, notice).await {
+                    Ok(_) => true,
+                    Err(error) => {
+                        log!("hub: could not queue its own notice: {error:#}");
+                        false
+                    }
+                };
+            }
+            _ => self.member.calls(),
+        };
+        let Some(calls) = calls else {
+            return false;
+        };
+        let notice = matches!(call, Call::SubmitNotice { .. });
+        match calls.call(call).await {
+            Ok(Reply::Delivered) => true,
+            Ok(_) => !notice,
+            Err(error) if error.is::<Unsent>() || error.is::<Unanswered>() => false,
+            Err(error) => {
+                log!("hub: refused an event in the outbox: {error:#}");
+                true
+            }
+        }
+    }
+
+    async fn submit_here(&self, number: u64, notice: Notice) -> Result<Reply> {
+        let sender = self.own_member().await?;
+        self.accept_notice(NoticeId { sender, number }, notice)
+            .await
     }
 }
 

@@ -16,7 +16,7 @@ use shoal_schedule::placement::pool::Bid;
 use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{
-    directory,
+    directory, members,
     packages::{Continuation, Sent},
     session::{Calls, unexpected},
     streams::Answering,
@@ -53,7 +53,11 @@ impl Hub {
                 _operation: None,
                 ends: None,
             };
-            return (Reply::Failed { message }, held);
+            let reply = match call {
+                Call::SubmitNotice { .. } => Reply::RetryNotice,
+                _ => Reply::Failed { message },
+            };
+            return (reply, held);
         };
         let answered = self.answer_call(daemon, member, call, (calls, answering));
         let reply = super::session::reply(answered.await);
@@ -77,7 +81,17 @@ impl Hub {
         (calls, answering): (&Calls, Answering),
     ) -> Result<Reply> {
         self.ensure_hub(&**daemon)?;
-        let member = &self.admitted_member(&member.id).await?;
+        let admitted = match self.admitted_member(&member.id).await {
+            Ok(admitted) => admitted,
+            Err(_)
+                if matches!(call, Call::SubmitNotice { .. })
+                    && members::admitted(&self.store.state(), &member.id) =>
+            {
+                return Ok(Reply::RetryNotice);
+            }
+            Err(error) => return Err(error),
+        };
+        let member = &admitted;
         Ok(match call {
             Call::Pair => Reply::Pairing(self.issue_pairing(&**daemon).await?),
             Call::Members => Reply::Members(self.local_hub_overview(&**daemon).await?),
@@ -286,6 +300,14 @@ impl Hub {
                 self.route_action_approval(&**daemon, proposal, origin)
                     .await?
             }
+            Call::SubmitNotice {
+                member: sender,
+                number,
+                notice,
+            } => {
+                self.submit_notice(&member.id, sender, number, notice)
+                    .await?
+            }
             Call::Tell { told } => self.route_told(&**daemon, &member.id, told).await?,
             Call::App {
                 method,
@@ -393,9 +415,8 @@ impl Hub {
                 self.route_value(from, asked).await?
             }
             Call::Ping => Reply::Pong,
-            Call::SubmitNotice { .. }
+            Call::Serve { .. }
             | Call::DeliverNotice { .. }
-            | Call::Serve { .. }
             | Call::RunValue { .. }
             | Call::ServeStream { .. }
             | Call::Expired { .. }
