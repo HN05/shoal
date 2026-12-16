@@ -20,16 +20,18 @@ impl Scoped for RemovalMethod {
         if moves_to_joined_machine(manager, caller, self).await? {
             return Ok(administered(self));
         }
+        let need = self.need();
         match self {
             // The check asks for the user's holds too, so a batch refuses
             // before removing any. It removes nothing, so it takes the
             // caller's own space too, as a move of that space checks it.
             RemovalMethod::CheckRemoval { space, .. } => {
+                confine_target(manager, caller, space, need).await?;
                 manager
                     .coordination
                     .authorize_held_removal(manager, caller, space, false)
                     .await?;
-                Ok(Some(space))
+                Ok(None)
             }
             // The removal takes the user's holds where it releases them.
             RemovalMethod::RemoveSpace { space, .. }

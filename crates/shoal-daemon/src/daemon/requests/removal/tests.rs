@@ -20,6 +20,33 @@ fn caller(space: &SpaceId) -> Caller {
     }
 }
 
+#[tokio::test]
+async fn checking_removal_outside_scope_requests_no_hold_approval() {
+    let (_root, manager) = manager().await;
+    let requester = chat(&manager, "requester", "chat", None, None).await;
+    let other = chat(&manager, "other", "chat", None, None).await;
+    let space = SpaceSelector::id(&other.id);
+    manager
+        .spaces
+        .acquire_hold(&*manager, &space, "keep".into(), None, HoldPlacer::User)
+        .await
+        .unwrap();
+    let mut check = RemovalMethod::CheckRemoval {
+        space,
+        include_changes: false,
+    };
+    check
+        .scope(&manager, &caller(&requester.id))
+        .await
+        .unwrap_err();
+    let requests = manager
+        .coordination
+        .approval_requests(&*manager, None)
+        .await
+        .unwrap();
+    assert!(requests.is_empty(), "{requests:?}");
+}
+
 /// A master session, whose `user_holds` permission is `direct`, removes the
 /// chat and the workspace below it that the user holds, releasing the holds.
 #[tokio::test]
