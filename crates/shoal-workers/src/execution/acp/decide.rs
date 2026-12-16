@@ -1,15 +1,20 @@
 //! What the wrapper does with what an ACP agent's session sends: pure
 //! decisions over its messages.
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use shoal_acp::{
-    Permission, PermissionAnswer, PermissionKind, PlanStep, StepStatus, StopReason, TurnError,
+    Began, ConfigOption, OptionCategory, Permission, PermissionAnswer, PermissionKind, PlanStep,
+    StepStatus, StopReason, TurnError,
 };
+use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::{
+    agent::ModelChoice,
     approvals::{ApprovalRequest, DecisionStatus},
     progress::{self, ProgressChange, StepState},
     tool_calls::ToolCall,
 };
+
+use crate::launch::SessionOrigin;
 
 /// The first prompt of a session: the task, after the instructions when the
 /// agent did not take them as its system prompt; none when there is
@@ -26,6 +31,72 @@ pub(super) fn first_prompt(
         .filter(|part| !part.is_empty())
         .collect();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
+}
+
+/// The first prompt of a session that `began` so from `origin`. A resumed
+/// session already holds its instructions. A new session in place of one
+/// the agent could not resume first learns where that session's
+/// conversation is, in `previous`.
+pub(super) fn opening_prompt(
+    (origin, began): (&SessionOrigin, Began),
+    (instructions, prompt): (&str, Option<&str>),
+    took_instructions: bool,
+    previous: impl FnOnce(&AgentSessionId) -> PathBuf,
+) -> Option<String> {
+    match (origin, began) {
+        (_, Began::Resumed) => first_prompt("", prompt, true),
+        (SessionOrigin::Resume(session), Began::New) => {
+            let note = format!(
+                "The agent cannot resume or load sessions, so this new session replaces \
+                 session {session}. Its conversation is in {}.",
+                previous(session).display()
+            );
+            let rest = first_prompt(instructions, prompt, took_instructions);
+            Some(
+                [Some(note), rest]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+            )
+        }
+        _ => first_prompt(instructions, prompt, took_instructions),
+    }
+}
+
+/// The value each of the session's `options` takes to run with `model`, as
+/// option ID and value ID, or why the agent cannot run with it: no option
+/// of its category, or no value of that name.
+pub(super) fn option_values(
+    options: &[ConfigOption],
+    model: &ModelChoice,
+) -> Result<Vec<(String, String)>, String> {
+    let wanted = [
+        (&model.model, OptionCategory::Model, "model"),
+        (&model.effort, OptionCategory::ThoughtLevel, "effort"),
+    ];
+    let mut values = Vec::new();
+    for (value, category, label) in wanted {
+        let Some(value) = value else {
+            continue;
+        };
+        let option = (options.iter())
+            .find(|option| option.category == Some(category))
+            .ok_or_else(|| format!("the agent offers no {label} option to set to {value}"))?;
+        let chosen = option.value(value).ok_or_else(|| {
+            let offered: Vec<&str> = option
+                .values
+                .iter()
+                .map(|value| value.id.as_str())
+                .collect();
+            format!(
+                "the agent offers no {label} {value}; it offers {}",
+                offered.join(", ")
+            )
+        })?;
+        values.push((option.id.clone(), chosen.id.clone()));
+    }
+    Ok(values)
 }
 
 /// How long the wrapper waits before it looks for updates again after

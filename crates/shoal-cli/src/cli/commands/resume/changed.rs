@@ -11,6 +11,7 @@ use crate::{
 };
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_workers::launch::SessionOrigin;
 
 /// How the agent of a changed space starts: as `session` saved it, told
 /// `told`, from a fork of the session `fork` when given, replacing the
@@ -35,9 +36,14 @@ pub(super) async fn start_changed<C: Prints<Started>>(
     handoff: Option<&str>,
     restores: Vec<ExecutionId>,
 ) -> Result<i32> {
-    let forks = shoal_workers::resume::launch::forks(&ctx.paths, space, &change, &session.agent);
-    let forks = forks.await?;
-    let fork = session.session.clone().filter(|_| forks);
+    let fork = match &session.session {
+        Some(saved) => {
+            let forks = shoal_workers::resume::launch::forks;
+            let forks = forks(&ctx.paths, space, &change, (&session.agent, saved)).await?;
+            forks.then(|| saved.clone())
+        }
+        None => None,
+    };
     reports::starting_changed(&session.agent, &change, fork.is_some());
     let start = ChangedStart {
         told: change.told(space, fork.is_some(), session.ending().mid_turn(), handoff),
@@ -74,7 +80,7 @@ async fn launch_in<C: Prints<Started>>(
     };
     let options = shoal_workers::launch::LaunchOptions {
         replaces: restores,
-        fork,
+        origin: fork.map_or(SessionOrigin::New, SessionOrigin::Fork),
         model: model(session.model.clone()),
         narrowing: session.narrowing,
     };

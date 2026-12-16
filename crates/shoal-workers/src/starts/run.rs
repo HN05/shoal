@@ -2,7 +2,7 @@
 use anyhow::{Context as _, Result};
 
 use super::{Starting, enter_workspace, in_space::InSpace};
-use crate::launch::{LaunchOptions, ModelRequest, Opening};
+use crate::launch::{LaunchOptions, ModelRequest, Opening, SessionOrigin};
 use crate::{
     agent::Agent,
     agents::HomeRecords,
@@ -191,7 +191,7 @@ async fn launch(
         note: None,
     };
     let options = LaunchOptions {
-        fork,
+        origin: fork.map_or(SessionOrigin::New, SessionOrigin::Fork),
         model: ModelRequest::Override(model),
         narrowing,
         ..Default::default()

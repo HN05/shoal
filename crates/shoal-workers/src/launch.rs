@@ -26,7 +26,7 @@ use crate::{
     protocol::ConfigTarget,
     subject::Subject,
 };
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub use desktop::{ensure_opens, hand_off};
@@ -47,6 +47,9 @@ pub struct Launch {
     /// The arguments that start the agent from a fork of a session, which
     /// lead the others as a subcommand does.
     pub fork: Vec<OsString>,
+    /// The session it starts, which an agent served over ACP asks for in
+    /// its protocol.
+    pub origin: SessionOrigin,
     /// The model and effort it runs with.
     pub model: ModelChoice,
     /// The mode it starts in.
@@ -82,6 +85,12 @@ pub enum Opening {
         mode: modes::ModeName,
         subject: Option<Subject>,
     },
+    /// A stopped session that continues in `mode`, told `message` when
+    /// there is one.
+    Resumed {
+        mode: modes::ModeName,
+        message: Option<String>,
+    },
 }
 
 impl Opening {
@@ -100,7 +109,10 @@ impl Opening {
 
     fn mode(&self) -> &modes::ModeName {
         match self {
-            Self::New { mode, .. } | Self::Told { mode, .. } | Self::Anew { mode, .. } => mode,
+            Self::New { mode, .. }
+            | Self::Told { mode, .. }
+            | Self::Anew { mode, .. }
+            | Self::Resumed { mode, .. } => mode,
         }
     }
 
@@ -109,10 +121,11 @@ impl Opening {
     /// starts anew in place of one whose session is gone.
     fn begins_session(&self, options: &LaunchOptions) -> bool {
         let replaces = !options.replaces.is_empty();
+        let new = options.origin == SessionOrigin::New;
         match self {
-            Self::New { .. } => options.fork.is_none() && !replaces,
-            Self::Anew { .. } => options.fork.is_none(),
-            Self::Told { .. } => false,
+            Self::New { .. } => new && !replaces,
+            Self::Anew { .. } => new,
+            Self::Told { .. } | Self::Resumed { .. } => false,
         }
     }
 
@@ -142,6 +155,10 @@ impl Opening {
             Self::Told { mode, message } => Ok(templates::Brief {
                 system: home.system((settings, typed_prompts), name, mode)?,
                 first_message: Some(message.clone()),
+            }),
+            Self::Resumed { mode, message } => Ok(templates::Brief {
+                system: home.system((settings, typed_prompts), name, mode)?,
+                first_message: message.clone(),
             }),
         }
     }
@@ -191,12 +208,23 @@ fn delivered(
 pub struct LaunchOptions {
     /// As [`Launch::replaces`].
     pub replaces: Vec<ExecutionId>,
-    /// The session the agent starts from a fork of, which stays unchanged.
-    pub fork: Option<shoal_ids::agent_session_ids::AgentSessionId>,
+    pub origin: SessionOrigin,
     /// The model and effort the launch asks for.
     pub model: ModelRequest,
     /// The permissions `--permission` gives the agent, whatever the mode's.
     pub narrowing: crate::config::permissions::PermissionsConfig,
+}
+
+/// The session a launch starts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum SessionOrigin {
+    #[default]
+    New,
+    /// The stopped session of this ID, which continues. Only an agent
+    /// served over ACP resumes a session through a launch.
+    Resume(AgentSessionId),
+    /// A new session from a fork of this one, which stays unchanged.
+    Fork(AgentSessionId),
 }
 
 /// The model and effort a launch asks for.
@@ -242,12 +270,16 @@ pub async fn launch_agent(
     let target = ConfigTarget::Space(SpaceSelector::id(home.id()));
     let settings = crate::settings::of(caller.paths, target).await?;
     let integration = agent_integration(&settings, &agent);
-    let fork = match &options.fork {
-        Some(session) => {
+    let fork = match &options.origin {
+        SessionOrigin::Fork(session) => {
             sessions::find_forked_session(caller, &space, (&settings, &agent), session).await;
             fork_args(&settings, &agent, session, home.path())?
         }
-        None => Vec::new(),
+        SessionOrigin::Resume(_) => {
+            ensure_resumes(integration.launch(), &agent)?;
+            Vec::new()
+        }
+        SessionOrigin::New => Vec::new(),
     };
     let takes_instructions = match integration.launch() {
         crate::agents::Launch::App(app) => detached::takes_instructions(app, &settings),
@@ -275,6 +307,7 @@ pub async fn launch_agent(
         prompt,
         args: args.into_iter().map(OsString::from).collect(),
         fork,
+        origin: options.origin,
         model,
         mode: opening.mode().clone(),
         narrowing: options.narrowing,
@@ -288,6 +321,16 @@ pub async fn launch_agent(
         }
         crate::agents::Launch::Acp => acp::start(caller, report, launch).await,
     }
+}
+
+/// Refuse to resume a session of agent `name` through a launch that does
+/// not resume sessions: a restore command resumes those.
+fn ensure_resumes(launch: crate::agents::Launch<'_>, name: &Agent) -> Result<()> {
+    anyhow::ensure!(
+        launch.resumes_sessions(),
+        "cannot resume a session of {name} through a launch; its restore command resumes it"
+    );
+    Ok(())
 }
 
 /// The arguments that start agent `name` in `directory` from a fork of

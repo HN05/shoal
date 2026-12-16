@@ -140,6 +140,8 @@ fn client_opened_with(
         mcp_servers: Vec::new(),
         instructions: String::new(),
         prompt: prompt.map(str::to_owned),
+        origin: crate::launch::SessionOrigin::New,
+        model: Default::default(),
     };
     let (reports, received) = Reports::to_test();
     let (calls, asked) = tokio::sync::mpsc::unbounded_channel();

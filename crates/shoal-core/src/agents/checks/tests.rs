@@ -109,3 +109,18 @@ fn missing_templates_skip_only_shared_values() {
         assert!(error.contains("effort_args"), "{error}");
     }
 }
+
+#[test]
+fn an_acp_agent_leaves_its_fork_and_model_to_what_it_advertises() {
+    let settings = crate::config::Config::from_toml("")
+        .unwrap()
+        .resolve(&Default::default())
+        .unwrap();
+    let opencode = "opencode".into();
+    ensure_forks(&settings, &opencode).unwrap();
+    let choice = ModelChoice {
+        model: Some("big".into()),
+        effort: Some("high".into()),
+    };
+    check_model(&settings, &opencode, &choice).unwrap();
+}

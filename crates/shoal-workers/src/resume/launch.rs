@@ -2,7 +2,7 @@
 //! claimed, in its terminal host's place or in this process.
 use anyhow::Result;
 use shoal_core::execution::recovery::{Recovery, changes::Change};
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -35,19 +35,21 @@ pub async fn run_restore(
 }
 
 /// Whether `agent` of `space`, which changed as `change` says since its
-/// session stopped, starts from a fork of that session: where the change
+/// `session` stopped, starts from a fork of that session: where the change
 /// allows one and the agent can start from one, as the daemon answers from
-/// the space's settings.
+/// the space's settings. An agent whose session file records what it
+/// advertised forks only where it advertised forking.
 pub async fn forks(
     paths: &crate::client::connection::CommandPaths,
     space: &Space,
     change: &Change,
-    agent: &Agent,
+    (agent, session): (&Agent, &AgentSessionId),
 ) -> Result<bool> {
     if !change.forks() {
         return Ok(false);
     }
     let space = SpaceSelector::id(&space.id);
-    let abilities = crate::client::config::agent_abilities(paths, space, agent.clone());
-    Ok(abilities.await?.forks)
+    let abilities = crate::client::config::agent_abilities(paths, space, agent.clone()).await?;
+    let advertised = || crate::execution::acp::recorded_advertisement(paths, session);
+    Ok(abilities.forks && advertised().is_none_or(|advertised| advertised.fork))
 }

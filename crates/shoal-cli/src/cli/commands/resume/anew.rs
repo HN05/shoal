@@ -10,7 +10,7 @@ use crate::{
     subject::Subject,
 };
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_workers::launch::{LaunchOptions, ModelRequest, Opening};
+use shoal_workers::launch::{LaunchOptions, ModelRequest, Opening, SessionOrigin};
 
 /// Start the agent `session` saved in `space` in a new session, in its mode,
 /// on the issue the space works, with the model and permissions it ran
@@ -38,7 +38,7 @@ pub(super) async fn start_anew<C: Prints<Started>>(
     };
     let options = LaunchOptions {
         replaces: restores,
-        fork: None,
+        origin: SessionOrigin::New,
         model: ModelRequest::Kept(session.model),
         narrowing: session.narrowing,
     };

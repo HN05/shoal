@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 use shoal_core::agents::acp::McpServer;
+use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_protocol::agent::ModelChoice;
+
+use crate::launch::SessionOrigin;
 
 /// What the wrapper starts an ACP agent's session with, which the launch
 /// hands it in a file.
@@ -18,6 +22,9 @@ pub(crate) struct Opening {
     pub(crate) instructions: String,
     /// The first message, such as the issue the agent works on.
     pub(crate) prompt: Option<String>,
+    pub(crate) origin: SessionOrigin,
+    /// What the session's config options set.
+    pub(crate) model: ModelChoice,
 }
 
 impl Opening {
@@ -56,7 +63,16 @@ impl Opening {
                 })
                 .collect(),
             instructions: self.instructions.clone(),
-            origin: shoal_acp::Origin::New,
+            origin: match &self.origin {
+                SessionOrigin::New => shoal_acp::Origin::New,
+                SessionOrigin::Resume(id) => shoal_acp::Origin::Resume(id.to_string()),
+                SessionOrigin::Fork(id) => shoal_acp::Origin::Fork(id.to_string()),
+            },
         }
+    }
+
+    /// The file of the conversation of `session`.
+    pub(super) fn session_file(&self, session: &AgentSessionId) -> PathBuf {
+        super::session_file::path(&self.sessions, session.as_str())
     }
 }

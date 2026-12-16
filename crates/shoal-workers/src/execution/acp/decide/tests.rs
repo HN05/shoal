@@ -1,4 +1,4 @@
-use shoal_acp::PermissionOption;
+use shoal_acp::{OptionValue, PermissionOption};
 
 use super::*;
 
@@ -12,6 +12,84 @@ fn first_prompt_leads_with_the_instructions_the_agent_did_not_take() {
 fn first_prompt_leaves_out_instructions_the_agent_took() {
     let prompt = first_prompt("Rules", Some("Fix #12"), true);
     assert_eq!(prompt.as_deref(), Some("Fix #12"));
+}
+
+fn opening(origin: &SessionOrigin, began: Began) -> Option<String> {
+    let previous = |session: &AgentSessionId| PathBuf::from(format!("/sessions/{session}.jsonl"));
+    opening_prompt((origin, began), ("Rules", Some("Go on")), false, previous)
+}
+
+#[test]
+fn resumed_session_is_told_only_its_message() {
+    let resumed = SessionOrigin::Resume("s1".into());
+    assert_eq!(opening(&resumed, Began::Resumed).as_deref(), Some("Go on"));
+    let forked = SessionOrigin::Fork("s1".into());
+    let fork = opening(&forked, Began::Forked);
+    assert_eq!(fork.as_deref(), Some("Rules\n\nGo on"));
+}
+
+#[test]
+fn new_session_in_place_of_an_unresumable_one_learns_where_that_one_is() {
+    let resumed = SessionOrigin::Resume("s1".into());
+    let prompt = opening(&resumed, Began::New).unwrap_or_default();
+    assert!(
+        prompt.contains("session s1") && prompt.contains("/sessions/s1.jsonl"),
+        "{prompt}"
+    );
+    assert!(prompt.ends_with("Rules\n\nGo on"), "{prompt}");
+}
+
+fn options() -> Vec<ConfigOption> {
+    let value = |id: &str, name: &str| OptionValue {
+        id: id.into(),
+        name: name.into(),
+    };
+    vec![
+        ConfigOption {
+            id: "model".into(),
+            category: Some(OptionCategory::Model),
+            values: vec![value("small-1", "Small"), value("big-2", "Big")],
+        },
+        ConfigOption {
+            id: "mode".into(),
+            category: None,
+            values: vec![value("plan", "Plan")],
+        },
+    ]
+}
+
+#[test]
+fn model_sets_the_value_of_the_model_option_by_id_or_name() {
+    let model = |name: &str| ModelChoice {
+        model: Some(name.into()),
+        effort: None,
+    };
+    let expected = vec![("model".to_owned(), "big-2".to_owned())];
+    assert_eq!(
+        option_values(&options(), &model("big")),
+        Ok(expected.clone())
+    );
+    assert_eq!(option_values(&options(), &model("big-2")), Ok(expected));
+    assert_eq!(
+        option_values(&options(), &ModelChoice::default()),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn model_or_effort_without_a_matching_option_is_refused() {
+    let unknown = ModelChoice {
+        model: Some("huge".into()),
+        effort: None,
+    };
+    let refused = option_values(&options(), &unknown).unwrap_err();
+    assert!(refused.contains("small-1, big-2"), "{refused}");
+    let effort = ModelChoice {
+        model: None,
+        effort: Some("high".into()),
+    };
+    let refused = option_values(&options(), &effort).unwrap_err();
+    assert!(refused.contains("no effort option"), "{refused}");
 }
 
 #[test]

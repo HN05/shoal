@@ -230,6 +230,12 @@ impl<'a> Launch<'a> {
         !matches!(self, Self::Terminal)
     }
 
+    /// Whether a launch resumes the agent's stopped session, rather than a
+    /// restore command: the wrapper resumes it in the agent's protocol.
+    pub fn resumes_sessions(self) -> bool {
+        matches!(self, Self::Acp)
+    }
+
     pub fn app(self) -> Option<&'a dyn detached::App> {
         match self {
             Self::App(app) => Some(app),

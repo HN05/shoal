@@ -7,16 +7,18 @@ use std::{
 
 use anyhow::Result;
 use shoal_core::execution::{self, DetachedLaunch};
+use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::protocol::{DetachedRun, Launched};
 
 use super::Launch;
 use crate::{
-    agent::{Agent, ModelChoice},
+    agent::Agent,
     agents::{AgentHome, ensure_available},
     caller::Caller,
     client::output::starts::Started,
     config::Effective,
     execution::acp::Opening,
+    launch::SessionOrigin,
     model::Space,
     report::Report,
 };
@@ -42,12 +44,16 @@ pub(super) async fn start(
         narrowing,
         new_session,
         replaces,
+        origin,
         ..
     } = launch;
     let launcher = crate::terminal::launcher_program(&settings, caller.env);
     ensure_available(&name, &settings, launcher)?;
+    if let SessionOrigin::Fork(session) = &origin {
+        ensure_advertises_fork(caller.paths, &name, session)?;
+    }
     let home = space.home()?;
-    let command = command(caller, home, &settings, &name, &model, args).await?;
+    let command = command(caller, home, &settings, &name, args).await?;
     let files = super::detached::session_files(caller.paths, home.id(), &name);
     let opening = Opening {
         sessions: caller.paths.acp_sessions(home.id()),
@@ -55,6 +61,8 @@ pub(super) async fn start(
         mcp_servers: crate::agents::acp::mcp_servers(&settings, crate::env::inherited_path()),
         instructions,
         prompt,
+        origin,
+        model: model.clone(),
     };
     let opening_file = files.with_extension("opening.json");
     opening.write(&opening_file)?;
@@ -81,18 +89,31 @@ pub(super) async fn start(
     Ok(0)
 }
 
-/// The command that starts agent `name` at `home` with `model` and the
-/// extra `args`, which takes no prompt: the wrapper sends it.
+/// Refuse to fork `session` of agent `name` when the agent that ran it did
+/// not advertise forking, as its session file records. Without a record,
+/// the wrapper finds out.
+fn ensure_advertises_fork(
+    paths: &crate::paths::Paths,
+    name: &Agent,
+    session: &AgentSessionId,
+) -> Result<()> {
+    let advertised = crate::execution::acp::recorded_advertisement(paths, session);
+    anyhow::ensure!(
+        advertised.is_none_or(|advertised| advertised.fork),
+        "cannot fork a session of {name}: it does not advertise forking sessions over ACP"
+    );
+    Ok(())
+}
+
+/// The command that starts agent `name` at `home` with the extra `args`,
+/// which takes no prompt or model: the wrapper sends those.
 async fn command(
     caller: Caller<'_>,
     home: AgentHome<'_>,
     settings: &Effective,
     name: &Agent,
-    model: &ModelChoice,
     args: Vec<OsString>,
 ) -> Result<Vec<OsString>> {
-    let model_args = crate::agents::model_args(settings, name, model)?;
-    let args = [model_args, args].concat();
     let no_prompt = OsStr::new("");
     crate::homes::expand(
         caller.paths,

@@ -17,6 +17,11 @@ const CHUNKS: &[&str] = &[
     "user_message_chunk",
 ];
 
+/// The file of session `id` among those in `directory`.
+pub(super) fn path(directory: &Path, id: &str) -> PathBuf {
+    directory.join(format!("{id}.jsonl"))
+}
+
 /// The session file, which takes lines before the session's ID names it.
 pub(super) struct SessionFile {
     directory: PathBuf,
@@ -52,7 +57,7 @@ impl SessionFile {
         let Some(id) = id else {
             return;
         };
-        let path = self.directory.join(format!("{id}.jsonl"));
+        let path = path(&self.directory, id);
         let opened = std::fs::create_dir_all(&self.directory).and_then(|()| {
             std::fs::OpenOptions::new()
                 .create(true)

@@ -2,6 +2,7 @@
 //! starts the agent's session, sends its first prompt and then its updates,
 //! reports its turns and plan, has its requests decided, and cancels its
 //! turn. See `docs/design/agents.md`.
+mod advertisement;
 mod answers;
 mod asks;
 mod conversation;
@@ -22,6 +23,7 @@ use tokio::{process::Child, sync::watch, task::JoinHandle};
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
 use crate::{caller::Caller, model::ExecutionPlan, state::AgentState};
+pub(crate) use advertisement::recorded_advertisement;
 use answers::{Interrupt, Interrupts, Unsettled};
 use asks::Asks;
 use conversation::Conversation;
@@ -190,16 +192,14 @@ impl Serving {
         }
     }
 
-    /// Start the agent's session with its first prompt, then go on serving
-    /// it with its updates. An agent that starts no session gets its input
-    /// closed, which ends it.
+    /// Start the agent's session as its opening says, set its options and
+    /// send its first prompt, then go on serving it with its updates. An
+    /// agent that starts no session, or cannot take its options, gets its
+    /// input closed, which ends it, and its coordinator hears why.
     async fn converse(&self, agent: shoal_acp::Agent) {
         let started = match agent.start(self.setup.clone()).await {
             Ok(started) => started,
-            Err(error) => {
-                eprintln!("shoal: {error:#}");
-                return;
-            }
+            Err(error) => return self.refuse(&format!("{error:#}")),
         };
         let session = started.session;
         let valid = recovery::valid_session(session.id());
@@ -208,12 +208,16 @@ impl Serving {
             self.reports
                 .send(Report::Session(session.id().to_owned().into()));
         }
+        if let Err(refusal) = self.set_options(&session, &started.options).await {
+            return self.refuse(&refusal);
+        }
         self.sessions.send_replace(Some(session.clone()));
         let opening = &self.opening;
-        let prompt = decide::first_prompt(
-            &opening.instructions,
-            opening.prompt.as_deref(),
+        let prompt = decide::opening_prompt(
+            (&opening.origin, started.began),
+            (&opening.instructions, opening.prompt.as_deref()),
             started.took_instructions,
+            |previous| opening.session_file(previous),
         );
         match prompt {
             Some(prompt) => self.start_turn(&session, prompt).await,
@@ -221,6 +225,27 @@ impl Serving {
             None => self.reports.send(Report::State(AgentState::Idle)),
         }
         self.deliver_updates(&session).await;
+    }
+
+    /// Set the options of `session`, among its `options`, that run it with
+    /// the model and effort of its opening, or say why it cannot run so.
+    async fn set_options(
+        &self,
+        session: &shoal_acp::Session,
+        options: &[shoal_acp::ConfigOption],
+    ) -> Result<(), String> {
+        for (option, value) in decide::option_values(options, &self.opening.model)? {
+            let set = session.set_option(&option, &value).await;
+            set.map_err(|error| format!("{error:#}"))?;
+        }
+        Ok(())
+    }
+
+    /// Tell the agent's coordinator that Shoal ends the agent for `reason`.
+    fn refuse(&self, reason: &str) {
+        eprintln!("shoal: {reason}");
+        let alert = format!("Shoal ended the agent, since {reason}.");
+        self.reports.send(Report::Alert(alert));
     }
 
     /// Prompt the idle agent with its updates each time they wait, until

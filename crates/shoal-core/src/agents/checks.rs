@@ -91,16 +91,15 @@ pub(crate) fn programs<'a>(
 
 /// Refuse agent `name` when it cannot start from a fork of a session: it
 /// has no arguments for one, or an app runs it apart from any terminal.
+/// Whether an agent served over ACP forks depends on what it advertises,
+/// which its launch checks.
 pub fn ensure_forks(settings: &Effective, name: &Agent) -> Result<()> {
     match agent_integration(settings, name).launch() {
         Launch::App(app) => anyhow::bail!(
             "cannot fork a session of {name}: {} cannot start one from a fork",
             app.name()
         ),
-        Launch::Acp => anyhow::bail!(
-            "cannot fork a session of {name}: Shoal does not fork sessions over the Agent \
-             Client Protocol"
-        ),
+        Launch::Acp => return Ok(()),
         Launch::Terminal => {}
     }
     ensure!(
@@ -131,11 +130,13 @@ pub fn resolve_model(settings: &Effective, name: &Agent, requested: ModelChoice)
 
 /// Refuse agent `name` with `model` before anything starts when its launch
 /// cannot pass the values on: through its own templates, or those of the
-/// agent an app it runs in starts.
+/// agent an app it runs in starts. An agent served over ACP takes them as
+/// its session's options, which its launch checks.
 pub fn check_model(settings: &Effective, name: &Agent, model: &ModelChoice) -> Result<()> {
-    match agent_integration(settings, name).launch().app() {
-        Some(app) => detached::model_args(app, settings, name, model).map(drop),
-        None => model_args(settings, name, model).map(drop),
+    match agent_integration(settings, name).launch() {
+        Launch::App(app) => detached::model_args(app, settings, name, model).map(drop),
+        Launch::Acp => Ok(()),
+        Launch::Terminal => model_args(settings, name, model).map(drop),
     }
 }
 

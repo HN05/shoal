@@ -180,7 +180,7 @@ fn a_session_started_anew_begins_one_though_it_replaces_a_stopped_one() {
     };
     assert!(!continued.begins_session(&replacing));
     let forked = LaunchOptions {
-        fork: Some("s1".into()),
+        origin: SessionOrigin::Fork("s1".into()),
         ..Default::default()
     };
     assert!(!anew.begins_session(&forked));
