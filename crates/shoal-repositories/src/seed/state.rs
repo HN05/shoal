@@ -502,7 +502,7 @@ impl Repositories {
     /// caches. The caller holds the seed's gate.
     pub(crate) async fn remove_seed_container(&self, daemon: &dyn Daemon, repo: &Repository) {
         let seed = (&repo.id, &super::Layout::of(repo));
-        super::container::remove_leftover(daemon.containers(), seed).await;
+        super::container::remove_leftover((daemon.containers(), &self.seeds), seed).await;
     }
 }
 

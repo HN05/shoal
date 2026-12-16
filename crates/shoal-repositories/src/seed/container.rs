@@ -192,14 +192,18 @@ impl<'a> StepContainer<'a> {
 /// record names. The name is the same for every build of the repository.
 /// Without a record, every container a build started has gone.
 pub(super) async fn remove_leftover(
-    containers: &dyn Containers,
+    (containers, seeds): (&dyn Containers, &Seeds),
     (repository, layout): (&RepositoryId, &Layout),
 ) {
     let marker = layout.container_marker();
     let Ok(docker_host) = fs::read_to_string(&marker) else {
         return;
     };
+    // The container may run until its removal succeeds, holding memory no
+    // sample reads, so the work counts as unread meanwhile.
+    seeds.record_container(repository, ContainerReading::Unread);
     remove_until_gone(containers, &docker_host, &container_name(repository)).await;
+    seeds.forget_container(repository);
     forget_launch(&marker);
 }
 

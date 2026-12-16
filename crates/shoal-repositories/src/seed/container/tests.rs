@@ -211,9 +211,19 @@ async fn a_recorded_container_is_removed_again_until_its_api_confirms_it_gone() 
         failures: std::sync::Mutex::new(3),
         attempts: std::sync::Mutex::new(0),
     };
-    remove_leftover(&runtime, (&"r1".into(), &layout)).await;
+    let (seeds, repository) = (Seeds::default(), RepositoryId::from("r1".to_owned()));
+    let removal = remove_leftover((&runtime, &seeds), (&repository, &layout));
+    tokio::pin!(removal);
+    tokio::select! {
+        () = &mut removal => panic!("the API refuses the first removals"),
+        () = tokio::time::sleep(std::time::Duration::from_millis(500)) => {}
+    }
+    // The container may still run, so the work's memory counts as unread.
+    assert_eq!(seeds.container_memory(std::time::Instant::now()), None);
+    removal.await;
     assert_eq!(*runtime.attempts.lock().unwrap(), 4);
     assert!(!layout.container_marker().exists());
+    assert_eq!(seeds.container_memory(std::time::Instant::now()), Some(0));
 }
 
 #[tokio::test]
@@ -224,6 +234,6 @@ async fn without_a_recorded_launch_no_container_is_left_to_remove() {
         failures: std::sync::Mutex::new(0),
         attempts: std::sync::Mutex::new(0),
     };
-    remove_leftover(&runtime, (&"r1".into(), &layout)).await;
+    remove_leftover((&runtime, &Seeds::default()), (&"r1".into(), &layout)).await;
     assert_eq!(*runtime.attempts.lock().unwrap(), 0);
 }

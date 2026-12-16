@@ -398,9 +398,10 @@ removal. The runtime also runs the container outside the work slice, so the
 limit on Shoal's work counts each running seed container's latest reading as
 work outside it. Until a container's first read succeeds, while its reads
 fail, and once its reading is older than 30 seconds, the work counts as
-unread, as it does when a workspace's container cannot be read. The alert
-that tells the user unread work holds back starts names the repository of
-each unread seed container.
+unread, as it does when a workspace's container cannot be read. So does a
+container an earlier daemon left, until its removal succeeds. The alert that
+tells the user unread work holds back starts names the repository of each
+unread seed container.
 
 A step's container cannot reach the push gate's helper, which asks the
 daemon. The seed's task space may push nothing, so the container's Git reads
