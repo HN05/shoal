@@ -45,8 +45,16 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
             shoal_coordination::test_support::thread(tx, &space, number(1))?;
             coordination(tx, "action", &space, ("action/merge", "merge"), number(2))?;
             coordination(tx, "port", &space, ("port/web", "web"), number(3))?;
-            let replaced =
-                crate::conversions::record::replace_workspace(tx, &*records, &"w".into(), &chat)?;
+            let replaced = crate::conversions::record::replace_workspace(
+                tx,
+                &*records,
+                &"w".into(),
+                crate::lifecycle::Chat {
+                    mode: &chat.mode,
+                    narrowing: chat.narrowing,
+                    restart: Some(&chat.execution),
+                },
+            )?;
             let threads = shoal_coordination::test_support::thread_numbers(&tx.read(), &space)?;
             let mut kept: Vec<(String, String)> = (threads.iter())
                 .map(|_| ("thread".to_owned(), space.to_string()))

@@ -503,7 +503,6 @@ async fn a_retried_removal_keeps_earlier_checkpoints_and_reuses_an_unchanged_one
                     Vec::new(),
                 ),
                 EventCause::Manual,
-                None,
             )
             .await
             .unwrap()

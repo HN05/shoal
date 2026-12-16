@@ -108,7 +108,6 @@ pins! {
     conflicts: changes::ConflictsArgs,
     contribute: create::ContributeArgs,
     convert_agent: create::ConvertAgentArgs,
-    convert_chat: create::ConvertChatArgs,
     convert_workspace: create::ConvertWorkspaceArgs,
     create: create::CreateArgs,
     daemon_dump: service::DaemonDumpArgs,
@@ -243,6 +242,7 @@ pins! {
     update: service::UpdateArgs,
     view: items::ViewArgs,
     watch: items::WatchArgs,
+    worktree_rm: workspace::WorktreeRmArgs,
 }
 
 /// Commands whose JSON only Shoal processes of the same release read, which

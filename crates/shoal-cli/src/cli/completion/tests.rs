@@ -615,8 +615,7 @@ fn names_config_defines_complete_from_its_settings() {
 fn config_arguments_complete_what_config_defines() {
     let fixed = |fixed| Some(Completion::Fixed(fixed));
     for (path, flag, values) in [
-        (&["convert", "chat"][..], "mode", Fixed::Modes),
-        (&["convert", "workspace"], "mode", Fixed::Modes),
+        (&["convert", "workspace"][..], "mode", Fixed::Modes),
         (&["convert", "agent"], "mode", Fixed::Modes),
         (&["start"], "git-profile", Fixed::GitProfiles),
         (&["create"], "git-profile", Fixed::GitProfiles),
@@ -1441,29 +1440,21 @@ fn a_command_reads_the_config_the_daemon_reads_for_its_space() {
     let workspace = shoal_protocol::test_support::space(&workspace);
     let chat = shoal_protocol::test_support::chat("talk", Some("b"), "chat", &root.join("b"));
     let bare = shoal_protocol::test_support::chat("bare", None, "chat", root);
-    let targets = |space: &Space, converting| format!("{:?}", space_targets(space, converting));
+    let targets = |space: &Space| format!("{:?}", space_targets(space));
     let shown = |config: &str, triggers: &str| {
         format!("ConfigTargets {{ config: {config}, triggers: {triggers} }}")
     };
     // A workspace reads its worktree's config; its triggers run from its
     // repository's checkout.
     assert_eq!(
-        targets(&workspace, false),
+        targets(&workspace),
         shown(
             r#"Space(Id(SpaceId("here")))"#,
             r#"Some(Id(RepositoryId("a")))"#
         )
     );
-    // Converted to a chat, it runs under its repository's checkout.
     assert_eq!(
-        targets(&workspace, true),
-        shown(
-            r#"Repository(Id(RepositoryId("a")))"#,
-            r#"Some(Id(RepositoryId("a")))"#
-        )
-    );
-    assert_eq!(
-        targets(&chat, false),
+        targets(&chat),
         shown(
             r#"Space(Id(SpaceId("talk")))"#,
             r#"Some(Id(RepositoryId("b")))"#
@@ -1471,7 +1462,7 @@ fn a_command_reads_the_config_the_daemon_reads_for_its_space() {
     );
     // A chat without a repository runs the global config's triggers alone.
     assert_eq!(
-        targets(&bare, false),
+        targets(&bare),
         shown(r#"Space(Id(SpaceId("bare")))"#, "None")
     );
 }
@@ -1508,11 +1499,10 @@ fn a_conversion_completes_from_the_space_it_converts() {
     let typed = |line: &str| {
         let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
         let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
-        (typed.converting, typed.converting_to_chat)
+        typed.converting
     };
-    assert_eq!(typed("shoal convert agent codex --mode "), (true, false));
-    assert_eq!(typed("shoal convert chat --mode "), (true, true));
-    assert_eq!(typed("shoal start --mode "), (false, false));
+    assert!(typed("shoal convert agent codex --mode "));
+    assert!(!typed("shoal start --mode "));
 }
 
 #[test]

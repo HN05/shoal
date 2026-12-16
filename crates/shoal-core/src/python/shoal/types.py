@@ -8646,6 +8646,7 @@ AlertKind = Literal[
     "pull_opening_ended",
     "command_ended",
     "seed_image_differs",
+    "worktree_removed",
 ]
 Allowed = Literal["deny", "direct"]
 Approvals = Union[ApprovalRequest, List[ApprovalRequest]]
@@ -9592,5 +9593,6 @@ WorkspaceState = Literal[
     "failed",
 ]
 WorktreeFields = Union[WorktreeFieldsBranch, WorktreeFieldsAt]
+WorktreeGoes = Union[Literal["now"], Literal["after_turn"], Literal["shortly"]]
 WorktreeId = str
 WorktreeNumber = int

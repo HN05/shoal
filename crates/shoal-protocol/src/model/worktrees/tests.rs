@@ -37,3 +37,11 @@ fn a_written_worktree_without_a_branch_or_writers_goes_by_its_number() {
     };
     assert_eq!(written.described(), "3");
 }
+
+#[test]
+fn a_worktree_selector_takes_a_number_with_or_without_its_prefix() {
+    let parsed: Vec<WorktreeSelector> = ["w12", "12"].map(|text| text.parse().unwrap()).into();
+    let twelve = WorktreeSelector::Number(WorktreeNumber::from(12));
+    assert_eq!(parsed, [twelve.clone(), twelve]);
+    assert!("".parse::<WorktreeSelector>().is_err());
+}

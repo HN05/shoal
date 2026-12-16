@@ -148,7 +148,7 @@ impl Typed {
         }
         let spaces = crate::client::spaces::list(paths, Question::Control).await?;
         match self.config_space(&spaces) {
-            Some(space) => Ok(space_targets(space, self.converting_to_chat)),
+            Some(space) => Ok(space_targets(space)),
             None => self.checkout_targets(paths).await,
         }
     }
@@ -203,16 +203,12 @@ impl Typed {
     }
 }
 
-/// Whose config a command reads for `space`, as the daemon resolves it: a
-/// workspace's own, with its worktree's file, unless the command converts
-/// it to a chat, which runs under its repository's checkout, as every chat
-/// does. Triggers run from the repository's checkout either way.
-pub(super) fn space_targets(space: &Space, converting_to_chat: bool) -> ConfigTargets {
+/// Whose config a command reads for `space`, as the daemon resolves it:
+/// the space's own, with a workspace's worktree's file. Triggers run from
+/// the repository's checkout.
+pub(super) fn space_targets(space: &Space) -> ConfigTargets {
     let repository = space.repository_id().map(|id| Selector::from(id.clone()));
-    let config = match (&repository, space.is_chat() || !converting_to_chat) {
-        (Some(repository), false) => ConfigTarget::Repository(repository.clone()),
-        _ => ConfigTarget::Space(SpaceSelector::id(&space.id)),
-    };
+    let config = ConfigTarget::Space(SpaceSelector::id(&space.id));
     ConfigTargets {
         config,
         triggers: repository,

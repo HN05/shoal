@@ -393,26 +393,36 @@ pub fn forget(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// Records only while the workspace is ready and the agent's execution
 /// runs, as a stop, which first reserves the workspace, has not ended it.
-/// An agent tool that takes the work over takes it from a stopped agent
-/// too.
+/// A `held` conversion, which leaves the chat stopped, records only while
+/// no agent runs.
 pub fn record_chat_conversion(
     tx: &Write<'_>,
     id: &SpaceId,
     chat: ConvertedChat,
-    carrying: Carrying,
+    held: bool,
 ) -> Result<FollowUps> {
-    let ready =
-        crate::store::lifecycle::in_state(&tx.state(), id, crate::state::WorkspaceState::Ready);
-    let running = crate::executions::execution_state(&tx.state(), &chat.execution)
-        == Some((id.to_owned(), crate::state::ExecutionState::Running));
+    let state = tx.state();
+    let ready = crate::store::lifecycle::in_state(&state, id, crate::state::WorkspaceState::Ready);
     anyhow::ensure!(
-        ready && (running || carrying.taking.is_some()),
-        "the workspace's agent was stopped meanwhile; it stays a workspace"
+        ready,
+        "the workspace is no longer ready; it keeps its worktree"
     );
+    let running = crate::executions::execution_state(&state, &chat.execution)
+        == Some((id.to_owned(), crate::state::ExecutionState::Running));
+    match held {
+        true => anyhow::ensure!(
+            !running,
+            "the workspace's agent started meanwhile; remove its worktree again"
+        ),
+        false => anyhow::ensure!(
+            running,
+            "the workspace's agent was stopped meanwhile; remove its worktree again"
+        ),
+    }
     let pending = Pending::Chat(ToChat {
         chat: Box::new(chat),
-        held: false,
-        carrying,
+        held,
+        carrying: Carrying::default(),
         leaving: None,
     });
     record(tx, id, &pending)?;

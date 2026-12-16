@@ -853,5 +853,14 @@
     "read": false,
     "sender": "shoal",
     "seq": 2001
+  },
+  {
+    "created_at": 1795900240,
+    "id": 7,
+    "kind": "worktree_removed",
+    "message": "message 4",
+    "read": true,
+    "sender": "space",
+    "seq": 1007
   }
 ]

@@ -153,7 +153,7 @@ impl Supplied {
         self.links = Box::new(links::NothingLinked::default());
         self.assignees = Box::new(assignees::Unassigned);
         self.merges = Box::new(merges::Unmerged);
-        self.agents = Box::new(agents::Unsaved);
+        self.agents = Box::new(agents::Unsaved { queued: false });
         self.queue = Box::new(queue::Empty);
         self.stops = Box::new(stops::Stopped);
         self.syncs = Box::new(syncs::Unsynced);

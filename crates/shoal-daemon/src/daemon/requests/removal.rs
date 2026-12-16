@@ -32,6 +32,7 @@ fn changes_lifecycle(method: &RemovalMethod) -> bool {
         | RemovalMethod::RemoveSpace { .. }
         | RemovalMethod::StartRemoval { .. }
         | RemovalMethod::AbsorbSpace(_)
+        | RemovalMethod::RemoveWorktree { .. }
         | RemovalMethod::RestoreSpace { .. }
         | RemovalMethod::ExportMovingSpace { .. }
         | RemovalMethod::ImportPackage(_)
@@ -191,6 +192,15 @@ pub(super) async fn handle(
             ))
             .await?;
             Body::Ok
+        }
+        RemovalMethod::RemoveWorktree { worktree } => {
+            let found = manager.spaces.selected_worktree(&worktree)?;
+            let removing = (manager.spaces).remove_worktree_for_all(
+                &**manager,
+                &found.id,
+                Some(&caller.space_id),
+            );
+            Body::WorktreeGoes(removing.await?)
         }
         RemovalMethod::AbsorbSpace(absorb) => Body::Absorbed(Box::new(
             manager
@@ -461,6 +471,7 @@ impl Checked for RemovalMethod {
             }
             Self::StopProcesses { .. } => Some(TargetCheck::SettledSpace),
             Self::StopTargets
+            | Self::RemoveWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RemovedSpaces
             | Self::RemovedSpace { .. }

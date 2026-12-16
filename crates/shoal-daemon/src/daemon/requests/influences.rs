@@ -240,11 +240,7 @@ impl Influencing for AgentMethod {
 impl Influencing for ConversionMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
-            Self::ConvertToWorkspace { chat: space, .. }
-            | Self::ConvertToChat {
-                workspace: space, ..
-            }
-            | Self::ConvertAgent { space, .. } => {
+            Self::ConvertToWorkspace { chat: space, .. } | Self::ConvertAgent { space, .. } => {
                 Some(Influenced::of(space, InfluenceKind::Conversion))
             }
         }

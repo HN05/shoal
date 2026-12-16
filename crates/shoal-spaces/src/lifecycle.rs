@@ -15,7 +15,7 @@ pub mod worktree;
 pub use abandoned::STOPPED_REMOVAL;
 pub use abandoned::fail_interrupted_removals;
 
-pub use policy::{CompletedAncestor, ConvertedTo, Removal};
+pub use policy::{Chat, CompletedAncestor, ConvertedTo, Removal};
 use policy::{Retention, Stage};
 pub use worktree::WorktreeRemoval;
 

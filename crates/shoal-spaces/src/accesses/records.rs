@@ -405,7 +405,7 @@ pub fn written(state: &State, id: &WorktreeId) -> Option<WrittenWorktree> {
 }
 
 /// The worktrees of `ids` that exist here.
-fn worktrees(state: &State, ids: &[WorktreeId]) -> Vec<WorktreeRef> {
+pub(crate) fn worktrees(state: &State, ids: &[WorktreeId]) -> Vec<WorktreeRef> {
     (ids.iter())
         .filter_map(|id| {
             let workspace = state.get::<WorkspaceKind>(&Key::new(id.as_str()))?;

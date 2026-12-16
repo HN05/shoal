@@ -1112,5 +1112,17 @@
     "sender": "shoal",
     "seq": 90,
     "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 91,
+    "kind": "worktree_removed",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 91,
+    "wakes": false
   }
 ]

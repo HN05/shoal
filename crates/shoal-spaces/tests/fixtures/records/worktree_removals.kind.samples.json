@@ -19,10 +19,14 @@
     "builds_on": 7,
     "checkpoint": 3,
     "expires_at": 200,
+    "number": 12,
     "removed_at": 20,
     "repository_id": "repo",
     "setup_skipped": true,
-    "worker": "worker",
+    "worker": {
+      "mode": "worker",
+      "space_id": "worker"
+    },
     "worktree_id": "work"
   },
   {
@@ -37,8 +41,12 @@
     },
     "checkpoint": 4,
     "expires_at": 201,
+    "number": 13,
     "removed_at": 21,
     "repository_id": "repo",
+    "worker": {
+      "space_id": "reviewer"
+    },
     "worktree_id": "pr"
   },
   {
@@ -50,6 +58,7 @@
     },
     "checkpoint": 5,
     "expires_at": 202,
+    "number": 14,
     "removed_at": 22,
     "repository_id": "repo",
     "worktree_id": "tag"
@@ -60,6 +69,7 @@
     },
     "checkpoint": 6,
     "expires_at": 203,
+    "number": 15,
     "removed_at": 23,
     "repository_id": "repo",
     "worktree_id": "detached"

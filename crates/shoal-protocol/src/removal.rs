@@ -317,3 +317,17 @@ fn describe_unsaved(files: bool, detached_commits: u64) -> Vec<String> {
     }
     work
 }
+
+/// When a worktree `shoal worktree rm` removes for every space goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeGoes {
+    /// It went.
+    Now,
+    /// Once its worker's agent ends its turn, when the agent restarts in
+    /// the repository's checkout.
+    AfterTurn,
+    /// Once its worker's stopped agent is moved to the repository's
+    /// checkout, where it stays stopped.
+    Shortly,
+}

@@ -53,6 +53,23 @@
       ],
       "type": "object"
     },
+    "KeptWorker": {
+      "properties": {
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "space_id"
+      ],
+      "type": "object"
+    },
     "MadeFor": {
       "oneOf": [
         {
@@ -116,6 +133,11 @@
     },
     "WorktreeId": {
       "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -174,6 +196,9 @@
     "expires_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "number": {
+      "$ref": "#/$defs/WorktreeNumber"
+    },
     "removed_at": {
       "$ref": "#/$defs/UnixTime"
     },
@@ -186,7 +211,7 @@
     "worker": {
       "anyOf": [
         {
-          "$ref": "#/$defs/SpaceId"
+          "$ref": "#/$defs/KeptWorker"
         },
         {
           "type": "null"
@@ -199,6 +224,7 @@
   },
   "required": [
     "worktree_id",
+    "number",
     "repository_id",
     "checkpoint",
     "removed_at",

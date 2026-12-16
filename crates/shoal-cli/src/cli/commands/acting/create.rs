@@ -1,7 +1,5 @@
 use crate::cli::{
-    args::create::{
-        ConvertAgentArgs, ConvertChatArgs, ConvertCommand, ConvertWorkspaceArgs, CreateCommand,
-    },
+    args::create::{ConvertAgentArgs, ConvertCommand, ConvertWorkspaceArgs, CreateCommand},
     commands::{convert, copies, start},
     ui::Acting,
 };
@@ -19,15 +17,6 @@ pub(super) fn acting(command: &CreateCommand) -> Option<Acting> {
                     ..
                 }),
         } => convert::to_workspace_request(mode.clone(), carrying.clone().change(agent.clone())),
-        CreateCommand::Convert {
-            command:
-                ConvertCommand::Chat(ConvertChatArgs {
-                    mode,
-                    agent,
-                    carrying,
-                    ..
-                }),
-        } => convert::to_chat_request(mode.clone(), carrying.clone().change(agent.clone())),
         CreateCommand::Convert {
             command:
                 ConvertCommand::Agent(ConvertAgentArgs {

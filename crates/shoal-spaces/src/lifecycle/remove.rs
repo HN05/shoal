@@ -576,7 +576,7 @@ impl Spaces {
             .await?;
         let worktree = match worktree {
             Some(stage) => {
-                let kept = (record.as_ref()).and_then(|record| record.worktree.as_deref());
+                let kept = record.own.as_ref();
                 let removed = self
                     .delete_worktree(daemon, &stage, removal, last.as_ref(), kept)
                     .await?;
@@ -584,9 +584,9 @@ impl Spaces {
             }
             None => None,
         };
-        let kept = (record.as_ref()).map_or(&[][..], |record| &record.held_worktrees[..]);
         let held_removed =
-            (self.delete_held_worktrees(daemon, &held, removal, &held_checks, kept)).await?;
+            (self.delete_held_worktrees(daemon, &held, removal, &held_checks, &record.held))
+                .await?;
         self.end_space_record(daemon, space, removal, cause).await?;
         let held = (held.into_stages().into_iter()).zip(held_removed).collect();
         Ok((children, worktree, held))
@@ -656,6 +656,9 @@ impl Spaces {
         let id = &space.id;
         if let Removal::Converted { to } = removal {
             let follow_ups = self.commit_conversion(id, to).await?;
+            if removal.takes_worktree_for_all() {
+                self.tell_worktree_removed(daemon, space).await;
+            }
             return self.follow_up(daemon, follow_ups).await;
         }
         // Read while the space's record keeps whether an agent started in

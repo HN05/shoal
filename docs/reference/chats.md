@@ -233,24 +233,21 @@ start the chat with `--read WORKSPACE`, or have a running chat
 [read](workspaces.md#read-another-spaces-worktree) it. `--in` in a mode that
 sets `worktree = false` is refused and names `--read`.
 
-## Convert a chat or a workspace
+## Convert a chat
 
 ```sh
 shoal convert workspace fix-login        # This chat becomes a workspace on fix-login
 shoal convert workspace --issue 42       # On the branch the issue names, which it links
 shoal convert workspace                  # On the branch the chat's linked issue names
-shoal convert chat                       # This workspace becomes a chat in the checkout
-shoal convert chat --space 7 --mode plan # The user's terminal converts any space
 shoal convert agent codex                # Codex takes this space's work over
 shoal convert agent codex -- "Focus on the failing test"
-shoal convert chat -a codex              # This workspace becomes a chat Codex works in
 ```
 
 `shoal convert workspace [BRANCH] [--issue N] [--yes] [--base REF] [--skip-setup] [--mode MODE] [--space S]`
-turns a chat into a workspace. `shoal convert chat [--mode MODE] [--space S]`
-turns a workspace into a chat. Both take the [agent
+turns a chat into a workspace. It takes the [agent
 options](#hand-a-space-to-another-agent-tool) of `shoal convert agent`.
-Converting a space into the kind it already is, is refused.
+Converting a workspace is refused. [`shoal worktree rm`](removal.md#remove-a-worktree)
+moves a workspace's agent to the checkout.
 
 The space stays the same. It keeps these:
 
@@ -297,43 +294,17 @@ These chats are refused:
 - a chat without a repository,
 - a stopped chat.
 
-### Workspace to chat
-
-`convert chat` removes the worktree as [`shoal rm`](removal.md) does, with its
-removal hooks. A [checkpoint](removal.md#checkpoints) keeps HEAD
-and the unsaved files first, so the command asks nothing. A workspace whose
-unsaved files no checkpoint can keep is refused.
-
-The branch stays, as a [kept branch](removal.md#kept-branches).
-`shoal restore` brings the files back in a new workspace.
-
-What the workspace held goes this way:
-
-- Demos stop.
-- Ports, resources, simulators and secrets are released.
-- Agents' holds stay with the space.
-- Pending PR proposals and pushes go with the worktree.
-- The spaces that read the worktree stop reading it, and hear of it.
-
-These refuse it:
-
-- a hold the user placed on the workspace,
-- another workspace that builds on its branch (`shoal branch base`),
-- no agent running there to carry on.
-
-The chat runs in the registered checkout, in `--mode`'s mode, `chat` by
-default.
-
 ### The agent in the new place
 
-`convert chat` returns at once. Once the agent's current turn ends, as its
-hooks report, Shoal stops it where it ran. Shoal then starts it in the new
+`convert workspace` returns once the worktree is set up, and `shoal worktree
+rm` of the worktree an agent works in returns at once. Once the agent's
+current turn ends, as its hooks report, Shoal stops it where it ran. Shoal then starts it in the new
 place from a fork of its session, as `shoal start --fork` starts one, so it
 carries on with its conversation:
 
 - A chat that became a workspace resumes in the worktree, as `shoal resume`
   continues a last session.
-- A workspace that became a chat restores in the checkout as a stopped chat
+- A workspace whose worktree went restores in the checkout as a stopped chat
   does.
 
 Either way, and when the work goes to another agent tool, the agent restarts
@@ -350,12 +321,12 @@ A restart that fails leaves the agent for `shoal resume` and records a
 A stop of the agent before then, such as `shoal stop`, keeps it down until it
 is resumed. The space still converts:
 
-- A workspace that becomes a chat stays a stopped chat.
+- A workspace whose worktree goes stays a stopped chat.
 - A chat's agent keeps its session as the workspace's last session.
 
 No new agent starts in a converting space until its agent has moved:
 
-- `shoal resume` of a workspace that becomes a chat is refused until it is the
+- `shoal resume` of a workspace whose worktree goes is refused until it is a
   chat. `shoal resume` then continues the chat.
 - Another agent's start in a chat's new workspace is refused until the chat's
   agent runs there.
@@ -364,8 +335,8 @@ No new agent starts in a converting space until its agent has moved:
 
 `shoal convert agent AGENT [--mode MODE] [--model M] [--effort E] [--permission KEY=VALUE]... [--space S] [-- NOTE]`
 hands a space's work over to another agent tool, such as from Claude Code to
-Codex when a usage limit hits. `-a/--agent AGENT` on `convert workspace` and
-`convert chat` hands it over with the kind change. Every kind of space takes
+Codex when a usage limit hits. `-a/--agent AGENT` on `convert workspace`
+hands it over with the kind change. Every kind of space takes
 it, including a chat without a repository.
 
 Shoal checks the tool as `shoal start` checks it, before anything changes.

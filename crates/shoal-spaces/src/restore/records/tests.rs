@@ -1,96 +1,11 @@
 use crate::model::RemovedSpace;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use shoal_core::test_support::repository;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use shoal_protocol::space_names::SpaceSelector;
 
-#[tokio::test]
-async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
-    let manager = Fixture::new().await;
-    let root = &manager.root;
-    let checkout = repository(root.path(), "repo");
-    let repo = manager
-        .register_repository(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let workspace = manager
-        .create_workspace(&repo.id, "fix-login".into(), None, None, None)
-        .await
-        .unwrap();
-    let converted = crate::conversions::pending::ConvertedChat {
-        agent: "claude".into(),
-        execution: shoal_ids::execution_ids::ExecutionId::generate(),
-        origin: None,
-        mode: crate::model::chat_mode(),
-        narrowing: Default::default(),
-    };
-    (manager
-        .spaces
-        .convert_worktree_to_chat(&*manager, &workspace.id, &converted))
-    .await
-    .unwrap();
-    let chat = SpaceSelector::id(&workspace.id);
-    manager
-        .spaces
-        .remove_selected(
-            &*manager,
-            &chat,
-            UnsavedWork::default(),
-            InspectionPolicy::GitOnly,
-        )
-        .await
-        .unwrap();
-
-    // Each record has its own ID: the chat the workspace's, the workspace
-    // a new one. Its checkpoints stay its worktree's.
-    let removed = manager.spaces.removed_spaces().await.unwrap();
-    let ids = |kind: fn(&RemovedSpace) -> bool| -> Vec<SpaceId> {
-        (removed.iter().filter(|removed| kind(removed)))
-            .map(|removed| removed.space_id.clone())
-            .collect()
-    };
-    assert_eq!(
-        ids(|removed| removed.worktree.is_none()),
-        std::slice::from_ref(&workspace.id)
-    );
-    let workspaces = ids(|removed| removed.worktree.is_some());
-    let [record] = workspaces.as_slice() else {
-        panic!("{removed:?}");
-    };
-    let record = record.clone();
-    let owner = record.clone();
-    let state = manager.store.state();
-    let kept = (removed.iter().find(|removed| removed.space_id == owner))
-        .and_then(|removed| removed.worktree.as_ref())
-        .map(|kept| kept.checkpoint.worktree_id.clone())
-        .unwrap();
-    let checkpoints = crate::workspace::checkpoints::rows::of_worktree(&state, &kept);
-    assert_eq!(checkpoints.len(), 1);
-
-    let restored = manager
-        .spaces
-        .restore_space(&*manager, &chat, None, Caller::root())
-        .await
-        .unwrap();
-    assert!(restored.space.worktree().is_none(), "{restored:?}");
-    // The workspace restores beside the chat, under its record's ID.
-    let restored = (manager.spaces.restore_space(
-        &*manager,
-        &SpaceSelector::id(&record),
-        None,
-        Caller::root(),
-    ))
-    .await
-    .unwrap();
-    assert!(restored.space.worktree().is_some(), "{restored:?}");
-    assert_eq!(restored.space.id, record);
-    assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
-}
-
-/// A record with `fields`, removed by hand and kept long.
 fn removed(id: &str, fields: serde_json::Value) -> RemovedSpace {
     let mut record = serde_json::json!({
         "workspace_id": id, "repository_id": "repo", "name": id,

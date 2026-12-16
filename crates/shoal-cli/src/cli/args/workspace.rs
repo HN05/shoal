@@ -34,6 +34,29 @@ pub enum WorkspaceCommand {
     Refresh(RefreshArgs),
     /// Save HEAD and unsaved files in a checkpoint.
     Checkpoint(CheckpointArgs),
+    /// Manage worktrees, which spaces work in or have access to.
+    Worktree {
+        #[command(subcommand)]
+        command: WorktreeCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WorktreeCommand {
+    /// Remove a worktree for every space with access to it.
+    ///
+    /// A checkpoint keeps its HEAD and unsaved files first, and its branch
+    /// stays. The agent that works there carries on in the repository's
+    /// checkout once its turn ends. Without a worktree, removes the one
+    /// containing the current directory, which a terminal confirms, else
+    /// offers a picker.
+    Rm(WorktreeRmArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WorktreeRmArgs {
+    /// The worktree, by number, as w12.
+    pub worktree: Option<shoal_protocol::model::WorktreeSelector>,
 }
 
 #[derive(Debug, Args)]

@@ -1,4 +1,3 @@
-use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::{
     conversions::pending::ConvertedChat,
@@ -8,7 +7,6 @@ use shoal_core::test_support::{git, repository};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::progress::ProgressChange;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_refs::BranchName;
 
 async fn registered(root: &std::path::Path, manager: &Fixture) -> Repository {
     let path = repository(root, "repo");
@@ -18,17 +16,11 @@ async fn registered(root: &std::path::Path, manager: &Fixture) -> Repository {
         .unwrap()
 }
 
-/// The refusal of converting the workspace `id` into a chat.
+/// The refusal of removing the worktree of the workspace `id`.
 async fn refusal(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> String {
     let refused = manager
         .spaces
-        .convert_to_chat(
-            &**manager,
-            &SpaceSelector::id(id),
-            crate::model::chat_mode(),
-            Default::default(),
-            Caller::root(),
-        )
+        .remove_worked_worktree(&**manager, id)
         .await
         .unwrap_err();
     format!("{refused:#}")
@@ -84,8 +76,43 @@ async fn a_workspace_another_builds_on_stays_one() {
 }
 
 #[tokio::test]
-async fn a_workspace_without_a_running_agent_has_none_to_carry_on() {
+async fn the_worktree_of_a_workspace_whose_agent_never_ran_goes_at_once() {
     let manager = Fixture::new().await;
+    let root = &manager.root;
+    let repo = registered(root.path(), &manager).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "worker".into(), None, None, None)
+        .await
+        .unwrap();
+
+    let goes = (manager.spaces)
+        .remove_worked_worktree(&*manager, &workspace.id)
+        .await
+        .unwrap();
+
+    assert_eq!(goes, shoal_protocol::removal::WorktreeGoes::Now);
+    assert!(!workspace.path.exists());
+    let state = manager.store.state();
+    assert_eq!(
+        shoal_store::spaces::worktree_of(&state, &workspace.id),
+        None
+    );
+    let worktree = &workspace.repository.worktree.id;
+    let removed = crate::worktree_removals::records::read(&state, worktree).unwrap();
+    assert_eq!(
+        removed.worker.map(|worker| worker.space_id).as_ref(),
+        Some(&workspace.id)
+    );
+    assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_workspace_whose_agent_waits_in_the_queue_keeps_its_worktree() {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.agents = Box::new(crate::stand_in::agents::Unsaved { queued: true });
+    })
+    .await;
     let root = &manager.root;
     let repo = registered(root.path(), &manager).await;
     let workspace = manager
@@ -95,7 +122,11 @@ async fn a_workspace_without_a_running_agent_has_none_to_carry_on() {
 
     let refused = refusal(&manager, &workspace.id).await;
 
-    assert!(refused.contains("no agent runs"), "{refused}");
+    assert!(refused.contains("agent queue"), "{refused}");
+    assert!(workspace.path.exists());
+    let state = manager.store.state();
+    let worktree = &workspace.repository.worktree.id;
+    assert!(crate::worktree_removals::records::read(&state, worktree).is_none());
 }
 
 #[tokio::test]
@@ -188,21 +219,21 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
     assert_eq!(status.as_deref(), Some("Merged"));
     let children: Vec<_> = converted.children.iter().map(|child| &child.id).collect();
     assert_eq!(children, [&child.id]);
-    let removed = manager.spaces.removed_workspaces().await.unwrap();
-    let record = removed
-        .iter()
-        .find(|removed| removed.name == workspace.name)
+    let worktree = &workspace.repository.worktree.id;
+    let record = crate::worktree_removals::records::read(&manager.store.state(), worktree)
         .expect("a removal record restores the files");
-    assert!(
-        record.kept_worktree().unwrap().checkpoint.commit
-            != record.kept_worktree().unwrap().checkpoint.head
+    assert_eq!(
+        record.worker.map(|worker| worker.space_id).as_ref(),
+        Some(&workspace.id)
     );
-    // The chat carries the agent on, so a restore does not bring it back.
-    assert!(
-        record.last_sessions.is_empty(),
-        "{:?}",
-        record.last_sessions
-    );
+    let checkpoint = (manager.spaces)
+        .numbered_checkpoint(&workspace, record.checkpoint)
+        .await
+        .unwrap();
+    assert_ne!(checkpoint.commit, checkpoint.head);
+    // The chat carries the agent on, and no record of the space keeps it.
+    let removed = manager.spaces.removed_workspaces().await.unwrap();
+    assert!(removed.is_empty(), "{removed:?}");
 }
 
 #[tokio::test]
@@ -256,55 +287,6 @@ async fn a_workspace_that_becomes_a_chat_keeps_only_the_chats_own_token() {
 }
 
 #[tokio::test]
-async fn a_converted_workspace_restores_beside_the_chat_it_became() {
-    let manager = Fixture::new().await;
-    let root = &manager.root;
-    let repo = registered(root.path(), &manager).await;
-    let workspace = manager
-        .create_workspace(&repo.id, "fix-login".into(), None, None, None)
-        .await
-        .unwrap();
-    std::fs::write(workspace.path.join("notes.txt"), "unsaved").unwrap();
-    let chat = ConvertedChat {
-        agent: "claude".into(),
-        execution: ExecutionId::generate(),
-        origin: None,
-        mode: crate::model::chat_mode(),
-        narrowing: Default::default(),
-    };
-    (manager
-        .spaces
-        .convert_worktree_to_chat(&*manager, &workspace.id, &chat))
-    .await
-    .unwrap();
-
-    // Its record has an ID of its own, the chat keeping the workspace's.
-    let removed = manager.spaces.removed_workspaces().await.unwrap();
-    let [record] = removed.as_slice() else {
-        panic!("{removed:?}");
-    };
-    assert_ne!(record.space_id, workspace.id);
-    let restored = manager
-        .restore_workspace(&SpaceSelector::id(&record.space_id))
-        .await
-        .unwrap();
-
-    // Names repeat, so it keeps its name beside the chat that has it too.
-    let reopened = restored.space.into_workspace().unwrap();
-    assert_eq!(reopened.name, workspace.name);
-    assert_eq!(reopened.branch().map(BranchName::as_str), Some("fix-login"));
-    assert!(reopened.path.join("notes.txt").exists());
-    assert!(
-        manager
-            .spaces
-            .find_space(&workspace.id)
-            .await
-            .unwrap()
-            .is_some_and(|space| space.worktree().is_none())
-    );
-}
-
-#[tokio::test]
 async fn a_conversion_of_a_workspace_whose_agent_stopped_is_not_recorded() {
     let manager = Fixture::new().await;
     let root = &manager.root;
@@ -323,9 +305,7 @@ async fn a_conversion_of_a_workspace_whose_agent_stopped_is_not_recorded() {
     let id = workspace.id.clone();
 
     let refused = (manager.store)
-        .write(move |tx| {
-            crate::conversions::pending::record_chat_conversion(tx, &id, chat, Default::default())
-        })
+        .write(move |tx| crate::conversions::pending::record_chat_conversion(tx, &id, chat, false))
         .await
         .unwrap_err();
 
@@ -530,13 +510,7 @@ async fn converting_a_chat_refuses_it_as_no_workspace() {
 
     let refused = manager
         .spaces
-        .convert_to_chat(
-            &*manager,
-            &SpaceSelector::id(&talk.id),
-            crate::model::chat_mode(),
-            Default::default(),
-            Caller::root(),
-        )
+        .remove_worked_worktree(&*manager, &talk.id)
         .await
         .unwrap_err();
 

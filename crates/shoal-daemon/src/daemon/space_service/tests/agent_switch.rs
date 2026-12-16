@@ -282,35 +282,12 @@ async fn a_running_agent_hands_over_once_its_turn_ends() {
 }
 
 #[tokio::test]
-async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over() {
+async fn removing_the_worktree_of_a_stopped_agent_leaves_it_stopped_in_the_checkout() {
     let (root, manager) = manager().await;
-    manager.publish_config(global_config(TOOLS));
     let workspace = stopped_workspace(root.path(), &manager).await;
-    transcript(root.path(), "s1", "{}\n");
-    let selector = SpaceSelector::id(&workspace.id);
-    let chat_mode = crate::model::chat_mode();
 
-    // The same tool continues its own session, which needs it running.
-    let same = (manager.spaces)
-        .convert_to_chat(
-            &*manager,
-            &selector,
-            chat_mode.clone(),
-            to("claude", None),
-            Caller::root(),
-        )
-        .await
-        .unwrap_err();
-    assert!(format!("{same:#}").contains("no agent runs"), "{same:#}");
-
-    (manager.spaces)
-        .convert_to_chat(
-            &*manager,
-            &selector,
-            chat_mode.clone(),
-            to("codex", None),
-            Caller::root(),
-        )
+    let goes = (manager.spaces)
+        .remove_worked_worktree(&*manager, &workspace.id)
         .await
         .unwrap();
     manager
@@ -319,20 +296,18 @@ async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over(
         .await
         .unwrap();
 
+    assert_eq!(goes, shoal_protocol::removal::WorktreeGoes::Shortly);
     let chat = manager.spaces.find_space(&workspace.id).await.unwrap();
     assert!(
         chat.is_some_and(|chat| chat.worktree().is_none()),
-        "the workspace became a chat"
+        "the worktree went"
     );
     let last = only_last_session(&manager, &workspace.id).await;
-    assert_eq!((last.agent.name(), last.mode), ("codex", chat_mode));
-    assert!(last.handoff.is_some() && !last.converted);
-    let files = manager.spaces.attached_files(&selector).await.unwrap();
-    let sessions: Vec<_> = (files.iter())
-        .filter_map(|file| Some(file.session.as_ref()?.session.as_str()))
-        .collect();
-    assert_eq!(sessions, ["s1"]);
-    assert!(restore_queued(&manager, &workspace.id).await);
+    assert_eq!(
+        (last.agent.name(), last.mode),
+        ("claude", crate::model::chat_mode())
+    );
+    assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
 /// A conversion that keeps the space's tool gives its agent only the
@@ -423,53 +398,11 @@ async fn no_agent_is_admitted_while_a_switch_copies_the_sessions() {
 /// A kind conversion that hands a stopped agent's work to another tool is
 /// refused, changing nothing, while an agent waits in the agent queue there,
 /// which the handoff could not replace once the worktree is gone.
+/// Removing a workspace's worktree waits while an agent's admission there
+/// claims the space, so it never meets an agent that starts after it chose
+/// the one that carries on.
 #[tokio::test]
-async fn a_conversion_to_another_tool_waits_for_no_queued_agent() {
-    let (root, manager) = manager().await;
-    manager.publish_config(global_config(&format!(
-        "{TOOLS}[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n"
-    )));
-    let repo = repository_with_sessions(root.path(), &manager).await;
-    let busy = manager
-        .create_workspace(&repo.id, "busy".into(), None, None, None)
-        .await
-        .unwrap();
-    let workspace = manager
-        .create_workspace(&repo.id, "fix-login".into(), None, None, None)
-        .await
-        .unwrap();
-    for space in [&busy, &workspace] {
-        let launch = crate::daemon::agent_service::tests::queue::launch_in(space, false);
-        manager.agents.queue_add(&*manager, launch).await.unwrap();
-    }
-    let selector = SpaceSelector::id(&workspace.id);
-
-    let chat_mode = crate::model::chat_mode();
-    let converting = (manager.spaces).convert_to_chat(
-        &*manager,
-        &selector,
-        chat_mode,
-        to("codex", None),
-        Caller::root(),
-    );
-    let refused = format!("{:#}", converting.await.unwrap_err());
-
-    assert!(refused.contains("agent queue"), "{refused}");
-    assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
-    let kept = manager
-        .spaces
-        .find_space(&workspace.id)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(kept.worktree().is_some(), "it stays a workspace");
-}
-
-/// A workspace's conversion into a chat waits while an agent's admission
-/// there claims the space, so it never meets an agent that starts after
-/// it chose the one that carries on.
-#[tokio::test]
-async fn a_conversion_into_a_chat_waits_for_an_agent_s_admission() {
+async fn removing_a_worked_worktree_waits_for_an_agent_s_admission() {
     let (root, manager) = manager().await;
     let repo = repository_with_sessions(root.path(), &manager).await;
     let workspace = manager
@@ -481,22 +414,15 @@ async fn a_conversion_into_a_chat_waits_for_an_agent_s_admission() {
         .await
         .unwrap();
 
-    let chat_mode = crate::model::chat_mode();
-    let converting = (manager.spaces).convert_to_chat(
-        &*manager,
-        &selector,
-        chat_mode,
-        Default::default(),
-        Caller::root(),
-    );
+    let converting = (manager.spaces).remove_worked_worktree(&*manager, &workspace.id);
     tokio::pin!(converting);
     tokio::select! {
-        _ = &mut converting => panic!("converted while an agent was admitted there"),
+        _ = &mut converting => panic!("removed while an agent was admitted there"),
         () = manager.claims.refused.notified() => {}
     }
     drop(admitted);
 
-    // No agent runs there to carry on.
-    let refused = format!("{:#}", converting.await.unwrap_err());
-    assert!(refused.contains("no agent runs"), "{refused}");
+    // No agent ran there, so the worktree goes at once.
+    let goes = converting.await.unwrap();
+    assert_eq!(goes, shoal_protocol::removal::WorktreeGoes::Now);
 }

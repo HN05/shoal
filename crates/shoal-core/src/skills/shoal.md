@@ -286,7 +286,6 @@ follows your `user_holds` permission.
 ```sh
 shoal convert workspace fix-login     # This chat becomes a workspace on fix-login
 shoal convert workspace --issue 42    # On the branch the issue names, which it links
-shoal convert chat                    # This workspace becomes a chat in the checkout
 shoal convert agent codex -- "<note>" # Codex takes this space's work over
 ```
 
@@ -299,23 +298,32 @@ existing local or remote branch of that name. Otherwise it creates the branch
 from the default branch, or from `--base`. Without a branch, `--issue` or the
 chat's linked issue names it. The command returns once the worktree is set up.
 
-`convert chat` removes the worktree as `shoal rm` does, keeping a checkpoint
-and the branch. It releases the workspace's ports, resources, simulators and
-secrets. The user's holds refuse it, and so does a workspace that builds on
-its branch.
-
 Once the agent's turn ends, Shoal restarts it in the new place from a fork of
 its session. The agent is told what the space is now and its mode's
-instructions. `--mode` picks the mode; by default, `worker` for a workspace
-and `chat` for a chat.
+instructions. `--mode` picks the mode; by default, `worker`.
 
 `convert agent <tool>` hands the space's work to another agent tool, once the
-running agent's turn ends, or at once for a stopped or asleep agent. `-a <tool>` on `convert workspace` or
-`convert chat` does the same along with the kind change. Shoal attaches the
+running agent's turn ends, or at once for a stopped or asleep agent. `-a <tool>` on `convert workspace`
+does the same along with the kind change. Shoal attaches the
 space's sessions to it as `handoff` files. The new tool starts a new session
 that is told where they are, then its mode's instructions and the text after
 `--`. It keeps the space's mode unless `--mode` names another. `--model`,
 `--effort` and `--permission` set what the new agent runs with.
+
+## Remove a worktree
+
+```sh
+shoal worktree rm        # The worktree containing this directory
+shoal worktree rm w12    # Worktree 12
+```
+
+`worktree rm` removes a worktree for every space with access to it, once a
+checkpoint keeps its HEAD and unsaved files; the branch stays. Each other
+space with access is told that its access ended. The agent that works in the
+worktree carries on in the repository's checkout once its turn ends, in
+`chat` mode; a stopped agent resumes there, and its coordinator is told. The
+user's holds refuse it, and so does a worktree another builds on. You may
+remove a worktree you read when you control every space that holds it.
 
 ## Coordinate spaces below
 

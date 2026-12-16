@@ -95,7 +95,7 @@ impl Spaces {
     ) -> Result<RemovedSpace> {
         let checkpoint = self.copy_checkpoint(daemon, space, number).await?;
         let mut record = self
-            .removal_record(daemon, &space.id, checkpoint, EventCause::Manual, None)
+            .removal_record(daemon, &space.id, checkpoint, EventCause::Manual)
             .await?;
         record.agents = self.agents_now(&space.id).await?;
         // The package carries its sessions' files from where its agents keep

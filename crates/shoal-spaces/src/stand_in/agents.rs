@@ -19,8 +19,11 @@ use crate::daemon::Agents;
 use crate::scope::Caller;
 
 /// Agents that left nothing to restore: no sessions, reports or
-/// environments.
-pub(crate) struct Unsaved;
+/// environments. `queued` says whether an agent of each space waits in the
+/// agent queue.
+pub(crate) struct Unsaved {
+    pub(crate) queued: bool,
+}
 
 impl Agents for Unsaved {
     fn cleanup_orphan_sessions(&self) -> BoxFuture<'_, ()> {
@@ -59,7 +62,15 @@ impl Agents for Unsaved {
     }
 
     fn ensure_replaceable<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Agents::ensure_replaceable(&Absent, space)
+        let queued = self.queued;
+        Box::pin(async move {
+            anyhow::ensure!(
+                !queued,
+                "space {} already has an agent in the agent queue",
+                space.name
+            );
+            Ok(())
+        })
     }
 
     fn hand_over_agent<'a>(

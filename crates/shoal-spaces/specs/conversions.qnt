@@ -555,7 +555,7 @@ module conversions {
   // ---- A workspace becomes a chat
 
   // The agent's turn has yet to end; the conversion records only while
-  // the workspace is ready and its agent runs (`convert_to_chat`,
+  // the workspace is ready and its agent runs (`remove_worked_worktree`,
   // `record_chat_conversion`).
   action convertsToChat = all {
     s.kind == Workspace,

@@ -66,7 +66,7 @@ pub static SCHEMA: Schema = Schema {
         CompletionKind::INFO,
         PendingPlanKind::INFO,
         RemovalKind::INFO,
-        crate::worktree_removals::RemovedWorktreeKind::INFO,
+        crate::worktree_removals::records::RemovedWorktreeKind::INFO,
     ],
 };
 

@@ -4,7 +4,6 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{LastSession, SavedValue, StoppedAgent};
 use crate::model::{EventCause, LaunchBlocker};
-use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::target_checks::lifecycle::{RestoreStatus, restore};
@@ -94,19 +93,16 @@ pub(crate) fn kept_held(
 impl Spaces {
     /// Records the space, with its worktree at `checkpoint`, which the
     /// caller took before deleting any of the worktree's files, so an
-    /// interrupted or failed removal stays restorable. Leaves out the agent
-    /// `carried_on` ran as, which carries on in the chat the workspace
-    /// becomes; that chat gives the record an ID of its own once it
-    /// commits. Records of spaces that still exist are not listed.
+    /// interrupted or failed removal stays restorable. Records of spaces
+    /// that still exist are not listed.
     pub async fn save_removal_record(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         (checkpoint, held): (Option<Checkpoint>, Vec<crate::model::KeptHeldWorktree>),
         cause: EventCause,
-        carried_on: Option<&ExecutionId>,
     ) -> Result<RemovedSpace> {
-        let removed = (self.removal_record(daemon, id, checkpoint, cause, carried_on)).await?;
+        let removed = (self.removal_record(daemon, id, checkpoint, cause)).await?;
         let mut held = held;
         for unopened in unopened_held(&self.store.state(), id) {
             let worktree = &unopened.worktree.checkpoint.worktree_id;
@@ -139,32 +135,27 @@ impl Spaces {
         checkpoint: Option<Checkpoint>,
         cause: EventCause,
     ) -> Result<RemovedSpace> {
-        (self.removal_record(daemon, id, checkpoint, cause, None))
+        (self.removal_record(daemon, id, checkpoint, cause))
             .await
             .map(for_removal)
     }
 
-    /// [`Self::present_removal_record`], but for the agent `carried_on` ran
-    /// as.
+    /// [`Self::present_removal_record`], with a launch that waits for a
+    /// space still waiting, as a copy of the space keeps it.
     pub(crate) async fn removal_record(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         checkpoint: Option<Checkpoint>,
         cause: EventCause,
-        carried_on: Option<&ExecutionId>,
     ) -> Result<RemovedSpace> {
         // Removal refuses link changes, so links read now are final, unlike
         // those of the snapshot taken before it started. The spaces below go
         // first, so its parent is still there.
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
-        let (agents, last_sessions) = self.saved_agents(&space.id, carried_on).await?;
+        let (agents, last_sessions) = self.saved_agents(&space.id).await?;
         let launch = daemon.queue().unstarted_launch(&space.id).await?;
-        // The agents carrying on in the chat keep the session files.
-        let session_files = match carried_on {
-            Some(_) => Vec::new(),
-            None => self.unplaced_sessions(daemon, &space).await,
-        };
+        let session_files = self.unplaced_sessions(daemon, &space).await;
         // Without a checkpoint, the worktree stays for the spaces that hold
         // it, and the record names it.
         let (worktree, worked_in) = match (space.worktree(), checkpoint) {
@@ -216,23 +207,16 @@ impl Spaces {
         })
     }
 
-    /// The removal deletes them with its state. Leaves out the agent
-    /// `carried_on` ran as, which carries on elsewhere.
-    async fn saved_agents(
-        &self,
-        id: &SpaceId,
-        carried_on: Option<&ExecutionId>,
-    ) -> Result<(Vec<StoppedAgent>, Vec<LastSession>)> {
+    /// The removal deletes them with its state.
+    async fn saved_agents(&self, id: &SpaceId) -> Result<(Vec<StoppedAgent>, Vec<LastSession>)> {
         let saved = self.saved_entries(id).await?;
-        let mut agents = crate::execution::recovery::stopped_agents(&saved);
-        agents.retain(|agent| Some(&agent.execution) != carried_on);
-        let mut last_sessions: Vec<LastSession> = (saved.into_iter())
+        let agents = crate::execution::recovery::stopped_agents(&saved);
+        let last_sessions: Vec<LastSession> = (saved.into_iter())
             .filter_map(|entry| match entry.value {
                 SavedValue::LastSession(last) => Some(*last),
                 _ => None,
             })
             .collect();
-        last_sessions.retain(|last| Some(&last.execution) != carried_on);
         Ok((agents, last_sessions))
     }
 
@@ -357,21 +341,6 @@ pub fn kept_record_ids(state: &State) -> Vec<SpaceId> {
 /// The spaces this machine has, whose removal records no restore offers.
 fn present(state: &State) -> HashSet<SpaceId> {
     shoal_store::spaces::ids(state).into_iter().collect()
-}
-
-/// The conversion makes a chat that keeps the ID, so the record gets one
-/// of its own, which a restore opens the workspace under beside the chat.
-/// Its checkpoints stay its worktree's. A disposable workspace has none.
-/// Runs in the transaction that commits the conversion, so one that fails
-/// leaves the record the workspace's.
-pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let recorded = row::read(&tx.state(), id);
-    let Some(mut removed) = recorded.filter(|removed| removed.had_worktree()) else {
-        return Ok(());
-    };
-    removed.space_id = SpaceId::generate();
-    row::replace(tx, id, &removed);
-    Ok(())
 }
 
 /// The newest record, which replaces one an earlier attempt left.

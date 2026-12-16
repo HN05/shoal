@@ -98,6 +98,7 @@ states!(AlertKind: Variants {
     PullOpeningEnded => "pull_opening_ended",
     CommandEnded => "command_ended",
     SeedImageDiffers => "seed_image_differs",
+    WorktreeRemoved => "worktree_removed",
 });
 
 states!(Sender {

@@ -66,16 +66,6 @@ pub enum ConversionMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         env: Option<BTreeMap<String, String>>,
     },
-    /// Make the workspace a chat once its agent's turn ends. Its worktree
-    /// goes as `shoal rm` removes it, and its agent restarts in the
-    /// repository's checkout.
-    ConvertToChat {
-        workspace: SpaceSelector,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        mode: Option<ModeName>,
-        #[serde(default, skip_serializing_if = "AgentChange::is_empty")]
-        agent: AgentChange,
-    },
     /// Hand the work of `space` over to the agent tool `agent` names, once
     /// the turn of its running agent ends, or at once for a stopped or
     /// asleep one. Answers with [`super::Body::AgentSwitch`].
@@ -90,17 +80,13 @@ pub enum ConversionMethod {
 impl ConversionMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ConvertToWorkspace { .. }
-            | Self::ConvertToChat { .. }
-            | Self::ConvertAgent { .. } => false,
+            Self::ConvertToWorkspace { .. } | Self::ConvertAgent { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ConvertToWorkspace { .. }
-            | Self::ConvertToChat { .. }
-            | Self::ConvertAgent { .. } => false,
+            Self::ConvertToWorkspace { .. } | Self::ConvertAgent { .. } => false,
         }
     }
 }
@@ -108,19 +94,15 @@ impl ConversionMethod {
 impl ConversionMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ConvertToWorkspace { .. }
-            | Self::ConvertToChat { .. }
-            | Self::ConvertAgent { .. } => Forwarding::Online,
+            Self::ConvertToWorkspace { .. } | Self::ConvertAgent { .. } => Forwarding::Online,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::ConvertToWorkspace { chat: space, .. }
-            | Self::ConvertToChat {
-                workspace: space, ..
+            Self::ConvertToWorkspace { chat: space, .. } | Self::ConvertAgent { space, .. } => {
+                Some(Target::Space(space))
             }
-            | Self::ConvertAgent { space, .. } => Some(Target::Space(space)),
         }
     }
 }

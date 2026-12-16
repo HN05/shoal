@@ -66,14 +66,6 @@ pub enum ConvertCommand {
     /// chat's linked issue names it. A chat started in a workspace's
     /// worktree stays a chat.
     Workspace(ConvertWorkspaceArgs),
-    /// Turn a workspace into a chat in the repository's checkout.
-    ///
-    /// The worktree goes as shoal rm removes it, once a checkpoint keeps its
-    /// HEAD and unsaved files; the branch stays, and shoal restore brings
-    /// the files back. Demos stop, and ports, resources, simulators and
-    /// secrets are released. Refused while the user holds the workspace or
-    /// another workspace builds on its branch.
-    Chat(ConvertChatArgs),
     /// Hand a space's work over to another agent tool.
     ///
     /// The tool starts a new session in the same space, told what the
@@ -96,27 +88,6 @@ pub struct ConvertWorkspaceArgs {
     /// else a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
-    /// Hand the work to this agent tool, which starts a new session
-    /// from copies of the sessions so far, as shoal convert agent does,
-    /// also from a stopped agent; the space's own tool continues its
-    /// session.
-    #[arg(short = 'a', long, value_parser = AgentParser)]
-    pub agent: Option<Agent>,
-    #[command(flatten)]
-    pub carrying: CarryingArgs,
-}
-
-#[derive(Debug, Args)]
-pub struct ConvertChatArgs {
-    /// The mode the agent restarts in; defaults to chat.
-    #[arg(short = 'm', long)]
-    pub mode: Option<crate::config::modes::ModeName>,
-    /// The workspace, by number, ID or issue or PR URL; defaults to the space this runs
-    /// in, else a picker.
-    #[arg(short = 's', long)]
-    pub space: Option<SpaceArg>,
-    #[command(flatten)]
-    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Hand the work to this agent tool, which starts a new session
     /// from copies of the sessions so far, as shoal convert agent does,
     /// also from a stopped agent; the space's own tool continues its

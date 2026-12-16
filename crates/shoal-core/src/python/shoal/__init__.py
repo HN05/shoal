@@ -56,7 +56,7 @@ from .types import (
     Viewed,
     Watched,
 )
-from . import acquire, alert, approvals, branch, ci, cleanup, config, convert, daemon, demo, edits, files, forge, history, issue, label, network, pr, python, queue, release, repo, review, skill, thread, trigger, types
+from . import acquire, alert, approvals, branch, ci, cleanup, config, convert, daemon, demo, edits, files, forge, history, issue, label, network, pr, python, queue, release, repo, review, skill, thread, trigger, types, worktree
 
 
 def absorb(

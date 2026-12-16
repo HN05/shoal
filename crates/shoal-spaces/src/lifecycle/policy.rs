@@ -90,11 +90,20 @@ pub enum Removal<'a> {
 /// What a workspace becomes once a conversion removed its worktree.
 #[derive(Clone, Copy)]
 pub enum ConvertedTo<'a> {
-    /// A chat, whose agent restarts in the repository's checkout.
-    Chat(&'a crate::conversions::pending::ConvertedChat),
+    /// A chat in the repository's checkout.
+    Chat(Chat<'a>),
     /// The task space its task waits in again, as a CI job's whose claim
     /// gave way before the job started.
     Task(crate::model::SpaceTask),
+}
+
+/// The chat a workspace becomes: its mode, the permissions given to its
+/// agent and the execution its agent restarts as there, if it has one.
+#[derive(Clone, Copy)]
+pub struct Chat<'a> {
+    pub mode: &'a crate::config::modes::ModeName,
+    pub narrowing: crate::config::permissions::PermissionsConfig,
+    pub restart: Option<&'a shoal_ids::execution_ids::ExecutionId>,
 }
 
 impl<'a> Removal<'a> {
@@ -242,6 +251,18 @@ impl<'a> Removal<'a> {
     /// spaces below it.
     pub(super) fn converts(self) -> bool {
         matches!(self, Removal::Converted { .. })
+    }
+
+    /// A conversion to a chat removes the worktree for every space with
+    /// access to it, as `shoal worktree rm` asks, and a removal record
+    /// keyed by the worktree keeps it.
+    pub(super) fn takes_worktree_for_all(self) -> bool {
+        matches!(
+            self,
+            Removal::Converted {
+                to: ConvertedTo::Chat(_)
+            }
+        )
     }
 
     /// A conversion's stop keeps the agent's place, where the chat it makes

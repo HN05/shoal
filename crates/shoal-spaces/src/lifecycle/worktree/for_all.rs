@@ -40,6 +40,12 @@ impl Spaces {
         let workspace = self.workspace_in(&acting, worktree).await?;
         let lifecycle = self.reserve_worktree(daemon, &workspace, FOR_ALL).await?;
         let replaced = lifecycle.previous();
+        let unworked = super::super::space_removal::ensure_unworked(&self.store.state(), worktree);
+        if let Err(error) = unworked {
+            self.release_lifecycle(lifecycle, workspace.error.clone())
+                .await?;
+            return Err(error);
+        }
         // Boxed, as the removal of a space boxes its steps.
         let removed = Box::pin(self.remove_reserved_worktree(daemon, &workspace, replaced, caller));
         match removed.await {
@@ -83,7 +89,7 @@ impl Spaces {
         (self.stop_removed_processes(daemon, &space, ties, stage.common_dir())).await?;
         let last =
             (self.check_worktree_removal(daemon, &stage, FOR_ALL, Stage::Final, &[])).await?;
-        let kept = self.keep_removed_worktree(daemon, &stage).await?;
+        let kept = self.keep_removed_worktree(daemon, &stage, None).await?;
         let removed =
             (self.delete_worktree(daemon, &stage, FOR_ALL, last.as_ref(), kept.as_ref())).await?;
         let worktree = &workspace.repository.worktree.id;
@@ -92,13 +98,15 @@ impl Spaces {
     }
 
     /// Records the worktree of `stage` for its restore, at a checkpoint of
-    /// its HEAD and unsaved files, with every access to it. One whose
-    /// directory an earlier attempt already deleted keeps the record that
-    /// attempt wrote, if any.
-    async fn keep_removed_worktree(
+    /// its HEAD and unsaved files, with every access to it and `worker`, the
+    /// space that works there again on restore. One whose directory an
+    /// earlier attempt already deleted keeps the record that attempt wrote,
+    /// if any.
+    pub(in crate::lifecycle) async fn keep_removed_worktree(
         &self,
         daemon: &dyn Daemon,
         stage: &WorktreeStage,
+        worker: Option<SpaceId>,
     ) -> Result<Option<KeptWorktree>> {
         if !stage.present() {
             return Ok(None);
@@ -109,7 +117,7 @@ impl Spaces {
         let record = kept.clone();
         (self.store)
             .write(move |tx| {
-                crate::worktree_removals::keep(tx, &record, None);
+                crate::worktree_removals::records::keep(tx, &record, worker);
                 Ok(())
             })
             .await?;

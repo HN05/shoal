@@ -101,6 +101,15 @@ pub enum SpaceMethod {
         directory: std::path::PathBuf,
         selected: Option<SpaceSelector>,
     },
+    /// The worktree `worktree` names, else the innermost that contains
+    /// `directory`, which the caller reads. Answers with
+    /// [`super::Body::Worktree`].
+    FindWorktree {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<crate::model::WorktreeSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        directory: Option<std::path::PathBuf>,
+    },
     /// The entity `current` names for the caller, whose working directory
     /// is `directory`: `.` or the current entity of one kind, which the
     /// caller reads.
@@ -297,6 +306,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
+            | Self::FindWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -332,6 +342,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
+            | Self::FindWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -377,6 +388,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
+            | Self::FindWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -424,6 +436,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
+            | Self::FindWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -462,6 +475,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
+            | Self::FindWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. } => None,

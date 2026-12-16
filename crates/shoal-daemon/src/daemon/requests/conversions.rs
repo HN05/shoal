@@ -51,18 +51,6 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        ConversionMethod::ConvertToChat {
-            workspace,
-            mode,
-            agent,
-        } => {
-            let mode = mode.unwrap_or_else(crate::model::chat_mode);
-            Body::Workspace(
-                (manager.spaces)
-                    .convert_to_chat(&**manager, &workspace, mode, agent, caller)
-                    .await?,
-            )
-        }
         ConversionMethod::ConvertAgent { space, mode, agent } => Body::AgentSwitch(Box::new(
             manager
                 .spaces
@@ -76,7 +64,6 @@ impl Checked for ConversionMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
             Self::ConvertToWorkspace { .. } => Some(TargetCheck::Convert(Conversion::Workspace)),
-            Self::ConvertToChat { .. } => Some(TargetCheck::Convert(Conversion::Chat)),
             Self::ConvertAgent { .. } => Some(TargetCheck::Convert(Conversion::Agent)),
         }
     }
@@ -91,9 +78,6 @@ impl Scoped for ConversionMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             ConversionMethod::ConvertToWorkspace { chat: space, .. }
-            | ConversionMethod::ConvertToChat {
-                workspace: space, ..
-            }
             | ConversionMethod::ConvertAgent { space, .. } => Some(space),
         })
     }

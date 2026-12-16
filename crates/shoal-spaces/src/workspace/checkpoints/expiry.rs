@@ -127,7 +127,7 @@ impl Spaces {
 /// removal record or checkpoint left.
 fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
     crate::restore::records::forget_expired(db)?;
-    crate::worktree_removals::forget_expired(db, crate::time::UnixTime::now());
+    crate::worktree_removals::records::forget_expired(db, crate::time::UnixTime::now());
     delete_unowned_numbering(db)
 }
 

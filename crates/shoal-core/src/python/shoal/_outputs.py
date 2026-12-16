@@ -122,6 +122,7 @@ from .types import (
     Update,
     Viewed,
     Watched,
+    WorktreeGoes,
     Written,
 )
 
@@ -173,7 +174,6 @@ OUTPUTS = {
     "conflicts": ConflictCheck,
     "contribute": Start,
     "convert agent": AgentSwitch,
-    "convert chat": Converted,
     "convert workspace": Converted,
     "create": Created,
     "daemon dump": Dumped,
@@ -306,6 +306,7 @@ OUTPUTS = {
     "update": Update,
     "view": Viewed,
     "watch": Watched,
+    "worktree rm": WorktreeGoes,
 }
 LINES = frozenset({"daemon dump", "log"})
 ERROR = CommandError

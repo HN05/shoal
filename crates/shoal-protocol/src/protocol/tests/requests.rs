@@ -53,6 +53,7 @@ const REQUESTS: &[&str] = &[
     r#"{"locate_space":{"space":"3"}}"#,
     r#"{"resolve":{"selector":"r12/pr42","space":"3"}}"#,
     r#"{"containing_worktree":{"directory":"/work/fix","selected":"3"}}"#,
+    r#"{"find_worktree":{"directory":"/work/fix/src"}}"#,
     r#"{"resolve_current":{"current":"..","directory":"/work/fix"}}"#,
     r#"{"resolve_set":{"selectors":["m1/s:-done","r12/pr42/s"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
     r#"{"status_lines":{"selectors":["s3","m1/s:working"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
@@ -122,6 +123,7 @@ const REQUESTS: &[&str] = &[
     r#"{"check_removal":{"space":"fix","include_changes":true}}"#,
     r#"{"remove_space":{"space":"fix","unsaved":"all"}}"#,
     r#"{"start_removal":{"space":"fix","unsaved":"all"}}"#,
+    r#"{"remove_worktree":{"worktree":{"number":12}}}"#,
     r#"{"absorb_space":{"space":"fix","into":"parent","method":"squash","force":true}}"#,
     r#"{"cleanup":{"dry_run":true,"spaces":"all","caches":"none","outputs":"all"}}"#,
     r#""removed_spaces""#,
@@ -365,7 +367,6 @@ const REQUESTS: &[&str] = &[
     r#"{"start_creation":{"launch":{"target":"app","branch":"fix","parent":"3"},"below":"4"}}"#,
     r#"{"start_child":{"parent":"fix","name":"part","base":"HEAD"}}"#,
     r#"{"convert_to_workspace":{"chat":"app-chat","branch":"fix","issue":"https://forge.example/team/app/issues/42"}}"#,
-    r#"{"convert_to_chat":{"workspace":"fix","mode":"plan","agent":{"agent":"codex"}}}"#,
     r#"{"convert_agent":{"space":"fix","agent":{"agent":"codex","model":"gpt-5","permissions":{"set":{"push":"propose"}},"note":"Focus on the failing test"}}}"#,
 ];
 

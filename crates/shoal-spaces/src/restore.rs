@@ -278,7 +278,6 @@ pub(crate) mod worktree;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use records::RESTORE_CLAIM;
-pub use records::rekey_converted;
 pub use records::{kept_record_ids, rehome_removed_chat};
 
 /// The session the stopped agent or last session `entry` keeps, if any.

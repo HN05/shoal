@@ -25,6 +25,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "setup",
             "refresh",
             "checkpoint",
+            "worktree",
             "restore",
             "send",
             "files",

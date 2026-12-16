@@ -171,6 +171,23 @@ pub async fn containing_worktree(
     .await
 }
 
+/// The worktree `worktree` names, else the innermost that contains
+/// `directory`.
+pub async fn find_worktree(
+    daemon: &impl Daemon,
+    worktree: Option<shoal_protocol::model::WorktreeSelector>,
+    directory: Option<std::path::PathBuf>,
+) -> Result<Option<shoal_protocol::model::WorktreeRef>> {
+    request(
+        daemon,
+        SpaceMethod::FindWorktree {
+            worktree,
+            directory,
+        },
+    )
+    .await
+}
+
 /// The entity `current` names for the caller, whose working directory is
 /// `directory`, as the daemon resolves it.
 pub async fn resolve_current(

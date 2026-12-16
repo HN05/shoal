@@ -109,7 +109,7 @@ fn by_worktree(checkpoints: Vec<Checkpoint>) -> BTreeMap<WorktreeId, Vec<Checkpo
 pub(super) fn owned(state: &State, id: &WorktreeId) -> bool {
     shoal_store::spaces::worktree_row(state, id).is_some()
         || crate::restore::records::keeps_worktree(state, id)
-        || crate::worktree_removals::keeps(state, id)
+        || crate::worktree_removals::records::keeps(state, id)
 }
 
 /// Whether cleanup forgets `checkpoint`: one nothing owns, or one its

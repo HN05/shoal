@@ -1,7 +1,9 @@
 use shoal_ids::space_ids::SpaceNumber;
 use std::path::PathBuf;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::model::{WorktreeRef, WorktreeSelector};
+use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::{
@@ -108,4 +110,58 @@ pub async fn select_worktree(
         selected.confirm(ctx, action)?;
     }
     Ok(selected.workspace)
+}
+
+/// The worktree `explicit` names, else the one that contains the current
+/// directory, which a terminal confirms for `action`, else one whose
+/// workspace a terminal's picker picks for `acting`. Refuses without a
+/// terminal when no worktree contains the directory.
+pub async fn worktree_for(
+    ctx: &Context,
+    explicit: Option<WorktreeSelector>,
+    acting: &Acting,
+    action: &str,
+) -> Result<WorktreeRef> {
+    if let Some(selector) = explicit {
+        let found = crate::client::spaces::find_worktree(&ctx.paths, Some(selector.clone()), None);
+        return found
+            .await?
+            .with_context(|| format!("no worktree {selector}"));
+    }
+    let directory = current_directory()?;
+    let found = match &directory {
+        Some(directory) => {
+            let found =
+                crate::client::spaces::find_worktree(&ctx.paths, None, Some(directory.clone()));
+            found.await?
+        }
+        None => None,
+    };
+    if let (Some(found), Some(directory)) = (found, &directory) {
+        if ctx.interactive() {
+            let question = format!(
+                "{action} {} containing {}?",
+                found.label(),
+                directory.display()
+            );
+            ensure!(super::offer(ctx, &question)?, "cancelled");
+        }
+        return Ok(found);
+    }
+    ensure!(
+        ctx.interactive(),
+        "no worktree contains this directory; name the worktree, as w12"
+    );
+    let picked = pick_worktree(ctx, acting).await?;
+    let space = crate::client::spaces::present_space(&ctx.paths, &picked, Question::Read).await?;
+    let worktree = space.and_then(|space| space.worktree().map(|worktree| worktree.id.clone()));
+    let worktree = worktree.context("the picked workspace has no worktree")?;
+    let found = crate::client::spaces::find_worktree(
+        &ctx.paths,
+        Some(WorktreeSelector::Id(worktree)),
+        None,
+    );
+    found
+        .await?
+        .context("the picked workspace's worktree went meanwhile")
 }

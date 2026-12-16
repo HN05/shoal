@@ -14,7 +14,7 @@ use crate::follow_ups::{FollowUp, FollowUps};
 use crate::model::EventCause;
 use crate::spaces::done::rows::StoredCompletion;
 
-use super::pending::{ConvertedChat, Restart, forget, handed_over};
+use super::pending::{Restart, forget, handed_over};
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
     {
@@ -134,8 +134,8 @@ pub fn restore_chat(
     Ok(FollowUps::wake(Wake::Agents).and(reads_ended))
 }
 
-/// The chat's agent restarts in its repository's checkout, as the
-/// conversion's next step. The workspace's threads, unread messages and
+/// The chat's agent restarts in its repository's checkout as `restart`,
+/// as the conversion's next step, and the worktree goes for every space. The workspace's threads, unread messages and
 /// action requests become the chat's, and what only a workspace has goes
 /// with its row. The requests the workspace decided pass on to new
 /// deciders, since a stopped chat decides none.
@@ -143,7 +143,7 @@ pub fn replace_workspace(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
-    chat: &ConvertedChat,
+    chat: crate::lifecycle::Chat<'_>,
 ) -> Result<FollowUps> {
     // The environments the workspace exported go with its worktree, and the
     // chat's agent carries a token of its own.
@@ -151,11 +151,13 @@ pub fn replace_workspace(
     tokens::issue_agent(tx, id)?;
     drop_worktree_requests(tx, id)?;
     let released = release_decided_by(tx, id)?;
-    super::pending::record_chat_restart(tx, id, &chat.execution)?;
+    if let Some(execution) = chat.restart {
+        super::pending::record_chat_restart(tx, id, execution)?;
+    }
     records.executions().forget_executions(tx, id)?;
     forget_completion(tx, id)?;
-    let reads_ended = forget_worktree(tx, records, id)?;
-    spaces::convert(tx, id, None, &chat.mode, &chat.narrowing)?;
+    let reads_ended = remove_worktree(tx, records, id)?;
+    spaces::convert(tx, id, None, chat.mode, &chat.narrowing)?;
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 
@@ -198,6 +200,21 @@ fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Resul
     // there.
     crate::spaces::records::work_in(tx, id, None);
     Ok(reads_ended)
+}
+
+/// The worktree of the space `id` goes for every space, with the ports and
+/// permits that went with it and pending reviews of its work. Returns what
+/// tells the other spaces with access to it that their access ended.
+fn remove_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
+    records.leases().release_ports_and_permits(tx, id);
+    records.reviews().cancel_pending_reviews_of(tx, id)?;
+    let Some(worktree) = shoal_store::spaces::worktree_of(&tx.state(), id) else {
+        return Ok(FollowUps::default());
+    };
+    let told = crate::accesses::records::told_of_removal(&tx.state(), &worktree, Some(id));
+    crate::spaces::records::work_in(tx, id, None);
+    crate::spaces::records::remove_worktree(tx, &worktree)?;
+    Ok(told)
 }
 
 /// The chat's `kept` completion takes the place of the workspace's, which

@@ -84,6 +84,7 @@ pub mod workspace;
 pub mod workspace_files;
 pub mod workspace_usage;
 pub(crate) mod worktree_removals;
+mod worktree_selection;
 
 #[cfg(test)]
 mod specs;

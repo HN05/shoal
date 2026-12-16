@@ -1,7 +1,5 @@
 use super::*;
-use crate::conversions::pending::ConvertedChat;
 use crate::stops::HandoverHold;
-use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::test_support::workspace;
 use std::path::Path;
 
@@ -117,7 +115,7 @@ struct Samples {
     consent: UnsavedWork,
     moved: BTreeMap<SpaceId, CheckpointNumber>,
     ancestor: CompletedAncestor,
-    chat: ConvertedChat,
+    mode: crate::config::modes::ModeName,
 }
 
 impl Samples {
@@ -137,13 +135,7 @@ impl Samples {
                 id: SpaceId::from("above"),
                 name: "above".into(),
             },
-            chat: ConvertedChat {
-                agent: "claude".into(),
-                execution: ExecutionId::generate(),
-                origin: None,
-                mode: crate::model::chat_mode(),
-                narrowing: Default::default(),
-            },
+            mode: crate::model::chat_mode(),
         }
     }
 
@@ -577,7 +569,11 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         (
             "converted",
             Removal::Converted {
-                to: ConvertedTo::Chat(&samples.chat),
+                to: ConvertedTo::Chat(crate::lifecycle::Chat {
+                    mode: &samples.mode,
+                    narrowing: Default::default(),
+                    restart: None,
+                }),
             },
             Decisions {
                 cause: EventCause::Manual,

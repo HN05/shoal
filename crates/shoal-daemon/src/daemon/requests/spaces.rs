@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Reading;
+use shoal_daemon_base::callers::reach::{Question, Reading};
 use tokio::net::UnixStream;
 
 use super::super::{
@@ -81,6 +81,28 @@ pub(super) async fn handle(
             shoal_resolver::containing_worktree(&**manager, caller, &directory, selected.as_ref())
                 .await?,
         ),
+        SpaceMethod::FindWorktree {
+            worktree,
+            directory,
+        } => {
+            let found = match (worktree, directory) {
+                (Some(worktree), _) => Some(manager.spaces.selected_worktree(&worktree)?),
+                (None, Some(directory)) => manager.spaces.worktree_containing(&directory),
+                (None, None) => None,
+            };
+            if let Some(found) = &found {
+                (manager.coordination)
+                    .ensure_worktree(
+                        &**manager,
+                        caller,
+                        &found.id,
+                        Question::Read,
+                        format!("you cannot read {}", found.label()),
+                    )
+                    .await?;
+            }
+            Body::Worktree(found)
+        }
         SpaceMethod::ResolveCurrent { current, directory } => {
             let resolved =
                 shoal_resolver::resolve_current(&**manager, caller, directory.as_deref(), current);
@@ -362,6 +384,7 @@ impl Checked for SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
+            | Self::FindWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -394,6 +417,7 @@ impl Scoped for SpaceMethod {
             SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
+            | SpaceMethod::FindWorktree { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. } => None,
@@ -439,6 +463,7 @@ impl Scoped for SpaceMethod {
             SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
+            | SpaceMethod::FindWorktree { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. }

@@ -113,3 +113,10 @@ pub async fn restore(
 pub async fn drop_restored_sessions(daemon: &impl Daemon, space: SpaceSelector) -> Result<()> {
     request(daemon, RemovalMethod::DropRestoredSessions { space }).await
 }
+
+/// Remove `worktree` for every space with access to it.
+pub fn remove_worktree(
+    worktree: shoal_protocol::model::WorktreeSelector,
+) -> Prepared<shoal_protocol::removal::WorktreeGoes> {
+    Prepared::new(RemovalMethod::RemoveWorktree { worktree })
+}

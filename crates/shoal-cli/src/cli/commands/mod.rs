@@ -101,6 +101,7 @@ mod unmerge;
 mod update;
 mod view;
 mod viewer;
+mod worktree_rm;
 
 #[cfg(test)]
 mod tests;

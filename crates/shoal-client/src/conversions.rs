@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use crate::connection::Prepared;
 use shoal_protocol::{
     config::modes::ModeName,
-    model::Workspace,
     protocol::{
         AgentChange, AgentSwitch, ConversionMethod, CreationOptions, operations::StartedWorkspace,
     },
@@ -48,20 +47,6 @@ pub fn to_workspace(
         env: Some(env),
     };
     Prepared::new(method)
-}
-
-/// The workspace becomes a chat once its agent's turn ends, in `chat` mode
-/// without `mode`.
-pub fn to_chat(
-    workspace: SpaceSelector,
-    mode: Option<ModeName>,
-    agent: AgentChange,
-) -> Prepared<Workspace> {
-    Prepared::new(ConversionMethod::ConvertToChat {
-        workspace,
-        mode,
-        agent,
-    })
 }
 
 pub fn to_agent(

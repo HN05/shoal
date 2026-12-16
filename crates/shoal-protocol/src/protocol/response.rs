@@ -421,6 +421,8 @@ response_bodies! {
     Execution(ExecutionPlan),
     RemovalCheck(Box<SpaceRemovalCheck>),
     RemovalResult(RemovalResult),
+    WorktreeGoes(crate::removal::WorktreeGoes),
+    Worktree(Option<crate::model::WorktreeRef>),
     Absorbed(Box<crate::absorb::Absorbed>),
     AgentSwitch(Box<super::AgentSwitch>),
     StoppedProcesses(crate::processes::Stopped),

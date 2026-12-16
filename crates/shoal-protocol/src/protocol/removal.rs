@@ -90,6 +90,13 @@ pub enum RemovalMethod {
         unsaved: UnsavedWork,
     },
     AbsorbSpace(Box<crate::absorb::Absorb>),
+    /// Remove `worktree` for every space with access to it, once a
+    /// checkpoint keeps its unsaved files. The agent that works there moves
+    /// to the repository's checkout. Answers with
+    /// [`super::Body::WorktreeGoes`].
+    RemoveWorktree {
+        worktree: crate::model::WorktreeSelector,
+    },
     Cleanup {
         dry_run: bool,
         #[serde(flatten)]
@@ -262,6 +269,7 @@ impl RemovalMethod {
             | Self::RemoveSpace { .. }
             | Self::StartRemoval { .. }
             | Self::AbsorbSpace(_)
+            | Self::RemoveWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RestoreSpace { .. }
             | Self::DropRestoredSessions { .. }
@@ -297,6 +305,7 @@ impl RemovalMethod {
             | Self::RemoveSpace { .. }
             | Self::StartRemoval { .. }
             | Self::AbsorbSpace(_)
+            | Self::RemoveWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RestoreSpace { .. }
             | Self::DropRestoredSessions { .. }
@@ -335,6 +344,7 @@ impl RemovalMethod {
             Self::ReceiveMove { .. } | Self::ReadHeldPackage { .. } => Forwarding::Duplex,
             Self::StopTargets
             | Self::AbsorbSpace(_)
+            | Self::RemoveWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RemovedSpaces
             | Self::LocateRemovedSpace { .. }
@@ -388,6 +398,8 @@ impl RemovalMethod {
             | Self::Cleanup { .. }
             | Self::RemovedSpaces
             | Self::ImportPackage(_) => None,
+            // A worktree lies on this machine, outside every space.
+            Self::RemoveWorktree { .. } => None,
         }
     }
 }

@@ -26,6 +26,40 @@ impl WorktreeRef {
     }
 }
 
+/// A worktree a request names: by its number, which a command takes as
+/// `w12` or `12`, or by its ID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeSelector {
+    Number(WorktreeNumber),
+    Id(WorktreeId),
+}
+
+impl std::str::FromStr for WorktreeSelector {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> anyhow::Result<Self> {
+        let digits = text.strip_prefix('w').unwrap_or(text);
+        if let Ok(number) = digits.parse::<WorktreeNumber>() {
+            return Ok(Self::Number(number));
+        }
+        anyhow::ensure!(
+            !text.is_empty() && !text.contains(char::is_whitespace),
+            "{text:?} names no worktree; pass its number, as w12"
+        );
+        Ok(Self::Id(WorktreeId::from(text.to_owned())))
+    }
+}
+
+impl std::fmt::Display for WorktreeSelector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Number(number) => write!(f, "w{number}"),
+            Self::Id(id) => write!(f, "{id}"),
+        }
+    }
+}
+
 /// A worktree another names, such as the base a worktree builds on, with
 /// the spaces that write it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

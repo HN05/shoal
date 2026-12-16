@@ -1,8 +1,8 @@
 use anyhow::Result;
 
 use crate::cli::{
-    args::workspace::WorkspaceCommand,
-    commands::{adopt, cd, edit, refresh, restore, setup},
+    args::workspace::{WorkspaceCommand, WorktreeCommand},
+    commands::{adopt, cd, edit, refresh, restore, setup, worktree_rm},
     context::Context,
     ui,
 };
@@ -43,5 +43,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             restore::checkpoint(&ctx, workspace, args.name).await
         }
+        WorkspaceCommand::Worktree { command } => match command {
+            WorktreeCommand::Rm(args) => {
+                let ctx = ctx.typed(&args);
+                worktree_rm::rm(&ctx, args.worktree).await
+            }
+        },
     }
 }

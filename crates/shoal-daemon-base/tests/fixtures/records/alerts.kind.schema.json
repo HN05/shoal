@@ -90,7 +90,8 @@
         "thread_invited",
         "pull_opening_ended",
         "command_ended",
-        "seed_image_differs"
+        "seed_image_differs",
+        "worktree_removed"
       ],
       "type": "string"
     },

@@ -18,12 +18,6 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: CreateCommand) 
                 let change = args.carrying.change(args.agent);
                 convert::to_workspace(&ctx, args.space, args.branch, args.mode, change).await
             }
-            ConvertCommand::Chat(args) => {
-                let ctx = ctx.typed(&args);
-                let change = args.carrying.change(args.agent);
-                let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-                convert::to_chat(&ctx, space, args.mode, change).await
-            }
             ConvertCommand::Agent(args) => {
                 let ctx = ctx.typed(&args);
                 let change = args.carrying.change(Some(args.tool));

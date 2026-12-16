@@ -38,38 +38,6 @@ def agent(
     )
 
 
-def chat(
-    *,
-    mode: Optional[Text] = None,
-    space: Optional[Text] = None,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    agent: Optional[Text] = None,
-    model: Optional[Text] = None,
-    effort: Optional[Text] = None,
-    permission: Optional[List[Text]] = None,
-    note: Optional[List[Text]] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Converted:
-    return _runtime.call(
-        "convert chat",
-        [
-            _runtime.value("--mode", mode),
-            _runtime.value("--space", space),
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-            _runtime.value("--agent", agent),
-            _runtime.value("--model", model),
-            _runtime.value("--effort", effort),
-            _runtime.value("--permission", permission),
-        ],
-        [],
-        trailing=note,
-        separated=False,
-        stdin=stdin,
-    )
-
-
 def workspace(
     branch: Optional[Text] = None,
     *,

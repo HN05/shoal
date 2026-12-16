@@ -3,7 +3,9 @@
 //! vouches for its own callers' answers.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::worktrees::{AccessedWorktree, Decision, Giving};
+use shoal_daemon_base::callers::reach::worktrees::{
+    AccessedWorktree, Decision, Giving, Removal as WorktreeRemoval,
+};
 use shoal_daemon_base::callers::reach::{
     Answer, Need, Placement, Question, Reason, Stances, Target, Verdict,
 };
@@ -248,6 +250,36 @@ impl Coordination {
     ) -> Result<()> {
         let decision = self.worktree_decision(daemon, caller, worktree, question);
         enforced(decision.await?, message)
+    }
+
+    /// Refuse `caller` removing `worktree` for every space unless it reads
+    /// the worktree and controls each space that holds it: as one its
+    /// command may ask to take where its permissions propose. A holder it
+    /// may not control releases the worktree itself.
+    pub async fn ensure_removes_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        worktree: &WorktreeId,
+    ) -> Result<()> {
+        let accessed = self.accessed_worktree(daemon, caller, worktree).await?;
+        let stances = self.stances(daemon, caller).await?;
+        let reads = stances.reads_worktree(&accessed);
+        enforced(reads, format!("you cannot read worktree {worktree}"))?;
+        match stances.removes_worktree(&accessed) {
+            WorktreeRemoval::Yes => Ok(()),
+            WorktreeRemoval::Ask(asking) => {
+                let message = format!("removing worktree {worktree} takes the spaces that hold it");
+                Err(OutsideReach::asked(asking, &message).into())
+            }
+            WorktreeRemoval::Refused { others } => {
+                let others = (others.iter()).map(ToString::to_string).collect::<Vec<_>>();
+                anyhow::bail!(
+                    "spaces you cannot control hold worktree {worktree}: {}; they release it themselves",
+                    others.join(", ")
+                )
+            }
+        }
     }
 
     /// Refuse `caller` giving the space `to` an `access` to `worktree`,

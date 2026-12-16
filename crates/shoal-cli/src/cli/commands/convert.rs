@@ -1,9 +1,8 @@
-use crate::cli::args::create::{ConvertAgentArgs, ConvertChatArgs, ConvertWorkspaceArgs};
+use crate::cli::args::create::{ConvertAgentArgs, ConvertWorkspaceArgs};
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::{Context as _, Result};
 use shoal_protocol::reach::Question;
-use shoal_refs::BranchName;
 
 use super::{claims, issues::Issue};
 use crate::client::output::convert::Converted;
@@ -24,12 +23,6 @@ use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 impl crate::cli::leaf::LeafCommand for ConvertWorkspaceArgs {
     const PATH: &'static [&'static str] = &["convert", "workspace"];
-    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
-    type Output = Converted;
-}
-
-impl crate::cli::leaf::LeafCommand for ConvertChatArgs {
-    const PATH: &'static [&'static str] = &["convert", "chat"];
     const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = Converted;
 }
@@ -96,25 +89,6 @@ pub(super) async fn to_workspace(
         super::preparation::location_phrase(&workspace),
     );
     report(ctx, &text, true, workspace)
-}
-
-pub(super) async fn to_chat(
-    ctx: &CommandContext<ConvertChatArgs>,
-    space: Option<SpaceSelector>,
-    mode: Option<ModeName>,
-    agent: AgentChange,
-) -> Result<i32> {
-    let converting = to_chat_request(mode.clone(), agent.clone());
-    let workspace = ui::select_space(ctx, space, own_space(ctx, &converting)).await?;
-    let workspace = (crate::client::conversions::to_chat(workspace, mode, agent))
-        .send(&ctx.paths)
-        .await?;
-    let text = format!(
-        "After this turn, {} will continue as a chat in the repository checkout. Shoal will keep branch {}",
-        Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
-        workspace.branch().map(BranchName::as_str).unwrap_or("-"),
-    );
-    report(ctx, &text, false, workspace)
 }
 
 pub(super) async fn to_agent(
@@ -197,12 +171,6 @@ pub(super) fn to_workspace_request(mode: Option<ModeName>, agent: AgentChange) -
             agent: agent.clone(),
         };
         crate::client::conversions::to_workspace(new, Default::default())
-    })
-}
-
-pub(super) fn to_chat_request(mode: Option<ModeName>, agent: AgentChange) -> Acting {
-    Acting::request(move |space| {
-        crate::client::conversions::to_chat(space, mode.clone(), agent.clone())
     })
 }
 

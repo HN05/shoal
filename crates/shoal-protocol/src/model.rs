@@ -80,4 +80,6 @@ pub use workspaces::{
     PreparationWait, Refreshed, StartingCommit, Workspace, WorkspaceRef, WorkspaceUsage, Worktree,
     no_branch,
 };
-pub use worktrees::{Access, WorktreeAccess, WorktreeRef, Writer, WrittenWorktree};
+pub use worktrees::{
+    Access, WorktreeAccess, WorktreeRef, WorktreeSelector, Writer, WrittenWorktree,
+};

@@ -1231,8 +1231,10 @@ agent runs there.
 
 ### Why spaces convert
 
-A space changes kind with `shoal convert`, since only its agent learns what the
-work is, and a merged workspace's conversation can still be worth keeping.
+A chat becomes a workspace with `shoal convert`, since only its agent learns
+what the work is. A workspace becomes a chat when `shoal worktree rm` removes
+the worktree its agent works in, since a merged workspace's conversation can
+still be worth keeping.
 
 A start without a branch thus begins as a chat in its mode, whose agent
 converts it once it knows the work. A workspace on a placeholder branch would
@@ -1256,7 +1258,8 @@ the branch.
 
 A workspace becomes a chat through the shared removal path. That path keeps a
 checkpoint, the branch and the spaces below, and commits the chat in place of
-the workspace's record.
+the workspace's record. It takes the worktree for every space, as
+[Removing a worktree](#removing-a-worktree) says.
 
 ### The agent moves after its turn
 
@@ -1403,6 +1406,28 @@ demos and containers run in the worktree its agent works in.
 A record of the spaces' `worktree_accesses` kind keeps each access, and goes
 with its space or its worktree. A space's record lists its accesses, each
 with the worktree's number and path and the spaces that write it.
+
+### Removing a worktree
+
+`shoal worktree rm` removes a worktree for every space with access to it,
+whatever their holds, so a worktree can go without its spaces. The caller must
+read the worktree and control every space that holds it, so no space loses a
+worktree it keeps against the caller's reach.
+
+Without a worker, the worktree goes as a held worktree goes with its last
+holder: its lifecycle is reserved as removing, then its pre-remove hook runs,
+its processes stop and a checkpoint keeps its unsaved files. A worker restored
+meanwhile refuses it, since the restore refuses a worktree held for removal and
+the reservation checks again for a worker. With a worker, the removal is the
+worker's conversion into a chat, which waits for its agent's turn as every
+conversion does. A stopped agent's conversion is held, so the chat stays
+stopped; a space whose agent never ran converts at once.
+
+Either way the removal record is keyed by the worktree, not a space: it keeps
+the checkpoint number, branch and base, each access and hold the removal
+ended, and the worker. The worker stays, so a record keyed by the space would
+collide with it. Each other space with access hears that its access ended, and
+the worker's coordinator hears that the worktree went.
 
 ## Readers
 

@@ -2132,7 +2132,8 @@ async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record
     assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
     let accesses = crate::accesses::records::accessors(&state, &worktree);
     assert!(accesses.is_empty(), "{accesses:?}");
-    let removed = crate::worktree_removals::read(&state, &worktree).expect("a record keeps it");
+    let removed =
+        crate::worktree_removals::records::read(&state, &worktree).expect("a record keeps it");
     let mut kept: Vec<_> = (removed.accesses.iter())
         .map(|access| (&access.space_id, access.hold))
         .collect();
@@ -2511,7 +2512,7 @@ fn converted_chat() -> crate::conversions::pending::ConvertedChat {
 }
 
 #[tokio::test]
-async fn converting_a_workspace_whose_worktree_a_child_holds_keeps_it_for_the_child() {
+async fn converting_a_workspace_takes_its_worktree_from_a_child_that_holds_it() {
     let (manager, parent) = workspace_of_kind(false).await;
     let child = child_of(&manager, &parent, "child").await;
     hold(&manager, &child.id, &parent).await;
@@ -2521,22 +2522,21 @@ async fn converting_a_workspace_whose_worktree_a_child_holds_keeps_it_for_the_ch
         .await
         .unwrap();
 
-    assert!(parent.path.exists());
+    assert!(!parent.path.exists());
     let state = manager.store.state();
     let worktree = &parent.repository.worktree.id;
-    let accessors = crate::accesses::records::accessors(&state, worktree);
-    let spaces: Vec<_> = accessors.iter().map(|access| &access.space).collect();
-    assert_eq!(spaces, [&child.id]);
+    assert!(shoal_store::spaces::worktree_row(&state, worktree).is_none());
     assert_eq!(shoal_store::spaces::worktree_of(&state, &parent.id), None);
-    // The workspace's record, under an ID of its own, names the worktree.
-    let removed = manager.spaces.removed_spaces().await.unwrap();
-    assert!(
-        removed
-            .iter()
-            .any(|removed| removed.worked_in.as_ref() == Some(worktree)
-                && removed.space_id != parent.id),
-        "{removed:?}"
+    let removed =
+        crate::worktree_removals::records::read(&state, worktree).expect("a record keeps it");
+    assert_eq!(
+        removed.worker.map(|worker| worker.space_id).as_ref(),
+        Some(&parent.id)
     );
+    let spaces: Vec<_> = (removed.accesses.iter())
+        .map(|access| (&access.space_id, access.hold))
+        .collect();
+    assert!(spaces.contains(&(&child.id, true)), "{spaces:?}");
 }
 
 #[tokio::test]

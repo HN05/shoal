@@ -489,7 +489,6 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
                 Vec::new(),
             ),
             EventCause::Manual,
-            None,
         )
         .await
         .unwrap();
@@ -533,7 +532,6 @@ async fn a_removal_interrupted_after_deleting_files_stays_restorable() {
                 Vec::new(),
             ),
             EventCause::Idle,
-            None,
         )
         .await
         .unwrap();

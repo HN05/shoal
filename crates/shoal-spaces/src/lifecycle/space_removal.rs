@@ -21,12 +21,12 @@ use crate::execution::recovery::{Saved, pending_except};
 use crate::model::CleanupReason;
 use shoal_ids::execution_ids::ExecutionId;
 
+use super::Removal;
 use super::worktree::WorktreeStage;
-use super::{ConvertedTo, Removal};
 use crate::workspace::reservation::Reservation;
 use crate::{
     fsutil::off_runtime,
-    model::{RemovedSpace, Space, Workspace},
+    model::{KeptHeldWorktree, KeptWorktree, RemovedSpace, Space, Workspace},
     removal::IdleRestore,
     state::WorkspaceState,
     time::UnixTime,
@@ -70,6 +70,23 @@ impl HeldWorktree {
     /// The state its reservation replaced.
     pub fn replaced(&self) -> WorkspaceState {
         self.lifecycle.previous()
+    }
+}
+
+/// What a removal record keeps of the worktrees a removal deletes: the
+/// space's own and those it held.
+#[derive(Default)]
+pub(super) struct KeptWorktrees {
+    pub own: Option<KeptWorktree>,
+    pub held: Vec<KeptHeldWorktree>,
+}
+
+impl From<RemovedSpace> for KeptWorktrees {
+    fn from(removed: RemovedSpace) -> Self {
+        Self {
+            own: removed.worktree.map(|kept| *kept),
+            held: removed.held_worktrees,
+        }
     }
 }
 
@@ -298,12 +315,17 @@ impl Spaces {
     /// agent works in, unless a space the removal leaves holds it, and
     /// those whose worker is gone that it holds last. A conversion keeps
     /// the space, and its access to every worktree but the one its agent
-    /// works in. Refuses to end here a space that lives on on another
+    /// works in, which a conversion to a chat takes for every space. Refuses to end here a space that lives on on another
     /// machine while its worktree stays, or that would take a worktree
     /// whose worker is gone, since the move carries neither.
     fn worktrees_taken(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<WorktreeId>> {
         let taken = self.taken_by_removal(id, !removal.converts());
         let state = self.store.state();
+        if removal.takes_worktree_for_all() {
+            return Ok(shoal_store::spaces::worktree_of(&state, id)
+                .into_iter()
+                .collect());
+        }
         if removal.lives_on() {
             crate::accesses::records::refuse_moving_held(&state, id, &taken)?;
         }
@@ -433,10 +455,10 @@ impl Spaces {
     }
 
     /// Records the space for `shoal restore` before its worktree's files go,
-    /// with a checkpoint of the worktree where it has one. Leaves out the
-    /// agent that carries on in the chat a conversion makes. A disposable
-    /// space keeps none, nor does one whose worktree's directory is gone,
-    /// since its agents stopped without saving anything to restore.
+    /// with a checkpoint of the worktree where it has one. A conversion into
+    /// a chat records the worktree instead, since the space lives on. A
+    /// disposable space keeps none, nor does one whose worktree's directory
+    /// is gone, since its agents stopped without saving anything to restore.
     pub(super) async fn keep_removal_record(
         &self,
         daemon: &dyn Daemon,
@@ -444,47 +466,65 @@ impl Spaces {
         removal: Removal<'_>,
         cause: crate::model::EventCause,
         (worktree, held): (Option<&WorktreeStage>, &super::worktree::HeldStages),
-    ) -> Result<Option<RemovedSpace>> {
+    ) -> Result<KeptWorktrees> {
         if space.disposable {
             // A disposable space keeps nothing of its own, but the
             // worktrees it held keep their work.
             let held = self.keep_held_worktrees(daemon, held).await?;
             if held.is_empty() {
-                return Ok(None);
+                return Ok(KeptWorktrees::default());
             }
-            let carried_on = carried_on(removal);
-            let saved =
-                self.save_removal_record(daemon, &space.id, (None, held), cause, carried_on);
+            let saved = self.save_removal_record(daemon, &space.id, (None, held), cause);
             saved.await?;
-            return self.drop_worked_in(&space.id).await.map(Some);
+            return self.drop_worked_in(&space.id).await.map(Into::into);
+        }
+        if removal.takes_worktree_for_all() {
+            return self.keep_worked_worktree(daemon, &space.id, worktree).await;
         }
         // A retry after an attempt that deleted the directory keeps the
         // record that attempt wrote, with the worktrees the space held.
         if worktree.is_some_and(|stage| !stage.present()) {
             let held = self.keep_held_worktrees(daemon, held).await?;
             if let Some(earlier) = self.keep_earlier_record(&space.id, held.clone()).await? {
-                return Ok(Some(earlier));
+                return Ok(earlier.into());
             }
             if held.is_empty() {
-                return Ok(None);
+                return Ok(KeptWorktrees::default());
             }
             // Its own worktree's directory is gone, so the record keeps
             // only the worktrees it held.
-            let carried_on = carried_on(removal);
-            let saved =
-                self.save_removal_record(daemon, &space.id, (None, held), cause, carried_on);
+            let saved = self.save_removal_record(daemon, &space.id, (None, held), cause);
             saved.await?;
-            return self.drop_worked_in(&space.id).await.map(Some);
+            return self.drop_worked_in(&space.id).await.map(Into::into);
         }
         let checkpoint = match worktree {
             Some(stage) => Some(self.removal_checkpoint(daemon, stage).await?),
             None => None,
         };
         let held = self.keep_held_worktrees(daemon, held).await?;
-        let carried_on = carried_on(removal);
         let kept = (checkpoint, held);
-        let saved = self.save_removal_record(daemon, &space.id, kept, cause, carried_on);
-        saved.await.map(Some)
+        let saved = self.save_removal_record(daemon, &space.id, kept, cause);
+        saved.await.map(Into::into)
+    }
+
+    /// Records the worktree `id` works in, at `worktree`, for its restore
+    /// with `id` working there, at a checkpoint of its HEAD and unsaved
+    /// files. One whose directory an earlier attempt already deleted keeps
+    /// the record that attempt wrote, if any.
+    async fn keep_worked_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        worktree: Option<&WorktreeStage>,
+    ) -> Result<KeptWorktrees> {
+        let Some(stage) = worktree else {
+            return Ok(KeptWorktrees::default());
+        };
+        let kept = self.keep_removed_worktree(daemon, stage, Some(id.to_owned()));
+        Ok(KeptWorktrees {
+            own: kept.await?,
+            held: Vec::new(),
+        })
     }
 
     /// Gives the user what only the space kept: the approval requests it had
@@ -594,7 +634,7 @@ struct Deleted {
 }
 
 /// Refuses `worktree` once a space works there again.
-fn ensure_unworked(state: &shoal_store::State, worktree: &WorktreeId) -> Result<()> {
+pub(super) fn ensure_unworked(state: &shoal_store::State, worktree: &WorktreeId) -> Result<()> {
     if let Some(worker) = shoal_store::spaces::working_in(state, worktree).next() {
         anyhow::bail!(
             "{} works in worktree {worktree} again since its restore; remove again",
@@ -602,17 +642,6 @@ fn ensure_unworked(state: &shoal_store::State, worktree: &WorktreeId) -> Result<
         );
     }
     Ok(())
-}
-
-/// The agent that carries on in the chat a conversion makes, which the
-/// removal record leaves out.
-fn carried_on<'a>(removal: Removal<'a>) -> Option<&'a ExecutionId> {
-    match removal {
-        Removal::Converted {
-            to: ConvertedTo::Chat(chat),
-        } => Some(&chat.execution),
-        _ => None,
-    }
 }
 
 /// Runs once the spaces below are gone, in one transaction with what the

@@ -145,6 +145,45 @@ workspace's, and `--json` reports `disowned`. It still asks first, and it keeps
 the branch. It counts the files left that differ from the branch's commit as
 uncommitted, and keeps them laid over that commit in the checkpoint.
 
+## Remove a worktree
+
+```sh
+shoal worktree rm       # The worktree containing this directory
+shoal worktree rm w12   # Worktree 12, by number
+```
+
+`shoal worktree rm [WORKTREE]` removes a worktree for every space with access
+to it. Without a worktree, it removes the one containing the current
+directory, which a terminal confirms first; elsewhere a terminal offers a
+picker. A [checkpoint](#checkpoints) keeps HEAD and the unsaved files first,
+so the command asks nothing else. A worktree whose unsaved files no checkpoint
+can keep is refused. The branch stays, as a [kept branch](#kept-branches). The
+worktree's removal record keeps the checkpoint, each access and hold the
+removal ended, and the space that worked there.
+
+The space whose agent works in the worktree stays, without a worktree:
+
+- A running agent carries on in the repository's checkout once its turn ends,
+  in `chat` mode, from a fork of its session. The command returns at once.
+- A stopped or asleep agent moves to the checkout at once and stays stopped
+  until `shoal resume`.
+- A space whose agent never ran keeps none.
+
+A `worktree_removed` alert tells the coordinator of that space that the
+worktree went. Every other
+space with access to the worktree loses it and receives a `read_ended` alert.
+Demos, ports, resources, simulators and secrets of the space that worked
+there are released, as `shoal rm` releases them.
+
+These refuse it:
+
+- a hold the user placed on the space that works there,
+- another workspace that builds on its branch (`shoal branch base`),
+- a space holding the worktree that the caller may not control.
+
+A space's agent removes a worktree it reads when it controls every space that
+holds it.
+
 ## Checkpoints and restore
 
 ```sh
