@@ -29,21 +29,39 @@ pub struct Recorded {
     pub agent_ends: Vec<(SpaceId, UnixTime)>,
     /// The origins of memory outside Shoal's work the store keeps.
     pub origins: Vec<Origin>,
+    /// When the queue took each seed build it recorded, by its repository,
+    /// those before the window included: the moves of the repository's
+    /// default branch.
+    pub seed_requests: Vec<(RepositoryId, UnixTime)>,
 }
 
 /// What `db` holds of the work that started in the `window` before the
 /// latest start it recorded.
 pub fn read(db: &Read<'_>, window: Duration) -> Result<Recorded> {
+    let since = latest_start(db).map_or(UnixTime::EPOCH, |latest| latest - window);
+    read_since(db, since)
+}
+
+/// The latest start of work `db` recorded, none where it recorded none.
+pub fn latest_start(db: &Read<'_>) -> Option<UnixTime> {
+    let waits = waits_since(db.state(), UnixTime::EPOCH);
+    waits.last().map(|last| last.at)
+}
+
+/// What `db` holds of the work that started from `since` on.
+pub fn read_since(db: &Read<'_>, since: UnixTime) -> Result<Recorded> {
     let mut waits = waits_since(db.state(), UnixTime::EPOCH);
-    let since = waits
-        .last()
-        .map_or(UnixTime::EPOCH, |last| last.at - window);
+    let seed_requests = (waits.iter())
+        .filter(|started| started.wait.kind == WaitKind::SeedBuild)
+        .filter_map(|started| Some((started.wait.repository.clone()?, started.wait.queued_at)))
+        .collect();
     waits.retain(|started| started.at >= since);
     Ok(Recorded {
         waits,
         runs: runs_since(db.state(), UnixTime::EPOCH)?,
         agent_ends: shoal_daemon_base::events::agent_ends(db, since)?,
         origins: outside_memory::origins(db.state()),
+        seed_requests,
     })
 }
 
@@ -55,6 +73,7 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
         runs,
         agent_ends,
         origins,
+        seed_requests: _,
     } = recorded;
     let first = waits.iter().map(|started| started.wait.queued_at).min();
     let (before, mut runs): (Vec<_>, Vec<_>) =

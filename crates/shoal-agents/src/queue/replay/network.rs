@@ -17,6 +17,7 @@ use crate::queue::waits::WaitKind;
 use hub::Hub;
 
 mod hub;
+pub mod recording;
 pub mod report;
 
 pub use report::{Comparison, NetworkReport, PooledStats};

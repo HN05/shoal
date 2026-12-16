@@ -69,6 +69,7 @@ fn a_command_runs_as_the_run_of_its_key_that_started_nearest_its_start() {
         runs: vec![run(400, 60, 9), run(1010, 300, 5), run(5000, 60, 7)],
         agent_ends: Vec::new(),
         origins: Vec::new(),
+        seed_requests: Vec::new(),
     };
 
     let (recording, left_out) = recording(recorded, MEMORY);
@@ -99,6 +100,7 @@ fn a_command_whose_run_the_store_lost_is_left_out() {
         runs: vec![run(1000 + 31 * 60, 60, 9)],
         agent_ends: Vec::new(),
         origins: Vec::new(),
+        seed_requests: Vec::new(),
     };
 
     let (recording, left_out) = recording(recorded, MEMORY);
@@ -138,6 +140,7 @@ fn a_command_whose_run_shoal_stopped_is_left_to_the_replay() {
         ],
         agent_ends: Vec::new(),
         origins: Vec::new(),
+        seed_requests: Vec::new(),
     };
 
     let (recording, left_out) = recording(recorded, MEMORY);
@@ -164,6 +167,7 @@ fn runs_that_ended_before_the_first_arrival_tell_the_estimates() {
         runs: vec![run(100, 60, 3), run(300, 60, 3), run(1010, 300, 5)],
         agent_ends: Vec::new(),
         origins: Vec::new(),
+        seed_requests: Vec::new(),
     };
 
     let (recording, _) = recording(recorded, MEMORY);
@@ -190,6 +194,7 @@ fn an_agent_runs_until_the_first_stop_of_its_space_after_its_start() {
             ("work".into(), at(2000)),
         ],
         origins: Vec::new(),
+        seed_requests: Vec::new(),
     };
 
     let (recording, _) = recording(recorded, MEMORY);
@@ -222,6 +227,7 @@ fn origins_ended_before_the_first_arrival_start_the_margin_and_later_ones_its_gr
             origin(2000, 6),
             origin(2600, 5),
         ],
+        seed_requests: Vec::new(),
     };
 
     let (recording, _) = recording(recorded, MEMORY);
@@ -255,6 +261,7 @@ fn origins_split_at_the_first_arrival_the_recording_keeps() {
         runs: vec![run(3010, 300, 5)],
         agent_ends: Vec::new(),
         origins: vec![origin(400, 7), origin(1500, 8), origin(2900, 6)],
+        seed_requests: Vec::new(),
     };
 
     let (recording, left_out) = recording(recorded, MEMORY);
