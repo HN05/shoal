@@ -627,3 +627,30 @@ async fn a_failed_recovery_write_holds_admission_until_the_retry_commits() {
         "{alerts:?}"
     );
 }
+
+#[tokio::test]
+async fn cleanup_deletes_the_least_recently_used_actions_cache_entries_first() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let repo = manager.repositories.repository(&repo.id).await.unwrap();
+    let saved = |key: &str, used: i64| {
+        let used = shoal_protocol::time::UnixTime::from_seconds(used);
+        shoal_runner::test_support::saved_actions_entry(&repo, key, used).unwrap()
+    };
+    let (oldest, newer) = (saved("old", 10), saved("new", 20));
+    let enough = manager.config().machine.overload.disk.cleanup_free_bytes();
+    // Space is low until the oldest entry goes.
+    Monitor::default()
+        .check(&manager, Instant::now(), |_: &Path| {
+            Ok(if oldest.exists() { enough - 1 } else { enough })
+        })
+        .await
+        .unwrap();
+    assert!(!oldest.exists());
+    assert!(newer.exists());
+}
