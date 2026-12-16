@@ -10,6 +10,9 @@ use shoal_states::{states, text_key};
 
 use crate::validate;
 
+mod settings;
+pub use settings::{Configured, Layered, merge};
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct RepositoryView {
     pub id: RepositoryId,
@@ -64,8 +67,6 @@ states!(LockMode: ValueEnum {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ResourceConfig {
-    #[serde(skip_serializing_if = "crate::labels::Labels::is_empty")]
-    pub labels: crate::labels::Labels,
     pub requires_approval: bool,
     pub approval_lifetime: Lifetime,
     pub kind: ResourceKind,
@@ -78,7 +79,6 @@ pub struct ResourceConfig {
 impl Default for ResourceConfig {
     fn default() -> Self {
         Self {
-            labels: Default::default(),
             requires_approval: false,
             approval_lifetime: Lifetime::Lease,
             kind: ResourceKind::Semaphore,
@@ -94,7 +94,7 @@ impl Default for ResourceConfig {
 pub struct PoolConfig {
     pub capacity: Option<u32>,
     pub reason: Option<String>,
-    pub resources: BTreeMap<String, ResourceConfig>,
+    pub resources: BTreeMap<String, Configured>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
@@ -107,11 +107,12 @@ pub struct Definition {
 const MAX_CAPACITY: u64 = 65535;
 
 pub fn definitions(
-    resources: &BTreeMap<String, ResourceConfig>,
+    resources: &BTreeMap<String, Configured>,
     pools: &BTreeMap<String, PoolConfig>,
 ) -> Result<BTreeMap<String, Definition>> {
     let mut result = BTreeMap::new();
     for (name, resource) in resources {
+        let resource = resource.settings();
         ensure!(
             !pools.contains_key(name),
             "resource and pool share the name {name}"
@@ -121,12 +122,17 @@ pub fn definitions(
             Definition {
                 capacity: resource.capacity,
                 reason: resource.reason.clone(),
-                resources: BTreeMap::from([(name.clone(), resource.clone())]),
+                resources: BTreeMap::from([(name.clone(), resource)]),
             },
         );
     }
     for (name, pool) in pools {
-        let total: u64 = pool.resources.values().map(|r| u64::from(r.capacity)).sum();
+        let resources: BTreeMap<_, _> = pool
+            .resources
+            .iter()
+            .map(|(name, resource)| (name.clone(), resource.settings()))
+            .collect();
+        let total: u64 = resources.values().map(|r| u64::from(r.capacity)).sum();
         let capacity = pool.capacity.map(u64::from).unwrap_or(total);
         ensure!(
             (1..=MAX_CAPACITY).contains(&capacity),
@@ -137,7 +143,7 @@ pub fn definitions(
             Definition {
                 capacity: capacity as u32,
                 reason: pool.reason.clone(),
-                resources: pool.resources.clone(),
+                resources,
             },
         );
     }

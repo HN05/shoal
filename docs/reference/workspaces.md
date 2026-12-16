@@ -240,6 +240,7 @@ shoal set m. --add-label xcode
 shoal set w3 --add-label benchmark
 shoal set profile.codex --add-label review
 shoal set resource.phone --add-label ios
+shoal set resource.devices.tablet --add-label ios
 ```
 
 Shoal compares the whole string. Removing `gpu` leaves both `gpu=amd` and

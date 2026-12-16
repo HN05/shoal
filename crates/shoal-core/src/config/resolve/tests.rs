@@ -97,10 +97,10 @@ fn duplicate_labels_keep_both_layers_without_merging_other_settings() -> anyhow:
     let resolved = stack.resolve()?;
     assert_eq!(resolved.labels.len(), 3);
     assert_eq!(
-        resolved.resources["phone"].labels,
-        Labels::from(["ios".into(), "gpu=amd".into()])
+        resolved.resources["phone"].labels(),
+        &Labels::from(["ios".into(), "gpu=amd".into()])
     );
-    assert_eq!(resolved.resources["phone"].capacity, 2);
+    assert_eq!(resolved.resources["phone"].settings().capacity, 2);
     parse("labels=['shared']").unwrap_err();
     Ok(())
 }
@@ -904,4 +904,31 @@ fn the_audit_mode_starts_a_light_workspace_at_a_commit() {
     assert_eq!(audit.weight, modes::Weight::Light);
     assert_eq!(audit.rules.last().map(String::as_str), Some("audit"));
     modes::check(&settings.modes, &settings.rules).unwrap();
+}
+
+#[test]
+fn a_labels_only_layer_leaves_lease_policies_intact() -> anyhow::Result<()> {
+    let base = parse(
+        r#"
+        [resources.gpu]
+        requires_approval = true
+        capacity = 3
+        [resource_pools.devices.resources.phone]
+        kind = "rwlock"
+        [resource_pools.devices.resources.tablet]
+    "#,
+    )?;
+    let top = parse(
+        r#"
+        resources.gpu.labels = ["cuda"]
+        resource_pools.devices.resources.phone.labels = ["ios"]
+    "#,
+    )?;
+    let before = crate::resources::definitions(&base.resources, &base.resource_pools)?;
+    let merged = top.over(base);
+    let after = crate::resources::definitions(&merged.resources, &merged.resource_pools)?;
+    assert_eq!(before, after);
+    let phone = &merged.resource_pools["devices"].resources["phone"];
+    assert!(phone.labels().contains("ios"), "{phone:?}");
+    Ok(())
 }

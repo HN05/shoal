@@ -91,9 +91,9 @@ pub struct RepoConfig {
     /// the worktree file.
     #[option(named)]
     pub secrets: crate::secrets::Secrets,
-    #[option(named)]
-    pub resources: BTreeMap<String, crate::resources::ResourceConfig>,
-    #[option(named)]
+    #[option(resources)]
+    pub resources: BTreeMap<String, crate::resources::Configured>,
+    #[option(resources)]
     pub resource_pools: BTreeMap<String, crate::resources::PoolConfig>,
     #[option(section)]
     pub simulators: SimulatorsConfig,

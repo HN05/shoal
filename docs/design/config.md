@@ -16,6 +16,8 @@ outside `[machine]` may be set in any file.
 Label arrays on repositories, machines, agent profiles and resources form
 a union. Shoal keeps each source of a label for discovery. Labels on a
 profile stay with that profile even when another profile uses its launcher.
+A layer that adds only labels to a resource leaves its lease policy intact.
+The lease service compares policies independently of these labels.
 
 Each other option resolves on its own, from the highest layer that sets it. One
 declaration of each option, the schema field with its kind, generates its

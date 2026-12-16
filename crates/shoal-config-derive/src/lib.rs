@@ -179,6 +179,7 @@ enum Kind {
     NamedSections,
     List,
     Labels,
+    Resources,
     Template,
     References,
 }
@@ -229,6 +230,7 @@ impl Field {
                     ("named_sections", Kind::NamedSections),
                     ("list", Kind::List),
                     ("labels", Kind::Labels),
+                    ("resources", Kind::Resources),
                     ("template", Kind::Template),
                     ("references", Kind::References),
                 ]
@@ -353,6 +355,7 @@ impl Field {
                 crate::config::options::named_sections(&mut self.#ident, #ident, __layering);
             },
             Kind::Labels => quote!(self.#ident.extend(#ident);),
+            Kind::Resources => quote!(crate::resources::merge(&mut self.#ident, #ident);),
             Kind::List => quote!(crate::config::options::list(&mut self.#ident, #ident);),
             Kind::Template => {
                 quote!(crate::config::options::template(&mut self.#ident, #ident, __layering);)
@@ -407,7 +410,7 @@ impl Field {
             Kind::Section => quote! {
                 <#ty as crate::config::options::Options>::entries(&#key, #sources, entries)?;
             },
-            Kind::Named => {
+            Kind::Named | Kind::Resources => {
                 quote!(crate::config::options::named_entries(&#key, #sources, entries)?;)
             }
             Kind::NamedSections => {

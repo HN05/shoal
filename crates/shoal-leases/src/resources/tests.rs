@@ -247,10 +247,10 @@ fn repository_resources_validate_and_layer_by_name() -> Result<()> {
     let local = crate::config::repo::parse("[resources.server]\nkind='repo'\nrepo='other-server'")?;
     let merged = local.over(base);
     assert_eq!(
-        merged.resources["server"].repo.as_deref(),
+        merged.resources["server"].settings().repo.as_deref(),
         Some("other-server")
     );
-    assert!(!merged.resources["server"].requires_approval);
+    assert!(!merged.resources["server"].settings().requires_approval);
     for url in [
         "https://example.test/team/server.git",
         "git@example.test:team/server.git",
@@ -261,7 +261,7 @@ fn repository_resources_validate_and_layer_by_name() -> Result<()> {
     }
     let json = serde_json::to_value(&merged.resources["server"])?;
     let restored: ResourceConfig = serde_json::from_value(json)?;
-    assert_eq!(restored, merged.resources["server"]);
+    assert_eq!(restored, merged.resources["server"].settings());
     Ok(())
 }
 

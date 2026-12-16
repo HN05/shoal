@@ -74,8 +74,9 @@ apply on the next request.
 ### Labels
 
 Set `labels` at the top level for repositories, in `[machine]` for this
-machine, in `[agents.profiles.NAME]` for an agent profile and in
-`[resources.NAME]` for a resource. Each value is an array of strings.
+machine, in `[agents.profiles.NAME]` for an agent profile, in
+`[resources.NAME]` for a resource or in `[resource_pools.POOL.resources.NAME]`
+for a pool member. Each value is an array of strings.
 
 ```toml
 labels = ["ios", "mobile"]

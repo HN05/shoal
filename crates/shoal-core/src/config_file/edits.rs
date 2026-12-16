@@ -24,7 +24,10 @@ fn edit_labels(text: &str, target: &EditTarget, change: &labels::Change) -> Resu
         EditTarget::Repository(_) => &["labels"],
         EditTarget::Machine(_) => &["machine", "labels"],
         EditTarget::Profile(name) => &["agents", "profiles", name, "labels"],
-        EditTarget::Resource(name) => &["resources", name, "labels"],
+        EditTarget::Resource(name) => match name.split_once('.') {
+            Some((pool, member)) => &["resource_pools", pool, "resources", member, "labels"],
+            None => &["resources", name, "labels"],
+        },
         EditTarget::Worktree(_) => bail!("worktrees store labels in the daemon"),
     };
     let document: DocumentMut = text.parse()?;

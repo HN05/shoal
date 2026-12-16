@@ -475,9 +475,6 @@
               "approval_lifetime": "workspace",
               "capacity": 3,
               "kind": "semaphore",
-              "labels": [
-                "ios"
-              ],
               "reason": "reason 0",
               "requires_approval": true
             }

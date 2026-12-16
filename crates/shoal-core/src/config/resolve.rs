@@ -150,7 +150,6 @@ impl Stack {
     /// The settings in effect; fails when the layers combine into an invalid
     /// setting, such as a repository `ports.start` above the global `ports.end`.
     pub(crate) fn resolve(self) -> Result<Settings> {
-        let resources = self.resource_labels();
         let configs = self.layers.map(|(config, _)| config);
         let (mut base, repository) = levels(&configs);
         base.validate_resources().context("layered global config")?;
@@ -161,9 +160,6 @@ impl Stack {
             .validate_resources()
             .context("layered repository config")?;
         base.merge(repository, Merge::RepositoryOverGlobal);
-        for (name, resource) in &mut base.resources {
-            resource.labels = resources[name].0.keys().cloned().collect();
-        }
         let settings = base.resolve("")?;
         crate::config_error::at(&["ports"], settings.ports.validate())?;
         Ok(settings)
@@ -182,7 +178,13 @@ impl Stack {
         self.sources().into_iter().find_map(|(config, layer)| {
             let present = match target {
                 EditTarget::Profile(name) => config.agents.profiles.contains_key(name),
-                EditTarget::Resource(name) => config.resources.contains_key(name),
+                EditTarget::Resource(name) => match name.split_once('.') {
+                    Some((pool, member)) => config
+                        .resource_pools
+                        .get(pool)
+                        .is_some_and(|pool| pool.resources.contains_key(member)),
+                    None => config.resources.contains_key(name),
+                },
                 _ => false,
             };
             present.then_some(layer)
@@ -209,7 +211,15 @@ impl Stack {
                 resources
                     .entry(name.clone())
                     .or_default()
-                    .extend(&resource.labels, Source::Config(layer));
+                    .extend(resource.labels(), Source::Config(layer));
+            }
+            for (pool, config) in &config.resource_pools {
+                for (name, resource) in &config.resources {
+                    resources
+                        .entry(format!("{pool}.{name}"))
+                        .or_default()
+                        .extend(resource.labels(), Source::Config(layer));
+                }
             }
         }
         resources
