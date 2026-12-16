@@ -397,6 +397,12 @@ impl Default for LookupLimit {
 }
 
 impl LookupLimit {
+    /// The part of the limit a lookup that asks another machine may take,
+    /// which leaves this machine's lookups the rest.
+    pub(super) fn remote(self) -> Duration {
+        self.0 / 2
+    }
+
     /// The limit `variable`, the environment's value of
     /// [`crate::env::TEST_COMPLETION_LIMIT_MS`], sets. Only a `debug` build heeds it.
     pub(super) fn of(variable: Option<&str>, debug: bool) -> Self {

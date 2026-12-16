@@ -3,7 +3,7 @@ use clap_complete::engine::CompletionCandidate;
 use shoal_protocol::entities::Candidate;
 use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Accepts, Kind, Names, Typing, Word};
+use shoal_selectors::{Accepts, Kind, Names, Selector, Typing, Word};
 
 use super::super::typed::Typed;
 use crate::client::connection::CommandPaths;
@@ -30,7 +30,7 @@ pub(in crate::cli::completion) fn words(
 
 impl Typed {
     /// The entities the daemon names that complete `current` at a position
-    /// that `accepts`.
+    /// that `accepts`, with the machines of the hub where it takes them.
     pub(super) async fn selector_entities(
         &self,
         paths: &CommandPaths,
@@ -39,26 +39,48 @@ impl Typed {
     ) -> Result<Vec<CompletionCandidate>> {
         let typing = Typing::of(current);
         let kinds = accepts.numbered(&typing);
-        let mut candidates = Vec::new();
         if kinds.is_empty() {
-            return Ok(candidates);
+            return Ok(Vec::new());
         }
         let owner = match typing {
             Typing::After(owner) => Some(owner),
             _ => None,
         };
-        // A machine in no hub has no members to list, which leaves the
-        // other kinds to complete.
-        if owner.is_none() && kinds.contains(&Kind::Machine) {
-            candidates.extend(super::machines::members(paths).await.unwrap_or_default());
+        let machines = owner.is_none() && kinds.contains(&Kind::Machine);
+        let (mut candidates, named) = tokio::join!(
+            self.machines(paths, machines),
+            self.named_entities(paths, kinds, owner)
+        );
+        candidates.extend(named?);
+        Ok(candidates)
+    }
+
+    /// The hub's machines when `wanted`. Asking the hub may take long, and
+    /// a machine in no hub has none to list, so a lookup that fails or
+    /// outlasts its part of the limit leaves the other kinds to complete.
+    async fn machines(&self, paths: &CommandPaths, wanted: bool) -> Vec<CompletionCandidate> {
+        if !wanted {
+            return Vec::new();
         }
-        let context = match owner.is_none() && kinds.iter().any(|kind| IN_CONTEXT.contains(kind)) {
+        let members = tokio::time::timeout(self.limit.remote(), super::machines::members(paths));
+        members.await.ok().and_then(Result::ok).unwrap_or_default()
+    }
+
+    /// The entities of `kinds` this machine's daemon names after `owner`,
+    /// or without one in the space the command acts in.
+    async fn named_entities(
+        &self,
+        paths: &CommandPaths,
+        kinds: Vec<Kind>,
+        owner: Option<Selector>,
+    ) -> Result<Vec<CompletionCandidate>> {
+        let alone = owner.is_none();
+        let context = match alone && kinds.iter().any(|kind| IN_CONTEXT.contains(kind)) {
             true => self.context_space(paths).await?,
             false => None,
         };
         let named = crate::client::spaces::selector_candidates(paths, kinds, owner, context);
-        candidates.extend(named.await?.iter().map(entity_candidate));
-        Ok(candidates)
+        Ok(named.await?.iter().map(entity_candidate).collect())
     }
 
     /// The space a selector without its owner takes its owner from: the
