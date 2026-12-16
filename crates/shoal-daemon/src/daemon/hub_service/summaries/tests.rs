@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
+    references::WrittenIn,
     space_names::SpaceSelector,
     threads::{NewPost, ThreadKind, ThreadNumber, ThreadOpening},
 };
@@ -53,6 +54,7 @@ async fn machine() -> Machine {
             ThreadOpening::named("Which database?"),
             Some(ThreadKind::Question),
             Some(&SpaceSelector::id(&parent.id)),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -82,6 +84,7 @@ async fn post(machine: &Machine, text: &str) {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

@@ -152,7 +152,7 @@ impl Method for Open {
         };
         let to = current::optional_space(context, self.to).await?;
         let from = current::optional_space(context, self.from).await?;
-        let opened = threads::open(opening, self.kind, to, from);
+        let opened = threads::open(opening, self.kind, to, from, current::written_in(context));
         Ok(*opened.send(&context.daemon).await?)
     }
 }
@@ -208,6 +208,7 @@ impl Method for Post {
             self.code,
             edits,
             from,
+            current::written_in(context),
         )
         .await
     }

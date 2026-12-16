@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_protocol::references::WrittenIn;
 use std::{fs, path::PathBuf};
 
 use shoal_protocol::{
@@ -42,6 +43,7 @@ async fn a_post_s_code_reaches_the_other_side_at_its_lines_with_its_snippet() {
             Vec::new(),
             code,
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -83,6 +85,7 @@ async fn expiry_lets_go_of_the_versions_of_threads_that_went() {
         Vec::new(),
         code,
         Vec::new(),
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -116,6 +119,7 @@ async fn about_parser(tree: &super::threads::Tree, lines: &str) -> ThreadNumber 
         Vec::new(),
         code,
         Vec::new(),
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -188,6 +192,7 @@ async fn a_reader_points_at_code_in_a_worktree_it_reads() {
             Vec::new(),
             code,
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

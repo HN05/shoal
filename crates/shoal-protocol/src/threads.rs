@@ -443,6 +443,15 @@ impl ThreadOpening {
             (None, true) => None,
         }
     }
+
+    /// [`Self::post_text`], to change.
+    pub fn post_text_mut(&mut self) -> Option<&mut String> {
+        match (&mut self.body, self.code.is_empty()) {
+            (Some(body), _) => Some(body),
+            (None, false) => Some(&mut self.name),
+            (None, true) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

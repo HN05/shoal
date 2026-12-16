@@ -1,6 +1,7 @@
 //! What starting a demo needs of the rest of the daemon: the space's
 //! settings, its simulator, its coordinator and the worker that places the
 //! demo through a terminal host.
+use shoal_protocol::references::WrittenIn;
 use std::process::Stdio;
 
 use anyhow::{Context as _, Result};
@@ -47,7 +48,14 @@ impl Alerts for Manager {
     fn send_up<'a>(&'a self, caller: &'a Caller, message: String) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             (self.coordination)
-                .send_alert(self, caller, AlertTarget::Up, message, Vec::new())
+                .send_alert(
+                    self,
+                    caller,
+                    AlertTarget::Up,
+                    message,
+                    Vec::new(),
+                    &WrittenIn::HERE,
+                )
                 .await?;
             Ok(())
         })

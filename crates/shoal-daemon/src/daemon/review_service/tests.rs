@@ -1,5 +1,6 @@
 use crate::time::UnixTime;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::references::WrittenIn;
 use std::sync::Arc;
 
 use super::*;
@@ -204,6 +205,7 @@ async fn write_review(manager: &Arc<Manager>, reviewer: &Workspace) {
             kind: None,
             to: None,
             from: None,
+            written_in: WrittenIn::HERE,
         }
         .into(),
         ReviewMethod::SubmitReview {
@@ -502,7 +504,15 @@ async fn a_reopened_finding_forwarded_away_still_counts_in_the_latest_review() {
     let mut forwarded = finding;
     for (caller, to) in [(&workspace.id, None), (&reviewer.id, Some(&helper))] {
         let thread = (manager.coordination)
-            .forward_thread(&**manager, &in_space(caller), forwarded, to, None, false)
+            .forward_thread(
+                &**manager,
+                &in_space(caller),
+                forwarded,
+                to,
+                None,
+                false,
+                &WrittenIn::HERE,
+            )
             .await
             .unwrap();
         forwarded = ThreadNumber::Full(thread.number);
@@ -588,12 +598,12 @@ async fn sync_dismisses_reopens_and_posts_in_a_finding_through_coordination() {
     threads.reopen(&dismissed).await.unwrap();
     let reopened = finding(manager.clone()).await;
     assert!(reopened.is_open(), "{:?}", reopened.resolution);
-    let posted = threads.post_for_user(&reopened, "**ann** on the forge:\n\nStill there.".into());
+    let text = "**ann** on the forge:\n\nStill in [[s99]].".to_owned();
+    let posted = threads.post_for_user(&reopened, text.clone());
     let posted = posted.await.unwrap();
     let last = posted
         .posts
         .last()
         .map(|post| (post.sender, post.post.text.clone()));
-    let text = "**ann** on the forge:\n\nStill there.".to_owned();
     assert_eq!(last, Some((shoal_protocol::threads::Sender::User, text)));
 }

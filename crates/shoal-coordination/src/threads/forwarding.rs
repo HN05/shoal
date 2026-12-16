@@ -3,7 +3,7 @@ use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::{
     model::Located,
-    references::Mention,
+    references::{Mention, WrittenIn},
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
@@ -148,6 +148,10 @@ fn reopened_text(before: &Thread, after: &Thread, forward: &Post) -> String {
 }
 
 impl Coordination {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what the forward says, beside the daemon"
+    )]
     pub async fn forward_thread(
         &self,
         daemon: &dyn Daemon,
@@ -156,6 +160,7 @@ impl Coordination {
         to: Option<&SpaceSelector>,
         note: Option<String>,
         unlink: bool,
+        written_in: &WrittenIn,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let side = self.acting_side(daemon, caller, &thread).await?;
@@ -164,7 +169,7 @@ impl Coordination {
         if !note.is_empty() {
             crate::validate::agent_message(&note).context("invalid note")?;
         }
-        let mentions = self.mentions(daemon, caller, &note).await?;
+        let mentions = self.mentions(daemon, caller, written_in, &note).await?;
         let successor = match side {
             Side::Holder => self.next_holder(daemon, &thread, to).await?,
             Side::Opener => self.next_opener(daemon, &thread, to).await?,

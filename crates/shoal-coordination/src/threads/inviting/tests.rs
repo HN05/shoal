@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::{space_names::SpaceSelector, threads::Thread};
 
 use crate::alerts::AlertKind;
@@ -20,6 +21,7 @@ async fn invite(
             full(thread),
             spaces,
             note.map(String::from),
+            &WrittenIn::HERE,
         )
         .await
 }

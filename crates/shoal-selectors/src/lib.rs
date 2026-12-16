@@ -23,7 +23,7 @@ pub use filters::{Filter, Filters, Term};
 pub use kinds::Kind;
 pub use positions::Position;
 pub use readers::Reader;
-pub use references::{Referent, Written, reference_spans, references};
+pub use references::{Bracketed, Referent, Written, bracketed_spans, reference_spans, references};
 pub use refusals::Refusal;
 pub use relations::Relation;
 pub use sections::{Section, Shown, Viewed};

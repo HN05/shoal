@@ -5,6 +5,7 @@ use shoal_protocol::{
     files::NewFile,
     item_numbers::ItemNumber,
     protocol::ThreadMethod,
+    references::WrittenIn,
     space_names::SpaceSelector,
     threads::{
         Answer, Listing, NewPost, Post, Resolving, Thread, ThreadKind, ThreadNumber, ThreadOpening,
@@ -15,25 +16,27 @@ use shoal_protocol::{
 use crate::connection::{Daemon, Prepared, await_reply, request};
 
 /// Open a thread of `kind` with the space `to`, else with the caller's
-/// coordinator or the user, acting as the space `from`, with `opening`.
-/// Without a kind it joins the caller's pending review of `to`, else is a
-/// question.
+/// coordinator or the user, acting as the space `from`, with `opening`,
+/// written where `written_in` says. Without a kind it joins the caller's
+/// pending review of `to`, else is a question.
 pub fn open(
     opening: ThreadOpening,
     kind: Option<ThreadKind>,
     to: Option<SpaceSelector>,
     from: Option<SpaceSelector>,
+    written_in: WrittenIn,
 ) -> Prepared<Box<Thread>> {
     Prepared::new(ThreadMethod::OpenThread {
         opening,
         kind,
         to,
         from,
+        written_in,
     })
 }
 
-/// Post `post` in `thread`, refused where `expected` names another
-/// thread's key than the one at that number.
+/// Post `post`, written where `written_in` says, in `thread`, refused where
+/// `expected` names another thread's key than the one at that number.
 #[expect(
     clippy::too_many_arguments,
     reason = "what the post says, beside the daemon"
@@ -47,6 +50,7 @@ pub async fn post(
     code: Vec<NewCodeRef>,
     edits: Vec<shoal_protocol::edits::EditNumber>,
     from: Option<SpaceSelector>,
+    written_in: WrittenIn,
 ) -> Result<Thread> {
     let method = ThreadMethod::Post {
         thread,
@@ -56,6 +60,7 @@ pub async fn post(
         edits,
         expected,
         from,
+        written_in,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
@@ -83,6 +88,7 @@ pub async fn answer(
         code,
         changes,
         from,
+        WrittenIn::PlainText,
     )
     .await
 }
@@ -105,7 +111,8 @@ pub async fn replied_in_chat(
 
 /// Forward the role in the thread `thread` of the space `from` acts as, its
 /// opener's or holder's, to `to`, else to that party's coordinator or the
-/// user, with `note`; `from` stays linked to it unless `unlink`.
+/// user, with `note`, written where `written_in` says; `from` stays linked
+/// to it unless `unlink`.
 pub async fn forward(
     daemon: &impl Daemon,
     thread: ThreadNumber,
@@ -113,6 +120,7 @@ pub async fn forward(
     note: Option<String>,
     unlink: bool,
     from: Option<SpaceSelector>,
+    written_in: WrittenIn,
 ) -> Result<Thread> {
     let method = ThreadMethod::ForwardThread {
         thread,
@@ -120,25 +128,28 @@ pub async fn forward(
         note,
         unlink,
         from,
+        written_in,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
 
 /// Bring the spaces `spaces` names, space 0 for the user, into the thread
 /// `thread` as participants, as the space `from` acts as, with `note`
-/// saying why.
+/// saying why, written where `written_in` says.
 pub async fn invite(
     daemon: &impl Daemon,
     thread: ThreadNumber,
     spaces: Vec<SpaceSelector>,
     note: Option<String>,
     from: Option<SpaceSelector>,
+    written_in: WrittenIn,
 ) -> Result<Thread> {
     let method = ThreadMethod::InviteToThread {
         thread,
         spaces,
         note,
         from,
+        written_in,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }

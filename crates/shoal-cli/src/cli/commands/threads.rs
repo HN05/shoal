@@ -24,6 +24,7 @@ use shoal_protocol::{
     code::NewCodeRef,
     item_numbers::ItemNumber,
     model::Relation,
+    references::WrittenIn,
     reviews::Severity,
     space_names::SpaceSelector,
     threads::{OutcomeKind, Resolving, Side, ThreadKind, ThreadNumber, ThreadOpening},
@@ -110,7 +111,8 @@ pub(super) async fn open(
             Some(ui::select_space(ctx, space, Fallback::Picker(&opening)).await?)
         }
     };
-    let thread = threads::open(given, kind, to, from)
+    let written_in = WrittenIn::Here(ui::current_directory()?);
+    let thread = threads::open(given, kind, to, from, written_in)
         .send(&ctx.paths)
         .await?;
     let number = thread.number;
@@ -154,7 +156,9 @@ pub(super) async fn forward(
     unlink: bool,
 ) -> Result<i32> {
     let from = acting_space(ctx).await?;
-    let thread = threads::forward(&ctx.paths, number, space, note, unlink, from).await?;
+    let written_in = WrittenIn::Here(ui::current_directory()?);
+    let forwarded = threads::forward(&ctx.paths, number, space, note, unlink, from, written_in);
+    let thread = forwarded.await?;
     let forward = (thread.posts.last()).context("the forward was not recorded")?;
     let side = forward.side.context("a forward comes from a side")?;
     ctx.emit(
@@ -179,7 +183,8 @@ pub(super) async fn invite(
     note: Option<String>,
 ) -> Result<i32> {
     let from = acting_space(ctx).await?;
-    let thread = threads::invite(&ctx.paths, number, spaces, note, from).await?;
+    let written_in = WrittenIn::Here(ui::current_directory()?);
+    let thread = threads::invite(&ctx.paths, number, spaces, note, from, written_in).await?;
     let invite = (thread.posts.last()).context("the invite was not recorded")?;
     let invited: Vec<String> = invite.invited.iter().map(|party| party.label()).collect();
     ctx.emit(
@@ -295,7 +300,15 @@ fn linked_thread(args: Vec<String>, linked: bool) -> Result<ItemNumber> {
 
 /// Its name and opener decide nothing of which spaces it reaches.
 pub(super) fn opening(kind: Option<ThreadKind>) -> Acting {
-    Acting::request(move |to| threads::open(ThreadOpening::default(), kind, Some(to), None))
+    Acting::request(move |to| {
+        threads::open(
+            ThreadOpening::default(),
+            kind,
+            Some(to),
+            None,
+            WrittenIn::HERE,
+        )
+    })
 }
 
 #[cfg(test)]

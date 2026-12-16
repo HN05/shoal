@@ -1,4 +1,5 @@
 use crate::scope::Caller;
+use shoal_protocol::references::WrittenIn;
 use std::{fs, path::PathBuf};
 
 use shoal_protocol::{
@@ -37,6 +38,7 @@ async fn about_parser(tree: &Tree, lines: &str) -> ThreadNumber {
         Vec::new(),
         code,
         Vec::new(),
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -68,6 +70,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
             Vec::new(),
             elsewhere,
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await;
     let refused = posted.unwrap_err().to_string();
@@ -83,6 +86,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
             Vec::new(),
             past_the_end,
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await;
     let refused = posted.unwrap_err().to_string();
@@ -101,6 +105,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
             Vec::new(),
             backwards,
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await;
     let refused = posted.unwrap_err().to_string();
@@ -128,6 +133,7 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
             },
             Some(ThreadKind::Request),
             Some(&to),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -199,6 +205,7 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
             Vec::new(),
             code,
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -247,6 +254,7 @@ async fn a_thread_whose_opening_post_is_refused_is_never_opened() {
             },
             Some(ThreadKind::Request),
             None,
+            &WrittenIn::HERE,
         )
         .await;
     let refused = opened.unwrap_err().to_string();

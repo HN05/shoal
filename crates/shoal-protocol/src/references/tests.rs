@@ -206,3 +206,31 @@ fn a_quoted_text_with_an_unpaired_backtick_ends_its_paragraph() {
         "A: Run `then r12/pr42 (Fix login, open)\n\n\nReply with `shoal send t3`"
     );
 }
+
+#[test]
+fn a_quoted_text_escapes_each_reference_it_did_not_resolve() {
+    let space = [mention("s3", "s3", vec![entity("s3", "Docs", "working")])];
+    let mut quoted = Vec::new();
+    let unresolved = quote(r"See [[s3]] and \[[s4]]", &[], &mut quoted);
+    let note = quote("Read [[s3]]", &space, &mut quoted);
+    assert_eq!(unresolved, r"See \[[s3]] and \[[s4]]");
+    assert_eq!(
+        rendered_mentions(&format!("{unresolved}\n{note}"), &quoted),
+        "See [[s3]] and [[s4]]\nRead s3 (Docs, working)"
+    );
+}
+
+#[test]
+fn a_plain_text_reads_as_written_beside_a_reference_of_its_selector() {
+    let pr = [mention(
+        "r12/pr42",
+        "r12/pr42",
+        vec![entity("r12/pr42", "Fix login", "open")],
+    )];
+    let written = "Thread [[r12/pr42]], not `[[r12/pr42]]`";
+    let text = labelled(written, "See [[r12/pr42]]");
+    assert_eq!(
+        rendered_mentions(&text, &pr),
+        format!("{written} See r12/pr42 (Fix login, open)")
+    );
+}

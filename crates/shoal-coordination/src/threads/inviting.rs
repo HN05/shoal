@@ -3,7 +3,7 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::Located,
-    references::Mention,
+    references::{Mention, WrittenIn},
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Thread, ThreadNumber, ThreadSpace},
 };
@@ -95,6 +95,7 @@ impl Coordination {
         number: ThreadNumber,
         spaces: &[SpaceSelector],
         note: Option<String>,
+        written_in: &WrittenIn,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
         ensure_open(&thread)?;
@@ -108,7 +109,7 @@ impl Coordination {
             posting::validate_text(note).context("invalid note")?;
         }
         let mentions = match &note {
-            Some(note) => self.mentions(daemon, caller, note).await?,
+            Some(note) => self.mentions(daemon, caller, written_in, note).await?,
             None => Vec::new(),
         };
         self.posting_side(daemon, caller, &thread).await?;

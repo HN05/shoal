@@ -8,6 +8,7 @@ use crate::protocol::{
 use anyhow::Result;
 use shoal_protocol::agent_ends::{EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::executions::TrackedAgent;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadOpening;
 use shoal_store::test_support::refusals::Refusal;
@@ -762,6 +763,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             ThreadOpening::named("Database"),
             Some(shoal_protocol::threads::ThreadKind::Question),
             None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -779,6 +781,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

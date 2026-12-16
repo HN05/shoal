@@ -3,6 +3,7 @@ use crate::daemon::test_support::{
     readers::{NARROW, READING, allowed, workspace_beside_readers},
 };
 use crate::protocol::ThreadMethod;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadState;
 
@@ -37,6 +38,7 @@ fn a_post_that_names_its_thread_s_key_is_no_reviewer_s_write() {
         edits: Vec::new(),
         expected,
         from: None,
+        written_in: WrittenIn::HERE,
     };
     assert!(super::writes_review(&post(None)));
     assert!(!super::writes_review(&post(Some(40))));
@@ -62,6 +64,7 @@ async fn a_holder_lists_a_thread_by_its_own_number() {
         kind: Some(ThreadKind::Question),
         to,
         from: None,
+        written_in: WrittenIn::HERE,
     };
     let (lead_caller, below_caller) = (
         caller_in(&SpaceSelector::id(&lead.id)),

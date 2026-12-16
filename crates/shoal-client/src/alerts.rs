@@ -15,6 +15,7 @@ use crate::connection::Stream;
 use crate::connection::{
     Daemon, Prepared, open_buffered, pages, reconnect, request, stream_closed,
 };
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     chat_marks::ChatMarked,
@@ -103,15 +104,19 @@ pub async fn clear(daemon: &impl Daemon) -> Result<Cleared> {
     request(daemon, AlertMethod::ClearAlerts).await
 }
 
+/// Send `message`, written where `written_in` says, to `to`, acting as the
+/// space `from`.
 pub fn send(
     to: AlertTarget,
     from: Option<SpaceSelector>,
+    written_in: WrittenIn,
     message: String,
     attachments: Vec<NewFile>,
 ) -> Prepared<Sent> {
     Prepared::new(AlertMethod::SendAlert {
         to,
         from,
+        written_in,
         message,
         attachments,
     })

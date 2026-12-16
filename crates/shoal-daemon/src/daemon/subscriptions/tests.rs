@@ -5,6 +5,7 @@ use crate::{
     protocol::{self, Request, SubscriptionMethod},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::subscriptions::records::{Record, RecordKey, RecordKind, Topic};
 
 fn repository(id: &str, name: &str) -> (RecordKey, (Record, serde_json::Value)) {
@@ -294,6 +295,7 @@ async fn a_subscription_carries_no_read_alert_the_view_keeps() {
             to,
             "Rebase onto main".into(),
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

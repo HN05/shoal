@@ -1,6 +1,7 @@
+use std::path::Path;
+
 use anyhow::{Result, bail};
 use shoal_daemon_base::callers::Caller;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::references::{MAX_MEMBERS, Mention, Mentioned};
 use shoal_protocol::status_lines::Line;
@@ -10,28 +11,38 @@ use crate::daemon::Daemon;
 use crate::lines::Describing;
 use crate::sets::{self, Candidate};
 
-/// The entities the reference `written` names for `caller`, writing in the
-/// space `context`, as they stand now, its selectors in full. A reference
-/// to one entity that names none, or that cannot be read, is refused; a set
-/// keeps its first [`MAX_MEMBERS`] members and counts the rest.
+/// The entities the reference `written` names for `caller`, writing in its
+/// current space, which the user's working directory `directory` decides,
+/// as they stand now, its selectors in full. A reference to one entity that
+/// names none, or that cannot be read, is refused; a set keeps its first
+/// [`MAX_MEMBERS`] members and counts the rest.
 pub async fn mention(
     daemon: &dyn Daemon,
     caller: &Caller,
-    context: Option<&SpaceId>,
+    directory: Option<&Path>,
     written: Written,
 ) -> Result<Mention> {
     let query = match written.referent {
         Referent::Query(query) => query,
         Referent::Current(current) => {
-            let resolved = crate::resolve_current(daemon, caller, None, current).await?;
+            let resolved = crate::resolve_current(daemon, caller, directory, current).await?;
             Query::One(resolved.selector)
         }
     };
+    let space = crate::current::current_space(daemon, caller, directory).await?;
+    let context = space.and_then(|space| space.id.unless_root());
     let page = Page {
         limit: Some(MAX_MEMBERS as u32),
         after: None,
     };
-    let paged = sets::paged(daemon, caller, context, std::slice::from_ref(&query), &page).await?;
+    let paged = sets::paged(
+        daemon,
+        caller,
+        context.as_ref(),
+        std::slice::from_ref(&query),
+        &page,
+    )
+    .await?;
     let graph = match paged.graph {
         Some(graph) => graph,
         None => sets::load(daemon, caller).await?,

@@ -12,6 +12,7 @@ use shoal_protocol::{
     files::Attacher,
     model::{HoldPlacer, Space},
     progress::{Blocker, ProgressChange},
+    references::WrittenIn,
     space_names::SpaceSelector,
     space_state::{AgentStage, Claim, Presence, StartKind},
     state::{AgentState, BlockerKind},
@@ -198,8 +199,14 @@ fn thread_opens<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, 
         };
         let caller = caller_in(&SpaceSelector::id(&id));
         let kind = Some(ThreadKind::Question);
-        let opened =
-            (code.manager.coordination).open_thread(&*code.manager, &caller, opening, kind, None);
+        let opened = (code.manager.coordination).open_thread(
+            &*code.manager,
+            &caller,
+            opening,
+            kind,
+            None,
+            &WrittenIn::HERE,
+        );
         let number = ThreadNumber::Full(opened.await?.number);
         code.threads.entry(name).or_default().push(number);
         Ok(())

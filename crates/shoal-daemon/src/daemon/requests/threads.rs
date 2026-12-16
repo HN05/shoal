@@ -70,12 +70,17 @@ pub(super) async fn handle(
             kind,
             to,
             from,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
-            let opened =
-                manager
-                    .coordination
-                    .open_thread(&**manager, &acting, opening, kind, to.as_ref());
+            let opened = manager.coordination.open_thread(
+                &**manager,
+                &acting,
+                opening,
+                kind,
+                to.as_ref(),
+                &written_in,
+            );
             thread(manager, &acting, opened.await?)
         }
         ThreadMethod::OpenComment { workspace, opening } => {
@@ -104,6 +109,7 @@ pub(super) async fn handle(
             edits,
             expected,
             from,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
             super::influences::record_post(manager, &acting, number).await?;
@@ -115,6 +121,7 @@ pub(super) async fn handle(
                 attachments,
                 code,
                 edits,
+                &written_in,
             );
             thread(manager, &acting, posted.await?)
         }
@@ -142,6 +149,7 @@ pub(super) async fn handle(
             note,
             unlink,
             from,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
             let forwarded = manager.coordination.forward_thread(
@@ -151,6 +159,7 @@ pub(super) async fn handle(
                 to.as_ref(),
                 note,
                 unlink,
+                &written_in,
             );
             thread(manager, &acting, forwarded.await?)
         }
@@ -159,11 +168,18 @@ pub(super) async fn handle(
             spaces,
             note,
             from,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
             super::influences::record_invite(manager, &acting, number, &spaces).await?;
-            let invited =
-                (manager.coordination).invite_to_thread(&**manager, &acting, number, &spaces, note);
+            let invited = (manager.coordination).invite_to_thread(
+                &**manager,
+                &acting,
+                number,
+                &spaces,
+                note,
+                &written_in,
+            );
             thread(manager, &acting, invited.await?)
         }
         ThreadMethod::ResolveThread {

@@ -6,6 +6,7 @@ use crate::state::WorkspaceState;
 use crate::workspace::checkpoints::*;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
+use shoal_protocol::references::WrittenIn;
 use std::fs;
 
 struct Fixture {
@@ -638,6 +639,7 @@ impl Edits<'_> {
             ThreadOpening::named(name),
             Some(ThreadKind::Request),
             None,
+            &WrittenIn::HERE,
         );
         opened.await.unwrap()
     }

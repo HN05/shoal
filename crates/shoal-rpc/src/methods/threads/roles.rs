@@ -51,7 +51,16 @@ impl Method for Forward {
         let to = current::optional_space(context, self.to).await?;
         let from = current::optional_space(context, self.from).await?;
         let daemon = &context.daemon;
-        threads::forward(daemon, self.thread.0, to, self.note, self.unlink, from).await
+        threads::forward(
+            daemon,
+            self.thread.0,
+            to,
+            self.note,
+            self.unlink,
+            from,
+            current::written_in(context),
+        )
+        .await
     }
 }
 
@@ -89,7 +98,15 @@ impl Method for Invite {
             spaces.push(current::space(context, space).await?);
         }
         let from = current::optional_space(context, self.from).await?;
-        threads::invite(&context.daemon, self.thread.0, spaces, self.note, from).await
+        threads::invite(
+            &context.daemon,
+            self.thread.0,
+            spaces,
+            self.note,
+            from,
+            current::written_in(context),
+        )
+        .await
     }
 }
 

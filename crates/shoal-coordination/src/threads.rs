@@ -9,6 +9,7 @@ use shoal_protocol::{
     hub::Member,
     model::Located,
     protocol::{Body, Operation, ThreadMethod},
+    references::WrittenIn,
     reviews::{ReviewId, Severity},
     space_names::SpaceSelector,
     threads::{Finding, Holder, Side, Thread, ThreadKind, ThreadOpening, ThreadSpace},
@@ -85,6 +86,7 @@ impl Coordination {
         opening: ThreadOpening,
         kind: Option<ThreadKind>,
         to: Option<&SpaceSelector>,
+        written_in: &WrittenIn,
     ) -> Result<Thread> {
         validate(&opening)?;
         ensure!(
@@ -105,11 +107,12 @@ impl Coordination {
                     *located.id() != own,
                     "a space opens a thread with another space"
                 );
-                if kind.is_none()
-                    && let Some(thread) =
-                        comment_elsewhere(daemon, caller, &located, &opening).await?
-                {
-                    return Ok(thread);
+                if kind.is_none() {
+                    let comment =
+                        self.comment_elsewhere(daemon, caller, &located, &opening, written_in);
+                    if let Some(thread) = comment.await? {
+                        return Ok(thread);
+                    }
                 }
                 let reached = self
                     .reaches(daemon, caller, located.id(), Question::Control)
@@ -129,7 +132,7 @@ impl Coordination {
             }
         };
         let opened = Opened { kind, ..opened };
-        let thread = self.record_opened(daemon, caller, opened, opening).await?;
+        let thread = (self.record_opened(daemon, caller, opened, opening, written_in)).await?;
         thread.context("a thread that joins no review is a question")
     }
 
@@ -147,7 +150,8 @@ impl Coordination {
             only_comment: true,
             ..Opened::by(Caller::root(), holder.id.clone(), Some(holder))
         };
-        self.record_opened(daemon, caller, opened, opening).await
+        self.record_opened(daemon, caller, opened, opening, &WrittenIn::PlainText)
+            .await
     }
 
     async fn record_opened(
@@ -156,10 +160,11 @@ impl Coordination {
         caller: &Caller,
         opened: Opened,
         opening: ThreadOpening,
+        written_in: &WrittenIn,
     ) -> Result<Option<Thread>> {
         let outside = self.records.clone();
         let (name, severity) = (opening.name.clone(), opening.severity);
-        let opening = self.opening_post(daemon, caller, opening).await?;
+        let opening = (self.opening_post(daemon, caller, opening, written_in)).await?;
         let recorded = self
             .store
             .write(move |tx| {
@@ -203,12 +208,13 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         opening: ThreadOpening,
+        written_in: &WrittenIn,
     ) -> Result<Option<Opening>> {
         let Some(text) = opening.post_text().map(str::to_owned) else {
             return Ok(None);
         };
         let code = self.new_code(daemon, caller, opening.code).await?;
-        let mentions = self.mentions(daemon, caller, &text).await?;
+        let mentions = self.mentions(daemon, caller, written_in, &text).await?;
         let poster = self
             .poster(daemon, caller, Some(Side::Opener), &Holder::User)
             .await?;
@@ -237,29 +243,51 @@ impl Coordination {
     }
 }
 
-/// Only the machine that runs the workspace knows whether it keeps such a
-/// review, so failing to ask it refuses the thread.
-async fn comment_elsewhere(
-    daemon: &dyn Daemon,
-    caller: &Caller,
-    located: &Located,
-    opening: &ThreadOpening,
-) -> Result<Option<Thread>> {
-    let Located::Elsewhere { space, machine } = located else {
-        return Ok(None);
-    };
-    if space.space.worktree.is_none() {
-        return Ok(None);
+impl Coordination {
+    /// Only the machine that runs the workspace knows whether it keeps such a
+    /// review, so failing to ask it refuses the thread.
+    async fn comment_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        located: &Located,
+        opening: &ThreadOpening,
+        written_in: &WrittenIn,
+    ) -> Result<Option<Thread>> {
+        let Located::Elsewhere { space, machine } = located else {
+            return Ok(None);
+        };
+        if space.space.worktree.is_none() {
+            return Ok(None);
+        }
+        let opening = (self.rendered_opening(daemon, caller, opening, written_in)).await?;
+        let opened = ask_comment(daemon, caller, machine, &space.space.id, &opening);
+        opened.await.with_context(|| {
+            format!(
+                "machine {} keeps any review of {} and could not open the thread as its \
+                 comment; open a question with --kind question",
+                machine.name,
+                shoal_protocol::space_names::label(space.space.number, &space.space.name)
+            )
+        })
     }
-    let opened = ask_comment(daemon, caller, machine, &space.space.id, opening);
-    opened.await.with_context(|| {
-        format!(
-            "machine {} keeps any review of {} and could not open the thread as its comment; \
-             open a question with --kind question",
-            machine.name,
-            shoal_protocol::space_names::label(space.space.number, &space.space.name)
-        )
-    })
+
+    /// `opening`, its post's references written out by whole selector for
+    /// another machine, which cannot resolve them where `caller` wrote them.
+    pub(crate) async fn rendered_opening(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        opening: &ThreadOpening,
+        written_in: &WrittenIn,
+    ) -> Result<ThreadOpening> {
+        let mut opening = opening.clone();
+        if let Some(text) = opening.post_text_mut() {
+            let rendered = self.rendered_whole(daemon, caller, written_in, text);
+            *text = rendered.await?;
+        }
+        Ok(opening)
+    }
 }
 
 async fn ask_comment(

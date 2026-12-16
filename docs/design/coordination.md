@@ -509,12 +509,15 @@ a post's references in one list.
 
 A post's or an alert's text names an entity with a selector between double
 brackets: `[[t5]]`, `[[r12/pr42]]`, `[[s3/s:-done]]` or `[[pr.]]`. Bare text,
-and a selector inside Markdown code, is never a reference, so a writer can
-still quote the syntax. `shoal-selectors` parses them.
+a selector inside Markdown code and one a backslash escapes, as
+`\[[pr42]]`, is never a reference, so a writer can still quote the syntax.
+`shoal-selectors` parses them.
 
 Shoal resolves the references when the text is written, through
 `shoal-resolver` in the writer's context: `t5` is the writer's space's thread,
-and `.` the writer's space. A reference to one entity that names none, or
+and `.` the writer's space. The user's space is the workspace whose worktree
+holds their working directory, which the CLI sends with the text, as for the
+user's other selectors. A reference to one entity that names none, or
 whose entity cannot be read, such as a PR its forge does not have, refuses
 the post or the alert, as an unknown or misspelled selector does. A set keeps
 its first 20 members of that moment, counts the rest and keeps its selector.
@@ -531,15 +534,23 @@ number where its space numbers the thread. A thread's reader gets them when it r
 thread, and an alert's recipient when it reads the alert. An alert that
 quotes several posts, such as one that brings a forwarded or invited party
 into a thread, writes each quoted reference by its whole selector, so two
-writers' `[[t5]]` stay two threads. Two alerts with the same text but
-different references are two alerts.
+writers' `[[t5]]` stay two threads. It escapes a quoted post's brackets
+that name nothing, such as those of a post recorded without resolving its
+references, so a quoted reference by the same whole selector cannot give
+them its entity. Everything else an alert writes around the texts it quotes,
+such as thread names, authors, surfaces and hints, has its brackets escaped
+too, and each snippet or edit it shows is a code block of its own, so the
+alert holds a reference only where a quoted text does. Two alerts with the
+same text but different references are two alerts.
 
 `shoal-protocol` renders a text with its references as plain text, which the
 CLI, Quay and the hooks that deliver alerts to agents share: each `[[selector]]`
 becomes the selector the reader reads, with what it named, such as
-`pr42 (Fix login, open)`. An alert sent to another machine's space, or
-passed up to a coordinator there, goes there rendered with whole selectors,
-since that machine cannot read the writer's context. A reference to a post or review of an issue or
+`pr42 (Fix login, open)`, and an escaped one drops its backslash. A post, note, comment or alert sent to another
+machine's space, or an alert passed up to a coordinator there, goes there
+rendered with whole selectors, since that machine cannot read the writer's
+context. The request says it was written in plain text, so that machine
+parses no reference in it, even one an entity's name holds. A reference to a post or review of an issue or
 PR is refused when that issue or PR cannot be read. The user's one-line notice of a post renders its references
 before joining the post's lines, since joining them can change what Markdown
 reads as code, and so carries no references to render again. A quoted post of several lines starts a block of
@@ -548,7 +559,9 @@ paragraph, so the alert's own text cannot make its references code.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their
-references.
+references. Text that Shoal relays
+from an agent it runs through ACP, such as a question for the user, is
+plain text too, since that agent was never told of references.
 
 ### Code references belong to posts
 

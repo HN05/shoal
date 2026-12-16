@@ -10,7 +10,7 @@ use super::super::{Manager, scope::Caller};
 /// Who acts: a scoped caller, or the user acting as the space `from`
 /// names, as a session in it that Shoal did not start does, or else the
 /// user at space 0.
-pub(super) async fn acting(
+pub(in crate::daemon) async fn acting(
     manager: &Manager,
     caller: &Caller,
     from: Option<SpaceSelector>,

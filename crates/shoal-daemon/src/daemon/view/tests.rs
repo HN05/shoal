@@ -1,4 +1,5 @@
 use shoal_protocol::progress::ProgressChange;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::subscriptions::records::{Record, RecordKind};
 
@@ -257,6 +258,7 @@ async fn an_alert_listing_keeps_a_space_agents_alert_once_read() {
             to,
             "Rebase onto main".into(),
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -348,6 +350,7 @@ async fn a_running_agent_s_record_names_its_turn_and_the_thread_it_works_for_as_
         ThreadOpening::named("Rebase"),
         Some(ThreadKind::Request),
         Some(&own),
+        &WrittenIn::HERE,
     );
     let number = opened.await.unwrap().number;
     (manager.coordination)

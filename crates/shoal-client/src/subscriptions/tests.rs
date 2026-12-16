@@ -11,6 +11,7 @@ use shoal_protocol::alerts::Sender;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::model::{HoldPlacer, Relation};
 use shoal_protocol::protocol::{self, ErrorCode, RemoteError, Request, SubscriptionMethod};
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::subscriptions::{
     Update,
@@ -72,6 +73,7 @@ async fn ask(manager: &shoal_daemon::test_daemon::Manager, id: &SpaceId) -> Thre
         ThreadOpening::named(name),
         Some(ThreadKind::Question),
         None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -87,6 +89,7 @@ async fn ask(manager: &shoal_daemon::test_daemon::Manager, id: &SpaceId) -> Thre
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap()
@@ -193,6 +196,7 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
             shoal_protocol::protocol::AlertTarget::Up,
             "Ready for review".into(),
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

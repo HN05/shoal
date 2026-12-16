@@ -18,6 +18,7 @@ use shoal_protocol::{
 use tokio::sync::mpsc;
 
 use crate::{agents, reason, removing, starting};
+use shoal_protocol::references::WrittenIn;
 
 pub(crate) async fn send_in_order(
     connector: Connector,
@@ -59,6 +60,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
                 code,
                 changes,
                 None,
+                WrittenIn::HERE,
             );
             posted.await?;
         }
@@ -99,7 +101,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             let to = AlertTarget::Space {
                 space: SpaceSelector::from(space),
             };
-            alerts::send(to, None, text, Vec::new())
+            alerts::send(to, None, WrittenIn::HERE, text, Vec::new())
                 .send(connector)
                 .await?;
         }

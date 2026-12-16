@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use std::collections::BTreeSet;
 
 use shoal_daemon_base::signals::Wake;
@@ -151,6 +152,7 @@ async fn the_user_posts_after_the_space_a_thread_was_opened_in_goes() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

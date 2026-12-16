@@ -10,6 +10,7 @@ use crate::{
 };
 use shoal_coordination::alerts::*;
 use shoal_protocol::files::NewFile;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A parent workspace, a child below it and a sibling beside it.
@@ -51,9 +52,14 @@ async fn send(manager: &Manager, from: Option<&Workspace>, to: &Workspace, text:
     let to = AlertTarget::Space {
         space: SpaceSelector::id(&to.id),
     };
-    let sent = manager
-        .coordination
-        .send_alert(manager, &caller, to, text.into(), Vec::new());
+    let sent = manager.coordination.send_alert(
+        manager,
+        &caller,
+        to,
+        text.into(),
+        Vec::new(),
+        &WrittenIn::HERE,
+    );
     sent.await.unwrap().alerts[0]
 }
 
@@ -254,6 +260,7 @@ async fn files_alone_go_up_as_an_alert_and_text_alone_must_not_be_empty() {
             AlertTarget::Up,
             String::new(),
             attachments,
+            &WrittenIn::HERE,
         )
     };
     assert!(up(Vec::new()).await.is_err());

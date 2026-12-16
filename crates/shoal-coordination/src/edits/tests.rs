@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use std::fs;
 
 use shoal_ids::space_ids::SpaceNumber;
@@ -66,6 +67,7 @@ impl Fixture {
             ThreadOpening::named(name),
             Some(ThreadKind::Request),
             None,
+            &WrittenIn::HERE,
         );
         opened.await.unwrap()
     }
@@ -505,6 +507,7 @@ async fn expiry_inside_a_block_keeps_the_entries_a_thread_or_a_post_keeps() {
         Vec::new(),
         Vec::new(),
         own(&[2]),
+        &WrittenIn::HERE,
     );
     posted.await.unwrap();
     let store = &coordination.store;

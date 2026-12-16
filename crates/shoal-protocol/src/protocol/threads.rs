@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use super::{Forwarding, Lifetime, Target};
 use crate::code::NewCodeRef;
 use crate::item_numbers::ItemNumber;
+use crate::references::WrittenIn;
 use crate::space_names::SpaceSelector;
 use crate::threads::{
     CloseCause, NewPost, Resolving, ThreadKind, ThreadNumber, ThreadOpening, ThreadState,
@@ -27,6 +28,8 @@ pub enum ThreadMethod {
         /// not start does; a scoped caller acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
+        written_in: WrittenIn,
     },
     /// Open a comment of the caller's pending review of the workspace for a
     /// caller of another machine. The workspace's machine keeps the review
@@ -71,6 +74,8 @@ pub enum ThreadMethod {
         /// not start does; a scoped caller acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
+        written_in: WrittenIn,
     },
     /// The caller's agent posts in the thread in its conversation this
     /// turn: the turn's final message becomes the post. Answered with the
@@ -101,6 +106,8 @@ pub enum ThreadMethod {
         /// not start does; a scoped caller acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
+        written_in: WrittenIn,
     },
     /// Bring the spaces `spaces` names, space 0 for the user, into the
     /// thread as participants, with `note` as the post that names them.
@@ -113,6 +120,8 @@ pub enum ThreadMethod {
         /// not start does; a scoped caller acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
+        written_in: WrittenIn,
     },
     /// Keep the thread whatever its holders, as the caller's hold with
     /// `reason`, until the caller releases it.

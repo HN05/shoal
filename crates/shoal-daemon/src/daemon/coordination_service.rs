@@ -2,7 +2,7 @@
 //! daemon implements here.
 use shoal_daemon_base::callers::reach::Question;
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -114,10 +114,10 @@ impl Entities for Manager {
     fn mention<'a>(
         &'a self,
         caller: &'a Caller,
-        context: Option<&'a SpaceId>,
+        directory: Option<&'a Path>,
         written: Written,
     ) -> BoxFuture<'a, Result<Mention>> {
-        Box::pin(shoal_resolver::mention(self, caller, context, written))
+        Box::pin(shoal_resolver::mention(self, caller, directory, written))
     }
 }
 

@@ -5,12 +5,12 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::{
     approvals::ApprovalRequest, hub::directory::Keeps, item_numbers::ItemNumber,
-    space_names::SpaceSelector, threads::ThreadNumber,
+    references::WrittenIn, space_names::SpaceSelector, threads::ThreadNumber,
 };
 
 use super::{
     AlertMethod, ApprovalMethod, ConversionMethod, ItemContext, LaunchMethod, Operation,
-    OperationMethod, RemovalMethod, RepoTarget,
+    OperationMethod, RemovalMethod, RepoTarget, ThreadMethod,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +110,16 @@ impl Operation {
             | Self::Conversion(ConversionMethod::ConvertToWorkspace { env, .. }) => *env = None,
             // A process of this machine, which that machine has none of.
             Self::Removal(RemovalMethod::StopProcesses { requester, .. }) => *requester = None,
+            // Its references, which the caller's machine wrote out.
+            Self::Thread(
+                ThreadMethod::OpenThread { written_in, .. }
+                | ThreadMethod::Post { written_in, .. }
+                | ThreadMethod::ForwardThread { written_in, .. }
+                | ThreadMethod::InviteToThread { written_in, .. },
+            )
+            | Self::Alert(AlertMethod::SendAlert { written_in, .. }) => {
+                *written_in = WrittenIn::PlainText
+            }
             Self::Daemon(_)
             | Self::Repository(_)
             | Self::Workspace(_)

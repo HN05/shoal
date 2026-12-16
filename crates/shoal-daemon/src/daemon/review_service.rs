@@ -6,6 +6,7 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::protocol::{Body, Operation};
+use shoal_protocol::references::WrittenIn;
 use shoal_reviews::daemon::{Alerts, Daemon, Machines, Notices};
 use shoal_reviews::request::ReviewerStart;
 use shoal_store::{Read, State, Write};
@@ -284,6 +285,7 @@ impl Threads for Manager {
             files,
             code,
             edits,
+            &WrittenIn::PlainText,
         ))
     }
 

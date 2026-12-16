@@ -1,4 +1,5 @@
 use super::*;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
 use crate::{scope::Caller, stand_in::Fixture};
@@ -205,6 +206,7 @@ async fn a_space_s_log_names_each_alert_it_sent_up_or_down() {
             to,
             text.into(),
             Vec::new(),
+            &WrittenIn::HERE,
         );
         sent.await.unwrap().alerts
     };
@@ -266,7 +268,14 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
     let to = AlertTarget::Space {
         space: space.clone(),
     };
-    let sent = coordination.send_alert(daemon, Caller::root(), to, "listed".into(), Vec::new());
+    let sent = coordination.send_alert(
+        daemon,
+        Caller::root(),
+        to,
+        "listed".into(),
+        Vec::new(),
+        &WrittenIn::HERE,
+    );
     sent.await.unwrap();
     let to = AlertsFor::Space { space };
     let listed = coordination

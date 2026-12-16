@@ -4,6 +4,7 @@
 //! is never forwarded again.
 
 mod listings;
+mod written;
 
 use anyhow::Result;
 use shoal_protocol::{
@@ -102,8 +103,12 @@ async fn ask_elsewhere(
     space: &SpaceSelector,
     caller: &Caller,
 ) -> Option<Result<Elsewhere>> {
+    let method = match written::resolved_here(manager, caller, &routing.method).await {
+        Ok(method) => method,
+        Err(error) => return Some(Err(error)),
+    };
     let unanswered = Unanswered {
-        method: routing.method.clone(),
+        method,
         forwarding: routing.forwarding,
         caller,
     };

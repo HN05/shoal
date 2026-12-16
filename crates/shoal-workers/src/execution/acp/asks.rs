@@ -11,6 +11,7 @@ use shoal_protocol::{
 };
 
 use crate::client::connection::CommandPaths;
+use shoal_protocol::references::WrittenIn;
 
 /// Where the agent's requests are decided. Each approval request and
 /// thread it names is one the agent's space made, which it reaches by its
@@ -85,7 +86,8 @@ impl Asks for FromDaemon {
         Box::pin(async move {
             let opening = ThreadOpening::named(name);
             let kind = Some(ThreadKind::Question);
-            let opened = crate::client::threads::open(opening, kind, None, None);
+            let opened =
+                crate::client::threads::open(opening, kind, None, None, WrittenIn::PlainText);
             Ok(*opened.send(&self.paths).await?)
         })
     }
@@ -96,7 +98,15 @@ impl Asks for FromDaemon {
             let (files, code, edits) = (Vec::new(), Vec::new(), Vec::new());
             let paths = &self.paths;
             let posted = crate::client::threads::post(
-                paths, number, expected, post, files, code, edits, None,
+                paths,
+                number,
+                expected,
+                post,
+                files,
+                code,
+                edits,
+                None,
+                WrittenIn::PlainText,
             );
             posted.await
         })

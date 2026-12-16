@@ -1,6 +1,6 @@
 use shoal_protocol::{
     edits::EditSize,
-    references::{Mention, labelled, quote, rendered_mentions},
+    references::{Mention, labelled, plain, quote, rendered_mentions},
     threads::{Post, Sender, Side, Thread, ThreadKind, ThreadSpace},
 };
 
@@ -110,7 +110,7 @@ impl Texts {
             number = number.thread()
         );
         let heading = match forward.post.text.as_str() {
-            "" => came,
+            "" => plain(&came),
             note => labelled(&format!("{came}:"), &quoted(forward, note, &mut references)),
         };
         let mut agent = format!("{heading}\nIt reads:");
@@ -159,7 +159,7 @@ impl Texts {
                 &format!("{invited}:"),
                 &quoted(invite, note, &mut references),
             ),
-            None => invited,
+            None => plain(&invited),
         };
         let mut agent = format!("{heading}\nIt reads:");
         let spoken = thread
@@ -236,23 +236,34 @@ fn code_lines(post: &Post, reader: Option<&Party>) -> String {
     let mut lines = String::new();
     let elsewhere = |space: &ThreadSpace| reader != Some(&Party::Space(space.id.clone()));
     for code in post.code() {
-        lines.push_str(&format!("\nCode: {}", code.place()));
+        let mut heading = format!("Code: {}", code.place());
         if elsewhere(&code.space) {
-            lines.push_str(&format!(" in {}", code.space.label()));
+            heading.push_str(&format!(" in {}", code.space.label()));
         }
-        lines.push_str(&code.snippet_lines("    "));
+        lines.push_str(&code_block(&heading, code.snippet_lines("    ")));
     }
     for diff in &post.edits {
         let edit = &diff.edit;
-        lines.push_str(&format!("\nEdit {}: {}", edit.number, edit.place()));
+        let mut heading = format!("Edit {}: {}", edit.number, edit.place());
         if elsewhere(&edit.space) {
-            lines.push_str(&format!(" in {}", edit.space.label()));
+            heading.push_str(&format!(" in {}", edit.space.label()));
         }
-        for line in diff.patch().iter().flat_map(|patch| patch.lines()) {
-            lines.push_str(&format!("\n    {line}"));
-        }
+        let patch = diff.patch();
+        let lines_of_patch = patch.iter().flat_map(|patch| patch.lines());
+        let indented = lines_of_patch.map(|line| format!("\n    {line}")).collect();
+        lines.push_str(&code_block(&heading, indented));
     }
     lines
+}
+
+/// `heading`, then the lines `indented` by four spaces as a code block of
+/// their own, so that Markdown reads them as written and no reference in
+/// them, whatever text comes before.
+fn code_block(heading: &str, indented: String) -> String {
+    match indented.is_empty() {
+        true => format!("\n\n{}", plain(heading)),
+        false => format!("\n\n{}\n{indented}", plain(heading)),
+    }
 }
 
 fn edits_since(thread: &Thread, post: &Post) -> Option<(EditSize, String)> {
@@ -280,7 +291,7 @@ fn edits_since(thread: &Thread, post: &Post) -> Option<(EditSize, String)> {
 fn indented(lines: Vec<String>) -> String {
     lines
         .into_iter()
-        .map(|line| format!("\n  {line}"))
+        .map(|line| format!("\n  {}", plain(&line)))
         .collect()
 }
 
@@ -295,6 +306,7 @@ fn fitted(
     reminder_bytes: usize,
 ) -> String {
     let max = crate::validate::MAX_AGENT_MESSAGE_LEN - reminder_bytes;
+    let tail = &plain(tail);
     let mut answering = indented(actions.clone());
     if body.len() + answering.len() + tail.len() <= max {
         return body + &answering + tail;

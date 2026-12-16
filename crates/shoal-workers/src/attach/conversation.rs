@@ -10,6 +10,7 @@ use crate::client::{
     connection::{self, CommandPaths},
     transcripts::events::{EventFollow, FollowedEvents, follow_session_events},
 };
+use shoal_protocol::references::WrittenIn;
 
 /// What the conversation view shows.
 pub enum Shown<'a> {
@@ -74,7 +75,7 @@ async fn send(paths: &CommandPaths, space: &SpaceSelector, message: String) -> R
     let to = AlertTarget::Space {
         space: space.clone(),
     };
-    crate::client::alerts::send(to, None, message, Vec::new())
+    crate::client::alerts::send(to, None, WrittenIn::HERE, message, Vec::new())
         .send(paths)
         .await?;
     Ok(())

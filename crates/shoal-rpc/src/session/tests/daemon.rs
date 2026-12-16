@@ -444,6 +444,25 @@ async fn a_method_without_a_space_acts_on_the_one_the_clients_directory_is_in() 
 }
 
 #[tokio::test]
+async fn a_texts_references_resolve_in_the_clients_directory() {
+    let fixture = Fixture::start().await;
+    let worktree = fixture.workspace.repository.worktree.path.clone();
+    let mut client = Client::connect_in(fixture.user(), Some(worktree));
+    client.initialize().await;
+
+    let params = json!({
+        "name": "Which space?",
+        "kind": "question",
+        "to": fixture.space(),
+        "body": "Is this [[s.]]?",
+    });
+    let thread = client.result("shoal/threads/open", params).await;
+
+    let reference = &thread["posts"][0]["references"][0];
+    assert_eq!(reference["selector"], json!(fixture.space()), "{thread}");
+}
+
+#[tokio::test]
 async fn resolves_selectors_alone_and_in_sets() {
     let fixture = Fixture::start().await;
     fixture.daemon.workspace("second").await;

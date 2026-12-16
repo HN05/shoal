@@ -14,6 +14,7 @@ use crate::{
     protocol::TurnEnd,
     state::{AgentState, TurnFailure},
 };
+use shoal_protocol::references::WrittenIn;
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Report {
@@ -129,7 +130,8 @@ impl Sending<'_> {
                     .await?;
             }
             Report::Alert(message) => {
-                crate::client::alerts::send(AlertTarget::Up, None, message, Vec::new())
+                let written_in = WrittenIn::PlainText;
+                crate::client::alerts::send(AlertTarget::Up, None, written_in, message, Vec::new())
                     .send(paths)
                     .await?;
             }

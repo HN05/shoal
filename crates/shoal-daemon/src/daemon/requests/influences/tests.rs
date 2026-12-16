@@ -2,6 +2,7 @@ use super::*;
 use shoal_protocol::config::permissions::{PermissionChange, PermissionKey};
 use shoal_protocol::model::{AgentRestart, AgentResume};
 use shoal_protocol::protocol::AgentChange;
+use shoal_protocol::references::WrittenIn;
 
 fn reviewer() -> SpaceSelector {
     "7".parse().unwrap()
@@ -13,6 +14,7 @@ fn message(to: AlertTarget) -> Operation {
         from: None,
         message: "Look again at the cache".into(),
         attachments: Vec::new(),
+        written_in: WrittenIn::HERE,
     })
 }
 

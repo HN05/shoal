@@ -4,6 +4,7 @@
 use shoal_client::{connection::Daemon, spaces};
 use shoal_protocol::{
     entities::{Entity, Resolved},
+    references::WrittenIn,
     space_names::SpaceSelector,
 };
 use shoal_selectors::Current;
@@ -20,6 +21,12 @@ pub(crate) async fn resolved<D: Daemon>(
 ) -> anyhow::Result<Resolved> {
     let directory = context.directory().map(ToOwned::to_owned);
     spaces::resolve_current(&context.daemon, current, directory).await
+}
+
+/// Where a text the client sends was written: in its working directory,
+/// whose workspace its references resolve in.
+pub(crate) fn written_in<D: Daemon>(context: &Context<D>) -> WrittenIn {
+    WrittenIn::Here(context.directory().map(ToOwned::to_owned))
 }
 
 /// `selector`, with `.` and the other selectors of the current space

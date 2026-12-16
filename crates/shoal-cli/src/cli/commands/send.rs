@@ -20,6 +20,7 @@ use crate::{
     forge::items::attach::Attachment,
     repository::Selector,
 };
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::{
     alerts::{ReachedSpace, RefusedSpace, Sent},
     files::NewFile,
@@ -154,7 +155,8 @@ pub(super) async fn send(
     let attachments = attachments(&attach)?;
     let from = super::alerts::sending_space(ctx).await?;
     let to = target(ctx, recipients, &alerting()).await?;
-    let sent = (alerts::send(to, from, message, attachments))
+    let written_in = WrittenIn::Here(ui::current_directory()?);
+    let sent = (alerts::send(to, from, written_in, message, attachments))
         .send(&ctx.paths)
         .await?;
     show_sent(ctx, sent)
@@ -310,6 +312,7 @@ pub(super) fn alerting() -> Acting {
         alerts::send(
             AlertTarget::Space { space },
             None,
+            WrittenIn::HERE,
             String::new(),
             Vec::new(),
         )

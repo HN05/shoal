@@ -67,7 +67,7 @@ pub async fn resolve_current(
         entity,
     })
 }
-async fn current_space(
+pub(crate) async fn current_space(
     daemon: &dyn Daemon,
     caller: &Caller,
     directory: Option<&Path>,

@@ -1,6 +1,7 @@
 use super::*;
 use crate::alerts::{About, AlertKind};
 use crate::stand_in::Fixture;
+use shoal_protocol::references::WrittenIn;
 
 async fn party_above(fixture: &Fixture, id: &SpaceId, source: Source) -> SpaceId {
     let route = fixture.coordination.route_up(&*fixture.daemon, id, source);
@@ -103,6 +104,7 @@ async fn an_alert_sent_up_that_no_party_can_take_fails() {
         AlertTarget::Up,
         "Done".into(),
         Vec::new(),
+        &WrittenIn::HERE,
     );
     let error = format!("{:#}", sent.await.unwrap_err());
     assert!(error.contains("the disk is full"), "{error}");

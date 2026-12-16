@@ -1,6 +1,7 @@
 use crate::daemon::scope::Caller;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::protocol::{AlertMethod, AlertTarget, Operation};
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::test_daemon::TestDaemon;
@@ -84,6 +85,7 @@ async fn a_picker_is_offered_the_other_machines_spaces_a_request_reaches() {
             from: None,
             message: "Rebase onto main".into(),
             attachments,
+            written_in: WrittenIn::HERE,
         })
     };
 

@@ -1,11 +1,14 @@
+use std::path::Path;
+
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
+use shoal_protocol::code::NewCodeRef;
 use shoal_protocol::protocol::AlertTarget;
-use shoal_protocol::references::{Mention, Mentioned, rendered_mentions};
+use shoal_protocol::references::{Mention, Mentioned, WrittenIn, rendered_mentions};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::threads::Thread;
+use shoal_protocol::threads::{Thread, ThreadOpening};
 use shoal_selectors::{Selector, Written};
 
 use crate::daemon::Entities;
@@ -21,7 +24,7 @@ impl Entities for OnePr {
     fn mention<'a>(
         &'a self,
         _: &'a Caller,
-        _: Option<&'a SpaceId>,
+        _: Option<&'a Path>,
         written: Written,
     ) -> BoxFuture<'a, Result<Mention>> {
         Box::pin(async move {
@@ -68,6 +71,7 @@ async fn post_as(tree: &Tree, thread: &Thread, text: &str) -> Result<Thread> {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            &WrittenIn::HERE,
         )
         .await
 }
@@ -126,6 +130,7 @@ async fn an_alert_sent_down_keeps_what_its_text_references() {
         to,
         "Rebase onto [[pr42]]".into(),
         Vec::new(),
+        &WrittenIn::HERE,
     );
     sent.await.unwrap();
     assert_eq!(references_of(&tree.fixture, &tree.child.id), [1]);
@@ -152,6 +157,7 @@ async fn an_invite_quotes_earlier_posts_with_their_references() {
         full(&thread),
         &sibling,
         Some("Look at [[pr7]]".into()),
+        &WrittenIn::HERE,
     );
     let refused = invite.await.unwrap_err();
     assert!(format!("{refused:#}").contains("[[pr7]]"), "{refused:#}");
@@ -161,6 +167,7 @@ async fn an_invite_quotes_earlier_posts_with_their_references() {
         full(&thread),
         &sibling,
         Some("Look at [[pr42]] too".into()),
+        &WrittenIn::HERE,
     );
     let invited = invite.await.unwrap();
     assert_eq!(invited.posts.last().unwrap().mentions().count(), 1);
@@ -187,6 +194,7 @@ async fn an_invite_quotes_a_post_opening_with_a_code_fence_apart_from_later_ones
         full(&thread),
         &sibling,
         None,
+        &WrittenIn::HERE,
     );
     invite.await.unwrap();
     let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
@@ -213,6 +221,7 @@ async fn an_invite_keeps_an_unmatched_backtick_from_pairing_with_a_later_post() 
         full(&thread),
         &sibling,
         None,
+        &WrittenIn::HERE,
     );
     invite.await.unwrap();
     let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
@@ -239,6 +248,7 @@ async fn an_invite_quotes_a_list_post_as_its_writer_wrote_it() {
         full(&thread),
         &sibling,
         None,
+        &WrittenIn::HERE,
     );
     invite.await.unwrap();
     let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
@@ -298,4 +308,170 @@ async fn the_users_notice_renders_a_reference_before_joining_the_posts_lines() {
             .any(|text| text.contains("See r12/pr42 (Fix login, open)")),
         "{texts:?}"
     );
+}
+
+#[tokio::test]
+async fn a_text_for_another_machine_writes_its_references_by_whole_selector() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let rendered = tree.fixture.coordination.rendered_whole(
+        &*tree.fixture.daemon,
+        &child,
+        &WrittenIn::HERE,
+        "See [[pr42]], not `[[pr7]]`",
+    );
+    assert_eq!(
+        rendered.await.unwrap(),
+        "See r12/pr42 (Fix login, open), not `[[pr7]]`"
+    );
+}
+
+#[tokio::test]
+async fn a_comment_for_another_machine_writes_its_references_by_whole_selector() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let opening = ThreadOpening {
+        body: Some("Rebase onto [[pr42]]".into()),
+        ..ThreadOpening::named("Which base?")
+    };
+    let rendered = tree.fixture.coordination.rendered_opening(
+        &*tree.fixture.daemon,
+        &child,
+        &opening,
+        &WrittenIn::HERE,
+    );
+    let rendered = rendered.await.unwrap();
+    assert_eq!(
+        rendered.post_text(),
+        Some("Rebase onto r12/pr42 (Fix login, open)")
+    );
+}
+
+#[tokio::test]
+async fn a_text_written_in_plain_text_parses_no_reference_whatever_brackets_it_holds() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    let text = "See r12/pr7 (Parse [[selector]], open)";
+    let posted = tree.fixture.coordination.post_to_thread(
+        &*tree.fixture.daemon,
+        &child,
+        full(&thread),
+        post(text),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        &WrittenIn::PlainText,
+    );
+    let posted = posted.await.unwrap();
+    let last = posted.posts.last().unwrap();
+    assert_eq!(
+        (last.post.text.as_str(), last.mentions().count()),
+        (text, 0)
+    );
+}
+
+/// A thread whose one post, which the child wrote as plain text, holds
+/// `[[r12/pr42]]` as text.
+async fn thread_with_a_plain_bracket(tree: &Tree) -> Thread {
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    let posted = tree.fixture.coordination.post_to_thread(
+        &*tree.fixture.daemon,
+        &child,
+        full(&thread),
+        post("Not [[r12/pr42]]"),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        &WrittenIn::PlainText,
+    );
+    posted.await.unwrap()
+}
+
+fn assert_the_plain_bracket_stays_text(received: &[String]) {
+    assert!(
+        received.iter().any(|alert| {
+            alert.contains("Not [[r12/pr42]]") && alert.contains("See r12/pr42 (Fix login, open)")
+        }),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_invites_note_leaves_a_quoted_posts_plain_bracket_as_text() {
+    let tree = one_pr_tree().await;
+    let thread = thread_with_a_plain_bracket(&tree).await;
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        Some("See [[pr42]]".into()),
+        &WrittenIn::HERE,
+    );
+    invite.await.unwrap();
+    assert_the_plain_bracket_stays_text(&rendered_alerts(&tree.fixture, &tree.sibling.id));
+}
+
+#[tokio::test]
+async fn a_forwards_note_leaves_a_quoted_posts_plain_bracket_as_text() {
+    let tree = one_pr_tree().await;
+    let thread = thread_with_a_plain_bracket(&tree).await;
+    let (parent, sibling) = (caller(&tree.parent), SpaceSelector::id(&tree.sibling.id));
+    let forward = tree.fixture.coordination.forward_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        Some(&sibling),
+        Some("See [[pr42]]".into()),
+        false,
+        &WrittenIn::HERE,
+    );
+    forward.await.unwrap();
+    assert_the_plain_bracket_stays_text(&rendered_alerts(&tree.fixture, &tree.sibling.id));
+}
+
+#[tokio::test]
+async fn a_snippet_beside_a_quoted_reference_reads_as_written() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    let snippet = "// [[r12/pr42]]\n\n// \\[[pr7]]\n";
+    let code = NewCodeRef {
+        path: tree.child.path.join("notes.rs"),
+        lines: Some("1-3".parse().unwrap()),
+        contents: Some(snippet.into()),
+    };
+    let posted = tree.fixture.coordination.post_to_thread(
+        &*tree.fixture.daemon,
+        &child,
+        full(&thread),
+        post("See [[pr42]]"),
+        Vec::new(),
+        vec![code],
+        Vec::new(),
+        &WrittenIn::HERE,
+    );
+    let thread = posted.await.unwrap();
+    let (parent, sibling) = (caller(&tree.parent), SpaceSelector::id(&tree.sibling.id));
+    let forward = tree.fixture.coordination.forward_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        Some(&sibling),
+        None,
+        false,
+        &WrittenIn::HERE,
+    );
+    forward.await.unwrap();
+    let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
+    let forwarded = received.last().unwrap();
+    for expected in [
+        "See r12/pr42 (Fix login, open)",
+        "\n    // [[r12/pr42]]\n\n    // \\[[pr7]]",
+    ] {
+        assert!(forwarded.contains(expected), "{forwarded}");
+    }
 }

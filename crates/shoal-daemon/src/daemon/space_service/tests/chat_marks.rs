@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::threads::ThreadOpening;
 use std::sync::Arc;
 
@@ -159,6 +160,7 @@ impl Tree {
             ThreadOpening::named(name),
             Some(ThreadKind::Question),
             Some(&parent),
+            &WrittenIn::HERE,
         ))
         .await
         .unwrap()
@@ -356,6 +358,7 @@ async fn a_prompt_marks_read_the_alerts_its_chat_sent_the_user() {
         AlertTarget::Up,
         "Plain".into(),
         Vec::new(),
+        &WrittenIn::HERE,
     );
     plain.await.unwrap();
     for to in [

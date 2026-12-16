@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::executions::ExecutionKind;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::{
     alerts::{Recipient, Sent},
     chat_marks::{ChatMarked, MarkedRecipients},
@@ -183,7 +184,14 @@ impl Spaces {
         let sent = held_as_sent(
             daemon
                 .coordination()
-                .send_alert(daemon.coordination_daemon(), &caller, to, text, attachments)
+                .send_alert(
+                    daemon.coordination_daemon(),
+                    &caller,
+                    to,
+                    text,
+                    attachments,
+                    &WrittenIn::HERE,
+                )
                 .await,
         )?;
         let here = recorded_here(&recipients, sent);
