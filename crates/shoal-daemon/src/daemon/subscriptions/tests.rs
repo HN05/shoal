@@ -294,6 +294,7 @@ async fn a_subscription_carries_no_read_alert_the_view_keeps() {
             to,
             "Rebase onto main".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();

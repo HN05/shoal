@@ -1,3 +1,4 @@
+use shoal_ids::space_ids::SpaceId;
 use shoal_selectors::references;
 
 use super::*;
@@ -6,8 +7,26 @@ use crate::stand_in::stand_in;
 async fn mention_in(space: &str, selector: &str) -> Result<Mention> {
     let caller = Caller::of_space(SpaceId::from(space.to_owned()));
     let written = references(&format!("[[{selector}]]")).unwrap().remove(0);
-    let context = caller.space_id.clone();
-    super::mention(&stand_in(), &caller, Some(&context), written).await
+    super::mention(&stand_in(), &caller, None, written).await
+}
+
+async fn mention_by_user_in(directory: &str, selector: &str) -> Result<Mention> {
+    let written = references(&format!("[[{selector}]]")).unwrap().remove(0);
+    super::mention(
+        &stand_in(),
+        Caller::root(),
+        Some(Path::new(directory)),
+        written,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_users_reference_resolves_in_the_workspace_of_their_directory() {
+    let pr = mention_by_user_in("/work/three/src", "pr42").await.unwrap();
+    assert_eq!(pr.selector.to_string(), "r12/pr42");
+    let space = mention_by_user_in("/work/three/src", "s.").await.unwrap();
+    assert_eq!(space.selector.to_string(), "s3", "{space:?}");
 }
 
 #[tokio::test]

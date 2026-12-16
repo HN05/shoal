@@ -66,6 +66,7 @@ impl Fixture {
             ThreadOpening::named(name),
             Some(ThreadKind::Request),
             None,
+            None,
         );
         opened.await.unwrap()
     }
@@ -500,6 +501,7 @@ async fn expiry_inside_a_block_keeps_the_entries_a_thread_or_a_post_keeps() {
         Vec::new(),
         Vec::new(),
         own(&[2]),
+        None,
     );
     posted.await.unwrap();
     let store = &coordination.store;

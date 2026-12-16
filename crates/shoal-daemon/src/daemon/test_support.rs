@@ -561,6 +561,7 @@ pub(crate) async fn ask(
         ThreadOpening::named(text),
         Some(ThreadKind::Question),
         None,
+        None,
     ))
     .await
     .unwrap();
@@ -577,6 +578,7 @@ pub(crate) async fn ask(
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     ))
     .await
     .unwrap()
@@ -601,6 +603,7 @@ pub(crate) async fn answer(
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     ))
     .await
     .unwrap()

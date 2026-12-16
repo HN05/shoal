@@ -186,6 +186,7 @@ async fn post_words(ctx: &Context, number: ThreadNumber, text: String) -> Result
         Vec::new(),
         Vec::new(),
         None,
+        ui::current_directory()?,
     );
     posted.await
 }

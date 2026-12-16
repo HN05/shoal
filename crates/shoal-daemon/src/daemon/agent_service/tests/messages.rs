@@ -187,6 +187,7 @@ async fn workspace_processes_read_their_own_messages_but_cannot_send() {
         },
         message: "hello".into(),
         attachments: Vec::new(),
+        directory: None,
     };
     assert!(
         scope::authorize(&manager, Some(&"scope".into()), &mut method)
@@ -430,6 +431,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
             },
             message: "Rebase onto main".into(),
             attachments: Vec::new(),
+            directory: None,
         };
         assert_eq!(
             scope::authorize(&manager, Some(&"scope".into()), &mut method)
@@ -1066,9 +1068,14 @@ async fn an_upward_alert_s_longer_titles_count_toward_its_coordinator_s_queue() 
     }
     let as_child = crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id));
     let up = |files| {
-        manager
-            .coordination
-            .send_alert(&*manager, &as_child, AlertTarget::Up, "logs".into(), files)
+        manager.coordination.send_alert(
+            &*manager,
+            &as_child,
+            AlertTarget::Up,
+            "logs".into(),
+            files,
+            None,
+        )
     };
     up(titled_files(&temp, "log")).await.unwrap();
     let text = |n| format!("{n}{}", "x".repeat(1000));

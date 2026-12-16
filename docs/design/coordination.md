@@ -514,7 +514,9 @@ still quote the syntax. `shoal-selectors` parses them.
 
 Shoal resolves the references when the text is written, through
 `shoal-resolver` in the writer's context: `t5` is the writer's space's thread,
-and `.` the writer's space. A reference to one entity that names none, or
+and `.` the writer's space. The user's space is the workspace whose worktree
+holds their working directory, which the CLI sends with the text, as for the
+user's other selectors. A reference to one entity that names none, or
 whose entity cannot be read, such as a PR its forge does not have, refuses
 the post or the alert, as an unknown or misspelled selector does. A set keeps
 its first 20 members of that moment, counts the rest and keeps its selector.

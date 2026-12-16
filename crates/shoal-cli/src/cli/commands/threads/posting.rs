@@ -55,6 +55,7 @@ pub(in crate::cli) async fn post<C: Prints<Thread>>(
         code,
         edits,
         from,
+        ui::current_directory()?,
     );
     let posted = posted.await?;
     let mine = posted.posts.last().context("the post was not recorded")?;

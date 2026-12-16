@@ -577,6 +577,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             crate::protocol::AlertTarget::Up,
             "first".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -601,6 +602,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             crate::protocol::AlertTarget::Up,
             "second".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -613,6 +615,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             crate::protocol::AlertTarget::Up,
             "from the parent".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -720,6 +723,7 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
             to: crate::protocol::AlertTarget::Space { space: name() },
             message: "Rebase onto main".into(),
             attachments: Vec::new(),
+            directory: None,
         };
         let authorized =
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut alert).await;
@@ -744,6 +748,7 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
                 Vec::new(),
                 Vec::new(),
                 Vec::new(),
+                None,
             )
             .await;
         assert_eq!(posted.is_ok(), allowed, "{}", thread.name);
@@ -810,6 +815,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
             crate::protocol::AlertTarget::Up,
             "done with the API".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();

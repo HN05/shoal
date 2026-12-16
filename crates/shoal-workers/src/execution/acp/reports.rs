@@ -129,7 +129,7 @@ impl Sending<'_> {
                     .await?;
             }
             Report::Alert(message) => {
-                crate::client::alerts::send(AlertTarget::Up, None, message, Vec::new())
+                crate::client::alerts::send(AlertTarget::Up, None, None, message, Vec::new())
                     .send(paths)
                     .await?;
             }

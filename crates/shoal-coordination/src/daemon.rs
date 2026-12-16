@@ -4,7 +4,7 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::worktree_ids::WorktreeId;
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -417,12 +417,13 @@ pub trait Gate: Send + Sync {
 #[interface]
 pub trait Entities: Send + Sync {
     /// The entities the reference `written` names for `caller`, writing in
-    /// the space `context`, as they stand now; a reference to one entity
-    /// that names none is refused.
+    /// its current space, which the user's working directory `directory`
+    /// decides, as they stand now; a reference to one entity that names
+    /// none is refused.
     fn mention<'a>(
         &'a self,
         caller: &'a Caller,
-        context: Option<&'a SpaceId>,
+        directory: Option<&'a Path>,
         written: Written,
     ) -> BoxFuture<'a, Result<Mention>>;
 }

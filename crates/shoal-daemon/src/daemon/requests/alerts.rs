@@ -63,6 +63,7 @@ pub(super) async fn handle(
         AlertMethod::SendAlert {
             to,
             from,
+            directory,
             message,
             attachments,
         } => {
@@ -84,11 +85,15 @@ pub(super) async fn handle(
                     .record_broadcast_influence(&**manager, &acting, repository.as_ref())
                     .await?;
             }
-            let sent =
-                (manager
-                    .coordination
-                    .send_alert(&**manager, &acting, to, message, attachments))
-                .await?;
+            let sent = (manager.coordination.send_alert(
+                &**manager,
+                &acting,
+                to,
+                message,
+                attachments,
+                directory.as_deref(),
+            ))
+            .await?;
             if broadcast.is_some() {
                 manager
                     .agents

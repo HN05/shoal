@@ -204,6 +204,7 @@ async fn write_review(manager: &Arc<Manager>, reviewer: &Workspace) {
             kind: None,
             to: None,
             from: None,
+            directory: None,
         }
         .into(),
         ReviewMethod::SubmitReview {
@@ -502,7 +503,15 @@ async fn a_reopened_finding_forwarded_away_still_counts_in_the_latest_review() {
     let mut forwarded = finding;
     for (caller, to) in [(&workspace.id, None), (&reviewer.id, Some(&helper))] {
         let thread = (manager.coordination)
-            .forward_thread(&**manager, &in_space(caller), forwarded, to, None, false)
+            .forward_thread(
+                &**manager,
+                &in_space(caller),
+                forwarded,
+                to,
+                None,
+                false,
+                None,
+            )
             .await
             .unwrap();
         forwarded = ThreadNumber::Full(thread.number);

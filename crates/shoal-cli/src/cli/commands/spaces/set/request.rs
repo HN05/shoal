@@ -14,7 +14,7 @@ const NAME_REQUEST: &str = "Please name this space after its current work in a f
 pub(super) fn asking() -> Acting {
     Acting::request(|space| {
         let to = AlertTarget::Space { space };
-        crate::client::alerts::send(to, None, NAME_REQUEST.into(), Vec::new())
+        crate::client::alerts::send(to, None, None, NAME_REQUEST.into(), Vec::new())
     })
 }
 
@@ -33,7 +33,7 @@ pub(super) async fn request_name(
         space: asked.selector,
     };
     let request = NAME_REQUEST.into();
-    (crate::client::alerts::send(to, None, request, Vec::new()))
+    (crate::client::alerts::send(to, None, None, request, Vec::new()))
         .send(&ctx.paths)
         .await?;
     ctx.emit("Asked the space's agent to choose its name.", ())?;

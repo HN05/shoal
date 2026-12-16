@@ -228,6 +228,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
             ThreadOpening::named("Which database?"),
             Some(ThreadKind::Question),
             None,
+            None,
         )
         .await
         .unwrap();
@@ -245,6 +246,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
         attached,
         Vec::new(),
         Vec::new(),
+        None,
     ))
     .await
     .unwrap();

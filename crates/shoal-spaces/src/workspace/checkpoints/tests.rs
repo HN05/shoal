@@ -638,6 +638,7 @@ impl Edits<'_> {
             ThreadOpening::named(name),
             Some(ThreadKind::Request),
             None,
+            None,
         );
         opened.await.unwrap()
     }

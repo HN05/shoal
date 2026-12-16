@@ -47,7 +47,7 @@ impl Alerts for Manager {
     fn send_up<'a>(&'a self, caller: &'a Caller, message: String) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             (self.coordination)
-                .send_alert(self, caller, AlertTarget::Up, message, Vec::new())
+                .send_alert(self, caller, AlertTarget::Up, message, Vec::new(), None)
                 .await?;
             Ok(())
         })

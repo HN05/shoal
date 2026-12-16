@@ -4,6 +4,7 @@ use shoal_protocol::alerts::{
 
 use shoal_protocol::hub::Location;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use shoal_ids::member_ids::MemberId;
@@ -103,15 +104,19 @@ pub async fn clear(daemon: &impl Daemon) -> Result<Cleared> {
     request(daemon, AlertMethod::ClearAlerts).await
 }
 
+/// Send `message` to `to`, acting as the space `from`, its references
+/// resolving from the user's working directory `directory`.
 pub fn send(
     to: AlertTarget,
     from: Option<SpaceSelector>,
+    directory: Option<PathBuf>,
     message: String,
     attachments: Vec<NewFile>,
 ) -> Prepared<Sent> {
     Prepared::new(AlertMethod::SendAlert {
         to,
         from,
+        directory,
         message,
         attachments,
     })

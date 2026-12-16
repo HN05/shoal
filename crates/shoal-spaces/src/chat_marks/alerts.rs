@@ -183,7 +183,14 @@ impl Spaces {
         let sent = held_as_sent(
             daemon
                 .coordination()
-                .send_alert(daemon.coordination_daemon(), &caller, to, text, attachments)
+                .send_alert(
+                    daemon.coordination_daemon(),
+                    &caller,
+                    to,
+                    text,
+                    attachments,
+                    None,
+                )
                 .await,
         )?;
         let here = recorded_here(&recipients, sent);

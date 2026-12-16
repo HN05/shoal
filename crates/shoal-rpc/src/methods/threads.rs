@@ -171,7 +171,7 @@ impl Method for Open {
             code: self.code,
             severity: self.severity.map(Severity::from),
         };
-        let opened = threads::open(opening, self.kind, self.to, self.from);
+        let opened = threads::open(opening, self.kind, self.to, self.from, None);
         Ok(*opened.send(&context.daemon).await?)
     }
 }
@@ -226,6 +226,7 @@ impl Method for Post {
             self.code,
             edits,
             self.from,
+            None,
         )
         .await
     }

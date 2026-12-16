@@ -347,6 +347,7 @@ impl StandIn {
             opening,
             Some(ThreadKind::Question),
             None,
+            None,
         );
         let thread = thread.await.unwrap();
         let post = NewPost {
@@ -362,6 +363,7 @@ impl StandIn {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         ))
         .await
         .unwrap()
@@ -386,6 +388,7 @@ impl StandIn {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         ))
         .await
         .unwrap()

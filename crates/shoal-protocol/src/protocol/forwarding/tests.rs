@@ -1,6 +1,6 @@
 use super::*;
 use crate::alerts::{ListedOn, MarkedOn, ShownAlert};
-use crate::protocol::{AlertMethod, ThreadMethod};
+use crate::protocol::{AlertMethod, AlertTarget, ThreadMethod};
 use crate::threads::{ThreadKind, ThreadOpening};
 use shoal_ids::space_ids::SpaceId;
 
@@ -55,6 +55,7 @@ fn a_thread_opened_as_a_space_targets_none_and_one_opened_with_a_space_acts_ther
             kind: Some(ThreadKind::Question),
             to,
             from,
+            directory: None,
         })
     };
     let to = SpaceSelector::Number(4.into());
@@ -62,6 +63,22 @@ fn a_thread_opened_as_a_space_targets_none_and_one_opened_with_a_space_acts_ther
     let with = open(None, Some(to.clone()));
     assert_eq!(with.target(), Some(Target::Acting(&to)));
     assert_eq!(open(Some(from), Some(to)).target(), None);
+}
+
+#[test]
+fn a_users_text_leaves_its_directory_behind_on_another_machine() {
+    let mut sent = Operation::Alert(AlertMethod::SendAlert {
+        to: AlertTarget::Up,
+        from: None,
+        directory: Some("/work/three".into()),
+        message: "See [[pr42]]".into(),
+        attachments: Vec::new(),
+    });
+    sent.leave_caller_machine();
+    let Operation::Alert(AlertMethod::SendAlert { directory, .. }) = sent else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(directory, None);
 }
 
 #[test]

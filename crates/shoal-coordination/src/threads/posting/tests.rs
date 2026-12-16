@@ -155,6 +155,7 @@ async fn the_user_posts_after_the_space_a_thread_was_opened_in_goes() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();

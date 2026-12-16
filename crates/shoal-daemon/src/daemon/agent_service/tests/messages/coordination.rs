@@ -88,6 +88,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
             crate::protocol::AlertTarget::Up,
             "first".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -121,6 +122,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
             crate::protocol::AlertTarget::Up,
             "second".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -133,6 +135,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
             crate::protocol::AlertTarget::Up,
             "to the worker".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -173,6 +176,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
             crate::protocol::AlertTarget::Up,
             "to the chat".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -219,6 +223,7 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
             crate::protocol::AlertTarget::Up,
             "done with the tests".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -282,6 +287,7 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
             crate::protocol::AlertTarget::Up,
             "next".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -388,6 +394,7 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
             crate::protocol::AlertTarget::Up,
             "unread".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -499,6 +506,7 @@ async fn a_removed_workspace_gives_the_user_the_events_it_had_not_received() {
             crate::protocol::AlertTarget::Up,
             "unread".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -573,6 +581,7 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
             crate::protocol::AlertTarget::Up,
             "unread".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -680,6 +689,7 @@ async fn an_ended_chat_hands_over_the_files_sent_with_its_events_where_they_move
             crate::protocol::AlertTarget::Up,
             "Which layout?".into(),
             vec![shot.into()],
+            None,
         )
         .await
         .unwrap();
@@ -806,6 +816,7 @@ async fn same_named_spaces_reach_their_own_coordinators() {
                 crate::protocol::AlertTarget::Up,
                 message.into(),
                 Vec::new(),
+                None,
             )
             .await
             .unwrap();
@@ -862,6 +873,7 @@ async fn same_named_siblings_send_the_same_message_apart() {
                 crate::protocol::AlertTarget::Up,
                 "tests pass".into(),
                 Vec::new(),
+                None,
             )
             .await
             .unwrap();

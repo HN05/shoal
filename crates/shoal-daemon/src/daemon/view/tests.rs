@@ -257,6 +257,7 @@ async fn an_alert_listing_keeps_a_space_agents_alert_once_read() {
             to,
             "Rebase onto main".into(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -348,6 +349,7 @@ async fn a_running_agent_s_record_names_its_turn_and_the_thread_it_works_for_as_
         ThreadOpening::named("Rebase"),
         Some(ThreadKind::Request),
         Some(&own),
+        None,
     );
     let number = opened.await.unwrap().number;
     (manager.coordination)

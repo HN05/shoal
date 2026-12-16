@@ -70,6 +70,7 @@ async fn a_space_that_only_reads_a_thread_posts_nothing_in_it() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     let refused = format!("{:#}", posted.await.unwrap_err());
     assert!(refused.contains("take no part"), "{refused}");

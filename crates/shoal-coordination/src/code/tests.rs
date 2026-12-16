@@ -39,6 +39,7 @@ async fn about_parser(tree: &Tree, lines: &str) -> ThreadNumber {
         Vec::new(),
         code,
         Vec::new(),
+        None,
     ))
     .await
     .unwrap();
@@ -71,6 +72,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
             Vec::new(),
             elsewhere,
             Vec::new(),
+            None,
         )
         .await;
     let refused = posted.unwrap_err().to_string();
@@ -86,6 +88,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
             Vec::new(),
             past_the_end,
             Vec::new(),
+            None,
         )
         .await;
     let refused = posted.unwrap_err().to_string();
@@ -105,6 +108,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
             Vec::new(),
             backwards,
             Vec::new(),
+            None,
         )
         .await;
     let refused = posted.unwrap_err().to_string();
@@ -132,6 +136,7 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
             },
             Some(ThreadKind::Request),
             Some(&to),
+            None,
         )
         .await
         .unwrap();
@@ -204,6 +209,7 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
             Vec::new(),
             code,
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -253,6 +259,7 @@ async fn a_thread_whose_opening_post_is_refused_is_never_opened() {
                 ..ThreadOpening::named("Too much")
             },
             Some(ThreadKind::Request),
+            None,
             None,
         )
         .await;

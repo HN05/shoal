@@ -109,6 +109,7 @@ async fn an_alert_sent_up_that_no_party_can_take_fails() {
         AlertTarget::Up,
         "Done".into(),
         Vec::new(),
+        None,
     );
     let error = format!("{:#}", sent.await.unwrap_err());
     assert!(error.contains("the disk is full"), "{error}");

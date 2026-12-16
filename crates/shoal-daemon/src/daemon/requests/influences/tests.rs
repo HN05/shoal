@@ -13,6 +13,7 @@ fn message(to: AlertTarget) -> Operation {
         from: None,
         message: "Look again at the cache".into(),
         attachments: Vec::new(),
+        directory: None,
     })
 }
 

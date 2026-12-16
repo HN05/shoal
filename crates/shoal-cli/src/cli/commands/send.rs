@@ -111,7 +111,8 @@ pub(super) async fn send(
     let attachments = attachments(&attach)?;
     let from = super::alerts::sending_space(ctx).await?;
     let to = target(ctx, recipients, &alerting()).await?;
-    let sent = (alerts::send(to, from, message, attachments))
+    let directory = ui::current_directory()?;
+    let sent = (alerts::send(to, from, directory, message, attachments))
         .send(&ctx.paths)
         .await?;
     show_sent(ctx, sent)
@@ -266,6 +267,7 @@ pub(super) fn alerting() -> Acting {
     Acting::request(|space| {
         alerts::send(
             AlertTarget::Space { space },
+            None,
             None,
             String::new(),
             Vec::new(),

@@ -1,4 +1,6 @@
 //! Inviting parties into a thread as participants, without a role.
+use std::path::Path;
+
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
@@ -98,7 +100,8 @@ impl Invite {
 impl Coordination {
     /// Bring the spaces `spaces` names, space 0 for the user, into the
     /// thread `number` as participants, with `note` as the post that names
-    /// them: each numbers the thread, is woken, and hears its posts from
+    /// them, its references resolving from the user's working directory
+    /// `directory`: each numbers the thread, is woken, and hears its posts from
     /// then on. `caller` must post in the thread and read each space.
     pub async fn invite_to_thread(
         &self,
@@ -107,6 +110,7 @@ impl Coordination {
         number: ThreadNumber,
         spaces: &[SpaceSelector],
         note: Option<String>,
+        directory: Option<&Path>,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
         ensure_open(&thread)?;
@@ -120,7 +124,7 @@ impl Coordination {
             posting::validate_text(note).context("invalid note")?;
         }
         let mentions = match &note {
-            Some(note) => self.mentions(daemon, caller, note).await?,
+            Some(note) => self.mentions(daemon, caller, directory, note).await?,
             None => Vec::new(),
         };
         self.posting_side(daemon, caller, &thread).await?;

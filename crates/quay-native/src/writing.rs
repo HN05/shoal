@@ -59,6 +59,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
                 code,
                 changes,
                 None,
+                None,
             );
             posted.await?;
         }
@@ -99,7 +100,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             let to = AlertTarget::Space {
                 space: SpaceSelector::from(space),
             };
-            alerts::send(to, None, text, Vec::new())
+            alerts::send(to, None, None, text, Vec::new())
                 .send(connector)
                 .await?;
         }

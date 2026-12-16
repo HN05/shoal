@@ -88,6 +88,7 @@ pub(crate) async fn open(fixture: &Fixture, from: &Caller, to: Option<&Workspace
             ThreadOpening::named("Which database?"),
             Some(ThreadKind::Question),
             to.as_ref(),
+            None,
         )
         .await
         .unwrap()
@@ -104,6 +105,7 @@ pub(crate) async fn send(fixture: &Fixture, from: &Caller, thread: &Thread, text
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap()
@@ -248,6 +250,7 @@ async fn the_user_asks_a_space_and_hears_its_reply() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await;
     assert!(posted.is_err());
@@ -263,6 +266,7 @@ async fn the_user_opens_a_thread_only_with_a_space() {
             Caller::root(),
             ThreadOpening::named("Which?"),
             Some(ThreadKind::Question),
+            None,
             None,
         )
         .await;
@@ -281,6 +285,7 @@ async fn a_review_thread_is_never_opened_by_its_kind() {
             ThreadOpening::named("Unchecked length"),
             Some(ThreadKind::Review),
             Some(&to),
+            None,
         )
         .await;
     assert!(opened.is_err());
@@ -304,6 +309,7 @@ async fn a_holder_forwards_its_thread_up_and_down() {
             None,
             Some("You chose it".into()),
             false,
+            None,
         )
         .await
         .unwrap();
@@ -326,10 +332,15 @@ async fn a_holder_forwards_its_thread_up_and_down() {
             .await
             .is_ok()
     );
-    let again =
-        fixture
-            .coordination
-            .forward_thread(&**fixture, &child, full(&thread), None, None, false);
+    let again = fixture.coordination.forward_thread(
+        &**fixture,
+        &child,
+        full(&thread),
+        None,
+        None,
+        false,
+        None,
+    );
     assert!(again.await.is_err());
 
     // Down, to a space below the new holder, which receives the posts
@@ -346,6 +357,7 @@ async fn a_holder_forwards_its_thread_up_and_down() {
             Some(&sibling),
             None,
             true,
+            None,
         )
         .await
         .unwrap();
@@ -372,7 +384,15 @@ pub(crate) async fn forward(
 ) -> anyhow::Result<Thread> {
     let to = to.map(|workspace| SpaceSelector::id(&workspace.id));
     (fixture.coordination)
-        .forward_thread(&**fixture, from, full(thread), to.as_ref(), None, false)
+        .forward_thread(
+            &**fixture,
+            from,
+            full(thread),
+            to.as_ref(),
+            None,
+            false,
+            None,
+        )
         .await
 }
 
@@ -431,6 +451,7 @@ async fn an_opener_passes_its_role_on_and_the_new_opener_numbers_the_thread() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -474,6 +495,7 @@ async fn a_wait_follows_its_thread_past_a_new_opener() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(posted.await.is_err());
     let withdrawn = Resolving {
@@ -491,6 +513,7 @@ async fn a_wait_follows_its_thread_past_a_new_opener() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(at_its_number.await.is_ok());
 }
@@ -557,10 +580,15 @@ async fn a_thread_the_user_opened_never_goes_back_to_the_user() {
     // The space has no coordinator, so passing the thread up would hand it
     // to the user who asked.
     let beside = caller(&tree.beside);
-    let up =
-        fixture
-            .coordination
-            .forward_thread(&**fixture, &beside, full(&thread), None, None, false);
+    let up = fixture.coordination.forward_thread(
+        &**fixture,
+        &beside,
+        full(&thread),
+        None,
+        None,
+        false,
+        None,
+    );
     assert!(up.await.is_err());
     let kept = fixture
         .coordination
@@ -589,6 +617,7 @@ async fn a_post_that_would_outgrow_one_response_is_refused_whole() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         );
         match post.await {
             Ok(_) => posted += 1,
@@ -659,6 +688,7 @@ async fn the_opener_resolves_its_thread_and_takes_back_an_unread_notice() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(resolved.await.is_err());
 
@@ -755,6 +785,7 @@ async fn post_as(
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     ))
     .await
 }
@@ -1030,13 +1061,20 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     ))
     .await
     .unwrap();
     // The parent has no coordinator, so the thread goes up to the user.
-    (fixture
-        .coordination
-        .forward_thread(&**fixture, &parent, full(&thread), None, None, false))
+    (fixture.coordination.forward_thread(
+        &**fixture,
+        &parent,
+        full(&thread),
+        None,
+        None,
+        false,
+        None,
+    ))
     .await
     .unwrap();
     let before = alerts(fixture, &tree.child).await.len();
@@ -1051,6 +1089,7 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();
@@ -1087,6 +1126,7 @@ async fn a_participant_posts_to_both_sides_without_taking_a_turn() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(choosing.await.is_err());
 
@@ -1197,6 +1237,7 @@ async fn the_user_s_threads_list_past_larger_newer_threads() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         ))
         .await
         .is_ok()
@@ -1251,6 +1292,7 @@ async fn a_thread_that_holds_its_posts_reaches_nobody_and_its_holder_takes_no_si
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(replied.await.is_err());
 }

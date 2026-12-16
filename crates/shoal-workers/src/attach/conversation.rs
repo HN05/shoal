@@ -74,7 +74,7 @@ async fn send(paths: &CommandPaths, space: &SpaceSelector, message: String) -> R
     let to = AlertTarget::Space {
         space: space.clone(),
     };
-    crate::client::alerts::send(to, None, message, Vec::new())
+    crate::client::alerts::send(to, None, None, message, Vec::new())
         .send(paths)
         .await?;
     Ok(())

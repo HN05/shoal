@@ -113,6 +113,7 @@ pub(super) async fn open(manager: &Manager, from: &Caller, to: Option<&Workspace
             ThreadOpening::named("Which database?"),
             Some(ThreadKind::Question),
             to.as_ref(),
+            None,
         )
         .await
         .unwrap()
@@ -129,6 +130,7 @@ async fn send(manager: &Manager, from: &Caller, thread: &Thread, text: &str) -> 
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap()
@@ -173,6 +175,7 @@ async fn a_rename_keeps_a_full_thread_within_one_response() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         );
         if posted.await.is_err() {
             break;
@@ -214,6 +217,7 @@ async fn a_space_being_removed_starts_no_wait() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(asked.await.is_err());
     assert_eq!(
@@ -234,6 +238,7 @@ async fn a_space_being_removed_starts_no_wait() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     told.await.unwrap();
 }
@@ -266,6 +271,7 @@ async fn a_marked_turn_posts_nothing_in_a_thread_that_went_elsewhere() {
         Some(&child),
         None,
         false,
+        None,
     ))
     .await
     .unwrap();
@@ -309,9 +315,15 @@ async fn a_post_from_a_side_lost_meanwhile_is_refused() {
         seen: thread.holder.clone(),
     };
     let child = caller(&tree.child);
-    (manager
-        .coordination
-        .forward_thread(&**manager, &child, full(&thread), None, None, false))
+    (manager.coordination.forward_thread(
+        &**manager,
+        &child,
+        full(&thread),
+        None,
+        None,
+        false,
+        None,
+    ))
     .await
     .unwrap();
     let removing = crate::daemon::coordination_service::CoordinationRecords(
@@ -603,6 +615,7 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
         ThreadOpening::named("Which database?"),
         Some(ThreadKind::Question),
         Some(&away),
+        None,
     ))
     .await
     .unwrap();
@@ -616,6 +629,7 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
         Some(&away),
         None,
         false,
+        None,
     ))
     .await
     .unwrap();
@@ -637,6 +651,7 @@ async fn open_towards_offline(tree: &Tree, worktree: bool) -> anyhow::Result<Thr
         ThreadOpening::named("Unclear name"),
         None,
         Some(&away),
+        None,
     ))
     .await
 }
@@ -683,9 +698,14 @@ async fn open_kind(
     kind: Option<ThreadKind>,
 ) -> Thread {
     let to = SpaceSelector::id(&to.id);
-    (manager
-        .coordination
-        .open_thread(manager, from, ThreadOpening::named(name), kind, Some(&to)))
+    (manager.coordination.open_thread(
+        manager,
+        from,
+        ThreadOpening::named(name),
+        kind,
+        Some(&to),
+        None,
+    ))
     .await
     .unwrap()
 }
@@ -704,11 +724,12 @@ async fn a_comments_severity_and_body_make_one_post_of_its_severity() {
         ..ThreadOpening::named("Unclear name")
     };
     let to = SpaceSelector::id(&tree.child.id);
-    let thread = (manager
-        .coordination
-        .open_thread(&**manager, &parent, opening, None, Some(&to)))
-    .await
-    .unwrap();
+    let thread =
+        (manager
+            .coordination
+            .open_thread(&**manager, &parent, opening, None, Some(&to), None))
+        .await
+        .unwrap();
     assert_eq!(thread.name, "Unclear name");
     let posts: Vec<_> = (thread.posts.iter()).map(|post| &post.post.text).collect();
     assert_eq!(posts, ["Call it retries"]);
@@ -730,9 +751,10 @@ async fn a_severity_outside_a_review_is_refused() {
         ..ThreadOpening::named("Unclear name")
     };
     let to = SpaceSelector::id(&tree.parent.id);
-    let opened = manager
-        .coordination
-        .open_thread(&**manager, &child, opening, None, Some(&to));
+    let opened =
+        manager
+            .coordination
+            .open_thread(&**manager, &child, opening, None, Some(&to), None);
     assert!(opened.await.is_err());
     let open = manager.coordination.open_threads().await.unwrap();
     assert!(open.is_empty(), "{open:?}");
@@ -760,6 +782,7 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(posted.await.is_err());
     assert!(
@@ -791,6 +814,7 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     );
     assert!(by_user.await.is_err());
     // Another kind towards the child is delivered at once, outside the
@@ -868,7 +892,7 @@ async fn a_finding_forwarded_away_from_its_workspace_still_counts_in_its_review(
     let mut forwarded = thread;
     for (caller, to) in [(&child, Some(&sibling)), (&parent, None)] {
         forwarded = (manager.coordination)
-            .forward_thread(&**manager, caller, full(&forwarded), to, None, false)
+            .forward_thread(&**manager, caller, full(&forwarded), to, None, false, None)
             .await
             .unwrap();
     }
@@ -941,7 +965,14 @@ async fn a_pending_reviews_comment_completes_for_its_writers_side_only() {
         ..ThreadOpening::named("Rename it")
     };
     let to = SpaceSelector::id(&tree.child.id);
-    let opened = (manager.coordination).open_thread(&**manager, &parent, opening, None, Some(&to));
+    let opened = (manager.coordination).open_thread(
+        &**manager,
+        &parent,
+        opening,
+        None,
+        Some(&to),
+        None,
+    );
     assert!(opened.await.unwrap().held);
     let kinds = [shoal_selectors::Kind::Thread];
     let completed = |caller: Caller| async move {
@@ -971,7 +1002,8 @@ async fn a_review_status_line_counts_only_the_comments_its_reader_reads() {
         ..ThreadOpening::named("Unclear name")
     };
     let to = SpaceSelector::id(&tree.child.id);
-    let opened = (manager.coordination).open_thread(&**manager, &parent, opening, None, Some(&to));
+    let opened =
+        (manager.coordination).open_thread(&**manager, &parent, opening, None, Some(&to), None);
     opened.await.unwrap();
     let workspace = &tree.child.id;
     let status = |caller: Caller| async move {
@@ -998,10 +1030,14 @@ async fn a_comment_with_a_severity_starts_its_writers_review_of_a_workspace_belo
         ..ThreadOpening::named("Rename it")
     };
     let to = SpaceSelector::id(&tree.child.id);
-    let opened =
-        manager
-            .coordination
-            .open_thread(&**manager, &parent, opening.clone(), None, Some(&to));
+    let opened = manager.coordination.open_thread(
+        &**manager,
+        &parent,
+        opening.clone(),
+        None,
+        Some(&to),
+        None,
+    );
     let comment = opened.await.unwrap();
     assert_eq!((comment.kind, comment.held), (ThreadKind::Review, true));
     let review = comment.finding.and_then(|finding| finding.review).unwrap();
@@ -1010,7 +1046,7 @@ async fn a_comment_with_a_severity_starts_its_writers_review_of_a_workspace_belo
     let child = caller(&tree.child);
     let refused = manager
         .coordination
-        .open_thread(&**manager, &child, opening, None, None)
+        .open_thread(&**manager, &child, opening, None, None, None)
         .await
         .unwrap_err();
     assert!(

@@ -84,6 +84,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
         ThreadOpening::named("Which database?"),
         Some(ThreadKind::Question),
         Some(&holder),
+        None,
     );
     let thread = thread.await.unwrap();
     let post = NewPost {
@@ -100,6 +101,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();

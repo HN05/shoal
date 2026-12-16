@@ -1,4 +1,6 @@
 //! Forwarding a thread's role to another party.
+use std::path::Path;
+
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
@@ -168,9 +170,14 @@ fn reopened_text(before: &Thread, after: &Thread, forward: &Post) -> String {
 impl Coordination {
     /// Give the role in the thread `number` of the side whose current party
     /// `caller` acts for to the space `to` names, else to that party's
-    /// coordinator or the user, with `note` as a post; the new party
-    /// receives the thread's posts from then on, and so does the caller's
-    /// space unless `unlink`.
+    /// coordinator or the user, with `note` as a post, its references
+    /// resolving from the user's working directory `directory`; the new
+    /// party receives the thread's posts from then on, and so does the
+    /// caller's space unless `unlink`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what the forward says, beside the daemon"
+    )]
     pub async fn forward_thread(
         &self,
         daemon: &dyn Daemon,
@@ -179,6 +186,7 @@ impl Coordination {
         to: Option<&SpaceSelector>,
         note: Option<String>,
         unlink: bool,
+        directory: Option<&Path>,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let side = self.acting_side(daemon, caller, &thread).await?;
@@ -187,7 +195,7 @@ impl Coordination {
         if !note.is_empty() {
             crate::validate::agent_message(&note).context("invalid note")?;
         }
-        let mentions = self.mentions(daemon, caller, &note).await?;
+        let mentions = self.mentions(daemon, caller, directory, &note).await?;
         let successor = match side {
             Side::Holder => self.next_holder(daemon, &thread, to).await?,
             Side::Opener => self.next_opener(daemon, &thread, to).await?,

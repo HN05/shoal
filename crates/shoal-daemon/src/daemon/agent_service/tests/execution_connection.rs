@@ -761,6 +761,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             ThreadOpening::named("Database"),
             Some(shoal_protocol::threads::ThreadKind::Question),
             None,
+            None,
         )
         .await
         .unwrap();
@@ -778,6 +779,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();

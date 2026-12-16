@@ -53,7 +53,7 @@ async fn send(manager: &Manager, from: Option<&Workspace>, to: &Workspace, text:
     };
     let sent = manager
         .coordination
-        .send_alert(manager, &caller, to, text.into(), Vec::new());
+        .send_alert(manager, &caller, to, text.into(), Vec::new(), None);
     sent.await.unwrap().alerts[0]
 }
 
@@ -254,6 +254,7 @@ async fn files_alone_go_up_as_an_alert_and_text_alone_must_not_be_empty() {
             AlertTarget::Up,
             String::new(),
             attachments,
+            None,
         )
     };
     assert!(up(Vec::new()).await.is_err());

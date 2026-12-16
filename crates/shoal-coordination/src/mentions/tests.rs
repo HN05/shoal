@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
@@ -21,7 +23,7 @@ impl Entities for OnePr {
     fn mention<'a>(
         &'a self,
         _: &'a Caller,
-        _: Option<&'a SpaceId>,
+        _: Option<&'a Path>,
         written: Written,
     ) -> BoxFuture<'a, Result<Mention>> {
         Box::pin(async move {
@@ -68,6 +70,7 @@ async fn post_as(tree: &Tree, thread: &Thread, text: &str) -> Result<Thread> {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
 }
@@ -126,6 +129,7 @@ async fn an_alert_sent_down_keeps_what_its_text_references() {
         to,
         "Rebase onto [[pr42]]".into(),
         Vec::new(),
+        None,
     );
     sent.await.unwrap();
     assert_eq!(references_of(&tree.fixture, &tree.child.id), [1]);
@@ -152,6 +156,7 @@ async fn an_invite_quotes_earlier_posts_with_their_references() {
         full(&thread),
         &sibling,
         Some("Look at [[pr7]]".into()),
+        None,
     );
     let refused = invite.await.unwrap_err();
     assert!(format!("{refused:#}").contains("[[pr7]]"), "{refused:#}");
@@ -161,6 +166,7 @@ async fn an_invite_quotes_earlier_posts_with_their_references() {
         full(&thread),
         &sibling,
         Some("Look at [[pr42]] too".into()),
+        None,
     );
     let invited = invite.await.unwrap();
     assert_eq!(invited.posts.last().unwrap().mentions().count(), 1);

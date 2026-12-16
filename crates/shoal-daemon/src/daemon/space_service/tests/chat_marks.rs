@@ -159,6 +159,7 @@ impl Tree {
             ThreadOpening::named(name),
             Some(ThreadKind::Question),
             Some(&parent),
+            None,
         ))
         .await
         .unwrap()
@@ -356,6 +357,7 @@ async fn a_prompt_marks_read_the_alerts_its_chat_sent_the_user() {
         AlertTarget::Up,
         "Plain".into(),
         Vec::new(),
+        None,
     );
     plain.await.unwrap();
     for to in [

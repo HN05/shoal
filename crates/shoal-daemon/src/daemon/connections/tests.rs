@@ -167,6 +167,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         edits: Vec::new(),
         expected: None,
         from: None,
+        directory: None,
     };
     let answered = reply(&mut send(socket, answer).await).await;
     assert!(matches!(answered, Body::SpaceThread(_)), "{answered:?}");

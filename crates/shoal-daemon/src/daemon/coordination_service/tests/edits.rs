@@ -279,6 +279,7 @@ async fn a_space_that_forwards_a_thread_works_for_it_no_longer() {
         ThreadOpening::named("Lex it"),
         Some(ThreadKind::Request),
         Some(&to),
+        None,
     );
     let number = ThreadNumber::Full(opened.await.unwrap().number);
     (manager
@@ -286,9 +287,15 @@ async fn a_space_that_forwards_a_thread_works_for_it_no_longer() {
         .switch_thread(&**manager, &child_agent, &to, Some(number)))
     .await
     .unwrap();
-    (manager
-        .coordination
-        .forward_thread(&**manager, &child_agent, number, None, None, false))
+    (manager.coordination.forward_thread(
+        &**manager,
+        &child_agent,
+        number,
+        None,
+        None,
+        false,
+        None,
+    ))
     .await
     .unwrap();
     assert_eq!(
@@ -312,6 +319,7 @@ async fn a_thread_shows_its_edits_and_whether_its_holder_works_for_it() {
         ThreadOpening::named("Fix the parser"),
         Some(ThreadKind::Request),
         Some(&to),
+        None,
     );
     let thread = opened.await.unwrap();
     let number = ThreadNumber::Full(thread.number);
@@ -327,6 +335,7 @@ async fn a_thread_shows_its_edits_and_whether_its_holder_works_for_it() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     ))
     .await
     .unwrap();
@@ -353,6 +362,7 @@ async fn a_thread_shows_its_edits_and_whether_its_holder_works_for_it() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        None,
     ))
     .await
     .unwrap();
@@ -426,6 +436,7 @@ async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
         ThreadOpening::named("Fix the parser"),
         Some(ThreadKind::Request),
         Some(&to),
+        None,
     );
     let thread = opened.await.unwrap();
     fixture.switch(Some(&thread)).await;
@@ -445,6 +456,7 @@ async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
         )
         .await
         .unwrap();

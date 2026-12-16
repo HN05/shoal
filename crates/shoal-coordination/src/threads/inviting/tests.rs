@@ -21,6 +21,7 @@ async fn invite(
             full(thread),
             spaces,
             note.map(String::from),
+            None,
         )
         .await
 }
