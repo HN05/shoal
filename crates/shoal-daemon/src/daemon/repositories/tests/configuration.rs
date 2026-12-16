@@ -56,7 +56,7 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
     test_support::commit(&directory, "config.toml");
     let edit = manager
         .repositories
-        .edit_local_config(&*manager, &repo.id, Vec::new())
+        .edit_local_config(&*manager, &repo.id, false, Vec::new())
         .await;
     assert!(edit.is_err());
     assert_eq!(

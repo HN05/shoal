@@ -72,7 +72,7 @@ async fn hub_copies(hub: &crate::Hub) -> Vec<Copy<SharedLocalConfigs>> {
 }
 
 #[tokio::test]
-async fn only_a_shared_repository_s_local_config_goes_to_the_hub() {
+async fn config_reaches_the_hub_independently_of_clone_sharing() {
     let root = tempfile::tempdir().unwrap();
     let registrations = vec![
         registered("app", APP, Some(APP), Some(VALID)),
@@ -85,13 +85,15 @@ async fn only_a_shared_repository_s_local_config_goes_to_the_hub() {
         let round = hub.share_round::<SharedLocalConfigs>(&daemon, &own, knows);
         round.await.unwrap();
     }
-    assert_eq!(hub_copies(&hub).await, [copy(APP, Some(VALID), 1)]);
+    let copies = hub_copies(&hub).await;
+    assert_eq!(copies[0].value.as_deref(), Some(VALID));
+    assert_eq!(copies.len(), 2);
 }
 
 #[tokio::test]
-async fn a_file_no_longer_shared_is_no_edit() {
+async fn an_absent_registration_is_no_edit() {
     let root = tempfile::tempdir().unwrap();
-    let registrations = vec![registered("app", APP, None, Some("[setup]\n"))];
+    let registrations = vec![];
     let (hub, daemon) = hub(&root, registrations).await;
     let agreed = Agreed::<SharedLocalConfigs>::from([(Origin::of(APP), copy(APP, Some(VALID), 4))]);
     let items = local_configs(&*daemon, &agreed, &BTreeSet::new())
@@ -128,7 +130,7 @@ async fn a_copy_replaces_shared_registrations_files_and_is_agreed_on_for_other_o
         local_configs_of(&stand_in),
         [
             ("app".into(), Some(VALID.into())),
-            ("other".into(), Some("[setup]\n".into()))
+            ("other".into(), Some(VALID.into()))
         ]
     );
     let [kept] = alerts_of(&hub, AlertKind::SharedFileKept)
@@ -229,7 +231,6 @@ async fn a_registration_shared_without_a_copy_goes_only_once_the_hub_s_copies_ar
     let daemon: Arc<dyn Daemon> = daemon;
     let own = To::Own(hub.own_member().await.unwrap());
     let round = || hub.share_round::<SharedLocalConfigs>(&daemon, &own, true);
-    round().await.unwrap();
     let id = RepositoryId::from("app");
     daemon
         .registrations()

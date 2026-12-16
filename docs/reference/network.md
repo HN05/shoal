@@ -461,20 +461,17 @@ own machine tries again when its daemon restarts.
 `shoal repo unshare [repo]`, or removing a shared repository, stops sharing it
 on every machine. Each machine keeps its registration.
 
-### Local config of a shared repository
+### Shared repository settings
 
-A shared repository's
-[local config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#files-and-layers),
-`.shoal/config.toml` in its repository directory, is shared as the
-[shared config](#shared-config) is. An edit reaches every other machine within
-ten seconds, or at once on `shoal config set --repo`. Invalid edits and fixes
-both travel unchanged. Each machine recovers usable settings and reports
-errors locally; a repaired local config applies on the next repository read.
+`shoal config set --repo r12 --shared` and `unset` edit
+`.shoal/shared.toml` beside the repository's machine-local config.
+Only the user can edit this layer. Without `--shared`, edits stay on this machine.
 
-A repository that becomes shared on a machine, cloned or registered there
-before, takes the hub's copy. A replaced edit stays as `config.toml.backup`,
-and an alert names it. Once a repository is no longer shared, each machine
-keeps its local config as it is.
+The hub synchronizes the shared file by origin across existing registrations.
+Sharing settings never requests a clone. Machines keep the agreed copy even
+without a registration and apply it when one appears. A machine preserves a
+replaced edit in `shared.toml.backup`. To clear settings everywhere, unset
+their keys. A missing file takes the agreed copy again.
 
 ## Availability
 

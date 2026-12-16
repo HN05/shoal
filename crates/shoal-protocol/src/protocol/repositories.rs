@@ -57,6 +57,7 @@ pub enum RepositoryMethod {
     },
     EditLocalConfig {
         repository: crate::repository::Selector,
+        shared: bool,
         changes: Vec<crate::config::edit::Change>,
     },
     RemoveRepository {

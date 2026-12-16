@@ -122,11 +122,16 @@ impl LocalConfigs {
     }
 }
 
-fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
+async fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
     let mut shared = BTreeMap::<Origin, Vec<Repository>>::new();
+    let origins = shoal_git::origins();
     for repository in repositories {
-        if let Some(url) = &repository.shared_url {
-            shared.entry(Origin::of(url)).or_default().push(repository);
+        let url = match &repository.shared_url {
+            Some(url) => Some(url.clone()),
+            None => origins.source_url_in_time(&repository.source).await,
+        };
+        if let Some(url) = url {
+            shared.entry(Origin::of(&url)).or_default().push(repository);
         }
     }
     shared
@@ -140,7 +145,7 @@ async fn local_configs(
     agreed: &Agreed<SharedLocalConfigs>,
     joining: &BTreeSet<Origin>,
 ) -> Result<Items<SharedLocalConfigs>> {
-    let mut shared = shared_registrations(daemon.registrations().repositories().await?);
+    let mut shared = shared_registrations(daemon.registrations().repositories().await?).await;
     shared.retain(|origin, _| !joining.contains(origin));
     let agreed_value = |origin: &Origin| agreed.get(origin).and_then(|copy| copy.value.clone());
     let mut items: Items<SharedLocalConfigs> = (agreed.keys())
@@ -153,6 +158,11 @@ async fn local_configs(
             .local_config_text(&registrations[0].id)
             .await
         {
+            Ok(None) if agreed_value(&origin).is_some() => {
+                let copy = &agreed[&origin];
+                take_local_config(daemon, &registrations[0].id, copy, None, None).await?;
+                copy.value.clone()
+            }
             Ok(text) => text,
             Err(error) => {
                 log!("hub: could not read a shared local config: {error:#}");
@@ -212,7 +222,7 @@ impl Hub {
         agreed: &Agreed<SharedLocalConfigs>,
         sent: &[Edit<SharedLocalConfigs>],
     ) -> Result<Vec<Copy<SharedLocalConfigs>>> {
-        let shared = shared_registrations(daemon.registrations().repositories().await?);
+        let shared = shared_registrations(daemon.registrations().repositories().await?).await;
         let (mut taken, mut kept) = (Vec::new(), Vec::new());
         for copy in copies {
             let agreed = agreed.get(&copy.key);
@@ -246,7 +256,7 @@ impl Hub {
             .map(|path| path.display().to_string())
             .collect();
         let message = format!(
-            "The hub's copy of a shared repository's local config replaced edits this machine had not sent it; they stay in {}",
+            "The hub's copy of a shared repository config replaced edits this machine had not sent it; they stay in {}",
             kept.join(", ")
         );
         (self.notify(

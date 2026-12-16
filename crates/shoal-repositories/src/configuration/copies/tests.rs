@@ -22,7 +22,7 @@ async fn a_copy_replaces_the_local_config_only_while_it_reads_what_was_compared(
     assert!(take(None, Some("second\n"), true).await.is_err());
     assert_eq!(read().await.unwrap().as_deref(), Some("first\n"));
     let kept = take(Some("first\n"), None, true).await.unwrap();
-    assert_eq!(kept, Some(path.with_file_name("config.toml.backup")));
+    assert_eq!(kept, Some(path.with_file_name("shared.toml.backup")));
     assert_eq!(read().await.unwrap(), None);
     let backup = std::fs::read_to_string(kept.unwrap()).unwrap();
     assert_eq!(backup, "first\n");

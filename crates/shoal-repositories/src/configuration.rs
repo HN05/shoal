@@ -46,12 +46,18 @@ impl Repositories {
         &self,
         daemon: &dyn Daemon,
         selector: impl Into<Selector>,
+        shared: bool,
         changes: Vec<shoal_core::config_file::edits::Change>,
     ) -> Result<LocalConfigEdit> {
         let _registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;
         self.ensure_available(&repo.id).await?;
         let path = (self.local_config_outside_checkouts(&repo.workspaces_dir)).await?;
+        let path = if shared {
+            config::repo::shared_config_path(&repo.workspaces_dir)
+        } else {
+            path
+        };
         let (config, backup) = tokio::task::spawn_blocking(move || {
             shoal_core::config_file::edit(path, &changes, |edited| {
                 config::repo::parse(edited)

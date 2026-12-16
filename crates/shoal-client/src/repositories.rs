@@ -163,12 +163,14 @@ pub async fn local_config_path(daemon: &impl Daemon, repository: Selector) -> Re
 pub async fn edit_local_config(
     daemon: &impl Daemon,
     repository: Selector,
+    shared: bool,
     changes: Vec<Change>,
 ) -> Result<LocalConfigEdit> {
     request(
         daemon,
         RepositoryMethod::EditLocalConfig {
             repository,
+            shared,
             changes,
         },
     )
