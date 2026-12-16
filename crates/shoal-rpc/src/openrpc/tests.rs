@@ -132,3 +132,19 @@ fn every_reference_names_a_component() {
 
     assert!(missing.is_empty(), "{missing:?}");
 }
+
+#[test]
+fn required_params_come_before_optional_ones() {
+    let document = document("0.28.4");
+
+    for method in document["methods"].as_array().unwrap() {
+        let required: Vec<bool> = (method["params"].as_array().unwrap().iter())
+            .map(|param| param["required"] == true)
+            .collect();
+        assert!(
+            required.is_sorted_by(|first, second| first >= second),
+            "{}: {required:?}",
+            method["name"]
+        );
+    }
+}

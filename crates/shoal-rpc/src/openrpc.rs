@@ -72,7 +72,7 @@ fn describe(method: &MethodEntry, catalog: &Catalog) -> Value {
 }
 
 /// The content descriptor of each named parameter `params`, an object
-/// schema, declares.
+/// schema, declares, the required ones first, as OpenRPC requires.
 fn params(params: &Value) -> Vec<Value> {
     let required: Vec<&str> = (params.get("required").and_then(Value::as_array))
         .map(|required| required.iter().filter_map(Value::as_str).collect())
@@ -90,7 +90,10 @@ fn params(params: &Value) -> Vec<Value> {
         descriptor.insert("required".into(), required.contains(&name.as_str()).into());
         Value::Object(descriptor)
     });
-    described.collect()
+    let (mut described, optional): (Vec<Value>, Vec<Value>) =
+        described.partition(|descriptor| descriptor["required"] == true);
+    described.extend(optional);
+    described
 }
 
 fn notification(notification: &NotificationEntry) -> Value {
