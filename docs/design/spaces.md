@@ -1416,9 +1416,13 @@ worktree it keeps against the caller's reach.
 
 Without a worker, the worktree goes as a held worktree goes with its last
 holder: its lifecycle is reserved as removing, then its pre-remove hook runs,
-its processes stop and a checkpoint keeps its unsaved files. A worker restored
-meanwhile refuses it, since the restore refuses a worktree held for removal and
-the reservation checks again for a worker. With a worker, the removal is the
+its processes stop and a checkpoint keeps its unsaved files. The removal acts
+as a space with access, which stays, so only the processes tied to the worktree
+by directory or program stop; a post-remove hook's leftovers carry that space's
+identity and stay with it. As for a conversion, the branch stays and a worktree
+that builds on it refuses the removal. A worker restored meanwhile refuses it,
+since the restore refuses a worktree held for removal and the reservation
+checks again for a worker. With a worker, the removal is the
 worker's conversion into a chat, which waits for its agent's turn as every
 conversion does. A stopped agent's conversion is held, so the chat stays
 stopped; a space whose agent never ran converts at once.

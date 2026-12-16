@@ -808,7 +808,8 @@ impl Spaces {
                 | Removal::Merged { .. }
                 | Removal::Deleted
                 | Removal::Parent { .. }
-                | Removal::Converted { .. },
+                | Removal::Converted { .. }
+                | Removal::ForAll,
                 _,
             ) => {}
         }

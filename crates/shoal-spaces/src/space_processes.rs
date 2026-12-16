@@ -84,6 +84,26 @@ impl Spaces {
         Ok(())
     }
 
+    /// Stops the processes `ties` binds to the worktree of `workspace`
+    /// alone, so those of the space acting in it stay, as a worktree removed
+    /// for every space leaves them.
+    pub async fn stop_worktree_processes(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        ties: WorktreeTies,
+        common_dir: Option<&CommonDir>,
+    ) -> Result<()> {
+        if ties != WorktreeTies::None {
+            self.verify_removed_worktree_with(daemon, workspace, common_dir)
+                .await?;
+        }
+        let worktree = worktree_ties(&workspace.path, ties);
+        self.stop_untracked(worktree, Selection::Processes, None)
+            .await?;
+        Ok(())
+    }
+
     /// Spares the requesting process `requester` and the processes that
     /// started it.
     pub async fn stop_space_processes(
@@ -262,6 +282,19 @@ impl Spaces {
             .filter(|process| selection.takes(process))
             .map(|process| process.identity)
             .collect())
+    }
+}
+
+/// The processes `ties` binds to the worktree at `path`, under an identity
+/// no process carries, so no space's own processes are among them.
+fn worktree_ties(path: &std::path::Path, ties: WorktreeTies) -> Space {
+    Space {
+        id: SpaceId::generate(),
+        directories: (ties == WorktreeTies::All)
+            .then(|| path.to_owned())
+            .into_iter()
+            .collect(),
+        programs: (ties != WorktreeTies::None).then(|| path.to_owned()),
     }
 }
 

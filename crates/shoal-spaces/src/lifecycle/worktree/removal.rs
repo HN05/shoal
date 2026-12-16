@@ -64,6 +64,9 @@ pub struct WorktreeStage {
     /// simulators of the space acting in it: its holder's are the holder's
     /// own, which its own worktree's removal or release takes.
     leases: bool,
+    /// Whether the processes tied to the space acting in it go too, as they
+    /// do when that space goes, or only those tied to the worktree.
+    space_processes: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -146,6 +149,15 @@ impl WorktreeStage {
         Self {
             leases: false,
             ..self
+        }
+    }
+
+    /// The same stage for a worktree removed for every space, which the
+    /// space acting in it outlives with its own processes.
+    pub(in crate::lifecycle) fn for_every_space(self) -> Self {
+        Self {
+            space_processes: false,
+            ..self.held()
         }
     }
 
@@ -244,6 +256,7 @@ impl Spaces {
             post_remove,
             baseline,
             leases: true,
+            space_processes: true,
         })
     }
 
@@ -361,9 +374,9 @@ impl Spaces {
                 stage.change()
             );
         }
-        // Its record stays, as a chat's, so nothing may build on its branch,
-        // which goes with the worktree, whenever that began.
-        if removal.converts()
+        // Its branch stays without the worktree, so nothing may build on it,
+        // whenever that began.
+        if removal.keeps_branch()
             && let Some(stacked) = check.workspace.stacked_worktrees.first()
         {
             bail!(
@@ -481,6 +494,11 @@ impl Spaces {
         }
         if let Some(hook) = worktree.post_remove {
             outcome.hook_error = self.run_post_remove_hook(daemon, workspace, &hook).await;
+            // What the hook leaves carries the identity of the space acting
+            // in the worktree, which only a space that goes too loses.
+            if !worktree.space_processes {
+                return outcome;
+            }
             let space = Space::from(workspace.clone());
             if let Err(error) = self
                 .stop_removed_processes(daemon, &space, WorktreeTies::None, None)
@@ -778,7 +796,7 @@ pub fn removal_options(
     let own_branch = check.workspace.branch().is_some()
         && (!check.workspace.disposable || check.branch.as_ref() == check.workspace.branch());
     let branch = if own_branch
-        && !removal.converts()
+        && !removal.keeps_branch()
         && check.branch_preserved()
         && !built_on
         && check

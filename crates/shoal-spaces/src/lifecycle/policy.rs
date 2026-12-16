@@ -85,6 +85,11 @@ pub enum Removal<'a> {
     /// branch, its record under the kind it becomes and the spaces below
     /// it stay. The user's holds refuse it.
     Converted { to: ConvertedTo<'a> },
+    /// `shoal worktree rm` of a worktree no space works in: it goes for
+    /// every space with access once a checkpoint keeps its unsaved files,
+    /// and no space goes with it. As for a conversion, its branch stays and
+    /// a worktree that builds on it refuses it. The user's holds refuse it.
+    ForAll,
 }
 
 /// What a workspace becomes once a conversion removed its worktree.
@@ -108,9 +113,15 @@ pub struct Chat<'a> {
 
 impl<'a> Removal<'a> {
     /// A conversion keeps the space, and so does the end here of one that
-    /// lives on on another machine.
+    /// lives on on another machine. `shoal worktree rm` takes none.
     pub fn ends_space(self) -> bool {
-        !self.converts() && !self.lives_on()
+        !self.keeps_spaces() && !self.lives_on()
+    }
+
+    /// A conversion keeps its space and the spaces below it, and `shoal
+    /// worktree rm` takes no space.
+    fn keeps_spaces(self) -> bool {
+        matches!(self, Removal::Converted { .. } | Removal::ForAll)
     }
 
     pub(super) fn lives_on(self) -> bool {
@@ -120,9 +131,9 @@ impl<'a> Removal<'a> {
         }
     }
 
-    /// As of the children here. None for a conversion, which keeps them.
+    /// As of the children here. None for a removal that keeps them.
     pub fn below_elsewhere(self) -> Option<BelowElsewhere<'a>> {
-        (!self.converts()).then(|| BelowElsewhere {
+        (!self.keeps_spaces()).then(|| BelowElsewhere {
             refuse_holds: self.refuses_holds(),
             confirmed: self.confirmed_children(),
             cause: self.root_cause(),
@@ -148,7 +159,7 @@ impl<'a> Removal<'a> {
             } => EventCause::Repository,
             Self::Parent { .. } => EventCause::Parent,
             Self::UnderCompleted { .. } => EventCause::ParentCompletion,
-            Self::Converted { .. } => EventCause::Manual,
+            Self::Converted { .. } | Self::ForAll => EventCause::Manual,
         }
     }
 
@@ -161,16 +172,18 @@ impl<'a> Removal<'a> {
             | Removal::UnderCompleted { .. }
             | Removal::Merged { .. }
             | Removal::Completed { .. }
-            | Removal::Converted { .. } => &NOTHING,
+            | Removal::Converted { .. }
+            | Removal::ForAll => &NOTHING,
         }
     }
 
     pub fn inspection(self) -> InspectionPolicy {
         match self {
             Removal::Manual { inspection, .. } => inspection,
-            Removal::Parent { .. } | Removal::UnderCompleted { .. } | Removal::Converted { .. } => {
-                InspectionPolicy::GitOnly
-            }
+            Removal::Parent { .. }
+            | Removal::UnderCompleted { .. }
+            | Removal::Converted { .. }
+            | Removal::ForAll => InspectionPolicy::GitOnly,
             Removal::Automatic { .. }
             | Removal::Deleted
             | Removal::Merged { .. }
@@ -185,7 +198,8 @@ impl<'a> Removal<'a> {
             | Removal::Completed { .. }
             | Removal::UnderCompleted { .. }
             | Removal::Parent { .. }
-            | Removal::Converted { .. } => StopPolicy::ForRemoval,
+            | Removal::Converted { .. }
+            | Removal::ForAll => StopPolicy::ForRemoval,
             Removal::Automatic { .. } | Removal::Deleted => StopPolicy::RequireCompleteProof,
         }
     }
@@ -200,8 +214,9 @@ impl<'a> Removal<'a> {
         }
     }
 
-    /// Merged cleanup, an ancestor's completion, a parent's removal and a
-    /// conversion remove unsaved files once a checkpoint keeps them.
+    /// Merged cleanup, an ancestor's completion, a parent's removal, a
+    /// conversion and `shoal worktree rm` remove unsaved files once a
+    /// checkpoint keeps them.
     pub(super) fn discards_archived_files(self) -> bool {
         matches!(
             self,
@@ -214,6 +229,7 @@ impl<'a> Removal<'a> {
             } | Removal::Parent { .. }
                 | Removal::UnderCompleted { .. }
                 | Removal::Converted { .. }
+                | Removal::ForAll
         )
     }
 
@@ -230,7 +246,8 @@ impl<'a> Removal<'a> {
             Removal::Manual { .. }
             | Removal::Deleted
             | Removal::Parent { .. }
-            | Removal::Converted { .. } => false,
+            | Removal::Converted { .. }
+            | Removal::ForAll => false,
         }
     }
 
@@ -251,6 +268,12 @@ impl<'a> Removal<'a> {
     /// spaces below it.
     pub(super) fn converts(self) -> bool {
         matches!(self, Removal::Converted { .. })
+    }
+
+    /// The worktree goes but its branch stays, so a worktree that builds on
+    /// the branch refuses it.
+    pub(super) fn keeps_branch(self) -> bool {
+        matches!(self, Removal::Converted { .. } | Removal::ForAll)
     }
 
     /// A conversion to a chat removes the worktree for every space with
@@ -283,7 +306,7 @@ impl<'a> Removal<'a> {
         match self {
             Removal::Manual { release_holds, .. } => !release_holds,
             Removal::Parent { refuse_holds, .. } => refuse_holds,
-            Removal::Converted { .. } => true,
+            Removal::Converted { .. } | Removal::ForAll => true,
             _ => false,
         }
     }
@@ -412,7 +435,8 @@ impl<'a> Removal<'a> {
                 Removal::Deleted
                 | Removal::Parent { .. }
                 | Removal::UnderCompleted { .. }
-                | Removal::Converted { .. },
+                | Removal::Converted { .. }
+                | Removal::ForAll,
                 _,
             ) => {}
         }

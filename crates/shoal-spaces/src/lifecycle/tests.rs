@@ -2089,8 +2089,9 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
     assert!(crate::restore::records::stored(&state, &keeper.id).is_none());
 }
 
-#[tokio::test]
-async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record() {
+/// The worktree of a removed worker, which `keeper` holds and `reader`
+/// reads, with a file the worker left unsaved there.
+async fn worker_gone_with_readers() -> (Fixture, Workspace, Workspace, Workspace) {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager
         .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
@@ -2121,6 +2122,13 @@ async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record
         .await
         .unwrap();
     fs::write(workspace.path.join("unsaved.txt"), "kept").unwrap();
+    (manager, workspace, keeper, reader)
+}
+
+#[tokio::test]
+async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record() {
+    let (manager, workspace, keeper, reader) = worker_gone_with_readers().await;
+    let worktree = workspace.repository.worktree.id.clone();
 
     (manager.spaces)
         .remove_unworked_worktree(&*manager, &worktree, Some(&keeper.id))
@@ -2128,6 +2136,10 @@ async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record
         .unwrap();
 
     assert!(!workspace.path.exists());
+    git(
+        &keeper.path,
+        &["rev-parse", "--verify", "refs/heads/scratch"],
+    );
     let state = manager.store.state();
     assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
     let accesses = crate::accesses::records::accessors(&state, &worktree);
@@ -2147,6 +2159,58 @@ async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record
         .await
         .unwrap();
     assert!(!checkpoint.files_omitted);
+}
+
+#[tokio::test]
+async fn removing_a_worktree_for_every_space_leaves_the_acting_space_s_processes() {
+    let (manager, workspace, keeper, _) = worker_gone_with_readers().await;
+    let worktree = workspace.repository.worktree.id.clone();
+    let mut kept = workspace_process(manager.root.path(), keeper.id.as_str());
+    let identity = identity::capture(kept.id().unwrap()).unwrap().unwrap();
+
+    (manager.spaces)
+        .remove_unworked_worktree(&*manager, &worktree, Some(&keeper.id))
+        .await
+        .unwrap();
+
+    assert!(identity::alive(&identity).unwrap());
+    kept.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn removing_a_worktree_for_every_space_refuses_one_another_builds_on() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let selector = SpaceSelector::id(&keeper.id);
+    (manager.spaces)
+        .set_base_workspace(&selector, Some(workspace.id.to_string()))
+        .await
+        .unwrap();
+    let unsaved = UnsavedWork::default();
+    (manager.spaces)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            manual(&unsaved, false),
+        )
+        .await
+        .unwrap();
+
+    let worktree = workspace.repository.worktree.id.clone();
+    let refused = (manager.spaces)
+        .remove_unworked_worktree(&*manager, &worktree, Some(&keeper.id))
+        .await
+        .unwrap_err();
+
+    assert!(
+        format!("{refused:#}").contains("builds on its branch"),
+        "{refused:#}"
+    );
+    assert!(workspace.path.exists());
 }
 
 #[tokio::test]

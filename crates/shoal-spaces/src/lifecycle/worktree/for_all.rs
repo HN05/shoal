@@ -10,20 +10,10 @@ use super::super::{Removal, Stage};
 use super::removal::{WorktreeRemoval, WorktreeStage};
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::model::{EventCause, KeptWorktree, Space, Workspace};
+use crate::model::{KeptWorktree, Workspace};
 use crate::state::WorkspaceState;
-use crate::stops::HandoverHold;
 
-/// Takes unsaved files once a checkpoint keeps them, as a parent's removal
-/// takes a child's worktree. The user's holds refuse it.
-const FOR_ALL: Removal<'static> = Removal::Parent {
-    cause: EventCause::Manual,
-    refuse_holds: true,
-    confirmed: None,
-    moved: None,
-    lives_on: false,
-    handovers: HandoverHold::Free,
-};
+const FOR_ALL: Removal<'static> = Removal::ForAll;
 
 impl Spaces {
     /// Removes `worktree`, whose worker is gone, for every space with
@@ -79,14 +69,13 @@ impl Spaces {
     ) -> Result<(WorktreeStage, WorktreeRemoval)> {
         let stage = (self.begin_worktree_removal(daemon, workspace, replaced, FOR_ALL))
             .await?
-            .held();
+            .for_every_space();
         (self.check_worktree_removal(daemon, &stage, FOR_ALL, Stage::Initial, &[])).await?;
         self.run_held_removal_hook(daemon, &stage).await?;
         // After the hook, so the final inspection and the checkpoint include
         // the files these processes write as they stop.
-        let space = Space::from(workspace.clone());
         let ties = stage.ties(FOR_ALL);
-        (self.stop_removed_processes(daemon, &space, ties, stage.common_dir())).await?;
+        (self.stop_worktree_processes(daemon, workspace, ties, stage.common_dir())).await?;
         let last =
             (self.check_worktree_removal(daemon, &stage, FOR_ALL, Stage::Final, &[])).await?;
         let kept = self.keep_removed_worktree(daemon, &stage, None).await?;
