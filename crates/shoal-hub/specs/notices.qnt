@@ -14,6 +14,7 @@ module notices {
   }
 
   action commit = all {
+    applied <= issued,
     issued' = issued + 1, outbox' = outbox.append(issued + 1),
     accepted' = accepted, queue' = queue,
     applied' = applied, closed' = closed, online' = online, active' = active,
@@ -38,11 +39,13 @@ module notices {
     online, queue.length() > 0,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,
-    applied' = queue.head(), closed' = queue.head() % 2 == 1, online' = online, active' = active,
+    applied' = if (queue.head() > applied) queue.head() else applied,
+    closed' = if (queue.head() > applied) queue.head() % 2 == 1 else closed,
+    online' = online, active' = active,
   }
 
   action retire = all {
-    queue.length() > 0, queue.head() == applied,
+    queue.length() > 0, queue.head() <= applied,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue.tail(),
     applied' = applied, closed' = closed, online' = online, active' = active,
@@ -74,14 +77,27 @@ module notices {
     applied' = applied, closed' = closed, online' = online, active' = not(active),
   }
 
-  action step = any { switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
+  action newOwner = all {
+    issued > 0, applied <= issued,
+    issued' = issued, outbox' = outbox,
+    accepted' = accepted, queue' = queue,
+    applied' = issued + 1, closed' = (issued + 1) % 2 == 1,
+    online' = online, active' = active,
+  }
+
+  action step = any { newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
 
   val invariants = all {
-    issued >= accepted, accepted >= applied, closed == (applied % 2 == 1),
+    issued >= accepted, (accepted >= applied or applied == issued + 1), closed == (applied % 2 == 1),
     outbox.length() == 0 implies issued == accepted,
-    queue.indices().forall(i => queue[i] >= applied and queue[i] <= accepted),
+    queue.indices().forall(i => (queue[i] >= applied or applied > issued) and queue[i] <= accepted),
     queue.indices().forall(i => i == 0 or queue[i - 1] < queue[i]),
   }
+
+  run delayedUndoTest =
+    init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
+      .then(commit).then(newOwner).then(submit).then(deliver).then(retire)
+      .expect(closed and applied == 3)
 
   run lostReplyTest =
     init.then(commit).then(restart).then(commit).then(submit).then(submit)

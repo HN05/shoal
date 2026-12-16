@@ -1,6 +1,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
@@ -19,7 +19,7 @@ shoal_store::stored_record! {
 pub(crate) enum Channel {
     Issued,
     Accepted(MemberId),
-    Applied(MemberId),
+    Applied(SpaceId),
 }
 
 impl Channel {
@@ -27,7 +27,7 @@ impl Channel {
         match self {
             Self::Issued => Key::new("issued"),
             Self::Accepted(member) => Key::new(format!("accepted/{member}")),
-            Self::Applied(member) => Key::new(format!("applied/{member}")),
+            Self::Applied(space) => Key::new(format!("applied/{space}")),
         }
     }
 
@@ -44,11 +44,14 @@ pub(crate) struct Cursor {
     pub(crate) number: u64,
 }
 
-pub(super) fn issue(tx: &Write<'_>) -> u64 {
+pub(super) fn issue(tx: &Write<'_>) -> anyhow::Result<u64> {
     let channel = Channel::Issued;
-    let number = channel.last(&tx.state()) + 1;
+    let number = channel
+        .last(&tx.state())
+        .checked_add(1)
+        .ok_or_else(|| anyhow::anyhow!("the notice sequence is exhausted"))?;
     tx.put(&CursorWriter::new(), Cursor { channel, number });
-    number
+    Ok(number)
 }
 
 pub(crate) fn advance(tx: &Write<'_>, channel: Channel, number: u64) -> bool {
@@ -73,8 +76,8 @@ fn samples() -> Vec<Cursor> {
     let member = MemberId::from("desk".to_owned());
     [
         Channel::Issued,
-        Channel::Accepted(member.clone()),
-        Channel::Applied(member),
+        Channel::Accepted(member),
+        Channel::Applied(SpaceId::from("desk")),
     ]
     .into_iter()
     .map(|channel| Cursor { channel, number: 2 })

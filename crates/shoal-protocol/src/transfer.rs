@@ -23,6 +23,7 @@ use shoal_ids::space_ids::SpaceId;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
+    pub notice_sequence: u64,
     pub remote_url: Option<String>,
     #[serde(flatten)]
     pub space: PackagedSpace,

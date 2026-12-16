@@ -1111,8 +1111,10 @@ Requests to pass on approvals recompute which approvals still need a decider.
 
 After a lost reply or restart the hub retries a claimed notice. Events keep
 their alert delivery IDs. Each receiver commits its last applied thread
-sequence for the sender with the thread changes. A late close therefore
-cannot undo a newer reopen. The [delivery model](../../crates/shoal-hub/specs/notices.qnt)
+sequence for the opener with the thread changes. A local completion or
+undo advances that same sequence. A [move](moves.md#what-a-package-carries)
+carries the sender's sequence forward so a late close or reopen from the
+previous owner cannot undo the new owner's decision. The [delivery model](../../crates/shoal-hub/specs/notices.qnt)
 covers both handoffs and replay.
 
 ### Offline machines

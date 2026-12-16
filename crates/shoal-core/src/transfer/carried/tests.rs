@@ -56,6 +56,7 @@ fn a_carried_space_keeps_its_session_only_where_its_agent_continues_it() {
     let carried = CarriedSpace::of(None, Some("m1".into()), removed);
     assert_eq!(carried.space.record.last_sessions[0].origin, None);
     let manifest = crate::transfer::Manifest {
+        notice_sequence: 0,
         remote_url: None,
         space: crate::transfer::PackagedSpace {
             prerequisite: None,

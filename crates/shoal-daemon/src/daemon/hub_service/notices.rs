@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::hub::{
-    notices::{Fallback, Notice, NoticeId},
+    notices::{Fallback, Notice},
     routing::Told,
 };
 use shoal_store::Write;
@@ -35,8 +35,21 @@ impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
             .unwrap_or_default())
     }
 
-    fn take_thread_change(&self, tx: &Write<'_>, id: NoticeId) -> bool {
-        shoal_hub::notices::take_thread_change(tx, id)
+    fn notice_sequence(&self, state: &shoal_store::State) -> u64 {
+        shoal_hub::notices::sequence(state)
+    }
+
+    fn continue_notice_sequence(&self, tx: &Write<'_>, number: u64) -> Result<()> {
+        shoal_hub::notices::continue_sequence(tx, number)
+    }
+
+    fn take_thread_change(
+        &self,
+        tx: &Write<'_>,
+        opener: &shoal_ids::space_ids::SpaceId,
+        number: u64,
+    ) -> bool {
+        shoal_hub::notices::take_thread_change(tx, opener, number)
     }
 }
 

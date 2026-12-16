@@ -190,10 +190,20 @@ impl NoticeRecords for Supplied {
     ) -> anyhow::Result<crate::follow_ups::FollowUps> {
         Ok(Default::default())
     }
+
+    fn notice_sequence(&self, _: &shoal_store::State) -> u64 {
+        0
+    }
+
+    fn continue_notice_sequence(&self, _: &shoal_store::Write<'_>, _: u64) -> anyhow::Result<()> {
+        Ok(())
+    }
+
     fn take_thread_change(
         &self,
         _: &shoal_store::Write<'_>,
-        _: shoal_protocol::hub::notices::NoticeId,
+        _: &shoal_ids::space_ids::SpaceId,
+        _: u64,
     ) -> bool {
         unreachable!()
     }

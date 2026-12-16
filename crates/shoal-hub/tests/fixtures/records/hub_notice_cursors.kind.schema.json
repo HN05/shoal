@@ -22,7 +22,7 @@
           "additionalProperties": false,
           "properties": {
             "applied": {
-              "$ref": "#/$defs/MemberId"
+              "$ref": "#/$defs/SpaceId"
             }
           },
           "required": [
@@ -33,6 +33,9 @@
       ]
     },
     "MemberId": {
+      "type": "string"
+    },
+    "SpaceId": {
       "type": "string"
     }
   },

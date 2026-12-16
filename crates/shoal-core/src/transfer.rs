@@ -194,6 +194,7 @@ impl ManifestExt for Manifest {
     fn of(remote_url: Option<String>, removed: RemovedSpace) -> Self {
         let sessions = recorded_sessions(crate::process::machine::id(), &removed);
         Self {
+            notice_sequence: 0,
             remote_url,
             space: PackagedSpace::of(removed),
             sessions: Some(sessions),

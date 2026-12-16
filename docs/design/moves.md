@@ -48,6 +48,12 @@ Restoring the space on the destination clears that evidence.
 
 ## What a package carries
 
+The package carries the last sequence number its machine issued for
+[hub notices](hub.md#pending-daemon-notices). On import the new owner
+continues above both that number and its own last number. This orders
+thread changes even when a notice from the old owner is still in transit.
+A copy gets new space IDs and needs no such ordering.
+
 ### The spaces below
 
 Removing a space takes the spaces below it, whatever their kind. So its

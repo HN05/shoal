@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone)]
 pub struct SpaceImport {
+    pub notice_sequence: u64,
     /// None for a chat without a repository.
     pub repository: Option<Selector>,
     /// A Git bundle of a workspace's checkpoint, whose commits it fetches.
@@ -207,7 +208,13 @@ impl Spaces {
             Claim::Plain | Claim::Takeover => None,
         };
         let removed = self
-            .record_imported(daemon, removed, &import.session_files, ticket)
+            .record_imported(
+                daemon,
+                removed,
+                &import.session_files,
+                ticket,
+                import.notice_sequence,
+            )
             .await?;
         Ok(removed)
     }
@@ -442,12 +449,19 @@ impl Spaces {
         removed: RemovedSpace,
         session_files: &[CarriedSessionFile],
         ticket: Option<&MoveTicket>,
+        notice_sequence: u64,
     ) -> Result<RemovedSpace> {
         let removed = self
             .keep_imported_sessions(daemon, removed, session_files)
             .await?;
         let (record, ticket) = (removed.clone(), ticket.cloned());
-        let recording = move |tx: &Write<'_>| record_import(tx, record, ticket.as_ref());
+        let records = self.records.clone();
+        let recording = move |tx: &Write<'_>| {
+            record_import(tx, record, ticket.as_ref())?;
+            records
+                .notices()
+                .continue_notice_sequence(tx, notice_sequence)
+        };
         if let Err(error) = self.store.write(recording).await {
             let _ = self.discard_imported_sessions(daemon, &removed).await;
             return Err(error);

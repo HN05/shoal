@@ -1,11 +1,12 @@
 use anyhow::Result;
 use shoal_daemon_base::signals::Wake;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{
     link::{Call, Reply},
     notices::{Notice, NoticeId},
     routing::ToldRecord,
 };
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::{Hub, daemon::Daemon, membership, outbox};
 
@@ -23,9 +24,13 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         mark_files(&mut notice, &joined.membership.name);
         Some(joined.membership.member)
     };
+    let number = cursor::issue(tx)?;
+    if let Notice::Threads { opener, .. } = &notice {
+        cursor::advance(tx, cursor::Channel::Applied(opener.clone()), number);
+    }
     let call = Call::SubmitNotice {
         member,
-        number: cursor::issue(tx),
+        number,
         notice,
     };
     outbox::push_outbox(tx, &call)?;
@@ -41,8 +46,21 @@ fn mark_files(notice: &mut Notice, machine: &str) {
     }
 }
 
-pub fn take_thread_change(tx: &Write<'_>, id: NoticeId) -> bool {
-    cursor::advance(tx, cursor::Channel::Applied(id.sender), id.number)
+pub fn sequence(state: &State) -> u64 {
+    cursor::Channel::Issued.last(state)
+}
+
+pub fn continue_sequence(tx: &Write<'_>, number: u64) -> Result<()> {
+    anyhow::ensure!(
+        number <= i64::MAX as u64,
+        "the package's notice sequence is out of range"
+    );
+    cursor::advance(tx, cursor::Channel::Issued, number);
+    Ok(())
+}
+
+pub fn take_thread_change(tx: &Write<'_>, opener: &SpaceId, number: u64) -> bool {
+    cursor::advance(tx, cursor::Channel::Applied(opener.clone()), number)
 }
 
 impl Hub {

@@ -297,6 +297,7 @@ impl Spaces {
         sessions.retain(|found| !kept.iter().any(|kept| kept.session == found.session));
         sessions.extend(kept);
         let mut manifest = manifest;
+        manifest.notice_sequence = self.records.notices().notice_sequence(&self.store.state());
         let bundles = bundles::deliver_all(repos, &mut manifest).await?;
         let paths = bundles.iter().map(bundles::Bundle::path).collect();
         let (manifest, left_out) = crate::transfer::export(manifest, sessions, paths, file).await?;

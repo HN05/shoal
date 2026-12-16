@@ -273,3 +273,66 @@ async fn a_retired_chat_keeps_its_agent_s_session_in_its_removal_record() {
 async fn space(manager: &crate::daemon::Manager, id: &SpaceId) -> Space {
     manager.spaces.find_space(id).await.unwrap().unwrap()
 }
+
+#[tokio::test]
+async fn a_delayed_undo_from_the_old_owner_cannot_reopen_the_new_owners_threads()
+-> anyhow::Result<()> {
+    use shoal_hub::test_support::{deliver, held_calls, send_outbox};
+    use shoal_protocol::{
+        assignments::Done,
+        files::Attacher,
+        hub::link::Reply,
+        item_numbers::ItemNumber,
+        threads::{CloseCause, Outcome, ThreadNumber},
+    };
+
+    let (_a, first) = test_support::manager().await;
+    let (_b, next) = test_support::manager().await;
+    let (_c, receiver) = test_support::manager().await;
+    let writer = test_support::chat(&first, "writer", "chat", None, None).await;
+    let selector = SpaceSelector::id(&writer.id);
+    test_support::away_on_offline_machine(&first, None).await;
+    first
+        .spaces
+        .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
+        .await?;
+    first.spaces.undo_space_done(&*first, &selector).await?;
+    let transferred = hand_over(&first, &next, &writer).await;
+    assert_eq!(transferred.id, writer.id);
+
+    let number = receiver
+        .store
+        .write(move |tx| {
+            let space = shoal_store::test_support::seeds::chat(tx, &writer)?;
+            let number = ItemNumber { space, item: 1 };
+            shoal_coordination::test_support::thread(tx, &writer.id, number)?;
+            Ok(ThreadNumber::Full(number))
+        })
+        .await?;
+    test_support::away_on_offline_machine(&next, None).await;
+    next.spaces
+        .mark_space_done(&*next, &selector, Done::default(), &Attacher::User)
+        .await?;
+    send_outbox(&next.hub, &*next).await;
+    send_outbox(&first.hub, &*first).await;
+    let older = held_calls(&first.store.state());
+    let newer = held_calls(&next.store.state());
+    let ([_, (_, undo)], [(_, done)]) = (older.as_slice(), newer.as_slice()) else {
+        panic!("{older:?} {newer:?}");
+    };
+    for change in [done, undo] {
+        let reply = deliver(&receiver.hub, &*receiver, change.clone()).await?;
+        assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+        let thread = receiver
+            .coordination
+            .thread(&*receiver, Caller::root(), number)
+            .await?;
+        assert_eq!(
+            thread.resolution.map(|r| r.outcome),
+            Some(Outcome::Closed {
+                cause: CloseCause::Completion
+            })
+        );
+    }
+    Ok(())
+}

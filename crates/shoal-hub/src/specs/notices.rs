@@ -36,10 +36,11 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 10] = [
+    let actions: [(&str, Action<State>); 11] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
+        ("newOwner", new_owner),
         ("submit", submit),
         ("acknowledge", acknowledge),
         ("deliver", deliver),
@@ -65,6 +66,12 @@ fn switch_role(state: &mut State, _: &Picks) -> Result<()> {
 fn commit(state: &mut State, _: &Picks) -> Result<()> {
     state.issued += 1;
     state.outbox.push_back(state.issued);
+    Ok(())
+}
+
+fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
+    let floor = accept(Channel::Issued, 0, state.issued).unwrap();
+    apply(state, floor.number + 1);
     Ok(())
 }
 
@@ -118,7 +125,11 @@ fn acknowledge(state: &mut State, _: &Picks) -> Result<()> {
 }
 
 fn apply(state: &mut State, number: u64) {
-    if let Some(cursor) = accept(Channel::Applied(sender()), state.applied, number) {
+    if let Some(cursor) = accept(
+        Channel::Applied(SpaceId::from("writer")),
+        state.applied,
+        number,
+    ) {
         state.applied = cursor.number;
         state.closed = number % 2 == 1;
     }

@@ -98,7 +98,7 @@ impl Spaces {
         let follow_ups = self
             .store
             .write(move |tx| {
-                if !records.notices().take_thread_change(tx, id) {
+                if !records.notices().take_thread_change(tx, &opener, id.number) {
                     return Ok(FollowUps::default());
                 }
                 match change {
