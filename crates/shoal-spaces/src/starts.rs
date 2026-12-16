@@ -50,6 +50,7 @@ pub struct SpaceStart<'a> {
 }
 
 pub struct NewSpace {
+    pub labels: shoal_protocol::labels::Labels,
     pub name: Option<SpaceName>,
     pub parent: SpaceId,
     pub priority: Option<Priority>,
@@ -65,6 +66,7 @@ pub struct NewSpace {
 impl Default for NewSpace {
     fn default() -> Self {
         Self {
+            labels: Default::default(),
             name: None,
             parent: SpaceId::root(),
             priority: None,
@@ -261,6 +263,7 @@ impl Spaces {
         let repo = daemon.repositories().repository(repository).await?;
         let issue = (self.read_start_issue(&**daemon, &repo, &preparing)).await?;
         let new = NewSpace {
+            labels: opening.new.options.labels.clone(),
             name: opening.new.options.name.take(),
             parent: opening.parent.clone(),
             priority: opening.new.options.priority,
@@ -298,6 +301,7 @@ impl Spaces {
             .await?;
         let issue = (self.read_start_issue(&**daemon, &repo, &preparing)).await?;
         let new = NewSpace {
+            labels: child.options.labels.clone(),
             name: child.options.name.take(),
             parent: parent.id,
             priority: child.options.priority,

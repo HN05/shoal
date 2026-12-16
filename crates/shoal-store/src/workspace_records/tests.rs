@@ -4,6 +4,7 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
     vec![
         StoredWorkspace::default(),
         StoredWorkspace {
+            labels: Default::default(),
             error: Some("setup failed".to_owned()),
             observed_branch: Some(BranchName::from("topic-1")),
             lifecycle_generation: 3,
@@ -17,6 +18,7 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
             removal_directory: None,
         },
         StoredWorkspace {
+            labels: Default::default(),
             error: None,
             observed_branch: Some(BranchName::from("topic-2")),
             lifecycle_generation: 0,

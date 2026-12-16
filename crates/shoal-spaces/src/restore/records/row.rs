@@ -145,6 +145,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         priority,
         root_dir,
         worktree,
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -167,6 +168,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         priority,
         root_dir,
         worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -201,6 +203,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         priority,
         root_dir,
         worktree,
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -226,6 +229,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         priority,
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -236,6 +240,11 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
 /// What a removal record holds: each field no column of its row holds.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(super) struct StoredRemoval {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    labels: shoal_protocol::labels::Labels,
     name: SpaceName,
     parent: SpaceRef,
     links: SpaceLinks,

@@ -57,6 +57,8 @@ pub struct BranchTarget {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemovedSpace {
+    #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
+    pub labels: crate::labels::Labels,
     /// Named as removal records and exports of workspaces have always
     /// named it.
     #[serde(rename = "workspace_id")]

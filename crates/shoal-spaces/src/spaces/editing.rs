@@ -111,6 +111,9 @@ fn store_change(
         ceiling.given(&tx.state(), Some(priority))?;
         priority::set(tx, id, priority);
     }
+    if !change.labels.is_empty() {
+        super::record::update(tx, id, |record| change.labels.apply(&mut record.labels))?;
+    }
     change
         .name
         .map(|name| store_name(tx, id, &name))

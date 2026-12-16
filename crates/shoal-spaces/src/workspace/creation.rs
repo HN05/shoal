@@ -294,6 +294,7 @@ impl Spaces {
             WorkspaceState::Preparing,
         );
         workspace.setup_skipped = options.skip_setup;
+        workspace.labels = options.labels.clone();
         workspace.disposable = options.disposable;
         if let Some(number) = number {
             workspace.number = number;

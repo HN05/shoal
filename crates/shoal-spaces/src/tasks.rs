@@ -226,6 +226,7 @@ fn record(
         tx,
         records,
         &records::NewSpace {
+            labels: &Default::default(),
             id,
             repository_id: Some(repository),
             name,

@@ -61,6 +61,12 @@ fn apply(mut task: PooledTask, change: SpaceChange, directory: &Directory) -> Re
     if change.edits_blockers() {
         edit_blockers(&mut task, &change, directory)?;
     }
+    if !change.labels.is_empty() {
+        let PooledWork::Start { launch, .. } = &mut task.work else {
+            bail!("only a start takes space labels")
+        };
+        change.labels.apply(&mut launch.labels);
+    }
     if let Some(name) = change.name {
         task = task.named(name);
     }

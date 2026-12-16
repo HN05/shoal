@@ -131,6 +131,7 @@ fn chat(
         started_at: crate::time::UnixTime::from_seconds(0),
         tmp_dir,
         completion: None,
+        labels: Default::default(),
         coordinator_state: None,
         disposable: false,
         hidden: false,

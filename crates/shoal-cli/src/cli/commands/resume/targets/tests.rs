@@ -47,6 +47,7 @@ fn spaces() -> Spaces {
         started_at: UnixTime::from_seconds(0),
         tmp_dir: None,
         completion: None,
+        labels: Default::default(),
         coordinator_state: None,
         disposable: false,
         hidden: false,

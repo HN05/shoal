@@ -544,6 +544,7 @@ impl Spaces {
             git_dir: None,
         };
         record.setup_skipped = new.options.skip_setup;
+        record.labels = new.options.labels.clone();
         record.disposable = new.options.disposable;
         let pending = PendingWorktree::copy(copied.source, copied.checkpoint, new.git_profile);
         let parent = self.parent_link(daemon, new.parent.clone()).await?;

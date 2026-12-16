@@ -193,6 +193,7 @@ fn record_workspace(
             tx,
             records,
             &spaces::records::NewSpace {
+                labels: &record.labels,
                 id: &record.id,
                 repository_id: Some(record.repository_id()),
                 name: &record.name,

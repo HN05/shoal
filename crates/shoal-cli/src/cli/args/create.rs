@@ -264,6 +264,7 @@ impl CreateArgs {
             copy: self.copy.copy.clone().map(SpaceChoice::from),
             checkpoint: self.copy.checkpoint,
             skip_setup: self.creation.skip_setup,
+            labels: Default::default(),
             disposable: self.creation.disposable,
             name: self.name.clone(),
             priority: self.priority,
@@ -439,6 +440,7 @@ impl StartArgs {
             copy: self.copy.copy.clone().map(SpaceChoice::from),
             checkpoint: self.copy.checkpoint,
             skip_setup: self.creation.skip_setup,
+            labels: Default::default(),
             disposable: self.creation.disposable,
             in_workspace: self.in_workspace.clone().map(SpaceChoice::from),
             reads: self.reads.clone(),
@@ -510,6 +512,7 @@ impl From<CreationArgs> for crate::protocol::CreationOptions {
         Self {
             name: None,
             skip_setup: args.skip_setup,
+            labels: Default::default(),
             disposable: args.disposable,
             priority: None,
         }

@@ -123,6 +123,7 @@ fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
     };
     Launch {
         prompt,
+        labels: launch.labels,
         permissions: launch.permissions,
         blockers: launch.blockers,
         priority: launch.priority,

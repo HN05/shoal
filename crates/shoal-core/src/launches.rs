@@ -112,6 +112,7 @@ fn ensure_worker_fits(launch: &Launch) -> Result<()> {
         ("--issue", launch.issue.is_some()),
         ("--pr", launch.pr.is_some()),
         ("--parent", launch.parent.is_some()),
+        ("--label", !launch.labels.is_empty()),
         ("--name", launch.name.is_some()),
         ("--priority", launch.priority.is_some()),
     ];
@@ -177,6 +178,7 @@ fn links_branch(launch: &Launch) -> bool {
 }
 
 pub fn decide_arguments(launch: &Launch) -> Result<Option<StartTarget>> {
+    shoal_protocol::labels::Owner::Space.check(&launch.labels)?;
     let positional = decided_target(launch)?;
     ensure!(
         launch.repository.is_none() || !matches!(positional, Some(StartTarget::Repository(_))),

@@ -42,6 +42,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         started_at: crate::time::UnixTime::from_seconds(0),
         tmp_dir: None,
         completion: None,
+        labels: Default::default(),
         coordinator_state: None,
         disposable: false,
         hidden: false,

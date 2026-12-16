@@ -192,6 +192,7 @@ impl Spaces {
         Ok(RemovedSpace {
             space_id: space.id,
             repository_id,
+            labels: space.labels,
             name: space.name,
             parent,
             links: space.links,

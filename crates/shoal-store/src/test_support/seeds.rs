@@ -158,6 +158,7 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// The record of a space named `name`, without a mode, created at 0.
 pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
     Json::new(crate::space_records::StoredSpace {
+        labels: Default::default(),
         name: name.to_owned().into(),
         mode: None,
         created_at: shoal_protocol::time::UnixTime::from_seconds(0),
@@ -195,6 +196,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
         disposable: space.disposable,
         task: None,
         record: crate::space_records::StoredSpace {
+            labels: space.labels.clone(),
             name: space.name.clone(),
             mode: space.mode.clone(),
             created_at: shoal_protocol::time::UnixTime::from_seconds(0),

@@ -38,6 +38,7 @@ fn record(
 ) -> Result<SpaceNumber> {
     let (id, name) = (SpaceId::from(id), SpaceName::from(id));
     let new = spaces::records::NewSpace {
+        labels: &Default::default(),
         id: &id,
         repository_id: None,
         name: &name,

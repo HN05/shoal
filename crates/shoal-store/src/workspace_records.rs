@@ -310,6 +310,11 @@ impl From<StoredBase> for Base {
 /// What a workspace's record holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredWorkspace {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    pub labels: shoal_protocol::labels::Labels,
     /// Why its last lifecycle move failed, such as its setup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,

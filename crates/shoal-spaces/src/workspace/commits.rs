@@ -493,6 +493,7 @@ impl Spaces {
                 (new, WorktreePlan::Create(plan)),
                 CreationOptions {
                     skip_setup: kept.worktree.setup_skipped || held,
+                    labels: kept.space_labels.cloned().unwrap_or_default(),
                     disposable: kept.disposable,
                     ..Default::default()
                 },
@@ -533,6 +534,7 @@ impl Spaces {
             git_dir: None,
         };
         workspace.setup_skipped = options.skip_setup;
+        workspace.labels = options.labels.clone();
         workspace.disposable = options.disposable;
         if let Some(holder) = new.held_by {
             return self.insert_held(workspace, plan, holder.access).await;

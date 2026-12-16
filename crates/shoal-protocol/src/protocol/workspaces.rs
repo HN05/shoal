@@ -145,6 +145,8 @@ pub enum WorkspaceMethod {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CreationOptions {
+    #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
+    pub labels: crate::labels::Labels,
     /// The new workspace's name, which otherwise derives from what it is
     /// created for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
