@@ -130,3 +130,20 @@ async fn shutdown_leaves_no_stop_for_a_wrapper_that_reattaches() {
     let stopping = bounded(shutdown).await.unwrap();
     assert!(stopping.is_empty(), "{stopping:?}");
 }
+
+#[tokio::test]
+async fn closing_registrations_wakes_a_reservation_wait_without_a_store_write() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("updating").await;
+    fixture
+        .set_state(&workspace.id, crate::state::WorkspaceState::Updating, None)
+        .await;
+    let agents = &fixture.agents;
+    let mut waiting = std::pin::pin!(agents.await_unreserved(&*fixture.daemon, &workspace.id));
+    let wakes = shoal_store::test_support::watches::poll_pending(waiting.as_mut());
+
+    agents.executions().close().await;
+    assert_eq!(wakes.count(), 1);
+    let error = bounded(waiting).await.unwrap_err();
+    assert!(error.to_string().contains("shutting down"), "{error:#}");
+}

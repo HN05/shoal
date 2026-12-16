@@ -550,8 +550,12 @@ impl Agents {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Generation> {
+        let mut closed = self.executions.watch_closure();
         let wanted = || self.executions.ensure_accepting();
-        (daemon.lifecycles().await_reservation_end(id, &wanted)).await
+        tokio::select! {
+            result = daemon.lifecycles().await_reservation_end(id, &wanted) => result,
+            _ = closed.changed() => Err(state::registrations_closed()),
+        }
     }
 
     /// Whether a lifecycle operation that passes refused the registration

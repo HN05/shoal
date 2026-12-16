@@ -30,19 +30,24 @@ pub struct Executions {
     connections: Mutex<HashMap<ExecutionId, watch::Sender<bool>>>,
     agents: Mutex<HashMap<ExecutionId, Agent>>,
     /// Set once the daemon refuses new registrations.
-    closed: AtomicBool,
+    closed: watch::Sender<bool>,
     shutting_down: AtomicBool,
     /// Scope token → the execution it was issued to.
     scopes: Mutex<HashMap<ScopeToken, Caller>>,
 }
 
+pub(super) fn registrations_closed() -> anyhow::Error {
+    anyhow::anyhow!("the daemon is shutting down; retry once it restarts")
+}
+
 impl Executions {
+    pub(super) fn watch_closure(&self) -> watch::Receiver<bool> {
+        self.closed.subscribe()
+    }
+
     /// Refuse a registration once the daemon closed registrations.
     pub fn ensure_accepting(&self) -> Result<()> {
-        ensure!(
-            !self.closed.load(Ordering::Relaxed),
-            "the daemon is shutting down; retry once it restarts"
-        );
+        ensure!(!*self.closed.borrow(), registrations_closed());
         Ok(())
     }
 
@@ -75,7 +80,7 @@ impl Executions {
     /// lock lets a registration under way finish first.
     pub async fn close(&self) {
         let _connections = self.connections().await;
-        self.closed.store(true, Ordering::Relaxed);
+        self.closed.send_replace(true);
     }
 
     /// Before the daemon exits, refuse new registrations and mark it
@@ -83,7 +88,7 @@ impl Executions {
     /// under way released first.
     pub async fn shut_down(&self) -> Connections<'_> {
         let connections = self.connections().await;
-        self.closed.store(true, Ordering::Relaxed);
+        self.closed.send_replace(true);
         self.shutting_down.store(true, Ordering::Relaxed);
         connections
     }

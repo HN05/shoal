@@ -876,7 +876,10 @@ for the workspace the operation leaves. The window is Shoal's own, not a reason
 the command cannot run.
 
 A waiting registration watches its space and the lifecycle of the worktree
-the space uses. The store counts each workspace's lifecycle changes. If a
+the space uses. Closing registrations wakes it even if the worktree remains
+reserved through shutdown.
+
+The store counts each workspace's lifecycle changes. If a
 registration fails after an operation began and ended since the first look,
 the daemon prepares the start again. The worktree may have been unverifiable
 during the operation.
