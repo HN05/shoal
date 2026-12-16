@@ -72,9 +72,9 @@ crate::output::one_of! {
 
 crate::output::one_of! {
     pub enum Viewed {
-        Labels(shoal_protocol::labels::Report),
         Items(Vec<crate::output::view::Shown>),
         Urls(Vec<String>),
+        Labels(shoal_protocol::labels::Report),
         Log(crate::forge::ci::checks::CheckLog),
         Run(crate::forge::ci::run_view::RunView),
         Thread(shoal_protocol::threads::Thread),

@@ -228,7 +228,6 @@ impl Group {
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Report {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entities: Vec<Group>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counts: BTreeMap<String, BTreeMap<Owner, usize>>,
