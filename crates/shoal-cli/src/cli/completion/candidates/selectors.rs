@@ -47,8 +47,10 @@ impl Typed {
             Typing::After(owner) => Some(owner),
             _ => None,
         };
+        // A machine in no hub has no members to list, which leaves the
+        // other kinds to complete.
         if owner.is_none() && kinds.contains(&Kind::Machine) {
-            candidates.extend(super::machines::members(paths).await?);
+            candidates.extend(super::machines::members(paths).await.unwrap_or_default());
         }
         let context = match owner.is_none() && kinds.iter().any(|kind| IN_CONTEXT.contains(kind)) {
             true => self.context_space(paths).await?,
