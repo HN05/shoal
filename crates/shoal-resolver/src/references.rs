@@ -5,7 +5,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::references::{MAX_MEMBERS, Mention, Mentioned};
 use shoal_protocol::status_lines::Line;
-use shoal_selectors::{Query, Referent, Selector, Written};
+use shoal_selectors::{Query, Referent, ReviewItem, Reviewed, Selector, Written};
 
 use crate::daemon::Daemon;
 use crate::lines::Describing;
@@ -70,8 +70,9 @@ pub async fn mention(
 }
 
 impl Describing<'_> {
-    /// The status line of `candidate`, none for a post or review of an
-    /// issue or PR, which has none, and every number of a thread.
+    /// The status line of `candidate`, and every number of a thread. A post
+    /// or review of an issue or PR has none, so it has the issue's or PR's
+    /// only when that cannot be read.
     async fn described(&self, candidate: &Candidate) -> (Option<Line>, Vec<Selector>) {
         match &candidate.entity {
             Entity::Thread { number } => match self.read_thread(*number).await {
@@ -83,9 +84,32 @@ impl Describing<'_> {
                 }
                 Err(error) => (Some(unread(&error)), Vec::new()),
             },
-            Entity::ItemPost { .. } | Entity::PrReview { .. } => (None, Vec::new()),
+            Entity::ItemPost { url, .. } | Entity::PrReview { url, .. } => {
+                let followed = Candidate {
+                    selector: followed(candidate.selector),
+                    entity: Entity::Item { url: url.clone() },
+                    holds: Vec::new(),
+                    shared: None,
+                };
+                match self.status_line(&followed).await.line {
+                    unread @ Line::Unread { .. } => (Some(unread), Vec::new()),
+                    _ => (None, Vec::new()),
+                }
+            }
             _ => (Some(self.status_line(candidate).await.line), Vec::new()),
         }
+    }
+}
+
+/// The issue or PR whose post or review `selector` names.
+fn followed(selector: Selector) -> Selector {
+    match selector {
+        Selector::Post(post) => post.conversation.selector(),
+        Selector::Review(ReviewItem {
+            reviewed: Reviewed::Pr(pr),
+            ..
+        }) => Selector::Pr(pr),
+        other => other,
     }
 }
 

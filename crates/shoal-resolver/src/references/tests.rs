@@ -84,6 +84,14 @@ async fn one_item_its_forge_does_not_have_is_refused() {
 }
 
 #[tokio::test]
+async fn a_post_or_review_of_an_item_its_forge_does_not_have_is_refused() {
+    for selector in ["pr999/post1", "pr999/review1"] {
+        let refused = mention_in("three", selector).await.unwrap_err();
+        assert!(refused.to_string().contains("r12/pr999"), "{refused:#}");
+    }
+}
+
+#[tokio::test]
 async fn one_entity_that_names_none_is_refused() {
     let refused = mention_in("three", "s40").await.unwrap_err();
     assert!(refused.to_string().contains("s40"), "{refused:#}");
