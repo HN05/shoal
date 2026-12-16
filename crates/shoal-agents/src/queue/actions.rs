@@ -129,7 +129,8 @@ impl Agents {
 
     /// Start the waiting `entry` now, regardless of the limits, as
     /// [`Manager::queue_start`] does, leaving a launch to the caller when
-    /// `here`. Requires the queue gate.
+    /// `here`. Work that waits for its seed build starts that build instead
+    /// and waits on. Requires the queue gate.
     pub async fn start_waiting(
         &self,
         daemon: &dyn Daemon,
@@ -146,6 +147,9 @@ impl Agents {
             return Ok(entry);
         }
         self.ensure_unblocked(daemon, &entry).await?;
+        if let Some(waiting) = self.start_seed_first(daemon, &entry).await? {
+            return Ok(waiting);
+        }
         match self.waiting_wrapper(&entry).await? {
             Some(execution) => self.grant_now(daemon, &entry, &execution).await?,
             None => {

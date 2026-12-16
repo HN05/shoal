@@ -1218,6 +1218,9 @@ ahead of it, so it starts first once the seed publishes its snapshot,
 before work ranked below it. A launch started with `--now` passes the build
 as it passes other builds.
 
+`shoal queue start` of such work starts its seed build at once, unless the
+build runs already, and leaves the work waiting for it.
+
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon
 restart it asks again as its running execution's, which only that execution's

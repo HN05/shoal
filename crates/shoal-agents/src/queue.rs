@@ -35,6 +35,7 @@ pub mod replay;
 mod reservations;
 pub mod restores;
 pub mod room;
+mod seed_first;
 pub mod setup_waits;
 pub mod slots;
 pub mod started;
