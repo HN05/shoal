@@ -1139,7 +1139,9 @@ claim only when the reply covers all pending changes. In one transaction
 it updates local receipts and assigns fresh delivery IDs to its own changes. A retry
 keeps both the order and the delivery IDs. If another owner's change arrives
 before the receiver can compare the two orders, the receiver asks the hub
-to retry that delivery. During this pass the hub skips later thread
+to retry that delivery. The receiver checks each step again in the write that
+applies it. If any step still awaits its order, the receiver rolls back
+the entire change and asks for a retry. During this pass the hub skips later thread
 changes for the same opener. It continues delivering other calls to that
 machine. The next pass retries the oldest change for that opener first.
 

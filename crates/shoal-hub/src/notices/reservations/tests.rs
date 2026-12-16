@@ -108,7 +108,7 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
     if standalone {
         assert_eq!(test_support::outbox_len(&next.store.state()), 0);
         link = Some(join().await);
-        reject_delayed_close(&next).await?;
+        assert!(delayed_close(&next).await.is_err());
     }
     report_import(&hub, &daemon, &next, &laptop).await?;
     if !source_first {
@@ -122,14 +122,7 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
         confirm().await?;
         let applied = source
             .store
-            .write(|tx| {
-                Ok(take_thread_change(
-                    tx,
-                    &SpaceId::from("chat"),
-                    15,
-                    ThreadChange::Undone,
-                ))
-            })
+            .write(|tx| take_thread_change(tx, &SpaceId::from("chat"), 15, ThreadChange::Undone))
             .await?;
         assert!(applied);
         assert!(crate::pending_restores::pending(
@@ -146,7 +139,7 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
             changes,
             [(11, ThreadChange::Restored), (12, ThreadChange::Completed)]
         );
-        reject_delayed_close(&next).await?;
+        assert!(!delayed_close(&next).await?);
         let after = sequence(&next.store.state(), &opener);
         assert_eq!(after.completion, Some(CompletionNotice::Undone(15)));
         assert!(after.deferred.is_empty(), "{after:?}");
@@ -166,7 +159,7 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
         .write(move |tx| {
             for (number, change) in changes {
                 assert!(
-                    take_thread_change(tx, &opener, number, change),
+                    take_thread_change(tx, &opener, number, change)?,
                     "{number} {change:?}"
                 );
             }
@@ -175,7 +168,7 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
                 &opener,
                 12,
                 ThreadChange::Completed
-            ));
+            )?);
             assert_eq!(
                 sequence(&tx.state(), &opener).completion,
                 Some(CompletionNotice::Undone(15))
@@ -185,20 +178,10 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
         .await
 }
 
-async fn reject_delayed_close(next: &crate::Hub) -> Result<()> {
-    let accepted = next
-        .store
-        .write(|tx| {
-            Ok(take_thread_change(
-                tx,
-                &SpaceId::from("chat"),
-                12,
-                ThreadChange::Completed,
-            ))
-        })
-        .await?;
-    assert!(!accepted);
-    Ok(())
+async fn delayed_close(next: &crate::Hub) -> Result<bool> {
+    next.store
+        .write(|tx| take_thread_change(tx, &SpaceId::from("chat"), 12, ThreadChange::Completed))
+        .await
 }
 
 async fn report_import(
@@ -250,7 +233,7 @@ fn confirming_before_restore_does_not_translate_an_unrelated_removal() -> Result
     let tx = test_support::write(&mut db)?;
     let space = SpaceId::from("chat");
     let removal = ThreadChange::Removed { completion: None };
-    assert!(take_thread_change(&tx, &space, 2, removal));
+    assert!(take_thread_change(&tx, &space, 2, removal)?);
     let sender = MemberId::from("desk");
     let exported = shoal_protocol::hub::notices::NoticeSequence {
         issued: 2,

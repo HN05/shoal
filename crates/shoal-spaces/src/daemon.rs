@@ -1327,7 +1327,7 @@ pub trait NoticeRecords: Send + Sync {
         opener: &SpaceId,
         number: u64,
         change: shoal_protocol::hub::notices::ThreadChange,
-    ) -> bool;
+    ) -> anyhow::Result<bool>;
 }
 
 /// What other subsystems record of a space, which the spaces read and write

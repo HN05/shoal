@@ -225,7 +225,7 @@ impl NoticeRecords for Supplied {
         _: &shoal_ids::space_ids::SpaceId,
         _: u64,
         _: shoal_protocol::hub::notices::ThreadChange,
-    ) -> bool {
+    ) -> anyhow::Result<bool> {
         unreachable!()
     }
 }

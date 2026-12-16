@@ -88,3 +88,47 @@ async fn removal_and_restore_follow_queued_completion_changes_despite_replays() 
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn a_removal_retries_when_an_import_has_not_confirmed_its_completion() -> Result<()> {
+    use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+    use shoal_protocol::hub::{
+        link::Call,
+        notices::{CompletionNotice, Notice, NoticeId, NoticeSequence, ThreadChange},
+    };
+    let (_home, receiver) = manager().await;
+    let opener = SpaceId::from("writer");
+    let sender = MemberId::from("desk");
+    let removal = Call::DeliverNotice {
+        id: NoticeId {
+            sender: sender.clone(),
+            number: 5,
+        },
+        notice: Notice::Threads {
+            opener: opener.clone(),
+            order: None,
+            change: ThreadChange::Removed {
+                completion: Some(CompletionNotice::Undone(4)),
+            },
+        },
+    };
+    let imported = NoticeSequence {
+        issued: 1,
+        completion: Some(CompletionNotice::Completed(1)),
+        deferred: vec![NoticeId { sender, number: 1 }],
+    };
+    let pending = imported.clone();
+    receiver
+        .store
+        .write(move |tx| {
+            shoal_hub::notices::continue_sequence(tx, false, &SpaceId::from("writer"), pending)
+        })
+        .await?;
+    let reply = deliver(&receiver.hub, &*receiver, removal).await?;
+    assert!(matches!(reply, Reply::RetryNotice), "{reply:?}");
+    assert_eq!(
+        shoal_hub::notices::sequence(&receiver.store.state(), &opener),
+        imported
+    );
+    Ok(())
+}

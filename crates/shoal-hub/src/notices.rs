@@ -85,11 +85,12 @@ pub fn take_thread_change(
     opener: &SpaceId,
     number: u64,
     change: ThreadChange,
-) -> bool {
-    if provisional::Provisional::read(&tx.state(), opener).pending(change) {
-        return false;
-    }
-    record_receipt(tx, opener, number, change)
+) -> anyhow::Result<bool> {
+    anyhow::ensure!(
+        !provisional::Provisional::read(&tx.state(), opener).pending(change),
+        "space {opener} still awaits its thread change order"
+    );
+    Ok(record_receipt(tx, opener, number, change))
 }
 
 pub(crate) fn record_receipt(

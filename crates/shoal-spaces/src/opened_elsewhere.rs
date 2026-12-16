@@ -118,7 +118,7 @@ fn apply_change(
 ) -> Result<FollowUps> {
     if !records
         .notices()
-        .take_thread_change(tx, opener, number, change)
+        .take_thread_change(tx, opener, number, change)?
     {
         return Ok(FollowUps::default());
     }

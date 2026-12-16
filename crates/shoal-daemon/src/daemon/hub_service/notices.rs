@@ -68,7 +68,7 @@ impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
         opener: &shoal_ids::space_ids::SpaceId,
         number: u64,
         change: shoal_protocol::hub::notices::ThreadChange,
-    ) -> bool {
+    ) -> anyhow::Result<bool> {
         shoal_hub::notices::take_thread_change(tx, opener, number, change)
     }
 }

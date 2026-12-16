@@ -106,14 +106,7 @@ async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joinin
     let _link = test_support::join_stand_in(&hub, "desk", |call| panic!("{call:?}")).await;
     let applied = hub
         .store
-        .write(|tx| {
-            Ok(take_thread_change(
-                tx,
-                &SpaceId::from("removed"),
-                2,
-                ThreadChange::Undone,
-            ))
-        })
+        .write(|tx| take_thread_change(tx, &SpaceId::from("removed"), 2, ThreadChange::Undone))
         .await?;
     assert!(!applied);
     Ok(())
@@ -391,9 +384,9 @@ async fn an_offline_restore_numbers_its_changes_once_after_the_hub_confirms_owne
             let opener = SpaceId::from("removed");
             record(tx, false, change(ThreadChange::Restored))?;
             let removed = ThreadChange::Removed { completion: None };
-            assert!(!take_thread_change(tx, &opener, 10, removed));
+            assert!(take_thread_change(tx, &opener, 10, removed).is_err());
             record(tx, false, change(ThreadChange::Undone))?;
-            assert!(!take_thread_change(tx, &opener, 9, ThreadChange::Completed));
+            assert!(take_thread_change(tx, &opener, 9, ThreadChange::Completed).is_err());
             let completion = sequence(&tx.state(), &opener).completion;
             record(tx, false, change(ThreadChange::Removed { completion }))?;
             Ok(())
