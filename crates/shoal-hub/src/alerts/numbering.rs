@@ -17,6 +17,7 @@ pub(crate) struct Renumbered {
     pub(crate) message: String,
 }
 
+#[cfg(test)]
 pub(crate) fn reported(state: &State) -> AlertsReport {
     if !numbers_here::numbered_by_hub(state) {
         return AlertsReport {

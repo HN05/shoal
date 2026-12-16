@@ -1,54 +1,106 @@
-use std::collections::BTreeMap;
-
 use anyhow::{Result, anyhow};
-use shoal_daemon_base::notifications;
-use shoal_protocol::{
-    alerts::Alert,
-    hub::{
-        alerts::{AlertsReport, UsersAlerts},
-        link::{Call, Reply},
-    },
+use shoal_daemon_base::alerts::reporting;
+use shoal_protocol::hub::{
+    alerts::{AlertsReport, UsersAlerts},
+    link::{Call, Reply},
+};
+use shoal_store::{
+    Key, State, Store,
+    space_files::ChangedPaths,
+    space_records::ChangedNumbers,
+    watches::{Changes, Interest, Route, Watch},
 };
 use tokio::time::Instant;
 
-use super::numbering;
 use crate::{
     Hub,
     daemon::Daemon,
     log,
+    members::{self, record::HubMemberKind},
+    membership,
     reports::{QUIET, RETRY, SETTLE, Sink},
     session::Calls,
 };
 
-#[derive(Default, PartialEq)]
-struct Reported {
-    numbers: AlertsReport,
-    users: BTreeMap<i64, Alert>,
+mod snapshot;
+use snapshot::Snapshot;
+
+struct MemberName;
+
+impl Route for MemberName {
+    type Source = HubMemberKind;
+    type Target = HubMemberKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let old = before
+            .get::<HubMemberKind>(key)
+            .map(|member| &member.stored.name);
+        let new = after
+            .get::<HubMemberKind>(key)
+            .map(|member| &member.stored.name);
+        (old != new).then(|| key.clone()).into_iter().collect()
+    }
+}
+
+impl Sink<'_> {
+    fn watch_alerts(&self, store: &Store) -> Watch {
+        let machine = match self {
+            Self::Hub(own) => Interest::one::<MemberName>(Key::new(own.as_str())),
+            Self::Link(_) => Interest::all::<membership::MembershipKind>(),
+        };
+        let related = [
+            machine,
+            Interest::all::<ChangedNumbers>(),
+            Interest::all::<ChangedPaths>(),
+        ];
+        store.watch_records(reporting::interests().into_iter().chain(related))
+    }
+
+    fn file_owner(&self, state: &State) -> String {
+        match self {
+            Self::Hub(own) => members::name(state, own),
+            Self::Link(_) => membership::load(state).map(|joined| joined.membership.name),
+        }
+        .unwrap_or_else(crate::process::machine::hostname)
+    }
 }
 
 impl Hub {
     pub(crate) async fn report_alerts(&self, daemon: &dyn Daemon, sink: &Sink<'_>) -> Result<()> {
-        // Watch before reading, so a change in between still reports.
-        let mut stored = self.store.watch_changes();
+        let mut stored = sink.watch_alerts(&self.store);
         let first = async {
-            let current = self.reported_alerts(daemon).await?;
-            let users = UsersAlerts::Whole(current.users.values().cloned().collect());
-            self.report_alerts_once(daemon, sink, current, users).await
+            let mut snapshot = {
+                let state = self.store.state();
+                Snapshot::read(&state, sink.file_owner(&state))
+            };
+            let users = snapshot.whole();
+            self.report_alerts_once(daemon, sink, &mut snapshot, users)
+                .await?;
+            anyhow::Ok(snapshot)
         };
-        let mut sent = self.slow_record.pass("hub alert report", first).await?;
+        let mut snapshot = self.slow_record.pass("hub alert report", first).await?;
         let mut reported = Instant::now();
         loop {
-            tokio::select! {
-                changed = stored.changed() => changed?,
-                () = tokio::time::sleep_until(reported + QUIET) => {}
-            }
-            tokio::time::sleep(SETTLE).await;
-            stored.borrow_and_update();
+            let changes = tokio::select! {
+                changes = stored.changed() => {
+                    if snapshot.acknowledged(&self.store.state(), &changes) {
+                        continue;
+                    }
+                    changes
+                }
+                () = tokio::time::sleep_until(reported + QUIET) => Changes::Keys(Default::default()),
+            };
+            let changes = settled(&mut stored, changes).await;
             let reporting = async {
-                let current = self.reported_alerts(daemon).await?;
-                if current != sent || reported.elapsed() >= QUIET {
-                    let users = changes(&sent.users, &current.users);
-                    sent = (self.report_alerts_once(daemon, sink, current, users)).await?;
+                let previous = snapshot.numbers();
+                let users = {
+                    let state = self.store.state();
+                    snapshot.update(&state, sink.file_owner(&state), changes)
+                };
+                if changed(&users) || snapshot.numbers() != previous || reported.elapsed() >= QUIET
+                {
+                    self.report_alerts_once(daemon, sink, &mut snapshot, users)
+                        .await?;
                     reported = Instant::now();
                 }
                 anyhow::Ok(())
@@ -70,30 +122,17 @@ impl Hub {
         }
     }
 
-    async fn reported_alerts(&self, daemon: &dyn Daemon) -> Result<Reported> {
-        let machine = self.machine_name(daemon).await;
-        let (numbers, kept) = (self.store)
-            .read(|db| Ok((numbering::reported(db.state()), notifications::kept(db)?)))
-            .await?;
-        let users = (kept.into_iter())
-            .map(|mut alert| {
-                alert.files_kept_on(&machine);
-                (alert.id, alert)
-            })
-            .collect();
-        Ok(Reported { numbers, users })
-    }
-
     async fn report_alerts_once(
         &self,
         daemon: &dyn Daemon,
         sink: &Sink<'_>,
-        current: Reported,
+        snapshot: &mut Snapshot,
         users: UsersAlerts,
-    ) -> Result<Reported> {
+    ) -> Result<()> {
+        let numbers = snapshot.numbers();
         let report = AlertsReport {
             users: Some(users),
-            ..current.numbers.clone()
+            ..numbers.clone()
         };
         let answer = match sink {
             Sink::Hub(own) => self.record_alert_report(own, report).await?,
@@ -102,24 +141,29 @@ impl Hub {
                 reply => return Err(anyhow!("the hub answered with an unexpected {reply:?}")),
             },
         };
-        let numbers = current.numbers.clone();
-        self.take_alert_numbering(daemon, numbers, answer).await?;
-        let numbers = numbering::reported(&self.store.state());
-        Ok(Reported {
-            numbers,
-            users: current.users,
-        })
+        snapshot.acknowledge(&answer);
+        self.take_alert_numbering(daemon, numbers, answer).await
     }
 }
 
-fn changes(before: &BTreeMap<i64, Alert>, after: &BTreeMap<i64, Alert>) -> UsersAlerts {
-    let changed = (after.iter())
-        .filter(|(id, alert)| before.get(*id) != Some(*alert))
-        .map(|(_, alert)| alert.clone())
-        .collect();
-    let removed = (before.keys())
-        .filter(|id| !after.contains_key(*id))
-        .copied()
-        .collect();
-    UsersAlerts::Changes { changed, removed }
+fn changed(users: &UsersAlerts) -> bool {
+    match users {
+        UsersAlerts::Changes { changed, removed } => !changed.is_empty() || !removed.is_empty(),
+        UsersAlerts::Whole(_) => true,
+    }
 }
+
+async fn settled(stored: &mut Watch, first: Changes) -> Changes {
+    tokio::time::sleep(SETTLE).await;
+    match (first, stored.drain()) {
+        (changes, None) => changes,
+        (Changes::Keys(mut keys), Some(Changes::Keys(more))) => {
+            keys.extend(more);
+            Changes::Keys(keys)
+        }
+        _ => Changes::Rebuild,
+    }
+}
+
+#[cfg(test)]
+mod tests;
