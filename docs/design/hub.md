@@ -1093,7 +1093,10 @@ link as before.
 
 The writer returns a wake with the other follow-ups. After commit one worker
 drains the outbox in order. It also checks at startup, on reconnect and once
-a minute. Each notice has a sequence number that survives an empty outbox.
+a minute. It drains only calls for the active role. While a former hub
+belongs to another hub, its own submissions wait separately until it takes
+the hub role again. Each notice has a sequence number that survives an empty
+outbox.
 The hub checks the sending machine's membership and resolves recipients from
 its directory. In one transaction it queues every delivery and advances the
 sender's last accepted number. Only then does it acknowledge the handoff.

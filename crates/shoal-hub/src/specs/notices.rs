@@ -27,6 +27,7 @@ struct State {
     outbox: VecDeque<u64>,
     queue: VecDeque<u64>,
     online: bool,
+    active: bool,
     closed: bool,
 }
 
@@ -35,8 +36,9 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 9] = [
+    let actions: [(&str, Action<State>); 10] = [
         ("init", init),
+        ("switchRole", switch_role),
         ("commit", commit),
         ("submit", submit),
         ("acknowledge", acknowledge),
@@ -51,6 +53,12 @@ fn replay() -> Replay<State, State> {
 
 fn init(state: &mut State, _: &Picks) -> Result<()> {
     state.online = true;
+    state.active = true;
+    Ok(())
+}
+
+fn switch_role(state: &mut State, _: &Picks) -> Result<()> {
+    state.active = !state.active;
     Ok(())
 }
 
@@ -73,6 +81,7 @@ fn threads(number: u64) -> Notice {
 }
 
 fn submit(state: &mut State, _: &Picks) -> Result<()> {
+    ensure!(state.active);
     let hub = MemberId::from("hub");
     let snapshot = Snapshot {
         machines: vec![(sender(), "Desk".into()), (hub.clone(), "Hub".into())],

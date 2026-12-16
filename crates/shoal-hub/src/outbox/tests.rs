@@ -16,7 +16,7 @@ fn the_outbox_sends_in_the_order_events_came() {
         push_outbox(&tx, &Call::Tell { told: event }).unwrap();
     }
     let mut sent = Vec::new();
-    while let Some((seq, call)) = first_outbox(&tx.state()) {
+    while let Some((seq, call)) = first_outbox(&tx.state(), false) {
         let Call::Tell { told } = call.unwrap() else {
             panic!("the outbox held another call");
         };
@@ -49,12 +49,12 @@ fn the_outbox_drops_an_event_another_release_kept_and_sends_the_next() {
     );
     push_outbox(&tx, &event("current")).unwrap();
 
-    let Some((seq, Call::Tell { told })) = next_outbox(&tx).unwrap() else {
+    let Some((seq, Call::Tell { told })) = next_outbox(&tx, false).unwrap() else {
         panic!("the outbox sent nothing readable");
     };
     assert_eq!(told.record.texts().1, "current");
     remove_outbox(&tx, seq);
-    assert!(next_outbox(&tx).unwrap().is_none());
+    assert!(next_outbox(&tx, false).unwrap().is_none());
 }
 
 pub(super) fn outgoing() -> Vec<Outgoing> {

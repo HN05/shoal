@@ -194,3 +194,48 @@ async fn a_lost_submission_reply_cannot_queue_an_old_close_after_a_reopen() -> R
     assert_eq!(numbers, [1, 2]);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_former_hubs_pending_notice_does_not_block_its_new_membership() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, hub_config()).await;
+    hub.store.write(|tx| record(tx, true, event())).await?;
+    hub.config.publish(Config::default());
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let heard = sent.clone();
+    let _link = test_support::join_stand_in(&hub, "desk", move |call| {
+        heard.lock().unwrap().push(call);
+        Reply::Delivered
+    })
+    .await;
+    hub.store.write(|tx| record(tx, false, event())).await?;
+    hub.send_outbox(&StandIn::default()).await;
+    let sent = sent.lock().unwrap();
+    assert!(
+        matches!(
+            sent.as_slice(),
+            [Call::SubmitNotice {
+                member: Some(_),
+                number: 2,
+                ..
+            }]
+        ),
+        "{sent:?}"
+    );
+    let local = outbox::first_outbox(&hub.store.state(), true);
+    assert!(
+        matches!(
+            local,
+            Some((
+                _,
+                Ok(Call::SubmitNotice {
+                    member: None,
+                    number: 1,
+                    ..
+                })
+            ))
+        ),
+        "{local:?}"
+    );
+    Ok(())
+}

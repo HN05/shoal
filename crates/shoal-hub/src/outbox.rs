@@ -73,7 +73,8 @@ impl Hub {
 
     pub(crate) async fn send_outbox(&self, daemon: &dyn Daemon) {
         loop {
-            let (seq, call) = match self.store.write(next_outbox).await {
+            let hub = self.is_hub(daemon);
+            let (seq, call) = match self.store.write(move |tx| next_outbox(tx, hub)).await {
                 Ok(Some(next)) => next,
                 Ok(None) => return,
                 Err(error) => return log!("hub: could not read the outbox: {error:#}"),
@@ -154,8 +155,8 @@ pub(crate) fn push_outbox(tx: &Write<'_>, call: &Call) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn next_outbox(tx: &Write<'_>) -> Result<Option<(i64, Call)>> {
-    while let Some((seq, call)) = first_outbox(&tx.state()) {
+pub(super) fn next_outbox(tx: &Write<'_>, hub: bool) -> Result<Option<(i64, Call)>> {
+    while let Some((seq, call)) = first_outbox(&tx.state(), hub) {
         match call {
             Ok(call) => return Ok(Some((seq, call))),
             Err(error) => {
@@ -167,9 +168,12 @@ pub(super) fn next_outbox(tx: &Write<'_>) -> Result<Option<(i64, Call)>> {
     Ok(None)
 }
 
-pub(super) fn first_outbox(state: &State) -> Option<(i64, Result<Call>)> {
-    let first = state.all::<OutboxKind>().next()?;
-    Some((first.seq, kept_messages::take(&first.call)))
+pub(super) fn first_outbox(state: &State, hub: bool) -> Option<(i64, Result<Call>)> {
+    state.all::<OutboxKind>().find_map(|row| {
+        let call = kept_messages::take::<Call>(&row.call);
+        let local = matches!(call, Ok(Call::SubmitNotice { member: None, .. }));
+        (call.is_err() || local == hub).then_some((row.seq, call))
+    })
 }
 
 fn remove_outbox(tx: &Write<'_>, seq: i64) {

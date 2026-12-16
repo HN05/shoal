@@ -88,7 +88,7 @@ async fn a_request_told_while_the_hub_cannot_be_reached_waits_in_the_outbox() {
     });
     let daemon = crate::stand_in::StandIn::default();
     hub.tell_machine(&daemon, &laptop, closed).await.unwrap();
-    let kept = crate::outbox::first_outbox(&hub.store.state());
+    let kept = crate::outbox::first_outbox(&hub.store.state(), false);
     let Some((
         _,
         Ok(Call::Forward {
