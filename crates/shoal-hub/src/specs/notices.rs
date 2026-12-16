@@ -143,6 +143,7 @@ fn release_predecessor(state: &mut State, _: &Picks) -> Result<()> {
     let imported = reserved_order(completion, 0)?;
     apply(state, imported, ThreadChange::Restored);
     ensure!(reserved_prefix([restore, completion, 0].into_iter()) == 2);
+    check_waiting_opener(imported)?;
     state.deferred = false;
     apply(state, restore, ThreadChange::Restored);
     apply(state, completion, ThreadChange::Completed);
@@ -282,10 +283,32 @@ fn apply_step(state: &mut State, number: u64, change: ThreadChange) {
     }
 }
 
+fn check_waiting_opener(number: u64) -> Result<()> {
+    let held = |space: &str| Call::DeliverNotice {
+        id: NoticeId {
+            sender: sender(),
+            number,
+        },
+        notice: Notice::Threads {
+            opener: SpaceId::from(space),
+            order: None,
+            change: ThreadChange::Restored,
+        },
+    };
+    let Disposition::WaitForOrder(opener) = disposition(&held("writer"), Ok(Reply::RetryNotice))
+    else {
+        anyhow::bail!("expected a retry for the opener");
+    };
+    let waiting = std::collections::HashSet::from([opener]);
+    ensure!(crate::queue::waits_for_order(&held("writer"), &waiting));
+    ensure!(!crate::queue::waits_for_order(&held("other"), &waiting));
+    Ok(())
+}
+
 fn deliver(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.online);
     if state.deferred {
-        ensure!(reply(state, Ok(Reply::RetryNotice)) == Disposition::Retry);
+        check_waiting_opener(state.queue[0])?;
         return Ok(());
     }
     let number = state.queue[0];

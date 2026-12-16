@@ -1139,7 +1139,9 @@ claim only when the reply covers all pending changes. In one transaction
 it updates local receipts and assigns fresh delivery IDs to its own changes. A retry
 keeps both the order and the delivery IDs. If another owner's change arrives
 before the receiver can compare the two orders, the receiver asks the hub
-to retry that delivery.
+to retry that delivery. During this pass the hub skips later thread
+changes for the same opener. It continues delivering other calls to that
+machine. The next pass retries the oldest change for that opener first.
 
 A provisional number can match an unrelated receipt in hub order. The
 receiver records provisional receipts separately and compares a carried

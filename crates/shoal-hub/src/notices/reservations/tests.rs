@@ -332,6 +332,14 @@ async fn an_undo_after_export_cannot_hold_back_the_reserved_completion() -> Resu
             [(11, ThreadChange::Restored), (12, ThreadChange::Completed)]
         );
         assert_eq!(test_support::outbox_len(&source.store.state()), 1);
+        let id = NoticeId {
+            sender: laptop.clone(),
+            number: 13,
+        };
+        let reply = source
+            .deliver_notice(&daemon, id, notice(ThreadChange::Restored))
+            .await?;
+        assert!(matches!(reply, Reply::RetryNotice), "{reply:?}");
         assert_eq!(
             sequence(&source.store.state(), &opener).completion,
             Some(CompletionNotice::Undone(3))

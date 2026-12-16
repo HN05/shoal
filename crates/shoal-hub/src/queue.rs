@@ -1,6 +1,6 @@
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
 use schemars::JsonSchema;
@@ -205,10 +205,19 @@ pub(super) fn push(
     Ok(())
 }
 
-fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Option<(i64, Lapsed)>> {
-    while let Some(stored) = oldest_unsent(&tx.state(), member, now) {
+fn claim_first(
+    tx: &Write<'_>,
+    member: &MemberId,
+    now: UnixTime,
+    waiting: &HashSet<SpaceId>,
+) -> Result<Option<(i64, Lapsed)>> {
+    for stored in held_by(&tx.state(), member) {
+        if stored.delivering || stored.expires_at <= now {
+            continue;
+        }
         let seq = stored.seq;
         match decode(&stored) {
+            Ok(lapsed) if waits_for_order(&lapsed.held.call, waiting) => continue,
             Ok(lapsed) => {
                 let delivering = StoredHeld {
                     delivering: true,
@@ -235,8 +244,8 @@ fn held_by(state: &State, member: &MemberId) -> Vec<StoredHeld> {
     held
 }
 
-fn oldest_unsent(state: &State, member: &MemberId, now: UnixTime) -> Option<StoredHeld> {
-    (held_by(state, member).into_iter()).find(|held| !held.delivering && held.expires_at > now)
+pub(crate) fn waits_for_order(call: &Call, waiting: &HashSet<SpaceId>) -> bool {
+    matches!(call, Call::DeliverNotice { notice: Notice::Threads { opener, .. }, .. } if waiting.contains(opener))
 }
 
 fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {

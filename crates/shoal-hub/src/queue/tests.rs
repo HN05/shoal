@@ -42,11 +42,19 @@ fn a_machine_gets_what_the_hub_held_for_it_oldest_first() {
     push(&tx, &laptop, &held("first"), now, expires).unwrap();
     push(&tx, &laptop, &held("second"), now, expires).unwrap();
     let desk = MemberId::from("desk".to_owned());
-    assert!(claim_first(&tx, &desk, now).unwrap().is_none());
-    let (seq, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    assert!(
+        claim_first(&tx, &desk, now, &HashSet::new())
+            .unwrap()
+            .is_none()
+    );
+    let (seq, call) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     assert_eq!(message(&call.held.call), "first");
     assert_eq!(call.held.sender, desk);
-    let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    let (_, call) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     assert_eq!(message(&call.held.call), "second");
     remove(&tx, seq);
 }
@@ -59,16 +67,26 @@ fn a_claim_that_never_left_goes_again_and_one_left_by_a_stop_never_does() {
     let (now, expires) = (UnixTime::now(), UnixTime::now() + LIFETIME);
     push(&tx, &laptop, &held("unsent"), now, expires).unwrap();
     push(&tx, &laptop, &held("uncertain"), now, expires).unwrap();
-    let (unsent, _) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    let (unsent, _) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     release(&tx, unsent);
-    let (_, again) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    let (_, again) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     assert_eq!(message(&again.held.call), "unsent");
-    claim_first(&tx, &laptop, now).unwrap().unwrap();
+    claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     let left: Vec<String> = (take_claimed(&tx, &laptop).unwrap().iter())
         .map(|lapsed| message(&lapsed.held.call))
         .collect();
     assert_eq!(left, ["unsent", "uncertain"]);
-    assert!(claim_first(&tx, &laptop, now).unwrap().is_none());
+    assert!(
+        claim_first(&tx, &laptop, now, &HashSet::new())
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -80,7 +98,9 @@ fn the_hub_drops_only_what_expired_with_whom_it_was_for() {
     let lapsed_at = now - Duration::from_secs(60);
     push(&tx, &laptop, &held("old"), lapsed_at - LIFETIME, lapsed_at).unwrap();
     push(&tx, &laptop, &held("new"), now, now + LIFETIME).unwrap();
-    let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    let (_, call) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     assert_eq!(message(&call.held.call), "new");
     release(&tx, 2);
     let lapsed = take_expired(&tx, now).unwrap();
@@ -88,10 +108,16 @@ fn the_hub_drops_only_what_expired_with_whom_it_was_for() {
     assert_eq!(lapsed[0].machine, laptop);
     assert_eq!(lapsed[0].held.summary, "old");
     assert_eq!(lapsed[0].held.sender_space, held("old").sender_space);
-    let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    let (_, call) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     assert_eq!(message(&call.held.call), "new");
     forget(&tx, &laptop).unwrap();
-    assert!(claim_first(&tx, &laptop, now).unwrap().is_none());
+    assert!(
+        claim_first(&tx, &laptop, now, &HashSet::new())
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -146,7 +172,7 @@ fn a_takeover_passes_what_the_hub_held_for_its_space_to_the_machine_that_took_it
     redirect(&tx, &taken, &laptop, &desk).unwrap();
     let claimed = |member| {
         let mut summaries = Vec::new();
-        while let Some((_, call)) = claim_first(&tx, member, now).unwrap() {
+        while let Some((_, call)) = claim_first(&tx, member, now, &HashSet::new()).unwrap() {
             summaries.push(call.held.summary);
         }
         summaries
@@ -184,7 +210,9 @@ fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
         },
     );
 
-    let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    let (_, call) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
     assert_eq!(message(&call.held.call), "current");
     let left: Vec<String> = (tx.state().all::<HeldKind>())
         .map(|held| held.summary.clone())
@@ -227,7 +255,7 @@ async fn a_delivery_waits_for_the_one_under_way_and_leaves_what_it_sent() {
         .write(move |tx| {
             let now = UnixTime::now();
             push(tx, &to, &held, now, now + LIFETIME)?;
-            claim_first(tx, &to, now).map(drop)
+            claim_first(tx, &to, now, &HashSet::new()).map(drop)
         })
         .await
         .unwrap();
@@ -310,7 +338,7 @@ async fn a_claimed_event_retries_after_restart_and_a_refusal_reaches_the_senders
             };
             let now = UnixTime::now();
             push(tx, &desk, &pending, now, now + LIFETIME)?;
-            assert!(claim_first(tx, &desk, now)?.is_some());
+            assert!(claim_first(tx, &desk, now, &HashSet::new())?.is_some());
             Ok(())
         })
         .await?;
@@ -366,5 +394,74 @@ async fn a_replaced_link_cannot_consume_the_new_links_delivery_wake() -> Result<
     let current = deliveries.notified();
     hub.wake_delivery(&member);
     assert_eq!(current.now_or_never(), Some(()));
+    Ok(())
+}
+
+#[tokio::test]
+async fn waiting_for_an_openers_order_only_holds_back_that_openers_changes() -> Result<()> {
+    use shoal_protocol::hub::notices::{NoticeId, ThreadChange};
+    use std::sync::Mutex;
+    let root = tempfile::tempdir()?;
+    let hub = crate::stand_in::hub(&root, Default::default()).await;
+    let target = MemberId::from("desk");
+    let desk = target.clone();
+    hub.store
+        .write(move |tx| {
+            crate::test_support::record_machine(
+                tx,
+                "desk",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            )?;
+            let now = UnixTime::now();
+            for (number, opener, change) in [
+                (1, "chat", ThreadChange::Completed),
+                (2, "chat", ThreadChange::Undone),
+                (3, "other", ThreadChange::Completed),
+            ] {
+                let call = Call::DeliverNotice {
+                    id: NoticeId {
+                        sender: MemberId::from("laptop"),
+                        number,
+                    },
+                    notice: Notice::Threads {
+                        opener: SpaceId::from(opener),
+                        order: None,
+                        change,
+                    },
+                };
+                let pending = Held {
+                    call,
+                    ..held("thread change")
+                };
+                push(tx, &desk, &pending, now, now + LIFETIME)?;
+            }
+            push(tx, &desk, &held("independent alert"), now, now + LIFETIME)
+        })
+        .await?;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let attempts = seen.clone();
+    let link = crate::test_support::answering(move |call| {
+        let number = match call {
+            Call::DeliverNotice { id, .. } => id.number,
+            Call::Tell { .. } => 4,
+            _ => panic!("{call:?}"),
+        };
+        let mut sent = attempts.lock().unwrap();
+        sent.push(number);
+        if sent.len() == 1 {
+            Reply::RetryNotice
+        } else {
+            Reply::Delivered
+        }
+    });
+    let registration = hub.links.register(&target, "desk").unwrap();
+    registration.serve_calls(link.opener.clone());
+    let daemon = crate::stand_in::StandIn::default();
+    hub.deliver_held(&daemon, Recipient::Link(&target)).await;
+    assert_eq!(*seen.lock().unwrap(), [1, 3, 4]);
+    assert_eq!(sent(&hub, &target).await, [false, false]);
+    hub.deliver_held(&daemon, Recipient::Link(&target)).await;
+    assert_eq!(*seen.lock().unwrap(), [1, 3, 4, 1, 2]);
+    assert!(held_calls(&hub.store.state()).is_empty());
     Ok(())
 }

@@ -1,6 +1,6 @@
 use anyhow::Result;
 use shoal_daemon_base::claims::ClaimKind;
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
         link::{Call, Reply},
@@ -9,7 +9,7 @@ use shoal_protocol::{
     },
     protocol::{Body, Response},
 };
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use crate::{
     Hub,
@@ -96,16 +96,25 @@ impl Hub {
             }
             Err(error) => return log!("hub: could not read what it held: {error:#}"),
         }
+        let mut waiting = Arc::new(HashSet::new());
         loop {
             let (to, now) = (member.clone(), UnixTime::now());
-            let next = match self.store.write(move |tx| claim_first(tx, &to, now)).await {
+            let skipped = waiting.clone();
+            let next = match self
+                .store
+                .write(move |tx| claim_first(tx, &to, now, &skipped))
+                .await
+            {
                 Ok(Some(next)) => next,
                 Ok(None) => return,
                 Err(error) => return log!("hub: could not read what it holds: {error:#}"),
             };
             match self.deliver_one(daemon, recipient, next).await {
-                Ok(true) => {}
-                Ok(false) => return,
+                Ok(Delivery::Next) => {}
+                Ok(Delivery::WaitForOrder(opener)) => {
+                    Arc::make_mut(&mut waiting).insert(opener);
+                }
+                Ok(Delivery::Stop) => return,
                 Err(error) => return log!("hub: could not settle a held call: {error:#}"),
             }
         }
@@ -116,11 +125,11 @@ impl Hub {
         daemon: &dyn Daemon,
         recipient: Recipient<'_>,
         (seq, lapsed): (i64, super::Lapsed),
-    ) -> Result<bool> {
+    ) -> Result<Delivery> {
         let _operation = match recipient {
             Recipient::Here(_) => match self.gates.operation_unless_exiting().await {
                 Some(guard) => Some(guard),
-                None => return self.release_claim(seq).await,
+                None => return self.release_claim(seq, Delivery::Stop).await,
             },
             Recipient::Link(_) => None,
         };
@@ -129,11 +138,16 @@ impl Hub {
             Recipient::Here(_) => self.answer_hub_call(daemon, call).await,
             Recipient::Link(member) => match self.links.calls(member) {
                 Some(calls) => calls.call(call).await,
-                None => return self.release_claim(seq).await,
+                None => return self.release_claim(seq, Delivery::Stop).await,
             },
         };
         match disposition(&lapsed.held.call, sent) {
-            Disposition::Retry => return self.release_claim(seq).await,
+            Disposition::WaitForOrder(opener) => {
+                return self
+                    .release_claim(seq, Delivery::WaitForOrder(opener))
+                    .await;
+            }
+            Disposition::Retry => return self.release_claim(seq, Delivery::Stop).await,
             Disposition::Continue(next) => return self.continue_event(seq, next).await,
             Disposition::Report(outcome) => self.tell_sender(daemon, lapsed, outcome).await,
             Disposition::Refused(reason) => log!("hub: {} refused: {reason}", lapsed.held.summary),
@@ -142,16 +156,12 @@ impl Hub {
         self.store
             .write(move |tx| {
                 remove(tx, seq);
-                Ok(true)
+                Ok(Delivery::Next)
             })
             .await
     }
 
-    async fn continue_event(
-        &self,
-        seq: i64,
-        next: Option<shoal_ids::space_ids::SpaceId>,
-    ) -> Result<bool> {
+    async fn continue_event(&self, seq: i64, next: Option<SpaceId>) -> Result<Delivery> {
         let own = self.own_member().await?;
         let target = self
             .store
@@ -160,17 +170,23 @@ impl Hub {
         if let Some(target) = target {
             self.wake_delivery(&target);
         }
-        Ok(true)
+        Ok(Delivery::Next)
     }
 
-    async fn release_claim(&self, seq: i64) -> Result<bool> {
+    async fn release_claim(&self, seq: i64, then: Delivery) -> Result<Delivery> {
         self.store
             .write(move |tx| {
                 release(tx, seq);
-                Ok(false)
+                Ok(then)
             })
             .await
     }
+}
+
+enum Delivery {
+    Next,
+    WaitForOrder(SpaceId),
+    Stop,
 }
 
 #[derive(Clone, Copy)]
@@ -202,7 +218,8 @@ pub(super) fn refusal(reply: &Reply) -> Option<String> {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Disposition {
     Retry,
-    Continue(Option<shoal_ids::space_ids::SpaceId>),
+    WaitForOrder(SpaceId),
+    Continue(Option<SpaceId>),
     Report(HeldOutcome),
     Refused(String),
     Delivered,
@@ -215,6 +232,12 @@ pub(crate) fn disposition(call: &Call, sent: Result<Reply>) -> Disposition {
     };
     let reason = match sent {
         Ok(Reply::Delivered) => return Disposition::Delivered,
+        Ok(Reply::RetryNotice) if notice.is_some() => {
+            if let Some(Notice::Threads { opener, .. }) = notice {
+                return Disposition::WaitForOrder(opener.clone());
+            }
+            return Disposition::Retry;
+        }
         Ok(Reply::PassNoticeUp(next)) if matches!(notice, Some(Notice::Event { .. })) => {
             return Disposition::Continue(Some(next));
         }

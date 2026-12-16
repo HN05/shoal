@@ -182,7 +182,10 @@ module notices {
     val reservations = [applied + 1, applied + 2, 0]
     val count = reservations.foldl(0, (n, _) => if (reservations[n] > 0) n + 1 else n)
     val released = reservations.slice(0, count)
+    val waiting = if (count < reservations.length()) Set("writer") else Set()
+    val ready = ["writer", "other"].select(opener => not(waiting.contains(opener)))
     all {
+      ready == ["other"],
       released.length() == 2,
       deferred' = false,
       issued' = issued, outbox' = outbox,
