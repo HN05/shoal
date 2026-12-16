@@ -384,11 +384,11 @@ impl Approvals for Manager {
 impl Threads for Manager {
     fn apply_change(
         &self,
-        id: shoal_protocol::hub::notices::NoticeId,
+        order: u64,
         opener: SpaceId,
         change: shoal_protocol::hub::notices::ThreadChange,
     ) -> BoxFuture<'_, Result<()>> {
-        Box::pin(self.spaces.apply_thread_change(self, id, opener, change))
+        Box::pin(self.spaces.apply_thread_change(self, order, opener, change))
     }
 
     fn open_threads(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::threads::Thread>>> {

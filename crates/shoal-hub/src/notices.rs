@@ -34,7 +34,7 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         return Ok(None);
     }
     let number = cursor::issue(tx)?;
-    if let Notice::Threads { opener, change } = &notice {
+    if let Notice::Threads { opener, change, .. } = &notice {
         record_receipt(tx, opener, number, *change);
     }
     if standalone {
@@ -100,8 +100,16 @@ impl Hub {
     ) -> Result<Reply> {
         match notice {
             Notice::Event { told, .. } => self.deliver_event(daemon, told).await,
-            Notice::Threads { opener, change } => {
-                match daemon.threads().apply_change(id, opener, change).await {
+            Notice::Threads {
+                opener,
+                order,
+                change,
+            } => {
+                match daemon
+                    .threads()
+                    .apply_change(order.unwrap_or(id.number), opener, change)
+                    .await
+                {
                     Ok(()) => Ok(Reply::Delivered),
                     Err(error) => {
                         crate::log!("hub: could not commit a thread notice: {error:#}");

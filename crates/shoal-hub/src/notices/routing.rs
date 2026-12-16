@@ -30,6 +30,15 @@ impl Hub {
             (1..=i64::MAX as u64).contains(&number),
             "the notice sequence is out of range"
         );
+        if let Notice::Threads {
+            order: Some(order), ..
+        } = &notice
+        {
+            anyhow::ensure!(
+                (1..=number).contains(order),
+                "the thread order is outside the delivery sequence"
+            );
+        }
         let id = NoticeId {
             sender: authenticated.clone(),
             number,

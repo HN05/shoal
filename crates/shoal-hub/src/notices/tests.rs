@@ -21,6 +21,7 @@ fn event() -> Notice {
 
 fn change(change: ThreadChange) -> Notice {
     Notice::Threads {
+        order: None,
         opener: SpaceId::from("removed"),
         change,
     }
@@ -319,6 +320,23 @@ async fn a_former_hubs_pending_notice_does_not_block_its_new_membership() -> Res
         ),
         "{local:?}"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_member_cannot_put_a_thread_change_after_its_delivery_sequence() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, hub_config()).await;
+    let sender = MemberId::from("desk");
+    let notice = Notice::Threads {
+        opener: SpaceId::from("removed"),
+        order: Some(5),
+        change: ThreadChange::Undone,
+    };
+    let result = hub
+        .submit_notice(&sender, Some(sender.clone()), 4, notice)
+        .await;
+    assert!(result.is_err(), "{result:?}");
     Ok(())
 }
 

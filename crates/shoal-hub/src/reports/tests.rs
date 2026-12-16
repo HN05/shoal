@@ -352,6 +352,7 @@ async fn a_restore_claim_follows_a_reported_removal_before_its_notice_arrives() 
     let (_, floor) = hub.record_restore_claim(&own, &id).await?;
     assert_eq!(floor, 12);
     let removal = Notice::Threads {
+        order: None,
         opener: id,
         change: ThreadChange::Removed { completion: None },
     };

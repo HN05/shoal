@@ -47,6 +47,7 @@ pub enum Notice {
     },
     Threads {
         opener: SpaceId,
+        order: Option<u64>,
         change: ThreadChange,
     },
     PassOnMoved {

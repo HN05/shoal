@@ -294,7 +294,7 @@ pub trait Approvals: Send + Sync {
 pub trait Threads: Send + Sync {
     fn apply_change(
         &self,
-        id: shoal_protocol::hub::notices::NoticeId,
+        order: u64,
         opener: SpaceId,
         change: shoal_protocol::hub::notices::ThreadChange,
     ) -> BoxFuture<'_, Result<()>>;

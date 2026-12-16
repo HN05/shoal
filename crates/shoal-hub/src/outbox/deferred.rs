@@ -23,6 +23,7 @@ fn waiting(state: &State, opener: &SpaceId) -> Vec<(i64, ThreadChange)> {
                     Notice::Threads {
                         opener: space,
                         change,
+                        ..
                     },
             } = kept_messages::take(&row.call).ok()?
             else {
@@ -56,6 +57,7 @@ pub(crate) fn confirm(tx: &Write<'_>, opener: &SpaceId) -> Result<()> {
         }
         let notice = Notice::Threads {
             opener: opener.clone(),
+            order: None,
             change,
         };
         remove_outbox(tx, seq);

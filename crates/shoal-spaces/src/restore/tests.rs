@@ -1834,6 +1834,7 @@ async fn removal_told(agent_started: bool) -> (SpaceId, Vec<SpaceId>) {
             Notice::Threads {
                 opener,
                 change: ThreadChange::Removed { .. },
+                ..
             } => Some(opener.clone()),
             _ => None,
         })

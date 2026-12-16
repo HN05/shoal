@@ -2,7 +2,7 @@
 //! such as its comments on their reviews. See `docs/design/reviews.md`.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::notices::{Notice, NoticeId, ThreadChange},
+    hub::notices::{Notice, ThreadChange},
     threads::CloseCause,
 };
 
@@ -27,6 +27,7 @@ pub(crate) fn record_change(
     records.notices().record_notice(
         tx,
         Notice::Threads {
+            order: None,
             opener: opener.clone(),
             change,
         },
@@ -73,7 +74,7 @@ impl Spaces {
     pub async fn apply_thread_change(
         &self,
         daemon: &dyn Daemon,
-        id: NoticeId,
+        order: u64,
         opener: SpaceId,
         change: ThreadChange,
     ) -> Result<()> {
@@ -81,13 +82,12 @@ impl Spaces {
         let follow_ups = self
             .store
             .write(move |tx| {
-                change.ordered(id.number).try_fold(
-                    FollowUps::default(),
-                    |pending, (number, step)| {
+                change
+                    .ordered(order)
+                    .try_fold(FollowUps::default(), |pending, (number, step)| {
                         let follow_ups = apply_change(tx, &*records, &opener, number, step)?;
                         Ok(pending.and(follow_ups))
-                    },
-                )
+                    })
             })
             .await?;
         self.follow_up(daemon, follow_ups).await

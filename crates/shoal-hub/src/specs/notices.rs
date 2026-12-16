@@ -150,6 +150,7 @@ fn queued_change(number: u64) -> ThreadChange {
 
 fn threads(number: u64) -> Notice {
     Notice::Threads {
+        order: None,
         opener: SpaceId::from("writer"),
         change: queued_change(number),
     }
