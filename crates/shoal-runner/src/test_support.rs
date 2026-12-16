@@ -52,3 +52,13 @@ pub fn amend_claim(
 pub fn trigger_runs(state: &shoal_store::State, scope: &str, name: &str) -> usize {
     crate::triggers::state::records::runs(state, scope, name).len()
 }
+
+/// Save a complete `actions/cache` entry of `key` in `repository`, last
+/// used at `used_at`, and return the directory deleting it removes.
+pub fn saved_actions_entry(
+    repository: &shoal_protocol::model::Repository,
+    key: &str,
+    used_at: crate::time::UnixTime,
+) -> Result<std::path::PathBuf> {
+    crate::actions_cache::save_entry(repository, key, used_at)
+}

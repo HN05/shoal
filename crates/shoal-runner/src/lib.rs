@@ -14,6 +14,7 @@ use shoal_store::Store;
 
 pub use migrations::SCHEMA;
 
+pub mod actions_cache;
 pub mod daemon;
 pub mod jobs;
 mod migrations;
