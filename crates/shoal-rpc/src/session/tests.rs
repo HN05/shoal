@@ -252,7 +252,10 @@ async fn ignores_cancelling_an_unknown_request_and_other_notifications() {
         .send(json!({"jsonrpc": "2.0", "method": "$/setTrace", "params": {}}))
         .await;
     let response = client
-        .call(INITIALIZE, json!({"protocol": "0.1", "client": "t"}))
+        .call(
+            INITIALIZE,
+            json!({"protocol": crate::PROTOCOL, "client": "t"}),
+        )
         .await;
 
     assert_eq!(response["id"], json!(client.last), "{response}");
