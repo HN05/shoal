@@ -91,6 +91,8 @@ pub fn with_agent(mut record: SpaceRecord, state: ActivityState, since: i64) -> 
         state,
         agent: Some("claude".into()),
         since: Some(at(since)),
+        turn: None,
+        thread: None,
     });
     record
 }

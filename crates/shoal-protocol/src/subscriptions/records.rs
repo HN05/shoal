@@ -118,6 +118,13 @@ pub struct AgentActivity {
     pub state: ActivityState,
     pub agent: Option<crate::agent::Agent>,
     pub since: Option<crate::time::UnixTime>,
+    /// The turn a running agent is in, as its space counts the turns its
+    /// agents started; unknown until the agent reports one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<i64>,
+    /// The thread a running agent works for, which its edits go to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<crate::item_numbers::ItemNumber>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

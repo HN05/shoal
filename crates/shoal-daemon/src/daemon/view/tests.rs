@@ -323,3 +323,50 @@ async fn absorbing_a_space_that_unlinked_a_thread_derives_the_absorber_s_number_
         "{numbered:?}"
     );
 }
+
+#[tokio::test]
+async fn a_running_agent_s_record_names_its_turn_and_the_thread_it_works_for() {
+    use shoal_protocol::threads::{ThreadKind, ThreadNumber, ThreadOpening};
+
+    let (temp, manager) = test_support::manager().await;
+    let checkout = test_support::repository(temp.path(), "repo");
+    let repository = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = (manager.create_workspace(&repository.id, "fix".into(), None, None, None))
+        .await
+        .unwrap();
+    test_support::track_agent(&manager, &workspace).await;
+    let _process = test_support::agent_process(&manager, &workspace.id).await;
+    let own = SpaceSelector::id(&workspace.id);
+    let root = crate::daemon::scope::Caller::root();
+    let opened = manager.coordination.open_thread(
+        &*manager,
+        root,
+        ThreadOpening::named("Rebase"),
+        Some(ThreadKind::Request),
+        Some(&own),
+    );
+    let number = opened.await.unwrap().number;
+    (manager.coordination)
+        .switch_thread(&*manager, root, &own, Some(ThreadNumber::Full(number)))
+        .await
+        .unwrap();
+
+    let current = manager.view.current().await.unwrap();
+    let agent = current
+        .records
+        .members()
+        .find_map(|member| match &member.record {
+            Record::Space(space) if space.space.id == workspace.id => space.agent.clone(),
+            _ => None,
+        })
+        .unwrap();
+
+    assert_eq!(
+        (agent.turn, agent.thread),
+        (Some(1), Some(number)),
+        "{agent:?}"
+    );
+}
