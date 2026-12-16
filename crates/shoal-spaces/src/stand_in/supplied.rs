@@ -182,7 +182,28 @@ impl Supplied {
     }
 }
 
+impl NoticeRecords for Supplied {
+    fn record_notice(
+        &self,
+        _tx: &shoal_store::Write<'_>,
+        _notice: shoal_protocol::hub::notices::Notice,
+    ) -> anyhow::Result<crate::follow_ups::FollowUps> {
+        Ok(Default::default())
+    }
+    fn take_thread_change(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: shoal_protocol::hub::notices::NoticeId,
+    ) -> bool {
+        unreachable!()
+    }
+}
+
 impl Records for Supplied {
+    fn notices(&self) -> &dyn NoticeRecords {
+        self
+    }
+
     fn for_view(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn Records> {
         self
     }
@@ -245,6 +266,10 @@ impl Records for Supplied {
 }
 
 impl shoal_coordination::daemon::Records for Supplied {
+    fn notices(&self) -> &dyn shoal_coordination::daemon::NoticeRecords {
+        &Absent
+    }
+
     fn spaces(&self) -> &dyn shoal_coordination::daemon::SpaceRecords {
         &*self.coordination.space_records
     }

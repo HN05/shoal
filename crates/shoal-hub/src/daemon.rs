@@ -292,6 +292,13 @@ pub trait Approvals: Send + Sync {
 
 #[interface]
 pub trait Threads: Send + Sync {
+    fn apply_change(
+        &self,
+        id: shoal_protocol::hub::notices::NoticeId,
+        opener: SpaceId,
+        change: shoal_protocol::hub::notices::ThreadChange,
+    ) -> BoxFuture<'_, Result<()>>;
+
     fn open_threads(&self) -> BoxFuture<'_, Result<Vec<Thread>>>;
 }
 

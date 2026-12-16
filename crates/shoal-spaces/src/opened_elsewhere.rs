@@ -3,7 +3,10 @@
 use futures_util::future::join_all;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::Member,
+    hub::{
+        Member,
+        notices::{NoticeId, ThreadChange},
+    },
     protocol::{Operation, ThreadMethod},
     threads::CloseCause,
 };
@@ -82,6 +85,33 @@ impl Spaces {
                     || events::newest_of(db, &id, &[EventKind::AgentStarted])?.is_some())
             })
             .await
+    }
+
+    pub async fn apply_thread_change(
+        &self,
+        daemon: &dyn Daemon,
+        id: NoticeId,
+        opener: SpaceId,
+        change: ThreadChange,
+    ) -> Result<()> {
+        let records = self.records.clone();
+        let follow_ups = self
+            .store
+            .write(move |tx| {
+                if !records.notices().take_thread_change(tx, id) {
+                    return Ok(FollowUps::default());
+                }
+                match change {
+                    ThreadChange::Closed(cause) => close_opened(tx, &*records, &opener, cause),
+                    ThreadChange::Reopened(cause) => {
+                        let (_, reopening) =
+                            threads::reopen(tx, records.coordination(), &opener, cause)?;
+                        Ok(FollowUps::call(FollowUp::Coordination(reopening)))
+                    }
+                }
+            })
+            .await?;
+        self.follow_up(daemon, follow_ups).await
     }
 
     /// Closes the threads the other machine's space opened here, and those

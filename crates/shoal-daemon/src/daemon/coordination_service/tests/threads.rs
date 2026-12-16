@@ -314,9 +314,10 @@ async fn a_post_from_a_side_lost_meanwhile_is_refused() {
         .forward_thread(&**manager, &child, full(&thread), None, None, false))
     .await
     .unwrap();
-    let removing = crate::daemon::coordination_service::CoordinationRecords(
-        manager.spaces.space_removals.clone(),
-    );
+    let removing = crate::daemon::coordination_service::CoordinationRecords {
+        removing: manager.spaces.space_removals.clone(),
+        ..Default::default()
+    };
     let (id, reply) = (thread.id, post("8080"));
     let posted = manager
         .store

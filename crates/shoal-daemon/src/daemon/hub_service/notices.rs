@@ -1,0 +1,55 @@
+use std::sync::Arc;
+
+use anyhow::Result;
+use shoal_daemon_base::signals::Wake;
+use shoal_protocol::hub::{
+    notices::{Fallback, Notice, NoticeId},
+    routing::Told,
+};
+use shoal_store::Write;
+
+use crate::daemon::config_state::ConfigState;
+
+#[derive(Clone, Default)]
+pub(crate) struct NoticeWriter(pub(crate) Option<Arc<ConfigState>>);
+
+impl NoticeWriter {
+    fn record(&self, tx: &Write<'_>, notice: Notice) -> Result<Option<Wake>> {
+        let hub = self
+            .0
+            .as_ref()
+            .is_some_and(|config| config.current().machine.hub.enabled);
+        shoal_hub::notices::record(tx, hub, notice)
+    }
+}
+
+impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
+    fn record_notice(
+        &self,
+        tx: &Write<'_>,
+        notice: Notice,
+    ) -> Result<shoal_spaces::follow_ups::FollowUps> {
+        Ok(self
+            .record(tx, notice)?
+            .map(shoal_spaces::follow_ups::FollowUps::wake)
+            .unwrap_or_default())
+    }
+
+    fn take_thread_change(&self, tx: &Write<'_>, id: NoticeId) -> bool {
+        shoal_hub::notices::take_thread_change(tx, id)
+    }
+}
+
+impl shoal_coordination::daemon::NoticeRecords for NoticeWriter {
+    fn record_event(
+        &self,
+        tx: &Write<'_>,
+        told: Told,
+        fallback: Fallback,
+    ) -> Result<shoal_coordination::follow_ups::FollowUps> {
+        Ok(self
+            .record(tx, Notice::Event { told, fallback })?
+            .map(shoal_coordination::follow_ups::FollowUps::wake)
+            .unwrap_or_default())
+    }
+}

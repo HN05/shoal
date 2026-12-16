@@ -67,10 +67,14 @@ impl SpaceRecords {
 }
 
 impl shoal_spaces::daemon::Records for SpaceRecords {
+    fn notices(&self) -> &dyn shoal_spaces::daemon::NoticeRecords {
+        &self.coordination.notices
+    }
+
     fn for_view(self: Arc<Self>) -> Arc<dyn shoal_spaces::daemon::Records> {
         let (readings, now) = self.recovery();
         Arc::new(Self {
-            coordination: CoordinationRecords(self.coordination.0.clone()),
+            coordination: self.coordination.clone(),
             recovery: Recovery::Snapshot { readings, now },
         })
     }

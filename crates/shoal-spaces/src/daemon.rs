@@ -1297,9 +1297,24 @@ pub trait Demos: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
+#[interface]
+pub trait NoticeRecords: Send + Sync {
+    fn record_notice(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        notice: shoal_protocol::hub::notices::Notice,
+    ) -> anyhow::Result<crate::follow_ups::FollowUps>;
+    fn take_thread_change(
+        &self,
+        tx: &Write<'_>,
+        id: shoal_protocol::hub::notices::NoticeId,
+    ) -> bool;
+}
+
 /// What other subsystems record of a space, which the spaces read and write
 /// in their own transactions, as one interface per subsystem.
 pub trait Records: Send + Sync {
+    fn notices(&self) -> &dyn NoticeRecords;
     fn for_view(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn Records>;
     fn links(&self) -> &dyn LinkRecords;
     fn turns(&self) -> &dyn TurnRecords;
