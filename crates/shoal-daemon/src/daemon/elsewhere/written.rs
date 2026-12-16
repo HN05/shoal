@@ -1,8 +1,9 @@
-use std::path::Path;
-
 use anyhow::Result;
 use serde_json::Value;
-use shoal_protocol::protocol::{AlertMethod, Operation, ThreadMethod};
+use shoal_protocol::{
+    protocol::{AlertMethod, Operation, ThreadMethod},
+    references::WrittenIn,
+};
 
 use super::{Caller, Manager};
 
@@ -17,35 +18,39 @@ pub(super) async fn resolved_here(
     let Ok(mut operation) = serde_json::from_value::<Operation>(method.clone()) else {
         return Ok(method.clone());
     };
-    let Some((text, directory)) = written_text(&mut operation) else {
+    let Some((text, written_in)) = written_text(&mut operation) else {
         return Ok(method.clone());
     };
     let rendered = manager
         .coordination
-        .rendered_whole(manager, caller, directory, text);
+        .rendered_whole(manager, caller, written_in, text);
     *text = rendered.await?;
     Ok(serde_json::to_value(operation)?)
 }
 
-fn written_text(operation: &mut Operation) -> Option<(&mut String, Option<&Path>)> {
+fn written_text(operation: &mut Operation) -> Option<(&mut String, &WrittenIn)> {
     match operation {
         Operation::Thread(ThreadMethod::OpenThread {
-            opening, directory, ..
-        }) => Some((opening.post_text_mut()?, directory.as_deref())),
+            opening,
+            written_in,
+            ..
+        }) => Some((opening.post_text_mut()?, written_in)),
         Operation::Thread(ThreadMethod::Post {
-            post, directory, ..
-        }) => Some((&mut post.text, directory.as_deref())),
+            post, written_in, ..
+        }) => Some((&mut post.text, written_in)),
         Operation::Thread(
             ThreadMethod::ForwardThread {
-                note, directory, ..
+                note, written_in, ..
             }
             | ThreadMethod::InviteToThread {
-                note, directory, ..
+                note, written_in, ..
             },
-        ) => Some((note.as_mut()?, directory.as_deref())),
+        ) => Some((note.as_mut()?, written_in)),
         Operation::Alert(AlertMethod::SendAlert {
-            message, directory, ..
-        }) => Some((message, directory.as_deref())),
+            message,
+            written_in,
+            ..
+        }) => Some((message, written_in)),
         _ => None,
     }
 }

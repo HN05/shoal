@@ -1,19 +1,17 @@
 use shoal_protocol::protocol::AlertTarget;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::threads::{NewPost, ThreadNumber, ThreadOpening};
 
 use super::*;
 
-fn written(mut operation: Operation) -> Option<(String, Option<String>)> {
-    let (text, directory) = written_text(&mut operation)?;
-    Some((
-        text.clone(),
-        directory.map(|path| path.display().to_string()),
-    ))
+fn written(mut operation: Operation) -> Option<(String, WrittenIn)> {
+    let (text, written_in) = written_text(&mut operation)?;
+    Some((text.clone(), written_in.clone()))
 }
 
 #[test]
-fn each_request_that_writes_a_text_gives_it_with_its_directory() {
-    let directory = Some("/work/three".into());
+fn each_request_that_writes_a_text_gives_it_with_where_it_was_written() {
+    let here = WrittenIn::Here(Some("/work/three".into()));
     let opening = ThreadOpening {
         body: Some("See [[pr42]]".into()),
         ..ThreadOpening::named("Which base?")
@@ -23,7 +21,7 @@ fn each_request_that_writes_a_text_gives_it_with_its_directory() {
         kind: None,
         to: None,
         from: None,
-        directory: directory.clone(),
+        written_in: here.clone(),
     });
     let posted = Operation::Thread(ThreadMethod::Post {
         thread: ThreadNumber::Own(2),
@@ -36,18 +34,18 @@ fn each_request_that_writes_a_text_gives_it_with_its_directory() {
         edits: Vec::new(),
         expected: None,
         from: None,
-        directory: None,
+        written_in: WrittenIn::HERE,
     });
     let sent = Operation::Alert(AlertMethod::SendAlert {
         to: AlertTarget::Up,
         from: None,
-        directory: directory.clone(),
+        written_in: here.clone(),
         message: "Rebase onto [[pr42]]".into(),
         attachments: Vec::new(),
     });
-    let here = Some("/work/three".to_owned());
     assert_eq!(written(opened), Some(("See [[pr42]]".into(), here.clone())));
-    assert_eq!(written(posted), Some(("Ask [[s.]]".into(), None)));
+    let own = WrittenIn::HERE;
+    assert_eq!(written(posted), Some(("Ask [[s.]]".into(), own)));
     assert_eq!(written(sent), Some(("Rebase onto [[pr42]]".into(), here)));
 }
 
@@ -59,7 +57,7 @@ fn a_forward_without_a_note_writes_no_text() {
         note: None,
         unlink: false,
         from: None,
-        directory: None,
+        written_in: WrittenIn::HERE,
     });
     assert_eq!(written(forwarded), None);
 }

@@ -2,6 +2,7 @@
 //! tests build. Each interface is `Absent` unless the fixture's records
 //! stand in for it or a test supplies it.
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_protocol::references::WrittenIn;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -347,7 +348,7 @@ impl StandIn {
             opening,
             Some(ThreadKind::Question),
             None,
-            None,
+            &WrittenIn::HERE,
         );
         let thread = thread.await.unwrap();
         let post = NewPost {
@@ -363,7 +364,7 @@ impl StandIn {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         ))
         .await
         .unwrap()
@@ -388,7 +389,7 @@ impl StandIn {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         ))
         .await
         .unwrap()

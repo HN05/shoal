@@ -1,5 +1,6 @@
 use crate::time::UnixTime;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::references::WrittenIn;
 use std::sync::Arc;
 
 use super::*;
@@ -204,7 +205,7 @@ async fn write_review(manager: &Arc<Manager>, reviewer: &Workspace) {
             kind: None,
             to: None,
             from: None,
-            directory: None,
+            written_in: WrittenIn::HERE,
         }
         .into(),
         ReviewMethod::SubmitReview {
@@ -510,7 +511,7 @@ async fn a_reopened_finding_forwarded_away_still_counts_in_the_latest_review() {
                 to,
                 None,
                 false,
-                None,
+                &WrittenIn::HERE,
             )
             .await
             .unwrap();

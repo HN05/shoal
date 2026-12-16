@@ -16,6 +16,7 @@ use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::model::Relation;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::time::UnixTime;
 use shoal_selectors::Selector;
@@ -577,7 +578,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             crate::protocol::AlertTarget::Up,
             "first".into(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -602,7 +603,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             crate::protocol::AlertTarget::Up,
             "second".into(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -615,7 +616,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             crate::protocol::AlertTarget::Up,
             "from the parent".into(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -723,7 +724,7 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
             to: crate::protocol::AlertTarget::Space { space: name() },
             message: "Rebase onto main".into(),
             attachments: Vec::new(),
-            directory: None,
+            written_in: WrittenIn::HERE,
         };
         let authorized =
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut alert).await;
@@ -748,7 +749,7 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
                 Vec::new(),
                 Vec::new(),
                 Vec::new(),
-                None,
+                &WrittenIn::HERE,
             )
             .await;
         assert_eq!(posted.is_ok(), allowed, "{}", thread.name);
@@ -815,7 +816,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
             crate::protocol::AlertTarget::Up,
             "done with the API".into(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

@@ -1,4 +1,4 @@
-use crate::{alerts::MarkedOn, space_names::SpaceSelector};
+use crate::{alerts::MarkedOn, references::WrittenIn, space_names::SpaceSelector};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -47,11 +47,8 @@ pub enum AlertMethod {
         /// start does; a scoped caller always acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
-        /// The user's working directory, where the text's `[[selector]]`
-        /// references resolve as the user's selectors do; a scoped
-        /// caller's resolve in its own space.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        directory: Option<std::path::PathBuf>,
+        #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
+        written_in: WrittenIn,
         message: String,
         /// Files to send with it by absolute path, which the daemon copies.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

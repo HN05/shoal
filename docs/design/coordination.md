@@ -541,7 +541,9 @@ CLI, Quay and the hooks that deliver alerts to agents share: each `[[selector]]`
 becomes the selector the reader reads, with what it named, such as
 `pr42 (Fix login, open)`. A post, note or alert sent to another machine's
 space, or an alert passed up to a coordinator there, goes there rendered with
-whole selectors, since that machine cannot read the writer's context.
+whole selectors, since that machine cannot read the writer's context. The
+request says it was written elsewhere, so that machine reads the text as plain
+text and parses no reference in it, even one an entity's name holds.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their

@@ -5,7 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::{
     approvals::ApprovalRequest, hub::directory::Keeps, item_numbers::ItemNumber,
-    space_names::SpaceSelector, threads::ThreadNumber,
+    references::WrittenIn, space_names::SpaceSelector, threads::ThreadNumber,
 };
 
 use super::{
@@ -110,14 +110,16 @@ impl Operation {
             | Self::Conversion(ConversionMethod::ConvertToWorkspace { env, .. }) => *env = None,
             // A process of this machine, which that machine has none of.
             Self::Removal(RemovalMethod::StopProcesses { requester, .. }) => *requester = None,
-            // A directory of this machine, where the user wrote the text.
+            // Its references, which the caller's machine wrote out.
             Self::Thread(
-                ThreadMethod::OpenThread { directory, .. }
-                | ThreadMethod::Post { directory, .. }
-                | ThreadMethod::ForwardThread { directory, .. }
-                | ThreadMethod::InviteToThread { directory, .. },
+                ThreadMethod::OpenThread { written_in, .. }
+                | ThreadMethod::Post { written_in, .. }
+                | ThreadMethod::ForwardThread { written_in, .. }
+                | ThreadMethod::InviteToThread { written_in, .. },
             )
-            | Self::Alert(AlertMethod::SendAlert { directory, .. }) => *directory = None,
+            | Self::Alert(AlertMethod::SendAlert { written_in, .. }) => {
+                *written_in = WrittenIn::Elsewhere
+            }
             Self::Daemon(_)
             | Self::Repository(_)
             | Self::Workspace(_)

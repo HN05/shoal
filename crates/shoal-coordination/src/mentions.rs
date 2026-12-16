@@ -1,23 +1,25 @@
 //! The entities a post's or an alert's text references with `[[selector]]`.
-use std::path::Path;
-
 use anyhow::{Context as _, Result, ensure};
-use shoal_protocol::references::{MAX_REFERENCES, Mention, rendered_mentions};
+use shoal_protocol::references::{MAX_REFERENCES, Mention, WrittenIn, rendered_mentions};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 
 impl Coordination {
-    /// The entities each `[[selector]]` in `text` names for `caller`,
-    /// written in its current space, which the user's working directory
-    /// `directory` decides, as they stand now. A reference to one entity
-    /// that names none is refused; a set may be empty.
+    /// The entities each `[[selector]]` in `text`, written where
+    /// `written_in` says, names for `caller`, as they stand now; none for a
+    /// text another machine wrote out. A reference to one entity that names
+    /// none is refused; a set may be empty.
     pub(crate) async fn mentions(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
         text: &str,
     ) -> Result<Vec<Mention>> {
+        let directory = match written_in {
+            WrittenIn::Here(directory) => directory.as_deref(),
+            WrittenIn::Elsewhere => return Ok(Vec::new()),
+        };
         let written = shoal_selectors::references(text)
             .context("a [[selector]] in the text names no entity")?;
         ensure!(
@@ -46,10 +48,10 @@ impl Coordination {
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
         text: &str,
     ) -> Result<String> {
-        let mentions = self.mentions(daemon, caller, directory, text).await?;
+        let mentions = self.mentions(daemon, caller, written_in, text).await?;
         Ok(rendered_mentions(text, &mentions))
     }
 }

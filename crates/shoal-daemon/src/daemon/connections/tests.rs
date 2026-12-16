@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use std::time::Instant;
 
 use tokio::io::{AsyncReadExt, BufReader};
@@ -167,7 +168,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         edits: Vec::new(),
         expected: None,
         from: None,
-        directory: None,
+        written_in: WrittenIn::HERE,
     };
     let answered = reply(&mut send(socket, answer).await).await;
     assert!(matches!(answered, Body::SpaceThread(_)), "{answered:?}");

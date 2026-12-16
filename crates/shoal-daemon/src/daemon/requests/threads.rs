@@ -70,7 +70,7 @@ pub(super) async fn handle(
             kind,
             to,
             from,
-            directory,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
             let opened = manager.coordination.open_thread(
@@ -79,7 +79,7 @@ pub(super) async fn handle(
                 opening,
                 kind,
                 to.as_ref(),
-                directory.as_deref(),
+                &written_in,
             );
             thread(manager, &acting, opened.await?)
         }
@@ -109,7 +109,7 @@ pub(super) async fn handle(
             edits,
             expected,
             from,
-            directory,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
             super::influences::record_post(manager, &acting, number).await?;
@@ -121,7 +121,7 @@ pub(super) async fn handle(
                 attachments,
                 code,
                 edits,
-                directory.as_deref(),
+                &written_in,
             );
             thread(manager, &acting, posted.await?)
         }
@@ -149,7 +149,7 @@ pub(super) async fn handle(
             note,
             unlink,
             from,
-            directory,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
             let forwarded = manager.coordination.forward_thread(
@@ -159,7 +159,7 @@ pub(super) async fn handle(
                 to.as_ref(),
                 note,
                 unlink,
-                directory.as_deref(),
+                &written_in,
             );
             thread(manager, &acting, forwarded.await?)
         }
@@ -168,7 +168,7 @@ pub(super) async fn handle(
             spaces,
             note,
             from,
-            directory,
+            written_in,
         } => {
             let acting = acting(manager, caller, from).await?;
             super::influences::record_invite(manager, &acting, number, &spaces).await?;
@@ -178,7 +178,7 @@ pub(super) async fn handle(
                 number,
                 &spaces,
                 note,
-                directory.as_deref(),
+                &written_in,
             );
             thread(manager, &acting, invited.await?)
         }

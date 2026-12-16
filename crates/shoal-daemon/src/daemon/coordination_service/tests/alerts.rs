@@ -3,6 +3,7 @@ use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{away_on_offline_machine, held_calls, manager};
 use crate::daemon::workspace_files::{FileSource, NewFile};
 use shoal_coordination::alerts::*;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::{alerts::ShownAlert, hub::routing::Queued, space_names::SpaceSelector};
 use shoal_selectors::Selector;
 
@@ -36,7 +37,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
                     crate::protocol::AlertTarget::Up,
                     invalid.into(),
                     Vec::new(),
-                    None,
+                    &WrittenIn::HERE,
                 )
                 .await
                 .is_err(),
@@ -52,7 +53,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
                 crate::protocol::AlertTarget::Up,
                 "PR #12 is ready to merge".into(),
                 Vec::new(),
-                None,
+                &WrittenIn::HERE,
             )
             .await
             .unwrap();
@@ -85,7 +86,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
             to: crate::protocol::AlertTarget::Up,
             message: "hello".into(),
             attachments: Vec::new(),
-            directory: None,
+            written_in: WrittenIn::HERE,
         },
         AlertMethod::WithdrawAlert {
             id: 1,
@@ -144,7 +145,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
                 crate::protocol::AlertTarget::Up,
                 message.into(),
                 Vec::new(),
-                None,
+                &WrittenIn::HERE,
             )
             .await
             .unwrap()
@@ -248,7 +249,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             crate::protocol::AlertTarget::Up,
             "PR #14 is ready to merge".into(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap()
@@ -384,7 +385,7 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
                 crate::protocol::AlertTarget::Up,
                 "Which layout?".into(),
                 attach(),
-                None,
+                &WrittenIn::HERE,
             )
             .await
             .unwrap();
@@ -449,7 +450,7 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
             crate::protocol::AlertTarget::Up,
             "Done".into(),
             attach(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -517,7 +518,7 @@ async fn a_message_to_the_user_sends_a_limited_number_of_files() {
             crate::protocol::AlertTarget::Up,
             "Look".into(),
             files,
-            None,
+            &WrittenIn::HERE,
         )
         .await;
     assert!(sent.is_err());

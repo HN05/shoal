@@ -7,6 +7,7 @@ use shoal_protocol::{
     files::NewFile,
     item_numbers::ItemNumber,
     protocol::ThreadMethod,
+    references::WrittenIn,
     space_names::SpaceSelector,
     threads::{
         Answer, Listing, NewPost, Post, Resolving, Thread, ThreadKind, ThreadNumber, ThreadOpening,
@@ -33,7 +34,7 @@ pub fn open(
         kind,
         to,
         from,
-        directory,
+        written_in: WrittenIn::Here(directory),
     })
 }
 
@@ -63,7 +64,7 @@ pub async fn post(
         edits,
         expected,
         from,
-        directory,
+        written_in: WrittenIn::Here(directory),
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
@@ -131,7 +132,7 @@ pub async fn forward(
         note,
         unlink,
         from,
-        directory,
+        written_in: WrittenIn::Here(directory),
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
@@ -153,7 +154,7 @@ pub async fn invite(
         spaces,
         note,
         from,
-        directory,
+        written_in: WrittenIn::Here(directory),
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }

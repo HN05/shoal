@@ -55,7 +55,7 @@ fn a_thread_opened_as_a_space_targets_none_and_one_opened_with_a_space_acts_ther
             kind: Some(ThreadKind::Question),
             to,
             from,
-            directory: None,
+            written_in: WrittenIn::HERE,
         })
     };
     let to = SpaceSelector::Number(4.into());
@@ -66,19 +66,19 @@ fn a_thread_opened_as_a_space_targets_none_and_one_opened_with_a_space_acts_ther
 }
 
 #[test]
-fn a_users_text_leaves_its_directory_behind_on_another_machine() {
+fn a_users_text_reaches_another_machine_written_elsewhere() {
     let mut sent = Operation::Alert(AlertMethod::SendAlert {
         to: AlertTarget::Up,
         from: None,
-        directory: Some("/work/three".into()),
-        message: "See [[pr42]]".into(),
+        written_in: WrittenIn::Here(Some("/work/three".into())),
+        message: "See r12/pr42 (Fix login, open)".into(),
         attachments: Vec::new(),
     });
     sent.leave_caller_machine();
-    let Operation::Alert(AlertMethod::SendAlert { directory, .. }) = sent else {
+    let Operation::Alert(AlertMethod::SendAlert { written_in, .. }) = sent else {
         panic!("{sent:?}");
     };
-    assert_eq!(directory, None);
+    assert_eq!(written_in, WrittenIn::Elsewhere);
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_protocol::protocol::AlertTarget;
+use shoal_protocol::references::WrittenIn;
 
 use super::{Mark, StoredMark};
 
@@ -84,7 +85,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
         ThreadOpening::named("Which database?"),
         Some(ThreadKind::Question),
         Some(&holder),
-        None,
+        &WrittenIn::HERE,
     );
     let thread = thread.await.unwrap();
     let post = NewPost {
@@ -101,7 +102,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();

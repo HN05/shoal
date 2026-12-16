@@ -1,5 +1,5 @@
 use shoal_protocol::protocol::AlertTarget;
-use shoal_protocol::references::Mention;
+use shoal_protocol::references::{Mention, WrittenIn};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::scope::Caller;
@@ -26,7 +26,7 @@ async fn a_post_resolves_its_references_in_the_writers_space() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -66,7 +66,7 @@ async fn a_reference_to_no_entity_refuses_the_post() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap_err();
@@ -88,7 +88,7 @@ async fn the_users_post_and_alert_resolve_their_references_in_their_directorys_w
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            Some(&tree.sibling.path),
+            &WrittenIn::Here(Some(tree.sibling.path.clone())),
         )
         .await
         .unwrap();
@@ -104,13 +104,14 @@ async fn the_users_post_and_alert_resolve_their_references_in_their_directorys_w
     let to = AlertTarget::Space {
         space: SpaceSelector::id(&tree.sibling.id),
     };
+    let in_child = WrittenIn::Here(Some(tree.child.path.clone()));
     let sent = manager.coordination.send_alert(
         &**manager,
         Caller::root(),
         to,
         "Rebase onto [[s.]]".into(),
         Vec::new(),
-        Some(&tree.child.path),
+        &in_child,
     );
     sent.await.unwrap();
     let state = manager.store.state();

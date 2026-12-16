@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::threads::ThreadOpening;
 use shoal_protocol::{
@@ -88,7 +89,7 @@ pub(crate) async fn open(fixture: &Fixture, from: &Caller, to: Option<&Workspace
             ThreadOpening::named("Which database?"),
             Some(ThreadKind::Question),
             to.as_ref(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap()
@@ -105,7 +106,7 @@ pub(crate) async fn send(fixture: &Fixture, from: &Caller, thread: &Thread, text
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap()
@@ -250,7 +251,7 @@ async fn the_user_asks_a_space_and_hears_its_reply() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await;
     assert!(posted.is_err());
@@ -267,7 +268,7 @@ async fn the_user_opens_a_thread_only_with_a_space() {
             ThreadOpening::named("Which?"),
             Some(ThreadKind::Question),
             None,
-            None,
+            &WrittenIn::HERE,
         )
         .await;
     assert!(opened.is_err());
@@ -285,7 +286,7 @@ async fn a_review_thread_is_never_opened_by_its_kind() {
             ThreadOpening::named("Unchecked length"),
             Some(ThreadKind::Review),
             Some(&to),
-            None,
+            &WrittenIn::HERE,
         )
         .await;
     assert!(opened.is_err());
@@ -309,7 +310,7 @@ async fn a_holder_forwards_its_thread_up_and_down() {
             None,
             Some("You chose it".into()),
             false,
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -339,7 +340,7 @@ async fn a_holder_forwards_its_thread_up_and_down() {
         None,
         None,
         false,
-        None,
+        &WrittenIn::HERE,
     );
     assert!(again.await.is_err());
 
@@ -357,7 +358,7 @@ async fn a_holder_forwards_its_thread_up_and_down() {
             Some(&sibling),
             None,
             true,
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -391,7 +392,7 @@ pub(crate) async fn forward(
             to.as_ref(),
             None,
             false,
-            None,
+            &WrittenIn::HERE,
         )
         .await
 }
@@ -451,7 +452,7 @@ async fn an_opener_passes_its_role_on_and_the_new_opener_numbers_the_thread() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -495,7 +496,7 @@ async fn a_wait_follows_its_thread_past_a_new_opener() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(posted.await.is_err());
     let withdrawn = Resolving {
@@ -513,7 +514,7 @@ async fn a_wait_follows_its_thread_past_a_new_opener() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(at_its_number.await.is_ok());
 }
@@ -587,7 +588,7 @@ async fn a_thread_the_user_opened_never_goes_back_to_the_user() {
         None,
         None,
         false,
-        None,
+        &WrittenIn::HERE,
     );
     assert!(up.await.is_err());
     let kept = fixture
@@ -617,7 +618,7 @@ async fn a_post_that_would_outgrow_one_response_is_refused_whole() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         );
         match post.await {
             Ok(_) => posted += 1,
@@ -688,7 +689,7 @@ async fn the_opener_resolves_its_thread_and_takes_back_an_unread_notice() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(resolved.await.is_err());
 
@@ -785,7 +786,7 @@ async fn post_as(
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     ))
     .await
 }
@@ -1061,7 +1062,7 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -1073,7 +1074,7 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
         None,
         None,
         false,
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -1089,7 +1090,7 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -1126,7 +1127,7 @@ async fn a_participant_posts_to_both_sides_without_taking_a_turn() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(choosing.await.is_err());
 
@@ -1237,7 +1238,7 @@ async fn the_user_s_threads_list_past_larger_newer_threads() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         ))
         .await
         .is_ok()
@@ -1292,7 +1293,7 @@ async fn a_thread_that_holds_its_posts_reaches_nobody_and_its_holder_takes_no_si
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(replied.await.is_err());
 }

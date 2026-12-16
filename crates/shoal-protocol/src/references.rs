@@ -7,6 +7,35 @@ use shoal_selectors::{Kind, Query, Reader, Selector};
 
 use crate::code::CodeRef;
 
+/// Where a request's text was written, which decides what its
+/// `[[selector]]` references name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WrittenIn {
+    /// On the machine that reads the request: by a scoped caller in its own
+    /// space, or by the user in their working directory, which resolves
+    /// references as the user's selectors do.
+    Here(Option<std::path::PathBuf>),
+    /// On another machine, which wrote its references out as plain text.
+    Elsewhere,
+}
+
+impl Default for WrittenIn {
+    fn default() -> Self {
+        Self::HERE
+    }
+}
+
+impl WrittenIn {
+    /// By the caller in its own space, or by the user without a working
+    /// directory.
+    pub const HERE: Self = Self::Here(None);
+
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The most `[[selector]]` references one text makes.
 pub const MAX_REFERENCES: usize = 20;
 

@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::executions::ExecutionKind;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::{
     alerts::{Recipient, Sent},
     chat_marks::{ChatMarked, MarkedRecipients},
@@ -189,7 +190,7 @@ impl Spaces {
                     to,
                     text,
                     attachments,
-                    None,
+                    &WrittenIn::HERE,
                 )
                 .await,
         )?;

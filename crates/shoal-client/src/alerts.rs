@@ -16,6 +16,7 @@ use crate::connection::Stream;
 use crate::connection::{
     Daemon, Prepared, open_buffered, pages, reconnect, request, stream_closed,
 };
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     chat_marks::ChatMarked,
@@ -116,7 +117,7 @@ pub fn send(
     Prepared::new(AlertMethod::SendAlert {
         to,
         from,
-        directory,
+        written_in: WrittenIn::Here(directory),
         message,
         attachments,
     })

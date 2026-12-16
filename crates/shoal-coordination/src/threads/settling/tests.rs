@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::threads::{Answer as Answering, OutcomeKind, Resolving, ThreadNumber};
 
@@ -70,7 +71,7 @@ async fn answer(fixture: &Fixture, by: &Caller, thread: ThreadNumber, action: &s
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     posted.await.unwrap()
 }

@@ -15,6 +15,7 @@ use crate::{
 use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
@@ -132,7 +133,7 @@ async fn activity_reaches_a_chat_without_a_repository_only_from_below_it() {
             AlertTarget::Up,
             "done".into(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap();
@@ -247,7 +248,7 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         },
         message: "Rebase onto main".into(),
         attachments: Vec::new(),
-        directory: None,
+        written_in: WrittenIn::HERE,
     };
     let token = manager.spaces.chat_scope(&master.id).await.unwrap();
     let mut method = message();

@@ -1,3 +1,4 @@
+use shoal_protocol::references::WrittenIn;
 use std::sync::Arc;
 
 use shoal_ids::execution_ids::ExecutionId;
@@ -113,7 +114,7 @@ pub(super) async fn open(manager: &Manager, from: &Caller, to: Option<&Workspace
             ThreadOpening::named("Which database?"),
             Some(ThreadKind::Question),
             to.as_ref(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap()
@@ -130,7 +131,7 @@ async fn send(manager: &Manager, from: &Caller, thread: &Thread, text: &str) -> 
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
         .unwrap()
@@ -175,7 +176,7 @@ async fn a_rename_keeps_a_full_thread_within_one_response() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         );
         if posted.await.is_err() {
             break;
@@ -217,7 +218,7 @@ async fn a_space_being_removed_starts_no_wait() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(asked.await.is_err());
     assert_eq!(
@@ -238,7 +239,7 @@ async fn a_space_being_removed_starts_no_wait() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     told.await.unwrap();
 }
@@ -271,7 +272,7 @@ async fn a_marked_turn_posts_nothing_in_a_thread_that_went_elsewhere() {
         Some(&child),
         None,
         false,
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -322,7 +323,7 @@ async fn a_post_from_a_side_lost_meanwhile_is_refused() {
         None,
         None,
         false,
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -615,7 +616,7 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
         ThreadOpening::named("Which database?"),
         Some(ThreadKind::Question),
         Some(&away),
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -629,7 +630,7 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
         Some(&away),
         None,
         false,
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -651,7 +652,7 @@ async fn open_towards_offline(tree: &Tree, worktree: bool) -> anyhow::Result<Thr
         ThreadOpening::named("Unclear name"),
         None,
         Some(&away),
-        None,
+        &WrittenIn::HERE,
     ))
     .await
 }
@@ -704,7 +705,7 @@ async fn open_kind(
         ThreadOpening::named(name),
         kind,
         Some(&to),
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap()
@@ -724,12 +725,16 @@ async fn a_comments_severity_and_body_make_one_post_of_its_severity() {
         ..ThreadOpening::named("Unclear name")
     };
     let to = SpaceSelector::id(&tree.child.id);
-    let thread =
-        (manager
-            .coordination
-            .open_thread(&**manager, &parent, opening, None, Some(&to), None))
-        .await
-        .unwrap();
+    let thread = (manager.coordination.open_thread(
+        &**manager,
+        &parent,
+        opening,
+        None,
+        Some(&to),
+        &WrittenIn::HERE,
+    ))
+    .await
+    .unwrap();
     assert_eq!(thread.name, "Unclear name");
     let posts: Vec<_> = (thread.posts.iter()).map(|post| &post.post.text).collect();
     assert_eq!(posts, ["Call it retries"]);
@@ -751,10 +756,14 @@ async fn a_severity_outside_a_review_is_refused() {
         ..ThreadOpening::named("Unclear name")
     };
     let to = SpaceSelector::id(&tree.parent.id);
-    let opened =
-        manager
-            .coordination
-            .open_thread(&**manager, &child, opening, None, Some(&to), None);
+    let opened = manager.coordination.open_thread(
+        &**manager,
+        &child,
+        opening,
+        None,
+        Some(&to),
+        &WrittenIn::HERE,
+    );
     assert!(opened.await.is_err());
     let open = manager.coordination.open_threads().await.unwrap();
     assert!(open.is_empty(), "{open:?}");
@@ -782,7 +791,7 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(posted.await.is_err());
     assert!(
@@ -814,7 +823,7 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(by_user.await.is_err());
     // Another kind towards the child is delivered at once, outside the
@@ -892,7 +901,15 @@ async fn a_finding_forwarded_away_from_its_workspace_still_counts_in_its_review(
     let mut forwarded = thread;
     for (caller, to) in [(&child, Some(&sibling)), (&parent, None)] {
         forwarded = (manager.coordination)
-            .forward_thread(&**manager, caller, full(&forwarded), to, None, false, None)
+            .forward_thread(
+                &**manager,
+                caller,
+                full(&forwarded),
+                to,
+                None,
+                false,
+                &WrittenIn::HERE,
+            )
             .await
             .unwrap();
     }
@@ -971,7 +988,7 @@ async fn a_pending_reviews_comment_completes_for_its_writers_side_only() {
         opening,
         None,
         Some(&to),
-        None,
+        &WrittenIn::HERE,
     );
     assert!(opened.await.unwrap().held);
     let kinds = [shoal_selectors::Kind::Thread];
@@ -1002,8 +1019,14 @@ async fn a_review_status_line_counts_only_the_comments_its_reader_reads() {
         ..ThreadOpening::named("Unclear name")
     };
     let to = SpaceSelector::id(&tree.child.id);
-    let opened =
-        (manager.coordination).open_thread(&**manager, &parent, opening, None, Some(&to), None);
+    let opened = (manager.coordination).open_thread(
+        &**manager,
+        &parent,
+        opening,
+        None,
+        Some(&to),
+        &WrittenIn::HERE,
+    );
     opened.await.unwrap();
     let workspace = &tree.child.id;
     let status = |caller: Caller| async move {
@@ -1036,7 +1059,7 @@ async fn a_comment_with_a_severity_starts_its_writers_review_of_a_workspace_belo
         opening.clone(),
         None,
         Some(&to),
-        None,
+        &WrittenIn::HERE,
     );
     let comment = opened.await.unwrap();
     assert_eq!((comment.kind, comment.held), (ThreadKind::Review, true));
@@ -1046,7 +1069,7 @@ async fn a_comment_with_a_severity_starts_its_writers_review_of_a_workspace_belo
     let child = caller(&tree.child);
     let refused = manager
         .coordination
-        .open_thread(&**manager, &child, opening, None, None, None)
+        .open_thread(&**manager, &child, opening, None, None, &WrittenIn::HERE)
         .await
         .unwrap_err();
     assert!(

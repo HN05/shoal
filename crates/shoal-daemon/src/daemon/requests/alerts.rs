@@ -63,7 +63,7 @@ pub(super) async fn handle(
         AlertMethod::SendAlert {
             to,
             from,
-            directory,
+            written_in,
             message,
             attachments,
         } => {
@@ -91,7 +91,7 @@ pub(super) async fn handle(
                 to,
                 message,
                 attachments,
-                directory.as_deref(),
+                &written_in,
             ))
             .await?;
             if broadcast.is_some() {

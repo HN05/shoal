@@ -1,6 +1,7 @@
 use super::*;
 use crate::alerts::{About, AlertKind};
 use crate::stand_in::Fixture;
+use shoal_protocol::references::WrittenIn;
 
 /// The party `route_up` finds above `id` for an event from `source`.
 async fn party_above(fixture: &Fixture, id: &SpaceId, source: Source) -> SpaceId {
@@ -109,7 +110,7 @@ async fn an_alert_sent_up_that_no_party_can_take_fails() {
         AlertTarget::Up,
         "Done".into(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     let error = format!("{:#}", sent.await.unwrap_err());
     assert!(error.contains("the disk is full"), "{error}");

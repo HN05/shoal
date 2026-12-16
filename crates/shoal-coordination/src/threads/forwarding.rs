@@ -1,12 +1,10 @@
 //! Forwarding a thread's role to another party.
-use std::path::Path;
-
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::{
     model::Located,
-    references::Mention,
+    references::{Mention, WrittenIn},
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
@@ -171,7 +169,7 @@ impl Coordination {
     /// Give the role in the thread `number` of the side whose current party
     /// `caller` acts for to the space `to` names, else to that party's
     /// coordinator or the user, with `note` as a post, its references
-    /// resolving from the user's working directory `directory`; the new
+    /// resolving where `written_in` says; the new
     /// party receives the thread's posts from then on, and so does the
     /// caller's space unless `unlink`.
     #[expect(
@@ -186,7 +184,7 @@ impl Coordination {
         to: Option<&SpaceSelector>,
         note: Option<String>,
         unlink: bool,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let side = self.acting_side(daemon, caller, &thread).await?;
@@ -195,7 +193,7 @@ impl Coordination {
         if !note.is_empty() {
             crate::validate::agent_message(&note).context("invalid note")?;
         }
-        let mentions = self.mentions(daemon, caller, directory, &note).await?;
+        let mentions = self.mentions(daemon, caller, written_in, &note).await?;
         let successor = match side {
             Side::Holder => self.next_holder(daemon, &thread, to).await?,
             Side::Opener => self.next_opener(daemon, &thread, to).await?,

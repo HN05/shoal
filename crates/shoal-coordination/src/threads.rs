@@ -1,7 +1,5 @@
 //! Threads: conversations between whoever opened one and whoever holds it
 //! now, as `docs/design/coordination.md` describes them.
-use std::path::Path;
-
 use crate::{
     Coordination,
     daemon::{Daemon, Records},
@@ -13,6 +11,7 @@ use shoal_protocol::{
     hub::Member,
     model::Located,
     protocol::{Body, Operation, ThreadMethod},
+    references::WrittenIn,
     reviews::{ReviewId, Severity},
     space_names::SpaceSelector,
     threads::{Finding, Holder, Side, Thread, ThreadKind, ThreadOpening, ThreadSpace},
@@ -85,8 +84,8 @@ impl Coordination {
     /// which a severity towards a space below starts, else a question; a review of a workspace on another machine is kept
     /// there, which numbers its comments. An empty one notifies no one
     /// until its first post; one with a body or code gets its opening post
-    /// at once, which carries the code and the references it makes from the
-    /// user's working directory `directory`.
+    /// at once, which carries the code and the references it makes where
+    /// `written_in` says.
     pub async fn open_thread(
         &self,
         daemon: &dyn Daemon,
@@ -94,7 +93,7 @@ impl Coordination {
         opening: ThreadOpening,
         kind: Option<ThreadKind>,
         to: Option<&SpaceSelector>,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
     ) -> Result<Thread> {
         validate(&opening)?;
         ensure!(
@@ -146,7 +145,7 @@ impl Coordination {
             }
         };
         let opened = Opened { kind, ..opened };
-        let thread = (self.record_opened(daemon, caller, opened, opening, directory)).await?;
+        let thread = (self.record_opened(daemon, caller, opened, opening, written_in)).await?;
         thread.context("a thread that joins no review is a question")
     }
 
@@ -169,24 +168,23 @@ impl Coordination {
             only_comment: true,
             ..Opened::by(Caller::root(), holder.id.clone(), Some(holder))
         };
-        self.record_opened(daemon, caller, opened, opening, None)
+        self.record_opened(daemon, caller, opened, opening, &WrittenIn::Elsewhere)
             .await
     }
 
-    /// Record `opened`, which `caller` opens with `opening` from the user's
-    /// working directory `directory`; none for a comment that joins no
-    /// review.
+    /// Record `opened`, which `caller` opens with `opening` written where
+    /// `written_in` says; none for a comment that joins no review.
     async fn record_opened(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         opened: Opened,
         opening: ThreadOpening,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
     ) -> Result<Option<Thread>> {
         let outside = self.records.clone();
         let (name, severity) = (opening.name.clone(), opening.severity);
-        let opening = (self.opening_post(daemon, caller, opening, directory)).await?;
+        let opening = (self.opening_post(daemon, caller, opening, written_in)).await?;
         let recorded = self
             .store
             .write(move |tx| {
@@ -223,8 +221,8 @@ impl Coordination {
         Ok(Some(thread))
     }
 
-    /// The opening post of a thread `caller` opens with `opening` from the
-    /// user's working directory `directory`: who makes it, its text and the
+    /// The opening post of a thread `caller` opens with `opening` written
+    /// where `written_in` says: who makes it, its text and the
     /// references it makes; none for an empty
     /// thread, which has no post. The thread's transaction records the
     /// post, so a refused one leaves no thread behind.
@@ -233,13 +231,13 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         opening: ThreadOpening,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
     ) -> Result<Option<Opening>> {
         let Some(text) = opening.post_text().map(str::to_owned) else {
             return Ok(None);
         };
         let code = self.new_code(daemon, caller, opening.code).await?;
-        let mentions = self.mentions(daemon, caller, directory, &text).await?;
+        let mentions = self.mentions(daemon, caller, written_in, &text).await?;
         // The opener's side is checked against no holder.
         let poster = self
             .poster(daemon, caller, Some(Side::Opener), &Holder::User)

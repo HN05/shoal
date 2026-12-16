@@ -1,6 +1,4 @@
 //! Sending alerts and withdrawing unread ones.
-use std::path::Path;
-
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Need;
@@ -14,7 +12,7 @@ use crate::{
 };
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
-use shoal_protocol::references::Mention;
+use shoal_protocol::references::{Mention, WrittenIn};
 use shoal_protocol::{
     alerts::{AlertKind, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
     hub::Member,
@@ -48,22 +46,22 @@ struct AlertElsewhere<'a> {
 }
 
 impl Coordination {
-    /// What `message` from `caller` says, with the entities it references
-    /// from the user's working directory `directory`.
+    /// What `message` from `caller`, written where `written_in` says, says,
+    /// with the entities it references.
     async fn said(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
         message: String,
     ) -> Result<Said> {
-        let mentions = self.mentions(daemon, caller, directory, &message).await?;
+        let mentions = self.mentions(daemon, caller, written_in, &message).await?;
         Ok(Said { message, mentions })
     }
 
     /// Send `message` with `attachments` from `caller`, or from the user
-    /// without one, to `to`, its references resolving from the user's
-    /// working directory `directory`; where it went.
+    /// without one, to `to`, its references resolving where `written_in`
+    /// says; where it went.
     pub async fn send_alert(
         &self,
         daemon: &dyn Daemon,
@@ -71,7 +69,7 @@ impl Coordination {
         to: AlertTarget,
         message: String,
         attachments: Vec<NewFile>,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
     ) -> Result<Sent> {
         match to {
             AlertTarget::Up => {
@@ -82,11 +80,11 @@ impl Coordination {
                 self.send_up(daemon, caller, message, attachments).await
             }
             AlertTarget::Space { space } => {
-                let said = self.said(daemon, caller, directory, message).await?;
+                let said = self.said(daemon, caller, written_in, message).await?;
                 (self.send_space_said(daemon, caller, &space, said, attachments)).await
             }
             AlertTarget::All { repository } => {
-                let said = self.said(daemon, caller, directory, message).await?;
+                let said = self.said(daemon, caller, written_in, message).await?;
                 let route = Route::All {
                     caller,
                     repository: repository.as_ref(),
@@ -113,7 +111,9 @@ impl Coordination {
             crate::validate::message(&message)?;
         }
         shoal_protocol::files::check_sent(&attachments)?;
-        let mentions = self.mentions(daemon, caller, None, &message).await?;
+        let mentions = self
+            .mentions(daemon, caller, &WrittenIn::HERE, &message)
+            .await?;
         let space = daemon
             .spaces()
             .space(&SpaceSelector::id(&caller.space_id))
@@ -151,7 +151,7 @@ impl Coordination {
         message: String,
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
-        let said = self.said(daemon, caller, None, message).await?;
+        let said = self.said(daemon, caller, &WrittenIn::HERE, message).await?;
         self.send_space_said(daemon, caller, selector, said, attachments)
             .await
     }
@@ -198,7 +198,7 @@ impl Coordination {
                 space: SpaceSelector::id(alert.space),
             },
             from: None,
-            directory: None,
+            written_in: WrittenIn::Elsewhere,
             message: alert.message,
             attachments: alert.attachments,
         });
@@ -226,7 +226,7 @@ impl Coordination {
         message: String,
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
-        let said = self.said(daemon, caller, None, message).await?;
+        let said = self.said(daemon, caller, &WrittenIn::HERE, message).await?;
         let route = Route::All { caller, repository };
         self.send_down(daemon, caller, route, said, attachments, false)
             .await

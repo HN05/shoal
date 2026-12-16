@@ -4,6 +4,7 @@ use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
 use rustix::process::{Pid, Signal};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::references::WrittenIn;
 use shoal_protocol::threads::ThreadOpening;
 use std::{fs, sync::Arc};
 
@@ -561,7 +562,7 @@ pub(crate) async fn ask(
         ThreadOpening::named(text),
         Some(ThreadKind::Question),
         None,
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap();
@@ -578,7 +579,7 @@ pub(crate) async fn ask(
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap()
@@ -603,7 +604,7 @@ pub(crate) async fn answer(
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     ))
     .await
     .unwrap()

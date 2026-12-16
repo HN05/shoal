@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::protocol::AlertTarget;
-use shoal_protocol::references::{Mention, Mentioned, rendered_mentions};
+use shoal_protocol::references::{Mention, Mentioned, WrittenIn, rendered_mentions};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 use shoal_selectors::{Selector, Written};
@@ -70,7 +70,7 @@ async fn post_as(tree: &Tree, thread: &Thread, text: &str) -> Result<Thread> {
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            None,
+            &WrittenIn::HERE,
         )
         .await
 }
@@ -129,7 +129,7 @@ async fn an_alert_sent_down_keeps_what_its_text_references() {
         to,
         "Rebase onto [[pr42]]".into(),
         Vec::new(),
-        None,
+        &WrittenIn::HERE,
     );
     sent.await.unwrap();
     assert_eq!(references_of(&tree.fixture, &tree.child.id), [1]);
@@ -156,7 +156,7 @@ async fn an_invite_quotes_earlier_posts_with_their_references() {
         full(&thread),
         &sibling,
         Some("Look at [[pr7]]".into()),
-        None,
+        &WrittenIn::HERE,
     );
     let refused = invite.await.unwrap_err();
     assert!(format!("{refused:#}").contains("[[pr7]]"), "{refused:#}");
@@ -166,7 +166,7 @@ async fn an_invite_quotes_earlier_posts_with_their_references() {
         full(&thread),
         &sibling,
         Some("Look at [[pr42]] too".into()),
-        None,
+        &WrittenIn::HERE,
     );
     let invited = invite.await.unwrap();
     assert_eq!(invited.posts.last().unwrap().mentions().count(), 1);
@@ -193,7 +193,7 @@ async fn an_invite_quotes_a_post_opening_with_a_code_fence_apart_from_later_ones
         full(&thread),
         &sibling,
         None,
-        None,
+        &WrittenIn::HERE,
     );
     invite.await.unwrap();
     let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
@@ -220,7 +220,7 @@ async fn an_invite_keeps_an_unmatched_backtick_from_pairing_with_a_later_post() 
         full(&thread),
         &sibling,
         None,
-        None,
+        &WrittenIn::HERE,
     );
     invite.await.unwrap();
     let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
@@ -257,11 +257,35 @@ async fn a_text_for_another_machine_writes_its_references_by_whole_selector() {
     let rendered = tree.fixture.coordination.rendered_whole(
         &*tree.fixture.daemon,
         &child,
-        None,
+        &WrittenIn::HERE,
         "See [[pr42]], not `[[pr7]]`",
     );
     assert_eq!(
         rendered.await.unwrap(),
         "See r12/pr42 (Fix login, open), not `[[pr7]]`"
+    );
+}
+
+#[tokio::test]
+async fn a_text_written_elsewhere_is_plain_text_whatever_brackets_it_holds() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    let text = "See r12/pr7 (Parse [[selector]], open)";
+    let posted = tree.fixture.coordination.post_to_thread(
+        &*tree.fixture.daemon,
+        &child,
+        full(&thread),
+        post(text),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        &WrittenIn::Elsewhere,
+    );
+    let posted = posted.await.unwrap();
+    let last = posted.posts.last().unwrap();
+    assert_eq!(
+        (last.post.text.as_str(), last.mentions().count()),
+        (text, 0)
     );
 }

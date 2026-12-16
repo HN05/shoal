@@ -1,6 +1,4 @@
 //! Posting in a thread.
-use std::path::Path;
-
 use crate::{Coordination, daemon::Daemon};
 use shoal_store::Write;
 
@@ -9,7 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     code::NewCodeRef,
     edits::EditNumber,
-    references::Mention,
+    references::{Mention, WrittenIn},
     space_names::SpaceSelector,
     threads::{Answer, Holder, MAX_POST_LEN, NewPost, Post, Sender, Side, Thread, ThreadSpace},
 };
@@ -269,8 +267,7 @@ impl Coordination {
     /// Add `post` with copies of the files `attachments`, the places in
     /// code `code` and the edits `edits` to the thread `target` names from
     /// the side `caller` posts on, or the user's without a caller, its
-    /// references resolving from the user's working directory `directory`,
-    /// and deliver it.
+    /// references resolving where `written_in` says, and deliver it.
     #[expect(
         clippy::too_many_arguments,
         reason = "what the post says, beside the daemon"
@@ -284,7 +281,7 @@ impl Coordination {
         attachments: Vec<NewFile>,
         code: Vec<NewCodeRef>,
         edits: Vec<EditNumber>,
-        directory: Option<&Path>,
+        written_in: &WrittenIn,
     ) -> Result<Thread> {
         let target = target.into();
         shoal_protocol::files::check_sent(&attachments)?;
@@ -306,7 +303,9 @@ impl Coordination {
             .collect();
         let post = interacting(&thread, side, post, &attached)?;
         validate_text(&post.text)?;
-        let mentions = self.mentions(daemon, caller, directory, &post.text).await?;
+        let mentions = self
+            .mentions(daemon, caller, written_in, &post.text)
+            .await?;
         let poster = self.poster(daemon, caller, side, &thread.holder).await?;
         let files_space = self.files_space(daemon, &poster, &thread).await?;
         let text = post.text.clone();
