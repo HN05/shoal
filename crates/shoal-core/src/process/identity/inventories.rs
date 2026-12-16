@@ -1,4 +1,13 @@
-use super::{owners::Owners, platform::Subreaper};
+use super::{
+    Runs,
+    attribution::Inventory,
+    listed,
+    marks::{Observed, observe, observe_elevated},
+    owners::Owners,
+    platform::Subreaper,
+};
+use crate::protocol::timing;
+use anyhow::{Context, Result};
 use std::sync::Arc;
 
 /// What inventories remember between them: who owned the processes they
@@ -6,13 +15,52 @@ use std::sync::Arc;
 /// its life, which every inventory it takes consults and updates; a clone
 /// shares it.
 #[derive(Clone, Default)]
-pub struct Inventories(pub(super) Arc<Memory>);
+pub struct Inventories(Arc<Memory>);
 
 #[derive(Default)]
-pub(super) struct Memory {
-    pub(super) owners: Owners,
+struct Memory {
+    owners: Owners,
     /// Inventories that update the memory take turns, so each one lists and
     /// reads processes after every reading recorded before it.
-    pub(super) turn: Arc<tokio::sync::Mutex<()>>,
-    pub(super) subreaper: Subreaper,
+    turn: Arc<tokio::sync::Mutex<()>>,
+    subreaper: Subreaper,
+}
+
+impl Inventories {
+    pub(super) async fn inventory<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(&Inventory<'_>) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let memory = self.0.clone();
+        let turn = memory.turn.clone().lock_owned().await;
+        let subreaper = memory.subreaper.current().await?;
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            let mut inventory = Inventory::new(&memory.owners);
+            observe_all(|mut process| {
+                process.lineage.note_subreaper(subreaper);
+                let pid = process.lineage.identity.pid;
+                inventory.observed.insert(pid, process);
+            })
+            .context("process inventory failed")?;
+            read(&inventory)
+        })
+        .await
+        .context("process inventory worker failed")?
+    }
+}
+
+pub(super) fn observe_all(mut record: impl FnMut(Observed)) -> Result<()> {
+    let processes = listed()?;
+    let deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
+    for process in processes {
+        let observed = match process.runs {
+            Runs::AsUser => observe(process.pid, deadline)?,
+            Runs::Elevated => observe_elevated(process.pid)?,
+        };
+        if let Some(observed) = observed {
+            record(observed);
+        }
+    }
+    Ok(())
 }

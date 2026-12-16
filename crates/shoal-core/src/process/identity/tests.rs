@@ -1,4 +1,4 @@
-use super::attribution::{Attribution, Inventory, list_processes};
+use super::attribution::{Attribution, Inventory};
 use super::marks::{
     Evidence, Marker, Marks, Observed, Visibility, observe_with, visibility, visibility_with,
 };
@@ -714,7 +714,12 @@ fn list_unreaped_child(
 ) -> Result<(Vec<(u32, u32, u32)>, Vec<u32>, Vec<(u32, u32, u32)>)> {
     let identity = capture(child.id())?.context("identify live child")?;
     let live = list_same_user()?;
-    let own = list_processes()?.own;
+    let mut own = Vec::new();
+    inventories::observe_all(|process| {
+        if !matches!(process.evidence, Evidence::Elevated) {
+            own.push(process.lineage.identity.pid);
+        }
+    })?;
     drop(child.stdin.take());
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while !unreaped(&identity)? {

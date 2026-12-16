@@ -1,6 +1,6 @@
 use super::{
-    Identity, Inventories, Lineage, MAX_ANCESTRY, Runs, alive, listed,
-    marks::{Evidence, Marker, Marks, Observed, observe, observe_elevated},
+    Identity, Inventories, Lineage, MAX_ANCESTRY, alive,
+    marks::{Evidence, Marker, Marks, Observed, observe},
     owners,
 };
 use crate::protocol::timing;
@@ -103,36 +103,6 @@ impl Inventories {
         self.inventory(move |inventory| inventory.attribute(marker, &ids))
             .await
     }
-
-    pub(super) async fn inventory<T: Send + 'static>(
-        &self,
-        read: impl FnOnce(&Inventory<'_>) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let memory = self.0.clone();
-        let turn = memory.turn.clone().lock_owned().await;
-        let subreaper = memory.subreaper.current().await?;
-        tokio::task::spawn_blocking(move || {
-            let _turn = turn;
-            let listing = list_processes().context("process inventory failed")?;
-            let settle_deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
-            let mut inventory = Inventory::new(&memory.owners);
-            for pid in listing.own {
-                if let Some(mut process) = observe(pid, settle_deadline)? {
-                    process.lineage.note_subreaper(subreaper);
-                    inventory.observed.insert(pid, process);
-                }
-            }
-            for pid in listing.elevated {
-                if let Some(mut process) = observe_elevated(pid)? {
-                    process.lineage.note_subreaper(subreaper);
-                    inventory.observed.insert(pid, process);
-                }
-            }
-            read(&inventory)
-        })
-        .await
-        .context("process inventory worker failed")?
-    }
 }
 
 pub(super) trait Marked:
@@ -143,27 +113,6 @@ pub(super) trait Marked:
 impl<Owner> Marked for Owner where
     Owner: Clone + Eq + std::hash::Hash + std::borrow::Borrow<str> + Send + Sync + 'static
 {
-}
-
-pub(super) struct Listing {
-    pub(super) own: Vec<u32>,
-    /// Setuid programs this user started, such as `login`, which run as
-    /// another user.
-    elevated: Vec<u32>,
-}
-
-pub(super) fn list_processes() -> Result<Listing> {
-    let mut listing = Listing {
-        own: Vec::new(),
-        elevated: Vec::new(),
-    };
-    for process in listed()? {
-        match process.runs {
-            Runs::AsUser => listing.own.push(process.pid),
-            Runs::Elevated => listing.elevated.push(process.pid),
-        }
-    }
-    Ok(listing)
 }
 
 /// Whether the unattributed process `identity` still keeps the ownership of
