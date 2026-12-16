@@ -2,6 +2,7 @@ use anyhow::{Context, Result, bail, ensure};
 use toml_edit::{DocumentMut, Item, Key, Table, Value};
 
 pub use shoal_protocol::config::edit::Change;
+use shoal_protocol::config::permissions::{Acting, PermissionKey, Permissions};
 use shoal_protocol::labels::{self, EditTarget, Labels};
 
 pub enum Edits {
@@ -20,20 +21,21 @@ impl Edits {
 
 fn edit_labels(text: &str, target: &EditTarget, change: &labels::Change) -> Result<String> {
     change.check(target.owner())?;
-    let path: &[&str] = match target {
-        EditTarget::Repository(_) => &["labels"],
-        EditTarget::Machine(_) => &["machine", "labels"],
-        EditTarget::Profile(name) => &["agents", "profiles", name, "labels"],
+    let owner: &[&str] = match target {
+        EditTarget::Repository(_) => &[],
+        EditTarget::Machine(_) => &["machine"],
+        EditTarget::Profile(name) => &["agents", "profiles", name],
         EditTarget::Resource(name) => match name.split_once('.') {
-            Some((pool, member)) => &["resource_pools", pool, "resources", member, "labels"],
-            None => &["resources", name, "labels"],
+            Some((pool, member)) => &["resource_pools", pool, "resources", member],
+            None => &["resources", name],
         },
         EditTarget::Worktree(_) => bail!("worktrees store labels in the daemon"),
     };
     let document: DocumentMut = text.parse()?;
-    let previous = path
+    let entry = owner
         .iter()
         .try_fold(document.as_item(), |table, key| table.get(*key));
+    let previous = entry.and_then(|table| table.get("labels"));
     let mut labels = Labels::new();
     if let Some(item) = previous {
         for value in item.as_array().context("expected a labels array")? {
@@ -49,15 +51,27 @@ fn edit_labels(text: &str, target: &EditTarget, change: &labels::Change) -> Resu
     if labels.is_empty() && previous.is_none() {
         return Ok(text.to_owned());
     }
-    let key = path
-        .iter()
-        .map(|part| Key::new(*part).to_string())
-        .collect::<Vec<_>>()
-        .join(".");
+    let key = |field: &str| {
+        owner
+            .iter()
+            .chain([&field])
+            .map(|part| Key::new(*part).to_string())
+            .collect::<Vec<_>>()
+            .join(".")
+    };
     let value = labels.into_iter().collect::<toml_edit::Array>().to_string();
-    edit(text, &key, Some(&value))
+    let edited = edit(text, &key("labels"), Some(&value))?;
+    if matches!(target, EditTarget::Resource(_))
+        && entry
+            .and_then(Item::as_table_like)
+            .is_some_and(|table| table.is_empty())
+    {
+        // An empty table overrides the lower policy. A labels-only table inherits it.
+        let capacity = shoal_protocol::resources::ResourceConfig::default().capacity;
+        return edit(&edited, &key("capacity"), Some(&capacity.to_string()));
+    }
+    Ok(edited)
 }
-use shoal_protocol::config::permissions::{Acting, PermissionKey, Permissions};
 
 /// Settings that are only valid together are validated once, after the last
 /// change.

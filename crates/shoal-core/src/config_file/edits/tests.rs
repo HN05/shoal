@@ -140,3 +140,35 @@ labels = ["gpu", "gpu=nvidia"]
         Labels::from(["gpu=amd".into(), "gpu=nvidia".into()])
     );
 }
+
+#[test]
+fn labeling_empty_resource_overrides_preserves_their_policy_and_pool_members() -> Result<()> {
+    use crate::config::repo::parse;
+
+    let base = parse(
+        r#"
+        resources.gpu.capacity = 3
+        resource_pools.lab.resources.phone.requires_approval = true
+        resource_pools.lab.resources.tablet.capacity = 4
+    "#,
+    )?;
+    let mut text = "[resources.gpu]\n[resource_pools.lab.resources.phone]".to_owned();
+    let policies = |text: &str| {
+        let merged = parse(text)?.over(base.clone());
+        crate::resources::definitions(&merged.resources, &merged.resource_pools)
+    };
+    let before = policies(&text)?;
+    for name in ["gpu", "lab.phone"] {
+        let target = EditTarget::Resource(name.into());
+        let mut change = labels::Change {
+            add: Labels::from(["fast".into()]),
+            ..Default::default()
+        };
+        text = edit_labels(&text, &target, &change)?;
+        assert_eq!(policies(&text)?, before);
+        std::mem::swap(&mut change.add, &mut change.remove);
+        text = edit_labels(&text, &target, &change)?;
+        assert_eq!(policies(&text)?, before);
+    }
+    Ok(())
+}
