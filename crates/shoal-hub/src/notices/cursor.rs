@@ -31,7 +31,7 @@ impl Channel {
         }
     }
 
-    fn last(&self, state: &State) -> u64 {
+    pub(super) fn last(&self, state: &State) -> u64 {
         state
             .get::<CursorKind>(&self.key())
             .map_or(0, |cursor| cursor.number)
@@ -56,8 +56,12 @@ pub(crate) fn advance(tx: &Write<'_>, channel: Channel, number: u64) -> bool {
     let Some(cursor) = accept(channel, last, number) else {
         return false;
     };
-    tx.put(&CursorWriter::new(), cursor);
+    save(tx, cursor);
     true
+}
+
+pub(super) fn save(tx: &Write<'_>, cursor: Cursor) {
+    tx.put(&CursorWriter::new(), cursor);
 }
 
 pub(crate) fn accept(channel: Channel, last: u64, number: u64) -> Option<Cursor> {

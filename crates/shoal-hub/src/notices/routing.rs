@@ -2,18 +2,17 @@ use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::routing::Told;
 use shoal_protocol::hub::{
-    Member, PublicKey,
-    link::{Call, Reply},
+    PublicKey,
+    link::Reply,
     notices::{Fallback, Notice, NoticeId},
 };
 use shoal_store::{State, Write};
 
-use super::cursor::{self, Channel};
-use crate::{
-    Hub, directory, members, pool,
-    queue::{self, Held},
-    time::UnixTime,
+use super::{
+    admission::{self, Decision, Snapshot, Target},
+    cursor::{self, Channel},
 };
+use crate::{Hub, directory, members, pool, queue, time::UnixTime};
 
 impl Hub {
     pub(crate) async fn submit_notice(
@@ -87,46 +86,63 @@ fn accept(
     notice: Notice,
     now: UnixTime,
 ) -> Result<Admission> {
-    let machines = members::list(&tx.state(), key);
-    let Some(sender) = machines.iter().find(|m| m.id == id.sender) else {
-        return Ok(Admission::Revoked);
-    };
-    if !cursor::advance(tx, Channel::Accepted(id.sender.clone()), id.number) {
-        return Ok(Admission::Duplicate);
-    }
-    let mut notice = notice;
-    super::mark_files(&mut notice, &sender.name);
-    let (notice, recipients) = route(&tx.state(), own, &id.sender, machines, notice);
-    if recipients.is_empty()
-        && let Notice::Event { told, .. } = &notice
-    {
-        return Ok(Admission::NoRoute(told.above.clone()));
-    }
-    let held = held(id, notice);
-    for recipient in &recipients {
-        queue::push(tx, recipient, &held, now, now + queue::LIFETIME)?;
-    }
-    Ok(Admission::Routed(recipients))
+    let snapshot = snapshot(&tx.state(), own, key, &id, &notice);
+    let decision = admission::decide(snapshot, id, notice);
+    apply(tx, decision, now)
 }
 
-fn route(
+fn snapshot(
     state: &State,
     own: &MemberId,
-    sender: &MemberId,
-    machines: Vec<Member>,
-    mut notice: Notice,
-) -> (Notice, Vec<MemberId>) {
-    let Notice::Event { told, fallback } = &mut notice else {
-        let others = machines
-            .into_iter()
-            .map(|member| member.id)
-            .filter(|member| member != sender)
-            .collect();
-        return (notice, others);
+    key: &PublicKey,
+    id: &NoticeId,
+    notice: &Notice,
+) -> Snapshot {
+    let machines = members::list(state, key)
+        .into_iter()
+        .map(|member| (member.id, member.name))
+        .collect();
+    let target = match notice {
+        Notice::Event { told, .. } => target(state, own, &told.above),
+        _ => None,
     };
-    let next = Some(told.above.clone());
-    let target = event_target(state, own, sender, told, fallback, next);
-    (notice, target.into_iter().collect())
+    Snapshot {
+        machines,
+        last: Channel::Accepted(id.sender.clone()).last(state),
+        target,
+    }
+}
+
+fn apply(tx: &Write<'_>, decision: Decision, now: UnixTime) -> Result<Admission> {
+    Ok(match decision {
+        Decision::Revoked => Admission::Revoked,
+        Decision::Duplicate => Admission::Duplicate,
+        Decision::NoRoute(cursor, space) => {
+            cursor::save(tx, cursor);
+            Admission::NoRoute(space)
+        }
+        Decision::Queue {
+            cursor,
+            held,
+            recipients,
+        } => {
+            cursor::save(tx, cursor);
+            for recipient in &recipients {
+                queue::push(tx, recipient, &held, now, now + queue::LIFETIME)?;
+            }
+            Admission::Routed(recipients)
+        }
+    })
+}
+
+fn target(state: &State, own: &MemberId, next: &SpaceId) -> Option<Target> {
+    let above = pool::above_unrecorded(state, next);
+    let owner = if above.is_root() {
+        own.clone()
+    } else {
+        directory::records::owner_seen_by(state, &above, own)?
+    };
+    members::admitted(state, &owner).then_some(Target { above, owner })
 }
 
 pub(crate) fn event_target(
@@ -137,43 +153,7 @@ pub(crate) fn event_target(
     fallback: &mut Fallback,
     next: Option<SpaceId>,
 ) -> Option<MemberId> {
-    let target = next.and_then(|next| {
-        let above = pool::above_unrecorded(state, &next);
-        let owner = if told.exact && above != told.above {
-            None
-        } else if above.is_root() {
-            Some(own.clone())
-        } else {
-            directory::records::owner_seen_by(state, &above, own)
-        };
-        owner
-            .filter(|id| members::admitted(state, id))
-            .map(|target| (above, target))
-    });
-    if let Some((above, target)) = target {
-        told.above = above;
-        return Some(target);
-    }
-    if *fallback == Fallback::User && members::admitted(state, sender) {
-        told.above = SpaceId::root();
-        told.exact = false;
-        told.for_user = true;
-        *fallback = Fallback::Log;
-        return Some(sender.clone());
-    }
-    None
-}
-
-fn held(id: NoticeId, notice: Notice) -> Held {
-    let summary = match &notice {
-        Notice::Event { told, .. } => format!("an event for space {}", told.above),
-        Notice::Threads { opener, .. } => format!("a thread change for space {opener}"),
-        Notice::PassOnMoved { moved } => format!("a reparent of space {moved}"),
-    };
-    Held {
-        sender: id.sender.clone(),
-        sender_space: None,
-        summary,
-        call: Call::DeliverNotice { id, notice },
-    }
+    let target = next.and_then(|next| target(state, own, &next));
+    let sender = members::admitted(state, sender).then_some(sender);
+    admission::event_target(target, sender, told, fallback)
 }

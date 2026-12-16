@@ -9,6 +9,7 @@ use shoal_store::Write;
 
 use crate::{Hub, daemon::Daemon, membership, outbox};
 
+pub(crate) mod admission;
 pub(crate) mod cursor;
 pub(crate) mod routing;
 

@@ -12,7 +12,10 @@ use shoal_protocol::{
 use std::collections::VecDeque;
 
 use crate::{
-    notices::cursor::{Channel, accept},
+    notices::{
+        admission::{Decision, Snapshot, decide},
+        cursor::{Channel, accept},
+    },
     queue::delivery::{Disposition, disposition},
 };
 
@@ -57,10 +60,45 @@ fn commit(state: &mut State, _: &Picks) -> Result<()> {
     Ok(())
 }
 
+fn threads(number: u64) -> Notice {
+    let change = if number % 2 == 1 {
+        ThreadChange::Closed(CloseCause::Completion)
+    } else {
+        ThreadChange::Reopened(CloseCause::Completion)
+    };
+    Notice::Threads {
+        opener: SpaceId::from("writer"),
+        change,
+    }
+}
+
 fn submit(state: &mut State, _: &Picks) -> Result<()> {
-    if let Some(cursor) = accept(Channel::Accepted(sender()), state.accepted, state.outbox[0]) {
-        state.accepted = cursor.number;
-        state.queue.push_back(cursor.number);
+    let hub = MemberId::from("hub");
+    let snapshot = Snapshot {
+        machines: vec![(sender(), "Desk".into()), (hub.clone(), "Hub".into())],
+        last: state.accepted,
+        target: None,
+    };
+    let number = state.outbox[0];
+    let id = NoticeId {
+        sender: sender(),
+        number,
+    };
+    match decide(snapshot, id, threads(number)) {
+        Decision::Queue {
+            cursor,
+            held,
+            recipients,
+        } => {
+            let Call::DeliverNotice { id, .. } = held.call else {
+                anyhow::bail!("expected a queued notice");
+            };
+            ensure!(recipients == [hub]);
+            state.accepted = cursor.number;
+            state.queue.push_back(id.number);
+        }
+        Decision::Duplicate => {}
+        _ => anyhow::bail!("the hub refused a member's broadcast"),
     }
     Ok(())
 }
@@ -93,10 +131,7 @@ fn reply(state: &State, answer: Result<Reply>) -> Disposition {
         sender: sender(),
         number: state.queue[0],
     };
-    let notice = Notice::Threads {
-        opener: SpaceId::from("writer"),
-        change: ThreadChange::Closed(CloseCause::Completion),
-    };
+    let notice = threads(id.number);
     disposition(&Call::DeliverNotice { id, notice }, answer)
 }
 
