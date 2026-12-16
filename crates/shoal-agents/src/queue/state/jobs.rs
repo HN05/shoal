@@ -145,7 +145,8 @@ impl OneShot {
     }
 
     /// A predicted run costs each job what its prediction says from now on,
-    /// where that is less than its key's runs say of any job.
+    /// where that is less than its key's runs say of any job, with the
+    /// prediction's margin.
     fn per_job_now(&self, per_job: PerJob) -> PerJob {
         match self.prediction() {
             Some(prediction) => per_job.predicted(&prediction),
@@ -182,8 +183,9 @@ impl OneShot {
         if let Some(held) = self.jobs_held() {
             return held.margin();
         }
-        match measured.per_job {
-            Some(per_job) if self.waits() => per_job.margin(1),
+        match (measured.per_job, self.prediction()) {
+            (Some(per_job), _) if self.waits() => per_job.margin(1),
+            (_, Some(prediction)) => prediction.margin(measured.margin()),
             _ => measured.margin(),
         }
     }

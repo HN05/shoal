@@ -1720,8 +1720,10 @@ side, so a run going slower stays covered. For each step ahead, the
 prediction is the median of the neighbours' widened costs from the step
 each reached on, the higher middle one of an even count. The highest of
 those is the cost per job the run is predicted to reach. The run counts at
-that cost times its jobs, plus its key's margin, so it reserves that less
-what it holds now, and never less than nothing. A prediction only lowers
+that cost times its jobs, plus the margin [Shortfalls](#shortfalls) gives,
+so it reserves that less what it holds now, and never less than nothing.
+That margin is also what swap on disk may hold of the run's reservation,
+and what its booking keeps. A prediction only lowers
 what a run counts at: a run without a jobserver counts at no more than its
 estimate, and a run under one costs each job no more than its key's runs
 say of any job.
@@ -1737,17 +1739,49 @@ protection covers it, as it covers any run that passes its estimate.
 The programs each step ran do not join the distance. A replay of recorded
 curves would show whether they improve the match.
 
+#### Shortfalls
+
+A key's margin measures how far a whole run's peak misses the median of
+the peaks before it, so a key whose runs differ in size, as `shoal run test`
+with and without a filter do, has a margin near its largest runs. Once a
+run's curve matches, most of that difference is known, and what remains is
+how far the matched prediction misses.
+
+Each run's forecast measures that as it runs: the most bytes a step used
+beyond the least the run was predicted to need before that step. The run's
+record keeps it, for a stopped run too, since a stopped run used at least
+that much more. Once 10 of a key's latest 40 runs were predicted, a
+prediction's margin is the largest of their shortfalls, in place of the
+key's margin. Until then it is the key's margin.
+
+The largest shortfall, rather than a share of them, guards against a
+prediction's misses, which cluster in a few runs: a run that peaks again
+after its neighbours ended is short for many steps. Pooling the steps of
+all runs instead lets the long runs that the prediction follows well
+outweigh the few it misses.
+
 A replay of the recorded runs of the repository's `test` command, each
-matched against the whole runs before it, shows the prediction per job
-following each run: a run that peaks at 3 GiB is predicted about that as
-it starts, and about 600 MiB in its test tail, against an estimate of 16
-GiB. That key's peaks range from 43 MiB to 16 GiB, so its margin is 9 to
-12 GiB, and the prediction lowers what its runs count at by about a
-twentieth.
-A margin from the prediction's own misses would count them at about a third
-of the estimate, but would leave a fifth of the predicted steps short of
-what the run still needed, where the key's margin leaves none that its
-estimate covered.
+matched against the whole runs before it and recorded with its shortfall,
+compares margins over the 626 steps of 28 runs that a prediction counted:
+
+| Margin | Counted, of the estimate | Unused reservation | Short steps |
+|---|---|---|---|
+| The key's, 9 to 12 GiB | 94% | 9.3 GiB·h | none |
+| None | 32% | 2.0 GiB·h | 40%, in 18 runs |
+| A 90th percentile of all steps' misses | 38% | – | 20%, in 11 runs |
+| A 95th percentile of each run's largest | 62% | 5.5 GiB·h | 3%, in 1 run by 0.8 GiB |
+| The largest of each run's largest | 64% | 5.8 GiB·h | none |
+
+A short step is one where the run counted below the most it used from then
+on, which its estimate covered. The unused reservation is what the run
+counted beyond what it held, summed over time. Scaling the prediction by
+how closely the neighbours matched, or taking the highest neighbour rather
+than the median, left more steps short for the memory they freed. Most of
+the runs matched one neighbour, so the highest and the median agree.
+
+The replay holds each run's curve alone. How much earlier the work waiting
+behind these runs starts depends on what else runs, which only a replay of
+the queue with each run counted along its curve would show.
 
 `shoal queue` lists the commands, seed builds and CI jobs its machine runs,
 above the waiting entries, each with what it holds, what it reserves beyond

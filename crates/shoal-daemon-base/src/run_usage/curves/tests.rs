@@ -12,12 +12,13 @@ use crate::run_usage::{expected_memory, record_run};
 
 /// What one run's replay predicted at each step it predicted: the cost
 /// per unit, what that counts the run at, and the most the run used per
-/// unit from that step on.
+/// unit from that step on; with how far it used more than predicted.
 struct Replayed {
     estimate: Estimate,
     /// Its highest cost per unit.
     peak: u64,
     steps: Vec<ReplayedStep>,
+    shortfall: Option<u64>,
 }
 
 struct ReplayedStep {
@@ -61,6 +62,7 @@ fn replay_run(mut forecast: Forecast, estimate: Estimate, run: &RecordedRun) -> 
             .max()
             .unwrap_or(0),
         steps: Vec::new(),
+        shortfall: None,
     };
     for (at, (index, step)) in steps.iter().enumerate() {
         forecast.record(reading(*index, step));
@@ -74,11 +76,12 @@ fn replay_run(mut forecast: Forecast, estimate: Estimate, run: &RecordedRun) -> 
             rest: rest.unwrap_or(0),
         });
     }
+    replayed.shortfall = forecast.shortfall();
     replayed
 }
 
-/// Each whole run of `fixture`, recorded one by one, replayed against
-/// those recorded before it.
+/// Each whole run of `fixture`, recorded one by one with its shortfall,
+/// replayed against those recorded before it.
 fn replay(fixture: &Fixture) -> Vec<Replayed> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let repository = shoal_protocol::test_support::repository("repo", Path::new("/repo"));
@@ -99,11 +102,17 @@ fn replay(fixture: &Fixture) -> Vec<Replayed> {
     {
         let state = db.state();
         let estimate = expected_memory(&state, &repository, &key);
-        let forecast = Forecast::new(&earlier_curves(&state, &repository, &key));
+        let forecast = Forecast::new(
+            &earlier_curves(&state, &repository, &key),
+            earlier_shortfalls(&state, &repository, &key),
+        );
+        let mut usage = run.usage();
         if let (Some(estimate), Some(forecast)) = (estimate, forecast) {
-            replayed.push(replay_run(forecast, estimate, run));
+            let run = replay_run(forecast, estimate, run);
+            usage.shortfall = run.shortfall;
+            replayed.push(run);
         }
-        record_run(db, &repository, &key, &run.usage());
+        record_run(db, &repository, &key, &usage);
     }
     replayed
 }
@@ -163,4 +172,20 @@ fn recorded_runs_smaller_than_their_estimate_are_predicted_near_their_need() {
             run.estimate.memory
         );
     }
+}
+
+#[test]
+fn recorded_runs_count_below_two_thirds_of_their_estimates_once_their_key_misses_are_known() {
+    let replayed = test_runs();
+    let steps = || {
+        replayed
+            .iter()
+            .flat_map(|run| run.steps.iter().map(move |step| (run, step)))
+    };
+    let counted: u64 = steps().map(|(_, step)| step.counted).sum();
+    let estimated: u64 = steps().map(|(run, _)| run.estimate.memory).sum();
+    assert!(
+        counted * 3 < estimated * 2,
+        "counted at {counted} of the estimates' {estimated}"
+    );
 }

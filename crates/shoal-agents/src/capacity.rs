@@ -116,6 +116,10 @@ pub struct Agents {
 /// What one used slot, or one command or seed build, does to measured
 /// memory.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a machine runs a few jobs at once"
+)]
 pub enum Activity {
     /// An admitted start whose agent has not registered, since this long.
     Starting(Duration),

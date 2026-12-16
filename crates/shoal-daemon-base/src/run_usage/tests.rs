@@ -579,3 +579,20 @@ fn a_running_run_is_matched_against_the_curves_of_whole_runs_the_latest_first() 
     let curves = earlier_curves(&db.state(), &repository(), &job("rust"));
     assert_eq!(curves, [curve(), curve()]);
 }
+
+#[test]
+fn a_key_shortfalls_read_its_predicted_runs_stopped_ones_included() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let missed = |ended_at, shortfall| RunUsage {
+        shortfall: Some(shortfall),
+        ..run(ended_at, GIB)
+    };
+    let cut_short = RunUsage {
+        shortfall: Some(3),
+        ..stopped(3, GIB)
+    };
+    record(db, [missed(1, 1), run(2, GIB), cut_short, missed(4, 4)]);
+    let shortfalls = earlier_shortfalls(&db.state(), &repository(), &job("rust"));
+    assert_eq!(shortfalls, [4, 3, 1]);
+}

@@ -34,8 +34,14 @@ fn curve(jobs: Option<u32>) -> Curve {
 /// A forecast against three runs of the build that has followed a run of
 /// it through `steps`, at `jobs` jobs.
 fn forecast(steps: usize, jobs: Option<u32>) -> Forecast {
+    forecast_missed_by(steps, jobs, &[])
+}
+
+/// A forecast as [`forecast`] makes, where its key's latest predicted runs
+/// used `shortfalls` more than predicted.
+fn forecast_missed_by(steps: usize, jobs: Option<u32>, shortfalls: &[u64]) -> Forecast {
     let earlier = [curve(jobs), curve(jobs), curve(jobs)];
-    let mut forecast = Forecast::new(&earlier).unwrap();
+    let mut forecast = Forecast::new(&earlier, shortfalls.iter().copied()).unwrap();
     for (step, per_job) in BUILD.into_iter().enumerate().take(steps + 1) {
         forecast.record(reading(step, per_job, jobs));
     }
@@ -76,6 +82,18 @@ fn a_command_past_its_predicted_peak_counts_at_its_predicted_rest() {
     let [running] = queue.running_measured().try_into().ok().unwrap();
     assert_eq!(running.expected, GIB + 2 * GIB);
     assert_eq!(admission.kept().estimate, Some(10 * GIB));
+}
+
+#[test]
+fn a_command_whose_key_predictions_missed_little_counts_with_that_margin() {
+    let queue = AgentQueue::default();
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured(None), false, |_| {});
+    admission.forecasts_with(forecast_missed_by(7, None, &[GIB / 4; 10]));
+    admission.admit_now();
+    let [running] = queue.running_measured().try_into().ok().unwrap();
+    assert_eq!(running.expected, GIB + GIB / 4);
+    assert_eq!(running.margin, GIB / 4);
 }
 
 #[test]

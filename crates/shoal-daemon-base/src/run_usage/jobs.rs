@@ -18,9 +18,8 @@ pub struct Jobs {
     /// None while no run showed either.
     pub reads_fifo: Option<bool>,
     pub model: Option<JobModel>,
-    /// What a running build's prediction says each of its jobs costs from
-    /// now on.
-    pub predicted_per_job: Option<u64>,
+    /// What a running build's prediction says of it from now on.
+    pub prediction: Option<shoal_curves::Prediction>,
 }
 
 impl Jobs {
@@ -31,16 +30,16 @@ impl Jobs {
         Some(model.counted(jobs, cost.bytes))
     }
 
-    /// What a running build's prediction of `per_unit` bytes a job lowers
-    /// each job's cost to.
-    pub fn predicted(self, per_unit: u64) -> Self {
+    /// What a running build costs once `prediction` predicts it: each
+    /// job no more than the prediction says.
+    pub fn predicted(self, prediction: shoal_curves::Prediction) -> Self {
         let job_cost = (self.job_cost).map(|cost| RecordedJobCost {
-            bytes: cost.bytes.min(per_unit),
+            bytes: cost.bytes.min(prediction.per_unit),
             ..cost
         });
         Self {
             job_cost,
-            predicted_per_job: Some(per_unit),
+            prediction: Some(prediction),
             ..self
         }
     }
@@ -100,7 +99,7 @@ fn jobs_of<'a>(own: &[&Curve], repository: impl Iterator<Item = &'a Curve>) -> J
         job_cost: cost.map(|(bytes, source)| RecordedJobCost { bytes, source }),
         reads_fifo,
         model: None,
-        predicted_per_job: None,
+        prediction: None,
     }
 }
 

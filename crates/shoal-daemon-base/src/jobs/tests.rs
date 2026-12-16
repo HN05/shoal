@@ -56,7 +56,7 @@ fn estimated(jobserver: bool) -> JobCost {
         }),
         reads_fifo: Some(true),
         model: None,
-        predicted_per_job: None,
+        prediction: None,
     };
     JobCost {
         estimate: Some(shoal_protocol::runs::Estimate {
@@ -73,6 +73,7 @@ fn estimated(jobserver: bool) -> JobCost {
 const PREDICTION: shoal_curves::Prediction = shoal_curves::Prediction {
     per_unit: GIB,
     neighbours: 3,
+    missed_by: None,
 };
 
 #[test]
@@ -91,4 +92,28 @@ fn a_predicted_job_under_a_jobserver_keeps_its_whole_estimate_and_costs_each_job
     );
     let job_cost = predicted.jobs.and_then(|jobs| jobs.job_cost);
     assert_eq!(job_cost.map(|cost| cost.bytes), Some(GIB));
+}
+
+const MISSED_BY_HALF_A_GIB: shoal_curves::Prediction = shoal_curves::Prediction {
+    missed_by: Some(GIB / 2),
+    ..PREDICTION
+};
+
+#[test]
+fn a_job_whose_key_predictions_missed_little_counts_with_that_margin() {
+    let predicted = estimated(false).predicted(Some(MISSED_BY_HALF_A_GIB));
+    assert_eq!(predicted.memory(), Some(GIB + GIB / 2));
+    let margin = predicted.estimate.and_then(|estimate| estimate.margin);
+    assert_eq!(margin.map(|margin| margin.memory), Some(GIB / 2));
+}
+
+#[test]
+fn a_job_under_a_jobserver_whose_key_predictions_missed_little_adds_that_margin() {
+    let predicted = estimated(true).predicted(Some(MISSED_BY_HALF_A_GIB));
+    assert_eq!(predicted.predicted_floor, Some(GIB + GIB / 2));
+    let prediction = predicted.jobs.and_then(|jobs| jobs.prediction);
+    assert_eq!(
+        prediction.map(|prediction| prediction.margin(2 * GIB)),
+        Some(GIB / 2)
+    );
 }

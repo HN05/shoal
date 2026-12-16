@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use shoal_curves::{Curve, Matcher, Prediction};
-use shoal_daemon_base::run_usage::{RunKey, earlier_curves};
+use shoal_daemon_base::run_usage::{RunKey, earlier_curves, earlier_shortfalls};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -134,18 +134,17 @@ impl Runner {
     }
 
     /// What the claimed `job` is predicted to need from now on, matching
-    /// its curve against its key's earlier runs, which the first match
-    /// reads.
+    /// its curve against its key's earlier runs, whose curves and
+    /// shortfalls the first match reads.
     fn prediction(&self, job: &ActiveJob) -> Option<Prediction> {
         let (id, curve) = job.claimed.as_ref()?;
         let mut forecasts = self.jobs.forecasts.lock().unwrap();
         let matcher = forecasts.entry(id.clone()).or_insert_with(|| {
-            let key = RunKey::ci_job(&job.job);
-            Matcher::new(&earlier_curves(
-                &self.store.state(),
-                &job.repository_id,
-                &key,
-            ))
+            let (state, key) = (self.store.state(), RunKey::ci_job(&job.job));
+            Matcher::new(
+                &earlier_curves(&state, &job.repository_id, &key),
+                earlier_shortfalls(&state, &job.repository_id, &key),
+            )
         });
         let matcher = matcher.as_mut()?;
         matcher.follow(curve);

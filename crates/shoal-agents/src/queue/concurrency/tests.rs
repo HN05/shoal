@@ -231,7 +231,7 @@ fn a_build_counts_its_jobs_at_the_cost_its_runs_recorded() {
         }),
         reads_fifo: Some(true),
         model: None,
-        predicted_per_job: None,
+        prediction: None,
     };
     let per_job = PerJob::of(&estimate(20 * GIB, GIB), jobs, 16);
     assert_eq!(per_job.expected(1, 0, 0), 3 * GIB);
@@ -247,7 +247,7 @@ fn a_build_whose_runs_never_took_a_token_counts_at_its_whole_estimate() {
         }),
         reads_fifo: Some(false),
         model: None,
-        predicted_per_job: None,
+        prediction: None,
     };
     let per_job = PerJob::of(&estimate(6 * GIB, GIB), jobs, 16);
     assert_eq!(per_job.expected(1, 0, 0), 6 * GIB);
@@ -273,7 +273,7 @@ fn one_job_model() -> Jobs {
             errors: EstimateSource::Repository,
             floors: Floors::default(),
         }),
-        predicted_per_job: None,
+        prediction: None,
     }
 }
 
@@ -344,12 +344,28 @@ fn a_prediction_lowers_what_each_job_of_a_fitted_build_costs() {
     let prediction = shoal_curves::Prediction {
         per_unit: 2 * GIB,
         neighbours: 3,
+        missed_by: None,
     };
 
     let predicted = per_job.predicted(&prediction);
 
     assert_eq!(predicted.expected(1, 0, 0), 3 * GIB);
     assert_eq!(predicted.expected(3, 0, 0), 9 * GIB);
+}
+
+#[test]
+fn a_fitted_build_whose_key_predictions_missed_little_counts_with_that_margin() {
+    let per_job = PerJob::of(&estimate(26 * GIB, 14 * GIB), one_job_model(), 16);
+    let prediction = shoal_curves::Prediction {
+        per_unit: 2 * GIB,
+        neighbours: 3,
+        missed_by: Some(GIB / 4),
+    };
+
+    let predicted = per_job.predicted(&prediction);
+
+    assert_eq!(predicted.margin(3), GIB / 4, "in place of a GiB a job");
+    assert_eq!(predicted.expected(3, 0, 0), 6 * GIB + GIB / 4);
 }
 
 #[test]

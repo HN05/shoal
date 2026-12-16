@@ -1,5 +1,6 @@
 use proptest::prelude::*;
 
+use super::shortfall::ENOUGH_SHORTFALLS;
 use super::*;
 use crate::Programs;
 
@@ -29,7 +30,7 @@ fn so_far(memory: &[u64], steps: usize, concurrency: Option<u32>) -> Curve {
 }
 
 fn matcher(earlier: &[Curve]) -> Matcher {
-    Matcher::new(earlier).expect("enough earlier runs")
+    Matcher::new(earlier, []).expect("enough earlier runs")
 }
 
 /// A build that peaks while it compiles, then runs its tests small.
@@ -61,7 +62,8 @@ fn a_run_past_the_peak_of_matching_runs_is_predicted_their_small_rest() {
         tail,
         Prediction {
             per_unit: GIB,
-            neighbours: 3
+            neighbours: 3,
+            missed_by: None,
         }
     );
 }
@@ -84,7 +86,8 @@ fn a_run_that_starts_as_the_small_runs_did_is_predicted_their_need() {
         prediction,
         Prediction {
             per_unit: 500 * MIB,
-            neighbours: 3
+            neighbours: 3,
+            missed_by: None,
         }
     );
 }
@@ -104,7 +107,7 @@ fn runs_at_other_concurrency_match_by_their_cost_per_unit() {
 #[test]
 fn a_key_with_too_few_runs_with_curves_predicts_nothing() {
     let earlier = [curve(&BUILD, None), curve(&BUILD, None), curve(&[], None)];
-    assert!(Matcher::new(&earlier).is_none());
+    assert!(Matcher::new(&earlier, []).is_none());
 }
 
 #[test]
@@ -184,6 +187,27 @@ fn a_doubled_step_compares_no_step_before_its_prediction_again() {
     let doubled = Curve::new(10, so_far(&BUILD, 5, None).steps().to_vec());
     matcher.follow(&doubled);
     assert_eq!(matcher.shortfall(), Some(0));
+}
+
+#[test]
+fn a_prediction_adds_the_largest_shortfall_of_enough_predicted_runs() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let shortfalls = (1..=ENOUGH_SHORTFALLS as u64).map(|run| run * MIB);
+    let mut matcher = Matcher::new(&earlier, shortfalls).unwrap();
+    matcher.follow(&so_far(&BUILD, 9, None));
+    let prediction = matcher.prediction().unwrap();
+    assert_eq!(prediction.missed_by, Some(ENOUGH_SHORTFALLS as u64 * MIB));
+    assert_eq!(prediction.memory(2, GIB), 2 * GIB + 10 * MIB);
+}
+
+#[test]
+fn a_prediction_from_too_few_predicted_runs_adds_its_estimate_margin() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let shortfalls = vec![MIB; ENOUGH_SHORTFALLS - 1];
+    let mut matcher = Matcher::new(&earlier, shortfalls).unwrap();
+    matcher.follow(&so_far(&BUILD, 9, None));
+    let prediction = matcher.prediction().unwrap();
+    assert_eq!(prediction.memory(1, 3 * GIB), GIB + 3 * GIB);
 }
 
 /// A curve of `steps` steps of 64 MiB to 16 GiB.

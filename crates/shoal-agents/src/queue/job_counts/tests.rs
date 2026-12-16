@@ -26,7 +26,7 @@ fn cost(under_jobserver: bool) -> JobCost {
         }),
         reads_fifo: Some(true),
         model: None,
-        predicted_per_job: None,
+        prediction: None,
     };
     JobCost {
         estimate: Some(estimate),
@@ -176,6 +176,7 @@ fn a_reported_job_whose_runs_ran_one_job_counts_at_its_prediction() {
     let prediction = shoal_curves::Prediction {
         per_unit: GIB,
         neighbours: 3,
+        missed_by: None,
     };
     let predicted = cost.predicted(Some(prediction));
     assert_eq!(predicted.memory(), Some(20 * GIB), "until its jobs report");

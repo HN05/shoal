@@ -51,23 +51,31 @@ impl JobCost {
 
     /// The cost of a running job that `prediction` predicts, where it
     /// predicts one: each job's under a jobserver, else its whole run's,
-    /// neither above what its key's runs say. A job under a jobserver
-    /// keeps its whole estimate, which counts it until its wrapper reports
-    /// how many jobs it runs.
+    /// neither above what its key's runs say, with the prediction's
+    /// margin. A job under a jobserver keeps its whole estimate, which
+    /// counts it until its wrapper reports how many jobs it runs.
     pub fn predicted(self, prediction: Option<shoal_curves::Prediction>) -> Self {
         let (Some(prediction), Some(estimate)) = (prediction, self.estimate) else {
             return self;
         };
         if let Some(jobs) = self.jobs {
             return Self {
-                jobs: Some(jobs.predicted(prediction.per_unit)),
+                jobs: Some(jobs.predicted(prediction)),
                 predicted_floor: Some(crate::run_usage::predicted_memory(&estimate, &prediction)),
                 ..self
             };
         }
         let memory = crate::run_usage::predicted_memory(&estimate, &prediction);
+        let margin = (estimate.margin).map(|margin| shoal_protocol::runs::Margin {
+            memory: prediction.margin(margin.memory),
+            ..margin
+        });
         Self {
-            estimate: Some(shoal_protocol::runs::Estimate { memory, ..estimate }),
+            estimate: Some(shoal_protocol::runs::Estimate {
+                memory,
+                margin,
+                ..estimate
+            }),
             ..self
         }
     }

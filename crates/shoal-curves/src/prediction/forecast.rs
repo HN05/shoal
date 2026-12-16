@@ -16,12 +16,15 @@ pub struct Forecast {
 
 impl Forecast {
     /// A forecast of a run that has yet to report, against the curves of
-    /// its key's `earlier` runs; none where they are too few to predict
-    /// from.
-    pub fn new<'a>(earlier: impl IntoIterator<Item = &'a Curve>) -> Option<Self> {
+    /// its key's `earlier` runs and the `shortfalls` of its latest predicted
+    /// runs; none where they are too few to predict from.
+    pub fn new<'a>(
+        earlier: impl IntoIterator<Item = &'a Curve>,
+        shortfalls: impl IntoIterator<Item = u64>,
+    ) -> Option<Self> {
         Some(Self {
             recording: Recording::new(READ_STEP),
-            matcher: Matcher::new(earlier)?,
+            matcher: Matcher::new(earlier, shortfalls)?,
         })
     }
 

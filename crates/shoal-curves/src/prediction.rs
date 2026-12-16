@@ -39,14 +39,23 @@ pub struct Prediction {
     pub per_unit: u64,
     /// How many earlier runs the prediction read.
     pub neighbours: usize,
+    /// The most bytes its key's latest runs used beyond their predictions,
+    /// none while too few of them were predicted to tell.
+    pub missed_by: Option<u64>,
 }
 
 impl Prediction {
+    /// The bytes it adds for how far its key's predictions miss: what they
+    /// missed by, else `estimate_margin`, the margin of its key's estimate.
+    pub fn margin(&self, estimate_margin: u64) -> u64 {
+        self.missed_by.unwrap_or(estimate_margin)
+    }
+
     /// The bytes the run is predicted to need at most from now on, running
-    /// `units` at once, with `margin` bytes for how far its key's
-    /// predictions miss.
-    pub fn memory(&self, units: u32, margin: u64) -> u64 {
-        (self.per_unit.saturating_mul(u64::from(units.max(1)))).saturating_add(margin)
+    /// `units` at once, with its [margin](Self::margin).
+    pub fn memory(&self, units: u32, estimate_margin: u64) -> u64 {
+        (self.per_unit.saturating_mul(u64::from(units.max(1))))
+            .saturating_add(self.margin(estimate_margin))
     }
 }
 
@@ -62,6 +71,9 @@ pub struct Matcher {
     matched: usize,
     /// How many of those held a reading.
     points: usize,
+    /// How far its key's latest runs used more than predicted, as
+    /// [`Prediction::missed_by`] says.
+    missed_by: Option<u64>,
     prediction: Option<Prediction>,
     shortfall: Shortfall,
 }
@@ -121,8 +133,13 @@ impl Point {
 
 impl Matcher {
     /// A matcher against the curves of the `earlier` runs of the key, none
-    /// where fewer than [`MIN_EARLIER_RUNS`] hold a reading.
-    pub fn new<'a>(earlier: impl IntoIterator<Item = &'a Curve>) -> Option<Self> {
+    /// where fewer than [`MIN_EARLIER_RUNS`] hold a reading. The
+    /// `shortfalls` of the key's latest predicted runs set its predictions'
+    /// margin.
+    pub fn new<'a>(
+        earlier: impl IntoIterator<Item = &'a Curve>,
+        shortfalls: impl IntoIterator<Item = u64>,
+    ) -> Option<Self> {
         let earlier: Vec<Earlier> = (earlier.into_iter())
             .map(|curve| curve.steps().iter().flatten().map(Point::of).collect())
             .filter(|points: &Vec<Point>| !points.is_empty())
@@ -133,6 +150,7 @@ impl Matcher {
             step: Duration::ZERO,
             matched: 0,
             points: 0,
+            missed_by: shortfall::most_of(shortfalls),
             prediction: None,
             shortfall: Shortfall::default(),
         })
@@ -220,6 +238,7 @@ impl Matcher {
         Some(Prediction {
             per_unit: highest_median(&ahead),
             neighbours: reached.len(),
+            missed_by: self.missed_by,
         })
     }
 }

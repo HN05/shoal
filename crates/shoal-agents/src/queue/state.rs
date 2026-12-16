@@ -396,6 +396,10 @@ pub enum Pausing {
 /// What a one-shot run runs, which decides how admission weighs it and
 /// where protection stops it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a queue holds a few one-shot runs"
+)]
 pub enum OneShotWork {
     /// A review's agent, which counts as an agent's start and goes first
     /// under load, since it starts over at no loss.

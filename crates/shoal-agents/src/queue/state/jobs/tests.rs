@@ -256,7 +256,7 @@ fn fitted_command(queue: &AgentQueue) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<u3
             errors: EstimateSource::Own,
             floors: Default::default(),
         }),
-        predicted_per_job: None,
+        prediction: None,
     };
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),

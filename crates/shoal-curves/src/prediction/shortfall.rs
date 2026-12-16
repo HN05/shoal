@@ -4,6 +4,20 @@ use std::time::Duration;
 
 use crate::curve::Step;
 
+/// The fewest runs of a key with a known shortfall before its predictions
+/// add the largest of them as their margin, rather than its estimate's.
+pub(super) const ENOUGH_SHORTFALLS: usize = 10;
+
+/// The largest of `shortfalls`, none while they are fewer than
+/// [`ENOUGH_SHORTFALLS`].
+pub(super) fn most_of(shortfalls: impl IntoIterator<Item = u64>) -> Option<u64> {
+    let shortfalls: Vec<u64> = shortfalls.into_iter().collect();
+    match shortfalls.len() >= ENOUGH_SHORTFALLS {
+        true => shortfalls.into_iter().max(),
+        false => None,
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Shortfall {
     /// The least cost per unit predicted so far, none before the first

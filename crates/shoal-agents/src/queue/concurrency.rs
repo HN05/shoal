@@ -29,9 +29,8 @@ pub struct PerJob {
     pub margin: u64,
     pub at_least: u64,
     pub model: Option<JobModel>,
-    /// What a running build's prediction says each of its jobs costs from
-    /// now on.
-    pub predicted_per_job: Option<u64>,
+    /// What a running build's prediction says of it from now on.
+    pub prediction: Option<shoal_curves::Prediction>,
 }
 
 impl PerJob {
@@ -43,7 +42,7 @@ impl PerJob {
             margin,
             at_least,
             model: None,
-            predicted_per_job: None,
+            prediction: None,
         }
     }
 
@@ -62,20 +61,20 @@ impl PerJob {
             (Some(cost), ..) => Self::flat(cost.bytes, margin, 0),
         };
         Self {
-            predicted_per_job: jobs.predicted_per_job,
+            prediction: jobs.prediction,
             ..per_job
         }
     }
 
     /// What a running build costs from now on once `prediction` predicts
-    /// it: each job no more than the prediction says, and its whole
-    /// estimate as a floor no more than one job at the prediction with its
-    /// margin.
+    /// it: each job no more than the prediction says, its whole estimate
+    /// as a floor no more than one job at the prediction with its margin,
+    /// and the prediction's margin.
     pub fn predicted(self, prediction: &shoal_curves::Prediction) -> Self {
         Self {
             job_cost: prediction.per_unit.min(self.job_cost),
             at_least: (self.at_least).min(prediction.memory(1, self.margin)),
-            predicted_per_job: Some(prediction.per_unit),
+            prediction: Some(*prediction),
             ..self
         }
     }
@@ -124,24 +123,27 @@ impl PerJob {
             Some(model) => model.central(jobs, self.job_cost),
             None => self.job_cost.saturating_mul(u64::from(jobs)),
         };
-        match self.predicted_per_job {
-            Some(per_job) => by_jobs.min(per_job.saturating_mul(u64::from(jobs))),
+        match self.prediction {
+            Some(prediction) => by_jobs.min(prediction.per_unit.saturating_mul(u64::from(jobs))),
             None => by_jobs,
         }
     }
 
-    /// What it adds for how far its predictions miss at `jobs`.
+    /// What it adds for how far its predictions miss at `jobs`: its
+    /// prediction's margin once its key's predicted runs say how far
+    /// those miss, else its key's runs' margin.
     pub fn margin(&self, jobs: u32) -> u64 {
-        (self.model).map_or(self.margin, |model| model.margin(jobs))
+        let margin = (self.model).map_or(self.margin, |model| model.margin(jobs));
+        (self.prediction).map_or(margin, |prediction| prediction.margin(margin))
     }
 
     /// What runs stopped at `jobs` or fewer say it needs at least, no more
     /// than its prediction with its margin.
     fn floor(&self, jobs: u32) -> u64 {
         let floor = (self.model).map_or(0, |model| model.floors.at(jobs));
-        match self.predicted_per_job {
-            Some(per_job) => {
-                let predicted = per_job.saturating_mul(u64::from(jobs.max(1)));
+        match self.prediction {
+            Some(prediction) => {
+                let predicted = prediction.per_unit.saturating_mul(u64::from(jobs.max(1)));
                 floor.min(predicted.saturating_add(self.margin(jobs)))
             }
             None => floor,

@@ -35,7 +35,7 @@ mod lower_bounds;
 mod recorded;
 pub use calibration::{COVERED, overrun_bound};
 use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
-pub use curves::{earlier_curves, predicted_memory};
+pub use curves::{earlier_curves, earlier_shortfalls, predicted_memory};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
 pub use interruptions::{Interruptions, interruptions};
