@@ -872,3 +872,38 @@ fn a_build_adds_only_what_its_margin_grows_the_pool_by() {
     assert_eq!(added_to_pool(3 * GIB, 4 * GIB), 2 * GIB);
     assert_eq!(added_to_pool(3 * GIB, 0), 0);
 }
+
+/// A command's and a CI job's margins pool together, as any two running
+/// builds' do.
+#[test]
+fn commands_and_ci_jobs_pool_their_margins_together() {
+    let command = Activity::Measured {
+        expected: Some(10 * GIB),
+        margin: 3 * GIB,
+        using: GIB,
+    };
+    let estimate = shoal_protocol::runs::Estimate {
+        memory: 12 * GIB,
+        source: shoal_protocol::runs::EstimateSource::Own,
+        margin: Some(shoal_protocol::runs::Margin {
+            memory: 4 * GIB,
+            errors: shoal_protocol::runs::EstimateSource::Own,
+        }),
+        duration: None,
+    };
+    let job = Activity::Job {
+        age: MINUTE,
+        cost: JobCost {
+            estimate: Some(estimate),
+            ..JobCost::default()
+        },
+        memory: Some(2 * GIB),
+        outlasting: Some(0),
+    };
+
+    let agents = Agents::count([command, job]);
+
+    assert_eq!(agents.command_reservation, 6 * GIB);
+    assert_eq!(agents.job_reservation, 6 * GIB);
+    assert_eq!(agents.margin_reserve, 5 * GIB);
+}

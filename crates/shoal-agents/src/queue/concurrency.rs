@@ -1,14 +1,17 @@
 //! How many jobs each build runs, under a jobserver or as it starts.
 //! `docs/design/queue.md` gives the rules under Concurrency and
 //! Concurrency at start.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use shoal_daemon_base::{
     jobs::JobCost,
     run_usage::{JobModel, Jobs},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::runs::{Estimate, Tokens};
+use shoal_protocol::{
+    rank::Band,
+    runs::{Estimate, Tokens},
+};
 
 use super::timeline::Booking;
 
@@ -231,6 +234,8 @@ pub enum Build {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobsOfBuilds {
     pub highest_ranked_first: Vec<(Build, Controlled)>,
+    /// The band each running build ranks in, where it ranks in one.
+    pub bands: HashMap<Build, Band>,
     /// The waiting builds whose tools take their concurrency as they
     /// start.
     pub starting: Vec<(QueueEntryId, Starting)>,
@@ -254,12 +259,34 @@ pub struct Grants {
 }
 
 impl JobsOfBuilds {
+    /// The running `builds`, highest ranked first, under the `memory`
+    /// reading, and the waiting builds `starting` with jobs at their start.
+    pub fn new(
+        builds: Vec<(Build, Controlled)>,
+        (memory, starting): (Memory, Vec<(QueueEntryId, Starting)>),
+    ) -> Self {
+        Self {
+            highest_ranked_first: builds,
+            bands: HashMap::new(),
+            starting,
+            memory,
+            token_cap: crate::capacity::cores().saturating_sub(1),
+        }
+    }
+
     /// The builds start in the order the pass `admitted` them, with the
     /// room the running builds' tokens leave. A pass that adds no tokens
     /// starts each at one job.
     pub fn grants(&self, mut room: Room, admitted: &[QueueEntryId]) -> Grants {
         let builds = &self.highest_ranked_first;
-        let tokens = tokens(builds, self.memory, &mut room, self.token_cap);
+        let booked = room.booked_band;
+        let keeps_rank = |build: &Build| ranks_with_booked(self.bands.get(build), booked);
+        let tokens = tokens(
+            builds,
+            self.memory,
+            &mut room,
+            (self.token_cap, &keeps_rank),
+        );
         let grows = self.memory == Memory::Healthy && room.overcommitted == 0;
         let mut at_start = Vec::new();
         for id in admitted {
@@ -284,7 +311,7 @@ fn jobs_at_start(starting: &Starting, room: &mut Room, most: u32) -> u32 {
     let mut jobs = 1;
     while jobs < most {
         let cost = expected(jobs + 1).saturating_sub(expected(jobs));
-        if !take(room, cost, starting.runs_for) {
+        if !take(room, cost, Booked::Passes(starting.runs_for)) {
             break;
         }
         jobs += 1;
@@ -307,20 +334,32 @@ pub struct Room {
     pub free: Option<u64>,
     pub overcommitted: u64,
     pub booking: Option<Booking>,
+    /// The band of the build `booking` books, which a running build of
+    /// that band or above passes.
+    pub booked_band: Option<Band>,
     pub behind_unestimated: bool,
+}
+
+/// Whether a running build in `band` ranks with or above the booked
+/// build, in `booked`: running work goes before waiting work of its band,
+/// so its jobs take memory the booked build waits for, as its own memory
+/// does. The booked build then waits at most until those builds end,
+/// since no build starts past its booking.
+fn ranks_with_booked(band: Option<&Band>, booked: Option<Band>) -> bool {
+    matches!((band, booked), (Some(band), Some(booked)) if *band >= booked)
 }
 
 fn tokens<K: Clone>(
     builds: &[(K, Controlled)],
     memory: Memory,
     room: &mut Room,
-    token_cap: u32,
+    (token_cap, keeps_rank): (u32, &dyn Fn(&K) -> bool),
 ) -> Vec<(K, u32)> {
     match memory {
         Memory::Warning { began: true } => halved(builds),
         Memory::Warning { began: false } => Vec::new(),
         Memory::Healthy if room.overcommitted > 0 => shed(builds, room.overcommitted),
-        Memory::Healthy => grown(builds, room, token_cap),
+        Memory::Healthy => grown(builds, room, (token_cap, keeps_rank)),
     }
 }
 
@@ -359,22 +398,42 @@ fn shed<K: Clone>(builds: &[(K, Controlled)], overcommitted: u64) -> Vec<(K, u32
     changed
 }
 
-fn grown<K: Clone>(builds: &[(K, Controlled)], room: &mut Room, token_cap: u32) -> Vec<(K, u32)> {
+/// A build that `keeps_rank` over the booked build grows past its
+/// booking.
+fn grown<K: Clone>(
+    builds: &[(K, Controlled)],
+    room: &mut Room,
+    (token_cap, keeps_rank): (u32, &dyn Fn(&K) -> bool),
+) -> Vec<(K, u32)> {
     let mut changed = Vec::new();
     for (id, build) in builds {
         if !build.would_run_more() || build.granted >= token_cap {
             continue;
         }
-        if take(room, build.cost_of_one_more(), build.ends_in) {
+        let booked = match keeps_rank(id) {
+            true => Booked::KeepsRank,
+            false => Booked::Passes(build.ends_in),
+        };
+        if take(room, build.cost_of_one_more(), booked) {
             changed.push((id.clone(), build.granted + 1));
         }
     }
     changed
 }
 
+/// How a job meets the booking of the build that waits for memory: it
+/// passes it as a build ranked below it does, ending in the time given,
+/// or its build ranks with or above the booked one.
+#[derive(Debug, Clone, Copy)]
+enum Booked {
+    Passes(Option<Duration>),
+    KeepsRank,
+}
+
 /// A job needs more than its cost free, as a start does, and passes a
-/// booking as a build does.
-fn take(room: &mut Room, cost: u64, ends_in: Option<Duration>) -> bool {
+/// booking as a build does, unless its build ranks with or above the
+/// booked one.
+fn take(room: &mut Room, cost: u64, booked: Booked) -> bool {
     if cost == 0 {
         return true;
     }
@@ -384,6 +443,10 @@ fn take(room: &mut Room, cost: u64, ends_in: Option<Duration>) -> bool {
     if room.behind_unestimated {
         return false;
     }
+    let Booked::Passes(ends_in) = booked else {
+        room.free = Some(free - cost);
+        return true;
+    };
     if let Some(booking) = room.booking.as_mut() {
         let Some(pass) = booking.passes(cost, ends_in) else {
             return false;

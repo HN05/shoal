@@ -11,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::concurrency::{Build, Controlled, JobsOfBuilds, Starting};
+use super::concurrency::{Build, Controlled, JobsOfBuilds};
 use super::displacers::{Taker, takers};
 use super::givers::Ranked;
 use super::target::{CommandHold, GiveBack, Giving, StoppedRun, give_back};
@@ -661,12 +661,11 @@ impl Agents {
             let counted = (budget.agent, limits.cap, limits.margin_pool);
             ranked = self.memory_givers(daemon, now, counted).await?;
         }
-        limits.givers = ranked.givers_in_stop_order;
         let shedding = (self.agent_queue.controlled_runs().iter())
             .chain(&jobs.controlled)
             .any(|(_, build)| build.sheds());
-        limits.jobs_of_builds =
-            self.jobs_of_builds(sample, &ranked.builds_highest_first, jobs.controlled);
+        limits.jobs_of_builds = self.jobs_of_builds(sample, &ranked, jobs.controlled);
+        limits.givers = ranked.givers_in_stop_order;
         let agent = limits.budget.map_or(0, |budget| budget.agent);
         limits.timeline = self.timeline(daemon, &jobs.activities, (agent, limits.cap), now);
         self.keep_passed(&jobs.activities, (agent, limits.cap), shedding);
@@ -682,14 +681,18 @@ impl Agents {
     fn jobs_of_builds(
         &self,
         sample: crate::capacity::HostSample,
-        ranked: &[Build],
+        ranked: &Ranked,
         jobs: Vec<(Build, Controlled)>,
     ) -> JobsOfBuilds {
         let healthy = sample.memory == crate::capacity::MemoryState::Healthy;
         let builds = (self.agent_queue.controlled_runs().into_iter()).chain(jobs);
         let memory = self.agent_queue.memory_reading(healthy);
         let starting = self.agent_queue.starting_runs();
-        in_rank_order(builds.collect(), ranked, (memory, starting))
+        let ordered = in_rank_order(builds.collect(), &ranked.builds_highest_first);
+        JobsOfBuilds {
+            bands: ranked.build_bands.clone(),
+            ..JobsOfBuilds::new(ordered, (memory, starting))
+        }
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,
@@ -1157,20 +1160,14 @@ async fn pooled_work(
 }
 
 /// The running `builds` under a jobserver in the order `ranked` gives,
-/// highest first, under the `memory` reading.
+/// highest first.
 fn in_rank_order(
     mut builds: Vec<(Build, Controlled)>,
     ranked: &[Build],
-    (memory, starting): (super::concurrency::Memory, Vec<(QueueEntryId, Starting)>),
-) -> JobsOfBuilds {
+) -> Vec<(Build, Controlled)> {
     let rank = |build: &Build| ranked.iter().position(|ranked| ranked == build);
     builds.sort_by_key(|(build, _)| rank(build).unwrap_or(usize::MAX));
-    JobsOfBuilds {
-        highest_ranked_first: builds,
-        starting,
-        memory,
-        token_cap: crate::capacity::cores().saturating_sub(1),
-    }
+    builds
 }
 
 /// What `job` of `repository` is expected to use, or what holds it back

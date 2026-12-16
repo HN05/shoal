@@ -507,9 +507,8 @@ fn a_ci_job_ranked_above_a_command_takes_a_job_s_room_first() {
     let ranked = [job.clone(), command];
     let jobs = JobsOfBuilds {
         token_cap: 15,
-        ..in_rank_order(
-            builds,
-            &ranked,
+        ..JobsOfBuilds::new(
+            in_rank_order(builds, &ranked),
             (super::super::concurrency::Memory::Healthy, Vec::new()),
         )
     };
@@ -517,6 +516,7 @@ fn a_ci_job_ranked_above_a_command_takes_a_job_s_room_first() {
         free: Some((1 << 30) + 1),
         overcommitted: 0,
         booking: None,
+        booked_band: None,
         behind_unestimated: false,
     };
     assert_eq!(jobs.grants(room, &[]).tokens, [(job, 2)]);

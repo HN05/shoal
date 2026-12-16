@@ -31,6 +31,7 @@ fn room(left: u64) -> Room {
         free: Some(left),
         overcommitted: 0,
         booking: None,
+        booked_band: None,
         behind_unestimated: false,
     }
 }
@@ -46,7 +47,7 @@ fn grants(
     mut room: Room,
     token_cap: u32,
 ) -> Vec<(QueueEntryId, u32)> {
-    tokens(builds, memory, &mut room, token_cap)
+    tokens(builds, memory, &mut room, (token_cap, &|_| false))
 }
 
 #[test]
@@ -405,6 +406,7 @@ fn a_starting_build_takes_what_the_running_builds_tokens_leave() {
         starting: vec![starting("s")],
         memory: Memory::Healthy,
         token_cap: 15,
+        bands: HashMap::new(),
     };
     let granted = jobs.grants(room(2 * GIB + GIB / 2), &[id("s")]);
     assert_eq!(granted.tokens, vec![(Build::Run(id("a")), 2)]);
@@ -579,4 +581,66 @@ fn a_build_sheds_only_tokens_beyond_the_jobs_it_started_with() {
 
     build.at_start = 8;
     assert!(!build.sheds(), "{build:?}");
+}
+
+/// A running build's grants beside a build that waits for memory, booked
+/// now with nothing to spare, as a pass with a backlog sees it: the
+/// running build ranks in `running`, the booked one in `booked`.
+fn beside_a_booking_now(running: Band, booked: Band) -> Vec<(Build, u32)> {
+    let (_, controlled) = build("a", 1);
+    let builds = vec![(Build::Run(id("a")), controlled)];
+    let jobs = JobsOfBuilds {
+        bands: HashMap::from([(Build::Run(id("a")), running)]),
+        token_cap: 15,
+        ..JobsOfBuilds::new(builds, (Memory::Healthy, Vec::new()))
+    };
+    let room = Room {
+        booking: Some(Booking::now()),
+        booked_band: Some(booked),
+        ..room(8 * GIB)
+    };
+    jobs.grants(room, &[]).tokens
+}
+
+fn ranked(priority: shoal_protocol::priority::Priority) -> Band {
+    Band::Ranked {
+        priority,
+        tier: shoal_protocol::rank::Tier::Finishing,
+    }
+}
+
+/// A running build of the waiting build's band or above takes the memory
+/// that build waits for, as its running memory does, so its jobs grow
+/// past the booking. One the booked build outranks waits as a start below
+/// the booking does, so the booked build keeps its turn.
+#[test]
+fn a_running_build_of_the_booked_band_or_above_grows_past_its_booking() {
+    use shoal_protocol::priority::Priority;
+    let (high, normal) = (ranked(Priority::URGENT), ranked(Priority::NORMAL));
+    let grown = [(Build::Run(id("a")), 2)];
+    assert_eq!(beside_a_booking_now(high, normal), grown);
+    assert_eq!(beside_a_booking_now(normal, normal), grown);
+    assert!(beside_a_booking_now(normal, high).is_empty());
+}
+
+/// Behind a waiting build without an estimate, nothing grows, whatever
+/// its rank: that build's need is unknown.
+#[test]
+fn no_build_grows_behind_a_build_without_an_estimate() {
+    use shoal_protocol::priority::Priority;
+    let (_, controlled) = build("a", 1);
+    let jobs = JobsOfBuilds {
+        bands: HashMap::from([(Build::Run(id("a")), ranked(Priority::URGENT))]),
+        token_cap: 15,
+        ..JobsOfBuilds::new(
+            vec![(Build::Run(id("a")), controlled)],
+            (Memory::Healthy, Vec::new()),
+        )
+    };
+    let room = Room {
+        behind_unestimated: true,
+        booked_band: Some(ranked(Priority::NORMAL)),
+        ..room(8 * GIB)
+    };
+    assert!(jobs.grants(room, &[]).tokens.is_empty());
 }

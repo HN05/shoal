@@ -27,6 +27,8 @@ use std::time::Duration;
 pub struct Ranked {
     pub givers_in_stop_order: Vec<Giver>,
     pub builds_highest_first: Vec<Build>,
+    /// The band each running build ranks in, where it ranks in one.
+    pub build_bands: HashMap<Build, Band>,
 }
 
 impl Agents {
@@ -54,11 +56,16 @@ impl Agents {
             .collect();
         let mut givers = Vec::new();
         let mut builds = Vec::new();
+        let mut build_bands = HashMap::new();
         for stop in order.stops() {
-            match (&stop.work, &stop.space) {
-                (Work::Run(id), _) => builds.push(Build::Run(id.clone())),
-                (Work::Job, Some(space)) => builds.push(Build::Job(space.clone())),
-                _ => {}
+            let build = match (&stop.work, &stop.space) {
+                (Work::Run(id), _) => Some(Build::Run(id.clone())),
+                (Work::Job, Some(space)) => Some(Build::Job(space.clone())),
+                _ => None,
+            };
+            if let Some(build) = build {
+                build_bands.extend(stop.band.map(|band| (build.clone(), band)));
+                builds.push(build);
             }
             let Some(band) = stop.band else {
                 continue;
@@ -89,6 +96,7 @@ impl Agents {
         Ok(Ranked {
             givers_in_stop_order: givers,
             builds_highest_first: builds,
+            build_bands,
         })
     }
 

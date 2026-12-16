@@ -574,8 +574,8 @@ impl<'a> AdmissionPass<'a> {
         if after_stop && !self.recovered {
             return Ok(Weighed::LeftOut);
         }
-        let fit =
-            (self.build_fit(entry)).map_err(|held| self.builds.held((memory, slotted), *held))?;
+        let fit = (self.build_fit(entry))
+            .map_err(|held| (self.builds).held((memory, slotted, entry.band), *held))?;
         self.builds.passed(fit.pass);
         self.rooms.start(memory, slotted);
         // A won job's claim counted it already.
@@ -747,6 +747,7 @@ impl AdmissionPass<'_> {
             free,
             overcommitted: self.limits.budget.map_or(0, |budget| budget.deficit),
             booking: self.builds.booking,
+            booked_band: self.builds.booked_band,
             behind_unestimated: self.builds.unestimated_waits,
         }
     }
@@ -769,6 +770,9 @@ struct Builds<'a> {
     /// Whether the booked build is a CI job, which takes one of those
     /// slots at its booking.
     booked_job: bool,
+    /// The band of the booked build, which running builds of that band or
+    /// above pass when they grow.
+    booked_band: Option<Band>,
 }
 
 /// A build as a booking weighs it: what it is expected to use and to take,
@@ -845,6 +849,7 @@ impl<'a> Builds<'a> {
             booking: None,
             gated_jobs,
             booked_job: false,
+            booked_band: None,
         }
     }
 
@@ -886,7 +891,7 @@ impl<'a> Builds<'a> {
     /// for the first that waits for memory with an estimate. A build counts
     /// as waiting only for memory, which every build takes, rather than a
     /// limit of its kind, such as `machine.max_jobs`.
-    fn held(&mut self, (memory, job): (Option<u64>, bool), held: Held) -> Unfit {
+    fn held(&mut self, (memory, job, band): (Option<u64>, bool, Band), held: Held) -> Unfit {
         let for_memory = matches!(
             held.unfit,
             Some(HeldBy::Memory { .. } | HeldBy::Unestimated)
@@ -899,6 +904,7 @@ impl<'a> Builds<'a> {
         match (held.unfit, memory, self.booking) {
             (Some(HeldBy::Memory { needed, left, .. }), Some(_), None) => {
                 self.booked_job = job;
+                self.booked_band = Some(band);
                 self.book(needed, left, held.target)
             }
             (unfit, ..) => unfit,

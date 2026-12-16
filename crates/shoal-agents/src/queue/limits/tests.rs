@@ -2307,3 +2307,56 @@ fn a_won_hand_over_s_agent_takes_its_claimed_slot_and_honors_pressure() {
         assert!(started.is_empty(), "{carried:?}: {started:?}");
     }
 }
+
+/// A running command under a jobserver, ranked in `band`, beside a CI job
+/// of normal priority that waits for memory: the job books its start, and
+/// the command grows past that booking only where it ranks with the job or
+/// above it.
+fn grants_beside_a_waiting_job(band: Band) -> Vec<(concurrency::Build, u32)> {
+    let command = concurrency::Build::Run("command".into());
+    let controlled = concurrency::Controlled {
+        per_job: concurrency::PerJob::flat(GIB, 0, 0),
+        jobserver: true,
+        granted: 0,
+        reported: shoal_protocol::runs::Tokens::default(),
+        at_start: 0,
+        young_jobs: 0,
+        using: GIB,
+        ends_in: None,
+    };
+    let jobs_of_builds = concurrency::JobsOfBuilds {
+        bands: HashMap::from([(command.clone(), band)]),
+        token_cap: 15,
+        ..concurrency::JobsOfBuilds::new(
+            vec![(command, controlled)],
+            (concurrency::Memory::Healthy, Vec::new()),
+        )
+    };
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 8 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        jobs_of_builds,
+        ..dynamic(free(8 * GIB))
+    };
+    let waiting = ranked(job("rust", 20 * GIB), Priority::NORMAL, Tier::Finishing);
+    let pass = super::admit(&[], &[waiting], &limits, false);
+    assert!(pass.admitted.is_empty());
+    pass.grants.tokens
+}
+
+#[test]
+fn a_pass_grows_only_the_running_builds_that_rank_with_the_booked_one_or_above() {
+    let grown = [(concurrency::Build::Run("command".into()), 1)];
+    assert_eq!(
+        grants_beside_a_waiting_job(band(Priority::URGENT, Tier::Finishing)),
+        grown
+    );
+    assert_eq!(
+        grants_beside_a_waiting_job(band(Priority::NORMAL, Tier::Finishing)),
+        grown
+    );
+    assert!(grants_beside_a_waiting_job(band(Priority::LOW, Tier::Finishing)).is_empty());
+}

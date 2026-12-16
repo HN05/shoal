@@ -931,7 +931,12 @@ any command:
   and the job it lets start fits what the pass leaves free beside the
   running work without displacing any. Below a booking, it fits beside the
   booked build or its command is predicted to end first, as a build that
-  passes a booking does. Behind a build without an estimate, none grows.
+  passes a booking does. A build of the booked build's band or above needs
+  only the free memory: running work goes before waiting work of its band,
+  so its jobs take memory the booked build waits for, as its own memory
+  does. The booked build then waits at most until those builds end, since
+  no build starts past its booking. Behind a build without an estimate,
+  none grows.
 - A command gets at most a token for each core beside its own job.
 - Where the running work's reservations pass what is free, the
   lowest-ranked commands lose tokens until they no longer do.
