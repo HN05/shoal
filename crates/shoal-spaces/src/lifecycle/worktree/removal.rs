@@ -142,10 +142,8 @@ impl WorktreeStage {
     }
 
     /// The same stage for a worktree the space holds without working
-    /// there. The holder's disposal policy is its own: the held worktree
-    /// keeps its work as any worktree does.
-    pub(in crate::lifecycle) fn held(mut self) -> Self {
-        self.workspace.disposable = false;
+    /// there, which [`Spaces::workspace_in`] loads as not disposable.
+    pub(in crate::lifecycle) fn held(self) -> Self {
         Self {
             leases: false,
             ..self

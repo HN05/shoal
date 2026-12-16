@@ -2093,6 +2093,39 @@ async fn a_disposable_holder_keeps_the_work_of_a_worktree_it_takes() {
 }
 
 #[tokio::test]
+async fn a_disposable_holder_keeps_a_worktree_whose_files_a_checkpoint_cannot_keep() {
+    let (manager, holder) = workspace_of_kind(true).await;
+    let worker = manager
+        .create_workspace(holder.repository_id(), "worker".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &holder.id, &worker).await;
+    // A nested repository is a file no checkpoint keeps.
+    let nested = worker.path.join("nested");
+    git(&worker.path, &["init", "-q", nested.to_str().unwrap()]);
+    let unsaved = UnsavedWork::default();
+    (manager.spaces)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&worker.id),
+            manual(&unsaved, false),
+        )
+        .await
+        .unwrap();
+
+    let refused = (manager.spaces)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&holder.id),
+            manual(&unsaved, false),
+        )
+        .await;
+
+    assert!(refused.is_err(), "the holder went");
+    assert!(nested.exists());
+}
+
+#[tokio::test]
 async fn a_held_worktree_that_does_not_open_again_stays_in_its_record() {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager

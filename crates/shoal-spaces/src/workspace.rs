@@ -267,6 +267,11 @@ pub(crate) fn recorded_workspace_in(
         &mut workspace,
     )?;
     super::spaces::load_states(db, records, std::slice::from_mut(&mut workspace))?;
+    // A disposable space's policy covers only the worktree it works in: a
+    // worktree it holds keeps its work as any worktree does.
+    if shoal_store::spaces::worktree_of(db.state(), id).as_ref() != Some(worktree) {
+        workspace.disposable = false;
+    }
     Ok(Some(workspace))
 }
 
