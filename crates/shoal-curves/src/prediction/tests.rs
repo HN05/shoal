@@ -146,6 +146,46 @@ fn a_doubled_step_starts_the_matching_over() {
     assert_eq!(matcher.prediction().unwrap().per_unit, 8 * GIB);
 }
 
+#[test]
+fn a_run_that_peaks_again_past_its_prediction_falls_short_by_the_excess() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    let mut late_peak = BUILD.to_vec();
+    late_peak[10] = 3 * GIB;
+    matcher.follow(&so_far(&late_peak, 10, None));
+    assert_eq!(matcher.shortfall(), Some(0));
+    matcher.follow(&so_far(&late_peak, 11, None));
+    assert_eq!(matcher.shortfall(), Some(2 * GIB));
+}
+
+#[test]
+fn a_run_short_at_higher_concurrency_falls_short_by_each_unit_excess() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    let mut late_peak: Vec<u64> = BUILD.iter().map(|memory| memory * 4).collect();
+    late_peak[10] = 6 * GIB;
+    matcher.follow(&so_far(&late_peak, 11, Some(4)));
+    assert_eq!(matcher.shortfall(), Some(2 * GIB));
+}
+
+#[test]
+fn a_run_never_predicted_has_no_shortfall() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, MIN_MATCHED_STEPS - 1, None));
+    assert_eq!(matcher.shortfall(), None);
+}
+
+#[test]
+fn a_doubled_step_compares_no_step_before_its_prediction_again() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, 9, None));
+    let doubled = Curve::new(10, so_far(&BUILD, 5, None).steps().to_vec());
+    matcher.follow(&doubled);
+    assert_eq!(matcher.shortfall(), Some(0));
+}
+
 /// A curve of `steps` steps of 64 MiB to 16 GiB.
 fn memories() -> impl Strategy<Value = Vec<u64>> {
     prop::collection::vec(64 * MIB..16 * GIB, MIN_MATCHED_STEPS + 1..60)

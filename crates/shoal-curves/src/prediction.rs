@@ -6,8 +6,10 @@ use std::time::Duration;
 use crate::curve::{Curve, Step};
 
 mod forecast;
+mod shortfall;
 mod warping;
 pub use forecast::Forecast;
+use shortfall::Shortfall;
 use warping::Warping;
 
 /// The fewest earlier runs with a curve a key needs for a prediction.
@@ -60,6 +62,8 @@ pub struct Matcher {
     matched: usize,
     /// How many of those held a reading.
     points: usize,
+    prediction: Option<Prediction>,
+    shortfall: Shortfall,
 }
 
 /// An earlier run as the matching reads it.
@@ -129,6 +133,8 @@ impl Matcher {
             step: Duration::ZERO,
             matched: 0,
             points: 0,
+            prediction: None,
+            shortfall: Shortfall::default(),
         })
     }
 
@@ -148,12 +154,19 @@ impl Matcher {
             .steps()
             .get(self.matched..complete)
             .unwrap_or_default();
-        for step in unmatched.iter().flatten() {
+        for (offset, step) in unmatched.iter().enumerate() {
+            let Some(step) = step else { continue };
+            let index = u32::try_from(self.matched + offset).unwrap_or(u32::MAX);
+            self.shortfall.compare(self.step * index, self.step, step);
             let point = Point::of(step);
             for earlier in &mut self.earlier {
                 earlier.warping.advance(&point, &earlier.points);
             }
             self.points += 1;
+            self.prediction = self.predict();
+            if let Some(prediction) = self.prediction {
+                self.shortfall.predicted(prediction.per_unit);
+            }
         }
         self.matched = self.matched.max(complete);
     }
@@ -162,6 +175,7 @@ impl Matcher {
         self.step = step;
         self.matched = 0;
         self.points = 0;
+        self.prediction = None;
         for earlier in &mut self.earlier {
             earlier.warping = Warping::default();
         }
@@ -172,6 +186,17 @@ impl Matcher {
     /// [`NEIGHBOUR_DISTANCE`], or the run has run past the end of every
     /// neighbour.
     pub fn prediction(&self) -> Option<Prediction> {
+        self.prediction
+    }
+
+    /// The most bytes a matched step of the run used beyond the least it
+    /// was predicted to need before that step; none before its first
+    /// prediction.
+    pub fn shortfall(&self) -> Option<u64> {
+        self.shortfall.most()
+    }
+
+    fn predict(&self) -> Option<Prediction> {
         if self.points < MIN_MATCHED_STEPS {
             return None;
         }

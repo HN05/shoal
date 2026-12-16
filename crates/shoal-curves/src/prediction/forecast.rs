@@ -12,7 +12,6 @@ use crate::{
 pub struct Forecast {
     recording: Recording,
     matcher: Matcher,
-    prediction: Option<Prediction>,
 }
 
 impl Forecast {
@@ -23,14 +22,12 @@ impl Forecast {
         Some(Self {
             recording: Recording::new(READ_STEP),
             matcher: Matcher::new(earlier)?,
-            prediction: None,
         })
     }
 
     pub fn record(&mut self, reading: Reading) {
         self.recording.record(reading);
         self.matcher.follow(&self.recording.curve());
-        self.prediction = self.matcher.prediction();
     }
 
     /// Count nothing over the time until `at` after the run started, as
@@ -40,6 +37,12 @@ impl Forecast {
     }
 
     pub fn prediction(&self) -> Option<Prediction> {
-        self.prediction
+        self.matcher.prediction()
+    }
+
+    /// How far the run used more than it was predicted to need, as
+    /// [`Matcher::shortfall`] says.
+    pub fn shortfall(&self) -> Option<u64> {
+        self.matcher.shortfall()
     }
 }
