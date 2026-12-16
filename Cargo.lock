@@ -5581,6 +5581,9 @@ dependencies = [
 name = "shoal-rpc"
 version = "0.1.0"
 dependencies = [
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 
