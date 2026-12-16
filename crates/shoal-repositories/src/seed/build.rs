@@ -121,6 +121,12 @@ impl Build {
         }
     }
 
+    /// Whether the Git path `file` is one of the presets' build inputs. A
+    /// command of the repository's own names none.
+    pub fn reads_input(&self, file: &str) -> bool {
+        (self.presets().iter()).any(|preset| preset.reads_input(file))
+    }
+
     fn presets(&self) -> &[Preset] {
         match self {
             Self::Script(_) => &[],
@@ -146,14 +152,11 @@ impl Previous {
         (self.settings != *settings || self.may_have_changed(preset)).then_some(Reset::Own)
     }
 
-    /// Whether `preset`'s reset files changed since this build, which is
+    /// Whether `preset`'s build inputs changed since this build, which is
     /// unknown once the repository lost its commit.
     fn may_have_changed(&self, preset: Preset) -> bool {
-        self.changed.as_ref().is_none_or(|changed| {
-            changed
-                .iter()
-                .any(|file| (preset.reset_files().iter()).any(|pattern| names(pattern, file)))
-        })
+        (self.changed.as_ref())
+            .is_none_or(|changed| changed.iter().any(|file| preset.reads_input(file)))
     }
 }
 
@@ -181,18 +184,6 @@ pub fn tracks_env(seed: &Seed, presets: &[Preset]) -> bool {
                 .filter_map(|preset| preset.seed_tracks_env())
                 .all(|tracks| tracks)
     })
-}
-
-/// Whether the worktree-relative `pattern`, which names a file in any
-/// directory after a leading `**/`, names `file` as Git lists it.
-fn names(pattern: &str, file: &str) -> bool {
-    match pattern.strip_prefix("**/") {
-        Some(name) => file
-            .rsplit_once('/')
-            .map_or(file, |(_, last)| last)
-            .eq(name),
-        None => file == pattern,
-    }
 }
 
 fn step(command: &SeedCommand) -> Step {

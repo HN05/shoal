@@ -242,7 +242,7 @@ Otherwise it first runs `cargo clean --workspace` when any of these holds:
 - its settings changed since the snapshot's build;
 - the snapshot's commit is gone;
 - the new commit changes `Cargo.lock`, a `Cargo.toml`, `rust-toolchain`,
-  `rust-toolchain.toml` or `.cargo/config.toml`.
+  `rust-toolchain.toml`, `.cargo/config` or `.cargo/config.toml`.
 
 `cargo clean --workspace` deletes the workspace crates' outputs and keeps the
 third-party ones. Other builds start from the outputs the seed has.

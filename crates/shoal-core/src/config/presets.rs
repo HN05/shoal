@@ -102,20 +102,40 @@ impl Preset {
         }
     }
 
-    /// The worktree-relative files whose change makes the seed build run
-    /// [`Self::reset_command`] first; a leading `**/` names the file in any
-    /// directory.
-    pub fn reset_files(self) -> &'static [&'static str] {
+    /// The worktree-relative files that decide what the tool builds or
+    /// installs besides the repository's own code: a change to one makes
+    /// the seed build run [`Self::reset_command`] first, and two commits
+    /// that agree on them share their third-party outputs. A leading `**/`
+    /// names the file in any directory.
+    pub fn build_inputs(self) -> &'static [&'static str] {
         match self {
             Self::Cargo => &[
                 "Cargo.lock",
                 "**/Cargo.toml",
                 "rust-toolchain",
                 "rust-toolchain.toml",
+                ".cargo/config",
                 ".cargo/config.toml",
             ],
-            _ => &[],
+            Self::Npm => &["package-lock.json", "**/package.json", ".npmrc"],
+            Self::Pnpm => &[
+                "pnpm-lock.yaml",
+                "pnpm-workspace.yaml",
+                "**/package.json",
+                ".npmrc",
+            ],
+            Self::Yarn => &["yarn.lock", "**/package.json", ".yarnrc", ".yarnrc.yml"],
+            Self::Bun => &["bun.lock", "bun.lockb", "**/package.json", "bunfig.toml"],
+            Self::Go | Self::Xcode | Self::Zig | Self::Ccache => &[],
         }
+    }
+
+    /// Whether the Git path `file` is one of [`Self::build_inputs`].
+    pub fn reads_input(self, file: &str) -> bool {
+        (self.build_inputs().iter()).any(|pattern| match pattern.strip_prefix("**/") {
+            Some(name) => file.rsplit_once('/').map_or(file, |(_, last)| last) == name,
+            None => file == *pattern,
+        })
     }
 
     /// The worktree-relative seed output new workspaces start with, if the
@@ -256,3 +276,6 @@ pub(crate) fn validate(presets: &[Preset]) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
