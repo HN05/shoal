@@ -23,6 +23,7 @@ impl RunHistory {
             active: Some(active(run.duration.as_secs(), &pauses)),
             whole: run.whole,
             oom_killed: run.oom_killed,
+            jobs: run.curve.most_jobs(),
         };
         if Measure::Memory.observe(ran).is_some() {
             self.0.push((key.clone(), ran));
@@ -43,6 +44,7 @@ impl Runs for RunHistory {
                 Some(Observed {
                     key: (key.kind().as_str().to_owned(), key.stored().text()),
                     observation: measure.observe(*ran)?,
+                    jobs: ran.jobs,
                 })
             })
             .collect()

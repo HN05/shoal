@@ -50,6 +50,14 @@ impl Curve {
         self.steps.iter().flatten().filter_map(per_job).max()
     }
 
+    /// The most jobs Shoal let the run run at once, none where it gave it
+    /// no concurrency.
+    pub fn most_jobs(&self) -> Option<u32> {
+        (self.steps.iter().flatten())
+            .filter_map(|step| step.concurrency)
+            .max()
+    }
+
     pub fn fifo_use(&self) -> FifoUse {
         FifoUse::of_run(self.steps.iter().flatten().map(|step| step.fifo))
     }

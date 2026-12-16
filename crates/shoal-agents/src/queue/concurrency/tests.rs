@@ -199,6 +199,8 @@ fn a_build_counts_its_jobs_at_the_cost_its_runs_recorded() {
             source: EstimateSource::Own,
         }),
         reads_fifo: Some(true),
+        model: None,
+        predicted_per_job: None,
     };
     let per_job = PerJob::of(&estimate(20 * GIB, GIB), jobs, 16);
     assert_eq!(per_job.expected(1, 0, 0), 3 * GIB);
@@ -213,6 +215,8 @@ fn a_build_whose_runs_never_took_a_token_counts_at_its_whole_estimate() {
             source: EstimateSource::Own,
         }),
         reads_fifo: Some(false),
+        model: None,
+        predicted_per_job: None,
     };
     let per_job = PerJob::of(&estimate(6 * GIB, GIB), jobs, 16);
     assert_eq!(per_job.expected(1, 0, 0), 6 * GIB);

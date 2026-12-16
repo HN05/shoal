@@ -1,0 +1,305 @@
+use super::*;
+
+const GIB: u64 = 1 << 30;
+
+fn exact(jobs: u32, gib: f64) -> AtJobs {
+    AtJobs {
+        jobs,
+        observation: Observation::Exact((gib * GIB as f64) as u64),
+    }
+}
+
+fn stopped(jobs: u32, gib: f64) -> AtJobs {
+    AtJobs {
+        jobs,
+        observation: Observation::AtLeast((gib * GIB as f64) as u64),
+    }
+}
+
+/// The runs of each key, each with the jobs it ran or none.
+#[derive(Debug)]
+struct Keys(Vec<(&'static str, Option<u32>, Observation)>);
+
+impl Runs for Keys {
+    fn observed(&self, scope: Scope<'_>, _measure: Measure) -> Vec<Observed> {
+        (self.0.iter())
+            .filter(|(key, ..)| scope.holds(&command(key)))
+            .map(|(key, jobs, observation)| Observed {
+                key: ("command".to_owned(), (*key).to_owned()),
+                observation: *observation,
+                jobs: *jobs,
+            })
+            .collect()
+    }
+}
+
+fn command(name: &str) -> RunKey {
+    RunKey::Command(shoal_protocol::runs::CommandKey::Named(name.to_owned()))
+}
+
+fn gib(bytes: u64) -> f64 {
+    bytes as f64 / GIB as f64
+}
+
+#[test]
+fn a_fit_separates_a_build_s_overhead_from_what_each_job_adds() {
+    let runs = [(1, 5.0), (4, 8.0), (8, 12.0)].repeat(3);
+    let runs: Vec<AtJobs> = runs
+        .into_iter()
+        .map(|(jobs, gib)| exact(jobs, gib))
+        .collect();
+
+    let fit = Fit::of(&runs).unwrap();
+
+    assert_eq!((fit.base, fit.per_job), (4.0 * GIB as f64, GIB as f64));
+    assert_eq!(fit.jobs, 8);
+}
+
+#[test]
+fn one_run_far_from_the_rest_moves_the_fit_little() {
+    let runs = [(1, 5.0), (2, 6.0), (4, 8.0), (8, 12.0)].repeat(3);
+    let mut runs: Vec<AtJobs> = runs
+        .into_iter()
+        .map(|(jobs, gib)| exact(jobs, gib))
+        .collect();
+    runs.push(exact(8, 40.0));
+
+    let fit = Fit::of(&runs).unwrap();
+
+    assert!(gib(fit.per_job as u64) < 1.5, "{fit:?}");
+}
+
+#[test]
+fn a_number_of_jobs_few_whole_runs_ran_sets_nothing() {
+    let mut runs: Vec<AtJobs> = [3.0, 2.0, 4.0, 3.5].map(|gib| exact(1, gib)).into();
+    runs.extend([exact(2, 7.5), exact(2, 7.0)]);
+
+    let fit = Fit::of(&runs).unwrap();
+
+    assert_eq!((fit.per_job, fit.jobs), (0.0, 1));
+}
+
+#[test]
+fn runs_at_one_number_of_jobs_cost_no_more_per_job_up_to_it() {
+    let runs = [exact(1, 5.0), exact(1, 6.0), exact(1, 7.0)];
+
+    let fit = Fit::of(&runs).unwrap();
+
+    assert_eq!(fit.per_job, 0.0);
+    assert_eq!(fit.at(1), 6.0 * GIB as f64);
+}
+
+#[test]
+fn a_fit_needs_three_whole_runs_at_one_number_of_jobs() {
+    let runs = [exact(1, 5.0), stopped(4, 30.0), exact(4, 8.0)];
+    assert_eq!(Fit::of(&runs), None);
+}
+
+#[test]
+fn errors_are_per_job_against_the_runs_before_and_skip_runs_past_their_jobs() {
+    let runs = [
+        exact(2, 6.0),
+        exact(2, 6.0),
+        exact(2, 6.0),
+        exact(2, 8.0),
+        exact(4, 9.0),
+    ];
+
+    let errors = errors(&runs);
+
+    assert_eq!(errors, vec![GIB as f64]);
+}
+
+#[test]
+fn a_stopped_run_counts_as_an_error_only_past_the_fit() {
+    let runs = [
+        exact(1, 6.0),
+        exact(1, 6.0),
+        exact(1, 6.0),
+        stopped(1, 4.0),
+        stopped(1, 7.0),
+    ];
+    assert_eq!(errors(&runs), vec![GIB as f64]);
+}
+
+#[test]
+fn a_floor_holds_from_the_fewest_jobs_a_stopped_run_ran() {
+    let runs = [exact(2, 6.0), stopped(8, 20.0), stopped(4, 14.0)];
+
+    let floor = floor(&runs).unwrap();
+
+    assert_eq!((floor.jobs, gib(floor.bytes)), (4, 20.0));
+}
+
+#[test]
+fn a_whole_run_ends_the_floor() {
+    let runs = [stopped(4, 20.0), exact(4, 8.0)];
+    assert_eq!(floor(&runs), None);
+}
+
+/// The runs #5867 reports of `rust (fmt, clippy, test)`: 14 whole runs and
+/// two protection stops whose jobs Shoal did not record, then six whole
+/// runs at one job. Another key of the repository tells how far fits miss.
+fn reported() -> Keys {
+    let mut runs = Vec::new();
+    let unknown = [
+        9.0, 11.0, 14.0, 12.5, 16.0, 10.0, 13.0, 15.0, 11.8, 19.0, 12.0, 9.5, 17.0, 11.7,
+    ];
+    for peak in unknown {
+        runs.push(("rust", None, Observation::Exact((peak * GIB as f64) as u64)));
+    }
+    for peak in [26.53, 26.06] {
+        runs.push((
+            "rust",
+            None,
+            Observation::AtLeast((peak * GIB as f64) as u64),
+        ));
+    }
+    for peak in [5.91, 6.2, 6.46, 6.0, 6.3, 6.1] {
+        runs.push((
+            "rust",
+            Some(1),
+            Observation::Exact((peak * GIB as f64) as u64),
+        ));
+    }
+    for (at, peak) in (0..20).zip([3.0, 3.5, 2.0, 4.0, 3.2, 1.0, 3.8, 2.6]) {
+        runs.push((
+            "test",
+            Some(1 + at % 2),
+            Observation::Exact((peak * GIB as f64) as u64),
+        ));
+    }
+    Keys(runs)
+}
+
+#[test]
+fn a_build_that_ran_one_job_is_predicted_at_one_job_by_those_runs() {
+    let model = job_model(&reported(), &command("rust")).unwrap();
+
+    assert_eq!(model.fitted_jobs, 1);
+    assert_eq!(model.errors, EstimateSource::Repository);
+    let at_one = gib(model.fitted(1) + model.margin(1));
+    assert!((6.0..10.0).contains(&at_one), "{model:?}: {at_one} GiB");
+}
+
+#[test]
+fn runs_without_recorded_jobs_make_no_model() {
+    let keys = Keys(vec![
+        ("rust", None, Observation::Exact(10 * GIB)),
+        ("rust", None, Observation::Exact(12 * GIB)),
+        ("rust", None, Observation::Exact(11 * GIB)),
+    ]);
+    assert_eq!(job_model(&keys, &command("rust")), None);
+}
+
+#[test]
+fn a_key_with_enough_errors_of_its_own_reads_its_own() {
+    let mut runs: Vec<_> = (0..24)
+        .map(|at| {
+            (
+                "rust",
+                Some(1 + at % 4),
+                Observation::Exact((4 + at % 4) as u64 * GIB),
+            )
+        })
+        .collect();
+    runs.push(("test", Some(1), Observation::Exact(GIB)));
+    let model = job_model(&Keys(runs), &command("rust")).unwrap();
+
+    assert_eq!(model.errors, EstimateSource::Own);
+    assert_eq!((gib(model.base), gib(model.per_job)), (3.0, 1.0));
+    assert_eq!(model.margin_per_job, 0);
+}
+
+/// Each run of the recorded `test` command that recorded its jobs,
+/// predicted from the runs before it: its peak, the jobs it ran, and what
+/// the model at its jobs and the whole estimate predicted.
+fn replayed() -> Vec<(u64, u32, Option<u64>, u64)> {
+    let key = command("test");
+    let mut history = super::super::RunHistory::default();
+    let mut replayed = Vec::new();
+    for run in super::super::recorded::Fixture::test_runs().runs {
+        let jobs = run.curve.most_jobs();
+        let whole = run.whole && !run.oom_killed;
+        let estimate = history.expected(&key);
+        if let (Some(jobs), Some(estimate), true) = (jobs, estimate, whole) {
+            let model = job_model(&history, &key);
+            let at_jobs = model
+                .filter(|model| jobs <= model.fitted_jobs)
+                .map(|model| model.fitted(jobs) + model.margin(jobs));
+            replayed.push((run.peak_memory, jobs, at_jobs, estimate.memory));
+        }
+        history.record(&key, &run.usage());
+    }
+    replayed
+}
+
+#[test]
+fn recorded_runs_mostly_peak_within_the_model_at_their_jobs() {
+    let replayed = replayed();
+    let fitted: Vec<_> = replayed.iter().filter(|run| run.2.is_some()).collect();
+    let past: Vec<_> = (fitted.iter())
+        .filter(|run| run.0 > run.2.unwrap())
+        .collect();
+    assert!(fitted.len() >= 15, "{} runs fitted", fitted.len());
+    assert!(
+        past.len() * 100 <= fitted.len() * 15,
+        "{past:?} of {} past",
+        fitted.len()
+    );
+}
+
+#[test]
+fn recorded_runs_at_one_job_are_predicted_at_far_less_than_their_whole_estimate() {
+    let replayed = replayed();
+    let latest = &replayed[replayed.len() - 10..];
+    let model: u64 = latest.iter().filter_map(|run| run.2).sum();
+    let whole: u64 = latest.iter().map(|run| run.3).sum();
+    assert!(
+        model * 10 < whole * 6,
+        "{} GiB against {} GiB",
+        gib(model),
+        gib(whole)
+    );
+}
+
+/// What `model` counts a run at `jobs` at, its floor included.
+fn counted(model: &JobModel, jobs: u32) -> u64 {
+    (model.fitted(jobs) + model.margin(jobs)).max(model.floor(jobs))
+}
+
+fn histories() -> impl proptest::strategy::Strategy<Value = Keys> {
+    use proptest::prelude::*;
+    let run = (1..16u32, any::<bool>(), 0..32 * GIB).prop_map(|(jobs, whole, peak)| {
+        let observation = match whole {
+            true => Observation::Exact(peak),
+            false => Observation::AtLeast(peak),
+        };
+        ("rust", Some(jobs), observation)
+    });
+    proptest::collection::vec(run, 0..60).prop_map(Keys)
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A run stopped past what the model counted it at never leaves the
+    /// next model below its peak at its jobs.
+    #[test]
+    fn a_stop_past_the_model_never_leaves_it_below_that_peak(
+        mut keys in histories(),
+        jobs in 1..16u32,
+        over in 1..16 * GIB,
+    ) {
+        let Some(model) = job_model(&keys, &command("rust")) else {
+            return Ok(());
+        };
+        let peak = counted(&model, jobs) + over;
+        keys.0.push(("rust", Some(jobs), Observation::AtLeast(peak)));
+
+        let next = job_model(&keys, &command("rust"));
+
+        let next = next.expect("a stop keeps the runs a model read");
+        proptest::prop_assert!(counted(&next, jobs) >= peak, "{next:?} below {peak}");
+    }
+}

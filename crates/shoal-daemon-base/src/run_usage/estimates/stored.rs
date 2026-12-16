@@ -39,6 +39,7 @@ impl Runs for Stored<'_> {
                     Observed {
                         key: key.clone(),
                         observation,
+                        jobs: run.curve.most_jobs(),
                     },
                 ))
             }));

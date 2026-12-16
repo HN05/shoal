@@ -58,12 +58,13 @@ impl Scope<'_> {
     }
 }
 
-/// A run an estimate reads: its key, as its kind and text, and what it
-/// tells.
+/// A run an estimate reads: its key, as its kind and text, what it tells
+/// and the most jobs Shoal let it run at once, where it set them.
 #[derive(Debug, Clone)]
 pub(super) struct Observed {
     pub(super) key: (String, String),
     pub(super) observation: Observation,
+    pub(super) jobs: Option<u32>,
 }
 
 /// What a run of `key` is expected to use and how long it is expected to

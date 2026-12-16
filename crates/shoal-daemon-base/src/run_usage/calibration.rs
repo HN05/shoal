@@ -47,7 +47,7 @@ impl Observation {
         (whole && !oom_killed).then_some(Self::Exact(seconds))
     }
 
-    fn exact(self) -> Option<f64> {
+    pub(super) fn exact(self) -> Option<f64> {
         match self {
             Self::Exact(peak) => Some(peak as f64),
             Self::AtLeast(_) => None,
@@ -147,6 +147,9 @@ pub(super) struct Ran {
     pub(super) active: Option<u64>,
     pub(super) whole: bool,
     pub(super) oom_killed: bool,
+    /// The most jobs Shoal let it run at once, none where it gave it no
+    /// concurrency.
+    pub(super) jobs: Option<u32>,
 }
 
 impl Measure {

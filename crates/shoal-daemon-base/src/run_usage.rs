@@ -26,6 +26,7 @@ mod commands;
 mod curves;
 mod estimates;
 mod history;
+mod job_model;
 mod jobs;
 mod lower_bounds;
 #[cfg(test)]
@@ -35,6 +36,7 @@ use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use curves::{earlier_curves, predicted_memory};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
+pub use job_model::{COVERED_PER_JOB, JobFloor, JobModel};
 pub use jobs::{Jobs, RecordedJobCost, expected_jobs};
 pub use lower_bounds::{expected_job_memory, lower_bound_after_stop};
 
@@ -142,6 +144,7 @@ impl StoredRun {
             active: (self.duration).map(|duration| active(duration, &self.pauses)),
             whole: self.whole,
             oom_killed: self.oom_killed,
+            jobs: self.curve.most_jobs(),
         })
     }
 

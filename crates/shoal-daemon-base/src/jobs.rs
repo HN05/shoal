@@ -48,13 +48,8 @@ impl JobCost {
             return self;
         };
         if let Some(jobs) = self.jobs {
-            let job_cost = jobs.job_cost.map(|cost| crate::run_usage::RecordedJobCost {
-                bytes: cost.bytes.min(prediction.per_unit),
-                ..cost
-            });
-            let jobs = crate::run_usage::Jobs { job_cost, ..jobs };
             return Self {
-                jobs: Some(jobs),
+                jobs: Some(jobs.predicted(prediction.per_unit)),
                 predicted_floor: Some(crate::run_usage::predicted_memory(&estimate, &prediction)),
                 ..self
             };

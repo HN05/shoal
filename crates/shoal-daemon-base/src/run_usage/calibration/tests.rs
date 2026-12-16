@@ -127,6 +127,7 @@ fn ran(estimate: Option<u64>, whole: bool, oom_killed: bool) -> Ran {
         active: None,
         whole,
         oom_killed,
+        jobs: None,
     }
 }
 
@@ -350,7 +351,7 @@ proptest::proptest! {
     ) {
         let admitted = own_estimate(&history).map(|estimate| estimate.memory);
         let peak = admitted.unwrap_or(0) + over;
-        let ran = Ran { peak, estimate: admitted, active: None, whole: oom_killed, oom_killed };
+        let ran = Ran { peak, estimate: admitted, active: None, whole: oom_killed, oom_killed, jobs: None };
         let observed = Measure::Memory.observe(ran);
         proptest::prop_assert_eq!(observed, Some(Observation::AtLeast(peak)));
         history.0.extend(observed);

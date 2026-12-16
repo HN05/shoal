@@ -25,6 +25,8 @@ fn cost(under_jobserver: bool) -> JobCost {
             source: EstimateSource::Own,
         }),
         reads_fifo: Some(true),
+        model: None,
+        predicted_per_job: None,
     };
     JobCost {
         estimate: Some(estimate),

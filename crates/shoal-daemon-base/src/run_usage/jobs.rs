@@ -5,13 +5,38 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::runs::EstimateSource;
 use shoal_store::{Key, State};
 
-use super::{BY_REPOSITORY, RunKey, RunsKind};
+use super::{
+    BY_REPOSITORY, RunKey, RunsKind,
+    estimates::stored::Stored,
+    job_model::{JobModel, job_model},
+};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Jobs {
+    /// What a job costs past the jobs `model` read.
     pub job_cost: Option<RecordedJobCost>,
     /// None while no run showed either.
     pub reads_fifo: Option<bool>,
+    pub model: Option<JobModel>,
+    /// What a running build's prediction says each of its jobs costs from
+    /// now on.
+    pub predicted_per_job: Option<u64>,
+}
+
+impl Jobs {
+    /// What a running build's prediction of `per_unit` bytes a job lowers
+    /// each job's cost to.
+    pub fn predicted(self, per_unit: u64) -> Self {
+        let job_cost = (self.job_cost).map(|cost| RecordedJobCost {
+            bytes: cost.bytes.min(per_unit),
+            ..cost
+        });
+        Self {
+            job_cost,
+            predicted_per_job: Some(per_unit),
+            ..self
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,14 +45,24 @@ pub struct RecordedJobCost {
     pub source: EstimateSource,
 }
 
-pub fn expected_jobs(state: &State, repository: &RepositoryId, key: &RunKey) -> Jobs {
-    let own = key.runs(state, repository).into_iter();
+pub fn expected_jobs(state: &State, repository_id: &RepositoryId, key: &RunKey) -> Jobs {
+    let own = key.runs(state, repository_id).into_iter();
     let own: Vec<&Curve> = own
         .flat_map(|runs| runs.runs.iter().map(|run| &run.curve))
         .collect();
-    let repository = (state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository.as_str())))
+    let repository = (state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository_id.as_str())))
         .flat_map(|runs| runs.runs.iter().map(|run| &run.curve));
-    jobs_of(&own, repository)
+    let model = job_model(
+        &Stored {
+            state,
+            repository: repository_id,
+        },
+        key,
+    );
+    Jobs {
+        model,
+        ..jobs_of(&own, repository)
+    }
 }
 
 /// A job costs the most a job of the key's runs held, else of its
@@ -49,6 +84,8 @@ fn jobs_of<'a>(own: &[&Curve], repository: impl Iterator<Item = &'a Curve>) -> J
     Jobs {
         job_cost: cost.map(|(bytes, source)| RecordedJobCost { bytes, source }),
         reads_fifo,
+        model: None,
+        predicted_per_job: None,
     }
 }
 

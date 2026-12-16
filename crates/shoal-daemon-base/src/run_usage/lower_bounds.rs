@@ -108,6 +108,7 @@ fn stopped_run(peak: u64, admitted: Option<u64>) -> Ran {
         active: None,
         whole: false,
         oom_killed: false,
+        jobs: None,
     }
 }
 
@@ -122,13 +123,15 @@ impl<R: Runs + ?Sized> Runs for Latest<'_, R> {
     fn observed(&self, scope: Scope<'_>, measure: Measure) -> Vec<Observed> {
         let holds = scope.holds(self.key);
         let mut observed = self.runs.observed(scope, measure);
-        let latest = (self.ran.filter(|_| holds)).and_then(|ran| measure.observe(ran));
-        observed.extend(latest.map(|observation| Observed {
+        let latest = self.ran.filter(|_| holds);
+        let observation = latest.and_then(|ran| Some((measure.observe(ran)?, ran.jobs)));
+        observed.extend(observation.map(|(observation, jobs)| Observed {
             key: (
                 self.key.kind().as_str().to_owned(),
                 self.key.stored().text(),
             ),
             observation,
+            jobs,
         }));
         observed
     }

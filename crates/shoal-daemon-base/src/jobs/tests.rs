@@ -55,6 +55,8 @@ fn estimated(jobserver: bool) -> JobCost {
             source: shoal_protocol::runs::EstimateSource::Own,
         }),
         reads_fifo: Some(true),
+        model: None,
+        predicted_per_job: None,
     };
     JobCost {
         estimate: Some(shoal_protocol::runs::Estimate {
