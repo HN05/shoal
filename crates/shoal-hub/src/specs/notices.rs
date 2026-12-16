@@ -34,7 +34,7 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 14] = [
+    let actions: [(&str, Action<State>); 15] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
@@ -42,6 +42,7 @@ fn replay() -> Replay<State, State> {
         ("importSpace", import_space),
         ("importHere", import_here),
         ("removeAfterMove", remove_after_move),
+        ("restoreAfterMove", restore_after_move),
         ("submit", submit),
         ("acknowledge", acknowledge),
         ("deliver", deliver),
@@ -88,6 +89,13 @@ fn remove_after_move(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(!state.closed && state.applied == state.issued);
     let (number, change) = steps.next().unwrap();
     apply_step(state, number, change);
+    Ok(())
+}
+
+fn restore_after_move(state: &mut State, picks: &Picks) -> Result<()> {
+    remove_after_move(state, picks)?;
+    let observed = accept(Channel::Issued, state.issued, state.applied).unwrap();
+    apply(state, observed.number + 1, ThreadChange::Restored);
     Ok(())
 }
 

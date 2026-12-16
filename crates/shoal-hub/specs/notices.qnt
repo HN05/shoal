@@ -118,11 +118,20 @@ module notices {
     online' = online, active' = active,
   }
 
-  action step = any { importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
+  action restoreAfterMove = all {
+    issued == 2, latest <= issued,
+    issued' = issued, outbox' = outbox,
+    accepted' = accepted, queue' = queue,
+    applied' = 3, restored' = 4, closed' = false,
+    online' = online, active' = active,
+  }
+
+  action step = any { restoreAfterMove, importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
 
   val invariants = all {
-    issued >= accepted, (accepted >= latest or latest == issued + 1),
-    closed == (if (restored > issued) applied % 2 == 1 else latest % 2 == 1),
+    issued >= accepted,
+    (accepted >= latest or latest == issued + 1 or (issued == 2 and applied == 3 and restored == 4)),
+    closed == (if (restored > issued and applied != 3) applied % 2 == 1 else latest % 2 == 1),
     outbox.length() == 0 implies issued == accepted,
     queue.indices().forall(i => (queue[i] >= prior(queue[i]) or latest > issued) and queue[i] <= accepted),
     queue.indices().forall(i => i == 0 or queue[i - 1] < queue[i]),
@@ -156,6 +165,10 @@ module notices {
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
       .then(commit).then(removeAfterMove).then(submit).then(deliver).then(retire)
       .expect(closed and applied == 3)
+
+  run formerOwnerRestoresTest =
+    init.then(commit).then(commit).then(restoreAfterMove).then(lateClose)
+      .expect(not(closed) and restored > applied)
 
   run delayedUndoTest =
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)

@@ -321,3 +321,20 @@ async fn a_former_hubs_pending_notice_does_not_block_its_new_membership() -> Res
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_member_cannot_submit_an_out_of_range_sequence() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, hub_config()).await;
+    let sender = MemberId::from("desk");
+    let result = hub
+        .submit_notice(
+            &sender,
+            Some(sender.clone()),
+            u64::MAX,
+            change(ThreadChange::Completed),
+        )
+        .await;
+    assert!(result.is_err(), "{result:?}");
+    Ok(())
+}

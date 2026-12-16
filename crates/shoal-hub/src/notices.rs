@@ -27,7 +27,6 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
     }
     let number = cursor::issue(tx)?;
     if let Notice::Threads { opener, change } = &notice {
-        sequence::remember(tx, opener, number, *change);
         take_thread_change(tx, opener, number, *change);
     }
     if standalone {
@@ -65,6 +64,8 @@ pub fn take_thread_change(
     let Some(next) = receipts.take(opener, number, change) else {
         return false;
     };
+    cursor::advance(tx, cursor::Channel::Issued, number);
+    sequence::remember(tx, opener, number, change);
     cursor::save(tx, next);
     true
 }

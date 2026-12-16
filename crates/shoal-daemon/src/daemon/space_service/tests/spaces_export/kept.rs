@@ -527,3 +527,70 @@ async fn import_reopens_local_removal_closures_before_applying_a_carried_complet
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn restoring_a_retained_record_follows_the_new_owners_removal() -> anyhow::Result<()> {
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+    use shoal_hub::test_support::{deliver, held_calls, send_outbox};
+    use shoal_protocol::{
+        hub::link::Reply,
+        threads::{CloseCause, Outcome},
+    };
+
+    let (_a, first) = test_support::manager().await;
+    let (_b, next) = test_support::manager().await;
+    let (_c, receiver) = test_support::manager().await;
+    let writer = test_support::chat(&first, "writer", "chat", None, None).await;
+    let selector = SpaceSelector::id(&writer.id);
+    let number = local_thread(&receiver, writer.id.clone()).await?;
+    let thread = || {
+        receiver
+            .coordination
+            .thread(&*receiver, Caller::root(), number)
+    };
+    test_support::away_on_offline_machine(&first, None).await;
+    test_support::away_on_offline_machine(&next, None).await;
+    hand_over(&first, &next, &writer).await;
+    first.spaces.retire_space(&*first, &writer).await?;
+    next.spaces
+        .remove_selected(
+            &*next,
+            &selector,
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    send_outbox(&next.hub, &*next).await;
+    let pending = held_calls(&next.store.state());
+    let [(_, import), (_, removal)] = pending.as_slice() else {
+        panic!("{pending:?}")
+    };
+    for machine in [&first, &receiver] {
+        for notice in [import, removal] {
+            let reply = deliver(&machine.hub, &**machine, notice.clone()).await?;
+            assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+        }
+    }
+    assert_eq!(
+        thread().await?.resolution.map(|r| r.outcome),
+        Some(Outcome::Closed {
+            cause: CloseCause::Removal
+        })
+    );
+
+    first
+        .spaces
+        .restore_space(&*first, &selector, None, Caller::root())
+        .await?;
+    send_outbox(&first.hub, &*first).await;
+    let pending = held_calls(&first.store.state());
+    let [(_, restore)] = pending.as_slice() else {
+        panic!("{pending:?}")
+    };
+    for notice in [restore, removal] {
+        let reply = deliver(&receiver.hub, &*receiver, notice.clone()).await?;
+        assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+        assert_eq!(thread().await?.resolution, None);
+    }
+    Ok(())
+}

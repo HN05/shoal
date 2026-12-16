@@ -26,6 +26,10 @@ impl Hub {
             sender.as_ref() == Some(authenticated),
             "the notice names another sender"
         );
+        anyhow::ensure!(
+            (1..=i64::MAX as u64).contains(&number),
+            "the notice sequence is out of range"
+        );
         let id = NoticeId {
             sender: authenticated.clone(),
             number,
