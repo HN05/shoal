@@ -78,15 +78,17 @@ impl Machine {
             let left = ends.map(|ends| ends.duration_since(now));
             Resume::Restored(left)
         });
-        (self.tallies).protection_stop(&work.arrival, work.estimate);
+        let admitted_at = work.admitted_at();
+        (self.tallies).protection_stop(&work.arrival, admitted_at);
         let ran = (now, now.duration_since(since));
-        (self.estimator).ended(&work.arrival, work.estimate, ran, Ended::Protection);
+        (self.estimator).ended(&work.arrival, admitted_at, ran, Ended::Protection);
         work.state = State::Waiting {
             since: now,
             resumes,
         };
         work.after_stop = true;
         work.estimate = self.estimator.estimate(&work.arrival);
+        work.may_use = None;
     }
 }
 

@@ -26,7 +26,7 @@ use crate::queue::limits::{self, Admission, JobLimits, Limits, Waiting, Wake};
 use crate::queue::target::{CommandHold, Giver, Giving, give_back};
 use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
-use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
+use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration};
 
 use pool::Claim;
 pub(super) use pool::{Bidding, PooledEvent};
@@ -83,9 +83,12 @@ struct Work {
     state: State,
     /// Whether it has started, which a later pause or stop leaves as it is.
     started: bool,
-    /// The bytes admission counts it at, none while its estimate is
-    /// unknown, as it last joined the queue.
-    estimate: Option<u64>,
+    /// What admission counts it at, none while its estimate is unknown,
+    /// as it last joined the queue.
+    estimate: Option<Estimate>,
+    /// The bytes an idle machine let it use as its margin gave way, none
+    /// where its whole estimate fit.
+    may_use: Option<u64>,
     /// Whether protection stopped it since it last ran, so it waits for
     /// healthy readings.
     after_stop: bool,
@@ -166,18 +169,34 @@ impl Work {
         }
     }
 
+    /// The bytes admission counts it at, none while its estimate is
+    /// unknown.
+    fn expected(&self) -> Option<u64> {
+        self.estimate.map(|estimate| estimate.memory)
+    }
+
+    /// The bytes it was admitted at, as its run's record counts them: its
+    /// estimate, or the less an idle machine let it use.
+    fn admitted_at(&self) -> Option<u64> {
+        let may_use = |expected: u64| self.may_use.map_or(expected, |may| expected.min(may));
+        self.expected().map(may_use)
+    }
+
     /// A job's cost: its estimate, and its recorded run's length.
     fn job_cost(&self) -> JobCost {
-        let mut cost = cost(self.estimate);
-        if let Some(estimate) = cost.estimate.as_mut() {
-            estimate.duration = self.arrival.runs_for.map(|runs_for| ExpectedDuration {
+        let estimate = self.estimate.map(|estimate| Estimate {
+            duration: self.arrival.runs_for.map(|runs_for| ExpectedDuration {
                 seconds: runs_for.as_secs(),
                 margin: 0,
                 source: EstimateSource::Own,
                 errors: EstimateSource::Own,
-            });
+            }),
+            ..estimate
+        });
+        JobCost {
+            estimate,
+            ..JobCost::default()
         }
-        cost
     }
 
     /// When the build ends, as the timeline predicts it at `now` with its
@@ -191,7 +210,7 @@ impl Work {
         build.then(|| timeline::Running {
             margin: 0,
             holds: cap
-                .memory(self.estimate.unwrap_or(0))
+                .memory(self.expected().unwrap_or(0))
                 .max(self.arrival.peak),
             ends_in: ends.map(|ends| ends.duration_since(now)),
         })
@@ -227,7 +246,7 @@ impl Work {
                 outlasting: Some(0),
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
-                expected: self.estimate,
+                expected: self.expected(),
                 margin: 0,
                 using: arrival.peak,
             },
@@ -284,7 +303,7 @@ impl Work {
             },
             WaitKind::Review => limits::Work::OneShot { after_stop },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
-                expected: self.estimate,
+                expected: self.expected(),
                 footprint: self.footprint(),
                 runs_for: self.runs_for(),
                 after_stop,
@@ -303,10 +322,7 @@ impl Work {
                 ..
             }
         );
-        let estimated = self.estimate.map(|whole| Footprint {
-            whole,
-            central: whole,
-        });
+        let estimated = self.estimate.as_ref().map(Footprint::of);
         match paused {
             true => Some(estimated.unwrap_or_default().at_least(self.arrival.peak)),
             false => estimated,
@@ -439,6 +455,7 @@ impl Machine {
         }
         self.work.push(Work {
             estimate: self.estimator.estimate(&arrival),
+            may_use: None,
             arrival,
             state: State::queued(since),
             started: false,
@@ -467,7 +484,7 @@ impl Machine {
                     self.pooled_events.push((work.arrival.id.clone(), ended));
                 }
                 let ran = (self.now, self.now.duration_since(since));
-                (self.estimator).ended(&work.arrival, work.estimate, ran, Ended::Whole);
+                (self.estimator).ended(&work.arrival, work.admitted_at(), ran, Ended::Whole);
             }
         }
     }
@@ -741,6 +758,7 @@ impl Machine {
             displaced,
             claimants,
             displacing,
+            margin_given_way,
             ..
         } = pass.admission;
         for id in &admitted {
@@ -748,7 +766,7 @@ impl Machine {
                 Some(Claim::Offered { scarcity }) => {
                     self.bid(id, scarcity, displacing.contains(id))
                 }
-                _ => self.start(id),
+                _ => self.start(id, margin_given_way.get(id).copied()),
             }
         }
         let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
@@ -780,8 +798,9 @@ impl Machine {
         self.work.iter_mut().find(|work| work.arrival.id == *id)
     }
 
-    /// Start the waiting work `id`, or resume it where it stopped.
-    fn start(&mut self, id: &QueueEntryId) {
+    /// Start the waiting work `id`, or resume it where it stopped, letting
+    /// it use no more than `may_use` where its margin gave way.
+    fn start(&mut self, id: &QueueEntryId, may_use: Option<u64>) {
         let now = self.now;
         let Some(work) = self.find(id) else {
             return;
@@ -800,6 +819,9 @@ impl Machine {
         };
         work.after_stop = false;
         work.claim = None;
+        if may_use.is_some() {
+            work.may_use = may_use;
+        }
         if work.started {
             return;
         }
@@ -842,14 +864,6 @@ impl Machine {
         };
         work.state = State::queued(now);
         self.tallies.stops += 1;
-    }
-}
-
-/// The cost of a CI job counted at `estimate`, unknown without one.
-fn cost(estimate: Option<u64>) -> JobCost {
-    match estimate {
-        Some(memory) => JobCost::counted_at(memory),
-        None => JobCost::default(),
     }
 }
 

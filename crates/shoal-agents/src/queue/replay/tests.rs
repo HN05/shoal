@@ -380,6 +380,59 @@ fn a_job_beside_steady_outside_memory_runs_whole() {
     assert_eq!(report.finished, 1, "{}", report.render());
 }
 
+/// A CI job whose runs mostly peak at 6 GiB and one in five at 30 GiB:
+/// a 6 GiB median and a margin of about 24 GiB, which pass the 24 GiB its
+/// machine's work may use, on a machine the user works at, which keeps a
+/// margin for memory outside Shoal. The job peaks at `peak` GiB this time,
+/// and the machine is critical past 24 GiB.
+fn noisy_job_on_a_desktop(peak: u64) -> Recording {
+    let key = RunKey::CiJob {
+        workflow: "ci.yml".into(),
+        name: "rust".into(),
+    };
+    let mut history = RunHistory::default();
+    for run in 0..20 {
+        let peak = if run % 5 == 4 { 30 } else { 6 };
+        history.record(&key, &whole(run, peak * GIB));
+    }
+    Recording {
+        history: HashMap::from([("repo".into(), history)]),
+        outside: outside(6, 0, working_outside),
+        ..recording(24, vec![job("rust", 0, peak)])
+    }
+}
+
+/// What desktop showed on 2026-12-16: with no build running, the job's
+/// estimate never fit beside memory outside Shoal and its margin, so it
+/// waited for good. Its median fits, so its margin gives way.
+#[test]
+fn an_idle_machine_runs_a_job_whose_margin_alone_passes_its_room() {
+    let report = replay(
+        &noisy_job_on_a_desktop(6),
+        PAST_LIMITS,
+        Estimates::Calibrated,
+    );
+
+    assert_eq!(report.finished, 1, "{}", report.render());
+    assert_eq!(report.protection.stops(), 0, "{}", report.render());
+}
+
+/// A job started with its margin given way that protection stops past the
+/// room it had raises its estimate past that room, so it waits rather than
+/// start again where it was stopped.
+#[test]
+fn a_job_stopped_past_the_room_its_margin_gave_way_to_waits_rather_than_rerun() {
+    let report = replay(
+        &noisy_job_on_a_desktop(26),
+        PAST_LIMITS,
+        Estimates::Calibrated,
+    );
+
+    let rust = report.protection.runs["repo: ci.yml rust"];
+    assert_eq!((rust.stops, rust.repeated), (1, 0), "{}", report.render());
+    assert_eq!(report.finished, 0, "{}", report.render());
+}
+
 /// Protection stops the lowest-ranked work first, as the daemon's stop
 /// order says: a new agent before a finishing build that passed its
 /// estimate.
