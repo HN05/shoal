@@ -62,9 +62,16 @@ pub struct NewWorkspace<'a> {
     /// The commit that keeps the unsaved files the new branch starts with,
     /// as a copy another joined machine carried here does.
     pub files: Option<CommitId>,
-    /// The space that holds the new worktree, with write access, without
-    /// working there, in place of a new space whose agent works there.
-    pub held_by: Option<SpaceId>,
+    /// The space that holds the new worktree without working there, in
+    /// place of a new space whose agent works there.
+    pub held_by: Option<Holder>,
+}
+
+/// A space that holds a worktree without working there, and its access.
+#[derive(Debug, Clone)]
+pub struct Holder {
+    pub space: SpaceId,
+    pub access: crate::model::Access,
 }
 
 impl Default for NewWorkspace<'_> {
@@ -275,7 +282,9 @@ impl Spaces {
             None => SpaceName::derive(&name, "workspace"),
         };
         let mut workspace = Workspace::record(
-            held_by.clone().or(id).unwrap_or_else(SpaceId::generate),
+            (held_by.as_ref().map(|holder| holder.space.clone()))
+                .or(id)
+                .unwrap_or_else(SpaceId::generate),
             repo.id.clone(),
             name,
             path,
@@ -295,7 +304,7 @@ impl Spaces {
             .map(|converting| converting.mode().clone());
         let placement = match (converts, held_by) {
             (Some(converting), _) => Placement::Replacing(converting),
-            (None, Some(_)) => Placement::Holding,
+            (None, Some(holder)) => Placement::Holding(holder.access),
             (None, None) => Placement::Below(self.parent_link(daemon, parent).await?),
         };
         let record = Inserted {

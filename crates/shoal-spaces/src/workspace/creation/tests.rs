@@ -468,8 +468,13 @@ async fn a_space_holds_a_new_worktree_without_working_there() {
         .create_workspace(&repo.id, "holder".into(), None, None, None)
         .await
         .unwrap();
+    // The holder's access is recorded with the worktree, before Git runs.
+    let read = crate::model::Access::Read;
     let new = NewWorkspace {
-        held_by: Some(holder.id.clone()),
+        held_by: Some(crate::workspace::Holder {
+            space: holder.id.clone(),
+            access: read,
+        }),
         ..Default::default()
     };
 
@@ -486,7 +491,8 @@ async fn a_space_holds_a_new_worktree_without_working_there() {
     assert_eq!(own.as_ref(), Some(&holder.repository.worktree.id));
     let accessors = crate::accesses::records::accessors(&state, worktree);
     assert!(
-        matches!(accessors.as_slice(), [access] if access.space == holder.id && access.hold),
+        matches!(accessors.as_slice(),
+            [access] if access.space == holder.id && access.hold && access.access == read),
         "{accessors:?}"
     );
     let row = shoal_store::spaces::worktree_row(&state, worktree).unwrap();

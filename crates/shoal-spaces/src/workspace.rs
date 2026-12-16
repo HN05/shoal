@@ -40,7 +40,7 @@ pub use branches::NewWorktreeOptions;
 pub use copies::CopyPlace;
 #[cfg(any(test, feature = "test-support"))]
 pub use creation::pending_copy_source;
-pub use creation::{NewWorkspace, awaits_seeded_worktree, pending_revisions};
+pub use creation::{Holder, NewWorkspace, awaits_seeded_worktree, pending_revisions};
 pub use merge::squash_message;
 pub use ownership::VerifiedWorktree;
 

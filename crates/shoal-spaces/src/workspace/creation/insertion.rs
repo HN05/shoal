@@ -31,9 +31,10 @@ impl Spaces {
         &self,
         record: Workspace,
         worktree: WorktreePlan,
+        access: crate::model::Access,
     ) -> Result<RecordedWorkspace> {
         let inserted = Inserted {
-            placement: Placement::Holding,
+            placement: Placement::Holding(access),
             chosen: true,
             worktree,
         };
@@ -65,7 +66,7 @@ impl Spaces {
     ) -> Result<RecordedWorkspace> {
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
-            Placement::Below(_) | Placement::TakingTask | Placement::Holding => record,
+            Placement::Below(_) | Placement::TakingTask | Placement::Holding(_) => record,
         };
         ensure!(
             worktree.plan().is_some() == record.checkout.is_pending(),
@@ -133,7 +134,7 @@ fn record_workspace(
 ) -> Result<Workspace> {
     let replaced = match &placement {
         Placement::Replacing(_) => Some(&record.id),
-        Placement::Below(_) | Placement::TakingTask | Placement::Holding => None,
+        Placement::Below(_) | Placement::TakingTask | Placement::Holding(_) => None,
     };
     availability::ensure_branch_available(
         &tx.state(),
@@ -172,13 +173,12 @@ fn record_workspace(
     let worktree = record.repository.worktree.id.clone();
     // Named first, so a conversion's event names the worktree. A
     // new space's record names it from the start.
-    if !matches!(placement, Placement::Holding) {
+    if !matches!(placement, Placement::Holding(_)) {
         spaces::records::work_in(tx, &record.id, Some(&worktree));
     }
     let number = match &placement {
-        Placement::Holding => {
-            let access = crate::model::Access::Write;
-            crate::accesses::records::grant(tx, &record.id, &worktree, access, true);
+        Placement::Holding(access) => {
+            crate::accesses::records::grant(tx, &record.id, &worktree, *access, true);
             shoal_store::spaces::space(&tx.state(), &record.id)
                 .context("the space that holds the worktree went")?
                 .number
@@ -224,9 +224,9 @@ pub(super) enum Placement {
     Below(tree::Parent),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask,
-    /// Held by the space whose ID the workspace takes, which goes on
-    /// working where it did.
-    Holding,
+    /// Held, with this access, by the space whose ID the workspace takes,
+    /// which goes on working where it did.
+    Holding(crate::model::Access),
 }
 
 pub(in crate::workspace) struct RecordedWorkspace {

@@ -60,7 +60,7 @@ pub struct NewRecord {
     pub parent: SpaceId,
     /// The space that holds the worktree without working there, as
     /// [`super::NewWorkspace::held_by`] says.
-    pub held_by: Option<SpaceId>,
+    pub held_by: Option<super::creation::Holder>,
 }
 
 impl Spaces {
@@ -516,7 +516,8 @@ impl Spaces {
         let path = self
             .new_workspace_path(daemon, repo, directory, None)
             .await?;
-        let id = (new.held_by.clone().or(new.id)).unwrap_or_else(SpaceId::generate);
+        let holder = (new.held_by.as_ref()).map(|holder| holder.space.clone());
+        let id = holder.or(new.id).unwrap_or_else(SpaceId::generate);
         let state = WorkspaceState::Preparing;
         let base = Base {
             commit: at.commit.clone(),
@@ -533,8 +534,8 @@ impl Spaces {
         };
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
-        if new.held_by.is_some() {
-            return self.insert_held(workspace, plan).await;
+        if let Some(holder) = new.held_by {
+            return self.insert_held(workspace, plan, holder.access).await;
         }
         let parent = self.parent_link(daemon, new.parent).await?;
         self.insert_workspace(workspace, None, parent, plan, true)

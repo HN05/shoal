@@ -86,7 +86,10 @@ impl Spaces {
                 id: Some(removed.space_id.clone()),
                 worktree: Some(worktree.clone()),
                 parent: SpaceId::root(),
-                held_by: Some(removed.space_id.clone()),
+                held_by: Some(crate::workspace::Holder {
+                    space: removed.space_id.clone(),
+                    access: held.access,
+                }),
             };
             let kept = Kept::held(removed, &held.worktree);
             match self.reopen_kept(daemon, kept, new, warnings).await {
@@ -97,9 +100,9 @@ impl Spaces {
                         .await?;
                 }
                 Err(error) => {
-                    // One recorded before its creation failed keeps the
-                    // saved access while it waits for a retry.
-                    self.correct_held_access(&removed.space_id, worktree, held.access)
+                    // One recorded before its creation failed waits for a
+                    // retry with what it builds on.
+                    self.record_builds_on(worktree, held.worktree.builds_on)
                         .await?;
                     warnings.push(format!(
                         "the worktree its removal took, at checkpoint {} of {worktree}, did not open again; its record keeps it: {error:#}",
@@ -132,25 +135,6 @@ impl Spaces {
             }
         }
         Ok(())
-    }
-
-    /// The access to `worktree` the space `id` had, with its hold, while
-    /// the worktree is recorded.
-    async fn correct_held_access(
-        &self,
-        id: &SpaceId,
-        worktree: &shoal_ids::worktree_ids::WorktreeId,
-        access: crate::model::Access,
-    ) -> Result<()> {
-        let (id, worktree) = (id.clone(), worktree.clone());
-        (self.store)
-            .write(move |tx| {
-                if shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_some() {
-                    crate::accesses::records::grant(tx, &id, &worktree, access, true);
-                }
-                Ok(())
-            })
-            .await
     }
 
     /// The access to `worktree` the space `id` had, with its hold, in the
