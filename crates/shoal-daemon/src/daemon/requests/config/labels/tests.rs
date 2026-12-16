@@ -147,3 +147,33 @@ async fn readers_count_only_visible_spaces_and_controls_edit_their_own_worktrees
     assert!(!removed.counts.contains_key("chat-label"), "{removed:?}");
     Ok(())
 }
+
+#[tokio::test]
+async fn space_readers_cannot_discover_resources_in_a_restricted_repository() -> Result<()> {
+    let (root, manager) = manager().await;
+    let register = async |name: &str| {
+        let checkout = repository(root.path(), name);
+        manager
+            .repositories
+            .register(checkout.to_str().unwrap().into(), None, None)
+            .await
+    };
+    let first = register("first").await?;
+    let second = register("second").await?;
+    let other = chat(&manager, "other", "chat", Some(&second), None).await;
+    let own = chat(&manager, "own", "chat", Some(&first), None).await;
+    let caller = caller_in(&SpaceSelector::id(&own.id));
+    let path = manager.repositories.local_config_path(&second.id).await?;
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    std::fs::write(path, "[resources.phone]\nlabels = ['private']")?;
+    let resource = Some("resource.phone");
+    let visible = read(&manager, Caller::root(), Some(&other.id), resource).await?;
+    assert_eq!(
+        visible.entities[0].labels.0["private"],
+        [Source::Config(ConfigLayer::LocalConfig)]
+    );
+    read(&manager, &caller, Some(&other.id), resource)
+        .await
+        .unwrap_err();
+    Ok(())
+}

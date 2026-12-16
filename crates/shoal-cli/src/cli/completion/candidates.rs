@@ -73,14 +73,6 @@ impl Typed {
         }
         let paths = self.paths()?;
         match target {
-            Target::Labels => {
-                let owner = self
-                    .label_owner
-                    .unwrap_or(shoal_protocol::labels::Owner::Space);
-                let chat = crate::env::own_chat(&self.env).map(SpaceSelector::Id);
-                let names = crate::cli::ui::label_suggestions(&paths, chat, owner).await?;
-                Ok(names.into_iter().map(CompletionCandidate::new).collect())
-            }
             Target::Repositories => {
                 let repositories = crate::client::repositories::list(&paths).await?;
                 Ok(repository::repository_candidates(&repositories, current))
@@ -132,6 +124,21 @@ impl Typed {
                 Ok(coordination::blocking_space_candidates(&spaces, blocked))
             }
             Target::BlockingWork => coordination::blocking_work(paths, &spaces).await,
+            Target::Labels => {
+                let owner = self
+                    .label_owner
+                    .unwrap_or(shoal_protocol::labels::Owner::Space);
+                let context =
+                    WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
+                let space = own_space(
+                    None,
+                    crate::env::own_chat(&self.env),
+                    self.workspace_scoping(),
+                    &context,
+                );
+                let names = crate::cli::ui::label_suggestions(paths, space, owner).await?;
+                Ok(names.into_iter().map(CompletionCandidate::new).collect())
+            }
             Target::Edits => {
                 let context =
                     WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());

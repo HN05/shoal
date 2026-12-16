@@ -19,10 +19,12 @@ impl Inventory<'_> {
             .visible_repositories(self.manager, self.caller)
             .await?;
         let current = if parent.is_none() && !word.is_empty() {
-            self.manager
-                .coordination
-                .caller_repository(self.caller)
-                .await?
+            let repository = self.context_repository().await?;
+            ensure!(
+                repository.is_some() || repos.len() == 1,
+                "name the repository for {word}, for example r12/{word}/labels"
+            );
+            repository
         } else {
             None
         };
