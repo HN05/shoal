@@ -20,7 +20,7 @@ pub(super) async fn authorize(
             anyhow::bail!("only the user can edit shared repository settings")
         }
         EditTarget::Worktree(_) => Ok(()),
-        _ => {
+        EditTarget::Machine(_) | EditTarget::Profile(_) | EditTarget::Resource(_) => {
             manager
                 .coordination
                 .administer(manager, caller, method, None)
@@ -40,7 +40,7 @@ pub(super) async fn edit(
     let selector = target.selector();
     let context = match target {
         EditTarget::Profile(_) | EditTarget::Resource(_) => context,
-        _ => None,
+        EditTarget::Repository(_) | EditTarget::Worktree(_) | EditTarget::Machine(_) => None,
     };
     match &target {
         EditTarget::Worktree(number) => worktree(manager, caller, *number, change).await?,

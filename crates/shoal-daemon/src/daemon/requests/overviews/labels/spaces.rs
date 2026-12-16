@@ -29,15 +29,15 @@ impl Inventory<'_> {
                     report.entities.push(space_group(&space));
                 }
             }
-            if word.is_empty() || word.starts_with('t') {
-                if let Err(error) = self.threads(&space, word, report).await {
-                    if !word.is_empty() {
-                        return Err(error);
-                    }
-                    report
-                        .partial
-                        .push(format!("{}/t", Selector::Space(space.number)));
+            if (word.is_empty() || word.starts_with('t'))
+                && let Err(error) = self.threads(&space, word, report).await
+            {
+                if !word.is_empty() {
+                    return Err(error);
                 }
+                report
+                    .partial
+                    .push(format!("{}/t", Selector::Space(space.number)));
             }
         }
         Ok(())
