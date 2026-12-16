@@ -18,7 +18,7 @@ use crate::{
     config::repo::Placement,
     env::Environment,
     sessions::{
-        HostName, Origin,
+        HostName, Origin, OriginExt as _,
         rex::{Block, Rex as Server},
     },
 };
@@ -35,6 +35,10 @@ impl Host for Rex {
     /// A Rex block, which names its session and itself.
     fn serves(&self, env: &Environment) -> bool {
         in_rex(env)
+    }
+
+    fn same_server(&self, place: &Origin, env: &Environment) -> bool {
+        origin(env).is_some_and(|caller| caller.server() == place.server())
     }
 
     fn dedicated(&self) -> Option<&dyn crate::Dedicated> {
@@ -112,7 +116,7 @@ impl Places for Rex {
                 .block(place.id())
                 .await?
                 .context("the Rex block is gone")?;
-            reveal(&server, &block, (place.id(), name), env).await
+            reveal(&server, &block, place, name, env).await
         })
     }
 
@@ -238,18 +242,15 @@ fn origin(env: &Environment) -> Option<Origin> {
     })
 }
 
-/// Bring `id`, `name`'s block, forward: in Rex, its window becomes the
-/// active one where the terminal of the process that inherited `env` shows
-/// it; elsewhere the Mac app selects it, since Rex has no terminal client
-/// to attach.
 async fn reveal(
     server: &Server,
     block: &Block,
-    (id, name): (&str, &str),
+    place: &Origin,
+    name: &str,
     env: &Environment,
 ) -> Result<()> {
-    server.focus(&block.session, id).await?;
-    if in_rex(env) {
+    server.focus(&block.session, place.id()).await?;
+    if Rex.same_server(place, env) {
         return Ok(());
     }
     if server.show_in_app(block).await? {

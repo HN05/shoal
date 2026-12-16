@@ -376,7 +376,8 @@ pub(crate) async fn shown_elsewhere<'a>(place: &'a Origin, viewer: &Elsewhere<'_
 }
 
 fn shown_itself_here(place: &Origin, env: &Environment) -> bool {
-    named(place.host).serves(env)
+    let host = named(place.host);
+    host.serves(env) && host.same_server(place, env)
 }
 
 fn shown_itself_elsewhere(viewer: &Elsewhere<'_>) -> bool {

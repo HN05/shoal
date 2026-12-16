@@ -22,6 +22,10 @@ pub trait Host: Sync {
     /// `env`, where config enables it.
     fn serves(&self, env: &Environment) -> bool;
 
+    fn same_server(&self, _place: &Origin, _env: &Environment) -> bool {
+        true
+    }
+
     fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         Ok(())
     }

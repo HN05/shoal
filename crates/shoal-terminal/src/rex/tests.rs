@@ -43,3 +43,48 @@ async fn a_block_whose_rex_is_gone_is_no_place_to_rerun_in() {
         .unwrap();
     assert!(!ran);
 }
+
+#[tokio::test]
+async fn a_focused_window_on_another_rex_server_selects_its_app() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let bin = root.path().join("rex/releases/pinned");
+    shoal_core::test_support::install_test_script(
+        bin.join("rex"),
+        r#"#!/bin/sh
+case "$*" in
+    *"block inspect"*) echo '{"session_id":"session:1","block":{"window_id":"window:1"}}' ;;
+    *"client ls"*) echo '{"clients":[{"client_id":"app:1","connection_state":"connected","info":{"kind":"app","platform":"macos"}}]}' ;;
+    *"-C app:1 do session.select"*) echo "$*" >> "$HOME/selected" ;;
+    *focus*) ;;
+    *) exit 9 ;;
+esac
+"#,
+    );
+    let config = crate::config::Config::from_toml("terminal.default_host = 'rex'")?
+        .resolve(&Default::default())?;
+    let host = crate::Configured::named(&config, HostName::Rex);
+    let socket = root.path().join("rex/control");
+    let local = Environment::default().with([
+        ("REX_SERVER", format!("unix://{}", socket.display())),
+        ("REX_BIN_DIR", bin.display().to_string()),
+        ("REX_BLOCK", "block:caller".to_owned()),
+    ]);
+    let mut place = Origin::created(HostName::Rex, "block:target".into());
+    place.data = Server::here(&local)?.data();
+    let selected = root.path().join("rex/selected");
+    crate::show_opened(&host, &Rex, (&place, "work"), &local).await?;
+    Rex.show(&place, "work", &local).await?;
+    assert!(!selected.exists(), "{selected:?}");
+    let personal = local.with([("REX_SERVER", "/personal")]);
+    crate::show_opened(&host, &Rex, (&place, "work"), &personal).await?;
+    Rex.show(&place, "work", &personal).await?;
+    let calls = std::fs::read_to_string(selected)?;
+    assert_eq!(calls.lines().count(), 2, "{calls}");
+    assert!(
+        calls
+            .lines()
+            .all(|line| line.contains("window_id=window:1")),
+        "{calls}"
+    );
+    Ok(())
+}

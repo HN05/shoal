@@ -9,16 +9,13 @@ use crate::{
     sessions::Origin,
 };
 
-/// Show `place`, which `host` opened focused, in the terminal of the
-/// process that inherited `env` when the host does not serve it; a terminal
-/// it serves shows its focused place.
 pub(crate) async fn show_opened(
     host: &Configured,
     places: &dyn Places,
     (place, name): (&Origin, &str),
     env: &Environment,
 ) -> Result<()> {
-    if host.serves(env) {
+    if host.serves(env) && host.host.same_server(place, env) {
         return Ok(());
     }
     places.show(place, name, env).await

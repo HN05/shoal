@@ -142,9 +142,11 @@ A new block runs one short command. It loads the worker and its variables from
 a private file and deletes the file, so neither shows on screen or in shell
 history.
 
-`shoal attach` makes a block's window active in Rex. From another terminal, it
-also selects the window in the Mac app. A block that is gone leaves nothing to
-attach.
+`shoal attach` makes a block's window active in Rex. From outside that
+server, including from a personal Rex block, focused starts and
+`shoal attach` also select the window in a connected Mac app. Without
+a connected app, Shoal tells you to open Rex. A block that is gone
+leaves nothing to attach.
 
 If the block you queued from has closed, Shoal tries the configured
 session. If Rex refuses a window, `shoal queue` shows the failure. Fix

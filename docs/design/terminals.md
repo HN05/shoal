@@ -33,8 +33,8 @@ Generic code decides the rest:
 - whether a start stays in this terminal,
 - whether an agent runs in place,
 - which host takes a queued start,
-- that a focused place opened from a terminal the host does not serve shows
-  there, as `shoal attach` and opening a demo show one.
+- whether a focused place needs an explicit display step. A terminal
+  already on the target server follows the focus change.
 
 Showing is the host's own. Herdr attaches the terminal to the session that holds
 the tab. Rex has no terminal client, so it selects the window in its app. zmx
