@@ -203,7 +203,8 @@ stall, no run is spared.
 
 A pause frees memory only for memory in use, where swap on disk takes what
 the run holds in RAM, as [Paused commands](queue.md#paused-commands) says.
-Under stall the disk a pause writes to thrashes already, so stall only stops.
+Under stall the disk a pause writes to thrashes already, so while full stall
+passes its stop level, protection only stops, whatever memory in use reads.
 Where memory in use is not past the plan, as under stall alone, the stop
 order decides alone.
 

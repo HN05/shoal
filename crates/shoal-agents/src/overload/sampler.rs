@@ -59,12 +59,13 @@ pub(super) struct Pressing {
     pub(super) config: Arc<Config>,
 }
 
-/// How far a sample found memory past admission's plan, and the margin the
-/// overrun had left.
+/// How far a sample found memory past admission's plan, the margin the
+/// overrun had left, and whether full stall passed its stop level too.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Pressed {
     pub over: u64,
     pub left: Margin,
+    pub stalled: bool,
 }
 
 /// Start the sampling thread on the machine's clock.
@@ -278,6 +279,7 @@ impl Sampler {
         let pressed = Pressed {
             over: sample.over,
             left: followed.left,
+            stalled: sample.stalled,
         };
         let in_use = matches!(
             pressure,

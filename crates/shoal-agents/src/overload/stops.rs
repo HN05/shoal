@@ -162,8 +162,7 @@ impl Agents {
     /// Pause or stop one of the commands and seed builds that waited under
     /// `runs` for `pressure`, as the overrun decision chooses where memory
     /// runs as `pressed` says past admission's plan, returning whether one
-    /// paused or stopped. Only memory in use pauses one: stall means the
-    /// disk a pause writes to thrashes already.
+    /// paused or stopped.
     fn answer_with_runs(
         &self,
         daemon: &dyn Daemon,
@@ -171,8 +170,7 @@ impl Agents {
         pressure: Pressure,
         pressed: Pressed,
     ) -> bool {
-        let pauses = matches!(pressure.reading(), PressureReading::InUse { .. });
-        let pause_swap = match pauses {
+        let pause_swap = match pauses(pressure, pressed) {
             true => daemon.memory().disk_swap_free(),
             false => 0,
         };
@@ -253,6 +251,14 @@ impl Agents {
             }
         }
     }
+}
+
+/// Whether protection may pause a run under `pressure`, where memory runs
+/// as `pressed` says: only for memory in use, and never while full stall
+/// passes its stop level too, since the disk a pause writes to thrashes
+/// already.
+fn pauses(pressure: Pressure, pressed: Pressed) -> bool {
+    matches!(pressure.reading(), PressureReading::InUse { .. }) && !pressed.stalled
 }
 
 /// The commands and seed builds that follow one another from the start of

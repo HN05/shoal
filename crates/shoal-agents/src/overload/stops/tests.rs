@@ -497,6 +497,7 @@ async fn an_overrun_spares_a_command_predicted_to_end_within_the_margin() {
             bytes: 4 << 30,
             lasts: Duration::from_secs(120),
         },
+        stalled: false,
     };
 
     let stopping = fixture.agents.stop_for_overrun(
@@ -507,4 +508,17 @@ async fn an_overrun_spares_a_command_predicted_to_end_within_the_margin() {
 
     assert!(stopping.await);
     assert_eq!(stopped.try_recv().unwrap(), "long");
+}
+
+#[test]
+fn stall_past_its_stop_level_rules_out_a_pause_for_memory_in_use() {
+    use crate::overload::Pressed;
+    let in_use = Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE);
+    let stalled = Pressed {
+        stalled: true,
+        ..Pressed::default()
+    };
+
+    assert!(super::pauses(in_use, Pressed::default()));
+    assert!(!super::pauses(in_use, stalled));
 }
