@@ -87,16 +87,19 @@ impl Repositories {
         worktree: &Path,
         paths: &[String],
     ) -> Result<Vec<String>> {
-        let spare = {
-            let _taking = slot.spare().lock().await;
-            snapshot.take_spare(layout, worktree, paths)?
+        let spare = match snapshot.is_current(layout) {
+            true => {
+                let _taking = slot.spare().lock().await;
+                snapshot.take_spare(layout, worktree, paths)?
+            }
+            false => None,
         };
         Ok(match spare {
             Some(taken) => {
                 self.seeds.want_spare();
                 taken
             }
-            None => snapshot.clone_outputs(layout, worktree, paths).await?,
+            None => snapshot.clone_outputs(worktree, paths).await?,
         })
     }
 

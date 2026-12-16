@@ -24,6 +24,7 @@ use shoal_core::{
 pub mod build;
 pub mod builds;
 mod displaced;
+mod kept;
 pub mod reset;
 mod starts;
 pub mod state;
@@ -108,6 +109,7 @@ impl Layout {
         for directory in [self.snapshot(), self.staging(), self.retired()] {
             remove_snapshot_dir(&directory, &[])?;
         }
+        self.remove_kept()?;
         for directory in [self.converted(), self.subvolume_probe()] {
             remove_tree(&directory, &[])?;
         }
@@ -143,10 +145,11 @@ impl Layout {
         self.root().join("subvolume.probe")
     }
 
-    /// Delete the snapshot a new one replaced, and the output directories
+    /// Delete the snapshots a new one retired, and the output directories
     /// subvolumes replaced.
     pub fn remove_retired(&self) -> Result<()> {
         remove_snapshot_dir(&self.retired(), &[])?;
+        self.remove_retired_kept()?;
         remove_tree(&self.converted(), &[])
     }
 
@@ -191,6 +194,9 @@ pub struct Snapshot {
     pub toolchains: Toolchains,
     paths: Vec<String>,
     times: Vec<(String, u64, u32)>,
+    /// Where the snapshot lies: the current one's directory or a kept one's.
+    #[serde(skip)]
+    dir: PathBuf,
 }
 
 impl Snapshot {
@@ -204,7 +210,12 @@ impl Snapshot {
         let path = dir.join(MANIFEST);
         match fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
+                .map(|snapshot| {
+                    Some(Self {
+                        dir: dir.to_owned(),
+                        ..snapshot
+                    })
+                })
                 .with_context(|| format!("read {}", path.display())),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error).with_context(|| format!("read {}", path.display())),
@@ -255,27 +266,25 @@ impl Snapshot {
         Ok(Staged { paths: staged })
     }
 
+    /// Whether this is the seed's current snapshot, which alone has spares.
+    pub fn is_current(&self, layout: &Layout) -> bool {
+        self.dir == layout.snapshot()
+    }
+
     /// Clone the frozen outputs among `paths` into a new worktree, leaving
     /// any path that already exists there, and return the paths cloned.
-    pub async fn clone_outputs(
-        &self,
-        layout: &Layout,
-        worktree: &Path,
-        paths: &[String],
-    ) -> Result<Vec<String>> {
-        self.clone_outputs_with(&clone_tree, layout, worktree, paths)
-            .await
+    pub async fn clone_outputs(&self, worktree: &Path, paths: &[String]) -> Result<Vec<String>> {
+        self.clone_outputs_with(&clone_tree, worktree, paths).await
     }
 
     /// [`Self::clone_outputs`], copying each output tree with `copy`.
     async fn clone_outputs_with(
         &self,
         copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
-        layout: &Layout,
         worktree: &Path,
         paths: &[String],
     ) -> Result<Vec<String>> {
-        let outputs = layout.snapshot().join(OUTPUTS);
+        let outputs = self.dir.join(OUTPUTS);
         let mut cloned = Vec::new();
         for path in self.paths.iter().filter(|path| paths.contains(path)) {
             let destination = worktree.join(path);
@@ -409,16 +418,16 @@ pub struct Staged {
 impl Staged {
     /// Make the staged outputs, built from `commit` under `settings` with
     /// `toolchains`, the snapshot. `files` are the tracked files whose
-    /// content matches `commit`; only their times are recorded. The
-    /// replaced snapshot, with its spare, waits for
-    /// [`Layout::remove_retired`]. Callers exclude readers.
+    /// content matches `commit`; only their times are recorded. The older
+    /// snapshots among `keep` stay, and the others, with the replaced
+    /// snapshot's spare, wait for [`Layout::remove_retired`]. Callers
+    /// exclude readers.
     pub fn install(
         self,
         layout: &Layout,
-        commit: String,
-        settings: Settings,
-        toolchains: Toolchains,
+        (commit, settings, toolchains): (String, Settings, Toolchains),
         files: Vec<String>,
+        keep: &[PathBuf],
     ) -> Result<()> {
         layout.ensure_owned()?;
         let staging = layout.staging();
@@ -428,15 +437,11 @@ impl Staged {
             toolchains,
             paths: self.paths,
             times: modification_times(&layout.worktree(), files)?,
+            dir: layout.snapshot(),
         };
         fs::write(staging.join(MANIFEST), serde_json::to_vec(&snapshot)?)?;
-        let current = layout.snapshot();
-        let retired = layout.retired();
-        remove_snapshot_dir(&retired, &[])?;
-        if current.exists() {
-            fs::rename(&current, &retired)?;
-        }
-        fs::rename(&staging, &current)?;
+        layout.shelve(keep)?;
+        fs::rename(&staging, layout.snapshot())?;
         Ok(())
     }
 }

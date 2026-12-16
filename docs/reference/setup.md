@@ -368,18 +368,36 @@ new worktrees then take a snapshot of it, which takes the same time for any
 number of files. Where that check or a snapshot fails, Shoal clones the output
 with reflinks.
 
+### Kept snapshots
+
+The seed keeps up to two older snapshots beside the current one, for branches
+whose dependencies differ from the default branch's tip. It keeps an older
+snapshot only while its commit differs from the newest in a preset's build
+inputs:
+
+| Preset | Build inputs |
+| --- | --- |
+| `cargo` | `Cargo.lock`, any `Cargo.toml`, `rust-toolchain`, `rust-toolchain.toml`, `.cargo/config`, `.cargo/config.toml` |
+| `npm` | `package-lock.json`, any `package.json`, `.npmrc` |
+| `pnpm` | `pnpm-lock.yaml`, `pnpm-workspace.yaml`, any `package.json`, `.npmrc` |
+| `yarn` | `yarn.lock`, any `package.json`, `.yarnrc`, `.yarnrc.yml` |
+| `bun` | `bun.lock`, `bun.lockb`, any `package.json`, `bunfig.toml` |
+
+A `setup.seed.command` names none, so its seed keeps only the newest snapshot.
+
 ### New workspaces
 
-A new worktree clones the snapshot's paths before setup when its own seed
+A new worktree clones a snapshot's paths before setup when its own seed
 settings match the snapshot's: the build commands, the paths and `tracks_env`.
 Its `[env]` must match too, unless
 [`tracks_env`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
 is `true`. The seed itself still rebuilds after any `[env]` change.
 
 The worktree keeps any path that already exists. The daemon keeps one spare
-clone in `.seed/snapshot`, which a new worktree without any of the paths takes
-instead of cloning. The daemon clones the next spare in the background while
-memory and disk space are clear of their warning thresholds. A
+clone of the newest snapshot in `.seed/snapshot`, which a new worktree without
+any of the paths takes instead of cloning. The daemon clones the next spare in
+the background while memory and disk space are clear of their warning
+thresholds. A
 [copy](create.md#copies) of a workspace's current files takes that workspace's
 outputs instead.
 
@@ -412,7 +430,7 @@ deletes them too.
 ### Remove a seed
 
 Removing the repository or its `[setup.seed]` stops a running build. It deletes
-the seed worktree, snapshot and log, and keeps anything else in `.seed`. Shoal
+the seed worktree, snapshots and log, and keeps anything else in `.seed`. Shoal
 marks `.seed` and the seed worktree's Git metadata with the repository. It
 neither builds in nor deletes a seed whose marks are missing.
 

@@ -83,12 +83,17 @@ pub(super) async fn freeze_with(
     files: Vec<String>,
 ) -> Result<()> {
     let staged = Snapshot::stage_with(copy, volumes, layout, paths).await?;
-    staged.install(layout, commit.into(), settings(), Toolchains::new(), files)?;
+    staged.install(
+        layout,
+        (commit.into(), settings(), Toolchains::new()),
+        files,
+        &[],
+    )?;
     layout.remove_retired()
 }
 
 /// The settings of a Cargo build under one variable.
-fn settings() -> Settings {
+pub(super) fn settings() -> Settings {
     Settings {
         build: build::Build::Presets(vec![shoal_core::presets::Preset::Cargo]),
         paths: vec!["target".into()],
@@ -254,10 +259,7 @@ async fn on_btrfs_each_copy_after_the_first_freeze_is_a_snapshot() {
             .unwrap()
             .is_some()
     );
-    snapshot
-        .clone_outputs(&layout, &cloner, &paths)
-        .await
-        .unwrap();
+    snapshot.clone_outputs(&cloner, &paths).await.unwrap();
     for workspace in [&taker, &cloner] {
         assert!(Btrfs.is_root(&workspace.join("target")));
         let app = fs::read_to_string(workspace.join("target/app")).unwrap();
@@ -294,10 +296,7 @@ async fn snapshots_clone_natively_or_not_at_all() {
     let workspace = root.path().join("workspace");
     fs::create_dir_all(&workspace).unwrap();
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
-    let cloned = snapshot
-        .clone_outputs(&layout, &workspace, &paths)
-        .await
-        .unwrap();
+    let cloned = snapshot.clone_outputs(&workspace, &paths).await.unwrap();
     assert_eq!(cloned, ["out"]);
     assert_eq!(
         fs::read_to_string(workspace.join("out/built")).unwrap(),
@@ -365,7 +364,7 @@ async fn new_worktrees_get_the_outputs_and_the_times_of_unchanged_files() {
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
     assert_eq!(snapshot.commit, "c1");
     let cloned = snapshot
-        .clone_outputs_with(&copy, &layout, &workspace, &paths)
+        .clone_outputs_with(&copy, &workspace, &paths)
         .await
         .unwrap();
     assert_eq!(cloned, ["target"]);
@@ -387,7 +386,7 @@ async fn new_worktrees_get_the_outputs_and_the_times_of_unchanged_files() {
     // Existing outputs are never replaced.
     assert!(
         snapshot
-            .clone_outputs_with(&copy, &layout, &workspace, &paths)
+            .clone_outputs_with(&copy, &workspace, &paths)
             .await
             .unwrap()
             .is_empty()
@@ -469,7 +468,7 @@ async fn a_failed_clone_leaves_no_outputs_behind() {
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
     assert!(
         snapshot
-            .clone_outputs_with(&copy, &layout, &workspace, &paths)
+            .clone_outputs_with(&copy, &workspace, &paths)
             .await
             .is_err()
     );
@@ -496,7 +495,7 @@ async fn a_clone_that_fails_partway_leaves_no_part_of_its_tree() {
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
     assert!(
         snapshot
-            .clone_outputs_with(&partial, &layout, &workspace, &paths)
+            .clone_outputs_with(&partial, &workspace, &paths)
             .await
             .is_err()
     );
@@ -522,7 +521,7 @@ async fn outputs_never_pass_through_a_symlink() {
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
     assert!(
         snapshot
-            .clone_outputs_with(&copy, &layout, &workspace, &paths)
+            .clone_outputs_with(&copy, &workspace, &paths)
             .await
             .is_err()
     );
@@ -595,6 +594,7 @@ fn a_manifest_keeps_the_settings_and_toolchains_of_its_build() {
         toolchains,
         paths: vec!["target".into()],
         times: Vec::new(),
+        dir: layout.snapshot(),
     };
     let text = serde_json::to_vec(&recorded).unwrap();
     fs::write(layout.snapshot().join(MANIFEST), text).unwrap();

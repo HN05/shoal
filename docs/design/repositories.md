@@ -252,7 +252,7 @@ post-remove hook runs after the directory is gone, so it keeps the inherited
 
 ## Seed builds
 
-A repository's `[setup.seed]` keeps one build of its local default branch that
+A repository's `[setup.seed]` keeps builds of its local default branch that
 new worktrees start from. Live workspaces share no build directory: a shared
 directory serialises or corrupts concurrent builds. A copy-on-write clone
 costs no space until a branch rewrites a file, and needs no support from the
@@ -280,6 +280,26 @@ Each preset that keeps a seed output says whether its tool tracks `[env]`, and
 the default holds only when each of them does. A seed command or the
 repository's own output paths default to not tracking it, since Shoal cannot
 tell which tool built those outputs.
+
+### Kept snapshots
+
+A branch based on an older commit of the default branch may build other
+dependencies than the tip does. The tip's snapshot would then give it
+third-party outputs it rebuilds. So the seed keeps up to two older snapshots
+beside the current one.
+
+A preset names its tool's build inputs, such as `Cargo.lock` and the
+`Cargo.toml` files. Two commits that agree on them share their third-party
+outputs. When a build installs a new snapshot, it keeps the newest older
+snapshots whose commits differ from the new one in build inputs. An older
+snapshot with the same build inputs gives a worktree nothing the new one
+lacks. A snapshot whose commit the repository lost cannot be compared with a
+worktree. Both go. A seed command of the repository's own names no build
+inputs, so its seed keeps only the current snapshot.
+
+Copy-on-write snapshots share the blocks that no later build rewrote. A kept
+snapshot thus costs the outputs the builds since rewrote, which a
+dependency update makes most of the third-party outputs.
 
 ### Cloning into a new workspace
 

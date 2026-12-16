@@ -29,6 +29,7 @@ use self::decide::Refresh;
 use super::{
     Layout, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
+    kept,
     starts::decide as decide_start,
     state::{Build as SeedBuild, SeedSlot},
     steps::{BuildMemory, Built, SeedStopped, StepFailure, StepIdentity, run_build},
@@ -419,13 +420,9 @@ impl Repositories {
             "the seed worktree moved during its build"
         );
         let files = git::seed::unmodified_files(&worktree).await?;
-        staged.install(
-            layout,
-            tip.to_owned().into(),
-            settings.to_owned(),
-            toolchains,
-            files,
-        )
+        let keep = kept::retained_beside(layout, tip, &settings.build).await?;
+        let built = (tip.to_owned().into(), settings.to_owned(), toolchains);
+        staged.install(layout, built, files, &keep)
     }
 
     /// Give each repository's current snapshot a spare clone of its outputs,
