@@ -155,9 +155,19 @@ fn a_run_that_peaks_again_past_its_prediction_falls_short_by_the_excess() {
     let mut matcher = matcher(&earlier);
     let mut late_peak = BUILD.to_vec();
     late_peak[10] = 3 * GIB;
-    matcher.follow(&so_far(&late_peak, 10, None));
+    matcher.follow(&so_far(&BUILD, 10, None));
     assert_eq!(matcher.shortfall(), Some(0));
     matcher.follow(&so_far(&late_peak, 11, None));
+    assert_eq!(matcher.shortfall(), Some(2 * GIB));
+}
+
+#[test]
+fn a_run_that_peaks_in_its_last_step_falls_short_by_the_excess() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    let mut late_peak = BUILD.to_vec();
+    late_peak[10] = 3 * GIB;
+    matcher.follow(&so_far(&late_peak, 10, None));
     assert_eq!(matcher.shortfall(), Some(2 * GIB));
 }
 
@@ -184,9 +194,29 @@ fn a_doubled_step_compares_no_step_before_its_prediction_again() {
     let earlier = vec![curve(&BUILD, None); 3];
     let mut matcher = matcher(&earlier);
     matcher.follow(&so_far(&BUILD, 9, None));
-    let doubled = Curve::new(10, so_far(&BUILD, 5, None).steps().to_vec());
+    let doubled = Curve::new(
+        10,
+        curve(&[2 * GIB, 8 * GIB, 8 * GIB, GIB, GIB], None)
+            .steps()
+            .to_vec(),
+    );
     matcher.follow(&doubled);
     assert_eq!(matcher.shortfall(), Some(0));
+}
+
+#[test]
+fn a_doubled_step_compares_the_part_no_step_compared_before() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, 9, None));
+    let doubled = Curve::new(
+        10,
+        curve(&[2 * GIB, 8 * GIB, 8 * GIB, GIB, 3 * GIB, GIB], None)
+            .steps()
+            .to_vec(),
+    );
+    matcher.follow(&doubled);
+    assert_eq!(matcher.shortfall(), Some(2 * GIB));
 }
 
 #[test]

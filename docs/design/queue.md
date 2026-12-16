@@ -1750,8 +1750,9 @@ how far the matched prediction misses.
 Each run's forecast measures that as it runs: the most bytes a step used
 beyond the least the run was predicted to need before that step. The run's
 record keeps it, for a stopped run too, since a stopped run used at least
-that much more. Once 10 of a key's latest 40 runs were predicted, a
-prediction's margin is the largest of their shortfalls, in place of the
+that much more. A run's last step never completes, so the forecast
+compares it as it fills. Once 10 of a key's latest 40 runs were predicted,
+a prediction's margin is the largest of their shortfalls, in place of the
 key's margin. Until then it is the key's margin.
 
 The largest shortfall, rather than a share of them, guards against a

@@ -175,7 +175,7 @@ impl Matcher {
         for (offset, step) in unmatched.iter().enumerate() {
             let Some(step) = step else { continue };
             let index = u32::try_from(self.matched + offset).unwrap_or(u32::MAX);
-            self.shortfall.compare(self.step * index, self.step, step);
+            self.shortfall.compare((self.step * index, self.step), step);
             let point = Point::of(step);
             for earlier in &mut self.earlier {
                 earlier.warping.advance(&point, &earlier.points);
@@ -187,6 +187,11 @@ impl Matcher {
             }
         }
         self.matched = self.matched.max(complete);
+        if let Some(Some(filling)) = so_far.steps().get(complete) {
+            let index = u32::try_from(complete).unwrap_or(u32::MAX);
+            self.shortfall
+                .compare_filling((self.step * index, self.step), filling);
+        }
     }
 
     fn restart(&mut self, step: Duration) {
@@ -207,8 +212,8 @@ impl Matcher {
         self.prediction
     }
 
-    /// The most bytes a matched step of the run used beyond the least it
-    /// was predicted to need before that step; none before its first
+    /// The most bytes a step of the run used beyond the least it was
+    /// predicted to need before that step; none before its first
     /// prediction.
     pub fn shortfall(&self) -> Option<u64> {
         self.shortfall.most()
