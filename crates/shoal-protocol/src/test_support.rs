@@ -132,7 +132,7 @@ pub fn launches() -> Vec<crate::launches::Launch> {
     let launches = [
         serde_json::json!({
             "target": "https://forge.example/team/repo/issues/12", "repository": "team/repo",
-            "labels": ["ios"], "branch": "fix", "path": "/work/fix", "base": "main", "git_profile": "work",
+            "branch": "fix", "path": "/work/fix", "base": "main", "git_profile": "work",
             "issue": "pick", "pr": {"named": "12"},
             "ci": {"named": "https://forge.example/team/repo/actions/runs/3"},
             "copy": "current", "checkpoint": 2,
@@ -159,7 +159,7 @@ pub fn launches() -> Vec<crate::launches::Launch> {
             "forwarded": {},
         }),
         serde_json::json!({
-            "model": {"model": "sonnet"},
+            "model": {"model": "sonnet"}, "labels": ["ios"],
             "permissions": narrowings[2],
         }),
         serde_json::json!({
