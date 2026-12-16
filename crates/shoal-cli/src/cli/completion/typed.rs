@@ -253,6 +253,7 @@ fn named_repository(matches: &clap::ArgMatches) -> Option<String> {
         }
     };
     (value(matches, "repository_override"))
+        .or_else(|| value(matches, "repo"))
         .or_else(|| value(matches, "repository"))
         .or_else(start_target)
 }

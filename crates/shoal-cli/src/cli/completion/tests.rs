@@ -1777,3 +1777,13 @@ fn a_repository_completes_by_its_selector_and_its_name() {
         "{offered:?}"
     );
 }
+
+#[test]
+fn an_item_completes_in_the_repository_repo_names() {
+    let words: Vec<OsString> = "shoal pr edit --repo other pr"
+        .split(' ')
+        .map(OsString::from)
+        .collect();
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+    assert_eq!(typed.repository.as_deref(), Some("other"));
+}
