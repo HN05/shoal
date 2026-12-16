@@ -152,9 +152,9 @@ notifications share one ordered queue to the output.
 - A subscription sends nothing until its reply is queued. It sends only while
   it is in the connection's table, under that table's lock, so no update
   follows an unsubscribe's reply.
-- When the input ends, the session cancels what it can and waits for the
-  calls in flight. It ends the subscriptions last, so a subscribe call that
-  completed despite its cancellation ends with them.
+- When the input ends, the session cancels what it can, waits for the calls
+  in flight and ends every subscription. A subscription that a call starts
+  after that never runs.
 
 `shoal rpc` runs without the CLI's supervision. A request that would reach
 spaces outside the caller's scope therefore fails with `scope_denied` and the

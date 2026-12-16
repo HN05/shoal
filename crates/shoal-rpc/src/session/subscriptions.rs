@@ -18,12 +18,21 @@ use crate::{
     methods::subscriptions::{SubscriptionUpdate, UPDATE, Update},
 };
 
-#[derive(Default)]
 pub(crate) struct Subscriptions {
     last: AtomicU64,
-    /// The running subscriptions by ID. A task sends only while its entry
-    /// stays, under this lock, so nothing follows an unsubscribe's reply.
-    running: Mutex<HashMap<String, JoinHandle<()>>>,
+    /// The running subscriptions by ID, none once the connection closed. A
+    /// task sends only while its entry stays, under this lock, so nothing
+    /// follows an unsubscribe's reply or the close.
+    running: Mutex<Option<HashMap<String, JoinHandle<()>>>>,
+}
+
+impl Default for Subscriptions {
+    fn default() -> Self {
+        Self {
+            last: AtomicU64::default(),
+            running: Mutex::new(Some(HashMap::new())),
+        }
+    }
 }
 
 impl Subscriptions {
@@ -35,22 +44,33 @@ impl Subscriptions {
         replied: oneshot::Receiver<()>,
         connection: Arc<Connection>,
     ) -> String {
+        self.register(|id| tokio::spawn(forward(id, subscription, replied, connection)))
+    }
+
+    /// Run the task `spawn` starts under a new ID, unless the connection
+    /// closed, as a subscribe call that completes despite its cancellation
+    /// finds it; the ID.
+    fn register(&self, spawn: impl FnOnce(String) -> JoinHandle<()>) -> String {
         let id = (self.last.fetch_add(1, Ordering::Relaxed) + 1).to_string();
-        let mut running = self.running();
-        let forwarding = forward(id.clone(), subscription, replied, connection);
-        running.insert(id.clone(), tokio::spawn(forwarding));
+        if let Some(running) = self.running().as_mut() {
+            running.insert(id.clone(), spawn(id.clone()));
+        }
         id
     }
 
     /// End the subscription `id`; whether it ran.
     pub(crate) fn stop(&self, id: &str) -> bool {
-        let stopped = self.running().remove(id);
+        let stopped = self
+            .running()
+            .as_mut()
+            .and_then(|running| running.remove(id));
         stopped.inspect(JoinHandle::abort).is_some()
     }
 
+    /// End every subscription, and refuse any that starts later.
     pub(crate) async fn close(&self) {
-        let stopped: Vec<JoinHandle<()>> = self.running().drain().map(|(_, task)| task).collect();
-        for task in stopped {
+        let stopped = self.running().take().unwrap_or_default();
+        for task in stopped.into_values() {
             task.abort();
             let _ = task.await;
         }
@@ -60,7 +80,7 @@ impl Subscriptions {
     /// still runs.
     fn send(&self, connection: &Connection, id: &str, message: Outgoing) -> bool {
         let running = self.running();
-        let runs = running.contains_key(id);
+        let runs = (running.as_ref()).is_some_and(|running| running.contains_key(id));
         if runs {
             connection.send(message);
         }
@@ -68,10 +88,12 @@ impl Subscriptions {
     }
 
     fn forget(&self, id: &str) {
-        self.running().remove(id);
+        if let Some(running) = self.running().as_mut() {
+            running.remove(id);
+        }
     }
 
-    fn running(&self) -> std::sync::MutexGuard<'_, HashMap<String, JoinHandle<()>>> {
+    fn running(&self) -> std::sync::MutexGuard<'_, Option<HashMap<String, JoinHandle<()>>>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -108,3 +130,6 @@ async fn forward<D: Daemon>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
