@@ -403,8 +403,8 @@ async fn a_chat_reaches_a_subscription_with_its_agent_links_and_messages() {
     assert_eq!(link.space_id, chat.id);
     let recipient = message.recipient.as_ref();
     assert_eq!(
-        recipient.map(|to| (&to.id, to.name.as_str())),
-        Some((&chat.id, "planning"))
+        recipient.map(|to| (&to.id, to.name.as_ref().map(|name| name.as_str()))),
+        Some((&chat.id, Some("planning")))
     );
 }
 
@@ -645,8 +645,8 @@ async fn a_scoped_subscription_without_space_records_names_its_tree() {
             Record::Alert(message) => {
                 let recipient = message.recipient.as_ref();
                 assert_eq!(
-                    recipient.map(|to| (&to.id, to.name.as_str())),
-                    Some((&own.id, own.name.as_str()))
+                    recipient.map(|to| (&to.id, to.name.as_ref().map(|name| name.as_str()))),
+                    Some((&own.id, Some(own.name.as_str())))
                 );
             }
             other => panic!("unexpected record: {other:?}"),

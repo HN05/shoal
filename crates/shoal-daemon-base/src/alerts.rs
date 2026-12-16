@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use shoal_ids::delivery_ids::DeliveryId;
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::alerts::AlertRecipient;
 use shoal_protocol::alerts::MarkedAlert;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Recipient, Sender, Sent};
 use shoal_protocol::files::SentFile;
@@ -126,18 +127,16 @@ pub fn shown<'k>(db: &Read<'_>, kept: impl IntoIterator<Item = &'k Kept>) -> Res
 /// The alert `kept`, with the spaces it names as the store records them
 /// now, and its files.
 pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
-    let recipient = match kept.recipient() {
-        Some(id) => numbered(state, id).map(|(number, name)| Recipient {
-            number,
+    let recipient = kept.recipient().map(|id| {
+        let named = shoal_store::spaces::named(state, id);
+        AlertRecipient {
+            number: named.as_ref().and_then(|named| named.number),
             id: id.clone(),
-            name,
-        }),
-        None => None,
-    };
-    let number = match &kept.space_id {
-        Some(id) => numbered(state, id).map(|(number, _)| number),
-        None => None,
-    };
+            name: named.map(|named| named.name),
+        }
+    });
+    let number =
+        (kept.space_id.as_ref()).and_then(|id| shoal_store::spaces::named(state, id)?.number);
     let mut files = kept_files(state, kept.attachments());
     files.extend(relayed::sent(kept.relayed_files()));
     Alert {
@@ -155,12 +154,6 @@ pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
         files,
         machine: None,
     }
-}
-
-/// The number and name of the space `id`, while it has a number.
-fn numbered(state: &State, id: &SpaceId) -> Option<(SpaceNumber, SpaceName)> {
-    let named = shoal_store::spaces::named(state, id)?;
-    Some((named.number?, named.name))
 }
 
 /// The records of the files this machine keeps at `paths`, in their

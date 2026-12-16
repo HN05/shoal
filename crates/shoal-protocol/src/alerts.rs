@@ -125,7 +125,7 @@ pub struct Alert {
     pub kind: AlertKind,
     pub sender: Sender,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recipient: Option<Recipient>,
+    pub recipient: Option<AlertRecipient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<SpaceName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -382,5 +382,26 @@ pub struct Recipient {
 impl Recipient {
     pub fn label(&self) -> String {
         crate::space_names::label(self.number, &self.name)
+    }
+}
+
+/// The space an alert is for: with its number and name while this machine
+/// keeps the space's record, and by its ID alone once the space is removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AlertRecipient {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<SpaceNumber>,
+    pub id: SpaceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<SpaceName>,
+}
+
+impl AlertRecipient {
+    pub fn label(&self) -> String {
+        match (self.number, &self.name) {
+            (Some(number), Some(name)) => crate::space_names::label(number, name),
+            (None, Some(name)) => name.to_string(),
+            (_, None) => self.id.to_string(),
+        }
     }
 }

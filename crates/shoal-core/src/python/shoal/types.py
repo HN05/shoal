@@ -180,7 +180,7 @@ class Alert:
     created_at: UnixTime
     kind: AlertKind
     sender: Sender
-    recipient: Optional[Recipient] = _runtime.field(absent=None)
+    recipient: Optional[AlertRecipient] = _runtime.field(absent=None)
     space: Optional[SpaceName] = _runtime.field(absent=None)
     space_id: Optional[SpaceId] = _runtime.field(absent=None)
     number: Optional[SpaceNumber] = _runtime.field(absent=None)
@@ -202,6 +202,13 @@ class AlertLine:
     to: Party
     read: bool
     message: str
+
+
+@dataclass(frozen=True)
+class AlertRecipient:
+    number: Optional[SpaceNumber] = _runtime.field(absent=None)
+    id: SpaceId
+    name: Optional[SpaceName] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)

@@ -182,3 +182,28 @@ async fn forgetting_a_space_deletes_its_alerts_unless_the_user_or_a_restorable_s
         .unwrap();
     assert_eq!(kept, [false, true, false, true, true]);
 }
+
+#[tokio::test]
+async fn an_alert_names_a_removed_recipient_by_its_id() {
+    let (_temp, store) = store().await;
+    let alerts = store
+        .write(|tx| {
+            insert(
+                tx,
+                Some(&SpaceId::from("gone")),
+                &sent_by("work"),
+                false,
+                false,
+            )?;
+            shown(&tx.read(), every(&tx.state()))
+        })
+        .await
+        .unwrap();
+    let recipients: Vec<_> = alerts.into_iter().map(|alert| alert.recipient).collect();
+    let gone = AlertRecipient {
+        number: None,
+        id: SpaceId::from("gone"),
+        name: None,
+    };
+    assert_eq!(recipients, [Some(gone)]);
+}

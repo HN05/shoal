@@ -120,8 +120,13 @@ impl Describing<'_> {
         };
         let to = match &alert.recipient {
             None => Party::User,
-            Some(recipient) => Party::Space {
-                selector: Selector::Space(recipient.number),
+            Some(recipient) => match recipient.number {
+                Some(number) => Party::Space {
+                    selector: Selector::Space(number),
+                },
+                None => Party::Unnumbered {
+                    name: recipient.label(),
+                },
             },
         };
         Ok(AlertLine {

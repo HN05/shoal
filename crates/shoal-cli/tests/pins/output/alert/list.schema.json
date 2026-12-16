@@ -47,7 +47,7 @@
         "recipient": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Recipient"
+              "$ref": "#/$defs/AlertRecipient"
             },
             {
               "type": "null"
@@ -185,6 +185,37 @@
       ],
       "type": "string"
     },
+    "AlertRecipient": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "ListingOfAlert": {
       "anyOf": [
         {
@@ -274,25 +305,6 @@
     },
     "MemberId": {
       "type": "string"
-    },
-    "Recipient": {
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "name": {
-          "$ref": "#/$defs/SpaceName"
-        },
-        "number": {
-          "$ref": "#/$defs/SpaceNumber"
-        }
-      },
-      "required": [
-        "number",
-        "id",
-        "name"
-      ],
-      "type": "object"
     },
     "SelectedMachine": {
       "properties": {
