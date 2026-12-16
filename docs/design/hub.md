@@ -642,6 +642,18 @@ hub. The hub carries them:
   never in its store, and keeps them while its link is down.
 - The hub's own machine reads the hub's copies.
 
+The hub and each member watch [committed records](daemon.md#announced-changes)
+before reading their first snapshot. They combine changes for half a second.
+Each report carries the full [number lists](#alert-numbers) and only the
+user alerts that changed. The reporter indexes those alerts by the spaces
+they name and the paths of attached files. A machine rename updates alerts
+with local files. A watch overflow rebuilds the snapshot.
+
+The reporter applies the hub's confirmations and spare numbers to the
+snapshot it sent. Changes made while the hub answered stay pending, including
+read marks and renumbering. After five quiet minutes the machine reports
+again to collect pending marks.
+
 ### Upstream limits
 
 The machines of a hub share their [upstream limits](queue.md#upstream-limits)

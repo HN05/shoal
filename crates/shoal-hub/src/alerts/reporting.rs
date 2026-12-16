@@ -68,37 +68,22 @@ impl Sink<'_> {
 impl Hub {
     pub(crate) async fn report_alerts(&self, daemon: &dyn Daemon, sink: &Sink<'_>) -> Result<()> {
         let mut stored = sink.watch_alerts(&self.store);
-        let first = async {
-            let mut snapshot = {
-                let state = self.store.state();
-                Snapshot::read(&state, sink.file_owner(&state))
-            };
-            let users = snapshot.whole();
-            self.report_alerts_once(daemon, sink, &mut snapshot, users)
-                .await?;
-            anyhow::Ok(snapshot)
-        };
+        let first = self.first_alert_report(daemon, sink);
         let mut snapshot = self.slow_record.pass("hub alert report", first).await?;
         let mut reported = Instant::now();
         loop {
-            let changes = tokio::select! {
-                changes = stored.changed() => {
-                    if snapshot.acknowledged(&self.store.state(), &changes) {
-                        continue;
-                    }
-                    changes
-                }
-                () = tokio::time::sleep_until(reported + QUIET) => Changes::Keys(Default::default()),
-            };
-            let changes = settled(&mut stored, changes).await;
+            let changes = snapshot
+                .next(&self.store, &mut stored, reported + QUIET)
+                .await;
             let reporting = async {
-                let previous = snapshot.numbers();
-                let users = {
-                    let state = self.store.state();
-                    snapshot.update(&state, sink.file_owner(&state), changes)
-                };
-                if changed(&users) || snapshot.numbers() != previous || reported.elapsed() >= QUIET
-                {
+                let state = self.store.state();
+                let users = snapshot.delta(
+                    &state,
+                    sink.file_owner(&state),
+                    changes,
+                    reported.elapsed() >= QUIET,
+                );
+                if let Some(users) = users {
                     self.report_alerts_once(daemon, sink, &mut snapshot, users)
                         .await?;
                     reported = Instant::now();
@@ -107,6 +92,17 @@ impl Hub {
             };
             self.slow_record.pass("hub alert report", reporting).await?;
         }
+    }
+
+    async fn first_alert_report(&self, daemon: &dyn Daemon, sink: &Sink<'_>) -> Result<Snapshot> {
+        let mut snapshot = {
+            let state = self.store.state();
+            Snapshot::read(&state, sink.file_owner(&state))
+        };
+        let users = snapshot.whole();
+        self.report_alerts_once(daemon, sink, &mut snapshot, users)
+            .await?;
+        Ok(snapshot)
     }
 
     pub(crate) async fn keep_reporting_alerts(
@@ -146,10 +142,19 @@ impl Hub {
     }
 }
 
-fn changed(users: &UsersAlerts) -> bool {
-    match users {
-        UsersAlerts::Changes { changed, removed } => !changed.is_empty() || !removed.is_empty(),
-        UsersAlerts::Whole(_) => true,
+impl Snapshot {
+    async fn next(&self, store: &Store, stored: &mut Watch, quiet: Instant) -> Changes {
+        let first = loop {
+            tokio::select! {
+                changes = stored.changed() => {
+                    if !self.acknowledged(&store.state(), &changes) {
+                        break changes;
+                    }
+                }
+                () = tokio::time::sleep_until(quiet) => break Changes::Keys(Default::default()),
+            }
+        };
+        settled(stored, first).await
     }
 }
 

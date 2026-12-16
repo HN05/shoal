@@ -1,14 +1,18 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use shoal_daemon_base::alerts::{
-    self, numbering,
+    self, Kept, numbering,
     reporting::{self, Change},
 };
 use shoal_protocol::{
     alerts::Alert,
     hub::alerts::{AlertNumbering, AlertsReport, UsersAlerts},
 };
-use shoal_store::{State, watches::Changes};
+use shoal_store::{
+    Key, State, kinds::Kind, space_files::SpaceFileKind, space_records::SpaceKind, watches::Changes,
+};
+
+type Dependency = (&'static str, Key);
 
 #[derive(Default)]
 pub(super) struct Snapshot {
@@ -17,6 +21,11 @@ pub(super) struct Snapshot {
     unconfirmed: BTreeSet<i64>,
     spares: Option<Vec<i64>>,
     users: BTreeMap<i64, Alert>,
+    inputs: HashMap<i64, Vec<Dependency>>,
+    dependents: HashMap<Dependency, HashSet<i64>>,
+    machine: String,
+    #[cfg(test)]
+    reads: Vec<i64>,
 }
 
 impl Snapshot {
@@ -24,18 +33,11 @@ impl Snapshot {
         let mut snapshot = Self {
             spares: numbering::spare_pool(state).map(<[_]>::to_vec),
             unconfirmed: numbering::unconfirmed(state).into_iter().collect(),
+            machine,
             ..Self::default()
         };
         for kept in alerts::every(state) {
-            snapshot.kept.insert(kept.id);
-            if !kept.read {
-                snapshot.unread.insert(kept.id);
-            }
-            if kept.recipient().is_none() {
-                let mut alert = alerts::shown_alert(state, kept);
-                alert.files_kept_on(&machine);
-                snapshot.users.insert(kept.id, alert);
-            }
+            snapshot.insert(state, kept);
         }
         snapshot
     }
@@ -87,18 +89,33 @@ impl Snapshot {
             })
     }
 
+    pub(super) fn delta(
+        &mut self,
+        state: &State,
+        machine: String,
+        changes: Changes,
+        quiet: bool,
+    ) -> Option<UsersAlerts> {
+        let previous = self.numbers();
+        let users = self.update(state, machine, changes);
+        let unchanged = matches!(&users, UsersAlerts::Changes { changed, removed } if changed.is_empty() && removed.is_empty());
+        (quiet || !unchanged || previous != self.numbers()).then_some(users)
+    }
+
     pub(super) fn update(
         &mut self,
         state: &State,
         machine: String,
         changes: Changes,
     ) -> UsersAlerts {
-        if matches!(changes, Changes::Keys(keys) if keys.is_empty()) {
-            return UsersAlerts::Changes {
-                changed: vec![],
-                removed: vec![],
-            };
-        }
+        let Changes::Keys(keys) = changes else {
+            return self.rebuild(state, machine);
+        };
+        let ids = self.affected(state, machine, keys);
+        self.refresh(state, ids)
+    }
+
+    fn rebuild(&mut self, state: &State, machine: String) -> UsersAlerts {
         let previous = std::mem::replace(self, Self::read(state, machine));
         let changed = self
             .users
@@ -114,4 +131,109 @@ impl Snapshot {
             .collect();
         UsersAlerts::Changes { changed, removed }
     }
+
+    fn affected(
+        &mut self,
+        state: &State,
+        machine: String,
+        keys: HashSet<Dependency>,
+    ) -> BTreeSet<i64> {
+        let mut ids = BTreeSet::new();
+        if machine != self.machine {
+            self.machine = machine;
+            for ((kind, _), attached) in &self.dependents {
+                if *kind == SpaceFileKind::NAME {
+                    ids.extend(attached);
+                }
+            }
+        }
+        for (kind, key) in keys {
+            match reporting::change(kind, &key) {
+                Some(Change::Alert(id)) => {
+                    ids.insert(id);
+                }
+                Some(Change::Spares) => {
+                    self.spares = numbering::spare_pool(state).map(<[_]>::to_vec)
+                }
+                Some(Change::Confirmation(id)) => {
+                    if reporting::awaits_confirmation(state, id) {
+                        self.unconfirmed.insert(id);
+                    } else {
+                        self.unconfirmed.remove(&id);
+                    }
+                }
+                None => ids.extend(self.dependents.get(&(kind, key)).into_iter().flatten()),
+            }
+        }
+        ids
+    }
+
+    fn refresh(&mut self, state: &State, ids: BTreeSet<i64>) -> UsersAlerts {
+        let mut changed = Vec::new();
+        let mut removed = Vec::new();
+        for id in ids {
+            let before = self.remove(id);
+            #[cfg(test)]
+            self.reads.push(id);
+            if let Some(kept) = alerts::get(state, id) {
+                self.insert(state, kept);
+            }
+            match self.users.get(&id) {
+                Some(alert) if Some(alert) != before.as_ref() => changed.push(alert.clone()),
+                None if before.is_some() => removed.push(id),
+                _ => {}
+            }
+        }
+        UsersAlerts::Changes { changed, removed }
+    }
+
+    fn remove(&mut self, id: i64) -> Option<Alert> {
+        self.kept.remove(&id);
+        self.unread.remove(&id);
+        for key in self.inputs.remove(&id).unwrap_or_default() {
+            if let Some(ids) = self.dependents.get_mut(&key) {
+                ids.remove(&id);
+                if ids.is_empty() {
+                    self.dependents.remove(&key);
+                }
+            }
+        }
+        self.users.remove(&id)
+    }
+
+    fn insert(&mut self, state: &State, kept: &Kept) {
+        self.kept.insert(kept.id);
+        if !kept.read {
+            self.unread.insert(kept.id);
+        }
+        if kept.recipient().is_some() {
+            return;
+        }
+        let mut alert = alerts::shown_alert(state, kept);
+        alert.files_kept_on(&self.machine);
+        self.users.insert(kept.id, alert);
+        let inputs = dependencies(kept);
+        for input in &inputs {
+            self.dependents
+                .entry(input.clone())
+                .or_default()
+                .insert(kept.id);
+        }
+        self.inputs.insert(kept.id, inputs);
+    }
 }
+
+fn dependencies(kept: &Kept) -> Vec<Dependency> {
+    let space = kept
+        .space_id
+        .iter()
+        .map(|id| (SpaceKind::NAME, Key::new(id.as_str())));
+    let files = kept
+        .attachments()
+        .iter()
+        .map(|path| (SpaceFileKind::NAME, Key::new(path.to_string_lossy())));
+    space.chain(files).collect()
+}
+
+#[cfg(test)]
+mod tests;
