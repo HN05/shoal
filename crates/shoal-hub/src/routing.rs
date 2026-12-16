@@ -10,7 +10,6 @@ use shoal_protocol::hub::{
     routing::{Delivery, Expired, Forwarded, Told, Vouched, VouchedSpace},
 };
 use shoal_protocol::protocol::Body;
-use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{queue::Held, session::Calls, streams::Answering};
 use crate::{
@@ -20,6 +19,7 @@ use crate::{
     time::UnixTime,
 };
 
+mod receiving;
 mod spaces;
 #[cfg(test)]
 mod tests;
@@ -162,117 +162,6 @@ impl Hub {
             .filter(|recorded| recorded.revoked_at.is_none())
             .map(|recorded| recorded.member)
             .ok_or_else(|| anyhow!("the network has no machine {id}"))
-    }
-
-    pub(super) async fn answer_hub_call(&self, daemon: &dyn Daemon, call: Call) -> Result<Reply> {
-        match call {
-            Call::Serve { request } => Ok(Reply::Answered(
-                self.serve_forwarded(daemon, request).await?,
-            )),
-            Call::Tell { told } => {
-                // Boxed: delivering it may pass it up through this hub again.
-                Box::pin(self.deliver_told(daemon, told)).await?;
-                Ok(Reply::Delivered)
-            }
-            Call::Expired { expired } => {
-                self.hear_expired(daemon, expired).await;
-                Ok(Reply::Delivered)
-            }
-            Call::Availability { availability } => {
-                self.member.told(availability);
-                Ok(Reply::Delivered)
-            }
-            Call::Retire { spaces } => Ok(Reply::Retired(self.retire(daemon, spaces).await)),
-            Call::Restarting => {
-                self.hear_hub_restarting().await?;
-                Ok(Reply::Delivered)
-            }
-            Call::DevicesRevoked { devices } => {
-                daemon.devices().hear_revoked(devices);
-                Ok(Reply::Delivered)
-            }
-            Call::Stage { release } => {
-                self.hear_stage(release)?;
-                Ok(Reply::Delivered)
-            }
-            Call::StageCancelled { version } => {
-                self.hear_stage_cancelled(&version);
-                Ok(Reply::Delivered)
-            }
-            Call::Switch { version } => {
-                self.hear_switch(&version);
-                Ok(Reply::Delivered)
-            }
-            Call::RunValue {
-                requester,
-                setting,
-                command,
-            } => self.serve_value(&requester, &setting, &command).await,
-            Call::AlertsMarked { marks } => {
-                self.notifications.take_marks(marks).await?;
-                Ok(Reply::Delivered)
-            }
-            Call::Continue {
-                space,
-                from,
-                departure,
-                claimed,
-            } => {
-                daemon
-                    .packages()
-                    .continue_handed_over(&space, &from, (departure, claimed))
-                    .await?;
-                Ok(Reply::Delivered)
-            }
-            Call::RecordGrants { start_job } => {
-                // Boxed: recording runs the start, which may come back here.
-                Box::pin(self.record_grants(daemon, start_job.as_ref())).await?;
-                Ok(Reply::Delivered)
-            }
-            Call::RerunCutOff { job } => Ok(Reply::CutOffRerun(
-                daemon.cut_off_jobs().rerun_cut_off(&job).await?,
-            )),
-            _ => bail!("a machine answers only what the hub passes it from other machines"),
-        }
-    }
-
-    /// The daemon operation is held until the reply is written, so an
-    /// update never exits between a change and the reply that reports it.
-    pub(super) async fn answer_from_hub(
-        self: Arc<Self>,
-        daemon: Arc<dyn Daemon>,
-        call: Call,
-        (calls, answering): (Arc<Calls>, Answering),
-    ) -> (Reply, Option<OwnedRwLockReadGuard<()>>) {
-        let Some(operation) = self.gates.operation_unless_exiting().await else {
-            let message = "this machine's daemon is restarting; try again once it is back";
-            let reply = Reply::Failed {
-                message: message.into(),
-            };
-            return (reply, None);
-        };
-        let answered = match call {
-            Call::ServeStream { request } => {
-                (self.serve_streamed(&daemon, request, answering)).map(|()| Reply::Streaming)
-            }
-            Call::Shared { copies } => {
-                (self.take_sent(&daemon, false, copies).await).map(|()| Reply::Delivered)
-            }
-            Call::Named {
-                member,
-                name,
-                revision,
-            } => {
-                let told = super::renaming::Named {
-                    member,
-                    name,
-                    revision,
-                };
-                (self.take_name(&calls, told).await).map(|()| Reply::Delivered)
-            }
-            call => self.answer_hub_call(&*daemon, call).await,
-        };
-        (super::session::reply(answered), Some(operation))
     }
 }
 
