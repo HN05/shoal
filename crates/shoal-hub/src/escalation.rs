@@ -108,10 +108,10 @@ impl Hub {
             now: UnixTime::now(),
             after: Duration::from_secs(settings.escalate_after_minutes * 60),
         };
-        self.pass_on(daemon, deciders.due(batch)).await
+        self.escalate_due(daemon, deciders.due(batch)).await
     }
 
-    async fn pass_on(&self, daemon: &dyn Daemon, batch: Batch) -> Result<()> {
+    async fn escalate_due(&self, daemon: &dyn Daemon, batch: Batch) -> Result<()> {
         for request in batch.requests {
             daemon.approvals().pass_past_decider(&request).await?;
         }
