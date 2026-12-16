@@ -18,6 +18,11 @@ declaration of each option, the schema field with its kind, generates its
 built-in default, its merge, its resolved form and its provenance. A reported
 layer is therefore the one whose value is in use.
 
+A repository has two writable files in its directory outside Git.
+`.shoal/config.toml` supplies machine-local settings over
+`.shoal/shared.toml`. Both override the committed file, which overrides
+the machine's global and shared global settings.
+
 The daemon resolves a workspace's settings once per request. Every use site
 reads those settings and never layers files on its own. Before a workspace
 exists, the registered checkout's file stands in for the worktree's.

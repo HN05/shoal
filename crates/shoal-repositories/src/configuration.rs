@@ -108,8 +108,7 @@ impl Repositories {
         let mut layers = self
             .config_layers(config, workspace.repository_id(), &workspace.path, file)
             .await?;
-        let signing_secrets =
-            (self.withheld_signing_secrets(workspace, &layers.local_config)).await;
+        let signing_secrets = (self.withheld_signing_secrets(workspace, &layers)).await;
         layers.rejected_worktree_file = rejected;
         layers.signing_secrets.extend(signing_secrets);
         Ok(layers)
@@ -124,7 +123,7 @@ impl Repositories {
     async fn withheld_signing_secrets(
         &self,
         workspace: &Workspace,
-        local: &RepoConfig,
+        layers: &ConfigLayers,
     ) -> BTreeSet<String> {
         match self
             .checkout_signing_secrets(workspace.repository_id())
@@ -136,7 +135,13 @@ impl Repositories {
                     "withholding the local config's secrets from {}'s agents: the checkout's triggers cannot be read: {error:#}",
                     workspace.id
                 );
-                local.secrets.keys().cloned().collect()
+                layers
+                    .local_config
+                    .secrets
+                    .keys()
+                    .chain(layers.shared_repository.secrets.keys())
+                    .cloned()
+                    .collect()
             }
         }
     }
@@ -405,6 +410,11 @@ impl Repositories {
             worktree.display()
         );
         let directory = self.local_config_directory(repository).await?;
+        let shared_path = directory.as_deref().map(config::repo::shared_config_path);
+        let (shared_repository, shared_diagnostics, shared_signing) = match shared_path.clone() {
+            Some(path) => off_runtime::run(move || config::repo::read_shared(&path)).await?,
+            None => Default::default(),
+        };
         let local_path = directory.as_deref().map(config::repo::local_config_path);
         let (local_config, local_template_files, local_diagnostics, local_signing_secrets) =
             match directory {
@@ -413,12 +423,22 @@ impl Repositories {
                 }
                 None => Default::default(),
             };
+        diagnostics.extend(shared_diagnostics);
         diagnostics.extend(local_diagnostics);
-        let mut signing_secrets = signing_secrets.withheld(&local_config.secrets);
-        signing_secrets.extend(local_signing_secrets.withheld(&local_config.secrets));
+        let signing_secrets = [signing_secrets, shared_signing, local_signing_secrets]
+            .into_iter()
+            .flat_map(|excluded| {
+                excluded
+                    .withheld(&local_config.secrets)
+                    .into_iter()
+                    .chain(excluded.withheld(&shared_repository.secrets))
+            })
+            .collect();
         let parsed_diagnostics = diagnostics.clone();
         let layers = ConfigLayers {
             worktree_file,
+            shared_repository,
+            shared_path,
             local_config,
             worktree_template_files,
             local_template_files,

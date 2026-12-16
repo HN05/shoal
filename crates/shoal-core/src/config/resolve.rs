@@ -67,7 +67,7 @@ impl GlobalLayer {
 
 #[derive(Debug, Clone)]
 pub struct Stack {
-    layers: [(RepoConfig, Layer); 5],
+    layers: [(RepoConfig, Layer); 6],
     template_files: [(modes::Files, Layer); 4],
     warnings: Vec<String>,
 }
@@ -97,6 +97,7 @@ impl Stack {
             shared.config,
             global.config,
             repository.worktree_file.clone(),
+            repository.shared_repository.clone(),
             repository.local_config.clone(),
         ];
         follow_references(&mut configs)?;
@@ -112,6 +113,7 @@ impl Stack {
             shared_config,
             global_config,
             worktree_file,
+            shared_repository,
             local_config,
         ] = configs;
         let layers = [
@@ -119,6 +121,7 @@ impl Stack {
             (shared_config, Layer::SharedConfig),
             (global_config, Layer::GlobalConfig),
             (worktree_file, Layer::WorktreeFile),
+            (shared_repository, Layer::SharedRepository),
             (local_config, Layer::LocalConfig),
         ];
         let warnings = layers

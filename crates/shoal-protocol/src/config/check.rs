@@ -52,6 +52,7 @@ pub enum FileLayer {
     SharedConfig,
     GlobalConfig,
     WorktreeFile,
+    SharedRepository,
     LocalConfig,
 }
 
@@ -61,6 +62,7 @@ impl From<FileLayer> for ConfigLayer {
             FileLayer::SharedConfig => Self::SharedConfig,
             FileLayer::GlobalConfig => Self::GlobalConfig,
             FileLayer::WorktreeFile => Self::WorktreeFile,
+            FileLayer::SharedRepository => Self::SharedRepository,
             FileLayer::LocalConfig => Self::LocalConfig,
         }
     }
