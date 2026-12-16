@@ -290,7 +290,7 @@ impl Command {
             }) | Command::Lifecycle(LifecycleCommand::Cleanup {
                 kind: Some(args::lifecycle::CleanupKind::Outputs(_)),
                 ..
-            })
+            }) | Command::Integration(IntegrationCommand::Rpc(_))
         )
     }
 

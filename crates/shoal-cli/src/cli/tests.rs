@@ -217,6 +217,16 @@ fn the_daemon_permission_governs_the_service_commands() {
 }
 
 #[test]
+fn serving_the_public_api_takes_the_scope_token() {
+    let command = Cli::try_parse_from(["shoal", "rpc"])
+        .unwrap()
+        .command
+        .unwrap();
+
+    assert!(command.needs_scope_token());
+}
+
+#[test]
 fn reading_the_daemons_records_takes_the_scope_token_and_no_daemon_permission() {
     for args in [
         vec!["shoal", "daemon", "slow"],

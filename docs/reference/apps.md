@@ -35,7 +35,7 @@ A program in any language, such as an editor plugin, calls Shoal through
 standard input and output until its input ends. One process serves many
 requests at once while subscriptions send updates. It acts as the caller
 that starts it: an agent's process with its scope, the user's terminal as
-the user. Diagnostics go to standard error, never to the protocol stream.
+the user. A process below an agent that cleared its scope token is refused. Diagnostics go to standard error, never to the protocol stream.
 
 `shoal rpc --schema` prints the API's [OpenRPC](https://spec.open-rpc.org/)
 1.4 description and exits. It needs no daemon. Bindings are generated from it.
