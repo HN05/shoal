@@ -303,6 +303,7 @@ jobs:
       # Builds as the seed did (docs/ci.md#shoal-runners).
       CARGO_INCREMENTAL: "1"
       CARGO_BUILD_WARNINGS: deny
+      SHOAL_TEST_REX_ARCHIVE: download
       BASE: ${{ github.event.before }}
     steps:
       - name: Toolchain

@@ -1,5 +1,5 @@
 use super::*;
-use crate::managed_rex::{PROGRAM, publish, release};
+use crate::managed_rex::{PROGRAM, release, stage};
 use sha2::{Digest, Sha256};
 use shoal_core::test_support::install_test_script;
 use std::os::unix::net::UnixListener;
@@ -104,15 +104,20 @@ fn status_rejects_an_extra_listener() {
 
 #[tokio::test]
 async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Result<()> {
-    let Some(binary) = installed_rex() else {
-        eprintln!("skipped: Rex is not installed");
+    let dir = directory();
+    let state = dir.path().canonicalize()?;
+    let root = &state.join("rex");
+    let archive = std::env::var_os("SHOAL_TEST_REX_ARCHIVE");
+    let Some(binary) = disposable_binary(root, archive.as_deref()).await? else {
+        eprintln!("skipped: install Rex or set SHOAL_TEST_REX_ARCHIVE to the pinned archive");
         return Ok(());
     };
-    let dir = directory();
-    let root = &dir.path().join("rex");
-    let endpoint = publish_server(root, &binary)?;
     #[cfg(target_os = "macos")]
-    verify_bundle(&endpoint.binary).await?;
+    verify_bundle(&binary).await?;
+    let endpoint = Endpoint {
+        binary,
+        socket: root.join("control"),
+    };
     let env = Environment::default().with([
         ("HOME", root.as_os_str()),
         ("PATH", "/bin:/usr/bin".as_ref()),
@@ -122,7 +127,7 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     let _cleanup = Disposable(&endpoint);
     let starts = std::cell::Cell::new(0);
     let connect = || {
-        connect_with(dir.path(), &env, async |server| {
+        connect_with(&state, &env, async |server| {
             Ok(match server {
                 Server::Stopped => {
                     starts.set(starts.get() + 1);
@@ -140,6 +145,9 @@ async fn a_disposable_server_holds_the_lock_until_its_last_session_ends() -> Res
     let (first, second) = tokio::try_join!(connect(), connect())?;
     assert_eq!(first, second);
     assert_eq!(first.0, endpoint);
+    if archive.is_some() {
+        assert_eq!(first.1, API_REVISION);
+    }
     assert_eq!(starts.get(), 1);
     let output = request(
         &endpoint,
@@ -220,35 +228,59 @@ async fn request(endpoint: &Endpoint, args: &[&str]) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-fn publish_server(root: &Path, binary: &Path) -> Result<Endpoint> {
+async fn disposable_binary(
+    root: &Path,
+    archive: Option<&std::ffi::OsStr>,
+) -> Result<Option<PathBuf>> {
+    let cache = root.join("releases");
+    let Some(archive) = archive else {
+        return installed_fixture(&cache);
+    };
+    let release = release::pinned()?;
+    let download = async {
+        if archive == "download" {
+            let client = Client::new(&shoal_http::Proxies::default())?;
+            release::download(&client, &release.url).await
+        } else {
+            Ok(fs::read(archive)?)
+        }
+    };
+    stage(&cache, &release, download).await.map(Some)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn installed_fixture(cache: &Path) -> Result<Option<PathBuf>> {
+    let Some(binary) =
+        crate::fsutil::executables::find_executable("rex".as_ref(), crate::env::inherited_path())
+    else {
+        return Ok(None);
+    };
     let bytes = fs::read(binary)?;
     let hash = hex::encode(Sha256::digest(&bytes));
-    let destination = root.join("releases").join(&hash);
+    let destination = cache.join(&hash);
     fs::create_dir_all(&destination)?;
     let work = tempfile::tempdir_in(&destination)?;
-    let staged = work.path().join(PROGRAM);
-    fs::create_dir_all(staged.parent().unwrap())?;
-    fs::write(staged, bytes)?;
-    let mut package = release::pinned()?.package;
-    if let release::Package::DiskImage { resources, .. } = &mut package {
-        let contents = binary
-            .ancestors()
-            .nth(2)
-            .context("missing helper Contents")?;
-        for resource in resources {
-            let relative = Path::new(resource.path).strip_prefix("Rex Server.app/Contents")?;
-            let bytes = fs::read(contents.join(relative))?;
-            resource.hash = hex::encode(Sha256::digest(&bytes));
-            let path = work.path().join(resource.path);
-            fs::create_dir_all(path.parent().unwrap())?;
-            fs::write(path, bytes)?;
-        }
+    fs::write(work.path().join(PROGRAM), bytes)?;
+    crate::managed_rex::publish(work.path(), &destination, &hash, &release::Package::Tar)?;
+    Ok(Some(destination.join(PROGRAM)))
+}
+
+#[cfg(target_os = "macos")]
+fn installed_fixture(cache: &Path) -> Result<Option<PathBuf>> {
+    let bundle = Path::new("/Applications/Rex.app/Contents/Helpers/Rex Server.rex");
+    if !bundle.is_dir() {
+        return Ok(None);
     }
-    publish(work.path(), &destination, &hash, &package)?;
-    Ok(Endpoint {
-        binary: destination.join(PROGRAM),
-        socket: root.join("control"),
-    })
+    let hash = hex::encode(Sha256::digest(fs::read(bundle.join("Contents/MacOS/rex"))?));
+    let destination = cache.join(hash);
+    fs::create_dir_all(&destination)?;
+    let copy = std::process::Command::new("/usr/bin/ditto")
+        .env_clear()
+        .arg(bundle)
+        .arg(destination.join("Rex Server.app"))
+        .output();
+    shoal_subprocess::checked_output("copy Rex Server bundle", copy)?;
+    Ok(Some(destination.join(PROGRAM)))
 }
 
 #[cfg(target_os = "macos")]
@@ -257,23 +289,11 @@ async fn verify_bundle(binary: &Path) -> Result<()> {
     let mut command = Command::new("/usr/bin/codesign");
     command
         .env_clear()
-        .args(["--verify", "--strict", "--verbose=2"])
+        .args(["--verify", "--strict", "--verbose=4"])
         .arg(bundle);
     Run::new(command)
         .timeout(Duration::from_secs(60))
         .checked()
         .await?;
     Ok(())
-}
-
-#[cfg(target_os = "macos")]
-fn installed_rex() -> Option<PathBuf> {
-    let helper =
-        PathBuf::from("/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex");
-    helper.is_file().then_some(helper)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn installed_rex() -> Option<PathBuf> {
-    crate::fsutil::executables::find_executable("rex".as_ref(), crate::env::inherited_path())
 }
