@@ -246,6 +246,7 @@ async fn a_scope_restarts_only_the_agents_below_its_space() {
             .await;
         let mut restart = crate::protocol::AgentMethod::RestartAgent {
             space: SpaceSelector::id(&planning.id),
+            agent: None,
             restart: Default::default(),
         };
         let authorized = scope::authorize(&manager, Some(&token), &mut restart).await;

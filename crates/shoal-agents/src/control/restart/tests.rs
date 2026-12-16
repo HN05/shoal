@@ -890,7 +890,13 @@ async fn a_request_between_wrappers_is_kept_for_the_agent_the_new_one_runs() {
         let (fixture, space) = (fixture.clone(), SpaceSelector::id(&workspace.id));
         async move {
             (fixture.agents)
-                .restart_space(&*fixture.daemon, Caller::root(), &space, Default::default())
+                .restart_space(
+                    &*fixture.daemon,
+                    Caller::root(),
+                    &space,
+                    None,
+                    Default::default(),
+                )
                 .await
         }
     });

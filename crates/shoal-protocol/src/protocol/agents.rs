@@ -147,8 +147,11 @@ pub enum AgentMethod {
     InterruptTurns {
         space: SpaceSelector,
     },
+    /// Restart the space's agent; with `agent`, only an agent of that name.
     RestartAgent {
         space: SpaceSelector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<crate::agent::Agent>,
         restart: crate::model::AgentRestart,
     },
     CancelRestart {

@@ -131,12 +131,14 @@ enum Decision {
 
 impl Agents {
     /// Restart the agent of `space` as `restart` says, for `caller`, which
-    /// must hold what the restart gives the agent.
+    /// must hold what the restart gives the agent. With `wanted`, a space
+    /// that runs another agent restarts none.
     pub async fn restart_space(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         space: &SpaceSelector,
+        wanted: Option<&Agent>,
         restart: AgentRestart,
     ) -> Result<RestartOutcome> {
         let space = daemon.spaces().space(space).await?;
@@ -149,7 +151,7 @@ impl Agents {
         }
         let asked_by = caller.space_id.clone().unless_root();
         match self
-            .decide_restart(daemon, &space, restart, asked_by)
+            .decide_restart(daemon, &space, wanted, restart, asked_by)
             .await?
         {
             Decision::Answered(outcome) => Ok(outcome),
@@ -160,7 +162,8 @@ impl Agents {
 
     /// Decide what becomes of `restart` of the agent of `space`, which
     /// `asked_by` asks for and which supersedes the restart recorded for it,
-    /// under the space's decision claim. It may skip the restart, record it until
+    /// under the space's decision claim. A space where no agent of `wanted`
+    /// runs keeps its recorded restart. It may skip the restart, record it until
     /// the agent's turn ends or in the line, begin it now or with the restart
     /// under way, or record it until the agent that restart started runs. A
     /// restart recorded until the turn ends or in the line answers at once,
@@ -169,16 +172,21 @@ impl Agents {
         &self,
         daemon: &dyn crate::daemon::Daemon,
         space: &Space,
+        wanted: Option<&Agent>,
         restart: AgentRestart,
         asked_by: Option<SpaceId>,
     ) -> Result<Decision> {
         let deciding = self.claim_restart_decision(&space.id).await?;
+        let found = self.restartable_agent(space, wanted).await?;
+        if let Err(absent @ RestartOutcome::Absent { .. }) = found {
+            return Ok(Decision::Answered(absent));
+        }
         let Superseded {
             earlier,
             waiting,
             adopted,
         } = self.supersede_kept_restart(daemon, &space.id).await?;
-        let (agent, execution) = match self.restartable_agent(space).await? {
+        let (agent, execution) = match found {
             Ok(found) => found,
             Err(skipped) => {
                 if let RestartOutcome::Skipped { reason, .. } = &skipped {

@@ -40,17 +40,18 @@ async fn track(
         .await;
 }
 
-/// The reason the daemon gave for skipping the agent of `workspace`.
+/// The reason the daemon gave for restarting no agent of `workspace`.
 async fn skipped(fixture: &Fixture, workspace: &Workspace) -> String {
     let space = SpaceSelector::id(&workspace.id);
     let outcome = fixture.agents.restart_space(
         &*fixture.daemon,
         Caller::root(),
         &space,
+        None,
         AgentRestart::default(),
     );
     match outcome.await.unwrap() {
-        RestartOutcome::Skipped { reason, .. } => reason,
+        RestartOutcome::Skipped { reason, .. } | RestartOutcome::Absent { reason, .. } => reason,
         other => panic!("expected the restart skipped: {other:?}"),
     }
 }
@@ -123,7 +124,7 @@ async fn a_space_named_restart_answers_once_its_agent_runs_again() {
         async move {
             fixture
                 .agents
-                .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart)
                 .await
         }
     });
@@ -170,6 +171,7 @@ async fn a_restart_waiting_for_processes_answers_what_it_waits_for() {
                     &*fixture.daemon,
                     Caller::root(),
                     &space,
+                    None,
                     AgentRestart::default(),
                 )
                 .await
@@ -243,7 +245,7 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
     let space = SpaceSelector::id(&workspace.id);
     let outcome = fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting())
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting())
         .await;
     let waits = RestartOutcome::Waits {
         agent: "claude".into(),
@@ -309,6 +311,42 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
 }
 
 #[tokio::test]
+async fn a_restart_of_another_agent_leaves_the_running_one_and_its_kept_restart() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, execution) = working(&fixture).await;
+    let space = SpaceSelector::id(&workspace.id);
+    let restart = |wanted: &'static str, restart: AgentRestart| {
+        let (fixture, space) = (fixture.clone(), space.clone());
+        async move {
+            let wanted = crate::agent::Agent::from(wanted);
+            (fixture.agents)
+                .restart_space(
+                    &*fixture.daemon,
+                    Caller::root(),
+                    &space,
+                    Some(&wanted),
+                    restart,
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let kept = restart("claude", waiting()).await;
+    assert!(matches!(kept, RestartOutcome::Waits { .. }), "{kept:?}");
+
+    let codex = restart("codex", AgentRestart::default()).await;
+    assert_eq!(
+        codex,
+        RestartOutcome::Absent {
+            agent: Some("codex".into()),
+            reason: "no codex agent runs there".into(),
+        }
+    );
+    assert_eq!(recorded(&fixture).await.len(), 1);
+    assert!(!*execution.stop.borrow());
+}
+
+#[tokio::test]
 async fn a_restart_the_line_took_waits_for_the_turn_a_newer_request_waits_for() {
     let fixture = Arc::new(Fixture::new().await);
     let (workspace, execution) = working(&fixture).await;
@@ -326,7 +364,7 @@ async fn a_restart_the_line_took_waits_for_the_turn_a_newer_request_waits_for() 
     let in_line =
         (fixture
             .agents
-            .restart_space(&*fixture.daemon, Caller::root(), &space, sequential))
+            .restart_space(&*fixture.daemon, Caller::root(), &space, None, sequential))
         .await
         .unwrap();
     // It answers once in the line, which keeps it.
@@ -347,7 +385,7 @@ async fn a_restart_the_line_took_waits_for_the_turn_a_newer_request_waits_for() 
     .unwrap();
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     // The line takes the space it held, but the turn goes on.
@@ -368,7 +406,7 @@ async fn a_recorded_restart_goes_when_its_agent_exits_first() {
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     let id = execution.plan.id.clone();
@@ -393,7 +431,7 @@ async fn a_recorded_restart_waits_for_the_agent_of_a_reattaching_wrapper() {
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     // A daemon that took over connects the wrapper before it tracks the
@@ -423,7 +461,7 @@ async fn fail_after_the_turn(
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, caller, &space, waiting()))
+        .restart_space(&*fixture.daemon, caller, &space, None, waiting()))
     .await
     .unwrap();
     (fixture
@@ -490,7 +528,7 @@ async fn a_sequential_restart_answers_once_in_the_line_which_restarts_its_agent(
     let space = SpaceSelector::id(&workspace.id);
     let outcome = fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart)
         .await
         .unwrap();
     assert!(
@@ -549,7 +587,7 @@ async fn a_newer_request_restarts_now_with_the_permission_change_of_the_one_it_s
     };
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting))
     .await
     .unwrap();
     let restarting = tokio::spawn({
@@ -561,6 +599,7 @@ async fn a_newer_request_restarts_now_with_the_permission_change_of_the_one_it_s
                     &*fixture.daemon,
                     Caller::root(),
                     &space,
+                    None,
                     AgentRestart::default(),
                 )
                 .await
@@ -598,7 +637,7 @@ async fn a_request_after_the_restart_settled_restarts_the_agent_again_once_it_ru
         tokio::spawn(async move {
             fixture
                 .agents
-                .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart)
                 .await
         })
     };
@@ -649,9 +688,13 @@ async fn a_cancel_drops_the_recorded_restart_and_its_permission_change() {
         change: Some(PermissionChange::assigned("push=direct").unwrap()),
         ..waiting()
     };
-    (fixture
-        .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, restart.clone()))
+    (fixture.agents.restart_space(
+        &*fixture.daemon,
+        Caller::root(),
+        &space,
+        None,
+        restart.clone(),
+    ))
     .await
     .unwrap();
     assert_eq!(
@@ -682,6 +725,7 @@ async fn a_cancel_drops_the_recorded_restart_and_its_permission_change() {
                     &*fixture.daemon,
                     Caller::root(),
                     &space,
+                    None,
                     AgentRestart::default(),
                 )
                 .await
@@ -702,7 +746,7 @@ async fn the_end_of_a_recorded_restart_keeps_an_identical_newer_one() {
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     (fixture
@@ -730,7 +774,7 @@ async fn the_end_of_a_recorded_restart_keeps_an_identical_newer_one() {
     // again after it runs.
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     run_again(&fixture, &id).await;
@@ -758,7 +802,7 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
         tokio::spawn(async move {
             fixture
                 .agents
-                .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart)
                 .await
         })
     };
@@ -976,7 +1020,7 @@ async fn a_newer_request_for_another_agent_takes_no_permission_change_of_the_one
     };
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, restart))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart))
     .await
     .unwrap();
     let ended = first.plan.id.clone();
@@ -999,7 +1043,7 @@ async fn a_newer_request_for_another_agent_takes_no_permission_change_of_the_one
     track(&fixture, &workspace, &next.plan.id, "claude", true).await;
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     let [recorded] = recorded(&fixture).await.try_into().unwrap();
@@ -1037,7 +1081,7 @@ async fn a_recorded_restart_goes_with_its_agent_rather_than_restart_the_next() {
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(daemon, Caller::root(), &space, waiting()))
+        .restart_space(daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     let ended = first.plan.id.clone();
@@ -1158,7 +1202,7 @@ async fn waiting_for_processes(
     };
     (fixture
         .agents
-        .restart_space(daemon, Caller::root(), &space, restart))
+        .restart_space(daemon, Caller::root(), &space, None, restart))
     .await
     .unwrap();
     (fixture
@@ -1256,7 +1300,7 @@ async fn a_restart_begun_at_once_keeps_its_options_through_a_takeover() {
         let (fixture, space) = (fixture.clone(), space.clone());
         async move {
             (fixture.agents)
-                .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart)
                 .await
         }
     });
@@ -1297,7 +1341,7 @@ async fn a_restart_under_way_keeps_the_options_of_a_request_it_took_through_a_ta
     };
     let space = SpaceSelector::id(&workspace.id);
     let outcome = (fixture.agents)
-        .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart)
         .await
         .unwrap();
     assert!(
@@ -1338,7 +1382,7 @@ async fn a_cancel_waits_for_the_decision_that_claims_the_space() {
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     let deciding = (fixture.agents.claim_restart_decision(&workspace.id))
@@ -1365,7 +1409,7 @@ async fn a_recorded_restart_the_daemon_carries_out_waits() {
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     // Its turn ended, so only the daemon carrying it out keeps it waiting.
@@ -1402,7 +1446,7 @@ async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+        .restart_space(&*fixture.daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     (fixture
@@ -1446,7 +1490,7 @@ async fn a_request_whose_stop_never_arrived_is_answered_by_the_kept_restart() {
                 ..Default::default()
             };
             (fixture.agents)
-                .restart_space(&*fixture.daemon, Caller::root(), &space, in_place)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, None, in_place)
                 .await
         }
     });
@@ -1485,7 +1529,7 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
     let space = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
-        .restart_space(daemon, Caller::root(), &space, waiting()))
+        .restart_space(daemon, Caller::root(), &space, None, waiting()))
     .await
     .unwrap();
     let id = workspace.id.clone();
@@ -1521,7 +1565,7 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
         };
         async move {
             (fixture.agents)
-                .restart_space(&*fixture.daemon, Caller::root(), &space, in_place)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, None, in_place)
                 .await
         }
     });
@@ -1552,7 +1596,7 @@ async fn a_newer_request_answers_a_request_whose_stop_never_arrived() {
         let (fixture, space) = (fixture.clone(), space.clone());
         tokio::spawn(async move {
             (fixture.agents)
-                .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, None, restart)
                 .await
         })
     };

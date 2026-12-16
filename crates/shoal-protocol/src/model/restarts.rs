@@ -32,6 +32,13 @@ pub enum RestartOutcome {
         agent: Option<crate::agent::Agent>,
         reason: String,
     },
+    /// No agent the request may restart runs in the space: none runs, only
+    /// ones protection stopped, or another agent than the one it named.
+    Absent {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<crate::agent::Agent>,
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

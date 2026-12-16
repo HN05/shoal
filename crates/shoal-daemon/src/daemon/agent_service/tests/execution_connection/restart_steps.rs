@@ -72,7 +72,7 @@ async fn restarting(
         async move {
             // The request ends with the daemon that took it.
             let _ = (manager.agents)
-                .restart_space(&*manager, Caller::root(), &space, restart)
+                .restart_space(&*manager, Caller::root(), &space, None, restart)
                 .await;
         }
     });
@@ -189,7 +189,7 @@ async fn a_daemon_restart_after_the_wrapper_settled_a_restart_keeps_how_it_settl
         let newer = newer.clone();
         async move {
             let _ = (reopened.agents)
-                .restart_space(&*reopened, Caller::root(), &space, newer)
+                .restart_space(&*reopened, Caller::root(), &space, None, newer)
                 .await;
         }
     });

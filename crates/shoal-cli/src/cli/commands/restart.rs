@@ -73,7 +73,7 @@ pub(super) async fn run(
         progress.skipped(skipped);
     }
     let interrupted = tokio::select! {
-        () = restart_all(ctx, selection.spaces, &restart, &mut progress) => false,
+        () = restart_all(ctx, selection.spaces, agent.as_ref(), &restart, &mut progress) => false,
         signal = tokio::signal::ctrl_c() => {
             signal?;
             true
@@ -102,6 +102,7 @@ async fn ensure_change_fits(
 async fn restart_all(
     ctx: &Context,
     spaces: Vec<Target>,
+    agent: Option<&Agent>,
     restart: &AgentRestart,
     progress: &mut Progress<'_>,
 ) {
@@ -112,7 +113,7 @@ async fn restart_all(
             && let Some(space) = spaces.next()
         {
             asked.push(async move {
-                let outcome = restart_space(ctx, &space, restart).await;
+                let outcome = restart_space(ctx, &space, agent, restart).await;
                 (space, outcome)
             });
         }
@@ -126,10 +127,11 @@ async fn restart_all(
 async fn restart_space(
     ctx: &Context,
     space: &Target,
+    agent: Option<&Agent>,
     restart: &AgentRestart,
 ) -> Result<RestartOutcome> {
     let selector = space.selector();
-    match (crate::client::agents::restart(selector, restart.clone()))
+    match (crate::client::agents::restart(selector, agent.cloned(), restart.clone()))
         .send(&ctx.paths)
         .await
     {
@@ -155,5 +157,5 @@ async fn with_restore(ctx: &Context, space: &Target, error: anyhow::Error) -> an
 
 /// How the agents restart decides nothing of which spaces it reaches.
 pub(super) fn restarting() -> Acting {
-    Acting::request(|space| crate::client::agents::restart(space, AgentRestart::default()))
+    Acting::request(|space| crate::client::agents::restart(space, None, AgentRestart::default()))
 }
