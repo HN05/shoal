@@ -9,6 +9,7 @@ pub mod framing;
 pub mod lifecycle;
 pub mod messages;
 pub mod methods;
+pub mod openrpc;
 pub mod session;
 mod wire;
 
