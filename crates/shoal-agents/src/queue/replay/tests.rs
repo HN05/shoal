@@ -36,6 +36,8 @@ fn launch(name: &str, seconds: i64) -> Arrival {
         estimate: Some(GIB),
         peak: GIB,
         runs_for: None,
+        started_at: at(seconds),
+        pooled: false,
     }
 }
 
@@ -523,6 +525,8 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
                 estimate: Some(estimate * GIB),
                 peak: peak * GIB,
                 runs_for: (!agent).then(|| minutes(runs_for)),
+                started_at: at(at_),
+                pooled: false,
             }
         },
     );

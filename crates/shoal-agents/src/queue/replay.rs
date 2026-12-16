@@ -98,6 +98,10 @@ pub struct Arrival {
     /// How long it runs once it starts; none until the replay ends, as for
     /// an agent whose end the store does not hold.
     pub runs_for: Option<Duration>,
+    /// When it started on the machine that recorded it.
+    pub started_at: UnixTime,
+    /// Whether that machine claimed it from the hub's pool.
+    pub pooled: bool,
 }
 
 /// The key of a repository's runs, which one estimate reads.

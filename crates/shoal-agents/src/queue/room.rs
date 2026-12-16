@@ -118,7 +118,7 @@ fn waits_for_room(wake: Wake) -> bool {
 /// the `occupied` slots, none while `memory` reads anything but healthy:
 /// admission may still start a light agent then, but placement sends new
 /// work to a machine whose memory does.
-fn free(
+pub(super) fn free(
     memory: MemoryState,
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
     limits: &Limits,
@@ -169,7 +169,7 @@ fn probe(index: u32, light: bool) -> Waiting {
 /// none where memory is critical or unread or disk holds new work back,
 /// all the reading leaves while nothing runs, and unknown while a start is
 /// too recent to count.
-fn memory_free(sample: &HostSample, room: &Room) -> Option<u64> {
+pub(super) fn memory_free(sample: &HostSample, room: &Room) -> Option<u64> {
     match *room {
         Room::Free { memory, .. } => Some(memory),
         Room::Held(_) | Room::Unhealthy { .. } => Some(0),

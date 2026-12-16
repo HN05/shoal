@@ -1,10 +1,13 @@
 //! The simulated machine a replay runs: the work that waits and runs, and
 //! one admission pass per step through the daemon's own ranking and
 //! admission.
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
-use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{
+    execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
+    space_ids::SpaceId,
+};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::{
     scheduler::Scheduler,
@@ -25,7 +28,11 @@ use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
 use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
 
+pub(super) use pool::Bidding;
+use pool::Claim;
+
 mod outside;
+mod pool;
 mod protection;
 #[cfg(test)]
 mod tests;
@@ -33,8 +40,6 @@ mod tests;
 /// Where a piece of work stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
-    /// It has yet to arrive.
-    Ahead,
     /// It waits since `since`, to take up where it stopped where it
     /// `resumes`.
     Waiting {
@@ -46,7 +51,8 @@ enum State {
         since: UnixTime,
         ends: Option<UnixTime>,
     },
-    Done,
+    /// It ran whole from `since` until `ended`.
+    Done { since: UnixTime, ended: UnixTime },
 }
 
 /// Where work that stopped part way takes up again once it starts.
@@ -83,6 +89,11 @@ struct Work {
     /// Whether protection stopped it since it last ran, so it waits for
     /// healthy readings.
     after_stop: bool,
+    /// Where it stands in the hub's pool, for a pooled start or CI job
+    /// this machine has yet to start.
+    claim: Option<Claim>,
+    /// Whether it came from the hub's pool, whose replay counts its wait.
+    pooled: bool,
 }
 
 impl Work {
@@ -112,6 +123,24 @@ impl Work {
 
     fn waiting(&self) -> bool {
         matches!(self.state, State::Waiting { .. })
+    }
+
+    /// Whether it waits for admission to start it, or for this machine to
+    /// bid for it: waiting work, but no task whose claim bids already.
+    fn admissible(&self) -> bool {
+        self.waiting() && !matches!(self.claim, Some(Claim::Bidding { .. }))
+    }
+
+    /// Whether its claim holds an agent's slot: a pooled start's, from its
+    /// bid until it starts.
+    fn claims_slot(&self) -> bool {
+        self.claim.is_some_and(Claim::holds_room) && self.arrival.kind != WaitKind::Job
+    }
+
+    /// Whether its claim holds a CI job's room, from its bid until it
+    /// starts.
+    fn claims_job(&self) -> bool {
+        self.claim.is_some_and(Claim::holds_room) && self.arrival.kind == WaitKind::Job
     }
 
     /// Whether it waits to take up where it stopped.
@@ -179,6 +208,9 @@ impl Work {
     /// What it does to measured memory at `now`, as the daemon counts its
     /// slot or its run; none for a light agent, which holds no slot.
     fn activity(&self, now: UnixTime) -> Option<Activity> {
+        if let Some(claim) = self.claim {
+            return self.claimed(claim);
+        }
         let age = self.running_for(now)?;
         let arrival = &self.arrival;
         Some(match arrival.kind {
@@ -202,8 +234,38 @@ impl Work {
         })
     }
 
+    /// What its `claim` holds of measured memory, as the daemon counts a
+    /// pooled claim: a bid reserves a start's slot or a job that just
+    /// started, and a won task's memory is the target set's to make room
+    /// for. An offer holds nothing.
+    fn claimed(&self, claim: Claim) -> Option<Activity> {
+        let job = self.arrival.kind == WaitKind::Job;
+        Some(match (claim, job) {
+            (Claim::Offered { .. }, _) => return None,
+            (Claim::Bidding { .. }, true) => Activity::Job {
+                age: Duration::ZERO,
+                cost: self.job_cost(),
+                memory: None,
+                outlasting: None,
+            },
+            (Claim::Bidding { .. }, false) => Activity::Bidding,
+            (Claim::Won, true) => Activity::GrantedJob,
+            (Claim::Won, false) => Activity::Granted,
+        })
+    }
+
     /// What admission weighs it as while it waits.
     fn weighed(&self) -> limits::Work {
+        match (self.claim, self.arrival.kind) {
+            (Some(Claim::Offered { .. }), WaitKind::Job) => {
+                return limits::Work::PooledJob {
+                    cost: self.job_cost(),
+                };
+            }
+            (Some(Claim::Offered { .. }), _) => return limits::Work::Pooled,
+            (Some(Claim::Won), WaitKind::Launch) => return limits::Work::Launch { at_once: true },
+            _ => {}
+        }
         let after_stop = self.after_stop;
         match self.arrival.kind {
             WaitKind::Launch | WaitKind::Restore if after_stop => limits::Work::Restore {
@@ -270,10 +332,13 @@ pub(super) struct Machine {
     pub(super) now: UnixTime,
     memory: Memory,
     outside: outside::Followed,
-    /// In the order it arrives.
+    /// The work that has yet to arrive, the earliest first.
+    ahead: VecDeque<Arrival>,
+    /// The work that arrived, in the order it did.
     work: Vec<Work>,
-    /// The index of the next work to arrive.
-    next: usize,
+    /// The pooled tasks that started since the replay last took them, with
+    /// when each did.
+    pooled_starts: Vec<(QueueEntryId, UnixTime)>,
     /// The spaces of the work that has arrived, as its latest arrival
     /// describes each.
     spaces: HashMap<SpaceId, Space>,
@@ -293,21 +358,13 @@ impl Machine {
         estimator: Estimator,
         start: UnixTime,
     ) -> Self {
-        let work = (arrivals.into_iter())
-            .map(|arrival| Work {
-                arrival,
-                state: State::Ahead,
-                started: false,
-                estimate: None,
-                after_stop: false,
-            })
-            .collect();
         Self {
             now: start,
             memory,
             outside: outside::Followed::new(outside),
-            work,
-            next: 0,
+            ahead: arrivals.into(),
+            work: Vec::new(),
+            pooled_starts: Vec::new(),
             spaces: HashMap::new(),
             estimator,
             tallies: Tallies::new(start),
@@ -318,11 +375,11 @@ impl Machine {
     /// what runs runs until the replay ends, and memory outside Shoal no
     /// longer changes beside it.
     pub(super) fn settled(&self) -> bool {
-        self.next == self.work.len()
+        self.ahead.is_empty()
             && (self.work.iter()).all(|work| match work.state {
                 State::Waiting { .. } => false,
                 State::Running { ends, .. } => ends.is_none(),
-                State::Ahead | State::Done => true,
+                State::Done { .. } => true,
             })
             && !self.outside_changes_beside_work()
     }
@@ -348,31 +405,45 @@ impl Machine {
     }
 
     pub(super) fn report(self) -> Report {
-        let unstarted = (self.work.iter()).filter(|work| !work.started).count();
+        let unstarted = (self.work.iter())
+            .filter(|work| !work.started && !work.pooled)
+            .count()
+            + self.ahead.len();
         self.tallies.report(self.now, unstarted)
     }
 
     /// Let the work whose time has come join the queue.
     fn arrive(&mut self) {
-        while let Some(work) = self.work.get_mut(self.next) {
-            if work.arrival.at > self.now {
+        while (self.ahead.front()).is_some_and(|arrival| arrival.at <= self.now) {
+            let Some(arrival) = self.ahead.pop_front() else {
                 break;
-            }
-            work.state = State::queued(work.arrival.at);
-            work.estimate = self.estimator.estimate(&work.arrival);
-            if let (Some(space), false) = (&work.arrival.space, work.arrival.kind == WaitKind::Job)
-            {
-                let described = describe(&work.arrival);
-                let space = space.clone();
-                (self.spaces.entry(space))
-                    .and_modify(|known| {
-                        known.priority = described.priority;
-                        known.tier = described.tier;
-                    })
-                    .or_insert(described);
-            }
-            self.next += 1;
+            };
+            let since = arrival.at;
+            self.queue(arrival, since, None);
         }
+    }
+
+    /// Queue `arrival`, waiting since `since`, with its `claim` of a
+    /// pooled task.
+    fn queue(&mut self, arrival: Arrival, since: UnixTime, claim: Option<Claim>) {
+        if let (Some(space), false) = (&arrival.space, arrival.kind == WaitKind::Job) {
+            let described = describe(&arrival);
+            (self.spaces.entry(space.clone()))
+                .and_modify(|known| {
+                    known.priority = described.priority;
+                    known.tier = described.tier;
+                })
+                .or_insert(described);
+        }
+        self.work.push(Work {
+            estimate: self.estimator.estimate(&arrival),
+            arrival,
+            state: State::queued(since),
+            started: false,
+            after_stop: false,
+            pooled: claim.is_some(),
+            claim,
+        });
     }
 
     /// End the runs whose time has come, each a whole run of its key.
@@ -384,8 +455,11 @@ impl Machine {
             } = work.state
                 && ends <= self.now
             {
-                work.state = State::Done;
-                self.tallies.finished += 1;
+                work.state = State::Done {
+                    since,
+                    ended: self.now,
+                };
+                self.tallies.finished += usize::from(!work.pooled);
                 let ran = (self.now, self.now.duration_since(since));
                 (self.estimator).ended(&work.arrival, work.estimate, ran, Ended::Whole);
             }
@@ -413,7 +487,7 @@ impl Machine {
         let snapshot = self.snapshot();
         let (order, ranks) = ranked(scheduler, &snapshot);
         let by_id: HashMap<&QueueEntryId, &Work> = (self.work.iter())
-            .filter(|work| work.waiting())
+            .filter(|work| work.admissible())
             .map(|work| (&work.arrival.id, work))
             .collect();
         let waiting: Vec<Waiting> = (order.iter())
@@ -428,20 +502,30 @@ impl Machine {
                 })
             })
             .collect();
-        let limits = self.limits(&scheduler.stop_order(&snapshot));
-        let heavy = (self.work.iter())
-            .filter(|work| work.agent() && !work.arrival.light)
-            .filter(|work| matches!(work.state, State::Running { .. }))
-            .count();
+        let limits = Limits {
+            won: self.won(&ranks),
+            ..self.limits(&scheduler.stop_order(&snapshot))
+        };
         let recovered = self.in_use() <= self.memory.work;
-        let admission = limits::admit(&vec![None; heavy], &waiting, &limits, recovered);
+        let admission = limits::admit(&self.slots(), &waiting, &limits, recovered);
         Pass { admission }
+    }
+
+    /// The heavy agents' slots taken: those of running heavy agents, and
+    /// those pooled starts' claims hold.
+    fn slots(&self) -> Vec<Option<RepositoryId>> {
+        let running = (self.work.iter())
+            .filter(|work| work.agent() && !work.arrival.light)
+            .filter(|work| matches!(work.state, State::Running { .. }));
+        let claimed = (self.work.iter()).filter(|work| work.claims_slot());
+        vec![None; running.count() + claimed.count()]
     }
 
     /// What the ranking reads: the waiting work, the spaces and the running
     /// commands, which the stop order reads.
     fn snapshot(&self) -> Snapshot {
         let entries = (self.work.iter().enumerate())
+            .filter(|(_, work)| work.admissible())
             .filter_map(|(arrival, work)| {
                 let State::Waiting { since, .. } = work.state else {
                     return None;
@@ -455,8 +539,7 @@ impl Machine {
                     arrival,
                     repository: work.arrival.repository.clone(),
                     areas: Vec::new(),
-                    // The replay runs one machine's recorded work.
-                    scarcity: snapshot::PINNED,
+                    scarcity: work.scarcity(),
                 })
             })
             .collect();
@@ -529,23 +612,7 @@ impl Machine {
             .filter_map(|work| work.activity(self.now))
             .map(|activity| cap.activity(activity))
             .collect();
-        let in_use = self.in_use();
-        let margin = self.outside.margin(self.now);
-        let outside = self.outside.growth(self.now).saturating_add(margin);
-        let sample = HostSample {
-            memory: match in_use <= self.memory.work {
-                true => MemoryState::Healthy,
-                false => MemoryState::Unhealthy,
-            },
-            memory_room: Some(
-                self.memory
-                    .work
-                    .saturating_sub(in_use.saturating_add(margin)),
-            ),
-            disk: None,
-            outside_room: Some(self.memory.work.saturating_sub(outside)),
-            reserve_short: margin.saturating_sub(self.memory.work.saturating_sub(in_use)),
-        };
+        let sample = self.sample();
         let overload = Overload::default();
         let counted = || capacity::Agents::count(activities.iter().copied());
         let room = capacity::room(&sample, counted(), &overload);
@@ -554,9 +621,10 @@ impl Machine {
                 .filter(|work| kind(work) && work.running_for(self.now).is_some())
                 .count()
         };
+        let claimed_jobs = self.work.iter().filter(|work| work.claims_job()).count();
         Limits {
             jobs: JobLimits {
-                running: running(|work| work.arrival.kind == WaitKind::Job) as u32,
+                running: (running(|work| work.arrival.kind == WaitKind::Job) + claimed_jobs) as u32,
                 ..JobLimits::default()
             },
             givers: self.givers(stops),
@@ -570,6 +638,28 @@ impl Machine {
                 swap: 0,
             },
             ..Limits::new(room, capacity::measured_room(&sample, counted(), &overload))
+        }
+    }
+
+    /// What the machine reads of its memory: what the running work holds,
+    /// beside memory outside it.
+    fn sample(&self) -> HostSample {
+        let in_use = self.in_use();
+        let margin = self.outside.margin(self.now);
+        let outside = self.outside.growth(self.now).saturating_add(margin);
+        HostSample {
+            memory: match in_use <= self.memory.work {
+                true => MemoryState::Healthy,
+                false => MemoryState::Unhealthy,
+            },
+            memory_room: Some(
+                self.memory
+                    .work
+                    .saturating_sub(in_use.saturating_add(margin)),
+            ),
+            disk: None,
+            outside_room: Some(self.memory.work.saturating_sub(outside)),
+            reserve_short: margin.saturating_sub(self.memory.work.saturating_sub(in_use)),
         }
     }
 
@@ -620,7 +710,8 @@ impl Machine {
         let held = &pass.admission.held;
         let admitted = &pass.admission.admitted;
         let mut memory_waits = false;
-        for work in (self.work.iter()).filter(|work| work.waiting() && !work.resuming()) {
+        let counted = |work: &&Work| work.admissible() && !work.resuming() && !work.pooled;
+        for work in self.work.iter().filter(counted) {
             let id = &work.arrival.id;
             if admitted.contains(id) {
                 continue;
@@ -643,10 +734,16 @@ impl Machine {
             admitted,
             displaced,
             claimants,
+            displacing,
             ..
         } = pass.admission;
         for id in &admitted {
-            self.start(id);
+            match self.find(id).and_then(|work| work.claim) {
+                Some(Claim::Offered { scarcity }) => {
+                    self.bid(id, scarcity, displacing.contains(id))
+                }
+                _ => self.start(id),
+            }
         }
         let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
             .filter_map(|giver| match &giver.work {
@@ -696,10 +793,15 @@ impl Machine {
             ends: runs_for.map(|runs_for| now + runs_for),
         };
         work.after_stop = false;
+        work.claim = None;
         if work.started {
             return;
         }
         work.started = true;
+        if work.pooled {
+            self.pooled_starts.push((id.clone(), now));
+            return;
+        }
         let waited = (
             work.arrival.tier,
             work.arrival.kind,

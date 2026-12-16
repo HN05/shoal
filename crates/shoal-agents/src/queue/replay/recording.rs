@@ -105,6 +105,8 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
             estimate: wait.memory,
             peak,
             runs_for,
+            started_at: started.at,
+            pooled: wait.pooled,
         });
     }
     let arrived = arrivals.iter().map(|arrival| arrival.at).min();

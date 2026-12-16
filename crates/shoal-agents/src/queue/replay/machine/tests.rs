@@ -1,5 +1,8 @@
-use super::*;
 use shoal_protocol::{priority::Priority, rank::Tier};
+use shoal_schedule::ranking::Ranking;
+
+use super::*;
+use crate::queue::replay::{Estimates, STEP};
 
 const GIB: u64 = 1 << 30;
 
@@ -18,6 +21,8 @@ fn command(state: State) -> Work {
         estimate: Some(8 * GIB),
         peak: 12 * GIB,
         runs_for: Some(Duration::from_secs(600)),
+        started_at: UnixTime::EPOCH,
+        pooled: false,
     };
     Work {
         arrival,
@@ -25,6 +30,8 @@ fn command(state: State) -> Work {
         started: true,
         estimate: Some(8 * GIB),
         after_stop: false,
+        claim: None,
+        pooled: false,
     }
 }
 
@@ -47,4 +54,41 @@ fn a_paused_command_weighs_at_least_the_peak_it_holds_beside_outside_memory() {
         resumes: None,
     });
     assert_eq!(whole(&waiting), Some(8 * GIB));
+}
+
+/// A machine whose work may use 16 GiB, with no work of its own.
+fn idle_machine() -> Machine {
+    let memory = Memory {
+        work: 16 * GIB,
+        critical: 16 * GIB,
+    };
+    let estimator = Estimator::new(Estimates::Recorded, HashMap::new());
+    let memory = (memory, Outside::default());
+    Machine::new(memory, Vec::new(), estimator, UnixTime::EPOCH)
+}
+
+#[test]
+fn a_machine_bids_for_an_offer_admission_picks_and_starts_it_once_won() {
+    let mut machine = idle_machine();
+    let job = Arrival {
+        kind: WaitKind::Job,
+        estimate: Some(4 * GIB),
+        peak: 4 * GIB,
+        pooled: true,
+        ..command(State::queued(UnixTime::EPOCH)).arrival
+    };
+    let id = job.id.clone();
+    machine.offer(job, 2);
+
+    machine.step(&Ranking, STEP);
+    assert_eq!(machine.bids().get(&id), Some(&Bidding { displaces: false }));
+    assert_eq!(machine.take_pooled_starts(), Vec::new());
+
+    machine.grant(&id, Some(Duration::from_secs(600)));
+    machine.step(&Ranking, STEP);
+    assert_eq!(machine.bids(), HashMap::new());
+    assert_eq!(
+        machine.take_pooled_starts(),
+        vec![(id, UnixTime::EPOCH + STEP)]
+    );
 }
