@@ -65,7 +65,10 @@ fn machines_with(laptop: &str) -> (Base, Base) {
 }
 
 fn joined(laptop: &str) -> (Base, Base) {
-    let hub = format!("{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n");
+    // The hub checks the disk threshold for packages even with warnings off.
+    let hub = format!(
+        "machine.overload.warning.disk_free_gib = 1\n{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n"
+    );
     let hub = hosting(Base::start(home(), &hub, "app", &[]));
     let laptop = hosting(Base::start(home(), laptop, "app", &[]));
     give_origin(&laptop);
