@@ -1,7 +1,7 @@
 use shoal_protocol::{
     code::CodeRef,
     edits::{EditDiff, EditEntry, EditKind, EditSize},
-    threads::{Finding, Post, Side, Thread},
+    threads::{Finding, Post, Side, Thread, ThreadHold, ThreadKeeper},
 };
 
 use crate::{
@@ -86,6 +86,9 @@ pub(super) fn details(thread: &Thread, palette: Palette) -> String {
     row("Kind", kind(thread));
     row("Opened by", thread.party(Side::Opener));
     row("Held by", thread.party(Side::Holder));
+    for hold in &thread.holds {
+        row("Kept by", kept_by(hold));
+    }
     let heading = format!("Thread {}: {}", thread.number.thread(), thread.one_line());
     let mut lines = vec![palette.paint(Style::Heading, heading)];
     lines.extend(
@@ -109,6 +112,21 @@ pub(super) fn details(thread: &Thread, palette: Palette) -> String {
         lines.extend(entry_lines(entry, palette));
     }
     lines.join("\n")
+}
+
+/// Who placed `hold`, with its reason.
+pub(super) fn kept_by(hold: &ThreadHold) -> String {
+    let keeper = match &hold.keeper {
+        ThreadKeeper::User => "the user".to_owned(),
+        ThreadKeeper::Space { space } => space.label(),
+        ThreadKeeper::Review { review, workspace } => {
+            format!("review {review} of {}", workspace.label())
+        }
+    };
+    match &hold.reason {
+        Some(reason) => format!("{keeper}: {reason}"),
+        None => keeper,
+    }
 }
 
 fn entry_lines(entry: &EditEntry, palette: Palette) -> Vec<String> {

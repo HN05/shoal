@@ -147,3 +147,22 @@ fn the_answer_picker_s_header_stays_within_its_bytes() {
     let short = listing::header(["Which?".to_owned()].into_iter(), number);
     assert_eq!(short, "Which?");
 }
+
+#[test]
+fn a_thread_names_who_keeps_it_and_why() {
+    let holds: Vec<shoal_protocol::threads::ThreadHold> = serde_json::from_value(serde_json::json!([
+        {"by": "user", "reason": "The design note", "created_at": 0},
+        {"by": "space", "space": {"id": "w1", "name": "cache", "number": 3}, "created_at": 0},
+        {"by": "review", "review": 4, "workspace": {"id": "w2", "name": "fix", "number": 5}, "created_at": 0},
+    ]))
+    .unwrap();
+    let kept: Vec<String> = holds.iter().map(render::kept_by).collect();
+    assert_eq!(
+        kept,
+        [
+            "the user: The design note",
+            "s3 cache",
+            "review 4 of s5 fix"
+        ]
+    );
+}
