@@ -130,14 +130,18 @@ pub enum SpaceMethod {
     },
     /// The entities of `kinds` that complete a selector after `owner`, or
     /// without one in the context of the space `space`, as for `resolve`,
-    /// from what the daemon holds without asking the forge or the hub.
-    /// Answers with [`super::Body::SelectorCandidates`].
+    /// from what the daemon holds without asking the forge or the hub. An
+    /// issue, PR or CI run without its owner is in the registered
+    /// repository `repository` names, else the space's. Answers with
+    /// [`super::Body::SelectorCandidates`].
     SelectorCandidates {
         kinds: Vec<shoal_selectors::Kind>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         owner: Option<shoal_selectors::Selector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<crate::repository::Selector>,
     },
     /// The spaces `spaces` name, or with `machines` every space of those
     /// machines, with those below each when `below`. Each comes once, after

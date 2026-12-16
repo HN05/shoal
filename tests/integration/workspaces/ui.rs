@@ -2268,3 +2268,37 @@ fn text_listings_show_numbers_rather_than_ids() {
     let named = |line: &str| line.trim_start().starts_with("first ");
     assert!(removed.lines().any(named), "{removed}");
 }
+
+#[test]
+fn selectors_complete_with_their_entities_names_and_an_owners_items() {
+    let fixture = Fixture::new();
+    fixture.add("first");
+    let space = fixture.id("first");
+    let body = ["--space", space.as_str(), "--body", "Postgres?"];
+    fixture.ok(&[&["thread", "open", "Which database?"][..], &body].concat());
+    let complete = |words: &[&str]| {
+        let output = fixture
+            .command()
+            .arg("--")
+            .args(words)
+            .env("SHOAL_COMPLETE", "zsh")
+            .env("_CLAP_COMPLETE_INDEX", (words.len() - 1).to_string())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", printed(&output));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let spaces = complete(&["shoal", "status", "s"]);
+    assert!(spaces.lines().any(|line| line == "s1:first"), "{spaces}");
+    let repositories = complete(&["shoal", "status", "r"]);
+    assert!(
+        repositories.lines().any(|line| line.starts_with("r1:")),
+        "{repositories}"
+    );
+    let owned = complete(&["shoal", "view", "s1/"]);
+    assert!(
+        owned.lines().any(|line| line == "s1/t1:Which database?"),
+        "{owned}"
+    );
+    assert!(owned.lines().any(|line| line == "s1/progress"), "{owned}");
+}

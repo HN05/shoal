@@ -67,7 +67,7 @@ impl Typed {
     }
 
     /// The entities of `kinds` this machine's daemon names after `owner`,
-    /// or without one in the space the command acts in.
+    /// or without one in the space and repository the command acts in.
     async fn named_entities(
         &self,
         paths: &CommandPaths,
@@ -79,7 +79,15 @@ impl Typed {
             true => self.context_space(paths).await?,
             false => None,
         };
-        let named = crate::client::spaces::selector_candidates(paths, kinds, owner, context);
+        let repository = match self.repository.clone().filter(|_| alone) {
+            Some(name) => Some(crate::repository::named_in(
+                name,
+                self.directory.as_deref(),
+            )?),
+            None => None,
+        };
+        let named =
+            crate::client::spaces::selector_candidates(paths, kinds, owner, context, repository);
         Ok(named.await?.iter().map(entity_candidate).collect())
     }
 

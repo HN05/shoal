@@ -217,17 +217,20 @@ pub async fn status_lines(
 }
 
 /// The entities of `kinds` that complete a selector after `owner`, or
-/// without one in the context of the space `space`.
+/// without one in the context of the space `space`, whose items are those
+/// of the registered repository `repository` where it names one.
 pub async fn selector_candidates(
     daemon: &impl Daemon,
     kinds: Vec<shoal_selectors::Kind>,
     owner: Option<shoal_selectors::Selector>,
     space: Option<SpaceSelector>,
+    repository: Option<shoal_protocol::repository::Selector>,
 ) -> Result<Vec<shoal_protocol::entities::Candidate>> {
     let method = SpaceMethod::SelectorCandidates {
         kinds,
         owner,
         space,
+        repository,
     };
     request(daemon, method).await
 }

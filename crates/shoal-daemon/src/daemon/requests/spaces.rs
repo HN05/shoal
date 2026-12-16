@@ -120,12 +120,18 @@ pub(super) async fn handle(
             kinds,
             owner,
             space,
+            repository,
         } => {
             let context = resolution_context(manager, caller, space.as_ref()).await?;
+            let repository = match repository {
+                Some(selector) => Some(manager.repositories.repository(selector).await?.id),
+                None => None,
+            };
             let asked = crate::daemon::selector_candidates::Asked {
                 kinds: &kinds,
                 owner,
                 context: context.as_ref(),
+                repository,
             };
             Body::SelectorCandidates(manager.selector_candidates(caller, asked).await?)
         }

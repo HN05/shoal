@@ -17,21 +17,26 @@ use super::{Manager, scope::Caller};
 const ALERTS: u32 = 100;
 
 /// What a selector being typed asks for: entities of `kinds` after
-/// `owner`, else in the context of the space `context`.
+/// `owner`, else in the context of the space `context`, whose items are
+/// those of the registered repository `repository` where the command
+/// names one.
 pub(crate) struct Asked<'a> {
     pub kinds: &'a [Kind],
     pub owner: Option<Selector>,
     pub context: Option<&'a SpaceId>,
+    pub repository: Option<RepositoryId>,
 }
 
 /// What the daemon holds of what the caller reads, which candidates come
-/// from: the spaces and repositories, and the threads and approval
-/// requests of the space that numbers them, and the caller's unread
-/// alerts.
+/// from: the spaces and repositories, the origin URL of the repository
+/// that numbers items, the threads and approval requests of the space that
+/// numbers them, and the caller's unread alerts.
 #[derive(Default)]
 pub(crate) struct Held {
     pub spaces: Vec<Space>,
     pub repositories: Vec<Repository>,
+    /// None where the checkout names no origin, or did not answer in time.
+    pub origin: Option<String>,
     pub threads: Vec<Thread>,
     pub approvals: Vec<ApprovalRequest>,
     pub alerts: Vec<Alert>,
@@ -60,11 +65,17 @@ impl Manager {
         let numbering = numbering(&spaces, &repositories, &asked);
         let numbered = (numbering.space.as_ref()).map(|space| SpaceSelector::id(&space.id));
         let wants = |kind| asked.kinds.contains(&kind);
+        let source = (repositories.iter())
+            .find(|repository| Some(&repository.id) == numbering.repository.as_ref())
+            .map(|repository| repository.source.clone());
         let mut held = Held {
             spaces,
             repositories,
             ..Held::default()
         };
+        if let Some(source) = source.filter(|_| asked.kinds.iter().any(numbers_items)) {
+            held.origin = shoal_git::origins().source_url_in_time(&source).await;
+        }
         if let Some(space) = numbered.as_ref().filter(|_| wants(Kind::Thread)) {
             held.threads = self.shown_threads(Some(space), ThreadState::Open).await?;
         }
@@ -90,7 +101,8 @@ pub(crate) fn numbering(spaces: &[Space], repositories: &[Repository], asked: &A
         None => {
             let context = asked.context;
             let space = space(spaces.iter().find(|space| Some(&space.id) == context));
-            let repository = (space.as_ref()).and_then(|space| space.repository_id().cloned());
+            let repository =
+                (asked.repository.clone()).or_else(|| space.as_ref()?.repository_id().cloned());
             Numbering { space, repository }
         }
         Some(Selector::Space(number)) => Numbering {
@@ -160,9 +172,14 @@ fn alert_line(alert: &Alert) -> String {
     alert.message.lines().next().unwrap_or_default().to_owned()
 }
 
+/// Whether the forge numbers entities of `kind` in a repository.
+fn numbers_items(kind: &Kind) -> bool {
+    matches!(kind, Kind::Issue | Kind::Pr | Kind::Ci)
+}
+
 /// The issues, PRs or CI runs of `kind` that the spaces of `repository`
-/// link, by the forge repository their assigned items are in, since a
-/// space may also link another repository's.
+/// link, of its origin where it is known, since a space may also link
+/// another repository's.
 fn items(
     held: &Held,
     repository: &RepositoryId,
@@ -172,10 +189,6 @@ fn items(
     let spaces: Vec<&Space> = (held.spaces.iter())
         .filter(|space| space.repository_id() == Some(repository))
         .collect();
-    let forges: Vec<_> = (spaces.iter())
-        .flat_map(|space| assigned(&space.links))
-        .map(|item| item.url.repository())
-        .collect();
     let number = owner.and_then(|owner| match owner {
         Selector::Repository(number) => Some(number),
         _ => None,
@@ -183,17 +196,16 @@ fn items(
     (spaces.iter())
         .flat_map(|space| linked(&space.links))
         .filter(|item| item.kind().selector_kind() == kind)
-        .filter(|item| forges.contains(&item.url.repository()))
+        .filter(|item| (held.origin.as_deref()).is_none_or(|origin| item.in_repository(origin)))
         .map(|item| item_candidate(item, number))
         .collect()
 }
 
-fn assigned(links: &SpaceLinks) -> impl Iterator<Item = &LinkedItem> {
-    links.issues.iter().chain(&links.prs)
-}
-
 fn linked(links: &SpaceLinks) -> impl Iterator<Item = &LinkedItem> {
-    assigned(links).chain(&links.opened).chain(&links.related)
+    (links.issues.iter())
+        .chain(&links.prs)
+        .chain(&links.opened)
+        .chain(&links.related)
 }
 
 fn item_candidate(

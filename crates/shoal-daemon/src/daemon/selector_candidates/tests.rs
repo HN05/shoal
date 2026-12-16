@@ -84,14 +84,18 @@ fn held() -> Held {
     let mut fixing = space("s3", 3, Some("repo"));
     fixing.links = SpaceLinks {
         issues: vec![linked("issue", ISSUE, Some("Fix login"))],
-        related: vec![linked("ci", RUN, None), linked("issue", OTHER, None)],
+        related: vec![linked("issue", OTHER, None)],
         ..SpaceLinks::default()
     };
+    // A space linking only a CI run, with nothing assigned.
+    let mut watching = space("s6", 6, Some("repo"));
+    watching.links.related = vec![linked("ci", RUN, None)];
     let mut hidden = space("s5", 5, Some("repo"));
     hidden.hidden = true;
     Held {
-        spaces: vec![fixing, space("s4", 4, None), hidden],
-        repositories: vec![repository("repo", 12)],
+        spaces: vec![fixing, space("s4", 4, None), hidden, watching],
+        repositories: vec![repository("repo", 12), repository("other", 13)],
+        origin: Some("https://git.example.com/o/r.git".into()),
         threads: vec![
             thread("Which database?", &[("s3", 3, 2)]),
             thread("Lease race", &[("s4", 4, 1), ("s3", 3, 6)]),
@@ -106,6 +110,7 @@ fn asked<'a>(kinds: &'a [Kind], owner: Option<&str>, context: Option<&'a SpaceId
         kinds,
         owner: owner.map(|owner| Selector::parse(owner).unwrap()),
         context,
+        repository: None,
     }
 }
 
@@ -128,12 +133,18 @@ fn spaces_and_repositories_complete_by_number_with_their_names() {
     let kinds = [Kind::Space, Kind::Repository];
     assert_eq!(
         offered(&asked(&kinds, None, None)),
-        pairs(&[("s3", "s3 work"), ("s4", "s4 work"), ("r12", "shoal")])
+        pairs(&[
+            ("s3", "s3 work"),
+            ("s4", "s4 work"),
+            ("s6", "s6 work"),
+            ("r12", "shoal"),
+            ("r13", "shoal"),
+        ])
     );
 }
 
 #[test]
-fn an_item_alone_is_one_its_context_space_s_repository_links() {
+fn an_item_alone_is_one_its_context_repository_s_spaces_link_on_its_origin() {
     let context = SpaceId::from("s3");
     let kinds = [Kind::Issue, Kind::Ci];
     assert_eq!(
@@ -141,6 +152,27 @@ fn an_item_alone_is_one_its_context_space_s_repository_links() {
         pairs(&[("i42", "Fix login"), ("ci7", RUN)])
     );
     assert!(offered(&asked(&kinds, None, None)).is_empty());
+}
+
+#[test]
+fn a_named_repository_numbers_the_items_without_an_owner() {
+    let context = SpaceId::from("s3");
+    let mut named = asked(&[Kind::Issue], None, Some(&context));
+    named.repository = Some("other".into());
+    assert!(offered(&named).is_empty());
+}
+
+#[test]
+fn every_link_completes_where_the_origin_is_unknown() {
+    let mut held = held();
+    held.origin = None;
+    let kinds = [Kind::Issue];
+    let asked = asked(&kinds, Some("r12"), None);
+    let numbering = numbering(&held.spaces, &held.repositories, &asked);
+    let offered: Vec<_> = (candidates(&held, &numbering, &asked).into_iter())
+        .map(|candidate| candidate.selector.to_string())
+        .collect();
+    assert_eq!(offered, ["r12/i9", "r12/i42"]);
 }
 
 #[test]
