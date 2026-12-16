@@ -114,3 +114,24 @@ fn a_removed_blocker_shows_the_command_without_repeating_the_id_after_it() {
         "{lines:?}"
     );
 }
+
+/// Removing a blocker alone may pick a space below the caller's own, which
+/// a change to the caller's own progress may not.
+#[test]
+fn removing_a_blocker_alone_picks_for_the_removal() {
+    use shoal_protocol::protocol::{AgentMethod, Operation};
+    let change =
+        |changes_own, removes_blocker| match reporting(changes_own, removes_blocker).operation() {
+            Operation::Agent(AgentMethod::SetProgress { change, .. }) => Some(change),
+            _ => None,
+        };
+    assert!(matches!(
+        change(false, true),
+        Some(ProgressChange::RemoveBlocker { .. })
+    ));
+    assert!(matches!(
+        change(true, true),
+        Some(ProgressChange::Status(None))
+    ));
+    assert!(change(false, false).is_none());
+}

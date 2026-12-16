@@ -39,8 +39,8 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
             remove_blocker,
             ..
         }) => {
-            let blocks = add_blocker.is_some() || remove_blocker.is_some();
-            progress::reporting(status.is_some() || *steps || blocks)
+            let changes_own = status.is_some() || *steps || add_blocker.is_some();
+            progress::reporting(changes_own, remove_blocker.is_some())
         }
         CoordinationCommand::Sleep(_) => sleep::sleeping(),
         CoordinationCommand::Done(DoneArgs { undo: true, .. }) => spaces::undoing(),

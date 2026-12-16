@@ -19,7 +19,8 @@ use crate::{
 };
 use shoal_protocol::{
     progress::{
-        NamedBlocker, PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber, StepState,
+        Blocker, NamedBlocker, PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber,
+        StepState,
     },
     space_names::SpaceSelector,
 };
@@ -45,8 +46,8 @@ pub(super) async fn run(
     steps: bool,
     blocker: BlockerFlags,
 ) -> Result<i32> {
-    let blocks = blocker.add.is_some() || blocker.remove.is_some();
-    let acting = reporting(status.is_some() || steps || blocks);
+    let changes_own = status.is_some() || steps || blocker.add.is_some();
+    let acting = reporting(changes_own, blocker.remove.is_some());
     let mut changes = changes(status, steps)?;
     let blocker = blocker_change(ctx, blocker).await?;
     let space = ui::maybe_space_of(ctx, space).await?;
@@ -282,10 +283,23 @@ fn step_lines(progress: &Progress, palette: Palette) -> Vec<String> {
     lines
 }
 
-pub(super) fn reporting(changes: bool) -> Acting {
-    match changes {
-        true => Acting::request(|space| progress::set(space, ProgressChange::Status(None))),
-        false => Acting::request(progress::get),
+/// The request a progress command's picker offers spaces for: one that
+/// changes its space's own progress, one that removes a blocker of a space
+/// below too, or one that reads.
+pub(super) fn reporting(changes_own: bool, removes_blocker: bool) -> Acting {
+    match (changes_own, removes_blocker) {
+        (true, _) => Acting::request(|space| progress::set(space, ProgressChange::Status(None))),
+        (false, true) => Acting::request(|space| {
+            let blocker = Blocker::Space(String::new());
+            progress::set(
+                space,
+                ProgressChange::RemoveBlocker {
+                    blocker,
+                    step: None,
+                },
+            )
+        }),
+        (false, false) => Acting::request(progress::get),
     }
 }
 
