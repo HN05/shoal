@@ -21,6 +21,7 @@ mod estimator;
 mod machine;
 pub mod recording;
 pub mod report;
+mod seeds;
 
 pub use report::{KeyStops, ProtectionStops, Report, WaitStats, Waits};
 

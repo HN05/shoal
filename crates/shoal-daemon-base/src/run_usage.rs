@@ -466,7 +466,7 @@ fn median_since(runs: &StoredRuns, since: UnixTime) -> Option<u64> {
 }
 
 /// The median of `sorted`, which holds at least one duration.
-fn median(sorted: &[u64]) -> u64 {
+pub fn median(sorted: &[u64]) -> u64 {
     let middle = sorted.len() / 2;
     match sorted.len() % 2 {
         1 => sorted[middle],
