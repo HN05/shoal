@@ -154,17 +154,20 @@ fn recursive_set_changes_only_the_priority_of_a_remote_child() {
     assert_eq!(changes[0]["priority"], 70, "{changes}");
     assert_eq!(changes[1]["id"], tree.child, "{changes}");
     assert_eq!(changes[1]["priority"], 70, "{changes}");
-    let child = tree.laptop.ok(&["status", &tree.child]);
-    assert_eq!(child["workspace"]["name"], "child", "{child}");
+    let child = tree.laptop.space(&tree.child);
+    assert_eq!(child["name"], "child", "{child}");
 }
 
 #[test]
 fn the_user_s_terminal_renames_and_removes_a_space_on_another_machine() {
     let (hub, laptop, there) = laptop_space();
     hub.ok(&["set", &there, "--name", "Renamed there"]);
-    let status = hub.ok(&["status", &there]);
-    assert_eq!(status["workspace"]["name"], "Renamed there", "{status}");
-    assert_eq!(status["machine"]["name"], "laptop", "{status}");
+    let line = wait_for("the hub to list the new name", || {
+        let status = hub.ok(&["status", &there]);
+        let line = status["lines"][0]["line"].clone();
+        (line["name"] == "Renamed there").then_some(line)
+    });
+    assert!(line["machine"].is_string(), "{line}");
     let stopped = hub.ok(&["stop", &there]);
     assert_eq!(stopped["stopped"], true, "{stopped}");
     hub.ok(&["rm", &there, "--wait", "--yes"]);
@@ -237,7 +240,7 @@ fn a_restart_names_the_machine_of_the_space_and_fails_at_once_while_it_is_offlin
 }
 
 #[test]
-fn an_offline_machine_s_last_report_reaches_only_a_caller_whose_scope_reaches_it() {
+fn an_offline_machine_s_last_report_reaches_every_caller_that_reads_its_space() {
     let (hub, laptop, there) = laptop_space();
     let here = workspace(&hub, "here");
     reroute(&laptop, Some("false"));
@@ -247,7 +250,10 @@ fn an_offline_machine_s_last_report_reaches_only_a_caller_whose_scope_reaches_it
         (laptop?["connected"] == false).then_some(())
     });
     let reported = hub.ok(&["status", &there]);
-    assert_eq!(reported["machine"]["name"], "laptop", "{reported}");
+    assert!(
+        reported["lines"][0]["line"]["machine"].is_string(),
+        "{reported}"
+    );
     let mut command = hub.command();
     command.args([
         "run",
@@ -255,13 +261,14 @@ fn an_offline_machine_s_last_report_reaches_only_a_caller_whose_scope_reaches_it
         &here,
         "--",
         shoal_binary(),
+        "--json",
         "status",
         &there,
     ]);
-    let refused = command.output().unwrap();
-    assert!(!refused.status.success(), "{}", printed(&refused));
-    let error = String::from_utf8_lossy(&refused.stderr);
-    assert!(error.contains("outside this space's scope"), "{error}");
+    let scoped = command.output().unwrap();
+    assert!(scoped.status.success(), "{}", printed(&scoped));
+    let scoped: Value = serde_json::from_slice(&scoped.stdout).unwrap();
+    assert_eq!(scoped["lines"], reported["lines"], "{scoped}");
 }
 
 #[test]
@@ -278,8 +285,8 @@ fn attaching_a_file_to_a_space_on_another_machine_names_that_machine() {
 #[test]
 fn the_diff_of_a_space_on_another_machine_takes_the_caller_s_colours() {
     let (hub, laptop, there) = laptop_space();
-    let status = laptop.ok(&["status", &there]);
-    let path = PathBuf::from(status["workspace"]["path"].as_str().unwrap());
+    let status = laptop.space(&there);
+    let path = PathBuf::from(status["path"].as_str().unwrap());
     // Longer than a frame of the stream carries.
     let lines: String = (0..4000)
         .map(|line| format!("from the laptop {line}\n"))
@@ -309,8 +316,8 @@ fn the_diff_of_a_space_on_another_machine_takes_the_caller_s_colours() {
 #[test]
 fn the_diff_of_a_space_on_another_machine_goes_to_the_caller_s_pager_on_a_terminal() {
     let (hub, laptop, there) = laptop_space();
-    let status = laptop.ok(&["status", &there]);
-    let path = PathBuf::from(status["workspace"]["path"].as_str().unwrap());
+    let status = laptop.space(&there);
+    let path = PathBuf::from(status["path"].as_str().unwrap());
     std::fs::write(path.join("added.txt"), "from the laptop\n").unwrap();
     git(&path, &["add", "added.txt"]);
     let paged = hub.root.path().join("paged");
@@ -709,11 +716,10 @@ fn a_comment_waiting_on_another_machine_keeps_its_writer_from_cleanup() {
     let tree = tree_across_machines();
     working(&tree.laptop, &tree.child);
     submitted_comment(&tree);
-    let status = wait_for("the waiting comment to keep its writer", || {
-        let status = tree.hub.ok(&["status", &tree.coordinator]);
-        (status["cleanup_reason"]["reason"] == "waiting_thread").then_some(status)
+    wait_for("the waiting comment to keep its writer", || {
+        let cleanup = tree.hub.section(&tree.coordinator, "cleanup");
+        (cleanup["reason"]["reason"] == "waiting_thread").then_some(())
     });
-    assert_eq!(status["waiting_threads"], 1, "{status}");
 }
 
 #[test]
@@ -757,7 +763,7 @@ fn an_offline_machine_closes_a_finished_writer_s_comment_once_it_connects() {
     let (hub, laptop) = (&tree.hub, &tree.laptop);
     working(laptop, &tree.child);
     let number = submitted_comment(&tree);
-    let reason = || hub.ok(&["status", &tree.coordinator])["cleanup_reason"]["reason"].clone();
+    let reason = || hub.section(&tree.coordinator, "cleanup")["reason"]["reason"].clone();
     wait_for("the hub to list the waiting comment", || {
         (reason() == "waiting_thread").then_some(())
     });
@@ -771,12 +777,8 @@ fn an_offline_machine_closes_a_finished_writer_s_comment_once_it_connects() {
     // The hub still lists the comment waiting, but `done` closed it, so it
     // neither counts nor keeps the finished writer, even should the close
     // never reach the laptop.
-    let status = hub.ok(&["status", &tree.coordinator]);
-    assert_ne!(
-        status["cleanup_reason"]["reason"], "waiting_thread",
-        "{status}"
-    );
-    assert_eq!(status["waiting_threads"], 0, "{status}");
+    let cleanup = hub.section(&tree.coordinator, "cleanup");
+    assert_ne!(cleanup["reason"]["reason"], "waiting_thread", "{cleanup}");
     reroute(laptop, None);
     wait_for("the laptop to close the comment", || {
         (outcome_on(laptop, &number) == "closed").then_some(())
@@ -1001,7 +1003,7 @@ fn a_child_on_another_machine_holds_no_permission_its_parent_lacks() {
         child,
         ..
     } = tree_below_hub_config("[permissions]\npush = \"deny\"\n");
-    let status = laptop.ok(&["status", &child]);
+    let status = laptop.section(&child, "permission");
     assert_eq!(status["permissions"]["push"]["value"], "deny", "{status}");
 }
 

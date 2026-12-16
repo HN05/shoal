@@ -12,7 +12,6 @@ use crate::{
     cli::{
         context::Context,
         output::{Palette, Style},
-        text::Text,
         ui::{self, Acting, Fallback},
     },
     client::progress,
@@ -215,38 +214,6 @@ pub(in crate::cli::commands) fn lines(progress: &Progress, palette: Palette) -> 
     lines.extend(blocker_lines(&progress.blockers));
     lines.extend(step_lines(progress, palette));
     lines
-}
-
-pub(in crate::cli) fn render_section(
-    out: &mut Text,
-    progress: Option<&Progress>,
-    palette: Palette,
-) {
-    let Some(progress) = progress else {
-        writeln!(out, "Progress:      none");
-        return;
-    };
-    writeln!(out, "Progress:      {}", summary(progress));
-    if let Some(status) = &progress.status {
-        writeln!(out, "  {status}");
-    }
-    for line in blocker_lines(&progress.blockers) {
-        writeln!(out, "  {line}");
-    }
-    for line in step_lines(progress, palette) {
-        writeln!(out, "  {line}");
-    }
-}
-
-fn summary(progress: &Progress) -> String {
-    let steps = match progress.steps.len() {
-        0 => "no steps".to_owned(),
-        total => format!("{}/{total} steps", progress.done()),
-    };
-    match progress.blocked() {
-        true => format!("{steps}, blocked"),
-        false => steps,
-    }
 }
 
 fn blocker_lines(blockers: &[RecordedBlocker]) -> Vec<String> {

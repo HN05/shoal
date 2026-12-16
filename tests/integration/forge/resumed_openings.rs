@@ -63,7 +63,7 @@ fn a_restarted_daemon_resumes_the_pr_opening_its_exit_cut_off() {
     let created = requests.iter();
     let created = created.filter(|request| request[0] == "POST repos/team/project/pulls");
     assert_eq!(created.count(), 1, "{requests:?}");
-    let links = fixture.ok(&["status", &topic])["workspace"]["links"]["prs"].clone();
+    let links = fixture.space(&topic)["links"]["prs"].clone();
     assert_eq!(links, json!([{"kind": "pr", "url": url, "title": "Fix"}]));
 
     fs::write(root.join("release"), "").unwrap();

@@ -562,14 +562,6 @@ class ChainedMode:
 
 
 @dataclass(frozen=True)
-class ChangedOnBothSides:
-    target: str
-    target_commit: CommitId
-    head: CommitId
-    files: List[str]
-
-
-@dataclass(frozen=True)
 class ChatMarkAlert:
     kind: Literal["alert"]
     to: MarkedRecipients
@@ -886,7 +878,7 @@ class Cleanup:
     reason: CleanupReason
     at: Optional[UnixTime] = _runtime.field(absent=None)
     completion: Optional[Completion] = _runtime.field(absent=None)
-    pr_watch: Optional[Registration2] = _runtime.field(absent=None)
+    pr_watch: Optional[Registration] = _runtime.field(absent=None)
     error: Optional[str] = _runtime.field(absent=None)
 
 
@@ -1261,7 +1253,7 @@ class ContentCleanup:
     reason: CleanupReason
     at: Optional[UnixTime] = _runtime.field(absent=None)
     completion: Optional[Completion] = _runtime.field(absent=None)
-    pr_watch: Optional[Registration2] = _runtime.field(absent=None)
+    pr_watch: Optional[Registration] = _runtime.field(absent=None)
     error: Optional[str] = _runtime.field(absent=None)
 
 
@@ -1777,13 +1769,6 @@ class DiffPage:
     files: List[FilePatch]
     total: int
     next: Optional[str] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class DiffSummary:
-    files_changed: int
-    insertions: int
-    deletions: int
 
 
 @dataclass(frozen=True)
@@ -2793,13 +2778,6 @@ class IssueSpecification:
     agent: Optional[Agent] = _runtime.field(absent=None)
     duplicates: Optional[List[Finding]] = _runtime.field(absent=None)
     follow_up: Optional[Edit] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class IssueStatus:
-    url: ItemRef
-    state: Optional[ItemState]
-    error: Optional[str] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -5820,17 +5798,6 @@ class PrState:
 
 
 @dataclass(frozen=True)
-class PrStatus:
-    url: ItemRef
-    state: Optional[ItemState]
-    merge_conflicts: Optional[bool]
-    checks: List[CheckResult]
-    waiting_runs: Optional[List[WaitingRun]] = _runtime.field(absent=None)
-    review: Optional[ReviewState2]
-    errors: Optional[List[str]] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
 class PrSummary:
     head: BranchName
     base: BranchName
@@ -6258,13 +6225,6 @@ class Registered2:
 
 @dataclass(frozen=True)
 class Registration:
-    url: ItemRef
-    error: Optional[str]
-    workers: Optional[List[Worker]] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class Registration2:
     urls: Optional[List[ItemRef]] = _runtime.field(absent=None)
     merged_head: Optional[CommitId] = _runtime.field(absent=None)
     head: Optional[CommitId]
@@ -6405,13 +6365,6 @@ class ReportedSession:
     execution: Optional[ExecutionId] = _runtime.field(absent=None)
     current: bool
     continued_from: Optional[HandedOverSession] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class ReportedStatus:
-    space: Listed
-    machine: Member
-    pooled: Optional[bool] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7867,81 +7820,6 @@ class StatusLines:
 
 
 @dataclass(frozen=True)
-class StatusViewChat:
-    issues: List[Registration]
-    completion: Optional[Completion]
-    pr_cleanup: Optional[Registration2]
-    unread_notifications: int
-    waiting_threads: int
-    pending_approvals: int
-    attached_files: int
-    prs: List[PrStatus]
-    issue_states: Optional[List[IssueStatus]] = _runtime.field(absent=None)
-    permissions: Optional[Permissions] = _runtime.field(absent=None)
-    permissions_error: Optional[str] = _runtime.field(absent=None)
-    cleanup_reason: CleanupReason
-    cleanup_at: Optional[UnixTime] = _runtime.field(absent=None)
-    jobs: Optional[List[Space]] = _runtime.field(absent=None)
-    waiting_jobs: Optional[List[QueueEntry]] = _runtime.field(absent=None)
-    queued_agent: Optional[QueueEntry] = _runtime.field(absent=None)
-    turn_retry: Optional[TurnRetry] = _runtime.field(absent=None)
-    proxy_retry: Optional[ProxyRetry] = _runtime.field(absent=None)
-    machine: Optional[Machine] = _runtime.field(absent=None)
-    tokens: Optional[Turn] = _runtime.field(absent=None)
-    sessions: List[TerminalSession]
-    sessions_error: Optional[str] = _runtime.field(absent=None)
-    transcripts: List[Transcript]
-    transcripts_error: Optional[str] = _runtime.field(absent=None)
-    kind: Literal["chat"]
-    chat: Space2
-
-
-@dataclass(frozen=True)
-class StatusViewWorkspace:
-    issues: List[Registration]
-    completion: Optional[Completion]
-    pr_cleanup: Optional[Registration2]
-    unread_notifications: int
-    waiting_threads: int
-    pending_approvals: int
-    attached_files: int
-    prs: List[PrStatus]
-    issue_states: Optional[List[IssueStatus]] = _runtime.field(absent=None)
-    permissions: Optional[Permissions] = _runtime.field(absent=None)
-    permissions_error: Optional[str] = _runtime.field(absent=None)
-    cleanup_reason: CleanupReason
-    cleanup_at: Optional[UnixTime] = _runtime.field(absent=None)
-    jobs: Optional[List[Space]] = _runtime.field(absent=None)
-    waiting_jobs: Optional[List[QueueEntry]] = _runtime.field(absent=None)
-    queued_agent: Optional[QueueEntry] = _runtime.field(absent=None)
-    turn_retry: Optional[TurnRetry] = _runtime.field(absent=None)
-    proxy_retry: Optional[ProxyRetry] = _runtime.field(absent=None)
-    machine: Optional[Machine] = _runtime.field(absent=None)
-    tokens: Optional[Turn] = _runtime.field(absent=None)
-    sessions: List[TerminalSession]
-    sessions_error: Optional[str] = _runtime.field(absent=None)
-    transcripts: List[Transcript]
-    transcripts_error: Optional[str] = _runtime.field(absent=None)
-    kind: Literal["workspace"]
-    workspace: Space
-    executions: List[Execution]
-    places: Optional[List[Origin]] = _runtime.field(absent=None)
-    ports: List[PortReservation]
-    resources: List[ResourceLease]
-    simulators: List[Simulator]
-    containers: Optional[ContainerProject] = _runtime.field(absent=None)
-    setup_finished: bool
-    diff: Optional[DiffSummary]
-    diff_error: Optional[str]
-    cleanup_error: Optional[str]
-    leftover_count: int
-    leftovers: List[Leftover]
-    sync: Optional[CheckoutSync] = _runtime.field(absent=None)
-    changed_on_both_sides: Optional[ChangedOnBothSides] = _runtime.field(absent=None)
-    readers: Optional[List[SpaceRef]] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
 class Step:
     name: str
     done: bool
@@ -8604,26 +8482,6 @@ class WorktreeRef:
     number: WorktreeNumber
     path: str
     branch: Optional[BranchName] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class WorktreeStatus:
-    workspace: Space
-    executions: List[Execution]
-    places: Optional[List[Origin]] = _runtime.field(absent=None)
-    ports: List[PortReservation]
-    resources: List[ResourceLease]
-    simulators: List[Simulator]
-    containers: Optional[ContainerProject] = _runtime.field(absent=None)
-    setup_finished: bool
-    diff: Optional[DiffSummary]
-    diff_error: Optional[str]
-    cleanup_error: Optional[str]
-    leftover_count: int
-    leftovers: List[Leftover]
-    sync: Optional[CheckoutSync] = _runtime.field(absent=None)
-    changed_on_both_sides: Optional[ChangedOnBothSides] = _runtime.field(absent=None)
-    readers: Optional[List[SpaceRef]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -9610,8 +9468,7 @@ Resumed = Union[Queued, StoppedCommands, Resumable, Started]
 Start = Union[Started, Queued, StoppedCommands, Resumable]
 Started2 = Union[Started2Preparing, Started2Worker, Started2Queued, Started2Detached]
 Started3 = Union[QueueEntry, Granted]
-StatusView = Union[StatusViewWorkspace, StatusViewChat]
-Statuses = Union[StatusView, List[FoundSpace], StatusLines, ReportedStatus, Status]
+Statuses = Union[List[FoundSpace], StatusLines, Status]
 StepNumber = int
 StepRef = Union[StepRefKey, StepRefName]
 StepState = Literal["pending", "active", "done"]

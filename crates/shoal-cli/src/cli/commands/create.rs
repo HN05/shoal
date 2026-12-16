@@ -14,11 +14,10 @@ use crate::{
         context::Context,
         output::{Palette, Style},
         shell,
-        text::Text,
         ui::{self, Fallback},
     },
     client::connection::CommandPaths,
-    model::{SpaceRef, Workspace},
+    model::Workspace,
     protocol::{
         CommitStart, CreationOptions,
         operations::{Prepared, QueuedLaunch, StartedWorkspace},
@@ -293,20 +292,4 @@ fn report(ctx: &CommandContext<CreateArgs>, child: &Workspace) -> Result<()> {
         shell::navigate(ctx, &child.path)?;
     }
     Ok(())
-}
-
-pub(super) fn render(out: &mut Text, parent: &Option<SpaceRef>, children: &[SpaceRef]) {
-    if let Some(parent) = parent
-        && !parent.id.is_root()
-    {
-        writeln!(
-            out,
-            "Parent space:  {}",
-            super::base::describe_space(parent)
-        );
-    }
-    if !children.is_empty() {
-        let children: Vec<_> = (children.iter()).map(super::base::describe_space).collect();
-        writeln!(out, "Child spaces:  {}", children.join(", "));
-    }
 }

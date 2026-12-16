@@ -39,10 +39,7 @@ fn a_move_from_a_third_machine_takes_a_workspace_to_a_joined_one_with_its_id_and
     let (hub, laptop, desk, laptop_id, desk_id) = machines("");
     give_origin(&laptop);
     let work = workspace(&laptop, "work");
-    let path = laptop.ok(&["status", &work])["workspace"]["path"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let path = laptop.space(&work)["path"].as_str().unwrap().to_owned();
     fs::write(format!("{path}/notes"), "only the laptop has this\n").unwrap();
     let path = std::path::Path::new(&path);
     git(path, &["add", "notes"]);
@@ -53,8 +50,8 @@ fn a_move_from_a_third_machine_takes_a_workspace_to_a_joined_one_with_its_id_and
 
     assert_eq!(moved["failed"], json!([]), "{moved}");
     assert_eq!(listed(&hub, &work, &desk_id)["number"], number);
-    let there = desk.ok(&["status", &work]);
-    let there = there["workspace"]["path"].as_str().unwrap();
+    let there = desk.space(&work);
+    let there = there["path"].as_str().unwrap();
     let notes = fs::read_to_string(format!("{there}/notes"));
     assert!(
         notes.as_ref().is_ok_and(|notes| notes.contains("laptop")),
@@ -70,10 +67,7 @@ fn a_bare_machine_moves_another_machine_s_workspace_here_with_its_number_and_wor
     let (hub, laptop, desk, laptop_id, desk_id) = machines("");
     give_origin(&laptop);
     let work = workspace(&laptop, "work");
-    let path = laptop.ok(&["status", &work])["workspace"]["path"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let path = laptop.space(&work)["path"].as_str().unwrap().to_owned();
     fs::write(format!("{path}/notes"), "only the laptop has this\n").unwrap();
     let path = std::path::Path::new(&path);
     git(path, &["add", "notes"]);
@@ -85,8 +79,8 @@ fn a_bare_machine_moves_another_machine_s_workspace_here_with_its_number_and_wor
 
     assert_eq!(moved["failed"], json!([]), "{moved}");
     assert_eq!(listed(&hub, &work, &desk_id)["number"], number);
-    let here = desk.ok(&["status", &work]);
-    let here = here["workspace"]["path"].as_str().unwrap();
+    let here = desk.space(&work);
+    let here = here["path"].as_str().unwrap();
     let notes = fs::read_to_string(format!("{here}/notes"));
     assert!(
         notes.as_ref().is_ok_and(|notes| notes.contains("laptop")),
@@ -183,22 +177,23 @@ fn a_space_moved_without_its_parent_stays_below_it() {
         (last["parent"] == work.as_str()).then_some(())
     });
     if below.is_none() {
-        let status = desk.ok(&["status", &child]);
+        let status = desk.ok(&["list", "--hidden"]);
         panic!(
             "the hub never listed the moved space below its parent: {last}\non the desk: {status}"
         );
     }
-    let status = desk.ok(&["status", &child]);
-    assert_eq!(
-        status["workspace"]["parent"]["id"],
-        work.as_str(),
-        "{status}"
-    );
-    let status = laptop.ok(&["status", &work]);
-    let children = (status["workspace"]["children"].as_array().cloned()).unwrap_or_default();
+    let overview = desk.overview(&child);
+    let parent = &overview["fields"]["parent"]["id"];
+    assert_eq!(parent, work.as_str(), "{overview}");
+    let below = format!("s{}/s", laptop.space(&work)["number"]);
+    let children = laptop.ok(&["status", &below]);
+    let selector = format!("s{}", desk.space(&child)["number"]);
+    let lines = children["lines"].as_array().cloned().unwrap_or_default();
     assert!(
-        children.iter().any(|below| below["id"] == child.as_str()),
-        "{status}"
+        lines
+            .iter()
+            .any(|line| line["selector"] == selector.as_str()),
+        "{children}"
     );
 }
 
@@ -307,10 +302,7 @@ fn a_copy_s_agent_is_not_told_that_its_space_moved() {
 fn laptop_work(hub: &Base, laptop: &Base, laptop_id: &str) -> String {
     give_origin(laptop);
     let work = workspace(laptop, "work");
-    let path = laptop.ok(&["status", &work])["workspace"]["path"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let path = laptop.space(&work)["path"].as_str().unwrap().to_owned();
     fs::write(format!("{path}/notes"), "only the laptop has this\n").unwrap();
     listed(hub, &work, laptop_id);
     work
@@ -686,7 +678,7 @@ fn check_unfinished_removal(observer: &Base, owner: &Base, work: &str) {
         "Wait for work",
     ]);
     owner.ok(&["rm", work, "--wait", "--yes"]);
-    let number = observer.ok(&["status", &dependent])["workspace"]["number"].clone();
+    let number = observer.space(&dependent)["number"].clone();
     let command = format!("shoal set s{number} --remove-blocker {work}");
     wait_for("the observer to show the unfinished removal", || {
         let progress = observer.ok(&["progress", "--space", &dependent]);

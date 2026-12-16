@@ -404,7 +404,12 @@ fn space_defaults_and_explicit_dot_keep_their_meaning_after_cd() {
             .unwrap();
         assert!(output.status.success(), "{}", printed(&output));
         let result: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(result["workspace"]["id"], own["id"]);
+        let selector = format!("s{}", own["number"]);
+        assert_eq!(
+            result["lines"][0]["selector"],
+            selector.as_str(),
+            "{result}"
+        );
 
         let output = command(cwd, scoped, true)
             .args(["--", "shoal", "run", "own"])
@@ -558,30 +563,43 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
         String::from_utf8_lossy(&output.stderr)
     );
     let status: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert!(status.get("inspection").is_none());
-    assert_eq!(status["workspace"]["name"], "summary");
-    assert_eq!(status["workspace"]["branch"], "summary");
-    assert_eq!(status["workspace"]["state"], "ready");
-    assert_eq!(status["setup_finished"], true);
     assert_eq!(
-        status["diff"],
-        serde_json::json!({"files_changed": 2, "insertions": 3, "deletions": 1})
+        status["lines"].as_array().map(Vec::len),
+        Some(1),
+        "{status}"
     );
-    assert_eq!(status["executions"].as_array().unwrap().len(), 1);
-    assert_eq!(status["ports"].as_array().unwrap().len(), 1);
-    assert_eq!(status["resources"].as_array().unwrap().len(), 2);
-    assert_eq!(status["simulators"], serde_json::json!([]));
+    let line = &status["lines"][0]["line"];
+    assert_eq!(line["kind"], "space", "{status}");
+    assert_eq!(line["name"], "summary", "{status}");
+
+    let id = fixture.id("summary");
+    let overview = fixture.overview(&id);
+    let worktree = &overview["fields"]["worktree"];
+    assert_eq!(worktree["branch"], "summary", "{overview}");
+    assert_eq!(worktree["setup"]["state"], "finished", "{overview}");
+    assert_eq!(fixture.section(&id, "diff")["total"], 2);
+    let usage = fixture.section(&id, "usage");
+    assert_eq!(usage["executions"].as_array().unwrap().len(), 1);
+    let leases = fixture.section(&id, "lease");
+    assert_eq!(leases["ports"].as_array().unwrap().len(), 1);
+    assert_eq!(leases["resources"].as_array().unwrap().len(), 2);
+    assert_eq!(leases["simulators"], serde_json::json!([]));
     assert_eq!(
-        status["pr_cleanup"]["urls"][0],
+        fixture.section(&id, "cleanup")["pr_watch"]["urls"][0],
         "https://forge.example/team/repo/pulls/7"
     );
-    assert_eq!(status["unread_notifications"], 0);
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("waiter")])["unread_notifications"],
-        1
-    );
-    assert_eq!(status["prs"][0]["state"], Value::Null);
-    assert!(status["prs"][0]["errors"][0].is_string(), "{status}");
+    let unread = |space: &str| {
+        let overview = fixture.overview(&fixture.id(space));
+        let relations = overview["relations"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        (relations.iter())
+            .find(|relation| relation["step"] == "alert")
+            .map_or(Value::Null, |alerts| alerts["noted"].clone())
+    };
+    assert_eq!(unread("summary"), Value::Null);
+    assert_eq!(unread("waiter"), 1);
 
     git(
         &fixture.repo,
@@ -599,34 +617,27 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
             {"context": "ci / rust", "status": "success"}, {"context": "review", "status": "pending"}
         ]}),
     );
-    let status = fixture.ok(&["status", &fixture.id("summary")]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &id]);
+    let status = fixture.ok(&["status", &id]);
+    let pr = &status["lines"][0]["line"]["prs"][0];
+    let selector = pr["selector"].as_str().unwrap_or_default();
+    assert!(selector.ends_with("pr7"), "{status}");
+    assert_eq!(pr["state"]["state"], "open", "{status}");
+    assert_eq!(pr["state"]["conflicts"], true, "{status}");
+    assert_eq!(pr["state"]["checks"]["state"], "pending", "{status}");
     assert_eq!(
-        status["prs"][0]["url"],
-        "https://forge.example/team/repo/pulls/7"
+        fixture.section(&id, "cleanup")["reason"]["reason"],
+        "pr_watch"
     );
-    assert_eq!(status["prs"][0]["state"], "open");
-    assert_eq!(status["prs"][0]["merge_conflicts"], true);
-    assert_eq!(
-        status["prs"][0]["checks"],
-        serde_json::json!([
-            {"name": "ci / rust", "result": "success"},
-            {"name": "review", "result": "pending"}
-        ])
-    );
-    assert_eq!(status["prs"][0]["review"], Value::Null);
-    assert_eq!(status["cleanup_reason"]["reason"], "pr_watch");
-    assert!(status["prs"][0]["errors"][0].is_string(), "{status}");
 
-    let text = fixture.run(&["status", &fixture.id("summary")]);
+    let text = fixture.run(&["status", &id]);
     assert!(text.status.success());
     let text = String::from_utf8(text.stdout).unwrap();
-    for expected in [
-        "2 files, +3 -1",
-        "open, merge conflicts",
-        "ci / rust: success\n    review: pending\n",
-    ] {
-        assert!(text.contains(expected), "missing {expected:?} in {text:?}");
-    }
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(
+        text.contains("summary") && text.contains("pr7 open, checks pending, conflicts"),
+        "{text}"
+    );
 
     for target in [
         vec!["https://forge.example/team/repo/pulls/7/"],
@@ -676,7 +687,6 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     let other: Value = serde_json::from_slice(&other.stdout).unwrap();
     assert_eq!(other[0]["name"], "summary");
 
-    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("summary")]);
     let current_pr = fixture
         .command()
         .args(["--json", "status", "pr."])
@@ -697,7 +707,7 @@ fn view_shows_a_space_s_overview_and_one_of_its_sections() {
     fixture.add("overview");
     let id = fixture.id("overview");
     fixture.ok(&["acquire", "port", "web", "--space", &id]);
-    let number = fixture.ok(&["status", &id])["workspace"]["number"].clone();
+    let number = fixture.space(&id)["number"].clone();
     let space = format!("s{number}");
 
     let overview = fixture.ok(&["view", &space]);
@@ -717,7 +727,7 @@ fn view_shows_a_space_s_overview_and_one_of_its_sections() {
         &fixture.repo,
         &["remote", "add", "origin", "https://forge.example/team/repo"],
     );
-    let path = fixture.ok(&["status", &id])["workspace"]["path"].clone();
+    let path = fixture.space(&id)["path"].clone();
     let worktree = std::path::Path::new(path.as_str().unwrap());
     let parent = fixture.repo.parent().unwrap();
     let name = fixture.repo.file_name().unwrap().to_str().unwrap();
@@ -754,11 +764,13 @@ fn status_keeps_shared_state_when_the_worktree_is_missing() {
     ]);
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
 
-    let status = fixture.ok(&["status", &fixture.id("missing-status")]);
-    assert_eq!(status["workspace"]["name"], "missing-status");
-    assert_eq!(status["ports"].as_array().unwrap().len(), 1);
-    assert!(status["diff"].is_null());
-    assert!(!status["diff_error"].as_str().unwrap().is_empty());
+    let id = fixture.id("missing-status");
+    let space = fixture.space(&id);
+    assert_eq!(space["name"], "missing-status");
+    let leases = fixture.section(&id, "lease");
+    assert_eq!(leases["ports"].as_array().unwrap().len(), 1);
+    let diff = fixture.run(&["view", &format!("s{}/diff", space["number"])]);
+    assert!(!diff.status.success(), "{}", printed(&diff));
 }
 
 #[test]
@@ -813,13 +825,18 @@ fn workspace_targets_and_dot_precede_the_picker_and_the_directory_selects_none()
             if picker {
                 fs::remove_file(&picked).unwrap();
             }
+            let selector = format!("s{}", expected["number"]);
             if action == ["status"] && json {
                 let result: Value = serde_json::from_slice(&output.stdout).unwrap();
-                assert_eq!(result["workspace"]["id"], expected["id"]);
+                assert_eq!(
+                    result["lines"][0]["selector"],
+                    selector.as_str(),
+                    "{result}"
+                );
             } else if action == ["status"] {
                 let text = String::from_utf8_lossy(&output.stdout);
                 let name = expected["name"].as_str().unwrap();
-                assert!(text.starts_with(&format!("{name} ")), "{text}");
+                assert!(text.starts_with(&selector) && text.contains(name), "{text}");
             }
         }
         for (cwd, args) in [
@@ -913,14 +930,8 @@ fn set_without_arguments_picks_a_space_and_asks_for_its_name() {
     let (output, rows) = fixture.pick(&["set"], &id, "Login retries\n");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.contains("other"), "{rows}");
-    assert_eq!(
-        fixture.ok(&["status", &id])["workspace"]["name"],
-        "Login retries"
-    );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("other")])["workspace"]["name"],
-        "other"
-    );
+    assert_eq!(fixture.space(&id)["name"], "Login retries");
+    assert_eq!(fixture.space(&fixture.id("other"))["name"], "other");
 }
 
 #[test]
@@ -1055,9 +1066,9 @@ fn shell_function_navigates_after_add_and_away_after_rm(shell: &str) {
     let script = r#"
 set -e
 . "$INTEGRATION"
-# The ID of the workspace this shell is in, which `.` names.
+# The selector of the workspace this shell is in, which `.` names.
 here() {
-  shoal --json status . | python3 -c 'import json,sys; print(json.load(sys.stdin)["workspace"]["id"])'
+  shoal --json status . | python3 -c 'import json,sys; print(json.load(sys.stdin)["lines"][0]["selector"])'
 }
 cd "$REPO"
 shoal create "$REPO" --branch navigate
@@ -1268,7 +1279,8 @@ fn previous_workspace_is_remembered_per_command_and_not_for_scoped_callers() {
             .status
             .success()
     );
-    assert_eq!(fixture.ok(&["status", "-"])["workspace"]["name"], "first");
+    let previous = fixture.ok(&["status", "-"]);
+    assert_eq!(previous["lines"][0]["line"]["name"], "first", "{previous}");
     let unsupported = fixture.run(&["setup", "-"]);
     assert!(!unsupported.status.success());
     let binary = support::shoal_binary();
@@ -1297,7 +1309,13 @@ fn previous_space_returns_to_a_chat_only_where_the_command_acts_on_chats() {
     fixture.ok(&["status", &fixture.id("first")]);
     fixture.ok(&["status", &fixture.id("planning")]);
     let previous = fixture.ok(&["status", "-"]);
-    assert_eq!(previous["chat"]["id"], chat.as_str(), "{previous}");
+    let number = &fixture.space(&chat)["number"];
+    let selector = format!("s{number}");
+    assert_eq!(
+        previous["lines"][0]["selector"],
+        selector.as_str(),
+        "{previous}"
+    );
     let diff = fixture.run(&["diff", &fixture.id("first")]);
     assert!(diff.status.success(), "{}", printed(&diff));
     let refused = fixture.run(&["diff", &fixture.id("planning")]);
@@ -1804,7 +1822,7 @@ fn base_set_picks_a_workspace_of_the_same_repository() {
     assert_eq!(rows.lines().count(), 1, "{rows:?}");
     assert!(!rows.contains(foreign["id"].as_str().unwrap()), "{rows}");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
+        fixture.space(&fixture.id("upper"))["base_worktree"]["writers"][0]["name"],
         "lower"
     );
 }

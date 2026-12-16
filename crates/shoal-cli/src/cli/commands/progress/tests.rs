@@ -40,7 +40,6 @@ fn steps_number_from_one_and_mark_the_current_step() {
     assert_eq!(lines[0], " 1. [x] Step 1");
     assert_eq!(lines[2], " 3. [ ] Step 3  (current)");
     assert_eq!(lines[9], "10. [ ] Step 10");
-    assert_eq!(summary(&progress), "2/10 steps");
 }
 
 #[test]
@@ -77,7 +76,6 @@ fn blocked_steps_list_their_blockers_below_them() {
             "   Blocked by PR https://forge.example/o/r/pulls/8: Needs the API fix (lookup failed: forge unreachable)"
         ]
     );
-    assert_eq!(summary(&progress), "0/1 steps, blocked");
 }
 
 #[test]

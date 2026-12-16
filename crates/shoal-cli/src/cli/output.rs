@@ -14,7 +14,6 @@ use crate::{
     item_text::{self, Mark},
     protocol::{ErrorCode, RemoteError},
     refusal::Reason,
-    state::{ExecutionState, WorkspaceState},
 };
 use shoal_protocol::{
     approvals::{DecisionStatus, Undecided},
@@ -201,10 +200,6 @@ impl Palette {
         format!("\x1b[{code}m{value}\x1b[0m")
     }
 
-    pub fn workspace_state(self, state: WorkspaceState) -> String {
-        self.paint(workspace_state_style(state), state)
-    }
-
     pub fn simulator_state(self, state: SimulatorState) -> String {
         self.paint(
             match state {
@@ -239,16 +234,6 @@ impl Palette {
             result,
         )
     }
-
-    pub fn execution_state(self, state: ExecutionState) -> String {
-        self.paint(
-            match state {
-                ExecutionState::Unknown => Style::Warning,
-                _ => Style::Success,
-            },
-            state,
-        )
-    }
 }
 
 impl item_text::Paint for Palette {
@@ -260,19 +245,6 @@ impl item_text::Paint for Palette {
             Mark::Review(state) => self.review_state(state),
             Mark::Check(result) => self.check_result(result),
         }
-    }
-}
-
-pub fn workspace_state_style(state: WorkspaceState) -> Style {
-    match state {
-        WorkspaceState::Ready => Style::Success,
-        WorkspaceState::Failed => Style::Error,
-        WorkspaceState::Preparing
-        | WorkspaceState::Stopping
-        | WorkspaceState::Removing
-        | WorkspaceState::Reconciling
-        | WorkspaceState::Restoring
-        | WorkspaceState::Updating => Style::Warning,
     }
 }
 

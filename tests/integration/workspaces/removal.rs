@@ -1379,8 +1379,8 @@ fn as_agent(fixture: &Fixture, workspace: &str, args: &[&str]) -> Output {
 }
 
 fn extra_output(fixture: &Fixture, workspace: &str) -> PathBuf {
-    let status = fixture.ok(&["status", &fixture.id(workspace)]);
-    Path::new(status["workspace"]["path"].as_str().unwrap()).join("out/extra")
+    let space = fixture.space(&fixture.id(workspace));
+    Path::new(space["path"].as_str().unwrap()).join("out/extra")
 }
 
 fn assert_no_approvals(fixture: &Fixture) {

@@ -90,7 +90,7 @@ fn execution_scope_limits_management_and_expires() {
         "hookhook"
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("worker")])["executions"],
+        fixture.section(&fixture.id("worker"), "usage")["executions"],
         serde_json::json!([]),
         "hook survivors must not belong to the invoking execution"
     );
@@ -1309,7 +1309,7 @@ fn exported_environment_delivers_ports_and_confines_external_processes() {
         format!("{}|{}", web["port"], api["port"])
     );
     assert!(
-        fixture.ok(&["status", &fixture.id("external")])["executions"]
+        fixture.section(&fixture.id("external"), "usage")["executions"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -1340,8 +1340,8 @@ fn exported_environment_delivers_ports_and_confines_external_processes() {
         "below",
     ]);
     assert!(below.status.success(), "{}", printed(&below));
-    let below = fixture.ok(&["status", &fixture.id("below")]);
-    assert_eq!(below["workspace"]["parent"]["name"], "external", "{below}");
+    let below = fixture.space(&fixture.id("below"));
+    assert_eq!(below["parent"]["name"], "external", "{below}");
     for args in [
         vec!["rm", "--wait", &fixture.id("external"), "--yes"],
         vec!["rm", "--wait", &fixture.id("other"), "--yes"],
@@ -1571,10 +1571,15 @@ fn the_gate_reads_with_shoal_and_changes_nothing() {
     assert_eq!(code("status").unwrap().trim(), "0");
     let status: Value =
         serde_json::from_str(&fs::read_to_string(dir.join("status.json")).unwrap()).unwrap();
-    assert_eq!(status["workspace"]["id"], space.as_str());
+    let selector = format!("s{}", workspace["number"]);
+    assert_eq!(
+        status["lines"][0]["selector"],
+        selector.as_str(),
+        "{status}"
+    );
     assert_ne!(rename.trim(), "0");
     let refused = fs::read_to_string(dir.join("rename.err")).unwrap();
     assert!(refused.contains("read-only scope"), "{refused}");
-    let status = fixture.ok(&["status", &space]);
-    assert_ne!(status["workspace"]["name"], "Renamed by the gate");
+    let status = fixture.space(&space);
+    assert_ne!(status["name"], "Renamed by the gate");
 }

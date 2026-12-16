@@ -159,8 +159,14 @@ fn joined_machines_list_each_others_spaces_and_keep_an_offline_ones() {
     let own = laptop.ok(&["list"]);
     let own = (own.as_array().unwrap().iter()).find(|space| space["id"] == there);
     assert!(own.is_some_and(|space| space["machine"].is_null() && space["path"].is_string()));
-    let status = hub.ok(&["status", &there]);
-    assert_eq!(status["machine"]["id"], laptop_id.as_str());
+    let line = |machine: &Base| machine.ok(&["status", &there])["lines"][0].clone();
+    let status = line(&hub);
+    assert_eq!(
+        status["selector"],
+        format!("s{}", elsewhere["number"]),
+        "{status}"
+    );
+    assert!(status["line"]["machine"].is_string(), "{status}");
     laptop.daemon.kill();
     let row = wait_for("the offline machine's row", || {
         let output = hub.run(&["list"]);
@@ -170,9 +176,12 @@ fn joined_machines_list_each_others_spaces_and_keep_an_offline_ones() {
             .map(str::to_owned)
     });
     assert!(row.contains("on-laptop"), "{row}");
-    let reported = hub.ok(&["status", &there]);
-    assert_eq!(reported["space"]["id"], there.as_str(), "{reported}");
-    assert_eq!(reported["machine"]["name"], "laptop", "{reported}");
+    let reported = line(&hub);
+    assert_eq!(reported["selector"], status["selector"], "{reported}");
+    assert_eq!(
+        reported["line"]["machine"], status["line"]["machine"],
+        "{reported}"
+    );
 }
 
 #[test]

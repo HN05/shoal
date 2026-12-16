@@ -1,6 +1,4 @@
 mod lines;
-mod render;
-mod reported;
 
 use crate::cli::{
     args::{PageArgs, space::StatusArgs},
@@ -10,16 +8,12 @@ use crate::cli::{
 use crate::client::output::status::Statuses;
 use crate::forge::items::reference::{ItemInput, ItemRef};
 use anyhow::{Context as _, Result, ensure};
-use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
-use shoal_selectors::{Current, Kind, Query};
+use shoal_selectors::{Current, Kind, Query, Selector};
 
-use self::render::render_status;
-use crate::client::{output::status::StatusView, transcripts};
 use crate::{
     cli::{commands::service, context::Context, output::Palette, ui},
     forge::IssueInput,
     model::SpaceTarget,
-    protocol::ConfigTarget,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -50,16 +44,9 @@ pub(in crate::cli::commands) async fn status(
                 None => return service::shoal_status(ctx).await,
             },
         };
-        match crate::client::spaces::status(space)
-            .send(&ctx.paths)
-            .await?
-        {
-            StatusAnswer::Live(status) => {
-                let status = status_view(ctx, *status).await;
-                ctx.show(status, |status| render_status(status, ctx.json))?;
-            }
-            StatusAnswer::Reported(reported) => reported::show(ctx, *reported)?,
-        }
+        let located = crate::client::spaces::locate(&ctx.paths, space).await?;
+        let query = Query::One(Selector::Space(located.number()));
+        lines::show(ctx, query, None, page).await?;
         return Ok(0);
     };
     show_found(ctx, target).await?;
@@ -118,57 +105,6 @@ async fn space_here(ctx: &Context) -> Result<Option<SpaceSelector>> {
             Ok(None)
         }
     }
-}
-
-/// Another machine that runs the space keeps its sessions and transcripts.
-async fn status_view(ctx: &Context, status: SpaceStatus) -> StatusView {
-    if status.machine.is_some() {
-        return StatusView {
-            status,
-            sessions: Vec::new(),
-            sessions_error: None,
-            transcripts: Vec::new(),
-            transcripts_error: None,
-        };
-    }
-    let (sessions, sessions_error) = listed(sessions(ctx, &status.space).await);
-    let id = status.space.id().to_owned();
-    let (transcripts, transcripts_error) =
-        listed(transcripts::space_transcripts(&ctx.paths, id, &ctx.env).await);
-    StatusView {
-        status,
-        sessions: sessions
-            .into_iter()
-            .map(crate::terminal::Session::output)
-            .collect(),
-        sessions_error,
-        transcripts,
-        transcripts_error,
-    }
-}
-
-fn listed<T>(found: Result<Vec<T>>) -> (Vec<T>, Option<String>) {
-    match found {
-        Ok(found) => (found, None),
-        Err(error) => (Vec::new(), Some(format!("{error:#}"))),
-    }
-}
-
-async fn sessions(ctx: &Context, space: &SpaceDetail) -> Result<Vec<crate::terminal::Session>> {
-    let target = match space {
-        SpaceDetail::Workspace(status) => {
-            ConfigTarget::Space(SpaceSelector::id(&status.workspace.id))
-        }
-        SpaceDetail::Chat { chat } => ConfigTarget::chat(chat),
-    };
-    let settings = shoal_workers::settings::of(&ctx.paths, target).await?;
-    let places = crate::client::places::places(&ctx.paths, SpaceSelector::id(space.id()));
-    let places = places.await?;
-    crate::terminal::sessions(
-        &settings,
-        &crate::terminal::Recorded::space(&places.executions, &places.places),
-    )
-    .await
 }
 
 /// An item's URL finds the spaces that link it, and a resource the

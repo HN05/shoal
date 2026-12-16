@@ -288,7 +288,7 @@ fn agents_notify_the_user_about_their_own_workspace_without_completing_it() {
             &serde_json::json!("PR #12 is ready to merge")
         )]
     );
-    assert!(fixture.ok(&["status", &fixture.id("sender")])["completion"].is_null());
+    assert!(fixture.space(&fixture.id("sender"))["completion"].is_null());
 }
 
 #[test]
@@ -703,10 +703,7 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
     let woken = String::from_utf8(output.stderr).unwrap();
     assert!(woken.contains("Rebase onto main"), "{woken}");
     let status: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(
-        status["workspace"]["agent_state"]["state"], "working",
-        "{status}"
-    );
+    assert_eq!(status["lines"][0]["line"]["status"], "working", "{status}");
     assert_eq!(hook(event), "");
 }
 
@@ -941,7 +938,7 @@ fn a_chats_agent_attaches_files_the_user_lists_after_the_chat_ends() {
         .unwrap();
     assert!(completed.status.success(), "{}", printed(&completed));
     let completed = String::from_utf8(completed.stdout).unwrap();
-    let number = format!("s{}", fixture.ok(&["status", &chat])["chat"]["number"]);
+    let number = format!("s{}", fixture.space(&chat)["number"]);
     assert!(completed.lines().any(|line| line == number), "{completed}");
     let (output, rows) = fixture.pick(&["files", "--print"], &chat, "");
     assert!(output.status.success(), "{}", printed(&output));
@@ -982,7 +979,7 @@ fn done_hands_back_files_that_shoal_files_lists() {
         "/missing/report.md",
     ]);
     assert!(!missing.status.success(), "{}", printed(&missing));
-    assert!(fixture.ok(&["status", &fixture.id("audit")])["completion"].is_null());
+    assert!(fixture.space(&fixture.id("audit"))["completion"].is_null());
 
     let output = fixture
         .command()
@@ -1107,11 +1104,12 @@ fn agents_report_their_turn_state_until_their_execution_ends() {
     assert!(output.status.success(), "{}", printed(&output));
     let shown: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
-        shown["workspace"]["agent_state"]["state"], "waiting",
+        shown["lines"][0]["line"]["status"], "needs-input",
         "{shown}"
     );
     assert!(
-        fixture.ok(&["status", &fixture.id("reporter")])["workspace"]
+        fixture
+            .space(&fixture.id("reporter"))
             .get("agent_state")
             .is_none()
     );
@@ -1163,7 +1161,7 @@ fn agents_report_their_turn_state_from_an_unreadable_directory() {
     assert!(output.status.success(), "{}", printed(&output));
     let shown: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
-        shown["workspace"]["agent_state"]["state"], "waiting",
+        shown["lines"][0]["line"]["status"], "needs-input",
         "{shown}"
     );
 }
@@ -1192,9 +1190,7 @@ fn a_turn_state_report_the_daemon_misses_alerts_and_arrives_once_it_answers() {
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
-    let state = |fixture: &Fixture| {
-        fixture.ok(&["status", &reporter])["workspace"]["agent_state"]["state"].clone()
-    };
+    let state = |fixture: &Fixture| fixture.space(&reporter)["agent_state"]["state"].clone();
     wait_until("the agent to work", || state(&fixture) == "working");
     // The hook can report working before the daemon acknowledges the
     // child's start. Only then can the wrapper reattach.
@@ -1274,7 +1270,7 @@ fn agent_state_reports_from_an_input_that_never_closes() {
         printed(&output)
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("reporter")])["workspace"]["agent_state"]["state"],
+        fixture.space(&fixture.id("reporter"))["agent_state"]["state"],
         "waiting"
     );
 }
@@ -1321,7 +1317,8 @@ fn agents_mark_their_workspace_ready_whatever_it_commits() {
         1
     );
     assert!(
-        fixture.ok(&["status", &fixture.id("reviewed")])["workspace"]
+        fixture
+            .space(&fixture.id("reviewed"))
             .get("review")
             .is_none()
     );

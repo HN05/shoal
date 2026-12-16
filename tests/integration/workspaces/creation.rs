@@ -58,7 +58,7 @@ fn failed_creation_cannot_adopt_an_unrelated_worktree_at_its_reserved_path() {
     ]);
     assert!(!failed.status.success());
     let reserved = PathBuf::from(
-        fixture.ok(&["status", &fixture.id("reserved")])["workspace"]["path"]
+        fixture.space(&fixture.id("reserved"))["path"]
             .as_str()
             .unwrap(),
     );
@@ -131,7 +131,7 @@ fn an_agent_creates_copies_of_its_own_workspace_only() {
     let fixture = Fixture::new();
     fixture.add("parent");
     fixture.add("other");
-    let parent = fixture.ok(&["status", &fixture.id("parent")])["workspace"].clone();
+    let parent = fixture.space(&fixture.id("parent")).clone();
     let path = PathBuf::from(parent["path"].as_str().unwrap());
     fs::write(path.join("untracked"), "work in progress\n").unwrap();
     for (args, branch) in [
@@ -177,15 +177,15 @@ fn claude_worktree_hooks_split_and_finish_a_child_workspace() {
     );
     // Claude Code reads the last line as the worktree's path.
     let path = created.lines().last().unwrap();
-    let child = fixture.ok(&["status", &fixture.id("agent-a1b2")]);
-    assert_eq!(child["workspace"]["path"], path, "{created}");
-    assert_eq!(child["workspace"]["parent"]["name"], "parent");
+    let child = fixture.space(&fixture.id("agent-a1b2"));
+    assert_eq!(child["path"], path, "{created}");
+    assert_eq!(child["parent"]["name"], "parent");
     assert!(child["completion"].is_null());
     hook(
         "worktree-remove",
         serde_json::json!({"hook_event_name": "WorktreeRemove", "worktree_path": path}),
     );
-    assert!(!fixture.ok(&["status", &fixture.id("agent-a1b2")])["completion"].is_null());
+    assert!(!fixture.space(&fixture.id("agent-a1b2"))["completion"].is_null());
     hook(
         "worktree-remove",
         serde_json::json!({"hook_event_name": "WorktreeRemove", "worktree_path": path}),
@@ -260,10 +260,7 @@ fn setup_continues_after_the_cli_that_started_it_exits() {
         path.join("post-setup-ran").exists()
     });
     assert!(path.join("setup-finished").exists());
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("slow")])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&fixture.id("slow"))["state"], "ready");
 }
 
 #[test]
@@ -360,9 +357,10 @@ fn interrupting_the_cli_during_the_pre_setup_hook_stops_setup_as_it_starts() {
     fs::write(&release, "").unwrap();
     let status = wait_for("the CLI to stop", || add.try_wait().unwrap());
     assert!(!status.success());
-    let status = fixture.ok(&["status", &fixture.id("gated")]);
-    assert_eq!(status["workspace"]["state"], "failed");
-    assert_eq!(status["executions"], serde_json::json!([]));
+    let status = fixture.space(&fixture.id("gated"));
+    let status_usage = fixture.section(&fixture.id("gated"), "usage");
+    assert_eq!(status["state"], "failed");
+    assert_eq!(status_usage["executions"], serde_json::json!([]));
 }
 
 #[test]
@@ -398,10 +396,7 @@ fn interrupting_the_cli_stops_the_post_setup_hook_and_what_ignores_sigterm_below
     let status = wait_for("the CLI to stop", || add.try_wait().unwrap());
     assert!(!status.success());
     wait_until("what the hook started to stop", || !process_running(pid));
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("hooked")])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&fixture.id("hooked"))["state"], "ready");
 }
 
 #[test]
@@ -503,10 +498,7 @@ fn add_base_accepts_branches_tags_commits_and_revision_expressions() {
         "origin/topic",
     ]);
     assert!(!output.status.success());
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("from-remote")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("from-remote"))["state"], "failed");
     assert_eq!(git(&fixture.repo, &["rev-parse", "main"]), initial);
     assert_eq!(git(&fixture.repo, &["rev-parse", "feature/source"]), source);
 }
@@ -554,6 +546,8 @@ printf 'setup output\n'
 printf '%s' "$PWD" > setup-cwd
 printf '%s' "$SHOAL_WORKSPACE" > setup-workspace
 "$SHOAL_TEST_BIN" --json status > during-setup.json || exit 91
+"$SHOAL_TEST_BIN" --json view s. > during-setup-overview.json || exit 92
+"$SHOAL_TEST_BIN" --json view s./usage > during-setup-usage.json || exit 93
 "#,
     );
     commit_resource_config(&fixture.repo, &format!("setup.command = {script:?}\n"));
@@ -597,11 +591,16 @@ printf '%s' "$SHOAL_WORKSPACE" > setup-workspace
     );
     assert!(path.join("agent-started").exists());
     assert!(!fixture.repo.join("setup-cwd").exists());
-    let during: Value =
-        serde_json::from_slice(&fs::read(path.join("during-setup.json")).unwrap()).unwrap();
-    assert_eq!(during["workspace"]["state"], "preparing");
-    assert_eq!(during["setup_finished"], false);
-    assert_eq!(during["executions"].as_array().unwrap().len(), 1);
+    let during = |name: &str| -> Value {
+        serde_json::from_slice(&fs::read(path.join(name)).unwrap()).unwrap()
+    };
+    let line = &during("during-setup.json")["lines"][0]["line"];
+    assert_eq!(line["status"], "preparing", "{line}");
+    let overview = during("during-setup-overview.json");
+    let setup = &overview["fields"]["worktree"]["setup"];
+    assert_ne!(setup["state"], "finished", "{overview}");
+    let usage = during("during-setup-usage.json");
+    assert_eq!(usage["executions"].as_array().unwrap().len(), 1, "{usage}");
 }
 
 #[test]
@@ -696,22 +695,16 @@ fn work_setup_skip_accepts_a_failed_setup() {
         "skipped",
     ]);
     assert!(!output.status.success());
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("skipped")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("skipped"))["state"], "failed");
 
-    let path = fixture.ok(&["status", &fixture.id("skipped")])["workspace"]["path"].clone();
+    let path = fixture.space(&fixture.id("skipped"))["path"].clone();
     assert!(
         !fixture
             .run(&["adopt", path.as_str().unwrap()])
             .status
             .success()
     );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("skipped")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("skipped"))["state"], "failed");
     let skipped = fixture.ok(&["setup", &fixture.id("skipped"), "--skip"]);
     assert_eq!(skipped["state"], "ready");
     let path = Path::new(skipped["path"].as_str().unwrap());
@@ -757,24 +750,22 @@ fn setup_cmd_local_override_absolute_path_failure_and_retry() {
         "claude",
     ]);
     assert!(!output.status.success());
-    let failed = fixture.ok(&["status", &fixture.id("failed-setup")]);
-    assert_eq!(failed["workspace"]["state"], "failed");
-    assert_eq!(failed["executions"], serde_json::json!([]));
+    let failed = fixture.space(&fixture.id("failed-setup"));
+    assert_eq!(failed["state"], "failed");
+    let usage = fixture.section(&fixture.id("failed-setup"), "usage");
+    assert_eq!(usage["executions"], serde_json::json!([]));
     let report = recovery_report(&fixture, &["failed-setup"]);
     assert_eq!(report[0]["directory"], "valid");
     let issues = report[0]["issues"].as_array().unwrap();
     assert_eq!(issues.len(), 1);
     let issue = issues[0].as_str().unwrap();
     assert!(issue.contains("setup failed (exit 17"), "{issue}");
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("failed-setup")])["workspace"],
-        failed["workspace"]
+    assert_eq!(fixture.space(&fixture.id("failed-setup")), failed);
+    assert_ne!(
+        fixture.overview(&fixture.id("failed-setup"))["fields"]["worktree"]["setup"]["state"],
+        "finished"
     );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("failed-setup")])["setup_finished"],
-        false
-    );
-    let path = Path::new(failed["workspace"]["path"].as_str().unwrap());
+    let path = Path::new(failed["path"].as_str().unwrap());
     assert_eq!(
         fs::read_to_string(path.join("setup-result")).unwrap(),
         "partial"
@@ -798,8 +789,8 @@ fn setup_cmd_local_override_absolute_path_failure_and_retry() {
         "ready"
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("failed-setup")])["setup_finished"],
-        true
+        fixture.overview(&fixture.id("failed-setup"))["fields"]["worktree"]["setup"]["state"],
+        "finished"
     );
     assert_eq!(
         fs::read_to_string(path.join("setup-result")).unwrap(),
@@ -831,7 +822,7 @@ pub(super) fn fail_setup(fixture: &Fixture, branch: &str) -> PathBuf {
     ];
     let output = fixture.run(&start);
     assert!(!output.status.success(), "{}", printed(&output));
-    let failed = &fixture.ok(&["status", &fixture.id(branch)])["workspace"];
+    let failed = &fixture.space(&fixture.id(branch));
     assert_eq!(failed["state"], "failed", "{failed}");
     let path = PathBuf::from(failed["path"].as_str().unwrap());
     fs::write(path.join("fixed"), "").unwrap();
@@ -848,7 +839,7 @@ fn a_failed_setup_leaves_its_agent_waiting_until_setup_retries_it() {
     assert_eq!(entries[0]["blockers"], serde_json::json!(["its setup"]));
 
     fixture.ok(&["setup", &fixture.id("failing")]);
-    let ready = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
+    let ready = &fixture.space(&fixture.id("failing"));
     assert_eq!(ready["state"], "ready", "{ready}");
     wait_until("the waiting agent start", || {
         path.join("agent-started").exists()
@@ -863,7 +854,7 @@ fn resume_refuses_a_failed_setup_naming_setup() {
     fixture.ok(&["create", repo, "--branch", "plain", "--skip-setup"]);
     let refused = fixture.run(&["resume", &fixture.id("plain"), &fixture.id("failing")]);
     assert!(!refused.status.success(), "{}", printed(&refused));
-    let failing = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
+    let failing = &fixture.space(&fixture.id("failing"));
     let error = String::from_utf8_lossy(&refused.stderr);
     let setup = format!("shoal setup s{}", failing["number"]);
     assert!(error.contains(&setup), "{error}");
@@ -876,13 +867,13 @@ fn restore_refuses_a_live_workspace_naming_resume() {
     fail_setup(&fixture, "failing");
     let refused = fixture.run(&["restore", &fixture.id("failing"), "--no-resume"]);
     assert!(!refused.status.success(), "{}", printed(&refused));
-    let number = fixture.ok(&["status", &fixture.id("failing")])["workspace"]["number"].to_string();
+    let number = fixture.space(&fixture.id("failing"))["number"].to_string();
     let error = String::from_utf8_lossy(&refused.stderr);
     assert!(
         error.contains(&format!("shoal resume s{number}")),
         "{error}"
     );
-    let kept = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
+    let kept = &fixture.space(&fixture.id("failing"));
     assert_eq!(kept["state"], "failed", "{kept}");
 }
 
@@ -974,7 +965,7 @@ fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
         "r\n",
     );
     assert!(!output.status.success(), "{transcript}");
-    let ready = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
+    let ready = &fixture.space(&fixture.id("failing"));
     assert_eq!(ready["state"], "ready", "{ready}");
     let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
@@ -1014,15 +1005,12 @@ fn setup_failure_prompt_ignores_or_deletes_only_new_workspace() {
         "i\n",
     );
     assert!(ignored.status.success(), "{transcript}");
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("ignored")])["workspace"]["state"],
-        "ready"
+    assert_eq!(fixture.space(&fixture.id("ignored"))["state"], "ready");
+    assert_ne!(
+        fixture.overview(&fixture.id("ignored"))["fields"]["worktree"]["setup"]["state"],
+        "finished"
     );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("ignored")])["setup_finished"],
-        false
-    );
-    let ignored_path = fixture.ok(&["status", &fixture.id("ignored")])["workspace"]["path"]
+    let ignored_path = fixture.space(&fixture.id("ignored"))["path"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -1052,10 +1040,7 @@ fn setup_failure_prompt_ignores_or_deletes_only_new_workspace() {
             .is_empty()
     );
     assert!(fixture.repo.is_dir());
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("existing")])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&fixture.id("existing"))["state"], "ready");
     let (canceled, transcript) = fixture.interactive(
         &[
             "create",
@@ -1066,10 +1051,7 @@ fn setup_failure_prompt_ignores_or_deletes_only_new_workspace() {
         "\n",
     );
     assert!(!canceled.status.success(), "{transcript}");
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("canceled")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("canceled"))["state"], "failed");
 }
 
 #[test]
@@ -1110,8 +1092,8 @@ Path('setup-result').write_text('complete')
             command.arg("--json");
         }
         let (output, transcript) = fixture.interactive_command(&mut command, "");
-        let inspection = fixture.ok(&["status", &fixture.id("survivor")]);
-        let path = Path::new(inspection["workspace"]["path"].as_str().unwrap());
+        let inspection = fixture.space(&fixture.id("survivor"));
+        let path = Path::new(inspection["path"].as_str().unwrap());
         let pid = fs::read_to_string(path.join("survivor-pid")).unwrap();
         // Reap the test-owned survivor before making assertions about the
         // output, as the message says: stop, then skip the failed setup.
@@ -1119,12 +1101,9 @@ Path('setup-result').write_text('complete')
         let skipped = fixture.run(&["setup", &fixture.id("survivor"), "--skip"]);
         assert!(stopped.status.success(), "{}", printed(&stopped));
         assert!(skipped.status.success(), "{}", printed(&skipped));
-        assert_eq!(
-            fixture.ok(&["status", &fixture.id("survivor")])["workspace"]["state"],
-            "ready"
-        );
+        assert_eq!(fixture.space(&fixture.id("survivor"))["state"], "ready");
         assert!(!output.status.success(), "{transcript}");
-        assert_eq!(inspection["workspace"]["state"], "failed");
+        assert_eq!(inspection["state"], "failed");
         assert_eq!(
             fs::read_to_string(path.join("setup-result")).unwrap(),
             "complete"
@@ -1167,7 +1146,7 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
         false
     });
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("interrupted")])["workspace"]["state"],
+        fixture.space(&fixture.id("interrupted"))["state"],
         "preparing"
     );
     assert!(
@@ -1193,14 +1172,12 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
     rustix::process::kill_process(Pid::from_child(&add), Signal::TERM).unwrap();
     let status = wait_for("setup to stop", || add.try_wait().unwrap());
     assert!(!status.success());
-    let inspection = fixture.ok(&["status", &fixture.id("interrupted")]);
-    assert_eq!(inspection["workspace"]["state"], "failed");
-    assert_eq!(inspection["executions"], serde_json::json!([]));
+    let inspection = fixture.space(&fixture.id("interrupted"));
+    let inspection_usage = fixture.section(&fixture.id("interrupted"), "usage");
+    assert_eq!(inspection["state"], "failed");
+    assert_eq!(inspection_usage["executions"], serde_json::json!([]));
     fixture.restart();
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("interrupted")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("interrupted"))["state"], "failed");
     assert!(path.join("setup-started").exists());
     fixture.ok(&["rm", "--wait", &fixture.id("interrupted"), "--yes"]);
     assert!(!path.exists());
@@ -1280,7 +1257,7 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
         assert_eq!(workspace["name"], title);
         assert_eq!(workspace["branch"], format!("{number}-fix-api-timeout"));
         assert_eq!(
-            fixture.ok(&["status", workspace["id"].as_str().unwrap()])["issues"][0]["url"],
+            fixture.space(workspace["id"].as_str().unwrap())["links"]["issues"][0]["url"],
             url
         );
         let api = if host == "github.com" {
@@ -1305,7 +1282,7 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
             "{invocation}"
         );
         assert_eq!(
-            fixture.ok(&["status", workspace["id"].as_str().unwrap()])["executions"],
+            fixture.section(workspace["id"].as_str().unwrap(), "usage")["executions"],
             serde_json::json!([])
         );
     }
@@ -1401,7 +1378,7 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
         let cwd = match number {
             45 => fixture.repo.join("nested"),
             46 => PathBuf::from(
-                fixture.ok(&["status", &fixture.id("Paste an issue")])["workspace"]["path"]
+                fixture.space(&fixture.id("Paste an issue"))["path"]
                     .as_str()
                     .unwrap(),
             )
@@ -1442,7 +1419,7 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
             "{invocation}"
         );
         assert_eq!(
-            fixture.ok(&["status", workspace["id"].as_str().unwrap()])["executions"],
+            fixture.section(workspace["id"].as_str().unwrap(), "usage")["executions"],
             serde_json::json!([])
         );
     }
@@ -1478,9 +1455,10 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
         let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(workspace["name"], "Create workspace");
         assert_eq!(workspace["branch"], format!("{number}-create-workspace"));
-        let inspection = fixture.ok(&["status", workspace["id"].as_str().unwrap()]);
-        assert_eq!(inspection["workspace"]["state"], "ready");
-        assert_eq!(inspection["executions"], serde_json::json!([]));
+        let inspection = fixture.space(workspace["id"].as_str().unwrap());
+        let inspection_usage = fixture.section(workspace["id"].as_str().unwrap(), "usage");
+        assert_eq!(inspection["state"], "ready");
+        assert_eq!(inspection_usage["executions"], serde_json::json!([]));
         assert!(!agent_args.exists());
     }
 
@@ -1803,11 +1781,8 @@ fn add_existing_branch_runs_setup_once_and_keeps_scoped_callers_to_their_tree() 
         "elsewhere",
     ]);
     assert!(!output.status.success());
-    let elsewhere = fixture.ok(&["status", &fixture.id("elsewhere")]);
-    assert_eq!(
-        elsewhere["workspace"]["parent"],
-        serde_json::json!(SpaceRef::root())
-    );
+    let elsewhere = fixture.space(&fixture.id("elsewhere"));
+    assert_eq!(elsewhere["parent"], serde_json::json!(SpaceRef::root()));
     for flag in [["--base", "HEAD"], ["--issue", "7"]] {
         let output = fixture.run(
             &[
@@ -1846,10 +1821,10 @@ fn interactive_add_picks_existing_branch_and_reopens_workspace() {
             "",
         );
         assert!(output.status.success(), "{transcript}");
-        let workspace = fixture.ok(&["status", &fixture.id("coworker/topic")]);
+        let workspace = fixture.space(&fixture.id("coworker/topic"));
         assert_eq!(
             fs::read_to_string(&directive).unwrap().trim(),
-            workspace["workspace"]["path"].as_str().unwrap()
+            workspace["path"].as_str().unwrap()
         );
     }
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
@@ -1885,16 +1860,16 @@ fn interactive_add_picks_an_open_issue_or_pull_request() {
     };
     let (output, transcript) = add("Use an issue", "34");
     assert!(output.status.success(), "{} {transcript}", printed(&output));
-    let issue = fixture.ok(&["status", &fixture.id("Fix API timeout")]);
+    let issue = fixture.space(&fixture.id("Fix API timeout"));
     assert_eq!(
-        issue["issues"][0]["url"],
+        issue["links"]["issues"][0]["url"],
         "https://github.com/team/project/issues/34"
     );
     let (output, transcript) = add("Use a pull request", "7");
     assert!(output.status.success(), "{} {transcript}", printed(&output));
     assert_eq!(
         fs::read_to_string(&directive).unwrap().trim(),
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["path"]
+        fixture.space(&fixture.id("topic"))["path"]
             .as_str()
             .unwrap()
     );
@@ -1952,7 +1927,7 @@ pub(crate) fn issue_fixture(host: &str) -> Fixture {
 fn a_new_workspace_is_named_by_name_else_its_issue_else_its_branch() {
     let fixture = issue_fixture("github.com");
     let repo = fixture.repo.to_str().unwrap();
-    let named = &fixture.ok(&["status", &fixture.id("issue-work")])["workspace"];
+    let named = &fixture.space(&fixture.id("issue-work"));
     assert_eq!(named["branch"], "issue-work", "{named}");
     let plain = fixture.ok(&["create", repo, "--branch", "fix/login", "--base", "HEAD"]);
     assert_eq!(plain["name"], "fix/login");
@@ -2566,11 +2541,8 @@ fn a_base_names_the_space_the_user_is_in_with_s_dot() {
         &fixture.id("upper"),
         "s.",
     ]);
-    let upper = fixture.ok(&["status", &fixture.id("upper")]);
-    assert_eq!(
-        upper["workspace"]["base_worktree"]["writers"][0]["name"],
-        "lower"
-    );
+    let upper = fixture.space(&fixture.id("upper"));
+    assert_eq!(upper["base_worktree"]["writers"][0]["name"], "lower");
     // Outside every workspace, `s.` is refused before a picker would ask
     // for the workspace or repository.
     for args in [

@@ -34,7 +34,7 @@ fn configured_commands_preserve_arguments_scope_and_exit_status() {
         b"pipe:custom\nliteral $HOME\ntwo words\n--flag\n"
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("custom")])["executions"],
+        fixture.section(&fixture.id("custom"), "usage")["executions"],
         serde_json::json!([])
     );
     fs::write(
@@ -427,7 +427,12 @@ fn users_and_parent_processes_run_and_diff_in_the_child_after_cd() {
         assert!(!missing.status.success(), "{}", printed(&missing));
         if scoped {
             let status: Value = serde_json::from_str(&run(&["status"])).unwrap();
-            assert_eq!(status["workspace"]["id"], parent["id"]);
+            let selector = format!("s{}", parent["number"]);
+            assert_eq!(
+                status["lines"][0]["selector"],
+                selector.as_str(),
+                "{status}"
+            );
             assert_eq!(
                 run(&["run", "-w", ".", "--", "pwd"]).trim(),
                 parent_path.to_str().unwrap()

@@ -14,7 +14,6 @@
 "crates/shoal-cli/src/cli/commands/diff/output.rs" = "shows another machine's or a forge's diff through this terminal's Git pager"
 "crates/shoal-cli/src/cli/commands/service/install/notes.rs" = "reports what this machine lacks before the daemon it installs runs"
 "crates/shoal-cli/src/cli/commands/overview/sessions.rs" = "shows which terminal host sessions show the space"
-"crates/shoal-cli/src/cli/commands/spaces/status.rs" = "shows which terminal host sessions show the space"
 "crates/shoal-cli/src/cli/commands/spaces/set/labels.rs" = "relabels the terminal host tabs and windows that show the space"
 "crates/shoal-cli/src/cli/commands/spaces/open.rs" = "opens the space in a desktop app installed on this machine"
 

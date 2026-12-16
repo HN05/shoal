@@ -139,8 +139,8 @@ fn start_runs_the_childs_agent_from_a_fork_of_the_parent_chats_session() {
             )
         });
     assert_eq!(queued["agent"], "claude", "{queued}");
-    let child = fixture.ok(&["status", &fixture.id("child")]);
-    assert_eq!(child["workspace"]["parent"]["name"], "plan", "{child}");
+    let child = fixture.space(&fixture.id("child"));
+    assert_eq!(child["parent"]["name"], "plan", "{child}");
     assert_forked(&fixture, "Build the plan");
 }
 
@@ -196,11 +196,11 @@ fn start_runs_a_copys_agent_from_a_fork_of_the_copied_workspaces_session() {
     assert!(output.status.success(), "{}", printed(&output));
     let home = fixture.root.path();
     let errors = fs::read_to_string(home.join("copy.err")).unwrap();
-    let status = || fixture.ok(&["status", &fixture.id("parent-copy")]);
+    let copy = || fixture.space(&fixture.id("parent-copy"));
     wait_until("the copy's preparation", || {
-        status()["workspace"]["copied_from"].is_object()
+        copy()["copied_from"].is_object()
     });
-    let copy = &status()["workspace"];
+    let copy = &copy();
     assert_eq!(copy["branch"], "parent-copy", "{copy} {errors}");
     assert_eq!(copy["copied_from"]["workspace"]["name"], "parent", "{copy}");
     let path = Path::new(copy["path"].as_str().unwrap());
@@ -247,9 +247,7 @@ fn a_detached_start_returns_once_its_workspace_is_recorded() {
     wait_until("the worktree", || path.join("setup.sh").exists());
     fs::write(path.join("go"), "").unwrap();
     let id = fixture.id("child");
-    wait_until("the setup", || {
-        fixture.ok(&["status", &id])["workspace"]["state"] == "ready"
-    });
+    wait_until("the setup", || fixture.space(&id)["state"] == "ready");
 }
 
 #[test]
@@ -286,7 +284,7 @@ fn a_scoped_start_runs_its_agent_here_as_the_childs() {
     let pid: u32 = wait_for("the child's agent", || {
         read("agent-pid")?.trim().parse().ok()
     });
-    let child = &fixture.ok(&["status", &fixture.id("child")])["workspace"];
+    let child = &fixture.space(&fixture.id("child"));
     assert_eq!(child["parent"]["id"], fixture.id("parent"), "{child}");
     let recorded = read("agent-env").unwrap();
     let [workspace, token] = recorded.split_whitespace().collect::<Vec<_>>()[..] else {
@@ -312,7 +310,7 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add("parent");
     fixture.add("blocker");
-    let parent = &fixture.ok(&["status", &fixture.id("parent")])["workspace"];
+    let parent = &fixture.space(&fixture.id("parent"));
     let blocker = fixture.id("blocker");
     let repo = fixture.repo.to_str().unwrap();
     let start = [
@@ -326,7 +324,7 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
         "--add-blocker",
         &blocker,
     ];
-    let blocker_path = fixture.ok(&["status", &blocker])["workspace"]["path"].clone();
+    let blocker_path = fixture.space(&blocker)["path"].clone();
     let blocker_path = Path::new(blocker_path.as_str().unwrap());
     fs::write(blocker_path.join("blocked-on"), "work\n").unwrap();
     git(blocker_path, &["add", "blocked-on"]);
@@ -345,7 +343,7 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
             .contains(&Value::String(format!("blocker ({blocker})"))),
         "{entry}"
     );
-    let child = &fixture.ok(&["status", &fixture.id("child")])["workspace"];
+    let child = &fixture.space(&fixture.id("child"));
     assert_eq!(child["parent"]["id"], parent["id"], "{child}");
     assert_eq!(child["state"], "preparing", "{child}");
     assert_eq!(
@@ -358,7 +356,7 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
     fixture.ok(&["done", &blocker]);
     let child = fixture.id("child");
     wait_until("the child's worktree", || {
-        fixture.ok(&["status", &child])["workspace"]["state"] == "ready"
+        fixture.space(&child)["state"] == "ready"
     });
     assert!(!path.join("blocked-on").exists());
 }
@@ -385,11 +383,11 @@ fn a_copy_created_without_an_agent_waits_for_its_source_to_prepare() {
         "{said}"
     );
     let copy = fixture.id("copied");
-    let waiting = &fixture.ok(&["status", &copy])["workspace"];
+    let waiting = &fixture.space(&copy);
     assert_eq!(waiting["preparation_waits"]["for"], "copy", "{waiting}");
     fixture.ok(&["done", &blocker]);
     wait_until("the copy's worktree", || {
-        fixture.ok(&["status", &copy])["workspace"]["state"] == "ready"
+        fixture.space(&copy)["state"] == "ready"
     });
 }
 
@@ -405,7 +403,7 @@ fn add_starts_agents_only_after_creation_and_preserves_workspace_on_exit() {
         install_test_script_with_mode(
             &stub,
             r#"#!/bin/sh
-"$SHOAL_TEST_BIN" --state-dir "$SHOAL_TEST_STATE" --json status > "$SHOAL_TEST_INSPECTION" || exit 99
+"$SHOAL_TEST_BIN" --state-dir "$SHOAL_TEST_STATE" --json view s./usage > "$SHOAL_TEST_INSPECTION" || exit 99
 test -f tracked || exit 98
 test -z "$SHOAL_SHELL_DIRECTIVE" || exit 97
 printf '%s\n' "$PWD" "$SHOAL_WORKSPACE" "$@"
@@ -438,11 +436,15 @@ exit 7
             .unwrap();
         assert_eq!(output.status.code(), Some(7), "{}", printed(&output));
         let during: Value = serde_json::from_slice(&fs::read(&inspection).unwrap()).unwrap();
-        assert_eq!(during["workspace"]["name"], name);
-        assert_eq!(during["executions"].as_array().unwrap().len(), 1);
-        let after = fixture.ok(&["status", &fixture.id(name)]);
-        assert_eq!(after["executions"], serde_json::json!([]));
-        let path = after["workspace"]["path"].as_str().unwrap();
+        assert_eq!(
+            during["executions"].as_array().unwrap().len(),
+            1,
+            "{during}"
+        );
+        let after = fixture.space(&fixture.id(name));
+        let after_usage = fixture.section(&fixture.id(name), "usage");
+        assert_eq!(after_usage["executions"], serde_json::json!([]));
+        let path = after["path"].as_str().unwrap();
         assert!(Path::new(path).join("tracked").exists());
         assert_eq!(fs::read_to_string(&directive).unwrap(), format!("{path}\n"));
         let args = format!("{name}\nliteral spaces; $(false)\n");
@@ -509,13 +511,14 @@ exit 7
     fixture.ok(&["config", "reload"]);
     let output = add("failed-agent");
     assert!(!output.status.success());
-    let workspace = fixture.ok(&["status", &fixture.id("failed-agent")]);
+    let workspace = fixture.space(&fixture.id("failed-agent"));
     assert!(
-        Path::new(workspace["workspace"]["path"].as_str().unwrap())
+        Path::new(workspace["path"].as_str().unwrap())
             .join("tracked")
             .exists()
     );
-    assert_eq!(workspace["executions"], serde_json::json!([]));
+    let usage = fixture.section(&fixture.id("failed-agent"), "usage");
+    assert_eq!(usage["executions"], serde_json::json!([]));
     assert!(
         !fixture
             .run(&["start", "--wait", "--", "prompt without agent"])
@@ -766,7 +769,7 @@ fn an_issue_start_reopening_a_busy_workspace_is_refused() {
     );
     let mut first = start(&["start", "--in", &id]).spawn().unwrap();
     wait_until("the worker's execution", || {
-        let status = fixture.ok(&["status", &id]);
+        let status = fixture.section(&id, "usage");
         !status["executions"].as_array().unwrap().is_empty()
     });
     let second = start(&["start", "--wait", "37", "--repo", repo])
@@ -839,8 +842,8 @@ fn a_start_on_a_workspaces_branch_takes_a_mode_only_that_workspace_defines() {
         "quick",
     ]);
     assert!(output.status.success(), "{}", printed(&output));
-    let status = fixture.ok(&["status", &fixture.id("topic")]);
-    assert_eq!(status["workspace"]["mode"], "triage", "{status}");
+    let status = fixture.space(&fixture.id("topic"));
+    assert_eq!(status["mode"], "triage", "{status}");
 }
 
 #[test]
@@ -868,7 +871,7 @@ fn start_in_refuses_a_second_worker_beside_a_running_one() {
     };
     let mut first = start().spawn().unwrap();
     wait_until("the first worker's execution", || {
-        let status = fixture.ok(&["status", &fixture.id("busy")]);
+        let status = fixture.section(&fixture.id("busy"), "usage");
         !status["executions"].as_array().unwrap().is_empty()
     });
     let second = start().output().unwrap();
@@ -1214,7 +1217,7 @@ fn open_hands_workspaces_to_desktop_apps_without_cli_flags_or_execution_records(
                 )
             );
             assert_eq!(
-                fixture.ok(&["status", &fixture.id("desktop")])["executions"],
+                fixture.section(&fixture.id("desktop"), "usage")["executions"],
                 serde_json::json!([])
             );
         }
@@ -1968,9 +1971,10 @@ awk -F '\t' -v choice="$choice" '$2 == choice {print}' "$HOME/picker-input"
         );
         let offered = fs::read_to_string(fixture.root.path().join("picker-input")).unwrap();
         assert!(!offered.contains("No agent"), "{offered}");
-        let inspection = fixture.ok(&["status", &fixture.id("Pick an agent")]);
-        assert_eq!(inspection["workspace"]["state"], "ready");
-        assert_eq!(inspection["executions"], serde_json::json!([]));
+        let inspection = fixture.space(&fixture.id("Pick an agent"));
+        let inspection_usage = fixture.section(&fixture.id("Pick an agent"), "usage");
+        assert_eq!(inspection["state"], "ready");
+        assert_eq!(inspection_usage["executions"], serde_json::json!([]));
         let prompt = fs::read_to_string(&agent_args).unwrap();
         assert!(prompt.contains("Issue context"), "{prompt}");
         fs::remove_file(&agent_args).unwrap();
@@ -2177,7 +2181,7 @@ fn custom_agents_launch_with_layered_prompts_scope_and_notifications() {
     }
     assert_eq!(rest, format!("literal {{prompt}}\0{branch}\0"));
     assert_eq!(
-        fixture.ok(&["status", workspace["id"].as_str().unwrap()])["executions"],
+        fixture.section(workspace["id"].as_str().unwrap(), "usage")["executions"],
         serde_json::json!([])
     );
     assert!(!fixture.root.path().join(".claude.json").exists());
@@ -2263,23 +2267,24 @@ fn start_gives_the_agent_permissions_and_records_them() {
     ];
     let output = fixture.run(&[&start[..], &given[..]].concat());
     assert_eq!(output.status.code(), Some(7), "{}", printed(&output));
-    let status = fixture.ok(&["status", &fixture.id("narrowed")]);
+    let narrowed = fixture.space(&fixture.id("narrowed"));
     assert_eq!(
-        status["workspace"]["narrowing"],
+        narrowed["narrowing"],
         serde_json::json!({"push": "propose", "merge": "direct"}),
-        "{status}"
+        "{narrowed}"
     );
+    let section = fixture.section(&fixture.id("narrowed"), "permission");
     for (key, value) in [("push", "propose"), ("merge", "direct")] {
-        let permission = &status["permissions"][key];
+        let permission = &section["permissions"][key];
         assert_eq!(
             (permission["value"].as_str(), permission["from"].as_str()),
             (Some(value), Some("given")),
-            "{status}"
+            "{section}"
         );
     }
     assert_eq!(
-        status["permissions"]["issue_open"]["from"], "mode",
-        "{status}"
+        section["permissions"]["issue_open"]["from"], "mode",
+        "{section}"
     );
 
     let before = fixture.ok(&["list"]);
@@ -2332,9 +2337,7 @@ fn resume_changes_the_permissions_a_stopped_agent_was_given() {
         "{NO_BACKGROUND_HOST}[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'exit 0']\n",
     )));
     let workspace = fixture.add("stopped");
-    let narrowing = |fixture: &Fixture| {
-        fixture.ok(&["status", &fixture.id("stopped")])["workspace"]["narrowing"].clone()
-    };
+    let narrowing = |fixture: &Fixture| fixture.space(&fixture.id("stopped"))["narrowing"].clone();
     let resume = |fixture: &Fixture, args: &[&str]| {
         let resume = [
             "resume",
@@ -2397,9 +2400,9 @@ fn queued_restore_narrowing(args: &[&str]) -> Value {
     assert_eq!(queued["queued"].as_array().unwrap().len(), 1, "{queued}");
     let path = Path::new(workspace["path"].as_str().unwrap());
     wait_until("the restore", || path.join("restored").exists());
-    let status = fixture.ok(&["status", &fixture.id("stopped")]);
+    let status = fixture.space(&fixture.id("stopped"));
     fixture.ok(&["stop", &fixture.id("stopped")]);
-    status["workspace"]["narrowing"].clone()
+    status["narrowing"].clone()
 }
 
 #[test]
@@ -2485,7 +2488,7 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
         let workspace: Value =
             serde_json::from_slice(output.stdout.split(|b| *b == b'\n').next().unwrap()).unwrap();
         let args = fs::read_to_string(fixture.root.path().join("agent-args")).unwrap();
-        let status = fixture.ok(&["status", workspace["id"].as_str().unwrap()]);
+        let status = fixture.space(workspace["id"].as_str().unwrap());
         (workspace, remove_guidance(&args), status)
     };
     let (workspace, args, status) = start(&[
@@ -2510,7 +2513,7 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
         ),
         "{args}"
     );
-    assert_eq!(status["workspace"]["mode"], "triage", "{status}");
+    assert_eq!(status["mode"], "triage", "{status}");
     let before = fixture.ok(&["list"]);
     for args in [
         &["start", "--wait", "38", "--repo", repo, "--mode", "missing"][..],
@@ -3073,8 +3076,8 @@ fn a_start_on_a_pr_number_takes_its_branch_and_the_mode_its_labels_name() {
         message.ends_with("\n\nCheck retries.\n\nReport findings."),
         "{message}"
     );
-    let status = fixture.ok(&["status", workspace["id"].as_str().unwrap()]);
-    assert_eq!(status["workspace"]["mode"], "fixer", "{status}");
+    let status = fixture.space(workspace["id"].as_str().unwrap());
+    assert_eq!(status["mode"], "fixer", "{status}");
 }
 
 #[test]
@@ -3690,7 +3693,7 @@ fn a_start_without_a_terminal_leaves_its_agent_to_the_daemon() {
     let started = fixture.root.path().join("waiter-started");
     wait_until("the detached agent start", || started.exists());
     wait_until("the detached agent's execution", || {
-        fixture.ok(&["status", &fixture.id("detached")])["executions"]
+        fixture.section(&fixture.id("detached"), "usage")["executions"]
             .as_array()
             .is_some_and(|executions| !executions.is_empty())
     });

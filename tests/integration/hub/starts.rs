@@ -104,8 +104,8 @@ fn workspace_of(machine: &Base, repository: &str, name: &str) -> String {
 
 fn prepared_on_laptop(machines: &Machines, id: &str) -> Value {
     wait_for("the child's preparation", || {
-        let status = machines.laptop.ok(&["status", id]);
-        (status["workspace"]["state"] != "preparing").then_some(status)
+        let status = machines.laptop.space(id);
+        (status["state"] != "preparing").then_some(status)
     })
 }
 
@@ -135,14 +135,18 @@ fn a_space_started_on_another_machine_and_its_parent_name_each_other() {
         "{space}"
     );
     let child = space["id"].as_str().unwrap();
-    let status = machines.laptop.ok(&["status", child]);
-    let parent = &status["workspace"]["parent"]["id"];
-    assert_eq!(parent, machines.coordinator.as_str(), "{status}");
-    let status = machines.hub.ok(&["status", &machines.coordinator]);
-    let children = (status["workspace"]["children"].as_array().cloned()).unwrap_or_default();
+    let overview = machines.laptop.overview(child);
+    let parent = &overview["fields"]["parent"]["id"];
+    assert_eq!(parent, machines.coordinator.as_str(), "{overview}");
+    let below = format!("s{}/s", machines.hub.space(&machines.coordinator)["number"]);
+    let children = machines.hub.ok(&["status", &below]);
+    let selector = format!("s{}", space["number"]);
+    let lines = children["lines"].as_array().cloned().unwrap_or_default();
     assert!(
-        children.iter().any(|below| below["id"] == child),
-        "{status}"
+        lines
+            .iter()
+            .any(|line| line["selector"] == selector.as_str()),
+        "{children}"
     );
     let log = machines.laptop.run(&["--json", "log", child]);
     let entries: Vec<Value> = (String::from_utf8_lossy(&log.stdout).lines())
@@ -184,12 +188,12 @@ fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "child", "workspace");
     let child = child["id"].as_str().unwrap();
-    let held = machines.laptop.ok(&["status", child]);
-    let waits = &held["workspace"]["preparation_waits"]["for"];
+    let held = machines.laptop.space(child);
+    let waits = &held["preparation_waits"]["for"];
     assert_eq!(waits, "blockers", "{held}");
     machines.laptop.ok(&["done", &blocker]);
     let status = prepared_on_laptop(&machines, child);
-    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+    assert_eq!(status["state"], "ready", "{status}");
 }
 
 fn machines_with_issue() -> Machines {
@@ -229,14 +233,15 @@ fn a_coordinator_reads_a_blocked_remote_childs_issue_before_worktree_creation() 
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
     command.env("SHOAL_SCOPE_TOKEN", token);
-    let status = machines.hub.ok_from(&mut command, &["status", id]);
-    let issue = &status["issue_states"][0];
-    assert_eq!(issue["state"], "open", "{issue}");
-    assert_eq!(issue["url"], "https://github.com/team/app/issues/7");
-    assert!(issue["error"].is_null(), "{issue}");
-    let local = machines.laptop.ok(&["status", id]);
-    assert_eq!(local["issue_states"], status["issue_states"]);
-    let workspace = &local["workspace"];
+    let issues = format!("s{}/i", child["number"]);
+    let status = machines.hub.ok_from(&mut command, &["status", &issues]);
+    let issue = &status["lines"][0];
+    assert_eq!(issue["line"]["state"], "open", "{status}");
+    assert_eq!(issue["line"]["title"], "Fix uploads", "{status}");
+    let local = machines.laptop.ok(&["status", &issues]);
+    assert_eq!(local["lines"][0]["line"], issue["line"], "{local}");
+    let workspace = machines.laptop.space(id);
+    let workspace = &workspace;
     assert_eq!(
         workspace["preparation_waits"]["for"], "blockers",
         "{workspace}"
@@ -364,8 +369,8 @@ fn a_copy_on_another_machine_forks_the_copied_workspace_s_agent() {
 #[test]
 fn a_start_on_another_machine_copies_a_workspace_s_unsaved_files_there() {
     let machines = machines();
-    let status = machines.hub.ok(&["status", &machines.coordinator]);
-    let source = Path::new(status["workspace"]["path"].as_str().unwrap()).to_owned();
+    let status = machines.hub.space(&machines.coordinator);
+    let source = Path::new(status["path"].as_str().unwrap()).to_owned();
     fs::write(source.join("committed.txt"), "committed\n").unwrap();
     git(&source, &["add", "committed.txt"]);
     git_with_identity(&source, &["commit", "-q", "-m", "Local"]);
@@ -494,10 +499,10 @@ fn a_start_on_another_machine_carries_a_base_only_this_machine_has() {
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "x", "workspace");
     let status = prepared_on_laptop(&machines, child["id"].as_str().unwrap());
-    assert_eq!(status["workspace"]["state"], "ready", "{status}");
-    let base = &status["workspace"]["checkout"]["base"]["commit"];
+    assert_eq!(status["state"], "ready", "{status}");
+    let base = &status["checkout"]["base"]["commit"];
     assert_eq!(base, commit, "{status}");
-    let path = std::path::Path::new(status["workspace"]["path"].as_str().unwrap());
+    let path = std::path::Path::new(status["path"].as_str().unwrap());
     wait_for("the carried ref's removal", || {
         let carried = git(path, &["for-each-ref", "refs/shoal/carried/"]);
         carried.trim().is_empty().then_some(())
@@ -544,7 +549,7 @@ fn a_start_on_another_machine_bases_on_a_pushed_commit_its_clone_never_fetched()
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "x", "workspace");
     let status = prepared_on_laptop(&machines, child["id"].as_str().unwrap());
-    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+    assert_eq!(status["state"], "ready", "{status}");
 }
 
 #[test]
