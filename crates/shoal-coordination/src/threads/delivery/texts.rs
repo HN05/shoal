@@ -75,7 +75,7 @@ impl Texts {
             agent: fitted(thread, agent, actions, &tail, switch_reminder.len()),
             switch_reminder,
             user: {
-                let said = rendered_mentions(&said, &references);
+                let said = one_line(&said, &references);
                 match edited {
                     Some((size, _)) => shoal_text::cut_bytes(
                         format!("{} [{size}]", thread.notice_saying(&said)),
@@ -234,7 +234,8 @@ impl Texts {
 /// `text` in one line for the user, its references written out while
 /// Markdown still reads its code as it does across lines.
 fn one_line(text: &str, references: &[Mention]) -> String {
-    rendered_mentions(text, references).replace(['\n', '\t'], " ")
+    let rendered = rendered_mentions(text, references);
+    rendered.trim_end().replace(['\n', '\t'], " ")
 }
 
 /// `text`, which `post` wrote, as an alert that quotes it with the

@@ -249,6 +249,21 @@ async fn the_users_notice_of_a_post_renders_its_references() {
 }
 
 #[tokio::test]
+async fn an_agent_reads_a_reference_after_a_backtick_that_pairs_with_none() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    post_as(&tree, &thread, "Run `then [[pr42]]").await.unwrap();
+    let received = rendered_alerts(&tree.fixture, &tree.parent.id);
+    assert!(
+        received
+            .iter()
+            .any(|alert| alert.contains("Run `then r12/pr42 (Fix login, open)")),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
 async fn the_users_notice_renders_a_reference_before_joining_the_posts_lines() {
     let tree = one_pr_tree().await;
     let thread = open(&tree.fixture, Caller::root(), Some(&tree.child)).await;

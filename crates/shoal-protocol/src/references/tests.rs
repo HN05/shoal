@@ -171,3 +171,21 @@ fn a_quoted_text_closes_the_code_fence_it_leaves_open() {
         "Run:\n~~~~\nshoal view\n~~~~\nB: See r12/pr42 (Fix login, open)"
     );
 }
+
+#[test]
+fn a_quoted_text_with_an_unpaired_backtick_ends_its_paragraph() {
+    let pr = [mention(
+        "pr42",
+        "r12/pr42",
+        vec![entity("r12/pr42", "Fix login", "open")],
+    )];
+    let mut quoted = Vec::new();
+    let said = quote("Run `then [[pr42]]", &pr, &mut quoted);
+    let paired = quote("Run `shoal view`", &[], &mut quoted);
+    assert_eq!(paired, "Run `shoal view`");
+    let text = format!("A: {said}\nReply with `shoal send t3`");
+    assert_eq!(
+        rendered_mentions(&text, &quoted),
+        "A: Run `then r12/pr42 (Fix login, open)\n\n\nReply with `shoal send t3`"
+    );
+}

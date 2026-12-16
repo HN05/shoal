@@ -1,6 +1,6 @@
 //! What a post or an alert points at: the entities its text names with
 //! `[[selector]]`, and, for a post, places in code.
-use pulldown_cmark::{CodeBlockKind, Event, Tag};
+use pulldown_cmark::{CodeBlockKind, Event, Tag, TagEnd};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_selectors::{Kind, Query, Reader, Selector};
@@ -197,8 +197,9 @@ pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
 /// earlier quoted text kept another snapshot by that selector. It starts
 /// on a line of its own when it opens with a code fence, and closes a fence
 /// it leaves open, so that it is code exactly where it was after the alert
-/// writes its author before it and another text after it. Adds the
-/// mentions it writes to `quoted`.
+/// writes its author before it and another text after it, and ends its
+/// paragraph after a backtick that pairs with none. Adds the mentions it
+/// writes to `quoted`.
 pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> String {
     let keys: Vec<(&str, String)> = (mentions.iter())
         .map(|mention| (mention.written.as_str(), quoted_key(mention, quoted)))
@@ -211,7 +212,30 @@ pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> Str
             key.map_or(mention.written.as_str(), |(_, key)| key)
         )
     });
-    fence_on_own_line(fence_closed(quoted))
+    paragraph_ended(fence_on_own_line(fence_closed(quoted)))
+}
+
+/// `text`, ending its paragraph where a backtick in it pairs with none, so
+/// that a backtick in the text after it cannot pair with that one and make
+/// the references between them code.
+fn paragraph_ended(text: String) -> String {
+    let mut in_block = false;
+    let unpaired = pulldown_cmark::Parser::new(&text).any(|event| match event {
+        Event::Start(Tag::CodeBlock(_)) => {
+            in_block = true;
+            false
+        }
+        Event::End(TagEnd::CodeBlock) => {
+            in_block = false;
+            false
+        }
+        Event::Text(text) => !in_block && text.contains('`'),
+        _ => false,
+    });
+    match unpaired {
+        true => format!("{text}\n\n"),
+        false => text,
+    }
 }
 
 /// `text`, starting on a new line when it opens with a fenced code block,
