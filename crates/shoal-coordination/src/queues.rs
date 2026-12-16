@@ -30,12 +30,12 @@ impl Coordination {
         location: Location,
     ) -> Result<Queues> {
         let Location::Other(id) = location else {
-            return Ok(listing(
-                self.visible_queue(daemon).await?,
-                None,
-                Vec::new(),
-                &[],
-            ));
+            let here = self.visible_queue(daemon).await?;
+            let running = daemon.queue().running_builds().await?;
+            return Ok(Queues {
+                running,
+                ..listing(here, None, Vec::new(), &[])
+            });
         };
         let view = hub_view(daemon)
             .await

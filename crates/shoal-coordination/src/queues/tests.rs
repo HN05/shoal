@@ -293,3 +293,50 @@ fn a_stopped_pooled_start_waits_out_of_the_queue() {
     let ids: Vec<&str> = pooled.iter().map(|entry| entry.id.as_str()).collect();
     assert_eq!(ids, ["waiting"]);
 }
+
+/// A queue that runs one build and holds no entry.
+struct OneBuild;
+
+impl crate::daemon::Queue for OneBuild {
+    fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {
+        let build = serde_json::from_value(serde_json::json!({
+            "kind": "command", "repository_id": "repo", "space_id": "work",
+            "name": "work", "runs": "test",
+            "reservation": {"holds": 1024, "reserves": 2048},
+        }));
+        Box::pin(async move { Ok(vec![build.unwrap()]) })
+    }
+
+    fn launch_parents(
+        &self,
+        _: &[QueueEntry],
+    ) -> std::collections::HashMap<shoal_ids::queue_entry_ids::QueueEntryId, SpaceId> {
+        std::collections::HashMap::new()
+    }
+
+    fn started_launch<'a>(
+        &'a self,
+        entry: &'a shoal_ids::queue_entry_ids::QueueEntryId,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Absent.started_launch(entry)
+    }
+}
+
+#[tokio::test]
+async fn this_machine_s_listing_holds_its_running_builds() {
+    let fixture = Fixture::supplying(|daemon| daemon.queue = Box::new(OneBuild)).await;
+    let queues = (fixture.coordination)
+        .machine_queue(&*fixture.daemon, Caller::root(), Location::Here)
+        .await
+        .unwrap();
+    let runs: Vec<_> = queues
+        .running
+        .iter()
+        .map(|build| build.runs.as_deref())
+        .collect();
+    assert_eq!(runs, [Some("test")]);
+}
