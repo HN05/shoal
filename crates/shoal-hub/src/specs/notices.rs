@@ -1,0 +1,126 @@
+use anyhow::{Result, ensure};
+use serde::{Deserialize, Serialize};
+use shoal_core::test_support::replay::{Action, Picks, Replay};
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::{
+    hub::{
+        link::{Call, Reply},
+        notices::{Notice, NoticeId, ThreadChange},
+    },
+    threads::CloseCause,
+};
+use std::collections::VecDeque;
+
+use crate::{
+    notices::cursor::{Channel, accept},
+    queue::delivery::{Disposition, disposition},
+};
+
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
+struct State {
+    issued: u64,
+    accepted: u64,
+    applied: u64,
+    outbox: VecDeque<u64>,
+    queue: VecDeque<u64>,
+    online: bool,
+    closed: bool,
+}
+
+fn sender() -> MemberId {
+    MemberId::from("desk".to_owned())
+}
+
+fn replay() -> Replay<State, State> {
+    let actions: [(&str, Action<State>); 9] = [
+        ("init", init),
+        ("commit", commit),
+        ("submit", submit),
+        ("acknowledge", acknowledge),
+        ("deliver", deliver),
+        ("retire", retire),
+        ("refuse", refuse),
+        ("lateClose", late_close),
+        ("restart", restart),
+    ];
+    Replay::new(State::default, State::clone, actions)
+}
+
+fn init(state: &mut State, _: &Picks) -> Result<()> {
+    state.online = true;
+    Ok(())
+}
+
+fn commit(state: &mut State, _: &Picks) -> Result<()> {
+    state.issued += 1;
+    state.outbox.push_back(state.issued);
+    Ok(())
+}
+
+fn submit(state: &mut State, _: &Picks) -> Result<()> {
+    if let Some(cursor) = accept(Channel::Accepted(sender()), state.accepted, state.outbox[0]) {
+        state.accepted = cursor.number;
+        state.queue.push_back(cursor.number);
+    }
+    Ok(())
+}
+
+fn acknowledge(state: &mut State, _: &Picks) -> Result<()> {
+    ensure!(state.outbox.pop_front() == Some(state.accepted));
+    Ok(())
+}
+
+fn apply(state: &mut State, number: u64) {
+    if let Some(cursor) = accept(Channel::Applied(sender()), state.applied, number) {
+        state.applied = cursor.number;
+        state.closed = number % 2 == 1;
+    }
+}
+
+fn deliver(state: &mut State, _: &Picks) -> Result<()> {
+    ensure!(state.online);
+    apply(state, state.queue[0]);
+    Ok(())
+}
+
+fn late_close(state: &mut State, _: &Picks) -> Result<()> {
+    apply(state, 1);
+    Ok(())
+}
+
+fn reply(state: &State, answer: Result<Reply>) -> Disposition {
+    let id = NoticeId {
+        sender: sender(),
+        number: state.queue[0],
+    };
+    let notice = Notice::Threads {
+        opener: SpaceId::from("writer"),
+        change: ThreadChange::Closed(CloseCause::Completion),
+    };
+    disposition(&Call::DeliverNotice { id, notice }, answer)
+}
+
+fn retire(state: &mut State, _: &Picks) -> Result<()> {
+    ensure!(reply(state, Ok(Reply::Delivered)) == Disposition::Delivered);
+    state.queue.pop_front();
+    Ok(())
+}
+
+fn refuse(state: &mut State, _: &Picks) -> Result<()> {
+    let result = reply(state, Err(anyhow::anyhow!("refused")));
+    ensure!(matches!(result, Disposition::Refused(_)));
+    state.queue.pop_front();
+    Ok(())
+}
+
+fn restart(state: &mut State, _: &Picks) -> Result<()> {
+    if !state.queue.is_empty() {
+        let lost = crate::session::Unanswered("link ended".into());
+        ensure!(reply(state, Err(lost.into())) == Disposition::Retry);
+    }
+    state.online = !state.online;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

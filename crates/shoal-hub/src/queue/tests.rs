@@ -273,3 +273,77 @@ pub(super) fn stored() -> Vec<StoredHeld> {
     };
     vec![held(1, Some("space-0"), false), held(2, None, true)]
 }
+
+#[tokio::test]
+async fn a_claimed_event_retries_after_restart_and_a_refusal_reaches_the_senders_user() -> Result<()>
+{
+    use shoal_protocol::hub::notices::{Fallback, NoticeId};
+    let root = tempfile::tempdir()?;
+    let config = shoal_core::config::Config::from_toml("[machine.hub]\nenabled=true")?;
+    let hub = crate::stand_in::hub(&root, config).await;
+    let sender = hub.own_member().await?;
+    let target = MemberId::from("desk".to_owned());
+    let desk = target.clone();
+    let own = sender.clone();
+    hub.store
+        .write(move |tx| {
+            crate::test_support::record_machine(
+                tx,
+                "desk",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            )?;
+            let event = Notice::Event {
+                told: crate::telling::tests::told(&[]),
+                fallback: Fallback::User,
+            };
+            let call = Call::DeliverNotice {
+                id: NoticeId {
+                    sender: own.clone(),
+                    number: 7,
+                },
+                notice: event,
+            };
+            let pending = Held {
+                sender: own,
+                call,
+                ..held("an event")
+            };
+            let now = UnixTime::now();
+            push(tx, &desk, &pending, now, now + LIFETIME)?;
+            assert!(claim_first(tx, &desk, now)?.is_some());
+            Ok(())
+        })
+        .await?;
+    let daemon = crate::stand_in::StandIn::default()
+        .without_spaces()
+        .telling_user(&hub.notifications);
+    hub.deliver_held(&daemon, Recipient::Link(&target)).await;
+    assert_eq!(sent(&hub, &target).await, [false]);
+    let link = crate::test_support::answering(|_| Reply::Failed {
+        message: "no agent".into(),
+    });
+    let registration = hub.links.register(&target, "desk").unwrap();
+    registration.serve_calls(link.opener.clone());
+    hub.deliver_held(&daemon, Recipient::Link(&target)).await;
+    let pending = held_calls(&hub.store.state());
+    let [
+        (
+            recipient,
+            Call::DeliverNotice {
+                id,
+                notice: Notice::Event { told, fallback },
+            },
+        ),
+    ] = pending.as_slice()
+    else {
+        panic!("{pending:?}");
+    };
+    assert_eq!(recipient, &sender);
+    assert_eq!(id.number, 7);
+    assert_eq!(*fallback, Fallback::Log);
+    assert_eq!(told.above, SpaceId::root());
+    hub.deliver_held_here(&daemon).await;
+    assert!(held_calls(&hub.store.state()).is_empty());
+    assert_eq!(hub.notifications.list(false, 10).await?.len(), 1);
+    Ok(())
+}

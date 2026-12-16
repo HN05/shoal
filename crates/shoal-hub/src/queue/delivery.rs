@@ -1,7 +1,12 @@
+use anyhow::Result;
 use shoal_daemon_base::claims::ClaimKind;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
-    hub::{link::Reply, routing::HeldOutcome},
+    hub::{
+        link::{Call, Reply},
+        notices::{Fallback, Notice},
+        routing::HeldOutcome,
+    },
     protocol::{Body, Response},
 };
 use std::sync::Arc;
@@ -40,6 +45,23 @@ impl Hub {
         }
     }
 
+    pub(crate) async fn keep_delivering_here(&self, daemon: &dyn Daemon) {
+        loop {
+            if self.is_hub(daemon)
+                && let Ok(own) = self.own_member().await
+            {
+                let wake = self.deliveries.of(&own);
+                self.deliver_held(daemon, Recipient::Here(&own)).await;
+                tokio::select! {
+                    () = wake.notified() => {}
+                    () = tokio::time::sleep(SWEEP) => {}
+                }
+            } else {
+                tokio::time::sleep(SWEEP).await;
+            }
+        }
+    }
+
     pub(crate) async fn deliver_held_here(&self, daemon: &dyn Daemon) {
         match self.own_member().await {
             Ok(own) => self.deliver_held(daemon, Recipient::Here(&own)).await,
@@ -47,8 +69,6 @@ impl Hub {
         }
     }
 
-    /// A call the machine received but never answered is not sent again, since
-    /// it may have run.
     pub(super) async fn deliver_held(&self, daemon: &dyn Daemon, recipient: Recipient<'_>) {
         let member = recipient.member();
         let _delivering = match self.claim(ClaimKind::HubDelivery, member.as_str()).await {
@@ -76,45 +96,66 @@ impl Hub {
                 Ok(None) => return,
                 Err(error) => return log!("hub: could not read what it holds: {error:#}"),
             };
-            let (seq, lapsed) = next;
-            let call = lapsed.held.call.clone();
-            let sent = match recipient {
-                Recipient::Here(_) => self.answer_hub_call(daemon, call).await,
-                Recipient::Link(member) => match self.links.calls(member) {
-                    Some(calls) => calls.call(call).await,
-                    None => return self.release_claim(seq).await,
-                },
-            };
-            let outcome = match sent {
-                Ok(reply) => refusal(&reply).map(|reason| HeldOutcome::Refused { reason }),
-                Err(error) if error.is::<Unsent>() => return self.release_claim(seq).await,
-                Err(error) if error.is::<Unanswered>() => Some(HeldOutcome::Unconfirmed),
-                Err(error) => Some(HeldOutcome::Refused {
-                    reason: format!("{error:#}"),
-                }),
-            };
-            if let Some(outcome) = outcome {
-                self.tell_sender(daemon, lapsed, outcome).await;
-            }
-            let removed = self.store.write(move |tx| {
-                remove(tx, seq);
-                Ok(())
-            });
-            if let Err(error) = removed.await {
-                return log!("hub: could not drop a delivered call: {error:#}");
+            match self.deliver_one(daemon, recipient, next).await {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(error) => return log!("hub: could not settle a held call: {error:#}"),
             }
         }
     }
 
-    async fn release_claim(&self, seq: i64) {
-        let released = self.store.write(move |tx| {
-            release(tx, seq);
-            Ok(())
-        });
-        let released = released.await;
-        if let Err(error) = released {
-            log!("hub: could not keep a held call for the next link: {error:#}");
+    async fn deliver_one(
+        &self,
+        daemon: &dyn Daemon,
+        recipient: Recipient<'_>,
+        (seq, lapsed): (i64, super::Lapsed),
+    ) -> Result<bool> {
+        let call = lapsed.held.call.clone();
+        let sent = match recipient {
+            Recipient::Here(_) => self.answer_hub_call(daemon, call).await,
+            Recipient::Link(member) => match self.links.calls(member) {
+                Some(calls) => calls.call(call).await,
+                None => return self.release_claim(seq).await,
+            },
+        };
+        match disposition(&lapsed.held.call, sent) {
+            Disposition::Retry => return self.release_claim(seq).await,
+            Disposition::Continue(next) => return self.continue_event(seq, next).await,
+            Disposition::Report(outcome) => self.tell_sender(daemon, lapsed, outcome).await,
+            Disposition::Refused(reason) => log!("hub: {} refused: {reason}", lapsed.held.summary),
+            Disposition::Delivered => {}
         }
+        self.store
+            .write(move |tx| {
+                remove(tx, seq);
+                Ok(true)
+            })
+            .await
+    }
+
+    async fn continue_event(
+        &self,
+        seq: i64,
+        next: Option<shoal_ids::space_ids::SpaceId>,
+    ) -> Result<bool> {
+        let own = self.own_member().await?;
+        let target = self
+            .store
+            .write(move |tx| super::continue_event(tx, seq, &own, next))
+            .await?;
+        if let Some(target) = target {
+            self.wake_delivery(&target);
+        }
+        Ok(true)
+    }
+
+    async fn release_claim(&self, seq: i64) -> Result<bool> {
+        self.store
+            .write(move |tx| {
+                release(tx, seq);
+                Ok(false)
+            })
+            .await
     }
 }
 
@@ -142,4 +183,52 @@ pub(super) fn refusal(reply: &Reply) -> Option<String> {
         Body::Error { message, .. } => Some(message),
         _ => None,
     })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Disposition {
+    Retry,
+    Continue(Option<shoal_ids::space_ids::SpaceId>),
+    Report(HeldOutcome),
+    Refused(String),
+    Delivered,
+}
+
+pub(crate) fn disposition(call: &Call, sent: Result<Reply>) -> Disposition {
+    let notice = match call {
+        Call::DeliverNotice { notice, .. } => Some(notice),
+        _ => None,
+    };
+    let reason = match sent {
+        Ok(Reply::Delivered) => return Disposition::Delivered,
+        Ok(Reply::PassNoticeUp(next)) if matches!(notice, Some(Notice::Event { .. })) => {
+            return Disposition::Continue(Some(next));
+        }
+        Ok(reply @ Reply::Answered(_))
+            if notice.is_none() || matches!(notice, Some(Notice::PassOnMoved { .. })) =>
+        {
+            let Some(reason) = refusal(&reply) else {
+                return Disposition::Delivered;
+            };
+            reason
+        }
+        Ok(_) if notice.is_some() => return Disposition::Retry,
+        Ok(_) => return Disposition::Delivered,
+        Err(error) if error.is::<Unsent>() => return Disposition::Retry,
+        Err(error) if error.is::<Unanswered>() => {
+            return match notice {
+                Some(_) => Disposition::Retry,
+                None => Disposition::Report(HeldOutcome::Unconfirmed),
+            };
+        }
+        Err(error) => format!("{error:#}"),
+    };
+    match notice {
+        Some(Notice::Event {
+            fallback: Fallback::User,
+            ..
+        }) => Disposition::Continue(None),
+        Some(_) => Disposition::Refused(reason),
+        None => Disposition::Report(HeldOutcome::Refused { reason }),
+    }
 }

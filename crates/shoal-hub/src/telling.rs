@@ -4,7 +4,7 @@ use shoal_protocol::{
     alerts::AlertKind,
     files::SentFile,
     hub::{
-        link::Call,
+        link::{Call, Reply},
         routing::{Expired, HeldOutcome, Told, ToldAbout, ToldRecord},
     },
     space_names::SpaceName,
@@ -95,19 +95,33 @@ impl Hub {
     }
 
     pub(super) async fn deliver_told(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {
+        match self.event_receiver(daemon, &told).await? {
+            Receiver::Here(party) => self.deliver_here(daemon, told, party).await,
+            Receiver::Elsewhere(above) => self.send_told(daemon, Told { above, ..told }).await,
+        }
+    }
+
+    pub(crate) async fn deliver_event(&self, daemon: &dyn Daemon, told: Told) -> Result<Reply> {
+        match self.event_receiver(daemon, &told).await? {
+            Receiver::Here(party) => {
+                self.deliver_here(daemon, told, party).await?;
+                Ok(Reply::Delivered)
+            }
+            Receiver::Elsewhere(next) => Ok(Reply::PassNoticeUp(next)),
+        }
+    }
+
+    async fn event_receiver(&self, daemon: &dyn Daemon, told: &Told) -> Result<Receiver> {
+        if told.exact {
+            return Ok(Receiver::Here(told.above.clone()));
+        }
+        daemon.spaces().receiver_from(&told.above).await
+    }
+
+    async fn deliver_here(&self, daemon: &dyn Daemon, told: Told, party: SpaceId) -> Result<()> {
         if told.exact {
             return self.deliver_exact(daemon, told).await;
         }
-        let party = match daemon.spaces().receiver_from(&told.above).await? {
-            Receiver::Here(party) => party,
-            Receiver::Elsewhere(next) => {
-                let told = Told {
-                    above: next,
-                    ..told
-                };
-                return self.send_told(daemon, told).await;
-            }
-        };
         let kind = told.record.kind();
         let (agent, user) = told.record.texts();
         // Space 0's alert is the user's, who reads a thread's post as its
