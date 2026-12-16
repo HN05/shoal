@@ -3685,6 +3685,7 @@ class KeptBranch:
 
 @dataclass(frozen=True)
 class KeptHeldWorktreeAt:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
@@ -3695,6 +3696,7 @@ class KeptHeldWorktreeAt:
 
 @dataclass(frozen=True)
 class KeptHeldWorktreeBranch:
+    labels: Optional[List[str]] = _runtime.field(absent=None)
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)

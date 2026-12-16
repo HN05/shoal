@@ -1407,6 +1407,9 @@
             "repository_id": "repo",
             "worktree_id": "held"
           },
+          "labels": [
+            "benchmark"
+          ],
           "setup_skipped": true
         },
         {

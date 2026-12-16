@@ -2300,6 +2300,13 @@
         "checkpoint": {
           "$ref": "#/$defs/Checkpoint"
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "setup_skipped": {
           "type": "boolean"
         }
