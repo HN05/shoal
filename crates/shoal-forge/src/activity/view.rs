@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use crate::{
     activity::status::StatusRequests,
@@ -6,16 +6,16 @@ use crate::{
         commits::CommitRequests, dependency::DependencyRequests, discussion::Views,
         merging::Merging, reaction::ReactionRequests,
     },
-    transport::account::Account,
+    transport::{account::Account, backend::Backend as _},
 };
 use shoal_forge_types::{
     ForgeRepo,
     activity::{
         status::PrStatus,
-        view::{Details, ItemView, ListedCommits, PrDetails},
+        view::{Details, ItemView, ListedCommits, PrDetails, Review},
     },
     capability::Capability,
-    items::{link::ItemKind, reference::ItemRef},
+    items::{item::ItemState, link::ItemKind, reference::ItemRef},
     numbers::{IssueNumber, PullNumber},
 };
 
@@ -46,6 +46,55 @@ impl ForgeRepo {
             check_logs: Vec::new(),
             errors,
         }
+    }
+
+    /// The reviews of the PR `number` with their line comments, refused
+    /// when the forge left some of them unread.
+    pub async fn pr_reviews(&self, account: &Account, number: PullNumber) -> Result<Vec<Review>> {
+        let mut read = Details {
+            number: number.get(),
+            title: String::new(),
+            state: ItemState::Open,
+            author: String::new(),
+            created_at: String::new(),
+            labels: Vec::new(),
+            assignees: Vec::new(),
+            milestone: None,
+            body: String::new(),
+            pr: None,
+            comments: None,
+            reviews: None,
+            reactions: Vec::new(),
+            dependencies: None,
+        };
+        let mut errors = Vec::new();
+        let forge = self.kind();
+        let discussion = forge.view_discussion(
+            self,
+            account,
+            ItemKind::Pr,
+            number.get(),
+            &mut read,
+            &mut errors,
+        );
+        let reviews = discussion.await?.unwrap_or_default();
+        anyhow::ensure!(errors.is_empty(), "{}", errors.join("; "));
+        Ok(reviews)
+    }
+
+    /// The login `account` acts as on the forge.
+    pub async fn account_login(&self, account: &Account) -> Result<String> {
+        let login = self.kind().own_login(self, account).await?;
+        login.context("the forge did not report the account's login")
+    }
+
+    /// The login `account` acts as on the forge, none when it has no login
+    /// there.
+    pub async fn signed_in_login(&self, account: &Account) -> Result<Option<String>> {
+        if account.authorization(self).await?.is_none() {
+            return Ok(None);
+        }
+        self.account_login(account).await.map(Some)
     }
 
     async fn details(

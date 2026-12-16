@@ -90,15 +90,17 @@ fn forgejo_reviews_carry_inline_comments_and_resolution() {
             comment.thread.get(),
             comment.line,
             comment.resolved,
+            comment.resolver.clone(),
         )
     };
-    assert_eq!(thread(&comments[0]), (20, 20, Some(182), Some(true)));
-    assert_eq!(thread(&comments[1]), (21, 20, Some(182), Some(true)));
-    assert_eq!(thread(&comments[2]), (22, 22, Some(9), Some(false)));
+    let dev = || Some("dev".to_owned());
+    assert_eq!(thread(&comments[0]), (20, 20, Some(182), Some(true), dev()));
+    assert_eq!(thread(&comments[1]), (21, 20, Some(182), Some(true), dev()));
+    assert_eq!(thread(&comments[2]), (22, 22, Some(9), Some(false), None));
     // Another review's comment on the same line starts its own thread.
     assert_eq!(
         thread(&reviews[1].comments[0]),
-        (23, 23, Some(9), Some(false))
+        (23, 23, Some(9), Some(false), None)
     );
     let comments = github_rest::comments(&[
         json!({"id": 5, "user": {"login": "a"}, "body": "b", "created_at": "c"}),

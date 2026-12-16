@@ -79,3 +79,17 @@ fn failed_commit_lookup_keeps_the_other_pr_details() {
     assert_eq!(pr.commits, None);
     assert_eq!(errors, ["commits lookup failed: unavailable"]);
 }
+
+#[tokio::test]
+async fn an_account_without_a_login_on_the_forge_has_none_and_a_failed_read_fails() {
+    use crate::test_support::{Server, agent_on, repo_on};
+    use shoal_forge_types::backends::ForgeKind;
+
+    let server = Server::start(|_| (500, Vec::new(), "down".into()));
+    let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let signed_out = repo.signed_in_login(&Account::default()).await;
+    assert_eq!(signed_out.unwrap(), None);
+    assert!(server.received().is_empty());
+    let failed = repo.signed_in_login(&agent_on(&server, "agent")).await;
+    assert!(failed.is_err());
+}

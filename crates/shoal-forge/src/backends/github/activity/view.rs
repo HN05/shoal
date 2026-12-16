@@ -109,7 +109,9 @@ fn parse_reviews(
                         &comment["line"],
                         &comment["original_line"],
                         CommentId::new(comment["in_reply_to_id"].as_u64().unwrap_or(id)),
-                        thread.map(|thread| thread.resolved),
+                        thread.map_or((None, None), |thread| {
+                            (Some(thread.resolved), thread.resolver.clone())
+                        }),
                     )
                 })
                 .collect(),

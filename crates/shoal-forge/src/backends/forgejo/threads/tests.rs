@@ -46,7 +46,15 @@ fn forgejo_threads_group_by_review_path_and_side() {
     ];
     let listed: Vec<(u64, &Value)> = comments.iter().map(|comment| (1, comment)).collect();
     let threads = threads(&listed);
-    assert_eq!(threads[&thread_key(1, &comments[0])], (2, true));
-    assert_eq!(threads[&thread_key(1, &comments[2])], (3, false));
+    let resolved = ForgejoThread {
+        first: 2,
+        resolver: Some("dev".into()),
+    };
+    assert_eq!(threads[&thread_key(1, &comments[0])], resolved);
+    let open = ForgejoThread {
+        first: 3,
+        resolver: None,
+    };
+    assert_eq!(threads[&thread_key(1, &comments[2])], open);
     assert!(!threads.contains_key(&thread_key(2, &comments[0])));
 }

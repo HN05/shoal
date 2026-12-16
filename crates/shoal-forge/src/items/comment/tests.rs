@@ -21,6 +21,7 @@ fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies()
         line: None,
         body: format!("comment {id}"),
         resolved: None,
+        resolver: None,
         reactions: Vec::new(),
     };
     let details = Details {

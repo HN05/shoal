@@ -4,6 +4,8 @@ use anyhow::{Context, Result};
 use futures_util::StreamExt;
 use serde_json::Value;
 
+use crate::items::discussion::login;
+
 use crate::transport::{
     account::Account,
     api::{Request, TransportRequests},
@@ -126,24 +128,33 @@ fn first_line(comment: &Value) -> i64 {
         .unwrap_or_default()
 }
 
-/// Forgejo marks resolution on one comment of the thread, which the web UI
-/// shows for all.
-pub(crate) fn threads(comments: &[(u64, &Value)]) -> BTreeMap<ThreadKey, (u64, bool)> {
-    let mut threads: BTreeMap<_, (u64, bool)> = BTreeMap::new();
+/// Each thread's first comment and who resolved it. Forgejo marks
+/// resolution on one comment of the thread, which the web UI shows for all.
+pub(crate) fn threads(comments: &[(u64, &Value)]) -> BTreeMap<ThreadKey, ForgejoThread> {
+    let mut threads: BTreeMap<_, ForgejoThread> = BTreeMap::new();
     for (review, comment) in comments {
         let Some(id) = comment["id"].as_u64() else {
             continue;
         };
-        let resolved = !comment["resolver"].is_null();
-        threads
+        let resolver = &comment["resolver"];
+        let resolved = (!resolver.is_null()).then(|| login(resolver));
+        let thread = threads
             .entry(thread_key(*review, comment))
-            .and_modify(|(first, any)| {
-                *first = (*first).min(id);
-                *any |= resolved;
-            })
-            .or_insert((id, resolved));
+            .or_insert(ForgejoThread {
+                first: id,
+                resolver: None,
+            });
+        thread.first = thread.first.min(id);
+        thread.resolver = thread.resolver.take().or(resolved);
     }
     threads
+}
+
+/// A thread's first comment and who resolved it, none while it is open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ForgejoThread {
+    pub first: u64,
+    pub resolver: Option<String>,
 }
 
 #[cfg(test)]

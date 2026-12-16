@@ -147,6 +147,9 @@ pub struct ReviewComment {
     pub line: Option<u64>,
     pub body: String,
     pub resolved: Option<bool>,
+    /// Who resolved its thread, where the forge says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolver: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<Reaction>,
 }

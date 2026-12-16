@@ -43,6 +43,7 @@ fn github_inline_comments_join_the_review_that_posted_them() {
     let threads = [GitHubThread {
         node: "T_1".into(),
         resolved: true,
+        resolver: None,
         comments: vec![CommentId::new(10), CommentId::new(11)],
     }];
     let reviews = parse_reviews(&reviews, &comments, &threads).unwrap();

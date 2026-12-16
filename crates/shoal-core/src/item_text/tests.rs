@@ -255,6 +255,7 @@ fn a_review_shows_its_inline_comments_at_file_and_line() {
         line,
         body: format!("Comment {id}."),
         resolved: Some(false),
+        resolver: None,
         reactions: Vec::new(),
     };
     pull.reviews = Some(vec![Review {

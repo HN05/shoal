@@ -51,7 +51,7 @@ fn diff_threads_become_reviews_and_other_notes_comments() {
             {"id": 30, "type": "DiffNote", "author": {"username": "bob"}, "body": "Bug", "created_at": "t2",
                 "resolved": false, "position": {"new_path": "a.rs", "new_line": 3, "head_sha": "abc123"}},
             {"id": 31, "type": "DiffNote", "author": null, "body": "Fixed", "created_at": "t3",
-                "resolved": true, "position": {"old_path": "b.rs", "new_line": null, "old_line": 9}}
+                "resolved": true, "resolved_by": {"username": "ann"}, "position": {"old_path": "b.rs", "new_line": null, "old_line": 9}}
         ]}
     ]);
     let (comments, reviews) = discussions(listed.as_array().unwrap());
@@ -94,6 +94,10 @@ fn diff_threads_become_reviews_and_other_notes_comments() {
             .collect::<Vec<_>>(),
         [(30, 30), (31, 30)]
     );
+    let resolvers: Vec<Option<&str>> = (threads.iter())
+        .map(|comment| comment.resolver.as_deref())
+        .collect();
+    assert_eq!(resolvers, [None, Some("ann")]);
 }
 
 #[test]

@@ -256,6 +256,7 @@ fn review_comment(note: &Value, thread: CommentId) -> ReviewComment {
             .or(position["old_line"].as_u64()),
         body: text(&note["body"]).unwrap_or_default(),
         resolved: note["resolved"].as_bool(),
+        resolver: text(&note["resolved_by"]["username"]),
         reactions: Vec::new(),
     }
 }

@@ -49,7 +49,7 @@ pub(crate) fn review_comment(
     line: &Value,
     original: &Value,
     thread: CommentId,
-    resolved: Option<bool>,
+    (resolved, resolver): (Option<bool>, Option<String>),
 ) -> ReviewComment {
     let positive = |value: &Value| value.as_u64().filter(|line| *line > 0);
     ReviewComment {
@@ -61,6 +61,7 @@ pub(crate) fn review_comment(
         line: positive(line).or_else(|| positive(original)),
         body: text_field(&comment["body"]),
         resolved,
+        resolver,
         reactions: Vec::new(),
     }
 }

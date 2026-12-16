@@ -56,6 +56,7 @@ fn reactions_go_to_the_item_its_comments_and_its_inline_comments() {
         line: None,
         body: String::new(),
         resolved: None,
+        resolver: None,
         reactions: Vec::new(),
     };
     let mut details = Details {

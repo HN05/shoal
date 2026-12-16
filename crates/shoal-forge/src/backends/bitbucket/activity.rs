@@ -217,8 +217,9 @@ fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {
             continue;
         }
         // Bitbucket records resolution on the thread's first comment.
-        let resolved = start.is_some_and(|start| start["resolution"].is_object());
-        let review_comment = review_comment(comment, CommentId::new(thread), resolved);
+        let resolution = start.map(|start| &start["resolution"]);
+        let resolution = resolution.filter(|resolution| resolution.is_object());
+        let review_comment = review_comment(comment, CommentId::new(thread), resolution);
         match reviews.iter_mut().find(|(root, _)| *root == thread) {
             Some((_, review)) => review.comments.push(review_comment),
             None => reviews.push((
@@ -240,7 +241,8 @@ fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {
     )
 }
 
-fn review_comment(comment: &Value, thread: CommentId, resolved: bool) -> ReviewComment {
+/// The comment of the thread `thread`, which `resolution` resolved.
+fn review_comment(comment: &Value, thread: CommentId, resolution: Option<&Value>) -> ReviewComment {
     let inline = &comment["inline"];
     ReviewComment {
         id: CommentId::new(comment["id"].as_u64().unwrap_or_default()),
@@ -250,13 +252,14 @@ fn review_comment(comment: &Value, thread: CommentId, resolved: bool) -> ReviewC
         path: text(&inline["path"]).unwrap_or_default(),
         line: inline["to"].as_u64().or(inline["from"].as_u64()),
         body: text(&comment["content"]["raw"]).unwrap_or_default(),
-        resolved: Some(resolved),
+        resolved: Some(resolution.is_some()),
+        resolver: resolution.and_then(|resolution| text(&resolution["user"]["nickname"])),
         reactions: Vec::new(),
     }
 }
 
 /// A deleted account has no user.
-fn nickname(user: &Value) -> String {
+pub(super) fn nickname(user: &Value) -> String {
     text(&user["nickname"])
         .or_else(|| text(&user["display_name"]))
         .unwrap_or_else(|| "ghost".into())

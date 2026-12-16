@@ -6680,6 +6680,7 @@ class ReviewComment:
     line: Optional[int]
     body: str
     resolved: Optional[bool]
+    resolver: Optional[str] = _runtime.field(absent=None)
     reactions: Optional[List[Reaction]] = _runtime.field(absent=None)
 
 

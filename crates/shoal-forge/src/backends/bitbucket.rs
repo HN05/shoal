@@ -4,7 +4,6 @@ use anyhow::{Result, ensure};
 use serde_json::Value;
 
 use crate::{
-    capability,
     ci::runner::Runners,
     hosts::Hosting,
     items::dependency::Dependencies,
@@ -15,7 +14,7 @@ use crate::{
         response::Fetched,
     },
 };
-use shoal_forge_types::{ForgeRepo, backends::bitbucket::Bitbucket, capability::Capability};
+use shoal_forge_types::{ForgeRepo, backends::bitbucket::Bitbucket};
 
 mod activity;
 mod attachments;
@@ -78,8 +77,11 @@ impl Backend for Bitbucket {
         Some((response["values"].as_array()?, !response["next"].is_null()))
     }
 
-    async fn own_login(&self, _repo: &ForgeRepo, _account: &Account) -> Result<Option<String>> {
-        Err(capability::unsupported(self, Capability::Reactions))
+    /// Bitbucket names a comment's author by nickname, which its `user`
+    /// reports.
+    async fn own_login(&self, repo: &ForgeRepo, account: &Account) -> Result<Option<String>> {
+        let user = repo.send(account, &Request::get("user".into())).await?;
+        Ok(Some(activity::nickname(&user)))
     }
 }
 

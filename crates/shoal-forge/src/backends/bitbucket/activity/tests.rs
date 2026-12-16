@@ -47,7 +47,7 @@ fn inline_threads_become_reviews_with_their_resolution() {
     let listed = json!([
         {"id": 1, "user": {"nickname": "ann"}, "content": {"raw": "Looks fine"}, "created_on": "t1"},
         {"id": 2, "user": {"nickname": "bob"}, "content": {"raw": "Bug"}, "created_on": "t2",
-            "inline": {"path": "a.rs", "to": 3, "from": null}, "resolution": {"type": "comment_resolution"}},
+            "inline": {"path": "a.rs", "to": 3, "from": null}, "resolution": {"type": "comment_resolution", "user": {"nickname": "ann"}}},
         {"id": 3, "user": {"nickname": "ann"}, "content": {"raw": "Fixed"}, "created_on": "t3",
             "parent": {"id": 2}, "inline": {"path": "a.rs", "to": 3}},
         {"id": 4, "user": {"nickname": "bob"}, "content": {"raw": "Agreed"}, "created_on": "t4",
@@ -81,4 +81,5 @@ fn inline_threads_become_reviews_with_their_resolution() {
             (3, 2, "Fixed", Some(3), Some(true))
         ]
     );
+    assert_eq!(thread[1].resolver.as_deref(), Some("ann"));
 }

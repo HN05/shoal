@@ -117,16 +117,15 @@ fn parse_review_comments(review: u64, comments: &Value) -> Result<Vec<ReviewComm
         .iter()
         .map(|&(review, comment)| {
             let id = comment["id"].as_u64().unwrap_or_default();
-            let (thread, resolved) = threads
-                .get(&thread_key(review, comment))
-                .copied()
-                .unwrap_or((id, false));
+            let thread = threads.get(&thread_key(review, comment));
+            let first = thread.map_or(id, |thread| thread.first);
+            let resolver = thread.and_then(|thread| thread.resolver.clone());
             review_comment(
                 comment,
                 &comment["position"],
                 &comment["original_position"],
-                CommentId::new(thread),
-                Some(resolved),
+                CommentId::new(first),
+                (Some(resolver.is_some()), resolver),
             )
         })
         .collect())

@@ -15,11 +15,12 @@ pub(crate) struct GitHubThread {
     /// The GraphQL ID its resolution mutations take.
     pub node: String,
     pub resolved: bool,
+    pub resolver: Option<String>,
     /// The REST IDs of its comments, first comment first.
     pub comments: Vec<CommentId>,
 }
 
-const GITHUB_THREADS: &str = "query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id isResolved comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { databaseId } } } } } } }";
+const GITHUB_THREADS: &str = "query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id isResolved resolvedBy { login } comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { databaseId } } } } } } }";
 
 const GITHUB_THREAD_COMMENTS: &str = "query($id: ID!, $after: String) { node(id: $id) { ... on PullRequestReviewThread { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId } } } } }";
 
@@ -64,6 +65,7 @@ fn thread_node(node: &Value) -> Result<GitHubThread> {
             .context("GitHub review thread has no ID")?
             .to_owned(),
         resolved: node["isResolved"] == true,
+        resolver: node["resolvedBy"]["login"].as_str().map(str::to_owned),
         comments: comment_ids(comments),
     })
 }

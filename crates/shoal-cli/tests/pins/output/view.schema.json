@@ -8901,6 +8901,12 @@
             "null"
           ]
         },
+        "resolver": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "thread": {
           "format": "uint64",
           "minimum": 0,
