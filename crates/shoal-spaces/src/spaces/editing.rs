@@ -112,6 +112,7 @@ fn store_change(
         priority::set(tx, id, priority);
     }
     if !change.labels.is_empty() {
+        crate::labels::ensure_editable(&tx.state(), id)?;
         super::record::update(tx, id, |record| change.labels.apply(&mut record.labels))?;
     }
     change

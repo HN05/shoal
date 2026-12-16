@@ -550,6 +550,20 @@ async fn a_carried_space_that_cannot_go_refuses_before_anything_ends() {
     }
 }
 
+fn move_to_desk(carrying: Carrying) -> crate::spaces::MovePacking {
+    crate::spaces::MovePacking {
+        unsaved: UnsavedWork::All,
+        destination: MoveDestination::Machine(crate::transfer::MachineDestination {
+            machine: "desk".into(),
+            member: None,
+            resume: true,
+        }),
+        carrying,
+        again: false,
+        ticket: MoveTicket::from("ticket".to_owned()),
+    }
+}
+
 #[tokio::test]
 async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
     let (manager, repo) = exporter().await;
@@ -562,17 +576,8 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
             .create_child(&*manager, &below, "child".into(), None, Default::default()))
         .await
         .unwrap();
-    let packing = crate::spaces::MovePacking {
-        unsaved: UnsavedWork::All,
-        destination: MoveDestination::Machine(crate::transfer::MachineDestination {
-            machine: "desk".into(),
-            member: None,
-            resume: true,
-        }),
-        carrying: Carrying::Selected(Vec::new()),
-        again: false,
-        ticket: MoveTicket::from("ticket".to_owned()),
-    };
+    let packing = move_to_desk(Carrying::Selected(Vec::new()));
+    let ticket = packing.ticket.clone();
 
     manager
         .spaces
@@ -581,7 +586,7 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
         .unwrap();
     manager
         .spaces
-        .end_moved_space(&*manager, &below, &MoveTicket::from("ticket".to_owned()))
+        .end_moved_space(&*manager, &below, &ticket)
         .await
         .unwrap();
 
@@ -603,24 +608,73 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
 }
 
 #[tokio::test]
+async fn a_packed_move_blocks_label_edits_on_the_chat_and_carried_workspace_until_abandoned()
+-> Result<()> {
+    use shoal_protocol::{
+        labels::{Change, Labels},
+        protocol::SpaceChange,
+        refusal::Reason,
+    };
+
+    let (manager, repo) = exporter().await;
+    let chat = manager.chat("top", "chat", Some(&repo), None).await;
+    let worker = working_below(&manager, &repo, "worker", &chat.id).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let packing = move_to_desk(Carrying::Subtree);
+    let ticket = packing.ticket.clone();
+    let labels = Change {
+        add: Labels::from(["benchmark".into()]),
+        ..Default::default()
+    };
+    let edit_space = async |id: &SpaceId| {
+        let change = SpaceChange {
+            labels: labels.clone(),
+            ..Default::default()
+        };
+        manager
+            .spaces
+            .set_space(&*manager, Caller::root(), &SpaceSelector::id(id), change)
+            .await
+    };
+    let edit_tree = || {
+        manager
+            .spaces
+            .edit_worktree_labels(worker.repository.worktree.id.clone(), labels.clone())
+    };
+
+    manager
+        .spaces
+        .export_moving_space(&*manager, &selector, packing)
+        .await?;
+    for error in [
+        edit_space(&chat.id).await.unwrap_err(),
+        edit_space(&worker.id).await.unwrap_err(),
+        edit_tree().await.unwrap_err(),
+    ] {
+        assert_eq!(
+            Reason::of(&error),
+            Some(Reason::MoveInProgress),
+            "{error:#}"
+        );
+    }
+    manager
+        .spaces
+        .abandon_move(&*manager, &selector, "refused", &ticket)
+        .await?;
+    edit_space(&chat.id).await?;
+    edit_tree().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_moved_space_s_staged_package_goes_once_the_space_ends_here() {
     let (manager, repo) = exporter().await;
     let worker = (manager.create_workspace(&repo.id, "worker".into(), None, None, None))
         .await
         .unwrap();
     let selector = SpaceSelector::id(&worker.id);
-    let ticket = MoveTicket::from("ticket".to_owned());
-    let packing = crate::spaces::MovePacking {
-        unsaved: UnsavedWork::All,
-        destination: MoveDestination::Machine(crate::transfer::MachineDestination {
-            machine: "desk".into(),
-            member: None,
-            resume: true,
-        }),
-        carrying: Carrying::Selected(Vec::new()),
-        again: false,
-        ticket: ticket.clone(),
-    };
+    let packing = move_to_desk(Carrying::Selected(Vec::new()));
+    let ticket = packing.ticket.clone();
     (manager.spaces)
         .export_moving_space(&*manager, &selector, packing)
         .await

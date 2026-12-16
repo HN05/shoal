@@ -92,6 +92,8 @@ module moves {
 
   // ---- The source
 
+  def mayEditSourceLabels: bool = m.source == Live and not(holdsAgents(m.phase))
+
   // Attempt `a` records the move, waiting for its agent's turn or under its
   // worker's claim at once; another move of the space refuses it
   // (`records::insert`, `records::wait`). A removed space's record moves in
@@ -383,6 +385,18 @@ module moves {
       .expect(not(mayRestoreSource))
       .then(sourceRestoreSettles)
       .expect(m.source == Gone and m.destination == Record and m.ticket == Claimed)
+
+  run aRefusedMoveReleasesTheSourceLabelsTest =
+    init
+      .then(moveStarts(1, true))
+      .expect(mayEditSourceLabels)
+      .then(turnEnds(1))
+      .expect(not(mayEditSourceLabels))
+      .then(packs)
+      .then(delivers)
+      .expect(not(mayEditSourceLabels))
+      .then(hearsRefused)
+      .expect(mayEditSourceLabels)
 
   // A move that waits for its agent's turn holds nothing until then.
   run aWaitingMoveHoldsNothingTest =
