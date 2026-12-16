@@ -335,11 +335,7 @@ impl Scoped for AgentMethod {
             | AgentMethod::WaitAgentUpdates { space }
             | AgentMethod::ReportWakeEnd { space, .. }
             | AgentMethod::Progress { space }
-            | AgentMethod::Sleep {
-                space,
-                interrupt: false,
-                ..
-            }
+            | AgentMethod::Sleep { space, .. }
             | AgentMethod::AcknowledgePrUpdates { space, .. } => Some(space),
             AgentMethod::ReportTurnFailure {
                 execution: Some(_), ..
@@ -372,11 +368,6 @@ impl Scoped for AgentMethod {
             // A scoped process lists, interrupts and restarts the agents
             // below its own.
             AgentMethod::SpaceAgents { space }
-            | AgentMethod::Sleep {
-                space,
-                interrupt: true,
-                ..
-            }
             | AgentMethod::CheckInterrupt { space }
             | AgentMethod::InterruptTurns { space }
             | AgentMethod::ReportTyping {
@@ -415,7 +406,9 @@ impl Scoped for AgentMethod {
                 change: ProgressChange::RemoveBlocker { .. },
                 ..
             }
-            | AgentMethod::Sleep { .. }
+            | AgentMethod::Sleep {
+                interrupt: false, ..
+            }
             | AgentMethod::ReportSubagentRequest { .. }
             | AgentMethod::ReportWakeEnd { .. }
             | AgentMethod::ReportProxyRetry { .. }
@@ -435,6 +428,9 @@ impl Scoped for AgentMethod {
             | AgentMethod::ReportSubagent { .. } => Need::Own,
             AgentMethod::ReportTyping { .. }
             | AgentMethod::SpaceAgents { .. }
+            | AgentMethod::Sleep {
+                interrupt: true, ..
+            }
             | AgentMethod::CheckInterrupt { .. }
             | AgentMethod::InterruptTurns { .. }
             | AgentMethod::RestartAgent { .. }
