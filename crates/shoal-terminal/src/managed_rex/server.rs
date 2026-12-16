@@ -140,6 +140,11 @@ impl Endpoint {
     }
 
     async fn revision(&self) -> Result<u64> {
+        ensure!(
+            socket_exists(&self.socket)?,
+            "missing Rex control socket {}",
+            self.socket.display()
+        );
         let mut command = Command::new(&self.binary);
         command
             .env_clear()
@@ -184,7 +189,7 @@ impl Status {
     }
 }
 
-async fn stale(socket: &Path) -> Result<bool> {
+fn socket_exists(socket: &Path) -> Result<bool> {
     match socket.symlink_metadata() {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         result => ensure!(
@@ -192,6 +197,13 @@ async fn stale(socket: &Path) -> Result<bool> {
             "{} is not a Rex socket",
             socket.display()
         ),
+    }
+    Ok(true)
+}
+
+async fn stale(socket: &Path) -> Result<bool> {
+    if !socket_exists(socket)? {
+        return Ok(false);
     }
     match UnixStream::connect(socket).await {
         Err(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => Ok(true),

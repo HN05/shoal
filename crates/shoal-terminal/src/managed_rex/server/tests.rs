@@ -26,7 +26,7 @@ async fn only_a_refused_socket_can_be_replaced() -> Result<()> {
 async fn a_live_lock_with_no_socket_refuses_a_second_start() -> Result<()> {
     let state = directory();
     let root = state.path().join("rex");
-    let script = "#!/bin/sh\necho unreachable >&2\nexit 4\n";
+    let script = "#!/bin/sh\necho unexpected status call >&2\nexit 4\n";
     let hash = hex::encode(Sha256::digest(script));
     install_test_script(root.join("releases").join(&hash).join("rex"), script);
     let lock = lock_file(&root.join("server.lock"))?;
@@ -39,7 +39,7 @@ async fn a_live_lock_with_no_socket_refuses_a_second_start() -> Result<()> {
     .unwrap_err();
     let text = format!("{error:#}");
     assert!(
-        text.contains("still holds") && text.contains("unreachable"),
+        text.contains("still holds") && text.contains("missing Rex control socket"),
         "{text}"
     );
     Ok(())
@@ -49,14 +49,12 @@ async fn a_live_lock_with_no_socket_refuses_a_second_start() -> Result<()> {
 async fn a_failed_start_releases_the_lock_and_reports_the_server_error() -> Result<()> {
     let state = directory();
     let root = state.path().join("rex");
-    let binary = root.join("releases/test/rex");
-    install_test_script(
-        &binary,
-        "#!/bin/sh\necho 'cannot load config' >&2\nexit 1\n",
-    );
+    fs::create_dir(&root)?;
+    let script = "echo 'cannot load config' >&2\nexit 1\n";
+    fs::write(root.join("server"), script)?;
     let error = connect_with(state.path(), &Environment::default(), async |_| {
         Ok(Action::Start {
-            binary,
+            binary: PathBuf::from("/bin/sh"),
             staging_error: None,
         })
     })
