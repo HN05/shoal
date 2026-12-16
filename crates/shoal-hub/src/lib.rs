@@ -128,7 +128,7 @@ pub struct Hub {
     listener: listener::Bound,
     member: member::Link,
     vouches: serving::Vouches,
-    outbox: tokio::sync::Notify,
+    signals: Arc<shoal_daemon_base::signals::Signals>,
     deliveries: queue::Deliveries,
     packages: packages::Kept,
     handovers: packages::Handovers,
@@ -171,6 +171,7 @@ impl Hub {
     )]
     pub fn new(
         store: Store,
+        signals: Arc<shoal_daemon_base::signals::Signals>,
         gates: Arc<Gates>,
         slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
@@ -200,7 +201,7 @@ impl Hub {
             listener: Default::default(),
             member: Default::default(),
             vouches: Default::default(),
-            outbox: Default::default(),
+            signals,
             deliveries: Default::default(),
             packages: Default::default(),
             handovers: Default::default(),

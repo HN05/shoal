@@ -92,6 +92,7 @@ impl Manager {
         );
         let hub = Arc::new(shoal_hub::Hub::new(
             store.clone(),
+            signals.clone(),
             gates.clone(),
             slow_record.clone(),
             claims.clone(),

@@ -3,6 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::hub::link::{Call, Reply};
 use shoal_store::{Key, State, Write};
+use shoal_daemon_base::signals::Wake;
 
 use crate::{
     Hub,
@@ -43,8 +44,12 @@ impl Hub {
         }
         (self.store).write(move |tx| push_outbox(tx, &call)).await?;
         // The link may have opened since this looked.
-        self.outbox.notify_one();
+        self.wake_outbox();
         Ok(None)
+    }
+
+    pub(crate) fn wake_outbox(&self) {
+        self.signals.wake(Wake::HubOutbox.into());
     }
 
     pub(super) async fn keep_sending_outbox(&self, calls: &Calls) -> std::convert::Infallible {
@@ -54,7 +59,7 @@ impl Hub {
                 .await;
             // A lost wake, at worst, waits for the next look.
             tokio::select! {
-                () = self.outbox.notified() => {}
+                () = self.signals.hub_outbox_woken() => {}
                 () = tokio::time::sleep(OUTBOX_LOOK) => {}
             }
         }
