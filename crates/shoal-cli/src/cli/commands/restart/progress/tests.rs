@@ -36,7 +36,7 @@ fn every_agent_takes_a_place_among_all_the_command_selected() {
         true,
     )
     .typed_as();
-    let mut progress = Progress::new(&ctx, 4, HashMap::new());
+    let mut progress = Progress::new(&ctx, 4, HashMap::new(), true);
     progress.skipped(Skipped {
         space: "gone".into(),
         agent: None,
@@ -59,15 +59,44 @@ fn every_agent_takes_a_place_among_all_the_command_selected() {
 }
 
 #[test]
+fn a_space_without_an_agent_of_the_filter_is_reported_only_when_named() {
+    let ctx = Context::new(
+        Paths::for_test(std::path::Path::new("state")),
+        Default::default(),
+        true,
+    )
+    .typed_as();
+    let absent = || {
+        Ok(RestartOutcome::Absent {
+            agent: Some("claude".into()),
+            reason: "no claude agent runs there".into(),
+        })
+    };
+    let mut named = Progress::new(&ctx, 2, HashMap::new(), true);
+    named.ended(&space("api"), absent());
+    assert_eq!(named.skipped.len(), 1);
+    assert_eq!(named.next(), "(2/2)");
+    // Without names, the space leaves the count.
+    let mut all = Progress::new(&ctx, 2, HashMap::new(), false);
+    all.ended(&space("api"), absent());
+    assert!(all.skipped.is_empty());
+    assert_eq!(all.next(), "(1/1)");
+}
+
+#[test]
 fn a_restart_names_the_place_its_agent_moved_to() {
     let session = Origin::created(HostName::Zmx, "api".into());
-    let moved = restarted(("api", "api"), "(1/2)", None, Some(&session));
+    let moved = restarted(("api", "api"), "(1/2)", &[], Some(&session));
     assert!(moved.contains("in a detached zmx session"), "{moved}");
     // An agent in its earlier place, or outside a terminal host, is
     // reported without one.
-    let kept = restarted(("api", "api"), "(1/2)", Some(&session), Some(&session));
+    let before = [
+        Origin::created(HostName::Zmx, "web".into()),
+        session.clone(),
+    ];
+    let kept = restarted(("api", "api"), "(1/2)", &before, Some(&session));
     assert_eq!(kept, "Restarted api (1/2)");
-    assert_eq!(restarted(("api", "api"), "(1/2)", None, None), kept);
+    assert_eq!(restarted(("api", "api"), "(1/2)", &[], None), kept);
 }
 
 #[test]
@@ -78,7 +107,7 @@ fn a_failed_restart_names_the_machine_of_its_space() {
         true,
     )
     .typed_as();
-    let mut progress = Progress::new(&ctx, 1, HashMap::new());
+    let mut progress = Progress::new(&ctx, 1, HashMap::new(), true);
     let offline = anyhow::anyhow!("machine desk is offline");
     progress.ended(&elsewhere("api", "desk"), Err(offline));
     let mut failed = Vec::new();
