@@ -188,7 +188,7 @@ pub(crate) fn joined(member: &str, revoked: bool) -> Joined {
 }
 
 pub fn outbox_len(state: &shoal_store::State) -> usize {
-    state.all::<crate::telling::OutboxKind>().count()
+    state.all::<crate::outbox::OutboxKind>().count()
 }
 
 #[cfg(test)]

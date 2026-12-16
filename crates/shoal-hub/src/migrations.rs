@@ -27,7 +27,7 @@ use crate::presence::SpanKind;
 use crate::queue::HeldKind;
 use crate::rollouts::record::HubRolloutKind;
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
-use crate::telling::OutboxKind;
+use crate::outbox::OutboxKind;
 use crate::value_fetches::FetchKind;
 
 mod kinds;
