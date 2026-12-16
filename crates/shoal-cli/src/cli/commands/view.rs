@@ -16,7 +16,7 @@ use crate::{
         desktop,
         output::{self, Palette, Style},
     },
-    client::views,
+    client::{overviews, views},
     forge::{
         ci::{checks::CheckLog, run_view::JobRef},
         items::link::Selection,
@@ -50,7 +50,7 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
         };
         use shoal_protocol::labels::Query;
         let query = target.map_or(Query::Count, Query::Target);
-        let report = client::overviews::labels(&ctx.paths, query, context).await?;
+        let report = overviews::labels(&ctx.paths, query, context).await?;
         ctx.show(report, super::entity_labels::render)?;
         return Ok(0);
     }

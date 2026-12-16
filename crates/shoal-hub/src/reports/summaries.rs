@@ -218,10 +218,7 @@ fn summary(
     let items = (space.links.owned().into_iter())
         .filter(|item| item.url.kind().item().is_some())
         .collect();
-    let status = match space.into_workspace() {
-        Ok(workspace) => ListStatus::of_queued(&workspace, &around.queued),
-        Err(chat) => ListStatus::of_queued(&chat, &around.queued),
-    };
+    let status = ListStatus::of_queued(&space, &around.queued);
     let threads = numbered_by(&around.threads, &id);
     let approvals = (around.approvals.iter())
         .filter(|request| request.space_id == id)
