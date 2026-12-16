@@ -94,9 +94,14 @@ impl ListFilter {
         }
     }
 
-    /// A command, seed build or CI job this machine runs, by its repository.
+    /// A command, seed build or CI job by its repository: another
+    /// machine's, whose repository ID is that machine's own, by its
+    /// repository's origin.
     pub(super) fn keeps_running(&self, build: &RunningBuild) -> bool {
-        self.keeps_space_repository(Some(&build.repository_id))
+        match build.elsewhere {
+            true => self.keeps_origin(build.repository.as_ref()),
+            false => self.keeps_space_repository(Some(&build.repository_id)),
+        }
     }
 
     /// A start that waits in the hub's pool, which no machine runs, by its

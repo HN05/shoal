@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use futures_util::future::join_all;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::hub::{
     Location, Machine, Member,
-    directory::{HubView, Listed, ListedRepository},
+    directory::{HubView, Listed, ListedRepository, RepositoryOrigin},
 };
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::{MachineEntry, PooledEntry, QueueEntry, Queues, UnreachableQueue};
@@ -50,11 +51,16 @@ impl Coordination {
             .await
             .map_err(anyhow::Error::msg)?;
         let mut queues = Queues::from_parts(parts);
+        let repositories = &view.directory.repositories;
         queues.entries = queues
             .entries
             .into_iter()
-            .map(|listed| elsewhere(machine, listed.entry, &view.directory.repositories))
+            .map(|listed| elsewhere(machine, listed.entry, repositories))
             .collect();
+        for build in &mut queues.running {
+            build.elsewhere = true;
+            build.repository = origin(machine, &build.repository_id, repositories);
+        }
         Ok(queues)
     }
 
@@ -208,18 +214,24 @@ fn elsewhere(
     entry: QueueEntry,
     repositories: &[ListedRepository],
 ) -> MachineEntry {
-    let repository = (repositories.iter())
-        .find(|listed| {
-            listed.machine == member.id
-                && entry.repository_id.as_ref() == Some(&listed.repository.id)
-        })
-        .map(|listed| listed.repository.repository.clone());
+    let repository = (entry.repository_id.as_ref()).and_then(|id| origin(member, id, repositories));
     MachineEntry {
         machine: Some(Machine::from(member)),
         here: false,
         repository,
         entry,
     }
+}
+
+/// The repository `member` registers as `id`, as every machine tells it.
+fn origin(
+    member: &Member,
+    id: &RepositoryId,
+    repositories: &[ListedRepository],
+) -> Option<RepositoryOrigin> {
+    (repositories.iter())
+        .find(|listed| listed.machine == member.id && listed.repository.id == *id)
+        .map(|listed| listed.repository.repository.clone())
 }
 
 #[cfg(test)]

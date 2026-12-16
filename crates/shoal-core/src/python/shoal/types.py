@@ -6833,6 +6833,8 @@ class RunningBuild:
     name: SpaceName
     runs: Optional[str]
     reservation: Reservation
+    elsewhere: Optional[bool] = _runtime.field(absent=None)
+    repository: Optional[RepositoryOrigin] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)

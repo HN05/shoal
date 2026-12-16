@@ -14,6 +14,8 @@ fn build(name: &str, kind: QueueKind, runs: Option<&str>) -> RunningBuild {
             reserves: ByteCount(1 << 30),
             predicted_from: Some(3),
         },
+        elsewhere: false,
+        repository: None,
     }
 }
 

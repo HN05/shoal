@@ -177,6 +177,8 @@ fn running_build(
         name,
         runs: Some(job.job.job.name.clone()),
         reservation,
+        elsewhere: false,
+        repository: None,
     })
 }
 

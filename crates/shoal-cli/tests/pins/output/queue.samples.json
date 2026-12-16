@@ -1348,8 +1348,14 @@
         "space_id": "space 0"
       },
       {
+        "elsewhere": true,
         "kind": "job",
         "name": "rust",
+        "repository": {
+          "name": "shoal",
+          "origin": "remote:git.example.com/owner/repo",
+          "url": "https://git.example.com/owner/repo"
+        },
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "reservation": {
           "holds": 4294967296,

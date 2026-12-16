@@ -57,6 +57,8 @@ pub(super) fn running(state: &State, oneshots: Vec<RunningOneShot>) -> Vec<Runni
             name,
             runs,
             reservation: oneshot.reservation,
+            elsewhere: false,
+            repository: None,
         })
     });
     running.collect()

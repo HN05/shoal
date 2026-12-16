@@ -126,6 +126,14 @@ pub struct RunningBuild {
     /// A command's key, or a CI job's name.
     pub runs: Option<String>,
     pub reservation: super::Reservation,
+    /// Whether another machine runs it, whose repository ID is that
+    /// machine's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
+    /// For another machine's build, its repository as every machine tells
+    /// it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<RepositoryOrigin>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

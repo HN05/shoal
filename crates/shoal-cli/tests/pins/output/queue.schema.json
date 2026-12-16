@@ -1662,11 +1662,24 @@
     },
     "RunningBuild": {
       "properties": {
+        "elsewhere": {
+          "type": "boolean"
+        },
         "kind": {
           "$ref": "#/$defs/QueueKind"
         },
         "name": {
           "$ref": "#/$defs/SpaceName"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "repository_id": {
           "$ref": "#/$defs/RepositoryId"
