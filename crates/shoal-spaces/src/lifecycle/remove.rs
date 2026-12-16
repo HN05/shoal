@@ -411,10 +411,11 @@ impl Spaces {
         let held: Vec<(Workspace, WorkspaceState)> = (reservation.held().iter())
             .map(|held| (held.workspace.clone(), held.replaced()))
             .collect();
-        match self
-            .remove_reserved(daemon, &space, removal, (replaced, &held), checked)
-            .await
-        {
+        // Boxed: its steps' futures would otherwise sit on the stack of the
+        // removal of each space above.
+        let removed =
+            Box::pin(self.remove_reserved(daemon, &space, removal, (replaced, &held), checked));
+        match removed.await {
             Ok((children, worktree, held_removed)) => {
                 // The chat a conversion makes keeps the space's places,
                 // where its agent carries on, its temporary directory and its
