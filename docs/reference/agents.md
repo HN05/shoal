@@ -396,7 +396,9 @@ Claude on its own claude.ai login while `claude` keeps going through a
 override the [configured model and effort](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 for one launch.
 
-The tool receives the values through its `model_args` and `effort_args`:
+A terminal tool receives the values through its `model_args` and
+`effort_args`, and an [ACP agent](#resume-fork-and-model) through its session's
+config options:
 
 - Claude Code gets `--model` and `--effort`. Shoal also sets
   `CLAUDE_CODE_EFFORT_LEVEL` to the same effort, since that variable otherwise
@@ -997,8 +999,8 @@ conversation as text, from the start of its file's last page, then as it
 arrives: the prompts, the agent's messages and thinking, each tool call with
 the first lines of its input and result, and errors. It starts the restore an
 [asleep](sleep.md) agent waits for, as any attach does, and waits for an agent
-that has not started its session yet. A stopped agent stays stopped, since
-Shoal does not resume an ACP session.
+that has not started its session yet. A stopped agent stays stopped until
+`shoal resume`.
 
 Each line you type goes to the space as your message, as `shoal send --space`
 sends it, which reaches the agent as a prompt, as [updates](#updates) do.
@@ -1012,8 +1014,22 @@ end, closes the agent's standard input, then stops it as any agent.
 `shoal interrupt` sends `session/cancel` alone, which ends the turn and
 leaves the agent running.
 
-Shoal neither restores nor forks an ACP agent's session. `shoal resume` refuses
-a stopped one; start a new agent instead.
+### Resume, fork and model
+
+`shoal resume` continues a stopped ACP agent's session through
+`session/resume`, else `session/load`, whichever the agent advertises. An
+agent that offers neither starts a new session, which is told where the old
+session's conversation is.
+
+`shoal start --fork` from an ACP agent, and a conversion that forks, start
+from `session/fork`. Shoal refuses `--fork` for an agent that does not
+advertise it. A conversion of such an agent starts a new session that is told
+how the space changed.
+
+`--model` and `--effort` set the session's config options of the `model` and
+`thought_level` categories, matched by the value's ID or name. Shoal ends an
+agent that offers no such option, or no such value, and tells its coordinator
+which values it offers.
 
 ## Agent accounts
 

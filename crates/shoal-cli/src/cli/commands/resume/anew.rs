@@ -6,8 +6,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use super::reports;
 use crate::{
     execution::recovery::{LastSession, SavedCommand},
-    model::{Space, SpaceLinks},
-    subject::Subject,
+    model::Space,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_workers::launch::{LaunchOptions, ModelRequest, Opening, SessionOrigin};
@@ -34,7 +33,12 @@ pub(super) async fn start_anew<C: Prints<Started>>(
     let selector = SpaceSelector::id(&space.id);
     let opening = Opening::Anew {
         mode: session.mode,
-        subject: subject(ctx, &selector, &space.links).await?,
+        subject: shoal_workers::starts::first_issue_subject(
+            &ctx.paths,
+            selector.clone(),
+            &space.links,
+        )
+        .await?,
     };
     let options = LaunchOptions {
         replaces: restores,
@@ -45,18 +49,4 @@ pub(super) async fn start_anew<C: Prints<Started>>(
     let home = shoal_workers::homes::records(&ctx.paths, &selector).await?;
     shoal_workers::launch::launch_agent(ctx.caller(), ctx, agent, home, opening, vec![], options)
         .await
-}
-
-/// What a new session of the agent of the space `space` with `links` starts
-/// on: the first issue it was assigned, which a launch on it starts on too.
-async fn subject<C>(
-    ctx: &CommandContext<C>,
-    space: &SpaceSelector,
-    links: &SpaceLinks,
-) -> Result<Option<Subject>> {
-    let Some(issue) = links.issues.first() else {
-        return Ok(None);
-    };
-    let subject = shoal_workers::starts::issue_subject(&ctx.paths, space.clone(), &issue.url);
-    subject.await.map(Some)
 }

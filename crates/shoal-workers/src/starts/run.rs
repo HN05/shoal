@@ -134,6 +134,19 @@ async fn start_item(
     Ok(None)
 }
 
+/// The first issue `links` assign to `space`, as the subject of its agent,
+/// which a launch on it starts on too; none without one.
+pub async fn first_issue_subject(
+    paths: &CommandPaths,
+    space: SpaceSelector,
+    links: &crate::model::SpaceLinks,
+) -> Result<Option<Subject>> {
+    let Some(issue) = links.issues.first() else {
+        return Ok(None);
+    };
+    issue_subject(paths, space, &issue.url).await.map(Some)
+}
+
 /// The issue `issue` as the subject of an agent of `space`, read as `shoal
 /// view` reads it there, open or closed, since the work goes on whatever
 /// the issue's state.

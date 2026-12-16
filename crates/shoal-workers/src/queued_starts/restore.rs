@@ -10,7 +10,6 @@ use crate::{
     model::{QueueEntry, Space},
     places::queued,
     protocol::ConfigTarget,
-    sessions::Origin,
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -25,15 +24,16 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntry) -> Result<()> 
         .await?
         .with_context(|| format!("no space {selector}"))?;
     let settings = crate::settings::of(paths, ConfigTarget::Space(selector.clone())).await?;
-    let stopped = stopped_place(paths, selector, execution).await?;
+    let saved = crate::client::saved::read(paths, selector).await?;
+    let stopped = saved.session(execution);
     let args = restore_args(&space, execution, entry);
-    if crate::terminal::queued::rerun_where_stopped(
-        (paths, caller.env),
-        &settings,
-        stopped.as_ref(),
-        &args,
-    )
-    .await?
+    let agent = stopped.and_then(|stopped| stopped.agent.as_ref());
+    if agent.is_some_and(|agent| crate::launch::runs_its_own_way(agent, &settings)) {
+        return restore_in_no_place(paths, &args).await;
+    }
+    let origin = stopped.and_then(|stopped| stopped.origin.as_ref());
+    if crate::terminal::queued::rerun_where_stopped((paths, caller.env), &settings, origin, &args)
+        .await?
     {
         return Ok(());
     }
@@ -45,17 +45,19 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntry) -> Result<()> 
     }
 }
 
-/// The place where `execution`, a stopped agent of the space `selector`
-/// names, stopped, as its saved session records it.
-async fn stopped_place(
-    paths: &CommandPaths,
-    selector: SpaceSelector,
-    execution: &ExecutionId,
-) -> Result<Option<Origin>> {
-    let saved = crate::client::saved::read(paths, selector).await?;
-    Ok(saved
-        .session(execution)
-        .and_then(|session| session.origin.clone()))
+/// Run Shoal with `args`, the restore of an agent that runs its own way, as
+/// a process of this one that ends once the agent runs; nothing reads its
+/// output.
+async fn restore_in_no_place(paths: &CommandPaths, args: &[OsString]) -> Result<()> {
+    let argv = crate::terminal::shoal_command(paths, args)?;
+    let mut restore = tokio::process::Command::new(&argv[0]);
+    crate::env::hand_down(restore.as_std_mut());
+    let status = (restore.args(&argv[1..]).stdin(std::process::Stdio::null()))
+        .status()
+        .await
+        .context("run the restore")?;
+    anyhow::ensure!(status.success(), "the agent's restore failed ({status})");
+    Ok(())
 }
 
 /// The `shoal` arguments that restore `execution`, the stopped agent of

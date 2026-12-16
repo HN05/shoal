@@ -10,7 +10,7 @@ use anyhow::Result;
 
 pub use placed::{Attach, Placed, execute_place, run};
 pub use prepared::{enter_workspace, finish_workspace, follow_preparation, shell_in, unprepared};
-pub use run::{issue_subject, run_entry};
+pub use run::{first_issue_subject, issue_subject, run_entry};
 
 use crate::{
     caller::Caller, client::output::starts::Started, model::Workspace, preparation::Frontend,

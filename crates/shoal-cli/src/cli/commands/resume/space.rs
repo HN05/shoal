@@ -112,6 +112,14 @@ async fn restore<C: Prints<Started>>(
     {
         return anew::start_anew(ctx, space, session, restores, commands).await;
     }
+    let taken: Vec<ExecutionId> = (restores.iter().cloned())
+        .chain(commands.iter().map(|command| command.id.clone()))
+        .collect();
+    let resumed = (&session, handoff.as_deref(), taken);
+    let through_launch = resume::launch::resume_through_launch(ctx.caller(), ctx, space, resumed);
+    if let Some(code) = through_launch.await? {
+        return Ok(code);
+    }
     let home = shoal_workers::homes::records(&ctx.paths, &selector).await?;
     let restored = Restored {
         agent: &session.agent,

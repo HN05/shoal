@@ -1,12 +1,21 @@
 //! Starting a restored agent of a space that `shoal resume` chose and
 //! claimed, in its terminal host's place or in this process.
-use anyhow::Result;
-use shoal_core::execution::recovery::{Recovery, changes::Change};
+use anyhow::{Context as _, Result};
+use shoal_core::execution::recovery::{
+    LastSession, LastSessionExt as _, Recovery, changes::Change, resumed_prompt,
+};
 use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::{agent::Agent, hosting, model::Space, protocol::ConfigTarget};
+use crate::{
+    agent::Agent,
+    hosting,
+    launch::{LaunchOptions, ModelRequest, Opening, SessionOrigin, launch_agent},
+    model::Space,
+    protocol::ConfigTarget,
+    starts::first_issue_subject,
+};
 
 /// Run the restore `recovery` resolved of an agent of `space`, which takes
 /// the saved agents and commands of the executions it `restores`: where the
@@ -52,4 +61,49 @@ pub async fn forks(
     let abilities = crate::client::config::agent_abilities(paths, space, agent.clone()).await?;
     let advertised = || crate::execution::acp::recorded_advertisement(paths, session);
     Ok(abilities.forks && advertised().is_none_or(|advertised| advertised.fork))
+}
+
+/// Resume the saved `session` of `space` through a launch, where its
+/// agent's launch resumes sessions, with the model and permissions it ran
+/// with. It is told why it stopped mid-turn, and `handoff`. It takes the
+/// saved agents and commands of the executions it `restores` once it has
+/// started. A session that saved no ID starts anew. Returns none for an
+/// agent that a restore command resumes.
+pub async fn resume_through_launch(
+    caller: crate::caller::Caller<'_>,
+    report: &impl crate::report::Report<crate::client::output::starts::Started>,
+    space: &Space,
+    (session, handoff, restores): (&LastSession, Option<&str>, Vec<ExecutionId>),
+) -> Result<Option<i32>> {
+    let paths = caller.paths;
+    let selector = SpaceSelector::id(&space.id);
+    let settings = crate::settings::of(paths, ConfigTarget::Space(selector.clone())).await?;
+    let integration = crate::agents::agent_integration(&settings, &session.agent);
+    if !integration.launch().resumes_sessions() {
+        return Ok(None);
+    }
+    let mode = session.mode.clone();
+    let (opening, origin) = match &session.session {
+        Some(saved) => {
+            let message = resumed_prompt(session.ending(), handoff);
+            let resumed = Opening::Resumed { mode, message };
+            (resumed, SessionOrigin::Resume(saved.clone()))
+        }
+        None => {
+            let subject = first_issue_subject(paths, selector.clone(), &space.links).await?;
+            (Opening::Anew { mode, subject }, SessionOrigin::New)
+        }
+    };
+    let options = LaunchOptions {
+        replaces: restores,
+        origin,
+        model: ModelRequest::Kept(session.model.clone()),
+        narrowing: session.narrowing,
+    };
+    let agent: Agent = (session.agent.name().parse())
+        .with_context(|| format!("cannot resume agent {} of {}", session.agent, space.name))?;
+    let home = crate::homes::records(paths, &selector).await?;
+    launch_agent(caller, report, agent, home, opening, vec![], options)
+        .await
+        .map(Some)
 }

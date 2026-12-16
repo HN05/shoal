@@ -378,10 +378,27 @@ as a control over its daemon connection, since there is no terminal to type
 into. The interrupt or stop records the cancelled turn's end, so the wrapper
 reports none for it.
 
-ACP launches do not yet support everything a terminal launch does:
+A restore of an ACP agent is a launch whose opening file names the session
+to resume. A restore command would need a terminal and a command line, which
+an ACP agent has neither of. The wrapper resumes the session with
+`session/resume`, else `session/load`, whichever the agent advertises. It
+drops the history `session/load` replays, since the session file holds it. An
+agent that offers neither starts a new session. Its first prompt tells it
+where the old session's file is, as a handoff to another tool does.
 
-- Shoal neither resumes nor forks an ACP session. `session/load` and
-  `session/fork` are what would carry them.
+A fork works the same way through `session/fork`, which ACP v1 still marks
+unstable. Whether an agent forks depends on what it advertises, not on
+config, so the check reads the agent's advertisements before the launch. The
+wrapper records the agent's answer to `initialize` in each session file. A
+fork of a session whose file records no fork support is refused, and a
+conversion starts a new agent told how the space changed instead. Without a
+record, the wrapper refuses the fork itself, so a fork never starts a new
+session in silence.
+
+The model and effort go to the session's config options of the `model` and
+`thought_level` categories. The agent advertises its options only once the
+session exists, so the wrapper checks the requested values there. A value that
+no option takes ends the agent, and the coordinator hears why.
 
 ## Happy sessions
 
