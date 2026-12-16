@@ -5,16 +5,11 @@ use shoal_daemon_base::operations::Operations;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
-use tokio::{io::AsyncReadExt as _, net::UnixStream};
 
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::log;
 use crate::paths::Paths;
-use crate::protocol;
-use crate::protocol::Body;
-use crate::protocol::ErrorCode;
-use crate::protocol::Response;
 use crate::queue::Start;
 
 /// Bounds how long a freed slot can wait when nothing wakes the dispatcher,
@@ -127,41 +122,8 @@ pub fn spawn_start(operations: &Operations, paths: &Paths, start: &Start) -> Res
     Ok(())
 }
 
-/// Keep `entry`'s slot, or a waiting entry out of admission, until the
-/// client hangs up or the entry leaves the queue, as when an agent takes it
-/// over.
-pub async fn hold(
-    mut stream: UnixStream,
-    request_id: u64,
-    agents: Arc<Agents>,
-    entry: shoal_ids::queue_entry_ids::QueueEntryId,
-    startup: tokio::sync::OwnedRwLockReadGuard<()>,
-) -> Result<()> {
-    let mut changed = agents.store.watch_changes();
-    if let Err(error) = agents.hold_queue_entry(&entry).await {
-        let body = Body::error(ErrorCode::OperationFailed, format!("{error:#}"));
-        return protocol::write(&mut stream, &Response::new(request_id, body)).await;
-    }
-    let held = async {
-        protocol::write(&mut stream, &Response::new(request_id, Body::Ok)).await?;
-        drop(startup);
-        let (mut reader, _writer) = stream.split();
-        let mut closed = [0u8; 1];
-        loop {
-            tokio::select! {
-                result = changed.changed() => result?,
-                // The client never writes; a read completes only when it hangs up.
-                _ = reader.read(&mut closed) => return Ok(()),
-            }
-            if !agents.queue_entry_present(&entry).await? {
-                return Ok(());
-            }
-        }
-    }
-    .await;
-    agents.release_queue_hold(&entry).await?;
-    held
-}
+mod hold;
+pub use hold::hold;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;

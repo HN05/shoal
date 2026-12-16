@@ -1095,7 +1095,9 @@ does.
 
 The entry is keyed by its execution. A reattached wrapper thus keeps its place,
 and a daemon restart cannot restore the agent twice. The slot passes to the
-agent when its restored process registers.
+agent when its restored process registers. The wrapper watches queue changes
+for its execution. Admission records the grant before the entry starts, so
+the wrapper can take the grant as soon as it sees the starting entry.
 
 ### Restores `shoal resume` queues
 
@@ -1116,7 +1118,9 @@ slot to take over.
 
 A starting entry keeps its slot until its agent registers. A short grace period
 covers handoffs to the place a host opens, and daemon restarts. A dead start
-thus cannot hold a slot.
+thus cannot hold a slot. While a client holds an entry, the daemon watches
+that entry and the connection. It releases the hold when the entry disappears
+or the client disconnects.
 
 An agent that registers while admission is held returns to the queue. When
 disk protection holds admission, the refusal names disk protection and directs

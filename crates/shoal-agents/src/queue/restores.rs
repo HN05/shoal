@@ -5,7 +5,9 @@ use anyhow::{Context, Result, bail};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::agent_queue::EntryState;
+use shoal_store::agent_queue::{AgentQueueKind, EntryState};
+use shoal_store::watches::{Interest, Route};
+use shoal_store::{Key, RecordedExecutionKind, State};
 
 use super::{
     Grant, RestoreLink,
@@ -13,6 +15,21 @@ use super::{
 };
 use crate::Agents;
 use crate::daemon::Daemon;
+
+struct RestoredExecution;
+
+impl Route for RestoredExecution {
+    type Source = AgentQueueKind;
+    type Target = RecordedExecutionKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        [before, after]
+            .into_iter()
+            .filter_map(|state| state.get::<AgentQueueKind>(key)?.execution())
+            .map(|id| Key::new(id.as_str()))
+            .collect()
+    }
+}
 
 impl Agents {
     /// Queue the automatic restore of `execution`, an agent that protection
@@ -39,11 +56,11 @@ impl Agents {
     /// `link`, whose agent waits with every process stopped, and return what
     /// admitted it.
     pub async fn await_restore_admission(&self, link: &RestoreLink<'_>) -> Result<Grant> {
-        let mut changed = self.store.watch_changes();
         let execution = link.execution();
+        let interest = Interest::one::<RestoredExecution>(Key::new(execution.as_str()));
+        let mut changed = self.store.watch_records([interest]);
         loop {
-            let id = execution.to_owned();
-            let state = shoal_store::agent_queue::of_execution(&self.store.state(), &id)
+            let state = shoal_store::agent_queue::of_execution(&self.store.state(), execution)
                 .map(|entry| entry.state);
             match state {
                 Some(EntryState::Starting) => {
@@ -52,7 +69,9 @@ impl Agents {
                         .restore_grant(execution)
                         .context("the restore started without admission");
                 }
-                Some(EntryState::Queued) => changed.changed().await?,
+                Some(EntryState::Queued) => {
+                    changed.changed().await;
+                }
                 None => {
                     bail!("the restore is no longer in the agent queue")
                 }
@@ -92,3 +111,6 @@ pub fn end_restore(tx: &shoal_store::Write<'_>, execution: &ExecutionId) -> Resu
     super::store::remove_entries(tx, restore.as_slice())?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
