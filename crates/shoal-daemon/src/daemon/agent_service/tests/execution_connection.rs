@@ -737,6 +737,20 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         (status.state, status.title.as_str()),
         (ProgramState::Clear, "status")
     );
+    let id = workspace.id.clone();
+    manager
+        .store
+        .write(move |tx| {
+            shoal_spaces::ready_marks::mark_space(tx, &id);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        next_status(&mut wrapper_side).await.state,
+        ProgramState::Done
+    );
+
     // The space asks the user, which blocks it on them.
     let asking = crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id));
     let thread = manager
@@ -777,6 +791,24 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
     assert_eq!(
         status.message,
         Some(format!("{}: Which database?", thread.number.thread()))
+    );
+    manager
+        .store
+        .write(move |tx| shoal_coordination::test_support::delete_thread(tx, thread.id))
+        .await
+        .unwrap();
+    assert_eq!(
+        next_status(&mut wrapper_side).await.state,
+        ProgramState::Done
+    );
+    manager
+        .store
+        .write(move |tx| shoal_spaces::ready_marks::forget(tx, &workspace.id, &[String::new()]))
+        .await
+        .unwrap();
+    assert_eq!(
+        next_status(&mut wrapper_side).await.state,
+        ProgramState::Clear
     );
     protocol::write(
         wrapper_side.get_mut(),

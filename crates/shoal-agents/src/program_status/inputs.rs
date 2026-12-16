@@ -70,3 +70,6 @@ impl Route for Stop {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests;
