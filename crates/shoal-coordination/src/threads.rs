@@ -43,6 +43,7 @@ mod resolving;
 pub(crate) mod settling;
 mod stored;
 mod target;
+mod user_turns;
 
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
@@ -65,6 +66,7 @@ pub(crate) use stored::{
     HolderKind, LinkKind, PostKind, ThreadStateKind, affected_by_post, affected_by_thread,
 };
 pub use target::ThreadTarget;
+pub use user_turns::user_turn_interests;
 
 impl Coordination {
     /// Open a thread of `kind` named `name` from `caller`, or from the

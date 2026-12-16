@@ -21,5 +21,9 @@ pub use store::{
 };
 pub use store::{check, current, release, request_action, retire};
 
+pub fn request_interest(id: &shoal_ids::space_ids::SpaceId) -> shoal_store::watches::Interest {
+    shoal_store::watches::Interest::in_space::<row::RequestKind>(id)
+}
+
 #[cfg(test)]
 mod tests;

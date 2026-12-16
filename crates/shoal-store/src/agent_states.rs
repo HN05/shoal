@@ -11,6 +11,7 @@ use shoal_protocol::state::AgentState;
 
 use crate::executions::RecordedExecutionKind;
 use crate::kinds::{Index, OnRemove, Reference};
+use crate::watches::{Interest, Route};
 use crate::{Key, State};
 
 crate::stored_record! {
@@ -89,6 +90,33 @@ pub fn get<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredAgentState> {
 pub fn of_execution<'s>(state: &'s State, id: &ExecutionId) -> Option<&'s StoredAgentState> {
     let mut reported = state.find::<AgentStateKind>(&BY_EXECUTION, &Key::new(id.as_str()));
     reported.next()
+}
+
+struct ReportingExecution;
+
+impl Route for ReportingExecution {
+    type Source = RecordedExecutionKind;
+    type Target = AgentStateKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let connected = |state: &State| {
+            state
+                .get::<RecordedExecutionKind>(key)
+                .is_some_and(|execution| execution.state.connected())
+        };
+        if connected(before) == connected(after) {
+            return Vec::new();
+        }
+        [before, after]
+            .into_iter()
+            .flat_map(|state| state.find::<AgentStateKind>(&BY_EXECUTION, key))
+            .map(|reported| Key::new(reported.space_id.as_str()))
+            .collect()
+    }
+}
+
+pub fn reporting_execution(id: &SpaceId) -> Interest {
+    Interest::one::<ReportingExecution>(Key::new(id.as_str()))
 }
 
 /// Every space's last reported state.

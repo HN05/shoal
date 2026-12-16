@@ -1001,3 +1001,28 @@ async fn the_machine_s_own_work_asks_no_one_for_approval() -> Result<()> {
         })
         .await
 }
+
+#[tokio::test]
+async fn a_repository_request_follows_its_proposer_until_removal() -> Result<()> {
+    let fixture = Fixture::new().await;
+    let store = fixture.store();
+    store.write(owners).await?;
+    let mut owner = store.watch_records([request_interest(&"owner".into())]);
+    let mut other = store.watch_records([request_interest(&"other".into())]);
+    store
+        .write(|tx| {
+            let mut request = sample(&"owner".into(), Target::IssueOpen);
+            request.repository_id = Some("repo".into());
+            request.key = "proposal".into();
+            save(tx, &request)
+        })
+        .await?;
+    assert!(owner.drain().is_some());
+    assert_eq!(other.drain(), None);
+    store
+        .write(|tx| crate::test_support::remove_request_by_key(tx, "proposal"))
+        .await?;
+    assert!(owner.drain().is_some());
+    assert_eq!(other.drain(), None);
+    Ok(())
+}

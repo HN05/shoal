@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
+use shoal_ids::space_ids::SpaceId;
 use tokio::sync::Notify;
 
 use crate::kinds::Kind;
@@ -29,12 +30,31 @@ impl<K: Kind> Route for K {
     }
 }
 
+struct BySpace<K>(std::marker::PhantomData<K>);
+
+impl<K: Kind> Route for BySpace<K> {
+    type Source = K;
+    type Target = crate::space_records::SpaceKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        [before, after]
+            .into_iter()
+            .filter_map(|state| K::space(state.get::<K>(key)?))
+            .map(|id| Key::new(id.as_str()))
+            .collect()
+    }
+}
+
 pub struct Interest {
     mapping: Mapping,
     key: Option<Key>,
 }
 
 impl Interest {
+    pub fn in_space<K: Kind>(id: &SpaceId) -> Self {
+        Self::one::<BySpace<K>>(Key::new(id.as_str()))
+    }
+
     pub fn all<R: Route>() -> Self {
         Self {
             mapping: Mapping::of::<R>(),

@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::status::{Attention, IssueStatus, SpaceDetail, SpaceStatus};
+use shoal_store::{Key, space_records::SpaceKind, watches::Interest};
 
 use anyhow::Result;
 
@@ -18,6 +19,16 @@ use shoal_protocol::{
     executions::{ProxyRetry, TurnRetry},
     links::{issue, pr::Registration},
 };
+
+pub fn terminal_interests(id: &SpaceId) -> [Interest; 4] {
+    let key = Key::new(id.as_str());
+    [
+        Interest::one::<SpaceKind>(key.clone()),
+        Interest::one::<super::done::rows::CompletionKind>(key.clone()),
+        Interest::one::<crate::progress::rows::ProgressKind>(key),
+        Interest::in_space::<crate::ready_marks::ReviewKind>(id),
+    ]
+}
 
 /// Its status shows them with their state on the forge.
 pub struct SpaceRecords {

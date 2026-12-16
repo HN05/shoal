@@ -642,6 +642,10 @@ watches by target key. Both `Interest::one` and `Interest::all` take a
 route in place of a kind. The watch receives target kinds and keys.
 If a mapping panics, its watches rebuild.
 
+`Interest::in_space` uses the kind's `space` function to route a record
+to its space before and after the commit. A kind whose key is already
+the space ID can use `Interest::one` directly.
+
 The [subscription view](#the-view) keeps its ordered batch stream.
 During migration, loops that still call `Store::watch_changes` wake
 together on writes that change rows, except for the unannounced writes
