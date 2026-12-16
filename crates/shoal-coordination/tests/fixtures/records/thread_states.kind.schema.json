@@ -26,6 +26,12 @@
             "null"
           ]
         },
+        "login": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "of": {
           "anyOf": [
             {
@@ -76,7 +82,8 @@
         "deferred",
         "duplicate",
         "withdrawn",
-        "closed"
+        "closed",
+        "dismissed"
       ],
       "type": "string"
     },

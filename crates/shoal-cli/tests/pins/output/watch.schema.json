@@ -1243,6 +1243,22 @@
             "cause"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "login": {
+              "type": "string"
+            },
+            "outcome": {
+              "const": "dismissed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "login"
+          ],
+          "type": "object"
         }
       ],
       "properties": {

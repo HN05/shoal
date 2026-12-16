@@ -339,6 +339,7 @@ fn space_events() -> Vec<Value> {
         "duplicate",
         "withdrawn",
         "closed",
+        "dismissed",
     ];
     events.extend(outcomes.map(|outcome| {
         workspace(

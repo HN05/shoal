@@ -30,6 +30,9 @@ fn each_outcome_comes_back_from_its_kind_and_details() -> Result<()> {
         Outcome::Closed {
             cause: CloseCause::Removal,
         },
+        Outcome::Dismissed {
+            login: "ann".into(),
+        },
     ] {
         let (kind, details) = split(&recorded);
         assert_eq!(outcome(kind, details)?, recorded);
@@ -51,4 +54,5 @@ fn details_that_do_not_fit_the_kind_are_refused() {
     assert!(outcome(OutcomeKind::WontFix, Details::default()).is_err());
     assert!(outcome(OutcomeKind::Closed, Details::default()).is_err());
     assert!(outcome(OutcomeKind::Done, cause).is_err());
+    assert!(outcome(OutcomeKind::Dismissed, reason()).is_err());
 }

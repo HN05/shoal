@@ -8,7 +8,7 @@ use crate::item_numbers::ItemNumber;
 use crate::refusal::{Reason, Refusal};
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use crate::threads::tests::{caller, full, open, send, tree};
+use crate::threads::tests::{caller, finding, full, open, send, tree};
 
 #[tokio::test]
 async fn a_resolution_tells_the_other_side_and_reopening_an_open_thread_changes_nothing() {
@@ -101,4 +101,20 @@ async fn a_thread_is_no_duplicate_of_itself_by_another_party_s_number() {
         .unwrap_err();
     let message = format!("{error:#}");
     assert!(message.contains("no duplicate of itself"), "{message}");
+}
+
+#[tokio::test]
+async fn a_finding_dismissed_on_the_forge_is_settled_for_the_user_naming_who() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = finding(fixture, &tree.child, &tree.sibling).await;
+    let dismissed = fixture
+        .coordination
+        .dismiss_finding(&**fixture, &thread, "ann".into())
+        .await
+        .unwrap();
+    let resolution = dismissed.resolution.expect("the finding is settled");
+    let login = "ann".to_owned();
+    assert_eq!(resolution.outcome, Outcome::Dismissed { login });
+    assert_eq!(resolution.by, Sender::User);
 }

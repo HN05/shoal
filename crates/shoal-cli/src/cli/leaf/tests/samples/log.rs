@@ -312,6 +312,7 @@ fn conversation(log: &mut Log) {
         "duplicate",
         "withdrawn",
         "closed",
+        "dismissed",
     ] {
         let resolved = with(thread.clone(), json!({"outcome": outcome}));
         log.event(json!({"kind": "thread_resolved", "thread": resolved}));

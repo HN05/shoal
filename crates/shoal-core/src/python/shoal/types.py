@@ -6452,6 +6452,15 @@ class ResolutionDeferred:
 
 
 @dataclass(frozen=True)
+class ResolutionDismissed:
+    by: Sender
+    by_space: Optional[SpaceId] = _runtime.field(absent=None)
+    resolved_at: UnixTime
+    outcome: Literal["dismissed"]
+    login: str
+
+
+@dataclass(frozen=True)
 class ResolutionDone:
     by: Sender
     by_space: Optional[SpaceId] = _runtime.field(absent=None)
@@ -9252,6 +9261,7 @@ OutcomeKind = Literal[
     "duplicate",
     "withdrawn",
     "closed",
+    "dismissed",
 ]
 OutputOutcome = Union[OutputOutcomeReset, OutputOutcomeSkipped, OutputOutcomeFailed]
 OutputSkip = Union[
@@ -9336,6 +9346,7 @@ Resolution = Union[
     ResolutionDuplicate,
     ResolutionWithdrawn,
     ResolutionClosed,
+    ResolutionDismissed,
 ]
 ResourceAcquired = Union[ResourceLease, NotAcquired]
 ResourceKind = Literal["semaphore", "rwlock", "repo"]

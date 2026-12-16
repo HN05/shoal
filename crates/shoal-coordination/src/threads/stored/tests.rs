@@ -136,6 +136,19 @@ pub(super) fn records() -> Vec<StoredThread> {
             reviewer: true,
             ..bare(13, ThreadKind::Review)
         },
+        StoredThread {
+            opener: Sender::User,
+            holder_id: SpaceId::from("work"),
+            review_id: Some(ReviewId(7)),
+            resolution: Some(StoredResolution {
+                outcome: OutcomeKind::Dismissed,
+                details: serde_json::from_value(json!({"login": "ann"})).unwrap(),
+                by: Sender::User,
+                resolver_id: None,
+                resolved_at: UnixTime::from_seconds(1_795_721_100),
+            }),
+            ..bare(14, ThreadKind::Review)
+        },
     ]
     .into_iter()
     .chain(resolved)

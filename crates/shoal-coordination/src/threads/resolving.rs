@@ -68,6 +68,28 @@ impl Coordination {
         Ok(thread)
     }
 
+    /// Settle the finding `thread` as dismissed by `by`, who resolved its
+    /// conversation on the forge, for the user, whose resolve needs
+    /// nobody's agreement.
+    pub async fn dismiss_finding(
+        &self,
+        daemon: &dyn Daemon,
+        thread: &Thread,
+        by: String,
+    ) -> Result<Thread> {
+        let resolution = Resolution {
+            outcome: Outcome::Dismissed { login: by.clone() },
+            by: Sender::User,
+            by_space: None,
+            resolved_at: crate::time::UnixTime::now(),
+        };
+        let by = format!("{by} on the forge");
+        let recorded = self.record_resolution(thread, Side::Holder, Some(resolution), by);
+        let (thread, follow_ups) = recorded.await?;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(thread)
+    }
+
     /// Record `resolution` on `thread`, or reopen it without one, and tell
     /// the side across from `side`, which `by` resolved it for. The side
     /// must still be the party it was in `thread`; a thread reopened

@@ -54,6 +54,24 @@
   },
   {
     "created_at": 1795721037,
+    "holder_id": "work",
+    "id": 14,
+    "kind": "review",
+    "name": "Which database?",
+    "opener": "user",
+    "resolution": {
+      "by": "user",
+      "details": {
+        "login": "ann"
+      },
+      "outcome": "dismissed",
+      "resolved_at": 1795721100
+    },
+    "review_id": 7,
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
     "holder_id": "00000000-0000-0000-0000-000000000000",
     "id": 4,
     "kind": "question",

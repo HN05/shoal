@@ -1347,5 +1347,224 @@
     },
     "running": false,
     "socket": "/home/user/src/repo-3/socket"
+  },
+  {
+    "lines": [
+      {
+        "line": {
+          "chat": true,
+          "kind": "space",
+          "name": "Fix logout",
+          "status": "finished"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Which database?",
+          "resolved": "dismissed",
+          "thread": "question"
+        },
+        "selector": "t4"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "shoal"
+          },
+          "kind": "alert",
+          "message": "Space s3 stopped",
+          "read": true,
+          "to": {
+            "party": "space",
+            "selector": "s3"
+          }
+        },
+        "selector": "a8"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "user"
+          },
+          "kind": "alert",
+          "message": "Look at pr14",
+          "read": true,
+          "to": {
+            "party": "user"
+          }
+        },
+        "selector": "a9"
+      },
+      {
+        "line": {
+          "error": "r9 is registered on another machine, whose forge this machine does not read",
+          "kind": "unread"
+        },
+        "selector": "r9/i7"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "pending"
+            },
+            "review": "approved",
+            "state": "open"
+          },
+          "title": "Stack"
+        },
+        "selector": "r12/pr15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "closed",
+          "thread": "request"
+        },
+        "selector": "t10"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "deferred",
+          "thread": "request"
+        },
+        "selector": "t11"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "done",
+          "thread": "request"
+        },
+        "selector": "t12"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "duplicate",
+          "thread": "request"
+        },
+        "selector": "t13"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "false-positive",
+          "thread": "request"
+        },
+        "selector": "t14"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "fixed",
+          "thread": "request"
+        },
+        "selector": "t15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "withdrawn",
+          "thread": "request"
+        },
+        "selector": "t16"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "wont-fix",
+          "thread": "request"
+        },
+        "selector": "t17"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "cancelled",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2770"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "passed",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2771"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2772"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "running",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2773"
+      },
+      {
+        "line": {
+          "agents": 0,
+          "kind": "machine",
+          "name": "mini",
+          "online": false
+        },
+        "selector": "m2"
+      },
+      {
+        "line": {
+          "kind": "repository",
+          "name": "site",
+          "spaces": 1
+        },
+        "selector": "r9"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "Elsewhere",
+          "prs": [
+            {
+              "selector": "r9/pr3",
+              "state": {}
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s4"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued"
+        },
+        "selector": "ci2780"
+      }
+    ],
+    "partial": [
+      "the CI runs of r12 lists only its newest; older ones are left out"
+    ],
+    "total": 22
   }
 ]

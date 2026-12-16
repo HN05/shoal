@@ -3052,6 +3052,25 @@
     }
   },
   {
+    "cause": "manual",
+    "error": null,
+    "kind": "thread_resolved",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "thread": {
+      "item": 1,
+      "name": "Question",
+      "number": "4.1",
+      "outcome": "dismissed",
+      "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
     "approval": {
       "item": 5,
       "number": "4.5",

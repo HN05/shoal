@@ -2689,7 +2689,8 @@
         "deferred",
         "duplicate",
         "withdrawn",
-        "closed"
+        "closed",
+        "dismissed"
       ],
       "type": "string"
     },

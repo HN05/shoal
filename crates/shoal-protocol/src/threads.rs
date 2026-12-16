@@ -37,6 +37,7 @@ states!(
         Duplicate => "duplicate",
         Withdrawn => "withdrawn",
         Closed => "closed",
+        Dismissed => "dismissed",
     }
 );
 
@@ -96,6 +97,11 @@ pub enum Outcome {
     Closed {
         cause: CloseCause,
     },
+    /// `login` resolved the finding's conversation on the forge, which
+    /// counts as the user's agreement.
+    Dismissed {
+        login: String,
+    },
 }
 
 impl Outcome {
@@ -125,6 +131,9 @@ impl Outcome {
             (OutcomeKind::Closed, ..) => {
                 bail!("only Shoal closes threads, when a space that took part finishes or goes")
             }
+            (OutcomeKind::Dismissed, ..) => {
+                bail!("only Shoal dismisses a finding, when someone resolves it on the forge")
+            }
             (kind, ..) => bail!("{kind} takes {}", kind.data()),
         })
     }
@@ -140,6 +149,7 @@ impl Outcome {
             Self::Duplicate { .. } => OutcomeKind::Duplicate,
             Self::Withdrawn { .. } => OutcomeKind::Withdrawn,
             Self::Closed { .. } => OutcomeKind::Closed,
+            Self::Dismissed { .. } => OutcomeKind::Dismissed,
         }
     }
 
@@ -162,6 +172,7 @@ impl Outcome {
             Self::Closed {
                 cause: CloseCause::Removal,
             } => "closed: a space that took part was removed".into(),
+            Self::Dismissed { login } => format!("dismissed by {login} on the forge"),
         }
     }
 }
@@ -174,7 +185,7 @@ impl OutcomeKind {
             Self::Deferred => "--issue and nothing else",
             Self::Duplicate => "--of and nothing else",
             Self::Withdrawn => "only --reason",
-            Self::Closed => "nothing",
+            Self::Closed | Self::Dismissed => "nothing",
         }
     }
 }
@@ -195,7 +206,8 @@ impl ThreadKind {
             OutcomeKind::Fixed
             | OutcomeKind::FalsePositive
             | OutcomeKind::WontFix
-            | OutcomeKind::Deferred => self == Self::Review,
+            | OutcomeKind::Deferred
+            | OutcomeKind::Dismissed => self == Self::Review,
             OutcomeKind::Duplicate | OutcomeKind::Withdrawn | OutcomeKind::Closed => true,
         }
     }
@@ -474,7 +486,8 @@ impl Disputed {
             | Outcome::Done
             | Outcome::Fixed
             | Outcome::Duplicate { .. }
-            | Outcome::Closed { .. } => None,
+            | Outcome::Closed { .. }
+            | Outcome::Dismissed { .. } => None,
         }
     }
 

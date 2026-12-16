@@ -6725,7 +6725,8 @@
         "deferred",
         "duplicate",
         "withdrawn",
-        "closed"
+        "closed",
+        "dismissed"
       ],
       "type": "string"
     },
@@ -8593,6 +8594,22 @@
           "required": [
             "outcome",
             "cause"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "login": {
+              "type": "string"
+            },
+            "outcome": {
+              "const": "dismissed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "login"
           ],
           "type": "object"
         }

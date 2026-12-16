@@ -139,7 +139,7 @@ def remove(
 
 def resolve(
     thread: Text,
-    outcome: Optional[Literal["answered", "done", "fixed", "false-positive", "wont-fix", "deferred", "duplicate", "withdrawn", "closed"]] = None,
+    outcome: Optional[Literal["answered", "done", "fixed", "false-positive", "wont-fix", "deferred", "duplicate", "withdrawn", "closed", "dismissed"]] = None,
     *,
     of: Optional[Text] = None,
     reason: Optional[Text] = None,

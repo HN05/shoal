@@ -225,6 +225,8 @@ fn an_outcome_takes_only_its_own_data() {
     let of = Some(number(1, 1));
     assert!(Outcome::new(question, OutcomeKind::Withdrawn, of, None, None).is_err());
     assert!(Outcome::new(question, OutcomeKind::Closed, None, None, None).is_err());
+    let review = ThreadKind::Review;
+    assert!(Outcome::new(review, OutcomeKind::Dismissed, None, None, None).is_err());
 }
 
 #[test]
