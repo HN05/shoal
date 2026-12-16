@@ -10,6 +10,7 @@ fn shown(link: Link) -> Shown<'static> {
         machine: "fedora",
         link,
         resume,
+        clipboard: Clipboard::default(),
     }
 }
 

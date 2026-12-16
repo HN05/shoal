@@ -272,9 +272,10 @@ whether to save it before returning to the session.
 ### When one selection copies text more than once
 
 When Claude Code or Codex copies a selection through the terminal, zmx
-sends the clipboard request (OSC 52) to every attached terminal, including
-remote viewers. Two windows that share a clipboard can both write to it
-on the same mouse release.
+sends the clipboard request (OSC 52) to every attached terminal. A remote
+Shoal CLI viewer ignores these writes while its terminal reports that it
+lacks focus. A direct zmx client or a viewer without focus reports can still
+write to the same clipboard on the same mouse release.
 
 In Ghostty, hold Shift while dragging to select visible text locally,
 even when another zmx client controls the session. With

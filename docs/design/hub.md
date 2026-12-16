@@ -878,10 +878,17 @@ separate keyboard flags on the alternate screen. Otherwise an editor that
 switches to that screen can inherit extended keys from a previous program.
 The CLI also clears mouse tracking before the host sets its own modes.
 
-The viewer's keys go there unread, the host's detach key included, so Shoal
-has no detach key of its own. A dropped link hangs that terminal up and leaves
-the session running. The viewer attaches again to the session at the same
-place, without waking or restoring it twice. An agent served over ACP has no
+The CLI forwards all input unchanged, including the host's detach key.
+When the host enables focus reporting and the viewer loses focus,
+the CLI skips OSC 52 writes to the default or system clipboard until the
+viewer regains focus or the host disables reporting. This prevents a
+background viewer from copying the same selection as the active viewer
+when zmx broadcasts output. The CLI passes clipboard queries through and
+keeps each viewer's focus local to its connection.
+
+A dropped link hangs up the remote terminal and leaves the session running.
+The viewer attaches again to the session at the same place, without waking
+or restoring it twice. An agent served over ACP has no
 place: the attach reports that it shows the agent's conversation, and the
 viewer attaches anew, which shows the same session's conversation again.
 

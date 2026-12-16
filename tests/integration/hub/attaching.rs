@@ -370,12 +370,13 @@ fn remote_attach_relays_each_mouse_report_and_each_copy_on_release_once() {
         "xterm-256color",
         r#"python3 -c '
 import os
+os.write(1, b"\033[?1004h")
 while True:
     byte = os.read(0, 1)
     if byte in (b"", b"!"):
         break
     os.write(1, byte)
-    if byte == b"m":
+    if byte in (b"m", b"O"):
         os.write(1, b"\033]52;c;YWJj\007")
 '"#,
     );
@@ -383,14 +384,23 @@ while True:
     let release = "\x1b[<0;3;2m";
     let hover = "\x1b[<35;4;2M";
     let copy = "\x1b]52;c;YWJj\x07";
-    for _ in 0..2 {
-        write!(client.master, "{drag}{release}{hover}").unwrap();
-    }
+    let foreground = format!("{drag}{release}{copy}{hover}");
+    write!(client.master, "{drag}{release}{hover}").unwrap();
+    let shown = client.read_through(hover);
+    assert!(shown.ends_with(&foreground), "{shown:?}");
+
+    client.master.write_all(b"\x1b[O.").unwrap();
+    let background = client.read_through(".");
+    assert_eq!(background, "\x1b[O.");
+
+    write!(client.master, "\x1b[I{drag}{release}{hover}").unwrap();
     client.master.write_all(b"!").unwrap();
     let shown = client.finish();
-    let expected = format!("{drag}{release}{copy}{hover}").repeat(2);
-    assert!(shown.starts_with(&expected), "{shown:?}");
-    assert_eq!(shown.matches(copy).count(), 2, "{shown:?}");
+    assert!(
+        shown.starts_with(&format!("\x1b[I{foreground}")),
+        "{shown:?}"
+    );
+    assert_eq!(shown.matches(copy).count(), 1, "{shown:?}");
     agent.kill().unwrap();
     agent.wait().unwrap();
 }
@@ -403,6 +413,15 @@ struct RemoteClient {
 }
 
 impl RemoteClient {
+    fn read_through(&mut self, marker: &str) -> String {
+        let mut transcript = Vec::new();
+        wait_for("the viewer to show the remote response", || {
+            let _ = self.master.read_to_end(&mut transcript);
+            transcript.ends_with(marker.as_bytes()).then_some(())
+        });
+        String::from_utf8(transcript).unwrap()
+    }
+
     fn finish(mut self) -> String {
         let status = wait_for("the remote client to exit", || {
             self.viewer.try_wait().unwrap()

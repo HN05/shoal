@@ -4854,6 +4854,7 @@ dependencies = [
  "futures-util",
  "hex",
  "libc",
+ "proptest",
  "rustix",
  "serde",
  "serde_json",

@@ -10,12 +10,17 @@ use crate::{
     env::Environment,
 };
 
+mod clipboard;
+
+use clipboard::Clipboard;
+
 const CTRL_C: u8 = 0x03;
 
 pub(super) struct Shown<'a> {
     machine: &'a str,
     link: Link,
     resume: Resume,
+    clipboard: Clipboard,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,6 +44,7 @@ impl<'a> Shown<'a> {
             machine,
             link: Link::Attaching,
             resume,
+            clipboard: Clipboard::default(),
         }
     }
 
@@ -54,8 +60,9 @@ impl<'a> Shown<'a> {
             Event::Attached => {
                 terminal::prepare_for_session(env)?;
                 self.link = Link::Attached;
+                self.clipboard = Clipboard::default();
             }
-            Event::Screen(bytes) => terminal::show_bytes(&bytes)?,
+            Event::Screen(bytes) => terminal::show_bytes(&self.clipboard.screen(bytes))?,
             Event::Chosen(session) => self.resume.chosen(session.place),
             Event::Conversation => self.resume.register(View::Conversation),
             Event::Lost { running, .. } => {
@@ -68,10 +75,11 @@ impl<'a> Shown<'a> {
         Ok(None)
     }
 
-    pub(super) fn typed(&self, typed: Option<Vec<u8>>) -> Result<ToSession> {
+    pub(super) fn typed(&mut self, typed: Option<Vec<u8>>) -> Result<ToSession> {
         let Some(typed) = typed else {
             bail!("the terminal's input ended");
         };
+        self.clipboard.input(&typed);
         let machine = self.machine;
         match self.link {
             Link::Attaching if typed.contains(&CTRL_C) => {
