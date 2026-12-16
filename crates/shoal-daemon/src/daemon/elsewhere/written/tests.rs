@@ -5,8 +5,8 @@ use shoal_protocol::threads::{NewPost, ThreadNumber, ThreadOpening};
 use super::*;
 
 fn written(mut operation: Operation) -> Option<(String, WrittenIn)> {
-    let (text, written_in) = written_text(&mut operation)?;
-    Some((text.clone(), written_in.clone()))
+    let written = written_text(&mut operation)?;
+    Some((written.text.clone(), written.written_in.clone()))
 }
 
 #[test]
@@ -60,4 +60,18 @@ fn a_forward_without_a_note_writes_no_text() {
         written_in: WrittenIn::HERE,
     });
     assert_eq!(written(forwarded), None);
+}
+
+#[test]
+fn a_text_names_the_space_its_writer_acts_as() {
+    let from = SpaceSelector::Number(3.into());
+    let mut sent = Operation::Alert(AlertMethod::SendAlert {
+        to: AlertTarget::Up,
+        from: Some(from.clone()),
+        written_in: WrittenIn::HERE,
+        message: "Rebase onto [[pr42]]".into(),
+        attachments: Vec::new(),
+    });
+    let written = written_text(&mut sent).unwrap();
+    assert_eq!(written.from, Some(&from));
 }
