@@ -319,7 +319,6 @@ impl Overrun {
     }
 }
 
-/// The higher of two stall readings, either where the other is missing.
 fn higher(one: Option<f64>, other: Option<f64>) -> Option<f64> {
     match (one, other) {
         (Some(one), Some(other)) => Some(one.max(other)),

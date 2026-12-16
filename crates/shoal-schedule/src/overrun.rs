@@ -173,7 +173,6 @@ fn freed_within(overrun: &Overrun, without: Option<&QueueEntryId>) -> Option<Dur
     })
 }
 
-/// The stop of `run`, and its pause where that frees memory.
 fn choices(overrun: &Overrun, run: &Run) -> Vec<Choice> {
     let stop = Choice {
         response: Response::Stop(run.id.clone()),
@@ -188,8 +187,6 @@ fn choices(overrun: &Overrun, run: &Run) -> Vec<Choice> {
     std::iter::once(stop).chain(pause).collect()
 }
 
-/// The work a stop of `run` loses: what it ran, less what its build tool
-/// keeps.
 fn stop_loses(run: &Run) -> Duration {
     run.active.saturating_sub(run.kept.of(run.active))
 }
