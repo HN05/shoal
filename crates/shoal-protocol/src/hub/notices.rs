@@ -3,10 +3,15 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 
 use super::routing::Told;
+use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub type Deferred = BTreeMap<SpaceId, Vec<NoticeId>>;
+pub type Reservations = BTreeMap<SpaceId, Vec<(NoticeId, u64)>>;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NoticeSequence {
     pub issued: u64,
+    pub deferred: Vec<NoticeId>,
     pub completion: Option<CompletionNotice>,
 }
 

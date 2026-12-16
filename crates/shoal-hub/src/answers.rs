@@ -114,6 +114,7 @@ impl Hub {
             Call::Report {
                 report,
                 notice_floor,
+                deferred,
                 reserved,
                 kept,
                 present,
@@ -133,6 +134,7 @@ impl Hub {
                     }
                 }
                 let held = directory::Held {
+                    deferred,
                     reserved,
                     kept,
                     present,

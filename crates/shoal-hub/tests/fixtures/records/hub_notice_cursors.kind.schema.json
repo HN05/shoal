@@ -67,11 +67,75 @@
             "undone"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reserved": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "$ref": "#/$defs/NoticeId"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "reserved"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "inherited": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "items": {
+                    "$ref": "#/$defs/NoticeId"
+                  },
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "inherited"
+          ],
+          "type": "object"
         }
       ]
     },
     "MemberId": {
       "type": "string"
+    },
+    "NoticeId": {
+      "properties": {
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sender": {
+          "$ref": "#/$defs/MemberId"
+        }
+      },
+      "required": [
+        "sender",
+        "number"
+      ],
+      "type": "object"
     },
     "SpaceId": {
       "type": "string"

@@ -1671,6 +1671,13 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 0",
               "record": {
                 "agent_started": true,
@@ -2672,6 +2679,18 @@
             },
             {
               "bundle": 4,
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 1",
               "record": {
                 "cause": "idle",
@@ -2800,6 +2819,11 @@
               }
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
@@ -2833,6 +2857,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "pr",
@@ -2890,6 +2921,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "completion",
@@ -2932,6 +2975,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "missing_directory",
@@ -2971,6 +3019,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "disk_space",
@@ -3008,6 +3063,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "merged",
@@ -3047,6 +3114,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "requested",
@@ -3082,6 +3154,11 @@
           ],
           "copy": {
             "earlier_files": true
+          },
+          "notice_sequence": {
+            "completion": null,
+            "deferred": [],
+            "issued": 0
           },
           "prerequisite": "prerequisite 0",
           "record": {
@@ -4000,6 +4077,18 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 0",
               "record": {
                 "agents": [
@@ -4834,6 +4923,11 @@
             },
             {
               "bundle": 4,
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 1",
               "record": {
                 "cause": "idle",
@@ -4920,6 +5014,13 @@
               }
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
@@ -4953,6 +5054,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "pr",
@@ -4993,6 +5106,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "completion",
@@ -5035,6 +5153,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "missing_directory",
@@ -5074,6 +5199,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "disk_space",
@@ -5111,6 +5248,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "merged",
@@ -5152,6 +5294,13 @@
           ],
           "copy": {
             "earlier_files": true
+          },
+          "notice_sequence": {
+            "completion": {
+              "completed": 1
+            },
+            "deferred": [],
+            "issued": 1
           },
           "prerequisite": "prerequisite 0",
           "record": {
@@ -5305,6 +5454,13 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "manifest": {
           "bundle": 5,
+          "notice_sequence": {
+            "completion": {
+              "completed": 1
+            },
+            "deferred": [],
+            "issued": 1
+          },
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
@@ -5402,6 +5558,18 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "manifest": {
           "bundle": 5,
+          "notice_sequence": {
+            "completion": {
+              "undone": 2
+            },
+            "deferred": [
+              {
+                "number": 2,
+                "sender": "desk"
+              }
+            ],
+            "issued": 2
+          },
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
@@ -5577,6 +5745,13 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "repository",
@@ -5616,6 +5791,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "parent_completion",
@@ -5639,6 +5826,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "start_failed",
@@ -5678,6 +5870,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "blocker",
@@ -5701,6 +5900,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "absorbed",
@@ -5740,6 +5951,11 @@
               "sessions": {}
             }
           ],
+          "notice_sequence": {
+            "completion": null,
+            "deferred": [],
+            "issued": 0
+          },
           "prerequisite": "prerequisite 3",
           "record": {
             "cause": "pr",
@@ -7093,6 +7309,13 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 0",
               "record": {
                 "agents": [
@@ -7263,6 +7486,18 @@
             },
             {
               "bundle": 4,
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 1",
               "record": {
                 "cause": "idle",
@@ -7334,6 +7569,11 @@
               }
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
@@ -7361,6 +7601,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "pr",
@@ -7400,6 +7647,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "completion",
@@ -7442,6 +7701,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "missing_directory",
@@ -7481,6 +7745,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "disk_space",
@@ -7518,6 +7789,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "merged",
@@ -7559,6 +7842,11 @@
           ],
           "copy": {
             "earlier_files": true
+          },
+          "notice_sequence": {
+            "completion": null,
+            "deferred": [],
+            "issued": 0
           },
           "prerequisite": "prerequisite 0",
           "record": {
@@ -8253,6 +8541,13 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 0",
               "record": {
                 "agents": [
@@ -8423,6 +8718,18 @@
             },
             {
               "bundle": 4,
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 1",
               "record": {
                 "cause": "idle",
@@ -8494,6 +8801,11 @@
               }
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
@@ -8521,6 +8833,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "pr",
@@ -8560,6 +8879,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "completion",
@@ -8602,6 +8933,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "missing_directory",
@@ -8641,6 +8977,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "disk_space",
@@ -8678,6 +9021,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "merged",
@@ -8719,6 +9074,11 @@
           ],
           "copy": {
             "earlier_files": true
+          },
+          "notice_sequence": {
+            "completion": null,
+            "deferred": [],
+            "issued": 0
           },
           "prerequisite": "prerequisite 0",
           "record": {
@@ -8819,6 +9179,11 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "manifest": {
           "bundle": 5,
+          "notice_sequence": {
+            "completion": null,
+            "deferred": [],
+            "issued": 0
+          },
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
@@ -8994,6 +9359,18 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "repository",
@@ -9033,6 +9410,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "parent_completion",
@@ -9056,6 +9438,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "start_failed",
@@ -9095,6 +9484,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "blocker",
@@ -9118,6 +9519,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "absorbed",
@@ -9157,6 +9563,13 @@
               "sessions": {}
             }
           ],
+          "notice_sequence": {
+            "completion": {
+              "completed": 1
+            },
+            "deferred": [],
+            "issued": 1
+          },
           "prerequisite": "prerequisite 3",
           "record": {
             "cause": "pr",
@@ -11116,6 +11529,18 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 0",
               "record": {
                 "agents": [
@@ -11944,6 +12369,11 @@
             },
             {
               "bundle": 4,
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 1",
               "record": {
                 "cause": "idle",
@@ -12009,6 +12439,13 @@
               }
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
@@ -12037,6 +12474,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "pr",
@@ -12059,6 +12508,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "completion",
@@ -12081,6 +12535,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "missing_directory",
@@ -12103,6 +12564,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "disk_space",
@@ -12125,6 +12598,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "merged",
@@ -12149,6 +12627,13 @@
           ],
           "copy": {
             "earlier_files": true
+          },
+          "notice_sequence": {
+            "completion": {
+              "completed": 1
+            },
+            "deferred": [],
+            "issued": 1
           },
           "prerequisite": "prerequisite 0",
           "record": {
@@ -12301,6 +12786,13 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "manifest": {
           "bundle": 5,
+          "notice_sequence": {
+            "completion": {
+              "completed": 1
+            },
+            "deferred": [],
+            "issued": 1
+          },
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
@@ -12397,6 +12889,18 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "manifest": {
           "bundle": 5,
+          "notice_sequence": {
+            "completion": {
+              "undone": 2
+            },
+            "deferred": [
+              {
+                "number": 2,
+                "sender": "desk"
+              }
+            ],
+            "issued": 2
+          },
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
@@ -12580,6 +13084,13 @@
         "manifest": {
           "carried": [
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 3",
               "record": {
                 "cause": "repository",
@@ -12602,6 +13113,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "parent_completion",
@@ -12624,6 +13147,11 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": null,
+                "deferred": [],
+                "issued": 0
+              },
               "prerequisite": "prerequisite 5",
               "record": {
                 "cause": "start_failed",
@@ -12646,6 +13174,13 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "completed": 1
+                },
+                "deferred": [],
+                "issued": 1
+              },
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "blocker",
@@ -12668,6 +13203,18 @@
               "sessions": {}
             },
             {
+              "notice_sequence": {
+                "completion": {
+                  "undone": 2
+                },
+                "deferred": [
+                  {
+                    "number": 2,
+                    "sender": "desk"
+                  }
+                ],
+                "issued": 2
+              },
               "prerequisite": "prerequisite 7",
               "record": {
                 "cause": "absorbed",
@@ -12690,6 +13237,11 @@
               "sessions": {}
             }
           ],
+          "notice_sequence": {
+            "completion": null,
+            "deferred": [],
+            "issued": 0
+          },
           "prerequisite": "prerequisite 3",
           "record": {
             "cause": "pr",

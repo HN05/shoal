@@ -381,6 +381,9 @@
             "null"
           ]
         },
+        "notice_sequence": {
+          "$ref": "#/$defs/NoticeSequence"
+        },
         "prerequisite": {
           "default": null,
           "type": [
@@ -402,6 +405,7 @@
         }
       },
       "required": [
+        "notice_sequence",
         "prerequisite",
         "record",
         "sessions"
@@ -817,6 +821,38 @@
         "error"
       ],
       "type": "object"
+    },
+    "CompletionNotice": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "completed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "undone": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "undone"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Copied": {
       "properties": {
@@ -2784,6 +2820,9 @@
             }
           ]
         },
+        "notice_sequence": {
+          "$ref": "#/$defs/NoticeSequence"
+        },
         "prerequisite": {
           "default": null,
           "type": [
@@ -2819,6 +2858,7 @@
       },
       "required": [
         "remote_url",
+        "notice_sequence",
         "prerequisite",
         "record"
       ],
@@ -2854,6 +2894,9 @@
           "type": "string"
         }
       ]
+    },
+    "MemberId": {
+      "type": "string"
     },
     "MemoryLevel": {
       "properties": {
@@ -2968,6 +3011,54 @@
         "critical"
       ],
       "type": "string"
+    },
+    "NoticeId": {
+      "properties": {
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sender": {
+          "$ref": "#/$defs/MemberId"
+        }
+      },
+      "required": [
+        "sender",
+        "number"
+      ],
+      "type": "object"
+    },
+    "NoticeSequence": {
+      "properties": {
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompletionNotice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deferred": {
+          "items": {
+            "$ref": "#/$defs/NoticeId"
+          },
+          "type": "array"
+        },
+        "issued": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "issued",
+        "deferred",
+        "completion"
+      ],
+      "type": "object"
     },
     "OomBackoff": {
       "properties": {

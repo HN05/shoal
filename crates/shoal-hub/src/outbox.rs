@@ -185,7 +185,7 @@ fn remove_outbox(tx: &Write<'_>, seq: i64) {
 }
 
 mod deferred;
-pub(super) use deferred::{confirm, supersedes};
+pub(super) use deferred::{confirm, defer, deferred_ids, supersedes};
 
 #[cfg(test)]
 mod tests;

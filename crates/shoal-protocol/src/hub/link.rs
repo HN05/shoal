@@ -324,6 +324,7 @@ pub enum Call {
     Report {
         report: Report,
         notice_floor: u64,
+        deferred: super::notices::Deferred,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         reserved: Vec<SpaceNumber>,
         #[serde(

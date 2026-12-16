@@ -32,5 +32,31 @@
       "undone": "desk"
     },
     "number": 2
+  },
+  {
+    "channel": {
+      "reserved": [
+        "desk",
+        {
+          "number": 1,
+          "sender": "desk"
+        }
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "inherited": [
+        "desk",
+        [
+          {
+            "number": 1,
+            "sender": "desk"
+          }
+        ]
+      ]
+    },
+    "number": 2
   }
 ]

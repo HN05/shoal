@@ -12,6 +12,7 @@ use crate::{Hub, daemon::Daemon, membership, outbox};
 
 pub(crate) mod admission;
 pub(crate) mod cursor;
+pub(crate) mod reservations;
 pub(crate) mod routing;
 mod sequence;
 pub use sequence::{continue_sequence, sequence};
@@ -44,10 +45,7 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         mark_files(&mut notice, &joined.membership.name);
         joined.membership.member
     });
-    let deferred = member.is_some()
-        && matches!(
-            &notice, Notice::Threads { opener, .. } if crate::pending_restores::pending(&tx.state(), opener)
-        );
+    let deferred = member.is_some() && outbox::defer(&tx.state(), &mut notice, number);
     let call = Call::SubmitNotice {
         member,
         number: (!deferred).then_some(number),
@@ -72,7 +70,8 @@ pub fn take_thread_change(
     number: u64,
     change: ThreadChange,
 ) -> bool {
-    if crate::pending_restores::pending(&tx.state(), opener)
+    if (crate::pending_restores::pending(&tx.state(), opener)
+        || !reservations::inherited(&tx.state(), opener).is_empty())
         && outbox::supersedes(&tx.state(), opener, change)
     {
         return false;
@@ -80,7 +79,12 @@ pub fn take_thread_change(
     record_receipt(tx, opener, number, change)
 }
 
-fn record_receipt(tx: &Write<'_>, opener: &SpaceId, number: u64, change: ThreadChange) -> bool {
+pub(crate) fn record_receipt(
+    tx: &Write<'_>,
+    opener: &SpaceId,
+    number: u64,
+    change: ThreadChange,
+) -> bool {
     let receipts = cursor::Receipts::read(&tx.state(), opener);
     let Some(next) = receipts.take(opener, number, change) else {
         return false;

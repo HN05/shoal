@@ -90,6 +90,7 @@ pub(crate) fn take_number_for_pool(
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Held {
+    pub(crate) deferred: shoal_protocol::hub::notices::Deferred,
     pub(crate) reserved: Vec<SpaceNumber>,
     pub(crate) kept: KeptRemoved,
     pub(crate) present: Vec<SpaceId>,
@@ -133,7 +134,12 @@ impl Hub {
                 let (listed, _) = records::read(&tx.state());
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let answered_in = space_claims::next_revision(tx)?;
+                held.deferred.retain(|space, _| {
+                    !held.kept.restored.contains(space) || accepted_restores.contains(space)
+                });
+                let reservations = crate::notices::reservations::reserve(tx, held.deferred)?;
                 let numbering = Numbering {
+                    reservations,
                     accepted_restores,
                     refresh_completions,
                     repositories: repositories::numbers_of(&tx.state(), &member),

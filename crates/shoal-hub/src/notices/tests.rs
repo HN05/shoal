@@ -67,6 +67,7 @@ async fn a_package_cannot_claim_a_completion_after_its_last_notice() -> Result<(
     let root = tempfile::tempdir()?;
     let hub = stand_in::hub(&root, Config::default()).await;
     let invalid = NoticeSequence {
+        deferred: Vec::new(),
         issued: 1,
         completion: Some(CompletionNotice::Completed(2)),
     };
@@ -87,10 +88,11 @@ async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joinin
         .write(|tx| {
             let opener = SpaceId::from("removed");
             let previous = NoticeSequence {
+                deferred: Vec::new(),
                 issued: 2,
                 completion: Some(CompletionNotice::Undone(2)),
             };
-            continue_sequence(tx, &opener, previous)?;
+            continue_sequence(tx, &opener, previous.clone())?;
             assert_eq!(sequence(&tx.state(), &opener), previous);
             record(tx, false, change(ThreadChange::Completed))
         })
@@ -400,9 +402,18 @@ async fn an_offline_restore_numbers_its_changes_once_after_the_hub_confirms_owne
     let daemon = StandIn::default();
     hub.send_outbox(&daemon).await;
     assert!(sent.lock().unwrap().is_empty());
-    hub.acknowledge_restores(vec![opener.clone()], 10).await?;
+    let pending = reservations::pending(&hub.store.state());
+    let assigned = hub
+        .store
+        .write(move |tx| {
+            observe(tx, 10);
+            reservations::reserve(tx, pending)
+        })
+        .await?;
+    hub.acknowledge_restores(vec![opener.clone()], 13, assigned.clone())
+        .await?;
     hub.send_outbox(&daemon).await;
-    hub.acknowledge_restores(vec![opener], 20).await?;
+    hub.acknowledge_restores(vec![opener], 20, assigned).await?;
     hub.send_outbox(&daemon).await;
     let removal = ThreadChange::Removed {
         completion: Some(CompletionNotice::Undone(12)),
@@ -410,10 +421,10 @@ async fn an_offline_restore_numbers_its_changes_once_after_the_hub_confirms_owne
     assert_eq!(
         *sent.lock().unwrap(),
         [
-            (11, ThreadChange::Restored),
-            (11, ThreadChange::Restored),
-            (12, ThreadChange::Undone),
-            (13, removal),
+            (14, ThreadChange::Restored),
+            (14, ThreadChange::Restored),
+            (15, ThreadChange::Undone),
+            (16, removal),
         ]
     );
     Ok(())

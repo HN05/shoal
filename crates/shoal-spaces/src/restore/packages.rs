@@ -290,7 +290,7 @@ fn space_import(
         notice_sequence: if manifest.copy.is_some() {
             Default::default()
         } else {
-            packaged.notice_sequence
+            packaged.notice_sequence.clone()
         },
         repository: destinations.of(&space),
         bundle: (parts.bundles.get(id)).map(|bundle| bundle.path().to_owned()),

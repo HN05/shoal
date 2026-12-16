@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::notices::ThreadChange;
+use shoal_protocol::hub::notices::{NoticeId, ThreadChange};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
@@ -24,10 +24,12 @@ pub(crate) enum Channel {
     Restored(SpaceId),
     Completed(SpaceId),
     Undone(SpaceId),
+    Reserved(SpaceId, NoticeId),
+    Inherited(SpaceId, Vec<NoticeId>),
 }
 
 impl Channel {
-    fn key(&self) -> Key {
+    pub(super) fn key(&self) -> Key {
         match self {
             Self::Issued => Key::new("issued"),
             Self::Accepted(member) => Key::new(format!("accepted/{member}")),
@@ -35,6 +37,10 @@ impl Channel {
             Self::Restored(space) => Key::new(format!("restored/{space}")),
             Self::Completed(space) => Key::new(format!("completed/{space}")),
             Self::Undone(space) => Key::new(format!("undone/{space}")),
+            Self::Reserved(space, id) => {
+                Key::new(format!("reserved/{space}/{}/{}", id.sender, id.number))
+            }
+            Self::Inherited(space, _) => Key::new(format!("inherited/{space}")),
         }
     }
 
@@ -82,7 +88,7 @@ impl Receipts {
     }
 }
 
-pub(super) fn issue(tx: &Write<'_>) -> anyhow::Result<u64> {
+pub(crate) fn issue(tx: &Write<'_>) -> anyhow::Result<u64> {
     let channel = Channel::Issued;
     let number = channel
         .last(&tx.state())
@@ -110,6 +116,10 @@ pub(crate) fn accept(channel: Channel, last: u64, number: u64) -> Option<Cursor>
 #[cfg(test)]
 fn samples() -> Vec<Cursor> {
     let member = MemberId::from("desk".to_owned());
+    let id = NoticeId {
+        sender: member.clone(),
+        number: 1,
+    };
     [
         Channel::Issued,
         Channel::Accepted(member),
@@ -117,6 +127,8 @@ fn samples() -> Vec<Cursor> {
         Channel::Restored(SpaceId::from("desk")),
         Channel::Completed(SpaceId::from("desk")),
         Channel::Undone(SpaceId::from("desk")),
+        Channel::Reserved(SpaceId::from("desk"), id.clone()),
+        Channel::Inherited(SpaceId::from("desk"), vec![id]),
     ]
     .into_iter()
     .map(|channel| Cursor { channel, number: 2 })

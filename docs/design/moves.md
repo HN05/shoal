@@ -53,6 +53,10 @@ Each packaged space carries the last sequence number its machine issued for
 or undo with its original sequence number. On import the new owner
 continues above both that number and its own last number. This orders
 thread changes even when a notice from the old owner is still in transit.
+When the space awaits confirmation of an offline restore, the package also
+carries the identities of its deferred thread changes. The importer reserves
+their order with the hub before issuing later changes. Only the source
+submits those deferred changes.
 A copy gets new space IDs and needs no such ordering.
 
 ### The spaces below

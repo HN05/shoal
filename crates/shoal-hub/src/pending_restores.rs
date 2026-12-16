@@ -2,9 +2,10 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::notices::{Deferred, Reservations};
 use shoal_store::{Key, State};
 
-use crate::Hub;
+use crate::{Hub, notices::reservations};
 
 shoal_store::stored_record! {
     pub(crate) PendingRestoreKind(PendingRestore) kind hub_pending_restores {
@@ -49,17 +50,19 @@ impl Hub {
         &self,
         restored: Vec<SpaceId>,
         notice_floor: u64,
+        assigned: Reservations,
     ) -> Result<()> {
-        if restored.is_empty() {
+        if restored.is_empty() && assigned.is_empty() {
             return Ok(());
         }
         self.store
             .write(move |tx| {
                 crate::notices::observe(tx, notice_floor);
-                for id in restored {
-                    if tx.remove(&PendingRestoreWriter::new(), &Key::new(id.as_str())) {
-                        crate::outbox::confirm(tx, &id)?;
-                    }
+                let state = tx.state();
+                let pending = reservations::pending(&state);
+                for (space, orders) in confirmed(ids(&state), pending, restored, assigned) {
+                    tx.remove(&PendingRestoreWriter::new(), &Key::new(space.as_str()));
+                    reservations::confirm(tx, &space, &orders)?;
                 }
                 Ok(())
             })
@@ -68,3 +71,27 @@ impl Hub {
         Ok(())
     }
 }
+
+fn confirmed(
+    claims: Vec<SpaceId>,
+    deferred: Deferred,
+    restored: Vec<SpaceId>,
+    mut assigned: Reservations,
+) -> Reservations {
+    assigned.retain(|space, orders| {
+        let Some(expected) = deferred.get(space) else {
+            return false;
+        };
+        let accepted = !claims.contains(space) || restored.contains(space);
+        accepted && expected.iter().eq(orders.iter().map(|(id, _)| id))
+    });
+    for space in restored {
+        if !deferred.contains_key(&space) {
+            assigned.insert(space, Vec::new());
+        }
+    }
+    assigned
+}
+
+#[cfg(test)]
+mod tests;

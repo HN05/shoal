@@ -1126,9 +1126,14 @@ before the outbox submits the removal notice. A restore claim
 returns that sequence so the former owner can restore a retained record
 before it hears of a later removal. While an offline restore awaits the
 hub's [confirmation](#the-pool), the outbox keeps its
-thread changes in order without delivery numbers. In the transaction that
-accepts confirmation, the member numbers these changes above the hub's
-sequence and updates the local receipts. A retry keeps those numbers.
+thread changes in order without delivery numbers. Each change has a stable
+identity from the member and its local sequence. The hub reserves an order
+for each identity on confirmation. A [package](moves.md#what-a-package-carries)
+carries these identities so the source and importer get the same order
+regardless of which reports first. The member accepts a reply only if it
+covers every pending change for that space. In one transaction it updates
+local receipts and assigns fresh delivery IDs to its own changes. A retry
+keeps both the order and the delivery IDs.
 
 A removal carries the opener's last completion or undo.
 The receiver applies that decision first if its original sequence is new.

@@ -6,18 +6,29 @@ use shoal_store::{State, Write};
 use super::cursor::{Channel, advance};
 
 pub fn sequence(state: &State, opener: &SpaceId) -> NoticeSequence {
+    let mut deferred = super::reservations::inherited(state, opener);
+    if crate::pending_restores::pending(state, opener) || !deferred.is_empty() {
+        deferred.extend(
+            crate::outbox::deferred_ids(state)
+                .filter_map(|(space, id)| (space == *opener).then_some(id)),
+        );
+    }
+    NoticeSequence {
+        issued: Channel::Issued.last(state),
+        completion: completion(state, opener),
+        deferred,
+    }
+}
+
+pub(crate) fn completion(state: &State, opener: &SpaceId) -> Option<CompletionNotice> {
     let done = Channel::Completed(opener.clone()).last(state);
     let undo = Channel::Undone(opener.clone()).last(state);
-    let completion = if done > undo {
+    if done > undo {
         Some(CompletionNotice::Completed(done))
     } else if undo > 0 {
         Some(CompletionNotice::Undone(undo))
     } else {
         None
-    };
-    NoticeSequence {
-        issued: Channel::Issued.last(state),
-        completion,
     }
 }
 
@@ -38,7 +49,7 @@ pub fn continue_sequence(tx: &Write<'_>, opener: &SpaceId, sequence: NoticeSeque
         advance(tx, channel, previous.number());
     }
     advance(tx, Channel::Issued, sequence.issued);
-    Ok(())
+    super::reservations::inherit(tx, opener, sequence.deferred, sequence.issued)
 }
 
 pub(super) fn remember(tx: &Write<'_>, opener: &SpaceId, number: u64, change: ThreadChange) {
