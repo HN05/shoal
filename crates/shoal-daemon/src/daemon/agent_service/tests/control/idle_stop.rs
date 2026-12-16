@@ -1263,7 +1263,6 @@ async fn an_asleep_agent_names_each_hold_once_after_its_update() {
     manager.publish_config(crate::daemon::test_support::global_config(
         "[machine]\nmax_heavy_agents = 0",
     ));
-    manager.agents.free_space().fix(u64::MAX);
     manager.config_state.publish_disk_reading(None);
     let log = root.path().join("restore.log");
     let _capture = shoal_daemon_base::log::capture(std::fs::File::create(&log).unwrap());
