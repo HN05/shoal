@@ -119,11 +119,12 @@ impl Coordination {
                     *located.id() != own,
                     "a space opens a thread with another space"
                 );
-                if kind.is_none()
-                    && let Some(thread) =
-                        comment_elsewhere(daemon, caller, &located, &opening).await?
-                {
-                    return Ok(thread);
+                if kind.is_none() {
+                    let comment =
+                        self.comment_elsewhere(daemon, caller, &located, &opening, written_in);
+                    if let Some(thread) = comment.await? {
+                        return Ok(thread);
+                    }
                 }
                 // A severity starts a review only of a space the caller's
                 // scope reaches, whose work it may review.
@@ -270,33 +271,55 @@ impl Coordination {
     }
 }
 
-/// The comment `opening` opens of `caller`'s pending review of the
-/// workspace `located`,
-/// which the machine that runs that workspace keeps and opens; none for
-/// a space here, a chat, which no review is of, or without such a review.
-/// Only that machine knows whether it keeps one, so failing to ask it
-/// refuses the thread.
-async fn comment_elsewhere(
-    daemon: &dyn Daemon,
-    caller: &Caller,
-    located: &Located,
-    opening: &ThreadOpening,
-) -> Result<Option<Thread>> {
-    let Located::Elsewhere { space, machine } = located else {
-        return Ok(None);
-    };
-    if space.space.worktree.is_none() {
-        return Ok(None);
+impl Coordination {
+    /// The comment `opening`, written where `written_in` says, opens of
+    /// `caller`'s pending review of the workspace `located`, which the
+    /// machine that runs that workspace keeps and opens; none for a space
+    /// here, a chat, which no review is of, or without such a review. Only
+    /// that machine knows whether it keeps one, so failing to ask it
+    /// refuses the thread.
+    async fn comment_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        located: &Located,
+        opening: &ThreadOpening,
+        written_in: &WrittenIn,
+    ) -> Result<Option<Thread>> {
+        let Located::Elsewhere { space, machine } = located else {
+            return Ok(None);
+        };
+        if space.space.worktree.is_none() {
+            return Ok(None);
+        }
+        let opening = (self.rendered_opening(daemon, caller, opening, written_in)).await?;
+        let opened = ask_comment(daemon, caller, machine, &space.space.id, &opening);
+        opened.await.with_context(|| {
+            format!(
+                "machine {} keeps any review of {} and could not open the thread as its \
+                 comment; open a question with --kind question",
+                machine.name,
+                shoal_protocol::space_names::label(space.space.number, &space.space.name)
+            )
+        })
     }
-    let opened = ask_comment(daemon, caller, machine, &space.space.id, opening);
-    opened.await.with_context(|| {
-        format!(
-            "machine {} keeps any review of {} and could not open the thread as its comment; \
-             open a question with --kind question",
-            machine.name,
-            shoal_protocol::space_names::label(space.space.number, &space.space.name)
-        )
-    })
+
+    /// `opening`, its post's references written out by whole selector for
+    /// another machine, which cannot resolve them where `caller` wrote them.
+    pub(crate) async fn rendered_opening(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        opening: &ThreadOpening,
+        written_in: &WrittenIn,
+    ) -> Result<ThreadOpening> {
+        let mut opening = opening.clone();
+        if let Some(text) = opening.post_text_mut() {
+            let rendered = self.rendered_whole(daemon, caller, written_in, text);
+            *text = rendered.await?;
+        }
+        Ok(opening)
+    }
 }
 
 /// Ask `machine` to open the comment `opening` opens of `caller`'s

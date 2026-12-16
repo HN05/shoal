@@ -7,7 +7,7 @@ use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::protocol::AlertTarget;
 use shoal_protocol::references::{Mention, Mentioned, WrittenIn, rendered_mentions};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::threads::Thread;
+use shoal_protocol::threads::{Thread, ThreadOpening};
 use shoal_selectors::{Selector, Written};
 
 use crate::daemon::Entities;
@@ -263,6 +263,27 @@ async fn a_text_for_another_machine_writes_its_references_by_whole_selector() {
     assert_eq!(
         rendered.await.unwrap(),
         "See r12/pr42 (Fix login, open), not `[[pr7]]`"
+    );
+}
+
+#[tokio::test]
+async fn a_comment_for_another_machine_writes_its_references_by_whole_selector() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let opening = ThreadOpening {
+        body: Some("Rebase onto [[pr42]]".into()),
+        ..ThreadOpening::named("Which base?")
+    };
+    let rendered = tree.fixture.coordination.rendered_opening(
+        &*tree.fixture.daemon,
+        &child,
+        &opening,
+        &WrittenIn::HERE,
+    );
+    let rendered = rendered.await.unwrap();
+    assert_eq!(
+        rendered.post_text(),
+        Some("Rebase onto r12/pr42 (Fix login, open)")
     );
 }
 
