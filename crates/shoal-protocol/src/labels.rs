@@ -104,6 +104,20 @@ pub enum Source {
 pub struct Sources(pub BTreeMap<String, Vec<Source>>);
 
 impl Sources {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn platform(mut self) -> Self {
+        self.insert(std::env::consts::OS, Source::State);
+        let arch = match std::env::consts::ARCH {
+            "aarch64" => "arm64",
+            arch => arch,
+        };
+        self.insert(arch, Source::State);
+        self
+    }
+
     pub fn insert(&mut self, label: impl Into<String>, source: Source) {
         let sources = self.0.entry(label.into()).or_default();
         if !sources.contains(&source) {

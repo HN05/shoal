@@ -87,6 +87,7 @@ fn site_issue(number: u64) -> ItemRef {
 
 fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts {
     SpaceFacts {
+        labels: Default::default(),
         id: SpaceId::from(id.to_owned()),
         number: SpaceNumber::new(number),
         name: id.into(),

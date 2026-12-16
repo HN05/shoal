@@ -49,6 +49,7 @@ pub struct FoundSpace {
 
 #[derive(Debug, Clone)]
 pub struct SpaceFacts {
+    pub labels: shoal_protocol::labels::Labels,
     pub id: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,

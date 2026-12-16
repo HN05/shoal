@@ -36,6 +36,7 @@ impl Agents {
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         let (heavy_free, light_free) = free(sample.memory, &occupied, &limits);
         Ok(Capacity {
+            labels: config.machine.label_sources.clone().platform(),
             repositories: Vec::new(),
             launches: Default::default(),
             max_heavy_agents: config.machine.max_heavy_agents.fixed(),

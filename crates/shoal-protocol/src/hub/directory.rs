@@ -28,6 +28,8 @@ pub use selection::Offered;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceSummary {
+    #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
+    pub labels: crate::labels::Labels,
     pub id: SpaceId,
     /// Its number, from the hub's one sequence across its machines.
     pub number: SpaceNumber,
@@ -364,6 +366,7 @@ impl Listed {
         Self {
             machine: self.machine.clone(),
             space: SpaceSummary {
+                labels: space.labels.clone(),
                 id: space.id.clone(),
                 number: space.number,
                 name: space.name.clone(),

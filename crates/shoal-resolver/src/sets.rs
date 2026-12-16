@@ -12,7 +12,7 @@ use shoal_protocol::refusal::{Reason, Refusal};
 
 pub(crate) mod graph;
 mod pages;
-pub(crate) mod states;
+pub mod states;
 pub(crate) mod steps;
 
 pub(crate) use graph::{Candidate, Graph, Shared};

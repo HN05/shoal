@@ -26,6 +26,7 @@ pub(super) fn here(
         .map(|(relation, item)| (relation, item.url))
         .collect();
     Some(SpaceFacts {
+        labels: space.labels.clone(),
         id: space.id.clone(),
         number: space.number,
         name: space.name.clone(),
@@ -69,6 +70,7 @@ pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> S
         })
         .collect();
     SpaceFacts {
+        labels: space.labels.clone(),
         id: space.id.clone(),
         number: space.number,
         name: space.name.clone(),

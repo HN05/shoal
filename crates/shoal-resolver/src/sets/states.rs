@@ -9,7 +9,7 @@ use shoal_protocol::status_lines::RunState;
 use shoal_protocol::threads::Thread;
 use shoal_selectors::Filter;
 
-pub(crate) fn of_space(state: Option<&SpaceState>, status: ListStatus) -> Vec<Filter> {
+pub fn of_space(state: Option<&SpaceState>, status: ListStatus) -> Vec<Filter> {
     let mut holds = Vec::new();
     if status == ListStatus::Ready {
         holds.push(Filter::Ready);
@@ -54,7 +54,7 @@ fn of_status(status: ListStatus) -> Option<Filter> {
     }
 }
 
-pub(crate) fn of_item(item: &Item) -> Vec<Filter> {
+pub fn of_item(item: &Item) -> Vec<Filter> {
     let mut holds = vec![match item.state {
         ItemState::Open => Filter::Open,
         ItemState::Merged => Filter::Merged,
@@ -68,7 +68,7 @@ pub(crate) fn of_item(item: &Item) -> Vec<Filter> {
 
 /// Whether a PR's checks pass, fail or are pending, from its `runs`, newest
 /// first: the newest run of each workflow counts.
-pub(crate) fn of_checks(runs: &[Run]) -> Option<Filter> {
+pub fn of_checks(runs: &[Run]) -> Option<Filter> {
     let at_head = at_newest_commit(runs);
     let mut seen = std::collections::HashSet::new();
     let latest: Vec<Filter> = (at_head.into_iter())
@@ -97,7 +97,7 @@ fn at_newest_commit(runs: &[Run]) -> Vec<&Run> {
 /// that commit count, so a head no workflow has run on yet has none.
 /// Otherwise those that ran for it count, or, where the forge names no PR
 /// of a run, those on its head branch, unless they ran on a fork's.
-pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, pr: Option<&PrSummary>) -> Option<Filter> {
+pub fn of_pr_checks(runs: &[Run], pull: u64, pr: Option<&PrSummary>) -> Option<Filter> {
     let head_commit = pr
         .and_then(|pr| pr.head_commit.as_ref())
         .map(|commit| commit.as_str());
@@ -118,7 +118,7 @@ fn run_commit(run: &Run) -> Option<&str> {
     commit.map(|commit| commit.as_str())
 }
 
-pub(crate) fn of_run(run: &Run) -> Filter {
+pub fn of_run(run: &Run) -> Filter {
     match run_state(run) {
         RunState::Queued => Filter::Queued,
         RunState::Running => Filter::Running,
@@ -144,7 +144,7 @@ pub(crate) fn run_state(run: &Run) -> RunState {
     }
 }
 
-pub(crate) fn of_thread(thread: &Thread) -> Vec<Filter> {
+pub fn of_thread(thread: &Thread) -> Vec<Filter> {
     match (thread.is_open(), thread.is_waiting()) {
         (false, _) => vec![Filter::Resolved],
         (true, true) => vec![Filter::Open, Filter::Waiting],
@@ -152,14 +152,14 @@ pub(crate) fn of_thread(thread: &Thread) -> Vec<Filter> {
     }
 }
 
-pub(crate) fn of_alert(read: bool) -> Filter {
+pub fn of_alert(read: bool) -> Filter {
     match read {
         true => Filter::Read,
         false => Filter::Unread,
     }
 }
 
-pub(crate) fn of_machine(online: bool) -> Filter {
+pub fn of_machine(online: bool) -> Filter {
     match online {
         true => Filter::Online,
         false => Filter::Offline,

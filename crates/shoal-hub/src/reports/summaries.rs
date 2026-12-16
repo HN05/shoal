@@ -228,6 +228,7 @@ fn summary(
         .cloned()
         .collect();
     SpaceSummary {
+        labels: space.labels,
         stoppable: around.stoppable.contains(&id),
         works: around.working.contains(&id),
         awaits_activity: around.awaiting.contains(&id),

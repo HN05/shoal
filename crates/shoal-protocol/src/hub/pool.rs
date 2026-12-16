@@ -161,6 +161,10 @@ impl PooledTask {
             PooledWork::Handover { .. } => (None, None),
         };
         SpaceSummary {
+            labels: match &self.work {
+                PooledWork::Start { launch, .. } => launch.labels.clone(),
+                PooledWork::CiJob { .. } | PooledWork::Handover { .. } => Default::default(),
+            },
             id: self.space.clone(),
             number: self.number,
             name: self.name.clone(),

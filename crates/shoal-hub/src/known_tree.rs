@@ -49,6 +49,11 @@ struct KnownMachine {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct KnownSpace {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    labels: shoal_protocol::labels::Labels,
     id: SpaceId,
     number: SpaceNumber,
     name: SpaceName,
@@ -75,6 +80,7 @@ impl Known {
             // leave a hidden space out, as they do from the hub's directory.
             spaces: (directory.shown_spaces(HiddenSpaces::Left))
                 .map(|listed| KnownSpace {
+                    labels: listed.space.labels.clone(),
                     id: listed.space.id.clone(),
                     number: listed.space.number,
                     name: listed.space.name.clone(),
@@ -111,6 +117,7 @@ fn listed(space: KnownSpace) -> Listed {
     Listed {
         machine: space.machine,
         space: SpaceSummary {
+            labels: space.labels,
             id: space.id,
             number: space.number,
             name: space.name,
