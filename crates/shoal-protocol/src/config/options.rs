@@ -239,6 +239,26 @@ pub fn template_entry(
     Ok(())
 }
 
+pub fn resource_entries<T: crate::resources::Layered + Clone + Serialize>(
+    prefix: &str,
+    sources: &[(&BTreeMap<String, T>, Layer)],
+    entries: &mut Vec<Entry>,
+) -> Result<()> {
+    let mut effective = BTreeMap::new();
+    for &(table, _) in sources.iter().rev() {
+        crate::resources::merge(&mut effective, table.clone());
+    }
+    for (name, (_, layer)) in winners(sources) {
+        entries.push(Entry {
+            key: key(prefix, name),
+            value: serde_json::to_value(&effective[name])?,
+            layer,
+            file: None,
+        });
+    }
+    Ok(())
+}
+
 pub fn named_entries<T: Serialize>(
     prefix: &str,
     sources: &[(&BTreeMap<String, T>, Layer)],

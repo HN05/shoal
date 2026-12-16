@@ -907,6 +907,25 @@ fn the_audit_mode_starts_a_light_workspace_at_a_commit() {
 }
 
 #[test]
+fn reports_include_effective_resource_settings_and_only_current_pool_members() {
+    let stack = stack(
+        "",
+        "resources.gpu.capacity = 3\nresource_pools.devices.resources.phone.labels = ['ios']",
+        "resources.gpu.labels = ['cuda']\nresource_pools.devices.resources.tablet.capacity = 2",
+    );
+    let members = stack.resource_labels();
+    assert!(!members.contains_key("devices.phone"), "{members:?}");
+    assert!(members.contains_key("devices.tablet"), "{members:?}");
+    let report = stack.report().unwrap();
+    let entry = report
+        .iter()
+        .find(|entry| entry.key == "resources.gpu")
+        .unwrap();
+    assert_eq!(entry.value["capacity"], 3);
+    assert_eq!(entry.value["labels"], json(&["cuda"]));
+}
+
+#[test]
 fn a_labels_only_layer_leaves_lease_policies_intact() -> anyhow::Result<()> {
     let base = parse(
         r#"

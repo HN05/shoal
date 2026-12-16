@@ -175,6 +175,9 @@ impl Stack {
 
     pub fn label_layer(&self, target: &shoal_protocol::labels::EditTarget) -> Option<Layer> {
         use shoal_protocol::labels::EditTarget;
+        if let EditTarget::Resource(name) = target {
+            self.resource_labels().get(name)?;
+        }
         self.sources().into_iter().find_map(|(config, layer)| {
             let present = match target {
                 EditTarget::Profile(name) => config.agents.profiles.contains_key(name),
@@ -206,6 +209,10 @@ impl Stack {
 
     pub fn resource_labels(&self) -> BTreeMap<String, Sources> {
         let mut resources = BTreeMap::<String, Sources>::new();
+        let mut pools = BTreeMap::new();
+        for (config, _) in &self.layers {
+            crate::resources::merge(&mut pools, config.resource_pools.clone());
+        }
         for (config, layer) in self.sources() {
             for (name, resource) in &config.resources {
                 resources
@@ -215,6 +222,9 @@ impl Stack {
             }
             for (pool, config) in &config.resource_pools {
                 for (name, resource) in &config.resources {
+                    if !pools[pool].resources.contains_key(name) {
+                        continue;
+                    }
                     resources
                         .entry(format!("{pool}.{name}"))
                         .or_default()
