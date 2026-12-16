@@ -72,8 +72,14 @@ impl Forwarder {
         policy: Policy,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        #[expect(
+            deprecated,
+            reason = "ring lacks post-quantum key exchange; aws-lc-rs, which has it, builds C on every target"
+        )]
+        let provider = rustls::crypto::ring::default_provider();
         let connector = hyper_rustls::HttpsConnectorBuilder::new()
-            .with_webpki_roots()
+            .with_provider_and_webpki_roots(provider)
+            .expect("ring supports the default TLS versions")
             .https_or_http()
             .enable_http1()
             .build();
