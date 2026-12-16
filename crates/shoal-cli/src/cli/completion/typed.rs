@@ -27,6 +27,7 @@ pub(super) struct Typed {
     /// The state directory `--state-dir` names, else the environment.
     pub(super) state: Option<PathBuf>,
     pub(super) workspace: Option<SpaceSelector>,
+    pub(super) label_owner: Option<shoal_protocol::labels::Owner>,
     /// Whether an issue or PR names the space the command acts on or
     /// takes files from, which only the daemon's item lookup resolves.
     pub(super) item_target: bool,
@@ -139,6 +140,15 @@ impl Typed {
                 leaf = child;
             }
             typed.workspace = space_value(leaf, "workspace").or_else(|| space_value(leaf, "space"));
+            if let Ok(Some(target)) =
+                leaf.try_get_one::<crate::cli::args::space::SetTarget>("space")
+            {
+                use crate::cli::args::space::SetTarget;
+                match target {
+                    SetTarget::Space(space) => typed.workspace = space.selector().cloned(),
+                    SetTarget::Entity(entity) => typed.label_owner = Some(entity.owner()),
+                }
+            }
             typed.named = leaf
                 .try_get_many::<SpaceArg>("workspace")
                 .ok()

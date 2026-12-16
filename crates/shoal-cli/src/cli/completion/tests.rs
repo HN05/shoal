@@ -1564,3 +1564,19 @@ fn a_files_id_completes_from_the_space_it_takes_files_from() {
         Some("s3".into())
     );
 }
+
+#[test]
+fn entity_label_flags_use_the_visible_inventory() {
+    for (command, flag) in [
+        ("set", "add-label"),
+        ("set", "remove-label"),
+        ("create", "label"),
+        ("start", "label"),
+    ] {
+        assert_eq!(
+            completion_for(&[command], flag),
+            Some(Completion::Live(Target::Labels)),
+            "{command} {flag}"
+        );
+    }
+}

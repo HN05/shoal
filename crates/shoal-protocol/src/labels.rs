@@ -87,7 +87,7 @@ impl Owner {
         Ok(())
     }
 
-    fn reserved(self, name: &str) -> bool {
+    pub fn reserved(self, name: &str) -> bool {
         let kind = match self {
             Self::Space => Kind::Space,
             Self::Worktree => return matches!(name, "clean" | "dirty" | "detached" | "replica"),
@@ -218,6 +218,7 @@ impl Group {
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Report {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entities: Vec<Group>,

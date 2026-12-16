@@ -10,6 +10,7 @@ use crate::cli::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Target {
+    Labels,
     Commands,
     Repositories,
     /// The refs `git switch` takes: branches, and remote ones as
@@ -192,6 +193,9 @@ fn own_first(arg: clap::Arg) -> clap::Arg {
 
 fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
     match (id, parent, name) {
+        ("label", "", "start" | "create") | ("add_label" | "remove_label", "", "set") => {
+            Some(Target::Labels)
+        }
         ("number" | "duplicate_of_approval", _, "approvals")
         | ("number", "approvals", "withdraw") => Some(Target::ApprovalRequests),
         ("thread", _, _) | ("of", "thread", "resolve") => Some(Target::Threads),

@@ -73,6 +73,14 @@ impl Typed {
         }
         let paths = self.paths()?;
         match target {
+            Target::Labels => {
+                let owner = self
+                    .label_owner
+                    .unwrap_or(shoal_protocol::labels::Owner::Space);
+                let chat = crate::env::own_chat(&self.env).map(SpaceSelector::Id);
+                let names = crate::cli::ui::label_suggestions(&paths, chat, owner).await?;
+                Ok(names.into_iter().map(CompletionCandidate::new).collect())
+            }
             Target::Repositories => {
                 let repositories = crate::client::repositories::list(&paths).await?;
                 Ok(repository::repository_candidates(&repositories, current))

@@ -140,10 +140,32 @@ pub struct StatusArgs {
     pub page: crate::cli::args::PageArgs,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetTarget {
+    Space(SpaceArg),
+    Entity(shoal_protocol::labels::EditTarget),
+}
+
+impl std::str::FromStr for SetTarget {
+    type Err = anyhow::Error;
+    fn from_str(word: &str) -> anyhow::Result<Self> {
+        match shoal_protocol::labels::EditTarget::parse(word) {
+            Some(target) => Ok(Self::Entity(target)),
+            None => SpaceArg::parse(word).map(Self::Space),
+        }
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct SetArgs {
-    /// The space's number, ID or issue or PR URL.
-    pub space: Option<SpaceArg>,
+    /// Name a space or a label owner such as r12, m., w3, profile.codex or resource.gpu.
+    pub space: Option<SetTarget>,
+    /// Add a label. Repeat for more or omit the value to pick one.
+    #[arg(long, num_args = 0..=1, value_name = "LABEL", conflicts_with = "request_name")]
+    pub add_label: Option<Vec<String>>,
+    /// Remove this exact label. Repeat for more or omit the value to pick one.
+    #[arg(long, num_args = 0..=1, value_name = "LABEL", conflicts_with = "request_name")]
+    pub remove_label: Option<Vec<String>>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Set the display name to one line up to 40 columns wide.
