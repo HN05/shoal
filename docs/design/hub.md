@@ -1113,9 +1113,12 @@ routes the event to the sender's user once, as the writer requested.
 Requests to pass on approvals recompute which approvals still need a decider.
 
 After a lost reply or restart the hub retries a claimed notice. Events keep
-their alert delivery IDs. Each receiver commits its last applied thread
-sequence for the opener with the thread changes. A local change advances
-that same sequence even while the machine stands alone.
+their alert delivery IDs. Each receiver commits the sequence for the opener
+with the thread changes. A removal supersedes earlier completion changes.
+A restore only reopens threads closed by removal, so the receiver tracks
+its sequence separately. An import can then arrive before a pending
+completion or undo from the previous owner without suppressing either.
+A local change advances the same sequences even while the machine stands alone.
 A [move](moves.md#what-a-package-carries)
 carries the sender's sequence forward so a late close or reopen from the
 previous owner cannot undo the new owner's decision. The [delivery model](../../crates/shoal-hub/specs/notices.qnt)

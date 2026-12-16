@@ -29,6 +29,18 @@
             "applied"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "restored": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "restored"
+          ],
+          "type": "object"
         }
       ]
     },

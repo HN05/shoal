@@ -14,5 +14,11 @@
       "applied": "desk"
     },
     "number": 2
+  },
+  {
+    "channel": {
+      "restored": "desk"
+    },
+    "number": 2
   }
 ]

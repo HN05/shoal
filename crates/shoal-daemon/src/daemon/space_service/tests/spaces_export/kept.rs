@@ -275,7 +275,7 @@ async fn space(manager: &crate::daemon::Manager, id: &SpaceId) -> Space {
 }
 
 #[tokio::test]
-async fn a_delayed_undo_from_the_old_owner_cannot_reopen_the_new_owners_threads()
+async fn import_preserves_pending_completion_changes_until_the_new_owner_finishes()
 -> anyhow::Result<()> {
     use shoal_hub::test_support::{deliver, held_calls, send_outbox};
     use shoal_protocol::{
@@ -297,6 +297,7 @@ async fn a_delayed_undo_from_the_old_owner_cannot_reopen_the_new_owners_threads(
         .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
         .await?;
     first.spaces.undo_space_done(&*first, &selector).await?;
+    test_support::away_on_offline_machine(&next, None).await;
     let transferred = hand_over(&first, &next, &writer).await;
     assert_eq!(transferred.id, writer.id);
 
@@ -309,7 +310,6 @@ async fn a_delayed_undo_from_the_old_owner_cannot_reopen_the_new_owners_threads(
             Ok(ThreadNumber::Full(number))
         })
         .await?;
-    test_support::away_on_offline_machine(&next, None).await;
     next.spaces
         .mark_space_done(&*next, &selector, Done::default(), &Attacher::User)
         .await?;
@@ -317,10 +317,18 @@ async fn a_delayed_undo_from_the_old_owner_cannot_reopen_the_new_owners_threads(
     send_outbox(&first.hub, &*first).await;
     let older = held_calls(&first.store.state());
     let newer = held_calls(&next.store.state());
-    let ([_, (_, undo)], [(_, done)]) = (older.as_slice(), newer.as_slice()) else {
+    let ([(_, close), (_, undo)], [(_, restore), (_, done)]) = (older.as_slice(), newer.as_slice())
+    else {
         panic!("{older:?} {newer:?}");
     };
-    for change in [done, undo] {
+    for (change, closed) in [
+        (restore, false),
+        (close, true),
+        (restore, true),
+        (undo, false),
+        (done, true),
+        (undo, true),
+    ] {
         let reply = deliver(&receiver.hub, &*receiver, change.clone()).await?;
         assert!(matches!(reply, Reply::Delivered), "{reply:?}");
         let thread = receiver
@@ -329,7 +337,7 @@ async fn a_delayed_undo_from_the_old_owner_cannot_reopen_the_new_owners_threads(
             .await?;
         assert_eq!(
             thread.resolution.map(|r| r.outcome),
-            Some(Outcome::Closed {
+            closed.then_some(Outcome::Closed {
                 cause: CloseCause::Completion
             })
         );

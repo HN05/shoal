@@ -3,7 +3,7 @@ use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{
     link::{Call, Reply},
-    notices::{Notice, NoticeId},
+    notices::{Notice, NoticeId, ThreadChange},
     routing::ToldRecord,
 };
 use shoal_store::{State, Write};
@@ -24,8 +24,8 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         return Ok(None);
     }
     let number = cursor::issue(tx)?;
-    if let Notice::Threads { opener, .. } = &notice {
-        cursor::advance(tx, cursor::Channel::Applied(opener.clone()), number);
+    if let Notice::Threads { opener, change } = &notice {
+        take_thread_change(tx, opener, number, *change);
     }
     if standalone {
         return Ok(None);
@@ -61,12 +61,22 @@ pub fn continue_sequence(tx: &Write<'_>, number: u64) -> Result<()> {
         number <= i64::MAX as u64,
         "the package's notice sequence is out of range"
     );
-    cursor::advance(tx, cursor::Channel::Issued, number);
+    cursor::continue_sequence(tx, number);
     Ok(())
 }
 
-pub fn take_thread_change(tx: &Write<'_>, opener: &SpaceId, number: u64) -> bool {
-    cursor::advance(tx, cursor::Channel::Applied(opener.clone()), number)
+pub fn take_thread_change(
+    tx: &Write<'_>,
+    opener: &SpaceId,
+    number: u64,
+    change: ThreadChange,
+) -> bool {
+    let receipts = cursor::Receipts::read(&tx.state(), opener);
+    let Some(next) = receipts.take(opener, number, change) else {
+        return false;
+    };
+    cursor::save(tx, next);
+    true
 }
 
 impl Hub {

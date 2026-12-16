@@ -1306,7 +1306,13 @@ pub trait NoticeRecords: Send + Sync {
     ) -> anyhow::Result<crate::follow_ups::FollowUps>;
     fn notice_sequence(&self, state: &shoal_store::State) -> u64;
     fn continue_notice_sequence(&self, tx: &Write<'_>, number: u64) -> Result<()>;
-    fn take_thread_change(&self, tx: &Write<'_>, opener: &SpaceId, number: u64) -> bool;
+    fn take_thread_change(
+        &self,
+        tx: &Write<'_>,
+        opener: &SpaceId,
+        number: u64,
+        change: shoal_protocol::hub::notices::ThreadChange,
+    ) -> bool;
 }
 
 /// What other subsystems record of a space, which the spaces read and write

@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 use crate::{
     notices::{
         admission::{Decision, Snapshot, decide},
-        cursor::{Channel, accept},
+        cursor::{Channel, Receipts, accept},
     },
     queue::delivery::{Disposition, disposition},
 };
@@ -24,6 +24,7 @@ struct State {
     issued: u64,
     accepted: u64,
     applied: u64,
+    restored: u64,
     outbox: VecDeque<u64>,
     queue: VecDeque<u64>,
     online: bool,
@@ -36,11 +37,12 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 11] = [
+    let actions: [(&str, Action<State>); 12] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
         ("newOwner", new_owner),
+        ("importSpace", import_space),
         ("submit", submit),
         ("acknowledge", acknowledge),
         ("deliver", deliver),
@@ -71,24 +73,38 @@ fn commit(state: &mut State, _: &Picks) -> Result<()> {
 
 fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
     let floor = accept(Channel::Issued, 0, state.issued).unwrap();
-    apply(state, floor.number + 1);
+    let next = floor.number + 1;
+    apply(state, next, change(next, CloseCause::Completion));
     Ok(())
 }
 
-fn threads(number: u64) -> Notice {
+fn import_space(state: &mut State, _: &Picks) -> Result<()> {
+    let next = state.issued + 1;
+    apply(state, next, ThreadChange::Reopened(CloseCause::Removal));
+    Ok(())
+}
+
+fn change(number: u64, cause: CloseCause) -> ThreadChange {
+    if number % 2 == 1 {
+        ThreadChange::Closed(cause)
+    } else {
+        ThreadChange::Reopened(cause)
+    }
+}
+
+fn queued_change(number: u64) -> ThreadChange {
     let cause = if matches!(number % 4, 1 | 2) {
         CloseCause::Completion
     } else {
         CloseCause::Removal
     };
-    let change = if number % 2 == 1 {
-        ThreadChange::Closed(cause)
-    } else {
-        ThreadChange::Reopened(cause)
-    };
+    change(number, cause)
+}
+
+fn threads(number: u64) -> Notice {
     Notice::Threads {
         opener: SpaceId::from("writer"),
-        change,
+        change: queued_change(number),
     }
 }
 
@@ -129,25 +145,33 @@ fn acknowledge(state: &mut State, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-fn apply(state: &mut State, number: u64) {
-    if let Some(cursor) = accept(
-        Channel::Applied(SpaceId::from("writer")),
-        state.applied,
-        number,
-    ) {
-        state.applied = cursor.number;
-        state.closed = number % 2 == 1;
+fn apply(state: &mut State, number: u64, change: ThreadChange) {
+    let receipts = Receipts {
+        applied: state.applied,
+        restored: state.restored,
+    };
+    let Some(cursor) = receipts.take(&SpaceId::from("writer"), number, change) else {
+        return;
+    };
+    match cursor.channel {
+        Channel::Restored(_) => state.restored = cursor.number,
+        Channel::Applied(_) => state.applied = cursor.number,
+        _ => panic!("expected a thread receipt"),
+    }
+    if change != ThreadChange::Reopened(CloseCause::Removal) || number <= state.issued {
+        state.closed = matches!(change, ThreadChange::Closed(_));
     }
 }
 
 fn deliver(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.online);
-    apply(state, state.queue[0]);
+    let number = state.queue[0];
+    apply(state, number, queued_change(number));
     Ok(())
 }
 
 fn late_close(state: &mut State, _: &Picks) -> Result<()> {
-    apply(state, 1);
+    apply(state, 1, queued_change(1));
     Ok(())
 }
 

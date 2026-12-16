@@ -85,7 +85,14 @@ async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joinin
     let _link = test_support::join_stand_in(&hub, "desk", |call| panic!("{call:?}")).await;
     let applied = hub
         .store
-        .write(|tx| Ok(take_thread_change(tx, &SpaceId::from("removed"), 2)))
+        .write(|tx| {
+            Ok(take_thread_change(
+                tx,
+                &SpaceId::from("removed"),
+                2,
+                ThreadChange::Reopened(CloseCause::Completion),
+            ))
+        })
         .await?;
     assert!(!applied);
     Ok(())

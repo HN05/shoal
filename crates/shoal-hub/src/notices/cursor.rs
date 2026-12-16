@@ -1,6 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::{hub::notices::ThreadChange, threads::CloseCause};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
@@ -20,6 +21,7 @@ pub(crate) enum Channel {
     Issued,
     Accepted(MemberId),
     Applied(SpaceId),
+    Restored(SpaceId),
 }
 
 impl Channel {
@@ -28,6 +30,7 @@ impl Channel {
             Self::Issued => Key::new("issued"),
             Self::Accepted(member) => Key::new(format!("accepted/{member}")),
             Self::Applied(space) => Key::new(format!("applied/{space}")),
+            Self::Restored(space) => Key::new(format!("restored/{space}")),
         }
     }
 
@@ -40,8 +43,40 @@ impl Channel {
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Cursor {
-    channel: Channel,
+    pub(crate) channel: Channel,
     pub(crate) number: u64,
+}
+
+pub(crate) struct Receipts {
+    pub(crate) applied: u64,
+    pub(crate) restored: u64,
+}
+
+impl Receipts {
+    pub(super) fn read(state: &State, opener: &SpaceId) -> Self {
+        Self {
+            applied: Channel::Applied(opener.clone()).last(state),
+            restored: Channel::Restored(opener.clone()).last(state),
+        }
+    }
+
+    pub(crate) fn take(
+        self,
+        opener: &SpaceId,
+        number: u64,
+        change: ThreadChange,
+    ) -> Option<Cursor> {
+        use ThreadChange::{Closed, Reopened};
+        let latest = self.applied.max(self.restored);
+        let (channel, last) = match change {
+            Closed(CloseCause::Completion) | Reopened(CloseCause::Completion) => {
+                (Channel::Applied(opener.clone()), self.applied)
+            }
+            Closed(CloseCause::Removal) => (Channel::Applied(opener.clone()), latest),
+            Reopened(CloseCause::Removal) => (Channel::Restored(opener.clone()), latest),
+        };
+        accept(channel, last, number)
+    }
 }
 
 pub(super) fn issue(tx: &Write<'_>) -> anyhow::Result<u64> {
@@ -54,13 +89,12 @@ pub(super) fn issue(tx: &Write<'_>) -> anyhow::Result<u64> {
     Ok(number)
 }
 
-pub(crate) fn advance(tx: &Write<'_>, channel: Channel, number: u64) -> bool {
+pub(super) fn continue_sequence(tx: &Write<'_>, number: u64) {
+    let channel = Channel::Issued;
     let last = channel.last(&tx.state());
-    let Some(cursor) = accept(channel, last, number) else {
-        return false;
-    };
-    save(tx, cursor);
-    true
+    if let Some(cursor) = accept(channel, last, number) {
+        save(tx, cursor);
+    }
 }
 
 pub(super) fn save(tx: &Write<'_>, cursor: Cursor) {
@@ -78,6 +112,7 @@ fn samples() -> Vec<Cursor> {
         Channel::Issued,
         Channel::Accepted(member),
         Channel::Applied(SpaceId::from("desk")),
+        Channel::Restored(SpaceId::from("desk")),
     ]
     .into_iter()
     .map(|channel| Cursor { channel, number: 2 })
