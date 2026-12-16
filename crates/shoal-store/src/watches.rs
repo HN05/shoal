@@ -107,6 +107,11 @@ impl Registry {
 pub(crate) struct Watchers(Arc<Mutex<Registry>>);
 
 impl Watchers {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn count(&self) -> usize {
+        self.0.lock().unwrap().pending.len()
+    }
+
     pub fn register(&self, interests: impl IntoIterator<Item = Interest>) -> Watch {
         let interests: Vec<_> = interests.into_iter().collect();
         let pending = Pending::default();

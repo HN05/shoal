@@ -1316,10 +1316,11 @@ does its report that lists the space, in the write that drops the hub's
 package, since the machine may remove the space before a lost answer is asked
 again. When the answer is lost, an importing hand-over has the hub ask that
 machine again, saying it claimed the space already. The machine answers once
-the space is there and prepared. It answers at once when the space is not
-there, since its import recorded the space before it claimed it: the machine
-removed the space since, or the import did not open it, which `shoal restore`
-does. It never imports the package again, which would bring back a removed
+the space is there and prepared. During preparation it watches the space
+and its worktree for changes. It answers at once when the space is absent.
+The import recorded the space before claiming it, so the machine has since
+removed the space or the import left it for `shoal restore` to open.
+It never imports the package again, which would bring back a removed
 space. A continuing hand-over, which no claim reached, ends, and the space
 stays where it was. However it reached claimed, the hub then has the machine
 it left retire its copy. A restart of the hub resumes each released,

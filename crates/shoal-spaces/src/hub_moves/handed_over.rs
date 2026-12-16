@@ -92,10 +92,9 @@ impl Spaces {
         if space.worktree().is_none() {
             return Ok(());
         }
-        // Subscribe before reading, so a change in between still wakes.
-        let mut changed = self.store.watch_changes();
+        let mut changed = shoal_store::lifecycle::watch(&self.store, &space.id);
         while self.workspace_by_id(&space.id).await?.state == WorkspaceState::Preparing {
-            changed.changed().await?;
+            changed.changed().await;
         }
         Ok(())
     }

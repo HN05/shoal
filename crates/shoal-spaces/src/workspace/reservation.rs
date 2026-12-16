@@ -104,13 +104,14 @@ impl Spaces {
         id: &SpaceId,
         wanted: impl Fn() -> Result<()>,
     ) -> Result<Generation> {
-        // Subscribe before reading, so a change in between still wakes.
-        let mut changed = self.store.watch_changes();
+        let mut changed = store::lifecycle::watch(&self.store, id);
         loop {
             wanted()?;
             match self.lifecycle(id).await? {
                 None => bail!("workspace no longer exists"),
-                Some(lifecycle) if lifecycle.state.passes() => changed.changed().await?,
+                Some(lifecycle) if lifecycle.state.passes() => {
+                    changed.changed().await;
+                }
                 Some(lifecycle) => return Ok(lifecycle.generation),
             }
         }

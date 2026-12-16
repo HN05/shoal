@@ -12,13 +12,8 @@ use super::{NOT_HERE, Recorded};
 use crate::daemon::Lifecycles;
 
 impl Recorded {
-    /// Where the lifecycle of the workspace `id` stands, while it exists.
-    async fn lifecycle(&self, id: &SpaceId) -> Result<Option<Lifecycle>> {
-        let id = id.to_owned();
-        let store = self.store();
-        store
-            .write(move |db| Ok(shoal_store::lifecycle::lifecycle(&db.state(), &id)))
-            .await
+    fn lifecycle(&self, id: &SpaceId) -> Option<Lifecycle> {
+        shoal_store::lifecycle::lifecycle(&self.store().state(), id)
     }
 }
 
@@ -111,7 +106,7 @@ impl Lifecycles for Recorded {
         seen: Option<Generation>,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
-            Ok(match self.lifecycle(id).await? {
+            Ok(match self.lifecycle(id) {
                 Some(lifecycle) => lifecycle.state.passes() || seen != Some(lifecycle.generation),
                 None => seen.is_some(),
             })
@@ -119,7 +114,7 @@ impl Lifecycles for Recorded {
     }
 
     fn lifecycle_generation<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Generation>> {
-        Box::pin(async move { Ok(self.lifecycle(id).await?.context(NOT_HERE)?.generation) })
+        Box::pin(async move { Ok(self.lifecycle(id).context(NOT_HERE)?.generation) })
     }
 
     fn await_reservation_end<'a>(
@@ -128,14 +123,14 @@ impl Lifecycles for Recorded {
         wanted: &'a (dyn Fn() -> Result<()> + Send + Sync),
     ) -> BoxFuture<'a, Result<Generation>> {
         Box::pin(async move {
-            let store = self.store();
-            let mut changed = store.watch_changes();
+            let mut changed = shoal_store::lifecycle::watch(&self.store(), id);
             loop {
                 wanted()?;
-                match self.lifecycle(id).await?.context(NOT_HERE)? {
-                    lifecycle if lifecycle.state.passes() => changed.changed().await?,
-                    lifecycle => return Ok(lifecycle.generation),
+                let lifecycle = self.lifecycle(id).context(NOT_HERE)?;
+                if !lifecycle.state.passes() {
+                    return Ok(lifecycle.generation);
                 }
+                changed.changed().await;
             }
         })
     }

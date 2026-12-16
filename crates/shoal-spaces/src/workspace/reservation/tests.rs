@@ -49,3 +49,50 @@ async fn active_creation_refuses_lifecycle_reservations() -> Result<()> {
     fixture.store.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn reservation_waits_follow_only_their_workspace_through_release_or_removal() -> Result<()> {
+    use shoal_store::test_support::{seeds, watches::poll_pending};
+    use std::cell::Cell;
+
+    let fixture = Fixture::new().await;
+    let repo = fixture.repository("repo").await;
+    let first = fixture
+        .create_workspace(&repo.id, "one".into(), None, None, None)
+        .await?;
+    let second = fixture
+        .create_workspace(&repo.id, "two".into(), None, None, None)
+        .await?;
+    let spaces = &fixture.spaces;
+    for id in [&first.id, &second.id] {
+        spaces.set_state(id, WorkspaceState::Updating, None).await?;
+    }
+    let before = spaces.lifecycle_generation(&first.id).await?;
+    let checks = Cell::new(0);
+    let mut released = std::pin::pin!(spaces.await_reservation_end(&first.id, || {
+        checks.set(checks.get() + 1);
+        Ok(())
+    }));
+    let mut removed = std::pin::pin!(spaces.await_reservation_end(&second.id, || Ok(())));
+    let ready = poll_pending(released.as_mut());
+    let gone = poll_pending(removed.as_mut());
+
+    spaces
+        .set_state(&first.id, WorkspaceState::Ready, None)
+        .await?;
+    assert_eq!((ready.count(), gone.count()), (1, 0));
+    let after = released.await?;
+    assert_ne!(before, after);
+    assert_eq!(after, spaces.lifecycle_generation(&first.id).await?);
+    assert_eq!(checks.get(), 2);
+
+    let lost = second.id.clone();
+    fixture
+        .store
+        .write(move |tx| seeds::forget_space(tx, &lost))
+        .await?;
+    assert_eq!(gone.count(), 1);
+    let error = removed.await.unwrap_err();
+    assert!(error.to_string().contains("no longer exists"), "{error:#}");
+    Ok(())
+}

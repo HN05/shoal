@@ -747,7 +747,7 @@ async fn command_started_during(
         .reserve_lifecycle(&workspace.id, held)
         .await
         .unwrap();
-    let watchers = manager.store.change_watchers();
+    let watchers = manager.store.record_watchers();
     let start = {
         let manager = manager.clone();
         let id = workspace.id.clone();
@@ -768,11 +768,8 @@ async fn command_started_during(
                 .await
         })
     };
-    // The start subscribes and queues its read of the state in one poll,
-    // and the store runs its operations in order, so what the caller writes
-    // next comes after that read, which finds `held`.
     bounded(async {
-        while manager.store.change_watchers() == watchers && !start.is_finished() {
+        while manager.store.record_watchers() == watchers && !start.is_finished() {
             tokio::task::yield_now().await;
         }
     })

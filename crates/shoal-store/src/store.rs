@@ -329,11 +329,9 @@ impl Store {
         self.worker.published.subscribe()
     }
 
-    /// How many waits watch the store's changes now, which tells a test
-    /// that a wait it started waits.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn change_watchers(&self) -> usize {
-        self.worker.changed.receiver_count()
+    pub fn record_watchers(&self) -> usize {
+        self.live.watchers.count()
     }
 
     /// Whether [`Self::shutdown`] has begun, after which every operation

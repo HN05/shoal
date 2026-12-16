@@ -11,7 +11,7 @@ use crate::{Spaces, stand_in::Fixture};
 /// test writes next comes after that read.
 async fn until_watching<T>(spaces: &Spaces, watchers: usize, task: &tokio::task::JoinHandle<T>) {
     let watching = async {
-        while spaces.store.change_watchers() == watchers && !task.is_finished() {
+        while spaces.store.record_watchers() == watchers && !task.is_finished() {
             tokio::task::yield_now().await;
         }
     };
@@ -37,7 +37,7 @@ async fn a_chat_waits_until_the_workspace_it_follows_is_prepared() {
         .await
         .unwrap();
     let arrived = spaces.find_space(&workspace.id).await.unwrap().unwrap();
-    let watchers = spaces.store.change_watchers();
+    let watchers = spaces.store.record_watchers();
     let waiting = tokio::spawn({
         let spaces = spaces.clone();
         async move { spaces.wait_until_prepared(&arrived).await }
@@ -67,7 +67,7 @@ async fn a_repeated_ask_for_a_space_this_machine_claimed_answers_once_it_is_prep
         .reserve_lifecycle(&workspace.id, WorkspaceState::Preparing)
         .await
         .unwrap();
-    let watchers = spaces.store.change_watchers();
+    let watchers = spaces.store.record_watchers();
     let asked = tokio::spawn({
         let (spaces, daemon, id) = (spaces.clone(), fixture.daemon.clone(), workspace.id.clone());
         async move {

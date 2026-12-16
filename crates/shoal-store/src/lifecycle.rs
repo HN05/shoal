@@ -7,8 +7,11 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::state::WorkspaceState;
 
-use crate::State;
+use crate::space_records::{BY_WORKTREE, SpaceKind};
+use crate::watches::{Interest, Route, Watch};
+use crate::workspace_records::WorkspaceKind;
 use crate::write::{CommitFlag, Write};
+use crate::{Key, State, Store};
 
 /// How many times a workspace's lifecycle state has changed, which the
 /// store counts on each change.
@@ -18,6 +21,29 @@ pub struct Generation(i64);
 pub struct Lifecycle {
     pub state: WorkspaceState,
     pub generation: Generation,
+}
+
+struct WorkingSpaces;
+
+impl Route for WorkingSpaces {
+    type Source = WorkspaceKind;
+    type Target = SpaceKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        [before, after]
+            .into_iter()
+            .flat_map(|state| state.find::<SpaceKind>(&BY_WORKTREE, key))
+            .map(|space| Key::new(space.id.as_str()))
+            .collect()
+    }
+}
+
+pub fn watch(store: &Store, id: &SpaceId) -> Watch {
+    let key = Key::new(id.as_str());
+    store.watch_records([
+        Interest::one::<SpaceKind>(key.clone()),
+        Interest::one::<WorkingSpaces>(key),
+    ])
 }
 
 /// Whether the worktree the space `id` works in is recorded in `state`.

@@ -875,9 +875,11 @@ unmerge whose start falls in one waits for it to end. It is then prepared again
 for the workspace the operation leaves. The window is Shoal's own, not a reason
 the command cannot run.
 
-The store counts each workspace's lifecycle changes. A start whose
-registration fails after such an operation came and went since its first look
-is prepared again too, since the worktree may have been unverifiable meanwhile.
+A waiting registration watches its space and the lifecycle of the worktree
+the space uses. The store counts each workspace's lifecycle changes. If a
+registration fails after an operation began and ended since the first look,
+the daemon prepares the start again. The worktree may have been unverifiable
+during the operation.
 
 Removal, a failure and setup still refuse the command. They may wait for other
 work first. They refuse an agent's registration the same way. That
