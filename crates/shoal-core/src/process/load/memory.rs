@@ -243,6 +243,19 @@ pub fn disk_swap_free() -> Result<u64> {
     Ok(0)
 }
 
+/// The bytes of swap on disk free now, beside any zram device, which
+/// memory running past admission's plan may fill without failing work:
+/// none without swap on disk, or off Linux. Zram holds its pages in RAM.
+#[cfg(target_os = "linux")]
+pub fn overrun_swap_free() -> Result<u64> {
+    disk_swap_free_in(&read_swaps()?)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn overrun_swap_free() -> Result<u64> {
+    Ok(0)
+}
+
 /// The swap devices and files `/proc/swaps` lists, empty for a kernel built
 /// without swap, which has no such file.
 #[cfg(target_os = "linux")]

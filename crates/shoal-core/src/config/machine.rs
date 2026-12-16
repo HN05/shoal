@@ -241,6 +241,13 @@ impl Machine {
         self.load.swap_covers_reserve()
     }
 
+    /// How far memory may run past admission's plan, and for how long,
+    /// where `swap_free` bytes of swap on disk are free: what `load` sets,
+    /// unless the overload settings override it.
+    pub fn overrun_margin(&self, swap_free: u64) -> overload::OverrunMargin {
+        (self.overload.memory).overrun_margin(self.load, swap_free)
+    }
+
     /// `[machine]` of this machine's own global file over the shared
     /// file's, with each `same_as` reference followed and the overload
     /// thresholds the files leave out following `load`.

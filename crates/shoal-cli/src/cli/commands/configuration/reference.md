@@ -201,6 +201,8 @@ enabled = true                 # Opt out with false
 used_percent = 95              # RAM in use; Linux only; 50–99
 stall_percent = 7              # Full memory stall; Linux only; 1–99
 sustained_seconds = 10         # How long the stall must hold
+overrun_gib = 4                # How far memory may run past the plan; Linux
+overrun_minutes = 2            # How long it may; Linux
 
 [machine.overload.cpu]
 enabled = false                # Opt in to CPU warnings with true
@@ -248,6 +250,16 @@ Admission keeps the margins of the running builds' estimates free below the
 memory warning, as a reserve for mispredictions. Under `balanced` and `full`,
 free swap on disk holds that reserve instead, up to what is free. Under
 `light`, beside zram and without swap, it stays in RAM.
+
+`load` also sets how far memory may run past admission's plan before
+protection pauses or stops work, and for how long: the overrun's margin. A run
+predicted to free enough within it is left to end. Under `light` there is
+none. Under `balanced` it is half the free swap on disk for two minutes, and
+under `full` all of it for ten. Zram holds its pages in RAM, so it gives
+none, and neither does a machine without swap on disk. `overrun_gib` and
+`overrun_minutes` set either part instead, and 0 turns the margin off. Full
+stall past its stop level ends any overrun. See
+[overruns](../../../../../../docs/reference/load.md#overruns).
 
 Memory percentages apply on Linux; macOS uses its native pressure levels.
 

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +38,18 @@ impl Load {
     /// goes to swap by plan.
     pub(super) fn swap_covers_reserve(self) -> bool {
         self != Self::Light
+    }
+
+    /// The share of the free swap on disk, in percent, that memory may run
+    /// past admission's plan by, and for how long, before the overrun
+    /// hurts: none on a machine the user sits at, a misprediction now and
+    /// then on a shared one, and the whole of it on a dedicated one.
+    fn overrun(self) -> (u8, Duration) {
+        match self {
+            Self::Light => (0, Duration::ZERO),
+            Self::Balanced => (50, Duration::from_secs(2 * 60)),
+            Self::Full => (100, Duration::from_secs(10 * 60)),
+        }
     }
 
     /// The share of busy CPU time, in percent, past which agents hear of it
@@ -116,6 +130,10 @@ pub struct Memory {
     pub used_percent: u8,
     pub stall_percent: u8,
     pub sustained_seconds: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overrun_gib: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overrun_minutes: Option<u64>,
 }
 
 impl Default for Memory {
@@ -125,6 +143,31 @@ impl Default for Memory {
             used_percent: Load::default().memory().stop,
             stall_percent: Load::default().memory_stall().stop,
             sustained_seconds: 10,
+            overrun_gib: None,
+            overrun_minutes: None,
+        }
+    }
+}
+
+/// How far memory may run past admission's plan, and for how long, before
+/// the overrun hurts the machine's work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverrunMargin {
+    pub bytes: u64,
+    pub lasts: Duration,
+}
+
+impl Memory {
+    /// The margin under `load` where `swap_free` bytes of swap on disk are
+    /// free, as far as the settings leave it to `load`.
+    pub(super) fn overrun_margin(&self, load: Load, swap_free: u64) -> OverrunMargin {
+        let (percent, lasts) = load.overrun();
+        let share = u128::from(swap_free) * u128::from(percent) / 100;
+        OverrunMargin {
+            bytes: (self.overrun_gib)
+                .map_or(u64::try_from(share).unwrap_or(u64::MAX), |gib| gib << 30),
+            lasts: (self.overrun_minutes)
+                .map_or(lasts, |minutes| Duration::from_secs(minutes * 60)),
         }
     }
 }
@@ -316,6 +359,22 @@ impl Overload {
             "machine.overload.memory.sustained_seconds",
             self.memory.sustained_seconds <= 86400,
             format_args!("machine.overload.memory.sustained_seconds must be between 0 and 86400"),
+        )?;
+        crate::config_error::ensure(
+            "machine.overload.memory.overrun_gib",
+            self.memory
+                .overrun_gib
+                .is_none_or(|gib| gib <= MAX_FREE_GIB),
+            format_args!(
+                "machine.overload.memory.overrun_gib must be between 0 and {MAX_FREE_GIB}"
+            ),
+        )?;
+        crate::config_error::ensure(
+            "machine.overload.memory.overrun_minutes",
+            self.memory
+                .overrun_minutes
+                .is_none_or(|minutes| minutes <= 1440),
+            format_args!("machine.overload.memory.overrun_minutes must be between 0 and 1440"),
         )?;
         crate::config_error::ensure_combination(
             &[

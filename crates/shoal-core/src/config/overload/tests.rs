@@ -60,6 +60,8 @@ fn settings_are_bounded() {
         "[warning]\ncpu_sustained_seconds = 0",
         "[warning]\ndisk_free_gib = 0",
         "[warning]\nrepeat_minutes = 0",
+        "[memory]\noverrun_gib = 1048577",
+        "[memory]\noverrun_minutes = 1441",
     ] {
         let config: Overload = toml::from_str(text).unwrap();
         assert!(config.validate().is_err(), "{text}");
@@ -89,4 +91,34 @@ fn disk_levels_may_coincide_at_the_upper_bound() {
     settings.disk.reset_free_gib = MAX_FREE_GIB;
     settings.validate().unwrap();
     assert_eq!(settings.disk.reset_free_bytes(), 1 << 50);
+}
+
+#[test]
+fn load_sets_the_overrun_margin_from_free_swap() {
+    let memory = Memory::default();
+    let swap = 8 << 30;
+    let light = memory.overrun_margin(Load::Light, swap);
+    let balanced = memory.overrun_margin(Load::Balanced, swap);
+    let full = memory.overrun_margin(Load::Full, swap);
+
+    assert_eq!(light.bytes, 0);
+    assert_eq!(balanced.bytes, 4 << 30);
+    assert_eq!(full.bytes, swap);
+    assert!(balanced.lasts < full.lasts, "{balanced:?} {full:?}");
+    assert_eq!(memory.overrun_margin(Load::Full, 0).bytes, 0);
+}
+
+#[test]
+fn overrun_settings_override_the_margin_load_sets() {
+    let memory: Memory = toml::from_str("overrun_gib = 2\noverrun_minutes = 1").unwrap();
+
+    let margin = memory.overrun_margin(Load::Light, 8 << 30);
+
+    assert_eq!(
+        margin,
+        OverrunMargin {
+            bytes: 2 << 30,
+            lasts: Duration::from_secs(60),
+        }
+    );
 }
