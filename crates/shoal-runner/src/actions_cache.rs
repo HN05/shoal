@@ -7,7 +7,10 @@ use shoal_protocol::model::Repository;
 use entries::Entries;
 
 mod entries;
+mod routes;
+mod scopes;
 mod selection;
+mod signed;
 
 pub use selection::EntryId;
 
