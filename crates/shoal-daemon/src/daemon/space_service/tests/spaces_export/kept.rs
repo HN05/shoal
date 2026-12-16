@@ -84,6 +84,10 @@ async fn hand_over(
             .unwrap()
             .is_some()
     );
+    import_kept(importing, file).await
+}
+
+async fn import_kept(importing: &crate::daemon::Manager, file: std::path::PathBuf) -> Space {
     let import = PackageImport {
         package: PackageSource::File(file.clone()),
         parent: None,
@@ -632,6 +636,122 @@ async fn restore_retained(offline: bool) -> anyhow::Result<()> {
     for notice in [restore, removal] {
         let reply = deliver(&receiver.hub, &*receiver, notice.clone()).await?;
         assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+        assert_eq!(thread().await?.resolution, None);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn exporting_before_confirmation_preserves_the_importers_undo() -> anyhow::Result<()> {
+    use shoal_hub::test_support::{
+        deliver, held_calls, join_stand_in, report_restores, save_membership, send_outbox,
+    };
+    use shoal_protocol::{
+        assignments::Done,
+        files::Attacher,
+        hub::{
+            link::{Call, Reply},
+            notices::{NoticeId, NoticeSequence},
+        },
+        threads::{CloseCause, Outcome},
+    };
+    use std::sync::{Arc, Mutex};
+    let (directory, first) = test_support::manager().await;
+    let (_b, next) = test_support::manager().await;
+    let (_c, receiver) = test_support::manager().await;
+    let writer = test_support::chat(&first, "writer", "chat", None, None).await;
+    let selector = SpaceSelector::id(&writer.id);
+    let number = local_thread(&receiver, writer.id.clone()).await?;
+    let thread = || {
+        receiver
+            .coordination
+            .thread(&*receiver, Caller::root(), number)
+    };
+    first.spaces.retire_space(&*first, &writer).await?;
+    first
+        .store
+        .write(|tx| {
+            let hub = (
+                "https://hub.example.com",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            );
+            save_membership(tx, "desk", "desk", hub)
+        })
+        .await?;
+    first
+        .spaces
+        .restore_space(&*first, &selector, None, Caller::root())
+        .await?;
+    first
+        .spaces
+        .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
+        .await?;
+    let file = directory.path().join("pending.shoal");
+    let current = space(&first, &writer.id).await;
+    first
+        .spaces
+        .write_kept_package(&*first, &current, file.clone())
+        .await?;
+
+    test_support::away_on_offline_machine(&next, None).await;
+    next.store
+        .write(|tx| {
+            shoal_hub::notices::continue_sequence(
+                tx,
+                &SpaceId::from("earlier"),
+                NoticeSequence {
+                    issued: 10,
+                    ..Default::default()
+                },
+            )
+        })
+        .await?;
+    let desk = shoal_ids::member_ids::MemberId::from("desk");
+    report_restores(&next.hub, &*next, &first.hub, &desk).await?;
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let saved = sent.clone();
+    let _link = join_stand_in(&first.hub, "desk", move |call| {
+        if let Call::SubmitNotice {
+            member: Some(sender),
+            number: Some(number),
+            notice,
+        } = call
+        {
+            let id = NoticeId { sender, number };
+            saved
+                .lock()
+                .unwrap()
+                .push(Call::DeliverNotice { id, notice });
+        }
+        Reply::Delivered
+    })
+    .await;
+    send_outbox(&first.hub, &*first).await;
+    let sent = sent.lock().unwrap().clone();
+    let [_, close] = sent.as_slice() else {
+        panic!("{sent:?}")
+    };
+    import_kept(&next, file).await;
+    next.spaces
+        .mark_space_done(&*next, &selector, Done::default(), &Attacher::User)
+        .await?;
+    next.spaces.undo_space_done(&*next, &selector).await?;
+    send_outbox(&next.hub, &*next).await;
+    let held = held_calls(&next.store.state());
+    let [(_, import), (_, done), (_, undo)] = held.as_slice() else {
+        panic!("{held:?}")
+    };
+    for call in [close, import, done] {
+        deliver(&receiver.hub, &*receiver, call.clone()).await?;
+        assert_eq!(
+            thread().await?.resolution.map(|r| r.outcome),
+            Some(Outcome::Closed {
+                cause: CloseCause::Completion
+            })
+        );
+    }
+    for call in [undo, close] {
+        deliver(&receiver.hub, &*receiver, call.clone()).await?;
         assert_eq!(thread().await?.resolution, None);
     }
     Ok(())
