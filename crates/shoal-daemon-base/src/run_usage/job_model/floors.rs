@@ -5,11 +5,36 @@ use super::{JobFloor, Observation};
 const MOST_FLOORS: usize = 2;
 
 /// What runs stopped past their estimate need at least, each from the jobs
-/// it ran on, the fewest jobs first and each higher than those before it.
-/// A whole run clears the floors of as many jobs as it ran or fewer: it
-/// says nothing of more jobs. A floor of no bytes is none.
+/// it ran on. A whole run clears the floors of as many jobs as it ran or
+/// fewer: it says nothing of more jobs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Floors([JobFloor; MOST_FLOORS]);
+pub struct Floors([Kept; MOST_FLOORS]);
+
+/// A floor of `bytes` from `from` jobs on, which a whole run of `until`
+/// jobs or more clears. Stops merged into one floor hold from the fewest
+/// jobs any ran and clear only past the most. A floor of no bytes is none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Kept {
+    from: u32,
+    until: u32,
+    bytes: u64,
+}
+
+impl Kept {
+    /// Whether `other` holds wherever and as long as this one does.
+    fn covered_by(&self, other: &Self) -> bool {
+        other.from <= self.from && other.until >= self.until && other.bytes >= self.bytes
+    }
+
+    /// One floor that holds wherever and as long as either does.
+    fn merged(self, other: Self) -> Self {
+        Self {
+            from: self.from.min(other.from),
+            until: self.until.max(other.until),
+            bytes: self.bytes.max(other.bytes),
+        }
+    }
+}
 
 impl Floors {
     /// The floors `runs` leave, the earliest first: each with the jobs it
@@ -32,45 +57,50 @@ impl Floors {
 
     /// The bytes a run at `jobs` needs at least.
     pub fn at(&self, jobs: u32) -> u64 {
-        (self.iter())
-            .filter(|floor| floor.jobs <= jobs)
+        (self.kept())
+            .filter(|floor| floor.from <= jobs)
             .map(|floor| floor.bytes)
             .max()
             .unwrap_or(0)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &JobFloor> {
+    fn kept(&self) -> impl Iterator<Item = &Kept> {
         self.0.iter().filter(|floor| floor.bytes > 0)
     }
 
     fn stopped(&mut self, floor: JobFloor) {
-        let mut floors: Vec<JobFloor> = self.iter().copied().chain([floor]).collect();
-        floors.sort_by_key(|floor| (floor.jobs, std::cmp::Reverse(floor.bytes)));
-        let mut rising: Vec<JobFloor> = Vec::new();
-        for floor in floors {
-            if floor.bytes > rising.last().map_or(0, |last| last.bytes) {
-                rising.push(floor);
-            }
+        let added = Kept {
+            from: floor.jobs,
+            until: floor.jobs,
+            bytes: floor.bytes,
+        };
+        let mut floors: Vec<Kept> = self.kept().copied().chain([added]).collect();
+        floors.sort_by_key(|floor| (floor.from, floor.until, floor.bytes));
+        floors.dedup();
+        let mut kept: Vec<Kept> = (floors.iter())
+            .filter(|floor| {
+                !(floors.iter()).any(|other| other != *floor && floor.covered_by(other))
+            })
+            .copied()
+            .collect();
+        // Past the most floors, the two of the most jobs merge, which only
+        // raises what a run needs and keeps each floor as long.
+        while kept.len() > MOST_FLOORS {
+            let last = kept.pop().expect("more floors than kept");
+            let before = kept.pop().expect("more floors than kept");
+            kept.push(before.merged(last));
         }
-        // Past the most floors, the floor of the most jobs holds from the
-        // jobs of the one before it, which only raises what fewer jobs need.
-        while rising.len() > MOST_FLOORS {
-            let last = rising.pop().expect("more floors than kept");
-            rising.last_mut().expect("more floors than kept").bytes = last.bytes;
-        }
-        self.set(rising);
+        self.set(kept);
     }
 
-    fn ran(&mut self, jobs: u32) {
-        let left: Vec<JobFloor> = self
-            .iter()
-            .copied()
-            .filter(|floor| floor.jobs > jobs)
+    pub(super) fn ran(&mut self, jobs: u32) {
+        let left: Vec<Kept> = (self.kept().copied())
+            .filter(|floor| floor.until > jobs)
             .collect();
         self.set(left);
     }
 
-    fn set(&mut self, floors: Vec<JobFloor>) {
+    fn set(&mut self, floors: Vec<Kept>) {
         self.0 = Default::default();
         for (slot, floor) in self.0.iter_mut().zip(floors) {
             *slot = floor;

@@ -945,8 +945,10 @@ nothing of fewer jobs, so it holds back no smaller grant, and two stops at
 different jobs each hold from their own. A whole run at as many jobs or more
 ends a stop's floor; one at fewer jobs leaves it. A stop whose jobs Shoal did
 not record, such as the lower bound a CI job carries from another machine,
-holds from one job. A model keeps two floors; past that, the floor of the
-most jobs holds from the jobs of the one before it.
+holds from one job, whatever floors its own runs set at more jobs. A model
+keeps two floors. Past that, the two of the most jobs merge into one floor at
+the higher peak. It holds from the fewer jobs, and only a whole run at the
+more jobs clears it.
 
 A build counted by its jobs counts everywhere at the same figures: its count
 at its jobs, and the margin per job at those jobs as its margin. A waiting

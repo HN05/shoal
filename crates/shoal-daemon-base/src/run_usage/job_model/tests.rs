@@ -147,6 +147,30 @@ fn a_whole_run_clears_the_floors_of_its_jobs_and_fewer() {
 }
 
 #[test]
+fn a_higher_stop_at_fewer_jobs_leaves_the_floor_of_more_jobs_to_its_own_clearing() {
+    let floors = floors(&[stopped(8, 20.0), stopped(2, 25.0), exact(2, 6.0)]);
+    assert_eq!((floors.at(2), gib(floors.at(8))), (0, 20.0));
+}
+
+#[test]
+fn merged_floors_clear_only_past_the_most_jobs_they_hold_for() {
+    let merged: Floors = [(1, 1), (4, 6), (8, 9)]
+        .map(|(jobs, gib)| JobFloor {
+            jobs,
+            bytes: gib * GIB,
+        })
+        .into_iter()
+        .collect();
+    let cleared = |jobs| {
+        let mut floors = merged;
+        floors.ran(jobs);
+        floors
+    };
+    assert_eq!(gib(cleared(4).at(8)), 9.0);
+    assert_eq!(cleared(8).at(16), 0);
+}
+
+#[test]
 fn a_stop_whose_jobs_shoal_did_not_record_holds_from_one_job() {
     let floors = Floors::of([
         (Some(4), Observation::Exact(8 * GIB)),

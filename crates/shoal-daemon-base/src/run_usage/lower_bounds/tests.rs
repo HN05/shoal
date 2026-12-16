@@ -164,3 +164,33 @@ fn a_stop_past_the_bound_the_job_carries_raises_it() {
 }
 
 mod properties;
+
+/// `run` with a curve of one read at `peak` that ran `jobs`.
+fn at_jobs(run: RunUsage, jobs: u32) -> RunUsage {
+    let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
+    recording.record(shoal_curves::Reading {
+        at: Duration::ZERO,
+        memory: run.peak_memory,
+        cpu: None,
+        concurrency: Some(jobs),
+        programs: Default::default(),
+        fifo: shoal_curves::FifoUse::Unknown,
+    });
+    RunUsage {
+        curve: recording.curve(),
+        ..run
+    }
+}
+
+#[test]
+fn a_carried_bound_holds_from_one_job_beside_a_higher_stop_at_more_jobs() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let one_job = (0..10).map(|at| at_jobs(run(at, 4 * GIB), 1));
+    record(db, one_job.chain([at_jobs(stopped(10, 20 * GIB), 8)]));
+
+    let jobs = expected_job_jobs(&db.state(), &repository(), &job(Some(12 * GIB)));
+
+    let floors = jobs.model.expect("its runs at one job fit").floors;
+    assert_eq!((floors.at(1), floors.at(8)), (12 * GIB, 20 * GIB));
+}

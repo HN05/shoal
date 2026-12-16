@@ -107,6 +107,40 @@ fn a_deficit_takes_tokens_from_the_lowest_ranked_builds_first() {
 }
 
 #[test]
+fn a_deficit_cuts_past_grants_a_floor_counts_alike_to_one_that_frees_memory() {
+    let model = JobModel {
+        base: 4 * GIB,
+        per_job: GIB,
+        fitted_jobs: 8,
+        margin_per_job: 0,
+        errors: EstimateSource::Own,
+        floors: [JobFloor {
+            jobs: 2,
+            bytes: 20 * GIB,
+        }]
+        .into_iter()
+        .collect(),
+    };
+    let mut floored = build("a", 7);
+    floored.1.per_job = PerJob {
+        model: Some(model),
+        ..PerJob::flat(GIB, 0, 0)
+    };
+    let short = Room {
+        overcommitted: 10 * GIB,
+        ..room(0)
+    };
+
+    let shed = grants(&[floored], Memory::Healthy, short, 15);
+
+    assert_eq!(
+        shed,
+        vec![(id("a"), 0)],
+        "two to eight jobs all count at 20 GiB"
+    );
+}
+
+#[test]
 fn tokens_yet_to_come_back_cover_a_deficit_first() {
     let mut shrinking = build("a", 2);
     shrinking.1.reported.circulating = 4;

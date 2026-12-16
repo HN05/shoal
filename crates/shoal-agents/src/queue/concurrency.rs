@@ -333,12 +333,17 @@ fn shed<K: Clone>(builds: &[(K, Controlled)], overcommitted: u64) -> Vec<(K, u32
     for (id, build) in builds.iter().rev() {
         let mut granted = build.granted;
         while overcommitted > 0 && granted > 0 {
-            let frees = build.freed_by_cutting_to(granted - 1) - build.freed_by_cutting_to(granted);
-            if frees == 0 {
+            // A floor can make several grants cost alike, so the cut passes
+            // over those to the first that frees anything.
+            let freed = build.freed_by_cutting_to(granted);
+            let Some(lower) = (0..granted)
+                .rev()
+                .find(|lower| build.freed_by_cutting_to(*lower) > freed)
+            else {
                 break;
-            }
-            overcommitted = overcommitted.saturating_sub(frees);
-            granted -= 1;
+            };
+            overcommitted = overcommitted.saturating_sub(build.freed_by_cutting_to(lower) - freed);
+            granted = lower;
         }
         if granted != build.granted {
             changed.push((id.clone(), granted));

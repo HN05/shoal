@@ -53,11 +53,16 @@ fn at_bound(bound: u64) -> Estimate {
 
 /// What the runs of the CI job `job` in `repository` say of its jobs, as
 /// [`super::expected_jobs`] does, with the lower bound `job` carries as the
-/// latest of its runs.
+/// latest of its runs. The bound holds from one job, so a floor of its
+/// own runs at more jobs never stands in for it.
 pub fn expected_job_jobs(state: &State, repository: &RepositoryId, job: &QueuedJob) -> Jobs {
     let key = RunKey::ci_job(job);
     let stored = Stored { state, repository };
-    let runs = bounded(&stored, &key, job.lower_bound);
+    let runs = Latest {
+        runs: &stored,
+        key: &key,
+        ran: job.lower_bound.map(|bound| stopped_run(bound, None)),
+    };
     jobs_from(state, repository, &key, &runs)
 }
 
