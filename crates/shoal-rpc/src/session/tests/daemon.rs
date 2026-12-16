@@ -440,3 +440,22 @@ async fn resolves_selectors_alone_and_in_sets() {
     );
     assert_eq!(error_code(&missing).1, Some("not_found"), "{missing}");
 }
+
+#[tokio::test]
+async fn input_that_ends_while_a_subscription_opens_still_ends_the_session() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let subscribe = user
+        .request(
+            "shoal/subscriptions/subscribe",
+            json!({"topics": ["spaces"]}),
+        )
+        .await;
+
+    let sent = user.disconnect().await;
+
+    let answered = (sent.iter())
+        .filter(|message| message["id"] == json!(subscribe))
+        .count();
+    assert_eq!(answered, 1, "{sent:?}");
+}

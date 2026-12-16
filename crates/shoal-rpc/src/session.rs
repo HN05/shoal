@@ -370,7 +370,9 @@ impl<D: Daemon + Clone + Send + Sync + 'static> Session<D> {
     }
 
     /// Cancel every pending call that may still stop, and end every
-    /// subscription; calls that write run to their end.
+    /// subscription once the calls ended; calls that write run to their
+    /// end. A subscribe call that completes despite its cancellation starts
+    /// its subscription before the subscriptions end.
     async fn close(mut self) {
         {
             let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
@@ -381,8 +383,8 @@ impl<D: Daemon + Clone + Send + Sync + 'static> Session<D> {
                 let _ = cancel.send(());
             }
         }
-        self.connection.subscriptions.close().await;
         while self.calls.join_next().await.is_some() {}
+        self.connection.subscriptions.close().await;
     }
 }
 
