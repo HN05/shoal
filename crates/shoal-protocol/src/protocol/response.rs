@@ -374,6 +374,7 @@ response_bodies! {
     Members(Box<crate::entities::Members>),
     StatusLines(Box<crate::status_lines::StatusLines>),
     Overview(Box<crate::sections::Overview>),
+    EntityLabels(crate::labels::Report),
     Section(Box<crate::sections::Content>),
     LocatedSpaces(Vec<crate::model::Located>),
     SpacesEverywhere(Vec<crate::model::EverywherePart>),

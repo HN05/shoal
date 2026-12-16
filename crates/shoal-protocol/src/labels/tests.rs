@@ -34,3 +34,25 @@ fn owners_protect_their_states_on_addition_and_removal() {
         change.check(owner).unwrap_err();
     }
 }
+
+#[test]
+fn counts_include_each_visible_owner_once_until_the_last_use_disappears() {
+    let mut space = Group::new("s1", Owner::Space, Sources::default());
+    space.labels.insert("gpu=amd", Source::Record);
+    assert!(space.matches("gpu=amd:-gpu"));
+    let mut repo = Group::new("r1", Owner::Repository, Sources::default());
+    for layer in [ConfigLayer::LocalConfig, ConfigLayer::SharedRepository] {
+        repo.labels.insert("gpu=amd", Source::Config(layer));
+    }
+    let mut report = Report {
+        entities: vec![space.clone(), space, repo],
+        ..Default::default()
+    };
+    report.aggregate();
+    assert_eq!(
+        report.counts["gpu=amd"],
+        BTreeMap::from([(Owner::Space, 1), (Owner::Repository, 1)])
+    );
+    report.aggregate();
+    assert!(!report.counts.contains_key("gpu=amd"), "{report:?}");
+}

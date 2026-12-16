@@ -22,6 +22,7 @@ use super::super::{
 use crate::protocol::{Body, Operation, OverviewMethod};
 
 mod forge_sections;
+mod labels;
 mod machine_sections;
 mod space_sections;
 mod thread_sections;
@@ -37,6 +38,13 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
+        OverviewMethod::ViewLabels { target, space } => {
+            let context =
+                super::spaces::resolution_context(manager, caller, space.as_ref()).await?;
+            Body::EntityLabels(
+                labels::read(manager, caller, context.as_ref(), target.as_deref()).await?,
+            )
+        }
         OverviewMethod::ViewOverview {
             selector,
             space,
@@ -308,7 +316,7 @@ impl Checked for OverviewMethod {
     /// The resolver checks that the caller reads the entity.
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } => None,
+            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => None,
         }
     }
 }

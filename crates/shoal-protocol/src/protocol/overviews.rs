@@ -12,6 +12,10 @@ use crate::space_names::SpaceSelector;
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OverviewMethod {
+    ViewLabels {
+        target: Option<String>,
+        space: Option<SpaceSelector>,
+    },
     /// The overview of the entity `selector` names. Answers with
     /// [`super::Body::Overview`].
     ViewOverview {
@@ -41,13 +45,13 @@ pub enum OverviewMethod {
 impl OverviewMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } => true,
+            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => true,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } => true,
+            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => true,
         }
     }
 
@@ -55,13 +59,15 @@ impl OverviewMethod {
     /// another machine's records are replicated here.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } => Forwarding::Never,
+            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => {
+                Forwarding::Never
+            }
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } => None,
+            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => None,
         }
     }
 }

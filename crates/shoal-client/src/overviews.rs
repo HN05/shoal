@@ -47,3 +47,11 @@ pub async fn section(
     let content: Box<Content> = request(daemon, method).await?;
     Ok(*content)
 }
+
+pub async fn labels(
+    daemon: &impl Daemon,
+    target: Option<String>,
+    space: Option<SpaceSelector>,
+) -> Result<shoal_protocol::labels::Report> {
+    request(daemon, OverviewMethod::ViewLabels { target, space }).await
+}
