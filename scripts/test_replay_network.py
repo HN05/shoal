@@ -17,6 +17,15 @@ class ReplayCommandTests(unittest.TestCase):
             "--machine", "laptop:24:a.db", "--machine", "server:96:b.db",
             "--intermittent", "laptop", "--estimates", "calibrated", "--hours", "6", "--json"])
 
+    def test_copies_stay_in_the_copy_directory_whatever_the_machine_names(self):
+        options = replay_network.parse([
+            "--machine", "../../state", "24", "a.db", "--machine", "/tmp/b", "48", "b.db"])
+
+        copies = replay_network.copy_paths(options)
+
+        self.assertEqual([copy.parent for copy in copies], [replay_network.COPIES] * 2)
+        self.assertEqual(len(set(copies)), 2)
+
     def test_refuses_two_machines_of_one_name(self):
         with self.assertRaises(SystemExit):
             replay_network.parse([

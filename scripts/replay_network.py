@@ -51,12 +51,20 @@ def parse(argv):
     names = [name for name, _, _ in options.machine]
     if len(set(names)) != len(names):
         parser.error("each --machine needs a name of its own")
+    if any(":" in name for name in names):
+        parser.error("a --machine name holds no ':', which separates the replay's fields")
     return options
+
+
+def copy_paths(options):
+    # Name the copies by position: a machine's name is only a label, and
+    # copy_store replaces whatever file it writes to.
+    return [COPIES / f"machine-{index}.db" for index in range(len(options.machine))]
 
 
 def main(argv):
     options = parse(argv)
-    copies = [COPIES / f"{name}.db" for name, _, _ in options.machine]
+    copies = copy_paths(options)
     for (_, _, store), copy in zip(options.machine, copies):
         copy_store(store, copy)
     return subprocess.run(replay_command(copies, options), cwd=ROOT, check=False).returncode
