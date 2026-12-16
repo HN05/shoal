@@ -68,6 +68,25 @@ pub fn read_since(db: &Read<'_>, since: UnixTime) -> Result<Recorded> {
 /// The recording of the work `recorded` holds, on a machine of `memory`,
 /// and the waits it leaves out.
 pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
+    recording_from(recorded, memory, None)
+}
+
+/// The recording of the work `recorded` holds, on a machine of `memory`
+/// whose replay begins at `start` with the other machines of a network,
+/// and the waits it leaves out.
+pub fn recording_at(recorded: Recorded, memory: Memory, start: UnixTime) -> (Recording, LeftOut) {
+    recording_from(recorded, memory, Some(start))
+}
+
+/// The recording of `recorded` on a machine of `memory`, whose runs and
+/// memory outside Shoal that came before `start` tell what the replay
+/// knows as it begins. Without `start`, the runs split at the first wait
+/// and the memory outside at the first arrival the recording keeps.
+fn recording_from(
+    recorded: Recorded,
+    memory: Memory,
+    start: Option<UnixTime>,
+) -> (Recording, LeftOut) {
     let Recorded {
         waits,
         runs,
@@ -75,7 +94,7 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
         origins,
         seed_requests: _,
     } = recorded;
-    let first = waits.iter().map(|started| started.wait.queued_at).min();
+    let first = start.or_else(|| waits.iter().map(|started| started.wait.queued_at).min());
     let (before, mut runs): (Vec<_>, Vec<_>) =
         (runs.into_iter()).partition(|run| first.is_some_and(|first| run.usage.ended_at < first));
     let mut ends: HashMap<SpaceId, Vec<UnixTime>> = HashMap::new();
@@ -128,7 +147,7 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
             pooled: wait.pooled,
         });
     }
-    let arrived = arrivals.iter().map(|arrival| arrival.at).min();
+    let arrived = start.or_else(|| arrivals.iter().map(|arrival| arrival.at).min());
     let recording = Recording {
         memory,
         outside: outside(origins, arrived),

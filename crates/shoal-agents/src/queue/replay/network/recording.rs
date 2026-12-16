@@ -39,32 +39,33 @@ pub fn network(machines: Vec<MachineRecorded>) -> (Network, BTreeMap<String, Lef
         moves: HashMap::new(),
     };
     let mut left_out = BTreeMap::new();
+    let Some(start) = first_wait(&machines) else {
+        return (network, left_out);
+    };
     for machine in machines {
-        let (built, pooled, left) = split(machine, &moves);
+        let (built, pooled, left) = split(machine, &moves, start);
         left_out.insert(built.name.clone(), left);
         network.machines.push(built);
         network.pooled.extend(pooled);
-    }
-    let first = first_arrival(&network);
-    for machine in &mut network.machines {
-        let runs = std::mem::take(&mut machine.seed_runs);
-        machine.seed_runs = before(runs, first);
     }
     network.moves = moves;
     (network, left_out)
 }
 
-/// The network's machine of `machine`, with all its seed builds' runs, the
-/// pooled work it claimed, and the waits its recording leaves out, where
-/// each origin's default branch moved as `moves` says.
+/// The network's machine of `machine`, with the runs of its seed builds
+/// before `start`, where the replay of every machine begins; the pooled
+/// work it claimed; and the waits its recording leaves out, where each
+/// origin's default branch moved as `moves` says.
 fn split(
     machine: MachineRecorded,
     moves: &HashMap<String, Vec<UnixTime>>,
+    start: UnixTime,
 ) -> (NetworkMachine, Vec<PooledArrival>, LeftOut) {
     let seed_runs = seed_runs(&machine.recorded.runs);
     let runs_jobs = job_origins(&machine);
     let origins = machine.origins;
-    let (mut recording, left_out) = recording::recording(machine.recorded, machine.memory);
+    let (mut recording, left_out) =
+        recording::recording_at(machine.recorded, machine.memory, start);
     let (claimed, own): (Vec<_>, Vec<_>) =
         (recording.arrivals.into_iter()).partition(|arrival| claimed(arrival, &origins));
     recording.arrivals = own;
@@ -88,16 +89,18 @@ fn split(
             .map(|(id, origin)| (origin, id))
             .collect(),
         runs_jobs,
-        seed_runs,
+        seed_runs: before(seed_runs, start),
     };
     (built, pooled, left_out)
 }
 
-/// The earliest arrival of `network`'s work.
-fn first_arrival(network: &Network) -> Option<UnixTime> {
-    let own = (network.machines.iter()).flat_map(|machine| &machine.recording.arrivals);
-    let pooled = network.pooled.iter().map(|pooled| &pooled.arrival);
-    own.chain(pooled).map(|arrival| arrival.at).min()
+/// When the earliest wait of any of `machines` was queued, where the replay
+/// of each begins; none without any.
+fn first_wait(machines: &[MachineRecorded]) -> Option<UnixTime> {
+    (machines.iter())
+        .flat_map(|machine| &machine.recorded.waits)
+        .map(|started| started.wait.queued_at)
+        .min()
 }
 
 /// Whether `arrival` waited in the hub's pool: a CI job, or a start its
@@ -167,17 +170,15 @@ fn job_origins(machine: &MachineRecorded) -> HashSet<String> {
         .collect()
 }
 
-/// The runs of `seed_runs` that started before `first`, which the replay
+/// The runs of `seed_runs` that started before `start`, which the replay
 /// does not run again.
 fn before(
     seed_runs: HashMap<RepositoryId, Vec<SeedRun>>,
-    first: Option<UnixTime>,
+    start: UnixTime,
 ) -> HashMap<RepositoryId, Vec<SeedRun>> {
     (seed_runs.into_iter())
         .map(|(repository, runs)| {
-            let runs = runs
-                .into_iter()
-                .filter(|run| first.is_some_and(|first| run.start() < first));
+            let runs = runs.into_iter().filter(|run| run.start() < start);
             (repository, runs.collect())
         })
         .collect()

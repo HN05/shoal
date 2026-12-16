@@ -1653,11 +1653,13 @@ policy shows as numbers too. `scripts/replay_network.py` copies each
 machine's store. It prints the pooled work's waits and runs under `balanced`
 and under `balanced` with no seed delays, beside each machine's own work.
 
-Each machine replays its own work as a replay of one machine does. Every CI
-job counts as pooled, since a machine of a network reports its jobs to the
-pool. A start counts as pooled where its wait records that its machine
-claimed it from the pool. Pooled work arrives when its claimer queued it,
-since no store records when it joined the pool.
+Each machine replays its own work as a replay of one machine does, from the
+earliest wait of any machine. Only the runs and memory readings before that
+moment tell each machine's estimates and margin. Every CI job counts as
+pooled, since a machine of a network reports its jobs to the pool. A start
+counts as pooled where its wait records that its machine claimed it from the
+pool. Pooled work arrives when its claimer queued it, since no store records
+when it joined the pool.
 
 The hub offers each pooled task to the machines that take it: those with its
 repository, matched by name, and for a job those whose runner ran that

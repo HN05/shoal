@@ -1,4 +1,5 @@
 use super::*;
+use crate::queue::replay::Recording;
 use crate::queue::waits::{QueueWait, Started};
 use shoal_daemon_base::run_usage::RunUsage;
 
@@ -141,4 +142,42 @@ fn seed_requests_of_several_machines_within_the_spread_are_one_move() {
         .map(|machine| machine.runs_jobs.contains(ORIGIN))
         .collect();
     assert_eq!(runs_jobs, [true, false]);
+}
+
+#[test]
+fn a_later_recording_knows_only_the_runs_before_the_network_s_first_wait() {
+    let early = Recorded {
+        waits: vec![started(
+            WaitKind::Launch,
+            ("early-app", "own"),
+            (0, 0),
+            false,
+        )],
+        ..Recorded::default()
+    };
+    let late = Recorded {
+        waits: vec![started(
+            WaitKind::Launch,
+            ("late-app", "own"),
+            (600, 600),
+            false,
+        )],
+        runs: (1..=3)
+            .map(|n| run("late-app", ci_job(), n * 100, 60))
+            .collect(),
+        ..Recorded::default()
+    };
+
+    let late = machine("late", late);
+    let alone = recording::recording(late.recorded.clone(), late.memory).0;
+    let (network, _) = network(vec![machine("early", early), late]);
+
+    let repository = RepositoryId::from("late-app");
+    let knows_the_job = |recording: &Recording| {
+        let history = recording.history.get(&repository);
+        history.is_some_and(|history| history.expected(&ci_job()).is_some())
+    };
+    assert!(knows_the_job(&alone), "{alone:?}");
+    let late = &network.machines[1];
+    assert!(!knows_the_job(&late.recording), "{late:?}");
 }
