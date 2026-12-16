@@ -3,9 +3,10 @@ use shoal_store::State;
 
 use super::{holds, party_numbers, stored};
 
-/// Whether the thread `id` goes: one holder or none is left, no space that
-/// numbered it may still be restored, and nothing holds it. The space
-/// `forgotten`, which this machine forgets now, counts as gone.
+/// Whether the thread `id` goes: no space that numbered it may still be
+/// restored, and either no space numbers it, which leaves nothing to
+/// select it by, or one holder or none is left and nothing holds it. The
+/// space `forgotten`, which this machine forgets now, counts as gone.
 pub(super) fn ends(state: &State, id: i64, forgotten: Option<&SpaceId>) -> bool {
     let Some(thread) = stored::get(state, id) else {
         return false;
@@ -23,6 +24,9 @@ pub(super) fn ends(state: &State, id: i64, forgotten: Option<&SpaceId>) -> bool 
             return false;
         }
         live += usize::from(shoal_store::spaces::exists(state, &space));
+    }
+    if live == 0 {
+        return true;
     }
     let holders = live + usize::from(user_takes_part(state, thread));
     holders <= 1 && holds::of_thread(state, id).is_empty()

@@ -51,11 +51,8 @@ async fn a_thread_waits_for_a_space_a_restore_may_bring_back() {
     assert!(kept(fixture, &thread).await);
 }
 
-#[tokio::test]
-async fn a_hold_keeps_a_thread_whatever_its_holders() {
-    let tree = tree().await;
-    let fixture = &tree.fixture;
-    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+/// Place the user's hold on `thread`.
+async fn hold(fixture: &Fixture, thread: &Thread) {
     let id = thread.id;
     (fixture.store())
         .write(move |tx| {
@@ -64,7 +61,25 @@ async fn a_hold_keeps_a_thread_whatever_its_holders() {
         })
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_hold_keeps_a_thread_of_one_holder() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    hold(fixture, &thread).await;
+    fixture.forget(&tree.parent.id).await;
+    assert!(kept(fixture, &thread).await);
+}
+
+#[tokio::test]
+async fn a_held_thread_goes_once_no_space_numbers_it() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    hold(fixture, &thread).await;
     fixture.forget(&tree.parent.id).await;
     fixture.forget(&tree.child.id).await;
-    assert!(kept(fixture, &thread).await);
+    assert!(!kept(fixture, &thread).await);
 }

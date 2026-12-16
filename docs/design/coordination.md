@@ -479,8 +479,11 @@ then, or a space that joins the thread meanwhile, keeps the thread. A thread
 also waits while another space that numbers it is removed but restorable, so
 the last restore window decides.
 
-A hold keeps a thread whatever its holders. `shoal acquire hold s3/t2` places
-the caller's hold, and `shoal release hold s3/t2` releases it. A thread that
+A hold keeps a thread whatever its holders, while a space still numbers it. A
+thread that no space numbers can no longer be selected, so it goes once the
+last restore window ends. `shoal acquire hold s3/t2` places the caller's hold,
+and `shoal release hold s3/t2` releases it. A space that places a hold numbers
+the thread from then on and so becomes one of its holders. A thread that
 would have gone without the hold goes at that release.
 A space's hold goes with the space's record. A review holds the threads of its
 findings while it exists. The review goes with its workspace, so the findings

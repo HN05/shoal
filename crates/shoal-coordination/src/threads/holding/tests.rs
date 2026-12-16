@@ -43,3 +43,23 @@ async fn releasing_the_hold_that_kept_a_thread_of_one_holder_ends_it() {
         .unwrap();
     assert_eq!(released, None);
 }
+
+#[tokio::test]
+async fn a_space_that_holds_a_thread_numbers_it_once_the_others_are_gone() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    let held = hold(fixture, &caller(&tree.sibling), &thread, "Design note").await;
+    let number = (held.number_of(&tree.sibling.id)).unwrap_or_else(|| panic!("{held:?}"));
+    fixture.forget(&tree.parent.id).await;
+    fixture.forget(&tree.child.id).await;
+    let released = (fixture.coordination)
+        .release_thread(
+            &**fixture,
+            &caller(&tree.sibling),
+            ThreadNumber::Full(number),
+        )
+        .await
+        .unwrap();
+    assert_eq!(released, None);
+}

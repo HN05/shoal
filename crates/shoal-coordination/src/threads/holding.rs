@@ -2,13 +2,15 @@ use anyhow::{Result, ensure};
 use shoal_protocol::threads::{Thread, ThreadNumber};
 
 use super::holds::{self, Keeper};
-use super::{lifetime, records};
+use super::{lifetime, party_numbers, records};
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 
 impl Coordination {
     /// Keep the thread `number`, which `caller` reads, whatever its
     /// holders, with `reason`, until `caller`'s party releases it: the
-    /// thread as the hold leaves it.
+    /// thread as the hold leaves it. A space of this machine numbers the
+    /// thread from then on, so it can still select the thread once every
+    /// space that numbered it is gone.
     pub async fn hold_thread(
         &self,
         daemon: &dyn Daemon,
@@ -18,9 +20,11 @@ impl Coordination {
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let (id, keeper) = (thread.id, Keeper::party(&caller.space_id));
+        let space = caller.space_id.clone();
         (self.store)
             .write(move |tx| {
                 holds::place(tx, id, keeper, reason);
+                party_numbers::join(tx, id, &space)?;
                 records::reread(tx, id)
             })
             .await
