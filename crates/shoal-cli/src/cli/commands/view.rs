@@ -33,6 +33,25 @@ impl LeafCommand for ViewArgs {
 }
 
 pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
+    if let Some(ItemWord::Labels(target)) = args.items.item {
+        ensure!(
+            args.check.is_none()
+                && args.job.is_none()
+                && !args.web
+                && !args.no_comments
+                && args.limit.is_none()
+                && args.after.is_none()
+                && args.repo.name.is_none(),
+            "view labels takes only a target and --space"
+        );
+        let context = match args.items.space {
+            Some(space) => Some(crate::cli::ui::space_of(ctx, space).await?),
+            None => crate::cli::ui::space_here(ctx).await?,
+        };
+        let report = client::overviews::labels(&ctx.paths, target, context).await?;
+        ctx.show(report, super::entity_labels::render)?;
+        return Ok(0);
+    }
     if let Some(ItemWord::Shown(shown)) = args.items.item {
         ensure!(
             args.check.is_none() && args.job.is_none() && !args.web && !args.no_comments,

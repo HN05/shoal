@@ -264,7 +264,7 @@ impl CreateArgs {
             copy: self.copy.copy.clone().map(SpaceChoice::from),
             checkpoint: self.copy.checkpoint,
             skip_setup: self.creation.skip_setup,
-            labels: Default::default(),
+            labels: self.creation.label.iter().cloned().collect(),
             disposable: self.creation.disposable,
             name: self.name.clone(),
             priority: self.priority,
@@ -440,7 +440,7 @@ impl StartArgs {
             copy: self.copy.copy.clone().map(SpaceChoice::from),
             checkpoint: self.copy.checkpoint,
             skip_setup: self.creation.skip_setup,
-            labels: Default::default(),
+            labels: self.creation.label.iter().cloned().collect(),
             disposable: self.creation.disposable,
             in_workspace: self.in_workspace.clone().map(SpaceChoice::from),
             reads: self.reads.clone(),
@@ -496,6 +496,9 @@ impl CopyArgs {
 
 #[derive(Debug, Default, Clone, Args)]
 pub struct CreationArgs {
+    /// Give the new space this label. Repeat for more labels.
+    #[arg(long)]
+    pub label: Vec<String>,
     /// Skip setup.command, hooks.pre_setup, setup.copy_ignored, hooks.post_setup
     /// and the removal hooks; `shoal setup` runs the setup later.
     #[arg(long)]
@@ -512,7 +515,7 @@ impl From<CreationArgs> for crate::protocol::CreationOptions {
         Self {
             name: None,
             skip_setup: args.skip_setup,
-            labels: Default::default(),
+            labels: args.label.into_iter().collect(),
             disposable: args.disposable,
             priority: None,
         }

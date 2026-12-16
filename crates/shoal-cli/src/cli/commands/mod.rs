@@ -42,7 +42,7 @@ mod holds;
 mod inbox;
 pub(super) mod issues;
 mod items;
-mod labels;
+mod entity_labels;
 mod lease_overviews;
 mod leases;
 mod links;
@@ -58,6 +58,7 @@ pub(crate) mod operations;
 mod pause;
 mod preparation;
 
+mod labels;
 mod overview;
 mod permissions;
 mod ports;
