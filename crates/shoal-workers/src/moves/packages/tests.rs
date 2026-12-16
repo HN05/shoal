@@ -29,6 +29,7 @@ fn copied(name: &str, copy: &str) -> SpaceMoved {
     .unwrap();
     let manifest = serde_json::from_value(serde_json::json!({
         "remote_url": null,
+        "notice_sequence": shoal_protocol::hub::notices::NoticeSequence::default(),
         "record": {
             "workspace_id": "talk", "name": name, "repository_id": "repo", "cause": "manual",
             "parent": shoal_protocol::model::SpaceRef::root(),

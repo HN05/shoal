@@ -3,6 +3,7 @@
 fn chat_copy(earlier_files: bool) -> crate::transfer::Manifest {
     serde_json::from_value(serde_json::json!({
         "remote_url": "https://forge.test/o/r",
+        "notice_sequence": shoal_protocol::hub::notices::NoticeSequence::default(),
         "record": {
             "workspace_id": "c1",
             "repository_id": "r1",
