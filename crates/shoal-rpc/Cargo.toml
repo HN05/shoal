@@ -11,10 +11,17 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+shoal-client.workspace = true
+shoal-protocol.workspace = true
+shoal-selectors.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt"] }
+shoal-daemon = { workspace = true, features = ["test-support"] }
+shoal-ids.workspace = true
+shoal-protocol = { workspace = true, features = ["test-support"] }
