@@ -1674,9 +1674,11 @@ Each machine's seed follows the seed builds the replay runs there, as its
 machine recorded them. The default branch moves when a machine's queue takes
 a seed build of it, and requests within two minutes of a move are that move,
 as another machine saw it. A seed is current once a build that started after
-the latest move ends whole. Its delay follows the rule of the
-[capacity report](hub.md#capacity-reports), over the builds that ended before
-and during the replay.
+the latest move ends whole. No store records whether a seed build succeeded,
+so a build that failed counts as one that made its seed current, and no seed
+in the replay reports a failure. Its delay follows the rule of the [capacity
+report](hub.md#capacity-reports), over the builds that ended before and
+during the replay.
 
 A CI job runs as long as its recorded run took, less the seed delay of the
 machine that ran it as it started there, plus that of the machine the replay
