@@ -97,3 +97,21 @@ fn a_spaces_work_runs_in_a_scope_named_for_it() {
     assert_eq!(unit(&SpaceId::from("a b")), None);
     assert_eq!(scope_space(&groups("run-p1-i2.scope")), None);
 }
+
+#[test]
+fn a_cpu_quota_joins_the_scope_options_of_a_launcher_that_starts_one() {
+    let launcher: Vec<std::ffi::OsString> = ["/usr/bin/systemd-run", "--scope", "--"]
+        .map(Into::into)
+        .to_vec();
+    let limited = with_cpu_quota(&launcher, 3);
+    let expected: Vec<std::ffi::OsString> = [
+        "/usr/bin/systemd-run",
+        "--scope",
+        "--property=CPUQuota=300%",
+        "--",
+    ]
+    .map(Into::into)
+    .to_vec();
+    assert_eq!(limited, expected);
+    assert!(with_cpu_quota(&[], 3).is_empty(), "no scope, no quota");
+}

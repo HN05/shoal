@@ -166,6 +166,7 @@ pub(super) async fn supervise(
     let paths: &Paths = caller.paths;
     let signals = ExecutionSignals::new(mode)?;
     let launcher = launcher(plan.tier, caller.env).await;
+    let launcher = &limited(launcher, mode)[..];
     // Before the launch, so a kill before its scope is found still shows.
     let baseline = (!launcher.is_empty()).then(scope_memory::Baseline::read);
     // Before the launch too, so what the command boots counts as its own.
@@ -254,6 +255,15 @@ impl MemoryWatch {
                 watch.finish()
             }
         }
+    }
+}
+
+/// `launcher` with the CPU quota an admitted command in `mode` takes.
+fn limited(launcher: &[OsString], mode: &Mode) -> Vec<OsString> {
+    let quota = mode.admission().and_then(Admission::cpu_quota);
+    match quota {
+        Some(cores) => shoal_core::service::work::launch::with_cpu_quota(launcher, cores),
+        None => launcher.to_vec(),
     }
 }
 

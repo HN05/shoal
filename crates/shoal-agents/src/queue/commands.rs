@@ -17,7 +17,9 @@ use shoal_daemon_base::{
     attestations::Attestable,
     callers::Caller,
     events::record_command_ran,
-    run_usage::{RunKey, RunStop, RunUsage, expected_command_memory, record_run},
+    run_usage::{
+        Jobs, RunKey, RunStop, RunUsage, expected_command_memory, expected_jobs, record_run,
+    },
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -70,8 +72,9 @@ pub struct CommandRequest {
 
 /// What a command's admission is for: the space it runs in, the repository
 /// whose runs estimate it, what they estimate, none before the repository
-/// has run a command, the build tools that take its concurrency, and what
-/// matches its curve against its key's earlier runs.
+/// has run a command, the build tools that take its concurrency, whether a
+/// CPU quota takes it instead, and what matches its curve against its
+/// key's earlier runs.
 struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
@@ -79,6 +82,7 @@ struct Admitting {
     per_job: Option<PerJob>,
     tools: Vec<BuildToolName>,
     forecast: Option<Forecast>,
+    cpu_quota: bool,
 }
 
 impl Admitting {
@@ -90,8 +94,14 @@ impl Admitting {
     }
 
     fn takes_concurrency(&self) -> bool {
-        self.per_job.is_some() && !self.tools.is_empty()
+        self.per_job.is_some() && (!self.tools.is_empty() || self.cpu_quota)
     }
+}
+
+/// A CPU quota also caps CPU time, so it takes only a command whose key's
+/// runs show it ignores the jobserver, and that no build tool reaches.
+fn takes_cpu_quota(tools: &[BuildToolName], jobs: Jobs) -> bool {
+    tools.is_empty() && jobs.reads_fifo == Some(false)
 }
 
 /// Admit the command `request` names, then serve its admission on `stream`
@@ -145,6 +155,7 @@ pub async fn admit_command(
         estimate: admitting.estimate,
         jobserver: admitting.jobserver(),
         tools: admitting.tools.clone(),
+        cpu_quota: admitting.cpu_quota,
     };
     if !link.wait(&agents, &mut admission).await? {
         return Ok(());
@@ -251,6 +262,7 @@ struct Link {
     estimate: Option<Estimate>,
     jobserver: bool,
     tools: Vec<BuildToolName>,
+    cpu_quota: bool,
 }
 
 impl Link {
@@ -266,6 +278,7 @@ impl Link {
             jobserver: self.jobserver,
             tools: self.tools.clone(),
             jobs_at_start: admission.jobs_at_start(),
+            cpu_quota: self.cpu_quota,
         };
         protocol::write(&mut self.writer, &admitted).await?;
         let mut cpu = ReportedCpu::new();
@@ -421,7 +434,9 @@ impl Agents {
         let state = self.store.state();
         let estimate = expected_command_memory(&state, &repository, &request.command);
         let key = RunKey::Command(request.command.clone());
-        let per_job = self.per_job(&state, (&repository, &key), estimate);
+        let jobs = expected_jobs(&state, &repository, &key);
+        let per_job = self.per_job_of(estimate, jobs);
+        let cpu_quota = takes_cpu_quota(&tools, jobs);
         let forecast = self.forecast(&state, (&repository, &key));
         Ok(Admitting {
             space: space.id,
@@ -430,6 +445,7 @@ impl Agents {
             per_job,
             tools,
             forecast,
+            cpu_quota,
         })
     }
 

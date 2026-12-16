@@ -68,14 +68,29 @@ pub fn launched(
 }
 
 fn named(launcher: &[OsString], unit: Option<String>) -> Vec<OsString> {
+    let unit = unit.map(|unit| OsString::from(format!("--unit={unit}")));
+    with_options(launcher, unit)
+}
+
+/// `launcher` with the scope it starts limited to `cores` of CPU time, as
+/// one with no scope stays.
+pub fn with_cpu_quota(launcher: &[OsString], cores: u32) -> Vec<OsString> {
+    let percent = u64::from(cores) * 100;
+    with_options(launcher, [format!("--property=CPUQuota={percent}%").into()])
+}
+
+/// `launcher` with `options` before the `--` that ends its own, or as it
+/// is without one.
+fn with_options(
+    launcher: &[OsString],
+    options: impl IntoIterator<Item = OsString>,
+) -> Vec<OsString> {
     let ends_options = |(end, _): &(&OsString, &[OsString])| *end == "--";
-    let split = launcher.split_last().filter(ends_options);
-    let (Some((end, options)), Some(_)) = (split, &unit) else {
+    let Some((end, own)) = launcher.split_last().filter(ends_options) else {
         return launcher.to_vec();
     };
-    let unit = unit.map(|unit| OsString::from(format!("--unit={unit}")));
-    (options.iter().cloned())
-        .chain(unit)
+    (own.iter().cloned())
+        .chain(options)
         .chain([end.clone()])
         .collect()
 }

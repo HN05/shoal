@@ -139,7 +139,9 @@ pub enum AdmissionFrame {
     /// Under `jobserver`, the wrapper runs the command with a jobserver
     /// of its own, without tokens until a [`Self::Grant`]. The command's
     /// build `tools` run `jobs_at_start` jobs where admission granted them,
-    /// and what they cause outside its tree counts as its own.
+    /// and what they cause outside its tree counts as its own. Under
+    /// `cpu_quota`, its scope takes a core of CPU time for each of those
+    /// jobs instead.
     Admitted {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         jobserver: bool,
@@ -147,6 +149,8 @@ pub enum AdmissionFrame {
         tools: Vec<BuildToolName>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jobs_at_start: Option<u32>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cpu_quota: bool,
     },
     Grant {
         tokens: u32,

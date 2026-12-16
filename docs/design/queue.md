@@ -921,6 +921,15 @@ command there:
   `-maximum-concurrent-test-simulator-destinations 1`, since each
   destination runs workers of its own.
 
+A command that no tool reaches takes a CPU quota instead, where its key's
+runs show it never reads the fifo, as [Concurrency](#concurrency) says. Its
+N is granted as a tool's is, and its scope takes a CPU quota of N cores.
+Rust's `available_parallelism`, Go and the JVM size their threads by that
+quota, so their memory follows N. A quota also caps CPU time, so it never
+takes a command whose runs read the fifo, or one whose runs show neither.
+A command without a scope of its own, as on macOS, runs without the quota
+but still counts at N jobs.
+
 The command still runs under a jobserver, as [Concurrency](#concurrency)
 says, beside its tools' jobs. A tool that ignores the jobserver costs it
 nothing, and a command that the `xcode` preset reaches may run other

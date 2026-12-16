@@ -33,6 +33,7 @@ async fn admit_and_read_end(
             jobserver: false,
             tools: Vec::new(),
             jobs_at_start: None,
+            cpu_quota: false,
         },
     )
     .await?;
@@ -99,6 +100,7 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
         jobserver: true,
         tools: Vec::new(),
         jobs_at_start: None,
+        cpu_quota: false,
     };
     protocol::write(stream.get_mut(), &admitted).await?;
     bounded(wrapper).await??;
@@ -185,6 +187,7 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
             jobserver: false,
             tools: Vec::new(),
             jobs_at_start: None,
+            cpu_quota: false,
         },
     )
     .await?;

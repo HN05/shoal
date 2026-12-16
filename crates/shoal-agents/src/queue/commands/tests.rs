@@ -182,7 +182,8 @@ async fn a_command_runs_under_a_jobserver_once_its_estimate_is_known() {
 async fn three_admissions(
     fixture: &Fixture,
     command: CommandKey,
-) -> Vec<(bool, Vec<BuildToolName>, bool)> {
+    runs_show: FifoUse,
+) -> Vec<(bool, Vec<BuildToolName>, bool, bool)> {
     let workspace = fixture.workspace("api").await;
     let mut admitted = Vec::new();
     for report in ["first", "second", "third"] {
@@ -193,38 +194,94 @@ async fn three_admissions(
                     jobserver,
                     tools,
                     jobs_at_start,
+                    cpu_quota,
                 } => {
-                    break (
-                        jobserver,
-                        tools,
-                        jobs_at_start.is_some_and(|jobs| jobs >= 1),
-                    );
+                    let started = jobs_at_start.is_some_and(|jobs| jobs >= 1);
+                    break (jobserver, tools, started, cpu_quota);
                 }
                 AdmissionFrame::Waiting { .. } => {}
                 frame => panic!("the command is admitted, not {frame:?}"),
             }
         };
         admitted.push(admission);
-        wrapper.end(reported_run(report, 3 * GIB)).await;
+        wrapper.end(run_showing(report, runs_show)).await;
     }
     admitted
+}
+
+/// What a run's one step showed of its fifo, as its curve stores it.
+#[derive(Clone, Copy)]
+enum FifoUse {
+    Unknown,
+    Ignored,
+    Read,
+}
+
+/// A whole run of 3 GiB, reported as `report`, whose one step showed
+/// `fifo`.
+fn run_showing(report: &str, fifo: FifoUse) -> RunReport {
+    let fifo = match fifo {
+        FifoUse::Unknown => "unknown",
+        FifoUse::Ignored => "ignored",
+        FifoUse::Read => "read",
+    };
+    let curve = serde_json::json!({
+        "step_seconds": 5,
+        "programs": [],
+        "steps": [[3 * GIB, null, 1, [], fifo]],
+    });
+    let RunReport::Ran {
+        report,
+        peak,
+        duration_ms,
+        end,
+        succeeded,
+        oom_killed,
+        ..
+    } = reported_run(report, 3 * GIB)
+    else {
+        unreachable!("a reported run is one that ran")
+    };
+    RunReport::Ran {
+        report,
+        peak,
+        duration_ms,
+        end,
+        succeeded,
+        oom_killed,
+        curve: serde_json::from_value(curve).unwrap(),
+    }
 }
 
 #[tokio::test]
 async fn an_xcodebuild_run_names_its_tool_and_takes_its_jobs_as_it_starts() {
     let command = CommandKey::Argv(vec!["xcodebuild".into(), "test".into()]);
-    let admitted = three_admissions(&fixture().await, command).await;
+    let admitted = three_admissions(&fixture().await, command, FifoUse::Unknown).await;
     // Until its estimate is known, it takes no jobs, but its tool still
     // counts what it causes outside the run.
     let xcode = vec![BuildToolName::Xcode];
     assert_eq!(
         admitted,
         [
-            (false, xcode.clone(), false),
-            (false, xcode.clone(), false),
-            (true, xcode, true)
+            (false, xcode.clone(), false, false),
+            (false, xcode.clone(), false, false),
+            (true, xcode, true, false)
         ]
     );
+}
+
+#[tokio::test]
+async fn a_command_whose_runs_ignored_their_fifo_takes_a_cpu_quota() {
+    let command = CommandKey::Argv(vec!["go".into(), "test".into(), "./...".into()]);
+    let admitted = three_admissions(&fixture().await, command, FifoUse::Ignored).await;
+    assert_eq!(admitted[2], (true, Vec::new(), true, true));
+}
+
+#[tokio::test]
+async fn a_command_whose_runs_read_their_fifo_takes_no_cpu_quota() {
+    let command = CommandKey::Argv(vec!["make".into(), "test".into()]);
+    let admitted = three_admissions(&fixture().await, command, FifoUse::Read).await;
+    assert_eq!(admitted[2], (true, Vec::new(), false, false));
 }
 
 #[tokio::test]
@@ -232,8 +289,8 @@ async fn a_build_under_the_xcode_preset_keeps_its_jobserver() {
     let config = "setup.presets = [\"xcode\"]\n[machine.overload.disk]\nenabled = false";
     let fixture = Fixture::with_config(config).await;
     let command = CommandKey::Argv(vec!["cargo".into(), "build".into()]);
-    let admitted = three_admissions(&fixture, command).await;
-    assert_eq!(admitted[2], (true, vec![BuildToolName::Xcode], true));
+    let admitted = three_admissions(&fixture, command, FifoUse::Unknown).await;
+    assert_eq!(admitted[2], (true, vec![BuildToolName::Xcode], true, false));
 }
 
 /// The `Command ran` entries of the journal.

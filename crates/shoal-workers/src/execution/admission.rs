@@ -110,6 +110,7 @@ struct Shared {
     jobs: Option<Jobs>,
     tools: Vec<BuildToolName>,
     jobs_at_start: Option<u32>,
+    cpu_quota: bool,
 }
 
 /// What a command protection stopped does next.
@@ -185,6 +186,7 @@ impl Admission {
             jobs: admitted.jobserver.then(Jobs::create).transpose()?,
             tools: admitted.tools,
             jobs_at_start: admitted.jobs_at_start,
+            cpu_quota: admitted.cpu_quota,
         });
         let holding = Holding {
             paths: paths.clone(),
@@ -226,6 +228,12 @@ impl Admission {
     /// started; none where it granted none.
     pub(super) fn jobs_at_start(&self) -> Option<u32> {
         self.0.jobs_at_start
+    }
+
+    /// The cores of CPU time its scope takes, one for each job granted at
+    /// its start, where a CPU quota takes its concurrency.
+    pub(super) fn cpu_quota(&self) -> Option<u32> {
+        self.jobs_at_start().filter(|_| self.0.cpu_quota)
     }
 
     /// What its reads record as its concurrency.
@@ -583,6 +591,7 @@ struct AdmittedJobs {
     jobserver: bool,
     tools: Vec<BuildToolName>,
     jobs_at_start: Option<u32>,
+    cpu_quota: bool,
 }
 
 /// How a wait for admission ended.
@@ -624,11 +633,13 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
                 jobserver,
                 tools,
                 jobs_at_start,
+                cpu_quota,
             } => {
                 let jobs = AdmittedJobs {
                     jobserver,
                     tools,
                     jobs_at_start,
+                    cpu_quota,
                 };
                 return Ok(Waited::Admitted(jobs));
             }

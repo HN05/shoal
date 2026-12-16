@@ -1,4 +1,4 @@
-use shoal_daemon_base::run_usage::{RunKey, expected_jobs};
+use shoal_daemon_base::run_usage::{Jobs, RunKey, expected_jobs};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::runs::Estimate;
 
@@ -14,9 +14,13 @@ impl Agents {
         (repository, key): (&RepositoryId, &RunKey),
         estimate: Option<Estimate>,
     ) -> Option<PerJob> {
+        self.per_job_of(estimate, expected_jobs(state, repository, key))
+    }
+
+    /// [`Self::per_job`] of a key whose runs show `jobs`.
+    pub fn per_job_of(&self, estimate: Option<Estimate>, jobs: Jobs) -> Option<PerJob> {
         let estimate =
             estimate.filter(|_| self.config.current().machine.overload.memory.enabled)?;
-        let jobs = expected_jobs(state, repository, key);
         Some(PerJob::of(&estimate, jobs, crate::capacity::cores()))
     }
 }
