@@ -524,11 +524,12 @@ A set without an owner, such as `pr`, keeps the writer's repository or space
 as its owner. A reference never follows later changes.
 
 Each entity keeps its whole selector, its kind, its name, its state when the
-text was written and its URL, if it has one. A thread also keeps the number
-each space that numbered it then gives it. Each reader gets the references
-beside the text in its own numbering: `pr42` for a reader in that
-repository, else `r12/pr42`, and a thread by the reader's own number where its
-space numbers the thread. A thread's reader gets them when it reads the
+text was written and its URL, if it has one. A post or review of an issue or
+PR has no status line, so it keeps its kind and the issue's or PR's URL. A
+thread also keeps the number each space that numbered it then gives it. Each
+reader gets the references beside the text in its own numbering: `pr42` for a
+reader in that repository, else `r12/pr42`, and a thread by the reader's own
+number where its space numbers the thread. A thread's reader gets them when it reads the
 thread, and an alert's recipient when it reads the alert. An alert that
 quotes several posts, such as one that brings a forwarded or invited party
 into a thread, writes each quoted reference by its whole selector, so two
