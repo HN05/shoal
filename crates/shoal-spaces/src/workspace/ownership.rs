@@ -118,7 +118,7 @@ impl Spaces {
             .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         // The workspace may have gone while waiting for the repository.
-        let workspace = self.workspace_by_id(&workspace.id).await?;
+        let workspace = self.reread(&workspace).await?;
         self.reopen_owned_workspace(
             daemon,
             &workspace,
@@ -322,7 +322,7 @@ impl Spaces {
         self.release_stale_owner(&git_dir, worktree_id(workspace))
             .await?;
         self.record_git_dir(workspace, git_dir).await?;
-        self.workspace_by_id(&workspace.id).await
+        self.reread(workspace).await
     }
 
     /// Marked for no other workspace, with its HEAD where the creation put
@@ -401,7 +401,7 @@ impl Spaces {
         self.release_stale_owner(&git_dir, worktree_id(workspace))
             .await?;
         self.record_git_dir(workspace, git_dir).await?;
-        self.verify_worktree(daemon, &self.workspace_by_id(&workspace.id).await?)
+        self.verify_worktree(daemon, &self.reread(workspace).await?)
             .await
     }
 

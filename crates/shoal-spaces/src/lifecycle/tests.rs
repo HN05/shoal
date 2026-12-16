@@ -2063,6 +2063,36 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
 }
 
 #[tokio::test]
+async fn a_disposable_holder_keeps_the_work_of_a_worktree_it_takes() {
+    let (manager, holder) = workspace_of_kind(true).await;
+    let worker = manager
+        .create_workspace(holder.repository_id(), "worker".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &holder.id, &worker).await;
+    fs::write(worker.path.join("unsaved.txt"), "kept").unwrap();
+    let unsaved = UnsavedWork::default();
+    for id in [&worker.id, &holder.id] {
+        (manager.spaces)
+            .remove(&*manager, &SpaceSelector::id(id), manual(&unsaved, false))
+            .await
+            .unwrap();
+    }
+
+    let state = manager.store.state();
+    let kept = crate::restore::records::stored(&state, &holder.id).expect("a record keeps it");
+    let held: Vec<_> = (kept.held_worktrees.iter())
+        .map(|held| {
+            (
+                &held.worktree.checkpoint.worktree_id,
+                held.worktree.checkpoint.files_omitted,
+            )
+        })
+        .collect();
+    assert_eq!(held, [(&worker.repository.worktree.id, false)]);
+}
+
+#[tokio::test]
 async fn a_held_worktree_that_does_not_open_again_stays_in_its_record() {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager

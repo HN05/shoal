@@ -417,7 +417,17 @@ impl Spaces {
         (worktree, held): (Option<&WorktreeStage>, &super::worktree::HeldStages),
     ) -> Result<Option<RemovedSpace>> {
         if space.disposable {
-            return Ok(None);
+            // A disposable space keeps nothing of its own, but the
+            // worktrees it held keep their work.
+            let held = self.keep_held_worktrees(daemon, held).await?;
+            if held.is_empty() {
+                return Ok(None);
+            }
+            let carried_on = carried_on(removal);
+            let saved =
+                self.save_removal_record(daemon, &space.id, (None, held), cause, carried_on);
+            saved.await?;
+            return self.drop_worked_in(&space.id).await.map(Some);
         }
         // A retry after an attempt that deleted the directory keeps the
         // record that attempt wrote, with the worktrees the space held.
