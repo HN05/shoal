@@ -1,6 +1,7 @@
 """A build of Shoal in a sandbox directory, without the caller's Shoal, Git,
 host or agent settings, so that nothing reaches the user's own daemon or
 sessions."""
+import fcntl
 import hashlib
 import json
 import os
@@ -42,6 +43,14 @@ def outside_directory(sandbox):
     return OUTSIDE_ROOT / f"shoal-sandbox-{digest}"
 
 
+def owner_file(outside):
+    return outside / "sandbox"
+
+
+def state(sandbox):
+    return outside_directory(sandbox) / "state"
+
+
 def home(sandbox):
     return outside_directory(sandbox) / "home"
 
@@ -50,7 +59,7 @@ def isolated(sandbox, identity):
     env = isolated_git.environment(home(sandbox), **identity)
     env = {name: value for name, value in env.items() if not name.startswith(LEAKING)}
     outside = outside_directory(sandbox)
-    env.update(SHOAL_STATE_DIR=str(outside / "state"), ZMX_DIR=str(outside / "zmx"),
+    env.update(SHOAL_STATE_DIR=str(state(sandbox)), ZMX_DIR=str(outside / "zmx"),
                TMUX_TMPDIR=str(outside / "tmux"), ZELLIJ_SOCKET_DIR=str(outside / "zellij"),
                TMPDIR=str(outside / "tmp"))
     return env
@@ -63,8 +72,10 @@ def environment(sandbox, bin_dir):
 
 
 def prepare_directories(sandbox):
+    plan_tidying().apply()
     outside = outside_directory(sandbox)
     outside.mkdir(mode=0o700)
+    owner_file(outside).write_text(str(sandbox))
     home(sandbox).mkdir()
     (outside / "tmux").mkdir()
     (outside / "tmp").mkdir()
@@ -74,6 +85,61 @@ def prepare_zmx_lock(sandbox):
     """Debug builds only open an existing zmx lock, leaving the user's own to
     the installed Shoal."""
     (outside_directory(sandbox) / "zmx.shoal-ownership.lock").touch()
+
+
+def release_store_reserve(sandbox):
+    """The daemon makes its store reserve again as it starts. On a tmpfs /tmp
+    the reserve holds 512 MiB of memory, which stays charged to the work
+    slice after the run's scope ends."""
+    (state(sandbox) / "state.db.reserve").unlink(missing_ok=True)
+
+
+class Tidying:
+    """What a sweep of stopped sandboxes changes: the sandboxes whose store
+    reserve it releases and the outside directories it removes."""
+
+    def __init__(self, releases, removals):
+        self.releases, self.removals = releases, removals
+
+    def apply(self):
+        for sandbox in self.releases:
+            release_store_reserve(sandbox)
+        for outside in self.removals:
+            shutil.rmtree(outside, ignore_errors=True)
+
+
+def plan_tidying():
+    """Plan to release the store reserve of every sandbox whose daemon
+    stopped, as one an interrupted run killed, and to remove the outside
+    directory of each such sandbox that is gone, as with its removed
+    workspace. A directory without an owner file names no sandbox, so it
+    stays."""
+    releases, removals = [], []
+    for outside in OUTSIDE_ROOT.glob("shoal-sandbox-*"):
+        try:
+            sandbox = Path(owner_file(outside).read_text())
+        except OSError:
+            continue
+        if outside_directory(sandbox) != outside or daemon_running(state(sandbox)):
+            continue
+        if sandbox.exists():
+            releases.append(sandbox)
+        else:
+            removals.append(outside)
+    return Tidying(releases, removals)
+
+
+def daemon_running(state_directory):
+    try:
+        lock = open(state_directory / "daemon.lock", "rb")
+    except FileNotFoundError:
+        return False
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
 
 
 def remove(sandbox):
@@ -138,3 +204,4 @@ class Sandbox:
         self.run(["daemon", "stop"], check=False)
         self.daemon.wait()
         self.daemon = None
+        release_store_reserve(self.path)

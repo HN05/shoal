@@ -1,3 +1,4 @@
+import fcntl
 import shutil
 import tempfile
 import unittest
@@ -83,6 +84,54 @@ class SandboxTests(unittest.TestCase):
             sandbox.remove(directory)
             self.assertFalse(directory.exists())
             self.assertFalse(sandbox.outside_directory(directory).exists())
+
+
+class TidyTests(unittest.TestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.root = Path(root.name)
+        (self.root / "outside").mkdir()
+        outside = patch.object(sandbox, "OUTSIDE_ROOT", self.root / "outside")
+        outside.start()
+        self.addCleanup(outside.stop)
+
+    def stopped(self, name):
+        """A sandbox `name` whose daemon left its store reserve and stopped."""
+        directory = self.root / name
+        directory.mkdir()
+        sandbox.prepare_directories(directory)
+        sandbox.state(directory).mkdir()
+        (sandbox.state(directory) / "state.db.reserve").write_bytes(b"reserve")
+        return directory
+
+    def running(self, directory):
+        lock = open(sandbox.state(directory) / "daemon.lock", "wb")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+    def test_tidying_removes_the_outside_directories_of_gone_sandboxes_whose_daemons_stopped(self):
+        gone, serving = self.stopped("gone"), self.stopped("serving")
+        self.running(serving)
+        unnamed = sandbox.OUTSIDE_ROOT / "shoal-sandbox-0000000000000000"
+        unnamed.mkdir()
+        for directory in (gone, serving):
+            shutil.rmtree(directory)
+        tidying = sandbox.plan_tidying()
+        self.assertEqual(tidying.removals, [sandbox.outside_directory(gone)])
+        self.assertTrue(sandbox.outside_directory(gone).exists())
+        tidying.apply()
+        self.assertFalse(sandbox.outside_directory(gone).exists())
+        self.assertTrue((sandbox.state(serving) / "state.db.reserve").exists())
+        self.assertTrue(unnamed.exists())
+
+    def test_tidying_releases_only_the_store_reserves_of_stopped_daemons(self):
+        kept, serving = self.stopped("kept"), self.stopped("serving")
+        self.running(serving)
+        sandbox.plan_tidying().apply()
+        self.assertTrue(sandbox.home(kept).exists())
+        self.assertFalse((sandbox.state(kept) / "state.db.reserve").exists())
+        self.assertTrue((sandbox.state(serving) / "state.db.reserve").exists())
 
 
 if __name__ == "__main__":

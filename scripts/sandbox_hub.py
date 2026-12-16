@@ -9,7 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-from sandbox import isolated, outside_directory, prepare_directories, remove
+from sandbox import (isolated, outside_directory, prepare_directories, release_store_reserve,
+                     remove)
 
 DAEMON_START_SECONDS = 60
 JOIN_SECONDS = 60
@@ -60,6 +61,7 @@ class Machine:
             finally:
                 self.run(["daemon", "stop"])
                 daemon.wait()
+                release_store_reserve(self.path)
 
     def wait_for_daemon(self, daemon):
         deadline = time.monotonic() + DAEMON_START_SECONDS
