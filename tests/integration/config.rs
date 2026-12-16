@@ -351,3 +351,36 @@ fn checkout_profile_labels_use_the_repository_layer_and_leave_global_settings_al
         "{removed}"
     );
 }
+
+#[test]
+fn current_label_selectors_follow_the_worktree_checkout_and_standalone_machine() {
+    use support::fixture::{Base, home};
+    let base = Base::start(home(), "", "app", &[]);
+    base.ok(&[
+        "create",
+        base.repo.to_str().unwrap(),
+        "--branch",
+        "topic",
+        "--label",
+        "ios",
+    ]);
+    let status = base.ok(&["status", &base.id("topic")]);
+    let worktree = Path::new(status["workspace"]["path"].as_str().unwrap());
+    let view = |directory: &Path, path: &str| {
+        base.ok_from(base.command().current_dir(directory), &["view", path])
+    };
+    let space = view(worktree, "s./labels");
+    assert_eq!(
+        space["entities"][0]["labels"]["ios"],
+        serde_json::json!(["record"]),
+        "{space}"
+    );
+    assert_eq!(view(worktree, "./labels"), space);
+    assert_eq!(view(worktree, "r./s:ios/labels"), space);
+    let repo = view(&base.repo, "r./labels");
+    assert_eq!(repo["entities"][0]["selector"], "r1", "{repo}");
+    assert_eq!(view(&base.repo, "./labels"), repo);
+    let machine = view(worktree, "m./labels");
+    assert_eq!(machine["entities"][0]["selector"], "m.", "{machine}");
+    assert_eq!(view(base.root.path(), "./labels"), machine);
+}

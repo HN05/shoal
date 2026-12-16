@@ -2683,14 +2683,15 @@ fn a_pr_from_another_branch_of_the_worktree_is_assigned_and_watched() {
 }
 
 #[test]
-fn the_current_pr_selects_the_linked_pull_for_comments_and_space_lookup() {
+fn the_current_pr_selects_the_linked_pull_for_comments_labels_and_space_lookup() {
     let fixture = Fixture::new(Forge::GitHub, "");
     fixture.respond(json!({
         "GET repos/team/project/pulls/8": {"body": pull(8, "open", "Fix", &[])},
         "POST repos/team/project/issues/8/comments": {"body": {"id": 1}},
     }));
     for args in [
-        &["review", "request", "--pr", "pr."][..],
+        &["view", "pr./labels"][..],
+        &["review", "request", "--pr", "pr."],
         &["review", "request", "pr."],
         &["start", "--pr", "pr."],
         &["create", "pr."],
@@ -2706,6 +2707,13 @@ fn the_current_pr_selects_the_linked_pull_for_comments_and_space_lookup() {
 
     let topic = fixture.id("topic");
     fixture.ok(&["link", "pr8", "assigned", "--space", &topic]);
+    let report = fixture.ok_in_topic(&["view", "pr./labels"]);
+    assert_eq!(report["entities"][0]["selector"], "r1/pr8", "{report}");
+    assert_eq!(
+        report["entities"][0]["labels"]["open"],
+        json!(["state"]),
+        "{report}"
+    );
     let commented = fixture.ok_in_topic(&["pr", "comment", "pr.", "--body", "Looks good"]);
     assert_eq!(
         commented["url"], "https://github.com/team/project/pull/8",

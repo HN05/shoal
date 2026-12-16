@@ -276,6 +276,8 @@ The first command counts visible entities of each kind once per label.
 The others group labels by entity and show every source. The last two
 select spaces by a label on their repository or machine. Shoal reports
 incomplete results when a source such as a forge cannot answer.
+Use [current selectors](../design/cli.md#current-entities) such as
+`s./labels`, `r./labels` and `pr./labels` to follow the current context.
 [Built-in labels](../design/cli.md#entity-labels) reflect current state
 and are read-only on their own kind.
 

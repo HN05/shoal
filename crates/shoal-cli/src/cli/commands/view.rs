@@ -48,8 +48,7 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
             Some(space) => Some(crate::cli::ui::space_of(ctx, space).await?),
             None => crate::cli::ui::space_here(ctx).await?,
         };
-        use shoal_protocol::labels::Query;
-        let query = target.map_or(Query::Count, Query::Target);
+        let query = super::entity_labels::query(ctx, target).await?;
         let report = overviews::labels(
             &ctx.paths,
             query,
