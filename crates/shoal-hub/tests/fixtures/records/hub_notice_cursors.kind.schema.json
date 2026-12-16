@@ -3,7 +3,9 @@
     "Channel": {
       "oneOf": [
         {
-          "const": "issued",
+          "enum": [
+            "issued"
+          ],
           "type": "string"
         },
         {
