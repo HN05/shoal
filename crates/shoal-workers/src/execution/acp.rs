@@ -208,7 +208,7 @@ impl Serving {
             self.reports
                 .send(Report::Session(session.id().to_owned().into()));
         }
-        if let Err(refusal) = self.set_options(&session, &started.options).await {
+        if let Err(refusal) = self.set_options(&session, started.options).await {
             return self.refuse(&refusal);
         }
         self.sessions.send_replace(Some(session.clone()));
@@ -227,16 +227,19 @@ impl Serving {
         self.deliver_updates(&session).await;
     }
 
-    /// Set the options of `session`, among its `options`, that run it with
-    /// the model and effort of its opening, or say why it cannot run so.
+    /// Set the options of `session`, which starts with `options`, that run
+    /// it with the model and effort of its opening, or say why it cannot
+    /// run so. Each value is looked up among the options the agent offers
+    /// after the one before it is set.
     async fn set_options(
         &self,
         session: &shoal_acp::Session,
-        options: &[shoal_acp::ConfigOption],
+        mut options: Vec<shoal_acp::ConfigOption>,
     ) -> Result<(), String> {
-        for (option, value) in decide::option_values(options, &self.opening.model)? {
+        for wanted in decide::wanted_settings(&self.opening.model) {
+            let (option, value) = decide::option_value(&options, wanted)?;
             let set = session.set_option(&option, &value).await;
-            set.map_err(|error| format!("{error:#}"))?;
+            options = set.map_err(|error| format!("{error:#}"))?;
         }
         Ok(())
     }

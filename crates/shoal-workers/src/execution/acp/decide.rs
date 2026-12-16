@@ -64,39 +64,55 @@ pub(super) fn opening_prompt(
     }
 }
 
-/// The value each of the session's `options` takes to run with `model`, as
-/// option ID and value ID, or why the agent cannot run with it: no option
-/// of its category, or no value of that name.
-pub(super) fn option_values(
-    options: &[ConfigOption],
-    model: &ModelChoice,
-) -> Result<Vec<(String, String)>, String> {
+/// A value the session runs with, which an option of `category` takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Wanted<'a> {
+    pub(super) value: &'a str,
+    pub(super) category: OptionCategory,
+    pub(super) label: &'static str,
+}
+
+/// The values a session takes to run with `model`, its model first, since
+/// the efforts a session offers can depend on its model.
+pub(super) fn wanted_settings(model: &ModelChoice) -> impl Iterator<Item = Wanted<'_>> {
     let wanted = [
         (&model.model, OptionCategory::Model, "model"),
         (&model.effort, OptionCategory::ThoughtLevel, "effort"),
     ];
-    let mut values = Vec::new();
-    for (value, category, label) in wanted {
-        let Some(value) = value else {
-            continue;
-        };
-        let option = (options.iter())
-            .find(|option| option.category == Some(category))
-            .ok_or_else(|| format!("the agent offers no {label} option to set to {value}"))?;
-        let chosen = option.value(value).ok_or_else(|| {
-            let offered: Vec<&str> = option
-                .values
-                .iter()
-                .map(|value| value.id.as_str())
-                .collect();
-            format!(
-                "the agent offers no {label} {value}; it offers {}",
-                offered.join(", ")
-            )
-        })?;
-        values.push((option.id.clone(), chosen.id.clone()));
-    }
-    Ok(values)
+    (wanted.into_iter()).filter_map(|(value, category, label)| {
+        Some(Wanted {
+            value: value.as_deref()?,
+            category,
+            label,
+        })
+    })
+}
+
+/// The option among the session's `options` that takes `wanted`, and the
+/// ID of its value, or why the agent cannot take it: no option of its
+/// category, or no value of that name.
+pub(super) fn option_value(
+    options: &[ConfigOption],
+    wanted: Wanted<'_>,
+) -> Result<(String, String), String> {
+    let Wanted {
+        value,
+        category,
+        label,
+    } = wanted;
+    let option = (options.iter())
+        .find(|option| option.category == Some(category))
+        .ok_or_else(|| format!("the agent offers no {label} option to set to {value}"))?;
+    let chosen = option.value(value).ok_or_else(|| {
+        let offered: Vec<&str> = (option.values.iter())
+            .map(|value| value.id.as_str())
+            .collect();
+        format!(
+            "the agent offers no {label} {value}; it offers {}",
+            offered.join(", ")
+        )
+    })?;
+    Ok((option.id.clone(), chosen.id.clone()))
 }
 
 /// How long the wrapper waits before it looks for updates again after

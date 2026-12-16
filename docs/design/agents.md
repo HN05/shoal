@@ -397,8 +397,10 @@ session in silence.
 
 The model and effort go to the session's config options of the `model` and
 `thought_level` categories. The agent advertises its options only once the
-session exists, so the wrapper checks the requested values there. A value that
-no option takes ends the agent, and the coordinator hears why.
+session exists, so the wrapper checks the requested values there. It sets the
+model first and looks up the effort among the options the agent offers after
+that, since the efforts can depend on the model. A value that no option takes
+ends the agent, and the coordinator hears why.
 
 ## Happy sessions
 

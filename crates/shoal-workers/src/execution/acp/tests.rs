@@ -132,8 +132,6 @@ fn client_opened_with(
     UnboundedReceiver<(Report, std::time::SystemTime)>,
     UnboundedReceiver<Call>,
 ) {
-    let (to_agent, agent_reads) = tokio::io::duplex(1 << 16);
-    let (agent_writes, from_agent) = tokio::io::duplex(1 << 16);
     let opening = Opening {
         sessions: directory.path().join("sessions"),
         directories: Vec::new(),
@@ -143,6 +141,23 @@ fn client_opened_with(
         origin: crate::launch::SessionOrigin::New,
         model: Default::default(),
     };
+    client_serving(directory, &opening, waiting, asks)
+}
+
+/// A client as [`client`] makes it, serving `opening`.
+fn client_serving(
+    directory: &tempfile::TempDir,
+    opening: &Opening,
+    waiting: Vec<Option<&'static str>>,
+    asks: Scripted,
+) -> (
+    Client,
+    FakeAgent,
+    UnboundedReceiver<(Report, std::time::SystemTime)>,
+    UnboundedReceiver<Call>,
+) {
+    let (to_agent, agent_reads) = tokio::io::duplex(1 << 16);
+    let (agent_writes, from_agent) = tokio::io::duplex(1 << 16);
     let (reports, received) = Reports::to_test();
     let (calls, asked) = tokio::sync::mpsc::unbounded_channel();
     let turn = Arc::new(OnceLock::new());
@@ -152,7 +167,7 @@ fn client_opened_with(
         turn: turn.clone(),
     };
     let serving = Serving::new(
-        &opening,
+        opening,
         directory.path(),
         reports,
         Box::new(updates),
@@ -370,6 +385,59 @@ async fn a_session_without_a_first_prompt_idles_until_its_updates_start_a_turn()
     client.end().await;
     let expected = [Report::State(AgentState::Idle), Report::TurnEnded(None)];
     assert_eq!(made(&mut reports), expected);
+}
+
+/// A select option of `category` whose values are `values`.
+fn select_option(id: &str, category: &str, values: &[&str]) -> Value {
+    let options: Vec<Value> = (values.iter())
+        .map(|value| json!({"value": value, "name": value}))
+        .collect();
+    json!({"id": id, "name": id, "type": "select", "category": category,
+        "currentValue": values[0], "options": options})
+}
+
+#[tokio::test]
+async fn effort_is_chosen_among_the_options_the_model_brings() {
+    let directory = tempfile::tempdir().unwrap();
+    let opening = Opening {
+        sessions: directory.path().join("sessions"),
+        directories: Vec::new(),
+        mcp_servers: Vec::new(),
+        instructions: String::new(),
+        prompt: Some("Go".to_owned()),
+        origin: crate::launch::SessionOrigin::New,
+        model: shoal_protocol::agent::ModelChoice {
+            model: Some("big".into()),
+            effort: Some("high".into()),
+        },
+    };
+    let (client, mut agent, _reports, _asked) =
+        client_serving(&directory, &opening, Vec::new(), Scripted::new().0);
+    let capabilities = json!({"protocolVersion": 1, "agentCapabilities": {}});
+    agent.answer("initialize", capabilities).await;
+    let model = select_option("model", "model", &["small", "big"]);
+    let started = json!({"sessionId": "s1", "configOptions": [model.clone()]});
+    agent.answer("session/new", started).await;
+    let effort = select_option("effort", "thought_level", &["low", "high"]);
+    let switched = json!({"configOptions": [model, effort]});
+    let set_model = agent.answer("session/set_config_option", switched).await;
+    assert_eq!(set_model["params"]["value"], "big", "{set_model}");
+    let set_effort = agent
+        .answer("session/set_config_option", json!({"configOptions": []}))
+        .await;
+    assert_eq!(
+        (
+            &set_effort["params"]["configId"],
+            &set_effort["params"]["value"]
+        ),
+        (&json!("effort"), &json!("high")),
+        "{set_effort}"
+    );
+    let prompt = agent.read().await.expect("the client sent no prompt");
+    assert_eq!(prompt_text(&prompt), "Go");
+    end_turn(&mut agent, &prompt).await;
+    turn_is(&client, false).await;
+    client.end().await;
 }
 
 #[tokio::test]

@@ -58,37 +58,42 @@ fn options() -> Vec<ConfigOption> {
     ]
 }
 
+fn wanted<'a>(value: &'a str, category: OptionCategory, label: &'static str) -> Wanted<'a> {
+    Wanted {
+        value,
+        category,
+        label,
+    }
+}
+
 #[test]
-fn model_sets_the_value_of_the_model_option_by_id_or_name() {
-    let model = |name: &str| ModelChoice {
-        model: Some(name.into()),
-        effort: None,
+fn wanted_settings_put_the_model_before_the_effort() {
+    let both = ModelChoice {
+        model: Some("big".into()),
+        effort: Some("high".into()),
     };
-    let expected = vec![("model".to_owned(), "big-2".to_owned())];
-    assert_eq!(
-        option_values(&options(), &model("big")),
-        Ok(expected.clone())
-    );
-    assert_eq!(option_values(&options(), &model("big-2")), Ok(expected));
-    assert_eq!(
-        option_values(&options(), &ModelChoice::default()),
-        Ok(vec![])
-    );
+    let settings: Vec<_> = wanted_settings(&both).collect();
+    let model = wanted("big", OptionCategory::Model, "model");
+    let effort = wanted("high", OptionCategory::ThoughtLevel, "effort");
+    assert_eq!(settings, [model, effort]);
+    assert_eq!(wanted_settings(&ModelChoice::default()).count(), 0);
+}
+
+#[test]
+fn model_takes_the_value_of_the_model_option_by_id_or_name() {
+    let model = |name: &'static str| wanted(name, OptionCategory::Model, "model");
+    let expected = ("model".to_owned(), "big-2".to_owned());
+    assert_eq!(option_value(&options(), model("big")), Ok(expected.clone()));
+    assert_eq!(option_value(&options(), model("big-2")), Ok(expected));
 }
 
 #[test]
 fn model_or_effort_without_a_matching_option_is_refused() {
-    let unknown = ModelChoice {
-        model: Some("huge".into()),
-        effort: None,
-    };
-    let refused = option_values(&options(), &unknown).unwrap_err();
+    let unknown = wanted("huge", OptionCategory::Model, "model");
+    let refused = option_value(&options(), unknown).unwrap_err();
     assert!(refused.contains("small-1, big-2"), "{refused}");
-    let effort = ModelChoice {
-        model: None,
-        effort: Some("high".into()),
-    };
-    let refused = option_values(&options(), &effort).unwrap_err();
+    let effort = wanted("high", OptionCategory::ThoughtLevel, "effort");
+    let refused = option_value(&options(), effort).unwrap_err();
     assert!(refused.contains("no effort option"), "{refused}");
 }
 

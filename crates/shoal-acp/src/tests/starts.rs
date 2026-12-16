@@ -140,7 +140,7 @@ async fn fork_fails_where_the_agent_does_not_advertise_forking() {
 }
 
 #[tokio::test]
-async fn set_option_asks_the_agent_for_the_value() {
+async fn set_option_asks_for_the_value_and_returns_the_options_after_it() {
     let set = run(
         Arc::new(Handed::default()),
         async |agent| {
@@ -149,9 +149,11 @@ async fn set_option_asks_the_agent_for_the_value() {
         },
         async |mut agent| {
             agent.initialize(json!({})).await;
-            let request = agent
-                .answer("session/set_config_option", json!({"configOptions": []}))
-                .await;
+            let effort = json!({"id": "effort", "name": "Effort", "type": "select",
+                "category": "thought_level", "currentValue": "low",
+                "options": [{"value": "low", "name": "Low"}]});
+            let answer = json!({"configOptions": [effort]});
+            let request = agent.answer("session/set_config_option", answer).await;
             assert_eq!(
                 request,
                 json!({"sessionId": "s1", "configId": "model", "value": "big"})
@@ -159,7 +161,11 @@ async fn set_option_asks_the_agent_for_the_value() {
         },
     )
     .await;
-    assert!(set.is_ok(), "{set:?}");
+    let options = set.unwrap_or_else(|error| panic!("{error:#}"));
+    let ids: Vec<_> = (options.iter())
+        .map(|option| (option.id.as_str(), option.category))
+        .collect();
+    assert_eq!(ids, [("effort", Some(OptionCategory::ThoughtLevel))]);
 }
 
 #[test]

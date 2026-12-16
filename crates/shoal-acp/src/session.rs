@@ -278,10 +278,13 @@ impl Session {
     }
 
     /// Set the session's option `id` to the value `value` names.
-    pub async fn set_option(&self, id: &str, value: &str) -> anyhow::Result<()> {
+    /// Set the session's option `id` to `value`, and return the session's
+    /// options as they stand after it, which may differ, as when another
+    /// model offers other efforts.
+    pub async fn set_option(&self, id: &str, value: &str) -> anyhow::Result<Vec<ConfigOption>> {
         let request = SetSessionConfigOptionRequest::new(self.id.clone(), id.to_owned(), value);
         (self.connection.send_request(request).block_task().await)
-            .map(drop)
+            .map(|answer| options::select_options(Some(answer.config_options)))
             .map_err(|error| anyhow::anyhow!("the agent did not set {id} to {value}: {error}"))
     }
 
