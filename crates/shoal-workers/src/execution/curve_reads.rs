@@ -36,12 +36,31 @@ pub(super) struct CurveReads {
 pub(super) struct ReadReports {
     /// The CPU time the command used since it started.
     pub(super) cpu_time: watch::Sender<Option<Duration>>,
-    /// The most memory a read found since the latest usage report took it,
-    /// as its curve's steps keep the most of their reads.
-    pub(super) peak: Arc<AtomicU64>,
-    /// The most jobs a read found since the latest usage report took it,
-    /// none as 0.
-    pub(super) jobs: Arc<AtomicU32>,
+    pub(super) peaks: Arc<ReadPeaks>,
+}
+
+/// The most memory and jobs the reads found since the latest usage report
+/// took them, as a curve's steps keep the most of their reads.
+#[derive(Debug, Default)]
+pub(super) struct ReadPeaks {
+    memory: AtomicU64,
+    /// None as 0.
+    jobs: AtomicU32,
+}
+
+impl ReadPeaks {
+    pub(super) fn note(&self, memory: u64, jobs: Option<u32>) {
+        self.memory.fetch_max(memory, Ordering::Relaxed);
+        self.jobs.fetch_max(jobs.unwrap_or(0), Ordering::Relaxed);
+    }
+
+    /// The most memory and jobs noted since the previous take, none for
+    /// jobs where no read found any.
+    pub(super) fn take(&self) -> (u64, Option<u32>) {
+        let memory = self.memory.swap(0, Ordering::Relaxed);
+        let jobs = self.jobs.swap(0, Ordering::Relaxed);
+        (memory, Some(jobs).filter(|jobs| *jobs > 0))
+    }
 }
 
 impl Default for CurveReads {
@@ -72,10 +91,7 @@ impl CurveReads {
     ) {
         let concurrency = self.concurrent.jobs();
         if let Some(reports) = &self.reports {
-            reports.peak.fetch_max(memory, Ordering::Relaxed);
-            reports
-                .jobs
-                .fetch_max(concurrency.unwrap_or(0), Ordering::Relaxed);
+            reports.peaks.note(memory, concurrency);
             if let Some(total) = cpu_time {
                 reports.cpu_time.send_replace(Some(total));
             }

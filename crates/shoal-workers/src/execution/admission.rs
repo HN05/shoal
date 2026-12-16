@@ -9,7 +9,7 @@
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -40,7 +40,7 @@ use crate::client::{
 };
 use crate::protocol::timing;
 
-use super::curve_reads::ReadReports;
+use super::curve_reads::{ReadPeaks, ReadReports};
 use super::jobs::{Concurrent, Jobs};
 
 /// How often the wrapper tells the daemon what its command holds.
@@ -80,10 +80,7 @@ struct Shared {
     cached: watch::Sender<u64>,
     /// The CPU time the command used since it started, where that reads.
     cpu_time: watch::Sender<Option<Duration>>,
-    /// The most memory a read found since the latest usage report.
-    peak: Arc<AtomicU64>,
-    /// The most jobs a read found since the latest usage report, none as 0.
-    jobs_read: Arc<AtomicU32>,
+    peaks: Arc<ReadPeaks>,
     /// How the command's scope carried out each pause.
     reports: watch::Sender<Option<PauseReport>>,
     /// Counts each pause, thaw and reconnect, which outdate the reclaims
@@ -173,8 +170,7 @@ impl Admission {
             swapped,
             cached,
             cpu_time,
-            peak: Arc::new(AtomicU64::new(0)),
-            jobs_read: Arc::new(AtomicU32::new(0)),
+            peaks: Arc::default(),
             reports,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
@@ -203,8 +199,7 @@ impl Admission {
             swapped: swapped_now,
             cached: cached_now,
             cpu_time: cpu_time_now,
-            peak: shared.peak.clone(),
-            jobs_read: shared.jobs_read.clone(),
+            peaks: shared.peaks.clone(),
             reported,
             registered,
             tokens: shared.jobs.as_ref().map(Jobs::tokens),
@@ -247,8 +242,7 @@ impl Admission {
     pub(super) fn read_reports(&self) -> ReadReports {
         ReadReports {
             cpu_time: self.0.cpu_time.clone(),
-            peak: self.0.peak.clone(),
-            jobs: self.0.jobs_read.clone(),
+            peaks: self.0.peaks.clone(),
         }
     }
 
@@ -483,8 +477,7 @@ struct Reads {
     swapped: watch::Receiver<u64>,
     cached: watch::Receiver<u64>,
     cpu_time: watch::Receiver<Option<Duration>>,
-    peak: Arc<AtomicU64>,
-    jobs_read: Arc<AtomicU32>,
+    peaks: Arc<ReadPeaks>,
     reported: watch::Receiver<Option<PauseReport>>,
     registered: watch::Receiver<Option<ExecutionId>>,
     tokens: Option<watch::Receiver<Tokens>>,
@@ -746,13 +739,14 @@ impl Holding {
                         let swapped = *reads.swapped.borrow_and_update();
                         let cached = *reads.cached.borrow_and_update();
                         let cpu_time = *reads.cpu_time.borrow_and_update();
+                        let (peak, jobs) = reads.peaks.take();
                         let report = RunReport::Using {
                             memory: ByteCount(memory),
                             swapped: ByteCount(swapped),
                             cached: ByteCount(cached),
                             cpu_ms: cpu_time.map(|cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
-                            peak: ByteCount(reads.peak.swap(0, Ordering::Relaxed)),
-                            jobs: Some(reads.jobs_read.swap(0, Ordering::Relaxed)).filter(|jobs| *jobs > 0),
+                            peak: ByteCount(peak),
+                            jobs,
                         };
                         let _ = link.report(report).await;
                     }
