@@ -58,10 +58,11 @@ impl Hub {
         self.store
             .write(move |tx| {
                 crate::notices::observe(tx, notice_floor);
-                let state = tx.state();
-                let pending = reservations::pending(&state);
-                for (space, orders) in confirmed(ids(&state), pending, restored, assigned) {
-                    tx.remove(&PendingRestoreWriter::new(), &Key::new(space.as_str()));
+                let pending = reservations::pending(&tx.state());
+                for (space, orders) in confirmed(pending, &restored, assigned) {
+                    if restored.contains(&space) {
+                        tx.remove(&PendingRestoreWriter::new(), &Key::new(space.as_str()));
+                    }
                     reservations::confirm(tx, &space, &orders)?;
                 }
                 Ok(())
@@ -72,22 +73,16 @@ impl Hub {
     }
 }
 
-fn confirmed(
-    claims: Vec<SpaceId>,
-    deferred: Deferred,
-    restored: Vec<SpaceId>,
-    mut assigned: Reservations,
-) -> Reservations {
+fn confirmed(deferred: Deferred, restored: &[SpaceId], mut assigned: Reservations) -> Reservations {
     assigned.retain(|space, orders| {
         let Some(expected) = deferred.get(space) else {
             return false;
         };
-        let accepted = !claims.contains(space) || restored.contains(space);
-        accepted && expected.iter().eq(orders.iter().map(|(id, _)| id))
+        expected.iter().eq(orders.iter().map(|(id, _)| id))
     });
     for space in restored {
-        if !deferred.contains_key(&space) {
-            assigned.insert(space, Vec::new());
+        if !deferred.contains_key(space) {
+            assigned.insert(space.clone(), Vec::new());
         }
     }
     assigned

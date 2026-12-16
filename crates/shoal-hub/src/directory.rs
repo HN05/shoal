@@ -134,10 +134,12 @@ impl Hub {
                 let (listed, _) = records::read(&tx.state());
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let answered_in = space_claims::next_revision(tx)?;
-                held.deferred.retain(|space, _| {
-                    !held.kept.restored.contains(space) || accepted_restores.contains(space)
-                });
-                let reservations = crate::notices::reservations::reserve(tx, held.deferred)?;
+                let reservations = crate::notices::reservations::for_report(
+                    tx,
+                    held.deferred,
+                    &held.kept.restored,
+                    &accepted_restores,
+                )?;
                 let numbering = Numbering {
                     reservations,
                     accepted_restores,

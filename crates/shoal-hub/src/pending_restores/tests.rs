@@ -11,9 +11,11 @@ fn a_reply_only_releases_the_changes_it_confirms_in_full() {
     let pending = Deferred::from([(space.clone(), vec![id(1), id(2)])]);
     let first = Reservations::from([(space.clone(), vec![(id(1), 11)])]);
     let both = Reservations::from([(space.clone(), vec![(id(1), 11), (id(2), 12)])]);
-    let answer =
-        |accepted, orders| confirmed(vec![space.clone()], pending.clone(), accepted, orders);
-    assert_eq!(answer(vec![space.clone()], first), Reservations::new());
-    assert_eq!(answer(vec![], both.clone()), Reservations::new());
-    assert_eq!(answer(vec![space.clone()], both.clone()), both);
+    let answer = |accepted, orders| confirmed(pending.clone(), accepted, orders);
+    assert_eq!(
+        answer(std::slice::from_ref(&space), first),
+        Reservations::new()
+    );
+    assert_eq!(answer(&[], both.clone()), both);
+    assert_eq!(answer(std::slice::from_ref(&space), both.clone()), both);
 }

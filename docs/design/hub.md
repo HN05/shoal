@@ -1130,7 +1130,9 @@ thread changes in order without delivery numbers. Each change has a stable
 identity from the member and its local sequence. The hub reserves an order
 for each identity on confirmation. A [package](moves.md#what-a-package-carries)
 carries these identities so the source and importer get the same order
-regardless of which reports first. The member accepts a reply only if it
+regardless of which reports first. If the importer already owns the space,
+the hub returns existing reservations to the source without granting its
+restore claim. The member accepts a reply only if it
 covers every pending change for that space. In one transaction it updates
 local receipts and assigns fresh delivery IDs to its own changes. A retry
 keeps both the order and the delivery IDs.

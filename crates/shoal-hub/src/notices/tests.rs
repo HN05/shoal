@@ -407,7 +407,7 @@ async fn an_offline_restore_numbers_its_changes_once_after_the_hub_confirms_owne
         .store
         .write(move |tx| {
             observe(tx, 10);
-            reservations::reserve(tx, pending)
+            reservations::for_report(tx, pending, &[], &[])
         })
         .await?;
     hub.acknowledge_restores(vec![opener.clone()], 13, assigned.clone())

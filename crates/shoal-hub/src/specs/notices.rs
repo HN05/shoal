@@ -12,7 +12,7 @@ use crate::{
     notices::{
         admission::{Decision, Snapshot, decide},
         cursor::{Channel, Receipts, accept},
-        reservations::reserved_order,
+        reservations::{already_reserved, reserved_order},
     },
     queue::delivery::{Disposition, disposition},
 };
@@ -36,7 +36,7 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 18] = [
+    let actions: [(&str, Action<State>); 19] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
@@ -46,6 +46,7 @@ fn replay() -> Replay<State, State> {
         ("removeAfterMove", remove_after_move),
         ("restoreOffline", restore_offline),
         ("importDeferred", import_deferred),
+        ("releasePredecessor", release_predecessor),
         ("restoreBeforeRemoval", restore_before_removal),
         ("restoreAfterMove", restore_after_move),
         ("submit", submit),
@@ -102,6 +103,19 @@ fn restore_before_removal(state: &mut State, _: &Picks) -> Result<()> {
     let reported = accept(Channel::Issued, state.issued, removal).unwrap();
     apply(state, reported.number + 1, ThreadChange::Restored);
     apply(state, removal, queued_change(removal));
+    Ok(())
+}
+
+fn release_predecessor(state: &mut State, _: &Picks) -> Result<()> {
+    ensure!(state.deferred && state.online);
+    let restore = reserved_order(state.applied, 0)?;
+    let completion = reserved_order(restore, 0)?;
+    let imported = reserved_order(completion, 0)?;
+    apply(state, imported, ThreadChange::Restored);
+    ensure!(already_reserved([restore, completion].into_iter()));
+    state.deferred = false;
+    apply(state, restore, ThreadChange::Restored);
+    apply(state, completion, ThreadChange::Completed);
     Ok(())
 }
 

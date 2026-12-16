@@ -29,7 +29,20 @@ pub(crate) fn pending(state: &State) -> Deferred {
     pending
 }
 
-pub(crate) fn reserve(tx: &Write<'_>, pending: Deferred) -> Result<Reservations> {
+pub(crate) fn for_report(
+    tx: &Write<'_>,
+    mut pending: Deferred,
+    claims: &[SpaceId],
+    accepted: &[SpaceId],
+) -> Result<Reservations> {
+    pending.retain(|space, ids| {
+        let refused = claims.contains(space) && !accepted.contains(space);
+        !refused
+            || already_reserved(
+                ids.iter()
+                    .map(|id| Channel::Reserved(space.clone(), id.clone()).last(&tx.state())),
+            )
+    });
     pending
         .into_iter()
         .map(|(space, ids)| {
@@ -37,6 +50,10 @@ pub(crate) fn reserve(tx: &Write<'_>, pending: Deferred) -> Result<Reservations>
             Ok((space, assigned))
         })
         .collect()
+}
+
+pub(crate) fn already_reserved(mut orders: impl Iterator<Item = u64>) -> bool {
+    orders.all(|order| order != 0)
 }
 
 pub(crate) fn reserved_order(last: u64, existing: u64) -> Result<u64> {

@@ -105,9 +105,13 @@ async fn transfer(source_first: bool) -> Result<()> {
         .await?;
     next.send_outbox(&daemon).await;
     assert!(sent.lock().unwrap().is_empty());
-    test_support::report_restores(&hub, &daemon, &next, &laptop).await?;
+    report_import(&hub, &daemon, &next, &laptop).await?;
     if !source_first {
         confirm().await?;
+        assert!(crate::pending_restores::pending(
+            &source.store.state(),
+            &opener
+        ));
     }
     source.send_outbox(&daemon).await;
     next.send_outbox(&daemon).await;
@@ -143,4 +147,47 @@ async fn transfer(source_first: bool) -> Result<()> {
             Ok(())
         })
         .await
+}
+
+async fn report_import(
+    hub: &crate::Hub,
+    daemon: &StandIn,
+    next: &crate::Hub,
+    laptop: &MemberId,
+) -> Result<()> {
+    let listing = serde_json::from_value(serde_json::json!({
+        "id": "chat", "name": "imported", "number": 1,
+        "parent": SpaceId::ROOT, "status": "working"
+    }))?;
+    let held = crate::directory::Held {
+        deferred: pending(&next.store.state()),
+        ..Default::default()
+    };
+    let report = shoal_protocol::hub::directory::Report::Whole(vec![listing]);
+    let floor = super::super::floor(&next.store.state());
+    let numbering = hub
+        .record_report(daemon, (laptop, report, floor), (held, None), None)
+        .await?;
+    next.acknowledge_restores(
+        numbering.accepted_restores,
+        numbering.notice_floor,
+        numbering.reservations,
+    )
+    .await
+}
+
+#[test]
+fn a_refused_claim_cannot_reserve_new_changes() -> Result<()> {
+    let mut db = test_support::with_machines(&["desk"]);
+    let tx = test_support::write(&mut db)?;
+    let space = SpaceId::from("chat");
+    let id = NoticeId {
+        sender: MemberId::from("desk"),
+        number: 1,
+    };
+    let pending = Deferred::from([(space.clone(), vec![id])]);
+    let orders = for_report(&tx, pending, &[space], &[])?;
+    assert_eq!(orders, Reservations::new());
+    assert_eq!(super::super::floor(&tx.state()), 0);
+    Ok(())
 }
