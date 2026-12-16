@@ -80,6 +80,7 @@ async fn scoped_callers_set_only_their_own_progress_read_below_and_unblock_below
     assert!(allowed(&mut sleep(&child, manual, true)).await);
     assert!(allowed(&mut sleep(&own, None, false)).await);
     assert!(!allowed(&mut sleep(&other, manual, false)).await);
+    assert!(!allowed(&mut sleep(&other, manual, true)).await);
     assert!(allowed(&mut sleep(&own, manual, false)).await);
     assert!(!allowed(&mut sleep(&own, manual, true)).await);
     let set = |space: &Workspace| AgentMethod::SetProgress {
