@@ -8,13 +8,17 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use shoal_core::fsutil::off_runtime;
+use shoal_daemon_base::log;
 use shoal_git as git;
+use shoal_protocol::model::Repository;
 use shoal_refs::CommitId;
 
 use super::{
     Layout, MANIFEST, SPARE, SPARE_STAGING, SPARE_TAKEN, Snapshot, build::Build,
     remove_snapshot_dir,
 };
+use crate::Repositories;
 
 /// How many snapshots a seed keeps besides its current one.
 const KEPT: usize = 2;
@@ -63,6 +67,35 @@ pub(super) async fn retained_beside(
         });
     }
     Ok(retained(&older))
+}
+
+impl Repositories {
+    /// Delete the kept snapshots of `repo` on the filesystem `device` to
+    /// free disk space, unless a worktree clones from a snapshot now.
+    /// Returns whether it deleted any.
+    #[must_use = "Recheck free space after any deletion, even a partial one"]
+    pub async fn delete_kept_snapshots_on(&self, repo: &Repository, device: u64) -> bool {
+        let layout = Layout::of(repo);
+        let retired = {
+            let slot = self.seeds.slot(&repo.id);
+            let Ok(_changing) = slot.snapshot().try_write() else {
+                return false;
+            };
+            layout
+                .ensure_owned()
+                .and_then(|()| layout.retire_kept_on(device))
+        };
+        let deleted = match retired {
+            Ok(true) => off_runtime::run(move || layout.remove_retired_kept()).await,
+            Ok(false) => return false,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = deleted {
+            let name = repo.display_name();
+            log!("could not delete the kept seed snapshots of {name}: {error:#}");
+        }
+        true
+    }
 }
 
 impl Layout {
@@ -128,6 +161,25 @@ impl Layout {
             remove_snapshot_dir(&self.retired(), &[])?;
             rename(&current, &self.retired())
         }
+    }
+
+    /// Retire every kept snapshot on the filesystem `device`, returning
+    /// whether there were any. Callers exclude readers.
+    fn retire_kept_on(&self, device: u64) -> Result<bool> {
+        use std::os::unix::fs::MetadataExt;
+        match self.kept().symlink_metadata() {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error).context("read kept seed snapshots"),
+            Ok(metadata) if metadata.dev() != device => return Ok(false),
+            Ok(_) => {}
+        }
+        let kept = self.kept_dirs()?;
+        for (_, dir) in &kept {
+            let retired = retired_name(dir);
+            remove_snapshot_dir(&retired, &[])?;
+            rename(dir, &retired)?;
+        }
+        Ok(!kept.is_empty())
     }
 
     /// Delete the kept snapshots newer ones retired.

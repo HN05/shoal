@@ -28,6 +28,7 @@ impl<'a> Resets<'a> {
         available: impl Fn(&Path) -> io::Result<u64>,
     ) -> io::Result<()> {
         purge_leftovers(manager, filesystem, target, &available).await?;
+        delete_kept_snapshots(manager, filesystem, target, &available).await?;
         if filesystem.free >= target {
             return Ok(());
         }
@@ -84,6 +85,26 @@ async fn purge_leftovers(
             break;
         }
         if repositories.purge_reset_on(&repo, filesystem.device).await {
+            filesystem.free = available(&filesystem.path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Delete the seeds' kept snapshots on the filesystem, which only older
+/// branches start from, before resetting any workspace's outputs.
+async fn delete_kept_snapshots(
+    manager: &Manager,
+    filesystem: &mut Filesystem,
+    target: u64,
+    available: impl Fn(&Path) -> io::Result<u64>,
+) -> io::Result<()> {
+    let repositories = &manager.repositories;
+    for repo in repositories.list() {
+        if filesystem.free >= target {
+            break;
+        }
+        if (repositories.delete_kept_snapshots_on(&repo, filesystem.device)).await {
             filesystem.free = available(&filesystem.path)?;
         }
     }

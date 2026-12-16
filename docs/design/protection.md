@@ -511,7 +511,10 @@ Below `reset_free_gib` (20 GiB by default), disk protection
 [resets build outputs](repositories.md#resetting-outputs) on that filesystem.
 The default leaves room to reclaim space before the 10 GiB warning wakes
 agents. Before planning resets, the monitor retries deletion of leftover reset
-staging on that filesystem, even when no workspace qualifies. It reads free
+staging on that filesystem, even when no workspace qualifies. Then it deletes
+the seeds' [kept snapshots](repositories.md#kept-snapshots) there, which only
+branches based on older commits start from. A seed whose snapshots a new
+worktree clones at that moment keeps them until the next pass. It reads free
 space after each attempt because a failed deletion can still free some space.
 If space remains low, the monitor takes the largest estimated gain first and
 reads free space again after each reset. A failed reset leaves the next

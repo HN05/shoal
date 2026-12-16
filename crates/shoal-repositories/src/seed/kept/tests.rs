@@ -79,3 +79,20 @@ async fn kept_snapshots_follow_the_current_one_newest_first_until_retired() {
     layout.remove_owned().unwrap();
     assert!(!kept.exists());
 }
+
+#[tokio::test]
+async fn disk_cleanup_retires_only_the_kept_snapshots_on_its_filesystem() {
+    use std::os::unix::fs::MetadataExt;
+    let root = tempfile::tempdir().unwrap();
+    let layout = built(root.path(), &["target/app"]);
+    freeze(&layout, "c1", &[]).await;
+    freeze(&layout, "c2", &["c1"]).await;
+    let device = std::fs::metadata(layout.root()).unwrap().dev();
+    assert!(!layout.retire_kept_on(device.wrapping_add(1)).unwrap());
+    assert_eq!(commits(&layout), ["c2", "c1"]);
+
+    assert!(layout.retire_kept_on(device).unwrap());
+    layout.remove_retired_kept().unwrap();
+    assert_eq!(commits(&layout), ["c2"]);
+    assert!(!layout.retire_kept_on(device).unwrap());
+}

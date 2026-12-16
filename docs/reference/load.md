@@ -380,7 +380,8 @@ it runs the full sequence in order.
    the [`xcode` preset](setup.md#build-tool-presets) deletes, for every
    worktree in the repository's directory that no longer exists.
 3. It retries deleting old outputs from previous resets and checks free
-   space again. If space remains low, it
+   space again. If space remains low, it deletes the seeds'
+   [kept snapshots](setup.md#kept-snapshots). If space still remains low, it
    [resets workspaces’ build outputs](removal.md#build-outputs) to
    the seed, largest estimated gain first. Each reset must offer at least
    1 GiB. The daemon waits for deletion and checks free space after each
