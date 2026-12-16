@@ -361,6 +361,31 @@ async fn rejoin(revoked: bool) -> Result<()> {
     let hub = stand_in::hub(&server, Default::default()).await;
     prepare_hub(&hub).await?;
     let opener = SpaceId::from("chat");
+    let before = leave_after_completion(&source, revoked).await?;
+    let daemon = StandIn::default();
+    source.send_outbox(&daemon).await;
+    assert_eq!(test_support::outbox_len(&source.store.state()), 0);
+    assert_eq!(sequence(&source.store.state(), &opener), before);
+    let _link = test_support::join_stand_in(&source, "laptop", |call| panic!("{call:?}")).await;
+    test_support::report_restores(&hub, &daemon, &source, &MemberId::from("laptop")).await?;
+    let confirmed = sequence(&source.store.state(), &opener);
+    assert!(confirmed.deferred.is_empty(), "{confirmed:?}");
+    assert_eq!(confirmed.completion, Some(CompletionNotice::Completed(12)));
+    source
+        .store
+        .write(move |tx| {
+            assert!(!take_thread_change(tx, &opener, 11, ThreadChange::Undone)?);
+            assert!(take_thread_change(tx, &opener, 13, ThreadChange::Undone)?);
+            Ok(())
+        })
+        .await
+}
+
+async fn leave_after_completion(
+    source: &crate::Hub,
+    revoked: bool,
+) -> Result<shoal_protocol::hub::notices::NoticeSequence> {
+    let opener = SpaceId::from("chat");
     source.defer_restore_claim(opener.clone()).await?;
     source
         .store
@@ -380,20 +405,62 @@ async fn rejoin(revoked: bool) -> Result<()> {
     } else {
         source.leave_hub().await?;
     }
-    let daemon = StandIn::default();
-    source.send_outbox(&daemon).await;
-    assert_eq!(test_support::outbox_len(&source.store.state()), 0);
-    assert_eq!(sequence(&source.store.state(), &opener), before);
-    let _link = test_support::join_stand_in(&source, "laptop", |call| panic!("{call:?}")).await;
-    test_support::report_restores(&hub, &daemon, &source, &MemberId::from("laptop")).await?;
-    let confirmed = sequence(&source.store.state(), &opener);
-    assert!(confirmed.deferred.is_empty(), "{confirmed:?}");
-    assert_eq!(confirmed.completion, Some(CompletionNotice::Completed(12)));
-    source
+    Ok(before)
+}
+
+#[tokio::test]
+async fn enabling_the_hub_before_reporting_orders_an_undo_after_the_offline_completion()
+-> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Default::default()).await;
+    leave_after_completion(&hub, false).await?;
+    prepare_hub(&hub).await?;
+    let reporting = pending(&hub.store.state());
+    let assigned = hub
         .store
         .write(move |tx| {
-            assert!(!take_thread_change(tx, &opener, 11, ThreadChange::Undone)?);
-            assert!(take_thread_change(tx, &opener, 13, ThreadChange::Undone)?);
+            record(tx, true, notice(ThreadChange::Undone))?;
+            for_report(tx, reporting, &[], &[])
+        })
+        .await?;
+    let opener = SpaceId::from("chat");
+    hub.acknowledge_restores(vec![opener.clone()], 13, assigned)
+        .await?;
+    let after = sequence(&hub.store.state(), &opener);
+    assert!(after.deferred.is_empty(), "{after:?}");
+    assert_eq!(after.completion, Some(CompletionNotice::Undone(13)));
+    assert!(!delayed_close(&hub).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_first_hub_removal_carries_the_reserved_completion_number() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Default::default()).await;
+    let before = leave_after_completion(&hub, false).await?;
+    prepare_hub(&hub).await?;
+    hub.store
+        .write(move |tx| {
+            let removal = ThreadChange::Removed {
+                completion: before.completion,
+            };
+            record(tx, true, notice(removal))?;
+            let (_, call) = outbox::first_outbox(&tx.state(), true).unwrap();
+            let call = call?;
+            let Call::SubmitNotice {
+                number: Some(13),
+                notice: Notice::Threads { change, .. },
+                ..
+            } = call
+            else {
+                panic!("{call:?}");
+            };
+            assert_eq!(
+                change,
+                ThreadChange::Removed {
+                    completion: Some(CompletionNotice::Completed(12))
+                }
+            );
             Ok(())
         })
         .await

@@ -76,12 +76,7 @@ pub(crate) fn confirm(
     for (row, (id, order)) in pending.into_iter().zip(assigned) {
         ensure!(row.id == *id, "the deferred notice order changed");
         let mut change = row.change;
-        if let ThreadChange::Removed {
-            completion: Some(previous),
-        } = &mut change
-        {
-            *previous = notices::reservations::translated(*previous, history);
-        }
+        notices::reservations::translate_removal(&mut change, history);
         notices::record_receipt(tx, opener, *order, change);
         let call = Call::SubmitNotice {
             member: Some(id.sender.clone()),

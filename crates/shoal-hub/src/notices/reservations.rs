@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::notices::{CompletionNotice, Deferred, NoticeId, Reservations};
+use shoal_protocol::hub::notices::{
+    CompletionNotice, Deferred, NoticeId, Reservations, ThreadChange,
+};
 use shoal_store::{State, Write};
 
 use super::cursor::{self, Channel, Cursor, CursorKind, CursorWriter};
@@ -137,6 +139,30 @@ pub(super) fn inherit(
     Ok(())
 }
 
+pub(super) fn reserve_inherited(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    change: &mut ThreadChange,
+) -> Result<()> {
+    let ids = inherited(&tx.state(), space);
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let assigned = reserve_for(tx, space, ids)?;
+    confirm(tx, space, &assigned)?;
+    translate_removal(change, &assigned);
+    Ok(())
+}
+
+pub(crate) fn translate_removal(change: &mut ThreadChange, assigned: &[(NoticeId, u64)]) {
+    if let ThreadChange::Removed {
+        completion: Some(previous),
+    } = change
+    {
+        *previous = translated(*previous, assigned);
+    }
+}
+
 pub(super) fn record_standalone(tx: &Write<'_>, space: &SpaceId, number: u64) -> bool {
     let mut ids = inherited(&tx.state(), space);
     if ids.is_empty() {
@@ -189,10 +215,7 @@ pub(crate) fn translated_order(number: u64, assigned: &[(NoticeId, u64)]) -> Opt
         .find_map(|(id, order)| (id.number == number).then_some(*order))
 }
 
-pub(crate) fn translated(
-    completion: CompletionNotice,
-    assigned: &[(NoticeId, u64)],
-) -> CompletionNotice {
+fn translated(completion: CompletionNotice, assigned: &[(NoticeId, u64)]) -> CompletionNotice {
     let Some(order) = translated_order(completion.number(), assigned) else {
         return completion;
     };

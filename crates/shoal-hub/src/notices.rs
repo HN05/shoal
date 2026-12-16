@@ -36,6 +36,9 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
     if standalone && !matches!(notice, Notice::Threads { .. }) {
         return Ok(None);
     }
+    if hub && let Notice::Threads { opener, change, .. } = &mut notice {
+        reservations::reserve_inherited(tx, opener, change)?;
+    }
     let number = cursor::issue(tx)?;
     let deferred = joined.is_some() && outbox::defer(&tx.state(), &mut notice, number);
     if let Notice::Threads { opener, change, .. } = &notice {

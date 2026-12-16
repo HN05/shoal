@@ -46,7 +46,7 @@ fn replay() -> Replay<State, State> {
         ("importHere", import_here),
         ("removeAfterMove", remove_after_move),
         ("restoreOffline", restore_offline),
-        ("importDeferred", import_deferred),
+        ("reserveBeforeUndo", reserve_before_undo),
         ("joinAfterUndo", join_after_undo),
         ("releasePredecessor", release_predecessor),
         ("restoreBeforeRemoval", restore_before_removal),
@@ -175,7 +175,7 @@ fn release_predecessor(state: &mut State, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-fn import_deferred(state: &mut State, _: &Picks) -> Result<()> {
+fn reserve_before_undo(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.deferred && state.online);
     state.deferred = false;
     let restore = reserved_order(state.applied, 0)?;

@@ -164,7 +164,7 @@ module notices {
     online' = online, active' = active,
   }
 
-  action importDeferred = all {
+  action reserveBeforeUndo = all {
     deferred, online,
     val restore = applied + 1
     val completion = restore + 1
@@ -213,7 +213,7 @@ module notices {
     online' = online, active' = active,
   }
 
-  action step = any { restoreOffline, restoreAfterMove, importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart, restoreBeforeRemoval, any { importDeferred, releasePredecessor, joinAfterUndo } }
+  action step = any { restoreOffline, restoreAfterMove, importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart, restoreBeforeRemoval, any { reserveBeforeUndo, releasePredecessor, joinAfterUndo } }
 
   val invariants = all {
     deferred implies (closed and applied == 3 and restored < applied),
@@ -266,8 +266,13 @@ module notices {
     init.then(commit).then(commit).then(restoreOffline).then(releasePredecessor)
       .expect(closed and applied == 5 and restored == 6)
 
+  run enableHubBeforeReportTest =
+    init.then(commit).then(commit).then(restoreOffline).then(switchRole)
+      .then(reserveBeforeUndo).then(lateClose)
+      .expect(not(closed) and applied == 6 and restored == 4)
+
   run exportBeforeConfirmationTest =
-    init.then(commit).then(commit).then(restoreOffline).then(importDeferred)
+    init.then(commit).then(commit).then(restoreOffline).then(reserveBeforeUndo)
       .then(lateClose).expect(not(closed) and applied == 6 and restored == 4)
 
   run formerOwnerRestoresTest =

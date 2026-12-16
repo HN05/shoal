@@ -1159,6 +1159,9 @@ A further export carries any identities that still await confirmation.
 When a machine leaves or the hub revokes its membership, the machine keeps
 the IDs of its deferred changes with these inherited IDs. A later membership
 can confirm their order without sending notices under the old credential.
+If the machine becomes the hub before its first report, it reserves the
+inherited changes for an opener in the same write that issues the next
+change for that opener. A removal carries the confirmed completion number.
 
 A removal carries the opener's last completion or undo.
 The receiver applies that decision first if its original sequence is new.
