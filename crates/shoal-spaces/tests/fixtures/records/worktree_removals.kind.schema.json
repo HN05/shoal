@@ -1,0 +1,209 @@
+{
+  "$defs": {
+    "Access": {
+      "enum": [
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
+    "Base": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "CheckpointNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "KeptAccess": {
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/Access"
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "space_id",
+        "access"
+      ],
+      "type": "object"
+    },
+    "MadeFor": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pr": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pr"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StartingCommit": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "made_for": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MadeFor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "WorktreeId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        }
+      },
+      "required": [
+        "branch"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/StartingCommit"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    }
+  ],
+  "properties": {
+    "accesses": {
+      "items": {
+        "$ref": "#/$defs/KeptAccess"
+      },
+      "type": "array"
+    },
+    "base": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Base"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "builds_on": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "checkpoint": {
+      "$ref": "#/$defs/CheckpointNumber"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "removed_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "setup_skipped": {
+      "type": "boolean"
+    },
+    "worker": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "worktree_id",
+    "repository_id",
+    "checkpoint",
+    "removed_at",
+    "expires_at"
+  ],
+  "title": "RemovedWorktree",
+  "type": "object"
+}

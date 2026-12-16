@@ -347,7 +347,7 @@ impl Spaces {
     }
 
     /// Repository removal already holds the Git gate and has drained creations.
-    async fn reserve_worktree(
+    pub(super) async fn reserve_worktree(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,

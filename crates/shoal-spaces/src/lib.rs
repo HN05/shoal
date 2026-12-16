@@ -83,6 +83,7 @@ pub mod untracked;
 pub mod workspace;
 pub mod workspace_files;
 pub mod workspace_usage;
+pub(crate) mod worktree_removals;
 
 #[cfg(test)]
 mod specs;

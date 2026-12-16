@@ -1,0 +1,67 @@
+[
+  {
+    "accesses": [
+      {
+        "access": "write",
+        "hold": true,
+        "space_id": "worker"
+      },
+      {
+        "access": "read",
+        "space_id": "reader"
+      }
+    ],
+    "base": {
+      "commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "reference": "refs/heads/main"
+    },
+    "branch": "topic",
+    "builds_on": 7,
+    "checkpoint": 3,
+    "expires_at": 200,
+    "removed_at": 20,
+    "repository_id": "repo",
+    "setup_skipped": true,
+    "worker": "worker",
+    "worktree_id": "work"
+  },
+  {
+    "at": {
+      "commit": "dddddddddddddddddddddddddddddddddddddddd",
+      "made_for": {
+        "pr": 7
+      }
+    },
+    "base": {
+      "commit": "cccccccccccccccccccccccccccccccccccccccc"
+    },
+    "checkpoint": 4,
+    "expires_at": 201,
+    "removed_at": 21,
+    "repository_id": "repo",
+    "worktree_id": "pr"
+  },
+  {
+    "at": {
+      "commit": "dddddddddddddddddddddddddddddddddddddddd",
+      "made_for": {
+        "ref": "v1.0"
+      }
+    },
+    "checkpoint": 5,
+    "expires_at": 202,
+    "removed_at": 22,
+    "repository_id": "repo",
+    "worktree_id": "tag"
+  },
+  {
+    "at": {
+      "commit": "dddddddddddddddddddddddddddddddddddddddd"
+    },
+    "checkpoint": 6,
+    "expires_at": 203,
+    "removed_at": 23,
+    "repository_id": "repo",
+    "worktree_id": "detached"
+  }
+]

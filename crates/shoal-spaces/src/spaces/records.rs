@@ -245,6 +245,26 @@ pub(crate) fn leave_worktrees(
     Ok(())
 }
 
+/// The worktree `worktree`, held for its removal for every space, goes with
+/// every access to it. Refuses one that is not held, as when a restore
+/// readied it meanwhile, or that a space works in.
+pub(crate) fn remove_worktree(tx: &Write<'_>, worktree: &WorktreeId) -> Result<()> {
+    let state = tx.state();
+    let removing = shoal_store::spaces::worktree_row(&state, worktree)
+        .is_some_and(|row| row.state == crate::state::WorkspaceState::Removing);
+    anyhow::ensure!(removing, "worktree {worktree} is no longer being removed");
+    let worker = shoal_store::spaces::working_in(&state, worktree).next();
+    if let Some(worker) = worker {
+        anyhow::bail!(
+            "{} started working in worktree {worktree} meanwhile",
+            shoal_store::spaces::shown(&state, &worker.id)
+        );
+    }
+    crate::workspace::stack::pass_on_base(tx, worktree)?;
+    tx.remove(&WorkspaceWriter::new(), &Key::new(worktree.as_str()));
+    Ok(())
+}
+
 /// The ref the base of the workspace `id` came from, while it records one.
 pub(crate) fn base_ref(tx: &Write<'_>, id: &SpaceId) -> Option<String> {
     let state = tx.state();

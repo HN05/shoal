@@ -349,6 +349,45 @@ pub fn told_of_going(
     told
 }
 
+/// What tells each space with access to `worktree` but `caller` that the
+/// worktree's removal for every space ended that access.
+pub fn told_of_removal(
+    state: &State,
+    worktree: &WorktreeId,
+    caller: Option<&SpaceId>,
+) -> FollowUps {
+    let message = format!(
+        "{} was removed for every space, so this space no longer has access to it.",
+        label(state, worktree)
+    );
+    let mut told = FollowUps::default();
+    for access in accessors(state, worktree) {
+        if Some(&access.space) != caller {
+            told = told.then(FollowUp::TellAgent(
+                access.space,
+                AlertKind::ReadEnded,
+                message.clone(),
+            ));
+        }
+    }
+    told
+}
+
+/// The space a removal of `worktree` acts as: `preferred` when it has
+/// access, else the first space with access.
+pub fn acting_in(
+    state: &State,
+    worktree: &WorktreeId,
+    preferred: Option<&SpaceId>,
+) -> Option<SpaceId> {
+    let accessors = accessors(state, worktree);
+    let preferred =
+        preferred.filter(|preferred| accessors.iter().any(|access| access.space == **preferred));
+    preferred
+        .cloned()
+        .or_else(|| accessors.into_iter().next().map(|access| access.space))
+}
+
 /// How `worktree` reads in a message: by its number and branch.
 fn label(state: &State, worktree: &WorktreeId) -> String {
     (worktrees(state, std::slice::from_ref(worktree)).pop())

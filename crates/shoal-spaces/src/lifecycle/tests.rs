@@ -2090,6 +2090,65 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
 }
 
 #[tokio::test]
+async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    let reader = manager
+        .create_workspace(workspace.repository_id(), "reader".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let worktree = workspace.repository.worktree.id.clone();
+    let (space, read) = (reader.id.clone(), worktree.clone());
+    (manager.store)
+        .write(move |tx| {
+            let access = crate::model::Access::Read;
+            crate::accesses::records::grant(tx, &space, &read, access, false);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let unsaved = UnsavedWork::default();
+    (manager.spaces)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            manual(&unsaved, false),
+        )
+        .await
+        .unwrap();
+    fs::write(workspace.path.join("unsaved.txt"), "kept").unwrap();
+
+    (manager.spaces)
+        .remove_unworked_worktree(&*manager, &worktree, Some(&keeper.id))
+        .await
+        .unwrap();
+
+    assert!(!workspace.path.exists());
+    let state = manager.store.state();
+    assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
+    let accesses = crate::accesses::records::accessors(&state, &worktree);
+    assert!(accesses.is_empty(), "{accesses:?}");
+    let removed = crate::worktree_removals::read(&state, &worktree).expect("a record keeps it");
+    let mut kept: Vec<_> = (removed.accesses.iter())
+        .map(|access| (&access.space_id, access.hold))
+        .collect();
+    kept.sort();
+    let mut expected = [(&keeper.id, true), (&reader.id, false)];
+    expected.sort();
+    assert_eq!(kept, expected);
+    assert_eq!(removed.worker, None);
+    let checkpoint = (manager.spaces)
+        .numbered_checkpoint(&workspace, removed.checkpoint)
+        .await
+        .unwrap();
+    assert!(!checkpoint.files_omitted);
+}
+
+#[tokio::test]
 async fn a_disposable_holder_keeps_the_work_of_a_worktree_it_takes() {
     let (manager, holder) = workspace_of_kind(true).await;
     let worker = manager
