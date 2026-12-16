@@ -394,6 +394,9 @@ dependencies = [
     "shoal-store",
 ]
 
+[shoal-rpc]
+dependencies = []
+
 [shoal-runner]
 dependencies = [
     "shoal-core",

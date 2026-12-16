@@ -5578,6 +5578,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-rpc"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "shoal-runner"
 version = "0.28.4"
 dependencies = [

@@ -1,0 +1,17 @@
+[package]
+name = "shoal-rpc"
+version = "0.1.0"
+description = "Shoal's public JSON-RPC API: the method declarations, their OpenRPC description and the session that serves them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["io-util"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
