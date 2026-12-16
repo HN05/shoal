@@ -9,7 +9,9 @@ use shoal_agents::queue::{
     state::{JobserverKnown, Measured, MeasuredKind, RunProcesses},
 };
 use shoal_curves::Cpu;
-use shoal_daemon_base::run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run};
+use shoal_daemon_base::run_usage::{
+    RunKey, RunStop, RunUsage, expected_memory, interruptions, record_run,
+};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
 use shoal_repositories::daemon::{Host, Queue, SeedAdmission};
@@ -55,6 +57,7 @@ impl Queue for Manager {
             let estimate = expected_memory(&state, repository, &RunKey::SeedBuild);
             let per_job = (self.agents).per_job(&state, (repository, &RunKey::SeedBuild), estimate);
             let forecast = (self.agents).forecast(&state, (repository, &RunKey::SeedBuild));
+            let interruptions = interruptions(&state, repository, &RunKey::SeedBuild);
             // Recorded before the entry, which names it.
             let space = (self.spaces)
                 .record_task(repository, SpaceTask::SeedBuild)
@@ -77,6 +80,7 @@ impl Queue for Manager {
             if let Some(forecast) = forecast {
                 admission.forecasts_with(forecast);
             }
+            admission.interrupts_at(interruptions);
             let grants = per_job.map(|_| {
                 let (grant, grants) = watch::channel(0);
                 admission.grants_with(JobserverKnown::Offered, move |tokens| {
