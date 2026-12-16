@@ -68,7 +68,7 @@ fn skipped_names(selection: &Selection) -> Vec<&str> {
 }
 
 #[test]
-fn another_machine_s_spaces_are_selected_by_the_agent_it_reports_running() {
+fn another_machine_s_spaces_go_by_the_agent_it_reports_running_unless_named() {
     let desk = machine("desk", true);
     let spaces = || {
         vec![
@@ -84,15 +84,10 @@ fn another_machine_s_spaces_are_selected_by_the_agent_it_reports_running() {
     let claude = elsewhere(spaces(), Some("claude"), false);
     assert_eq!(names(&claude.spaces), ["claude"]);
     assert!(claude.skipped.is_empty());
-    // Named, each goes to its machine unless it runs another agent there.
-    assert_eq!(
-        names(&elsewhere(spaces(), None, true).spaces),
-        ["claude", "codex", "idle"]
-    );
+    // Named, each goes to its machine, whose daemon applies the filter.
     let named = elsewhere(spaces(), Some("claude"), true);
-    assert_eq!(names(&named.spaces), ["claude"]);
-    assert_eq!(skipped_names(&named), ["codex", "idle"]);
-    assert_eq!(named.skipped[0].machine.as_deref(), Some("desk"));
+    assert_eq!(names(&named.spaces), ["claude", "codex", "idle"]);
+    assert!(named.skipped.is_empty());
 }
 
 #[test]
@@ -102,6 +97,7 @@ fn an_offline_machine_s_spaces_are_skipped_unless_named() {
     let selected = elsewhere(spaces(), None, false);
     assert!(selected.spaces.is_empty());
     assert_eq!(skipped_names(&selected), ["away"]);
+    assert_eq!(selected.skipped[0].machine.as_deref(), Some("laptop"));
     assert!(
         selected.skipped[0].reason.contains("laptop is offline"),
         "{}",
@@ -113,9 +109,9 @@ fn an_offline_machine_s_spaces_are_skipped_unless_named() {
 }
 
 #[test]
-fn without_names_only_spaces_running_a_matching_agent_shoal_did_not_stop_are_selected() {
-    let [claude, codex, idle, stopped, gone] =
-        ["claude", "codex", "idle", "stopped", "gone"].map(space);
+fn without_names_only_spaces_that_may_run_the_agent_shoal_did_not_stop_are_selected() {
+    let [claude, codex, idle, stopped, gone, mixed] =
+        ["claude", "codex", "idle", "stopped", "gone", "mixed"].map(space);
     let mut protected = running(&stopped, Some("claude"));
     protected.stopped = Some(Protection {
         cause: shoal_protocol::agent_ends::EndCause::Pressure {
@@ -130,43 +126,42 @@ fn without_names_only_spaces_running_a_matching_agent_shoal_did_not_stop_are_sel
         protected,
         // A wrapper that is gone may have run any agent.
         running(&gone, None),
+        // The daemon picks the connected agent, and restarts none.
+        running(&mixed, None),
+        running(&mixed, Some("codex")),
     ];
-    let spaces = vec![claude, codex, idle, stopped, gone];
+    let spaces = vec![claude, codex, idle, stopped, gone, mixed];
     let selection = select(spaces, &agents, Some(&"claude".into()), false);
-    assert_eq!(names(&selection.spaces), ["claude", "gone"]);
+    assert_eq!(names(&selection.spaces), ["claude", "gone", "mixed"]);
     assert!(selection.skipped.is_empty());
 }
 
 #[test]
-fn named_spaces_go_to_the_daemon_unless_they_run_another_agent() {
+fn named_spaces_go_to_the_daemon_whatever_agent_they_run() {
     let [claude, codex, idle] = ["claude", "codex", "idle"].map(space);
     let agents = [
         running(&claude, Some("claude")),
         running(&codex, Some("codex")),
     ];
-    let spaces = vec![claude, codex, idle];
-    let all = select(spaces.clone(), &agents, None, true);
-    // The daemon says why it restarts none in `idle`.
-    assert_eq!(names(&all.spaces), ["claude", "codex", "idle"]);
-    let only = select(spaces, &agents, Some(&"claude".into()), true);
-    assert_eq!(names(&only.spaces), ["claude"]);
-    let skipped: Vec<&str> = only
-        .skipped
-        .iter()
-        .map(|skipped| skipped.space.as_str())
-        .collect();
-    assert_eq!(skipped, ["codex", "idle"]);
+    let only = select(
+        vec![claude, codex, idle],
+        &agents,
+        Some(&"claude".into()),
+        true,
+    );
+    assert_eq!(names(&only.spaces), ["claude", "codex", "idle"]);
+    assert!(only.skipped.is_empty());
 }
 
 #[test]
-fn the_filter_applies_to_the_agent_the_daemon_restarts() {
+fn a_space_keeps_the_places_of_all_its_agents() {
     let mixed = space("mixed");
-    // A wrapper that is gone beside a connected agent of another name.
-    let agents = [running(&mixed, None), running(&mixed, Some("codex"))];
-    for named in [false, true] {
-        let selection = select(vec![mixed.clone()], &agents, Some(&"claude".into()), named);
-        assert!(selection.spaces.is_empty(), "named: {named}");
-    }
-    let codex = select(vec![mixed.clone()], &agents, Some(&"codex".into()), false);
-    assert_eq!(names(&codex.spaces), ["mixed"]);
+    let place =
+        |id: &str| crate::sessions::Origin::created(crate::sessions::HostName::Zmx, id.into());
+    let mut gone = running(&mixed, None);
+    gone.origin = Some(place("old"));
+    let mut codex = running(&mixed, Some("codex"));
+    codex.origin = Some(place("new"));
+    let selection = select(vec![mixed.clone()], &[gone, codex], None, false);
+    assert_eq!(selection.places[&mixed.id], [place("old"), place("new")]);
 }

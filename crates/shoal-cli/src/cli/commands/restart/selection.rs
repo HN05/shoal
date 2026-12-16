@@ -22,9 +22,12 @@ use crate::{
 pub(super) struct Selection {
     pub spaces: Vec<Target>,
     pub skipped: Vec<Skipped>,
-    /// Where the agent of each selected space of this machine runs, when
-    /// its wrapper runs in a terminal host.
-    pub places: HashMap<SpaceId, Origin>,
+    /// The places of the agents of each selected space of this machine,
+    /// for the executions whose wrappers run in a terminal host.
+    pub places: HashMap<SpaceId, Vec<Origin>>,
+    /// The user named the spaces, so the command reports a space where no
+    /// agent of the filter runs.
+    pub named: bool,
 }
 
 /// The daemon lists only the agents a scoped caller may restart, and the hub
@@ -58,8 +61,9 @@ pub(super) async fn spaces(
     Ok(Chosen::of(located))
 }
 
-/// The daemon tells why it skips a named space; one that runs no `agent` agent
-/// is skipped here.
+/// Each named space goes to the daemon, which picks the agent it restarts
+/// and says why it restarts none. Without names, a space goes only when
+/// one of its executions that Shoal did not stop may run `agent`.
 fn select(
     spaces: Vec<Space>,
     agents: &[RunningAgent],
@@ -70,34 +74,36 @@ fn select(
         spaces: Vec::new(),
         skipped: Vec::new(),
         places: HashMap::new(),
+        named,
     };
     for space in spaces {
-        // An execution whose wrapper is gone may run any agent.
-        let theirs = restarted(agents, &space).filter(|running| {
-            agent.is_none() || running.agent.is_none() || running.agent.as_ref() == agent
-        });
-        match (theirs, agent) {
-            (Some(running), _) if named || running.stopped.is_none() => {
-                if let Some(origin) = &running.origin {
-                    selection.places.insert(space.id.clone(), origin.clone());
-                }
-                selection.spaces.push(space.into());
-            }
-            (None, None) if named => selection.spaces.push(space.into()),
-            (None, Some(agent)) if named => selection.skipped.push(Skipped {
-                space: space.name.clone(),
-                agent: Some(agent.clone()),
-                machine: None,
-                reason: format!("no {agent} agent runs there"),
-            }),
-            _ => {}
+        let theirs: Vec<_> = (agents.iter())
+            .filter(|running| running.space_id == space.id)
+            .collect();
+        let may_restart =
+            |running: &&RunningAgent| running.stopped.is_none() && may_run(running, agent);
+        if !named && !theirs.iter().any(may_restart) {
+            continue;
         }
+        let places = (theirs.iter())
+            .filter_map(|running| running.origin.clone())
+            .collect();
+        selection.places.insert(space.id.clone(), places);
+        selection.spaces.push(space.into());
     }
     selection
 }
 
-/// A space of an offline machine that it would select is skipped, naming the
-/// machine, unless named, which its machine's refusal names.
+/// Whether `running` may run `agent`; an execution whose wrapper is gone
+/// may run any agent.
+fn may_run(running: &RunningAgent, agent: Option<&Agent>) -> bool {
+    agent.is_none() || running.agent.is_none() || running.agent.as_ref() == agent
+}
+
+/// Each named space goes to its machine, whose daemon picks the agent, or
+/// refuses the request when the machine is offline. Without names, a space
+/// goes when its machine last reported a matching agent running there, and
+/// one of an offline machine is skipped, naming the machine.
 fn select_elsewhere(
     selection: &mut Selection,
     elsewhere: Vec<(Listed, Member)>,
@@ -109,33 +115,18 @@ fn select_elsewhere(
         let running = (listed.space.running.as_ref())
             .filter(|running| agent.is_none_or(|agent| *running == agent));
         let target = Target::elsewhere(&listed, machine.clone());
-        let skipped = |reason| Skipped {
-            space: target.name.clone(),
-            agent: running.or(agent).cloned(),
-            machine: target.machine_name(),
-            reason,
-        };
-        match (running, agent) {
-            (Some(_), _) | (None, None) if named => selection.spaces.push(target),
-            (Some(_), _) if machine.connected => selection.spaces.push(target),
-            (Some(_), _) => selection.skipped.push(skipped(machine.offline(now))),
-            (None, Some(agent)) if named => {
-                let reason = format!("no {agent} agent runs there");
-                selection.skipped.push(skipped(reason));
-            }
-            _ => {}
+        match running {
+            _ if named => selection.spaces.push(target),
+            None => {}
+            Some(_) if machine.connected => selection.spaces.push(target),
+            Some(running) => selection.skipped.push(Skipped {
+                space: target.name.clone(),
+                agent: Some(running.clone()),
+                machine: target.machine_name(),
+                reason: machine.offline(now),
+            }),
         }
     }
-}
-
-/// As the daemon picks it: one Shoal did not stop before one it did, and a
-/// connected one before an execution whose wrapper is gone.
-fn restarted<'a>(agents: &'a [RunningAgent], space: &Space) -> Option<&'a RunningAgent> {
-    let theirs = || (agents.iter()).filter(|running| running.space_id == space.id);
-    let live = || theirs().filter(|running| running.stopped.is_none());
-    (live().find(|running| running.agent.is_some()))
-        .or_else(|| live().next())
-        .or_else(|| theirs().next())
 }
 
 /// Refused before any restart, as the daemon would refuse it. The daemon

@@ -68,7 +68,7 @@ pub(super) async fn run(
         ensure_change_fits(ctx, &selection.spaces, change).await?;
     }
     let total = selection.spaces.len() + selection.skipped.len();
-    let mut progress = Progress::new(ctx, total, selection.places);
+    let mut progress = Progress::new(ctx, total, selection.places, selection.named);
     for skipped in selection.skipped {
         progress.skipped(skipped);
     }

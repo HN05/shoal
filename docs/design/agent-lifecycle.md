@@ -570,6 +570,14 @@ answers once it restarted the agent, recorded the restart for later, or
 skipped it. A skip says why, such as a protection stop that
 `shoal queue start` ends at once.
 
+A request may also name the agent, as `shoal restart --agent` does. The
+daemon of the space's machine applies that filter to the agent it picks. When
+the space runs another agent, or none, the daemon answers that the agent is
+absent and leaves the space's agent and its recorded restart alone. The
+command reports an absent agent only for a space the user named. Without
+names, it asks only the spaces whose listed agents, or whose machine's last
+report, may run the named agent.
+
 Every restart is an [operation](daemon.md#operations-recorded-in-the-store)
 of the agents on its space, which records the agent it is for, how it
 restarts, its permission change and who asked. It thus outlives the request

@@ -26,14 +26,17 @@ pub(super) struct Progress<'a> {
     skipped: Vec<Skipped>,
     position: usize,
     total: usize,
-    places: HashMap<SpaceId, Origin>,
+    places: HashMap<SpaceId, Vec<Origin>>,
+    /// Whether to report a space where no agent of the filter runs.
+    report_absent: bool,
 }
 
 impl<'a> Progress<'a> {
     pub(super) fn new(
         ctx: &'a CommandContext<RestartArgs>,
         total: usize,
-        places: HashMap<SpaceId, Origin>,
+        places: HashMap<SpaceId, Vec<Origin>>,
+        report_absent: bool,
     ) -> Self {
         Self {
             ctx,
@@ -43,6 +46,7 @@ impl<'a> Progress<'a> {
             position: 0,
             total,
             places,
+            report_absent,
         }
     }
 
@@ -66,7 +70,7 @@ impl<'a> Progress<'a> {
         match outcome {
             Ok(RestartOutcome::Restarted { agent, place }) => {
                 let position = self.next();
-                let before = self.places.get(&space.id);
+                let before = self.places.get(&space.id).map_or(&[][..], Vec::as_slice);
                 let line = restarted((name, &shown), &position, before, place.as_ref());
                 let restarted = RestartedAgent {
                     space: name.clone(),
@@ -92,6 +96,7 @@ impl<'a> Progress<'a> {
                     waits,
                 });
             }
+            Ok(RestartOutcome::Absent { .. }) if !self.report_absent => self.total -= 1,
             Ok(
                 RestartOutcome::Skipped { agent, reason }
                 | RestartOutcome::Absent { agent, reason },
@@ -139,11 +144,11 @@ impl<'a> Progress<'a> {
 fn restarted(
     (name, shown): (&str, &str),
     position: &str,
-    before: Option<&Origin>,
+    before: &[Origin],
     place: Option<&Origin>,
 ) -> String {
     let moved = place
-        .filter(|place| before.is_none_or(|before| !before.same_place(place)))
+        .filter(|place| !before.iter().any(|before| before.same_place(place)))
         .and_then(|place| terminal::background_place(place, name));
     match moved {
         Some(place) => format!("Restarted {shown} {position} {place}"),
