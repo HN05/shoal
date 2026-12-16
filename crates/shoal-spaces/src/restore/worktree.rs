@@ -89,6 +89,7 @@ impl Spaces {
                 held_by: Some(crate::workspace::Holder {
                     space: removed.space_id.clone(),
                     access: held.access,
+                    builds_on: held.worktree.builds_on,
                 }),
             };
             let kept = Kept::held(removed, &held.worktree);

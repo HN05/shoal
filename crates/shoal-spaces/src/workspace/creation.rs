@@ -67,11 +67,13 @@ pub struct NewWorkspace<'a> {
     pub held_by: Option<Holder>,
 }
 
-/// A space that holds a worktree without working there, and its access.
+/// A space that holds a worktree without working there, its access, and
+/// the fork PR the worktree builds on, recorded with the worktree.
 #[derive(Debug, Clone)]
 pub struct Holder {
     pub space: SpaceId,
     pub access: crate::model::Access,
+    pub builds_on: Option<crate::forge::numbers::PullNumber>,
 }
 
 impl Default for NewWorkspace<'_> {
@@ -304,7 +306,10 @@ impl Spaces {
             .map(|converting| converting.mode().clone());
         let placement = match (converts, held_by) {
             (Some(converting), _) => Placement::Replacing(converting),
-            (None, Some(holder)) => Placement::Holding(holder.access),
+            (None, Some(holder)) => {
+                workspace.builds_on = holder.builds_on;
+                Placement::Holding(holder.access)
+            }
             (None, None) => Placement::Below(self.parent_link(daemon, parent).await?),
         };
         let record = Inserted {
@@ -377,6 +382,16 @@ impl Spaces {
             Err(error) => {
                 (self.fail_creation(workspace, format!("{error:#}"))).await?;
                 let (name, number) = (&workspace.name, workspace.number);
+                let worktree = &workspace.repository.worktree.id;
+                let state = self.store.state();
+                if shoal_store::spaces::worktree_of(&state, &workspace.id).as_ref()
+                    != Some(worktree)
+                {
+                    bail!(
+                        "creating worktree {} for {name}, which holds it, failed: {error:#}; it stays failed, and the removal of {name} takes it",
+                        workspace.path.display()
+                    );
+                }
                 bail!(
                     "creating the worktree of {name} failed: {error:#}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",
                     number = shoal_selectors::Selector::from(number)

@@ -300,3 +300,28 @@ async fn a_rejected_import_discards_its_completion() {
         &id
     ));
 }
+
+#[test]
+fn a_removal_record_lasts_as_long_as_the_checkpoints_of_the_worktrees_it_held() {
+    let checkpoint = |expires_at: i64| {
+        serde_json::json!({"worktree_id": "held", "repository_id": "repo", "number": 1,
+            "expires_at": expires_at, "cause": "removal", "branch": "held",
+            "head": "a".repeat(40), "commit": "b".repeat(40), "files_omitted": false,
+            "created_at": 1})
+    };
+    let removed: crate::model::RemovedSpace = serde_json::from_value(serde_json::json!({
+        "workspace_id": "holder", "repository_id": null, "name": "holder",
+        "links": {"issues": [], "prs": [], "opened": [], "related": []},
+        "parent": shoal_protocol::model::SpaceRef::root(),
+        "cause": "manual", "removed_at": 0, "expires_at": 10,
+        "held_worktrees": [
+            {"checkpoint": checkpoint(50), "branch": "held", "access": "write"},
+            {"checkpoint": checkpoint(30), "branch": "other", "access": "read"},
+        ],
+    }))
+    .unwrap();
+
+    let kept = super::keeping_held(removed);
+
+    assert_eq!(kept.expires_at.seconds(), 50);
+}

@@ -52,7 +52,7 @@ pub(super) fn record_worktree(
         base_worktree_id: base.cloned(),
         setup_finished: record.state == WorkspaceState::Ready,
         setup_skipped: record.setup_skipped,
-        builds_on: None,
+        builds_on: record.builds_on,
         record: observed,
     };
     tx.put(&WorkspaceWriter::new(), row);

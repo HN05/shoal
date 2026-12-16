@@ -44,6 +44,14 @@ pub(crate) fn set_completion(tx: &Write<'_>, id: &SpaceId, completed: bool) {
 
 // A removal record can leave the network. Only a hub package can
 // rely on the destination following the same space IDs.
+/// `removed`, kept at least as long as the checkpoints of the worktrees it
+/// held, which it owns.
+fn keeping_held(mut removed: RemovedSpace) -> RemovedSpace {
+    let held = (removed.held_worktrees.iter()).map(|held| held.worktree.checkpoint.expires_at);
+    removed.expires_at = held.fold(removed.expires_at, UnixTime::max);
+    removed
+}
+
 fn for_removal(mut removed: RemovedSpace) -> RemovedSpace {
     if let Some(launch) = &mut removed.launch
         && launch.failed.is_none()
@@ -106,10 +114,10 @@ impl Spaces {
                 held.push(unopened);
             }
         }
-        let removed = for_removal(RemovedSpace {
+        let removed = for_removal(keeping_held(RemovedSpace {
             held_worktrees: held,
             ..removed
-        });
+        }));
         let record = removed.clone();
         self.store
             .write(move |db| {
@@ -527,10 +535,10 @@ impl Spaces {
                         held.push(unopened.clone());
                     }
                 }
-                let kept = RemovedSpace {
+                let kept = keeping_held(RemovedSpace {
                     held_worktrees: held,
                     ..earlier
-                };
+                });
                 row::replace(db, &id, &kept);
                 Ok(Some(kept))
             })

@@ -474,6 +474,7 @@ async fn a_space_holds_a_new_worktree_without_working_there() {
         held_by: Some(crate::workspace::Holder {
             space: holder.id.clone(),
             access: read,
+            builds_on: Some(crate::forge::numbers::PullNumber::new(7)),
         }),
         ..Default::default()
     };
@@ -497,4 +498,8 @@ async fn a_space_holds_a_new_worktree_without_working_there() {
     );
     let row = shoal_store::spaces::worktree_row(&state, worktree).unwrap();
     assert_eq!(row.state, WorkspaceState::Ready);
+    assert_eq!(
+        row.builds_on,
+        Some(crate::forge::numbers::PullNumber::new(7))
+    );
 }
