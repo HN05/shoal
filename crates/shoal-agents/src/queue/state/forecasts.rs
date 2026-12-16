@@ -51,7 +51,7 @@ impl OneShotAdmission<'_> {
             return;
         };
         let paused = run.pause_state.paused();
-        let concurrency = run.jobs.as_ref().and_then(|jobs| jobs.jobs());
+        let concurrency = run.concurrency();
         let Some(forecast) = run.forecast.as_mut() else {
             return;
         };
