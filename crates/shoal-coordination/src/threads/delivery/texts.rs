@@ -127,7 +127,7 @@ impl Texts {
         let mut agent = format!("{heading}\nIt reads:");
         for post in thread.posts.iter().filter(|post| post.speaks()) {
             let text = quoted(post, &post.post.text, &mut references);
-            agent.push_str(&format!("\n{}: {text}", post.author()));
+            agent.push_str(&format!("\n\n{}: {text}", post.author()));
             agent.push_str(&indented(thread.shown_lines(post)));
             agent.push_str(&code_lines(post, reader.as_ref()));
         }
@@ -175,7 +175,7 @@ impl Texts {
             .filter(|post| post.speaks() && post.id != invite.id);
         for post in spoken {
             let text = quoted(post, &post.post.text, &mut references);
-            agent.push_str(&format!("\n{}: {text}", post.author()));
+            agent.push_str(&format!("\n\n{}: {text}", post.author()));
             agent.push_str(&indented(thread.shown_lines(post)));
             agent.push_str(&code_lines(post, Some(reader)));
         }

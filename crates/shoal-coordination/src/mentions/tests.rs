@@ -206,6 +206,33 @@ async fn an_invite_quotes_a_post_opening_with_a_code_fence_apart_from_later_ones
 }
 
 #[tokio::test]
+async fn an_invite_keeps_an_unmatched_backtick_from_pairing_with_a_later_post() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    let thread = post_as(&tree, &thread, "Run `shoal view").await.unwrap();
+    let thread = post_as(&tree, &thread, "See [[pr42]], then `shoal ready`")
+        .await
+        .unwrap();
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        None,
+        None,
+    );
+    invite.await.unwrap();
+    let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
+    assert!(
+        received
+            .iter()
+            .any(|alert| alert.contains("See r12/pr42 (Fix login, open)")),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
 async fn the_users_notice_of_a_post_renders_its_references() {
     let tree = one_pr_tree().await;
     let thread = open(&tree.fixture, Caller::root(), Some(&tree.child)).await;
