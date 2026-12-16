@@ -530,6 +530,16 @@ async fn import_reopens_local_removal_closures_before_applying_a_carried_complet
 
 #[tokio::test]
 async fn restoring_a_retained_record_follows_the_new_owners_removal() -> anyhow::Result<()> {
+    restore_retained(false).await
+}
+
+#[tokio::test]
+async fn an_offline_restore_follows_the_removal_before_the_former_owner_hears_of_it()
+-> anyhow::Result<()> {
+    restore_retained(true).await
+}
+
+async fn restore_retained(offline: bool) -> anyhow::Result<()> {
     use crate::removal::{InspectionPolicy, UnsavedWork};
     use shoal_hub::test_support::{deliver, held_calls, send_outbox};
     use shoal_protocol::{
@@ -548,7 +558,9 @@ async fn restoring_a_retained_record_follows_the_new_owners_removal() -> anyhow:
             .coordination
             .thread(&*receiver, Caller::root(), number)
     };
-    test_support::away_on_offline_machine(&first, None).await;
+    if !offline {
+        test_support::away_on_offline_machine(&first, None).await;
+    }
     test_support::away_on_offline_machine(&next, None).await;
     hand_over(&first, &next, &writer).await;
     first.spaces.retire_space(&*first, &writer).await?;
@@ -565,7 +577,10 @@ async fn restoring_a_retained_record_follows_the_new_owners_removal() -> anyhow:
     let [(_, import), (_, removal)] = pending.as_slice() else {
         panic!("{pending:?}")
     };
-    for machine in [&first, &receiver] {
+    for machine in [&receiver, &first] {
+        if offline && std::sync::Arc::ptr_eq(machine, &first) {
+            continue;
+        }
         for notice in [import, removal] {
             let reply = deliver(&machine.hub, &**machine, notice.clone()).await?;
             assert!(matches!(reply, Reply::Delivered), "{reply:?}");
@@ -578,12 +593,37 @@ async fn restoring_a_retained_record_follows_the_new_owners_removal() -> anyhow:
         })
     );
 
+    if offline {
+        first
+            .store
+            .write(|tx| {
+                let hub = (
+                    "https://hub.example.com",
+                    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                );
+                shoal_hub::test_support::save_membership(tx, "desk", "desk", hub)
+            })
+            .await?;
+    }
     first
         .spaces
         .restore_space(&*first, &selector, None, Caller::root())
         .await?;
-    send_outbox(&first.hub, &*first).await;
-    let pending = held_calls(&first.store.state());
+    let pending = if offline {
+        use shoal_hub::test_support::{report_restores, submit_next};
+        let desk = shoal_ids::member_ids::MemberId::from("desk");
+        assert!(submit_next(&next.hub, &first.hub, &desk).await?.is_none());
+        report_restores(&next.hub, &*next, &first.hub, &desk).await?;
+        let reply = submit_next(&next.hub, &first.hub, &desk).await?;
+        assert!(matches!(reply, Some(Reply::Delivered)), "{reply:?}");
+        held_calls(&next.store.state())
+            .into_iter()
+            .filter(|(member, _)| *member != desk)
+            .collect()
+    } else {
+        send_outbox(&first.hub, &*first).await;
+        held_calls(&first.store.state())
+    };
     let [(_, restore)] = pending.as_slice() else {
         panic!("{pending:?}")
     };

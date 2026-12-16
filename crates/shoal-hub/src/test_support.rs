@@ -223,3 +223,41 @@ pub async fn deliver(
 ) -> anyhow::Result<Reply> {
     hub.answer_hub_call(daemon, call).await
 }
+
+pub async fn report_restores(
+    hub: &Hub,
+    daemon: &dyn crate::daemon::Daemon,
+    member: &Hub,
+    sender: &MemberId,
+) -> anyhow::Result<()> {
+    let mut held = crate::directory::Held::default();
+    held.kept.restored = crate::pending_restores::ids(&member.store.state());
+    let report = shoal_protocol::hub::directory::Report::Whole(Vec::new());
+    let numbering = hub
+        .record_report(daemon, (sender, report), (held, None), None)
+        .await?;
+    member
+        .acknowledge_restores(numbering.accepted_restores, numbering.notice_floor)
+        .await
+}
+
+pub async fn submit_next(
+    hub: &Hub,
+    member: &Hub,
+    sender: &MemberId,
+) -> anyhow::Result<Option<Reply>> {
+    let Some((_, call)) = crate::outbox::first_outbox(&member.store.state(), false) else {
+        return Ok(None);
+    };
+    let Call::SubmitNotice {
+        member,
+        number: Some(number),
+        notice,
+    } = call?
+    else {
+        anyhow::bail!("expected a notice ready for submission");
+    };
+    hub.submit_notice(sender, member, number, notice)
+        .await
+        .map(Some)
+}
