@@ -165,7 +165,10 @@ pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
 /// written by a key that names it among the texts one alert quotes, which
 /// `quoted` holds the mentions of: its whole selector, so that two writers'
 /// `[[t5]]` stay two threads, followed by `~2`, `~3` and so on where an
-/// earlier quoted text kept another snapshot by that selector. Adds the
+/// earlier quoted text kept another snapshot by that selector. It starts
+/// on a line of its own when it opens with a code fence, and closes a fence
+/// it leaves open, so that it is code exactly where it was after the alert
+/// writes its author before it and another text after it. Adds the
 /// mentions it writes to `quoted`.
 pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> String {
     let keys: Vec<(&str, String)> = (mentions.iter())
@@ -179,7 +182,17 @@ pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> Str
             key.map_or(mention.written.as_str(), |(_, key)| key)
         )
     });
-    fence_closed(quoted)
+    fence_on_own_line(fence_closed(quoted))
+}
+
+/// `text`, starting on a new line when it opens with a fenced code block,
+/// whose fence opens it only at the start of a line.
+fn fence_on_own_line(text: String) -> String {
+    let first = pulldown_cmark::Parser::new(&text).next();
+    match first {
+        Some(Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_)))) => format!("\n{text}"),
+        _ => text,
+    }
 }
 
 /// `text`, closing the fenced code block it leaves open at its end, so that
