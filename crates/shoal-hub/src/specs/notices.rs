@@ -13,7 +13,7 @@ use crate::{
         admission::{Decision, Snapshot, decide},
         cursor::{Channel, Receipts, accept},
         provisional::Provisional,
-        reservations::{already_reserved, reserved_order, translated_order},
+        reservations::{reserved_order, reserved_prefix, translated_order},
     },
     queue::delivery::{Disposition, disposition},
 };
@@ -142,7 +142,7 @@ fn release_predecessor(state: &mut State, _: &Picks) -> Result<()> {
     let completion = reserved_order(restore, 0)?;
     let imported = reserved_order(completion, 0)?;
     apply(state, imported, ThreadChange::Restored);
-    ensure!(already_reserved([restore, completion].into_iter()));
+    ensure!(reserved_prefix([restore, completion, 0].into_iter()) == 2);
     state.deferred = false;
     apply(state, restore, ThreadChange::Restored);
     apply(state, completion, ThreadChange::Completed);

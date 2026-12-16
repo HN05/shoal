@@ -78,7 +78,12 @@ fn confirmed(deferred: Deferred, restored: &[SpaceId], mut assigned: Reservation
         let Some(expected) = deferred.get(space) else {
             return false;
         };
-        expected.iter().eq(orders.iter().map(|(id, _)| id))
+        let complete = expected.len() == orders.len();
+        (complete || !restored.contains(space))
+            && expected
+                .iter()
+                .take(orders.len())
+                .eq(orders.iter().map(|(id, _)| id))
     });
     for space in restored {
         if !deferred.contains_key(space) {

@@ -70,22 +70,7 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
     let next = stand_in::hub(&other, Default::default()).await;
     let hub = stand_in::hub(&server, Default::default()).await;
     let daemon = StandIn::default();
-    hub.own_member().await?;
-    hub.store
-        .write(|tx| {
-            super::super::observe(tx, 10);
-            test_support::record_machine(
-                tx,
-                "desk",
-                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            )?;
-            test_support::record_machine(
-                tx,
-                "laptop",
-                "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
-            )
-        })
-        .await?;
+    prepare_hub(&hub).await?;
     let desk = MemberId::from("desk");
     let laptop = MemberId::from("laptop");
     let sent = Arc::new(Mutex::new(Vec::new()));
@@ -280,5 +265,90 @@ fn confirming_before_restore_does_not_translate_an_unrelated_removal() -> Result
         Some(ThreadChange::Completed)
     );
     assert_eq!(super::super::take_carried_completion(&tx, &space), None);
+    Ok(())
+}
+
+async fn prepare_hub(hub: &crate::Hub) -> Result<()> {
+    hub.own_member().await?;
+    hub.store
+        .write(|tx| {
+            super::super::observe(tx, 10);
+            test_support::record_machine(
+                tx,
+                "desk",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            )?;
+            test_support::record_machine(
+                tx,
+                "laptop",
+                "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+            )
+        })
+        .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_undo_after_export_cannot_hold_back_the_reserved_completion() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let other = tempfile::tempdir()?;
+    let server = tempfile::tempdir()?;
+    let source = stand_in::hub(&root, Default::default()).await;
+    let next = stand_in::hub(&other, Default::default()).await;
+    let hub = stand_in::hub(&server, Default::default()).await;
+    let daemon = StandIn::default();
+    prepare_hub(&hub).await?;
+    let desk = MemberId::from("desk");
+    let laptop = MemberId::from("laptop");
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let _desk = test_support::join_stand_in(&source, "desk", capture(sent.clone())).await;
+    let _laptop = test_support::join_stand_in(&next, "laptop", |call| panic!("{call:?}")).await;
+    let opener = SpaceId::from("chat");
+    source.defer_restore_claim(opener.clone()).await?;
+    let exported = source
+        .store
+        .write(|tx| {
+            record(tx, false, notice(ThreadChange::Restored))?;
+            record(tx, false, notice(ThreadChange::Completed))?;
+            let exported = sequence(&tx.state(), &SpaceId::from("chat"));
+            record(tx, false, notice(ThreadChange::Undone))?;
+            Ok(exported)
+        })
+        .await?;
+    next.store
+        .write(move |tx| {
+            continue_sequence(tx, false, &SpaceId::from("chat"), exported)?;
+            record(tx, false, notice(ThreadChange::Restored))?;
+            Ok(())
+        })
+        .await?;
+    report_import(&hub, &daemon, &next, &laptop).await?;
+    let confirm = || test_support::report_restores(&hub, &daemon, &source, &desk);
+    for _ in 0..2 {
+        confirm().await?;
+        source.send_outbox(&daemon).await;
+        assert_eq!(
+            *sent.lock().unwrap(),
+            [(11, ThreadChange::Restored), (12, ThreadChange::Completed)]
+        );
+        assert_eq!(test_support::outbox_len(&source.store.state()), 1);
+        assert_eq!(
+            sequence(&source.store.state(), &opener).completion,
+            Some(CompletionNotice::Undone(3))
+        );
+    }
+    test_support::report_restores(&hub, &daemon, &next, &laptop).await?;
+    confirm().await?;
+    source.send_outbox(&daemon).await;
+    let changes = sent.lock().unwrap().clone();
+    let [_, _, (order, ThreadChange::Undone)] = changes.as_slice() else {
+        panic!("{changes:?}")
+    };
+    assert!(*order > 13, "{changes:?}");
+    assert_eq!(
+        sequence(&source.store.state(), &opener).completion,
+        Some(CompletionNotice::Undone(*order))
+    );
+    assert_eq!(test_support::outbox_len(&source.store.state()), 0);
     Ok(())
 }

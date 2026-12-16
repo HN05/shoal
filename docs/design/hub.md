@@ -1132,9 +1132,11 @@ for each identity on confirmation. A [package](moves.md#what-a-package-carries)
 carries these identities so the source and importer get the same order
 regardless of which reports first. If the importer already owns the space,
 the hub returns existing reservations to the source without granting its
-restore claim. The member accepts a reply only if it
-covers every pending change for that space. In one transaction it updates
-local receipts and assigns fresh delivery IDs to its own changes. A retry
+restore claim. The source can submit the reserved changes in order up to
+the first change the hub has yet to number. It keeps their IDs so a later
+removal can refer to the original completion. The source clears an accepted
+claim only when the reply covers all pending changes. In one transaction
+it updates local receipts and assigns fresh delivery IDs to its own changes. A retry
 keeps both the order and the delivery IDs. If another owner's change arrives
 before the receiver can compare the two orders, the receiver asks the hub
 to retry that delivery.

@@ -179,11 +179,17 @@ module notices {
     val provisionalCompletion = applied
     val provisionalApplied = 0
     provisionalCompletion > provisionalApplied,
-    deferred' = false,
-    issued' = issued, outbox' = outbox,
-    accepted' = accepted, queue' = queue,
-    applied' = applied + 2, restored' = applied + 3, closed' = true,
-    online' = online, active' = active,
+    val reservations = [applied + 1, applied + 2, 0]
+    val count = reservations.foldl(0, (n, _) => if (reservations[n] > 0) n + 1 else n)
+    val released = reservations.slice(0, count)
+    all {
+      released.length() == 2,
+      deferred' = false,
+      issued' = issued, outbox' = outbox,
+      accepted' = accepted, queue' = queue,
+      applied' = released[1], restored' = applied + 3, closed' = true,
+      online' = online, active' = active,
+    },
   }
 
   action joinAfterUndo = all {

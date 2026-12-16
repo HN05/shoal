@@ -64,14 +64,15 @@ pub(crate) fn confirm(
     opener: &SpaceId,
     assigned: &[(NoticeId, u64)],
     history: &[(NoticeId, u64)],
-) -> Result<()> {
+) -> Result<bool> {
     let pending: Vec<_> = waiting(&tx.state())
         .filter(|row| row.opener == *opener)
         .collect();
     ensure!(
-        pending.len() == assigned.len(),
+        pending.len() >= assigned.len(),
         "the deferred notice count changed"
     );
+    let complete = pending.len() == assigned.len();
     for (row, (id, order)) in pending.into_iter().zip(assigned) {
         ensure!(row.id == *id, "the deferred notice order changed");
         let mut change = row.change;
@@ -94,5 +95,5 @@ pub(crate) fn confirm(
         remove_outbox(tx, row.seq);
         push_outbox(tx, &call)?;
     }
-    Ok(())
+    Ok(complete)
 }

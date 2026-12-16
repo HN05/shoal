@@ -37,11 +37,13 @@ pub(crate) fn for_report(
 ) -> Result<Reservations> {
     pending.retain(|space, ids| {
         let refused = claims.contains(space) && !accepted.contains(space);
-        !refused
-            || already_reserved(
-                ids.iter()
-                    .map(|id| Channel::Reserved(space.clone(), id.clone()).last(&tx.state())),
-            )
+        if refused {
+            let orders = ids
+                .iter()
+                .map(|id| Channel::Reserved(space.clone(), id.clone()).last(&tx.state()));
+            ids.truncate(reserved_prefix(orders));
+        }
+        !ids.is_empty()
     });
     pending
         .into_iter()
@@ -52,8 +54,8 @@ pub(crate) fn for_report(
         .collect()
 }
 
-pub(crate) fn already_reserved(mut orders: impl Iterator<Item = u64>) -> bool {
-    orders.all(|order| order != 0)
+pub(crate) fn reserved_prefix(orders: impl Iterator<Item = u64>) -> usize {
+    orders.take_while(|order| *order != 0).count()
 }
 
 pub(crate) fn reserved_order(last: u64, existing: u64) -> Result<u64> {
@@ -135,13 +137,29 @@ pub(super) fn record_standalone(tx: &Write<'_>, space: &SpaceId, number: u64) ->
 
 pub(crate) fn confirm(tx: &Write<'_>, space: &SpaceId, assigned: &[(NoticeId, u64)]) -> Result<()> {
     let inherited = inherited(&tx.state(), space);
-    let (prefix, local) = assigned.split_at(inherited.len());
-    super::provisional::confirm(tx, space, assigned);
-    if !prefix.is_empty() {
-        let key = Channel::Inherited(space.clone(), inherited).key();
-        tx.remove(&CursorWriter::new(), &key);
+    let Some(local) = assigned.get(inherited.len()..) else {
+        return Ok(());
+    };
+    let complete = outbox::confirm(tx, space, local, assigned)?;
+    if complete {
+        super::provisional::confirm(tx, space, assigned);
+        if !inherited.is_empty() {
+            let key = Channel::Inherited(space.clone(), inherited).key();
+            tx.remove(&CursorWriter::new(), &key);
+        }
+    } else if let Some((last, _)) = local.last() {
+        // Later removals can still refer to these changes by their provisional numbers.
+        let ids = assigned.iter().map(|(id, _)| id.clone()).collect();
+        let channel = Channel::Inherited(space.clone(), ids);
+        cursor::save(
+            tx,
+            Cursor {
+                channel,
+                number: last.number,
+            },
+        );
     }
-    outbox::confirm(tx, space, local, assigned)
+    Ok(())
 }
 
 pub(crate) fn translated_order(number: u64, assigned: &[(NoticeId, u64)]) -> Option<u64> {
