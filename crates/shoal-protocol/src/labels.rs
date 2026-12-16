@@ -6,6 +6,58 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub type Labels = BTreeSet<String>;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EditTarget {
+    Repository(shoal_ids::repository_ids::RepositoryNumber),
+    Worktree(shoal_ids::worktree_ids::WorktreeNumber),
+    Machine(Option<shoal_ids::member_ids::MemberNumber>),
+    Profile(String),
+    Resource(String),
+}
+
+impl EditTarget {
+    pub fn parse(word: &str) -> Option<Self> {
+        if word == "m." {
+            return Some(Self::Machine(None));
+        }
+        if let Some(name) = word.strip_prefix("profile.") {
+            return Some(Self::Profile(name.to_owned()));
+        }
+        if let Some(name) = word.strip_prefix("resource.") {
+            return Some(Self::Resource(name.to_owned()));
+        }
+        let (prefix, number) = word.split_at_checked(1)?;
+        Some(match prefix {
+            "r" => Self::Repository(number.parse().ok()?),
+            "m" => Self::Machine(Some(number.parse().ok()?)),
+            "w" => Self::Worktree(number.parse().ok()?),
+            _ => return None,
+        })
+    }
+
+    pub fn owner(&self) -> Owner {
+        match self {
+            Self::Machine(_) => Owner::Machine,
+            Self::Repository(_) => Owner::Repository,
+            Self::Worktree(_) => Owner::Worktree,
+            Self::Profile(_) => Owner::Profile,
+            Self::Resource(_) => Owner::Resource,
+        }
+    }
+
+    pub fn selector(&self) -> String {
+        match self {
+            Self::Machine(None) => "m.".into(),
+            Self::Machine(Some(n)) => format!("m{}", n.get()),
+            Self::Repository(n) => format!("r{}", n.get()),
+            Self::Worktree(n) => format!("w{n}"),
+            Self::Profile(name) => format!("profile.{name}"),
+            Self::Resource(name) => format!("resource.{name}"),
+        }
+    }
+}
+
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]

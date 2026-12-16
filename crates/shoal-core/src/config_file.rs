@@ -15,13 +15,13 @@ pub mod edits;
 pub(crate) mod upgrade;
 mod user_config;
 
-use edits::Change;
+use edits::Edits;
 
 pub use user_config::{keep_user_config_dirs, refuse_user_config};
 
 pub fn edit(
     path: PathBuf,
-    changes: &[Change],
+    changes: &Edits,
     check: impl FnOnce(&str) -> Result<()>,
 ) -> Result<(PathBuf, Option<PathBuf>)> {
     let _lock = lock(&path)?;
@@ -30,14 +30,14 @@ pub fn edit(
 
 pub(crate) fn edit_held(
     path: PathBuf,
-    changes: &[Change],
+    changes: &Edits,
     check: impl FnOnce(&str) -> Result<()>,
 ) -> Result<(PathBuf, Option<PathBuf>)> {
     let text = fsutil::read_optional(&path)
         .with_context(|| format!("read {}", path.display()))?
         .unwrap_or_default();
     let text = upgrade::upgrade(&text).unwrap_or(text);
-    let edited = edits::apply(&text, changes)?;
+    let edited = changes.apply(&text)?;
     check(&edited)?;
     replace(path, &edited)
 }

@@ -2,6 +2,58 @@ use anyhow::{Context, Result, bail, ensure};
 use toml_edit::{DocumentMut, Item, Key, Table, Value};
 
 pub use shoal_protocol::config::edit::Change;
+use shoal_protocol::labels::{self, EditTarget, Labels};
+
+pub enum Edits {
+    Settings(Vec<Change>),
+    Labels(EditTarget, labels::Change),
+}
+
+impl Edits {
+    pub(super) fn apply(&self, text: &str) -> Result<String> {
+        match self {
+            Self::Settings(changes) => apply(text, changes),
+            Self::Labels(target, change) => edit_labels(text, target, change),
+        }
+    }
+}
+
+fn edit_labels(text: &str, target: &EditTarget, change: &labels::Change) -> Result<String> {
+    change.check(target.owner())?;
+    let path: &[&str] = match target {
+        EditTarget::Repository(_) => &["labels"],
+        EditTarget::Machine(_) => &["machine", "labels"],
+        EditTarget::Profile(name) => &["agents", "profiles", name, "labels"],
+        EditTarget::Resource(name) => &["resources", name, "labels"],
+        EditTarget::Worktree(_) => bail!("worktrees store labels in the daemon"),
+    };
+    let document: DocumentMut = text.parse()?;
+    let previous = path
+        .iter()
+        .try_fold(document.as_item(), |table, key| table.get(*key));
+    let mut labels = Labels::new();
+    if let Some(item) = previous {
+        for value in item.as_array().context("expected a labels array")? {
+            labels.insert(
+                value
+                    .as_str()
+                    .context("expected a label string")?
+                    .to_owned(),
+            );
+        }
+    }
+    change.apply(&mut labels);
+    if labels.is_empty() && previous.is_none() {
+        return Ok(text.to_owned());
+    }
+    let key = path
+        .iter()
+        .map(|part| Key::new(*part).to_string())
+        .collect::<Vec<_>>()
+        .join(".");
+    let value = labels.into_iter().collect::<toml_edit::Array>().to_string();
+    edit(text, &key, Some(&value))
+}
 use shoal_protocol::config::permissions::{Acting, PermissionKey, Permissions};
 
 /// Settings that are only valid together are validated once, after the last
