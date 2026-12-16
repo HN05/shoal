@@ -546,8 +546,8 @@ context. The request says it was written elsewhere, so that machine reads the
 text as plain text and parses no reference in it, even one an entity's name
 holds. The user's one-line notice of a post renders its references before
 joining the post's lines, since joining them can change what Markdown reads
-as code. A reference to a post or review of an issue or PR is refused when
-that issue or PR cannot be read.
+as code, and so carries no references to render again. A reference to a post
+or review of an issue or PR is refused when that issue or PR cannot be read.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their

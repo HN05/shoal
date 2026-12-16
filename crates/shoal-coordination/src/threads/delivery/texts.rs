@@ -7,8 +7,10 @@ use shoal_protocol::{
 use super::{Party, read_by};
 use crate::alerts::AlertKind;
 
-/// What an alert of `kind` says to an agent and, in one line, to the user,
-/// and the entities the posts it quotes reference, written whole.
+/// What an alert of `kind` says to an agent, and to the user in one line
+/// of plain text, and the entities the posts it quotes to the agent
+/// reference, written whole. The user's line has its references written
+/// out, so its alert carries none to render again.
 #[derive(Debug, PartialEq)]
 pub(in crate::threads) struct Texts {
     pub(super) kind: AlertKind,
@@ -30,11 +32,11 @@ impl Texts {
         self
     }
 
-    /// It with its references written out, for a reader that cannot read
-    /// them beside its text.
+    /// It with the agent's references written out, for a reader that
+    /// cannot read them beside its text.
     pub(super) fn rendered(mut self) -> Self {
         self.agent = rendered_mentions(&self.agent, &self.references);
-        self.user = rendered_mentions(&self.user, &self.references);
+        self.references = Vec::new();
         self
     }
 

@@ -238,15 +238,13 @@ async fn the_users_notice_of_a_post_renders_its_references() {
     let thread = open(&tree.fixture, Caller::root(), Some(&tree.child)).await;
     post_as(&tree, &thread, "See [[pr42]]").await.unwrap();
     let unread = tree.fixture.notifications.list(true, 50).await.unwrap();
-    let texts: Vec<String> = unread
-        .iter()
-        .map(|alert| alert.rendered_message())
+    let kept: Vec<(&str, usize)> = (unread.iter())
+        .map(|alert| (alert.message.as_str(), alert.references.len()))
         .collect();
     assert!(
-        texts
-            .iter()
-            .any(|text| text.contains("See r12/pr42 (Fix login, open)")),
-        "{texts:?}"
+        kept.iter()
+            .any(|kept| kept.0.contains("See r12/pr42 (Fix login, open)") && kept.1 == 0),
+        "{kept:?}"
     );
 }
 

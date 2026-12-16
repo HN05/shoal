@@ -144,7 +144,7 @@ pub(super) fn deliver(
     }
     match to {
         Party::User => {
-            let alert = alert(thread, post, texts.kind, texts.user, texts.references);
+            let alert = alert(thread, post, texts.kind, texts.user, Vec::new());
             let recorded = notifications::insert(tx, &alert)?;
             if recorded.new {
                 follow_ups.alert_user();
