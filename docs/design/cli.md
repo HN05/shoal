@@ -218,7 +218,9 @@ remain typed properties.
 
 The daemon stores each space's and worktree's own labels. The
 [configuration stack](config.md#one-schema-for-every-file) supplies the
-other Shoal labels. Issue and PR labels stay on the forge. No label changes
+other Shoal labels. Issue and PR labels stay on the forge. A forge label
+can share a name with a state. Discovery shows both sources when present,
+and a reserved filter matches only the state. No label changes
 authority. See [label commands](../reference/workspaces.md#labels).
 
 ### Overviews and sections

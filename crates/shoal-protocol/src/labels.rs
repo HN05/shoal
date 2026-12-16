@@ -212,13 +212,20 @@ impl Group {
         self.labels.insert(name, Source::State);
     }
 
+    fn has_label(&self, name: &str) -> bool {
+        self.labels
+            .0
+            .get(name)
+            .is_some_and(|sources| !self.kind.reserved(name) || sources.contains(&Source::State))
+    }
+
     pub fn matches(&self, conditions: &str) -> bool {
         conditions.split(':').all(|any| {
             any.split(',').any(|condition| {
                 if let Some(name) = condition.strip_prefix('-') {
-                    !self.labels.0.contains_key(name)
+                    !self.has_label(name)
                 } else {
-                    self.labels.0.contains_key(condition)
+                    self.has_label(condition)
                 }
             })
         })

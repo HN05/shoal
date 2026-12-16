@@ -56,3 +56,23 @@ fn counts_include_each_visible_owner_once_until_the_last_use_disappears() {
     report.aggregate();
     assert!(!report.counts.contains_key("gpu=amd"), "{report:?}");
 }
+
+#[test]
+fn forge_labels_cannot_satisfy_reserved_state_filters() {
+    for (kind, selector, state, collision) in [
+        (Owner::Issue, "r1/i1", "open", "closed"),
+        (Owner::Pr, "r1/pr2", "failing", "passing"),
+    ] {
+        let mut item = Group::new(selector, kind, Sources::default());
+        item.state(state);
+        item.labels.insert(collision, Source::Forge);
+        item.labels.insert("ios", Source::Forge);
+        assert!(!item.matches(collision), "{item:?}");
+        assert!(
+            item.matches(&format!("ios:{state}:-{collision}")),
+            "{item:?}"
+        );
+        item.state(collision);
+        assert!(item.matches(collision), "{item:?}");
+    }
+}
