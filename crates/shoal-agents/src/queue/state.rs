@@ -179,6 +179,18 @@ pub struct Admitted {
     /// The least its prediction counted it at, none where nothing
     /// predicted it.
     pub predicted: Option<Predicted>,
+    /// What its key's runs say of its jobs, where it runs under a
+    /// jobserver.
+    pub per_job: Option<PerJob>,
+}
+
+impl Admitted {
+    /// What admission counted it at for the most jobs it ran, `jobs`: by
+    /// those jobs where its key's runs make a model, else `estimate`.
+    pub fn estimate_at(&self, jobs: Option<u32>) -> Option<u64> {
+        let counted = (self.per_job.zip(jobs)).and_then(|(per_job, jobs)| per_job.counted(jobs));
+        counted.or(self.estimate)
+    }
 }
 
 /// Where an admitted command stands toward a pause for higher-ranked work.
@@ -244,6 +256,10 @@ impl OneShot {
             pauses,
             stop: self.stopped_for.clone(),
             predicted: self.least_predicted,
+            per_job: match &self.work {
+                OneShotWork::Measured(measured) => measured.per_job,
+                OneShotWork::Review => None,
+            },
         }
     }
 
@@ -297,20 +313,20 @@ impl OneShot {
         Some((expected.saturating_sub(self.using)).max(self.swapped))
     }
 
-    /// All a command or seed build uses once it runs: its estimate, none
-    /// while that is unknown, and a paused command at least what it holds
-    /// in RAM and in swap.
+    /// All a command or seed build uses once it runs: what it is expected
+    /// to use, by its jobs where it runs under a jobserver, none while that
+    /// is unknown, and a paused command at least what it holds in RAM and
+    /// in swap.
     fn footprint(&self) -> Option<u64> {
-        let OneShotWork::Measured(measured) = &self.work else {
+        let OneShotWork::Measured(_) = &self.work else {
             return None;
         };
         if !self.pause_state.paused() {
-            return measured.expected();
+            return self.expected();
         }
         let holds = self.using.saturating_add(self.swapped);
         Some(
-            measured
-                .expected()
+            self.expected()
                 .map_or(holds, |expected| expected.max(holds)),
         )
     }
@@ -460,6 +476,8 @@ pub struct AdmittedOneShot {
     pub repository: RepositoryId,
     pub work: OneShotWork,
     pub expected: Option<u64>,
+    /// What `expected` adds for how far its predictions miss.
+    pub margin: u64,
     /// How long it has run.
     pub running_for: Duration,
     pub using: u64,
@@ -931,6 +949,7 @@ impl AgentQueue {
                     repository: run.repository.clone(),
                     work: run.work.clone(),
                     expected: run.expected(),
+                    margin: run.margin(),
                     paused: run.pause_state.paused(),
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
@@ -957,7 +976,7 @@ impl AgentQueue {
                     runs_for: measured.estimate.and_then(|estimate| estimate.runs_for()),
                     using: run.using,
                     expected: run.expected().unwrap_or(0),
-                    margin: measured.margin(),
+                    margin: run.margin(),
                     swapped: run.swapped,
                     cached: run.cached,
                     pause: run.pause_state,

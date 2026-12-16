@@ -226,3 +226,83 @@ fn a_command_without_a_jobserver_runs_at_the_jobs_granted_as_it_started() {
     let [running] = queue.running_measured().try_into().ok().unwrap();
     assert_eq!(running.expected, 3 * GIB);
 }
+
+/// A command estimated at 22.1 GiB, 15 of it margin, as one on desktop on
+/// 16 December, whose runs fit a 4 GiB overhead and a GiB a job up to
+/// eight jobs with half a GiB of margin a job.
+fn fitted_command(queue: &AgentQueue) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<u32>>>) {
+    use shoal_daemon_base::run_usage::{JobModel, Jobs, RecordedJobCost};
+    use shoal_protocol::runs::{Estimate, EstimateSource, Margin};
+    let estimate = Estimate {
+        memory: 22 * GIB + GIB / 10,
+        source: EstimateSource::Own,
+        margin: Some(Margin {
+            memory: 15 * GIB,
+            errors: EstimateSource::Own,
+        }),
+        duration: None,
+    };
+    let jobs = Jobs {
+        job_cost: Some(RecordedJobCost {
+            bytes: 3 * GIB,
+            source: EstimateSource::Own,
+        }),
+        reads_fifo: None,
+        model: Some(JobModel {
+            base: 4 * GIB,
+            per_job: GIB,
+            fitted_jobs: 8,
+            margin_per_job: GIB / 2,
+            errors: EstimateSource::Own,
+            floors: Default::default(),
+        }),
+        predicted_per_job: None,
+    };
+    let measured = Measured {
+        kind: MeasuredKind::Command(CommandKey::Named("test".into())),
+        estimate: Some(estimate),
+        per_job: Some(PerJob::of(&estimate, jobs, 16)),
+    };
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured, false, |_| {});
+    let granted = Arc::new(Mutex::new(Vec::new()));
+    let recorded = granted.clone();
+    admission.grants_with(JobserverKnown::Offered, move |tokens| {
+        recorded.lock().unwrap().push(tokens)
+    });
+    (admission, granted)
+}
+
+#[test]
+fn a_fitted_command_waits_runs_and_records_by_its_jobs_and_their_margin() {
+    let queue = AgentQueue::default();
+    let (admission, _) = fitted_command(&queue);
+
+    let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
+    assert_eq!(waiting.weight, Some(5 * GIB + GIB / 2));
+    assert_eq!(
+        waiting.footprint,
+        Some(5 * GIB + GIB / 2),
+        "not its 22.1 GiB estimate"
+    );
+
+    admission.admit_now();
+    admission.tokens(Tokens::default());
+    queue.grant_jobs(&[(Build::Run(admission.id()), 2)]);
+
+    let [running] = queue.running_measured().try_into().ok().unwrap();
+    assert_eq!(
+        (running.expected, running.margin),
+        (8 * GIB + GIB / 2, GIB + GIB / 2)
+    );
+    let [admitted] = queue.admitted_oneshots().try_into().ok().unwrap();
+    assert_eq!(admitted.margin, GIB + GIB / 2);
+    assert_eq!(
+        admission.kept().estimate_at(Some(3)),
+        Some(8 * GIB + GIB / 2)
+    );
+    assert_eq!(
+        admission.kept().estimate_at(None),
+        Some(22 * GIB + GIB / 10)
+    );
+}

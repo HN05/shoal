@@ -948,6 +948,15 @@ not record, such as the lower bound a CI job carries from another machine,
 holds from one job. A model keeps two floors; past that, the floor of the
 most jobs holds from the jobs of the one before it.
 
+A build counted by its jobs counts everywhere at the same figures: its count
+at its jobs, and the margin per job at those jobs as its margin. A waiting
+build counts at one job, in admission, its booking and the room an idle
+machine checks beside memory outside Shoal; a running one at the jobs it
+runs, in bookings, the cap at the machine's memory and the margins running
+builds still hold. Its run records its count at the most jobs it ran as what
+admission counted it at, so a stop past that count raises its next estimate
+however far below its whole estimate it fell.
+
 The fit and margin count only builds under a jobserver, whose jobs Shoal
 sets. A key with fewer than 3 whole runs at known jobs, or whose repository
 has no misses at known jobs, counts as [Concurrency](#concurrency) says

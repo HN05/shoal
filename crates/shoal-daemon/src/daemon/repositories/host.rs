@@ -148,7 +148,7 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
         Box::pin(async move {
             let kept = self.admission.kept();
             let run = RunUsage {
-                estimate: kept.estimate,
+                estimate: kept.estimate_at(run.curve.most_jobs()),
                 pauses: kept.pauses,
                 stop: kept.stop.as_ref().map(RunStop::of_command),
                 ..run

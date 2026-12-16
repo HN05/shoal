@@ -58,8 +58,9 @@ fn a_waiting_job_under_a_jobserver_counts_at_one_job() {
     assert_eq!(margin, cost(true).estimate.unwrap().margin);
 }
 
-#[test]
-fn a_waiting_job_its_runs_fit_shows_the_margin_of_one_job() {
+/// `cost(true)` whose runs fit a 4 GiB overhead and a GiB a job up to
+/// eight jobs, with half a GiB of margin a job from its repository's misses.
+fn fitted() -> JobCost {
     let mut cost = cost(true);
     cost.jobs = (cost.jobs).map(|jobs| Jobs {
         model: Some(JobModel {
@@ -72,8 +73,19 @@ fn a_waiting_job_its_runs_fit_shows_the_margin_of_one_job() {
         }),
         ..jobs
     });
+    cost
+}
 
-    let estimate = waiting_job_cost(cost).estimate.unwrap();
+fn counted_margin(activity: &Activity) -> Option<Margin> {
+    let Activity::Job { cost, .. } = activity else {
+        panic!("{activity:?} is no job");
+    };
+    cost.estimate.and_then(|estimate| estimate.margin)
+}
+
+#[test]
+fn a_waiting_job_its_runs_fit_shows_the_margin_of_one_job() {
+    let estimate = waiting_job_cost(fitted()).estimate.unwrap();
 
     assert_eq!(estimate.memory, 5 * GIB + GIB / 2);
     let margin = Margin {
@@ -81,6 +93,33 @@ fn a_waiting_job_its_runs_fit_shows_the_margin_of_one_job() {
         errors: EstimateSource::Repository,
     };
     assert_eq!(estimate.margin, Some(margin));
+}
+
+#[test]
+fn a_running_job_its_runs_fit_counts_the_margin_of_its_jobs() {
+    let controlled = Controlled {
+        per_job: PerJob::of_job(&fitted(), 16).unwrap(),
+        jobserver: true,
+        granted: 3,
+        reported: Tokens {
+            granted: 3,
+            circulating: 3,
+            idle: 0,
+        },
+        at_start: 0,
+        young_jobs: 0,
+        using: GIB,
+        ends_in: None,
+    };
+
+    let counted = counted(job(Duration::from_secs(600), fitted()), Some(&controlled));
+
+    let margin = Margin {
+        memory: 2 * GIB,
+        errors: EstimateSource::Repository,
+    };
+    assert_eq!(counted_margin(&counted), Some(margin));
+    assert_eq!(counted_memory(counted), Some(8 * GIB + 2 * GIB));
 }
 
 #[test]

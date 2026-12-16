@@ -571,7 +571,7 @@ impl Agents {
             duration: Duration::from_millis(duration_ms),
             whole: end == RunEnd::Finished,
             oom_killed,
-            estimate: kept.estimate,
+            estimate: kept.estimate_at(curve.most_jobs()),
             pauses: kept.pauses,
             stop: kept.stop.as_ref().map(RunStop::of_command),
             curve,

@@ -173,6 +173,20 @@ impl OneShot {
             _ => measured.expected(),
         }
     }
+
+    /// What [`OneShot::expected`] adds for how far its predictions miss.
+    pub(super) fn margin(&self) -> u64 {
+        let OneShotWork::Measured(measured) = &self.work else {
+            return 0;
+        };
+        if let Some(held) = self.jobs_held() {
+            return held.margin();
+        }
+        match measured.per_job {
+            Some(per_job) if self.waits() => per_job.margin(1),
+            _ => measured.margin(),
+        }
+    }
 }
 
 /// A running CI job, as its runner counts it.

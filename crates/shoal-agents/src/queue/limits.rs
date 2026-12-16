@@ -1250,9 +1250,9 @@ fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
             age: oneshot.running_for,
             memory: None,
         },
-        OneShotWork::Measured(measured) => Activity::Measured {
+        OneShotWork::Measured(_) => Activity::Measured {
             expected: oneshot.expected,
-            margin: measured.margin(),
+            margin: oneshot.margin,
             using: oneshot.using,
         },
     }

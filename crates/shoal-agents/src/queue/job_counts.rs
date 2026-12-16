@@ -105,7 +105,10 @@ fn counted(activity: Activity, controlled: Option<&Controlled>) -> Activity {
     };
     let starting = age.is_zero();
     let cost = match (controlled, PerJob::of_job(&cost, cores())) {
-        (Some(controlled), _) => counted_at(cost, controlled.expected()),
+        (Some(controlled), _) => {
+            let counted = (controlled.expected(), controlled.margin());
+            counted_by(cost, &controlled.per_job, counted)
+        }
         (None, Some(per_job)) if starting => at_one_job(cost, &per_job),
         (None, _) => return activity,
     };
@@ -126,31 +129,31 @@ pub fn waiting_job_cost(cost: JobCost) -> JobCost {
     }
 }
 
-/// `cost` counted at one job of `per_job`, with the margin of one job
-/// where its key's runs at known jobs set it.
+/// `cost` counted at one job of `per_job`.
 fn at_one_job(cost: JobCost, per_job: &PerJob) -> JobCost {
-    let counted = counted_at(cost, per_job.expected(1, 0, 0));
-    let Some(model) = per_job.model else {
-        return counted;
-    };
-    let margin = shoal_protocol::runs::Margin {
-        memory: model.margin(1),
-        errors: model.errors,
-    };
-    let estimate = (counted.estimate).map(|estimate| shoal_protocol::runs::Estimate {
-        margin: Some(margin),
-        ..estimate
-    });
-    JobCost {
-        estimate,
-        ..counted
-    }
+    counted_by(
+        cost,
+        per_job,
+        (per_job.expected(1, 0, 0), per_job.margin(1)),
+    )
 }
 
-/// `cost` counted at `memory` bytes, its margin and duration kept.
-fn counted_at(cost: JobCost, memory: u64) -> JobCost {
-    let estimate =
-        (cost.estimate).map(|estimate| shoal_protocol::runs::Estimate { memory, ..estimate });
+/// `cost` counted at `memory` bytes, `margin` of them for how far its
+/// predictions miss, as `per_job` counts it: whose errors set the margin
+/// is its model's where it has one.
+fn counted_by(cost: JobCost, per_job: &PerJob, (memory, margin): (u64, u64)) -> JobCost {
+    let estimate = (cost.estimate).map(|estimate| {
+        let errors = (per_job.model).map(|model| model.errors);
+        let margin = (estimate.margin).map(|kept| shoal_protocol::runs::Margin {
+            memory: margin,
+            errors: errors.unwrap_or(kept.errors),
+        });
+        shoal_protocol::runs::Estimate {
+            memory,
+            margin,
+            ..estimate
+        }
+    });
     JobCost { estimate, ..cost }
 }
 

@@ -109,13 +109,16 @@ impl PerJob {
         expected.saturating_add(self.margin(jobs)).max(at_least)
     }
 
+    /// What admission counts it at for `jobs`, none without a model: as
+    /// [`JobModel::counted`] says, unless a prediction lowers it.
+    pub fn counted(&self, jobs: u32) -> Option<u64> {
+        self.model.map(|_| self.expected(jobs.max(1), 0, 0))
+    }
+
     /// What it is predicted to hold at `jobs` before its margin.
     fn central(&self, jobs: u32) -> u64 {
         let by_jobs = match &self.model {
-            Some(model) => {
-                let past = u64::from(jobs.saturating_sub(model.fitted_jobs));
-                (model.fitted(jobs)).saturating_add(self.job_cost.saturating_mul(past))
-            }
+            Some(model) => model.central(jobs, self.job_cost),
             None => self.job_cost.saturating_mul(u64::from(jobs)),
         };
         match self.predicted_per_job {
@@ -124,7 +127,8 @@ impl PerJob {
         }
     }
 
-    fn margin(&self, jobs: u32) -> u64 {
+    /// What it adds for how far its predictions miss at `jobs`.
+    pub fn margin(&self, jobs: u32) -> u64 {
         (self.model).map_or(self.margin, |model| model.margin(jobs))
     }
 
@@ -161,6 +165,11 @@ pub struct Controlled {
 impl Controlled {
     pub fn expected(&self) -> u64 {
         self.expected_with(self.tokens_in_use(), self.young_jobs)
+    }
+
+    /// What [`Controlled::expected`] adds for how far its predictions miss.
+    pub fn margin(&self) -> u64 {
+        self.per_job.margin(self.jobs_with(self.tokens_in_use()))
     }
 
     /// Tokens beyond a smaller grant run jobs until they come back.
