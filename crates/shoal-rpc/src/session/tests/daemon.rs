@@ -1,0 +1,442 @@
+//! Sessions against a test daemon, as `shoal rpc` serves its clients.
+use jsonschema::Draft;
+use shoal_daemon::test_daemon::TestDaemon;
+use shoal_protocol::{model::Workspace, space_names::SpaceSelector};
+
+use super::*;
+
+struct Fixture {
+    daemon: TestDaemon,
+    workspace: Workspace,
+}
+
+impl Fixture {
+    async fn start() -> Self {
+        let daemon = TestDaemon::start().await;
+        let workspace = daemon.workspace("first").await;
+        Self { daemon, workspace }
+    }
+
+    fn user(&self) -> Connector {
+        Connector {
+            paths: self.daemon.manager.paths.clone(),
+            scope: None,
+        }
+    }
+
+    async fn agent(&self, workspace: &Workspace) -> Connector {
+        self.user().scope(self.daemon.scope_token(workspace).await)
+    }
+
+    async fn client(&self, connector: Connector) -> Client {
+        let mut client = Client::connect(connector);
+        client.initialize().await;
+        client
+    }
+
+    fn space(&self) -> String {
+        SpaceSelector::Number(self.workspace.number).to_string()
+    }
+
+    /// A request on the first line of a file in the workspace's worktree,
+    /// which the user opens with the workspace.
+    async fn open_request(&self, client: &mut Client) -> Value {
+        let path = self.workspace.repository.worktree.path.join("notes.md");
+        std::fs::write(&path, "Handle empty input\n").unwrap();
+        let params = json!({
+            "name": "Handle empty input",
+            "kind": "request",
+            "to": self.space(),
+            "body": "Return early on empty input.",
+            "code": [{"path": path}],
+        });
+        let thread = client.result("shoal/threads/open", params).await;
+        conforms(&thread, "shoal/threads/open");
+        thread
+    }
+}
+
+/// Fail unless `value` is what the published schema of `method`'s result
+/// describes.
+impl Client {
+    /// The next notification, keeping responses that come first.
+    async fn notification(&mut self) -> Value {
+        while self.notifications.is_empty() {
+            let message = self.receive().await;
+            self.keep(message);
+        }
+        self.notifications.pop_front().unwrap()
+    }
+}
+
+fn conforms(value: &Value, method: &str) {
+    let catalog = Catalog::build();
+    let mut schema = catalog.method(method).unwrap().result.clone();
+    schema["components"] = json!({"schemas": catalog.definitions});
+    let validator = jsonschema::options()
+        .with_draft(Draft::Draft7)
+        .build(&schema)
+        .unwrap();
+    let violations: Vec<String> = (validator.iter_errors(value))
+        .map(|error| format!("{error} at {}", error.instance_path()))
+        .collect();
+    assert!(
+        violations.is_empty(),
+        "{method}: {violations:#?}\n{value:#}"
+    );
+}
+
+fn selector(thread: &Value) -> String {
+    thread["selector"].as_str().unwrap().to_owned()
+}
+
+fn last_post_id(thread: &Value) -> String {
+    let posts = thread["posts"].as_array().unwrap();
+    posts.last().unwrap()["id"].as_str().unwrap().to_owned()
+}
+
+/// The next update of the subscription `id` that `matches`.
+async fn update_where(client: &mut Client, id: &Value, matches: impl Fn(&Value) -> bool) -> Value {
+    loop {
+        let notification = client.notification().await;
+        assert_eq!(
+            notification["method"], "shoal/subscriptions/update",
+            "{notification}"
+        );
+        let params = &notification["params"];
+        if params["subscription"] == *id && matches(&params["update"]) {
+            return params["update"].clone();
+        }
+    }
+}
+
+fn thread_changed(selector: String, posts: usize) -> impl Fn(&Value) -> bool {
+    move |update| {
+        let record = &update["record"];
+        update["kind"] == "changed"
+            && record["kind"] == "thread"
+            && record["record"]["selector"] == json!(selector)
+            && record["record"]["posts"]
+                .as_array()
+                .is_some_and(|all| all.len() == posts)
+    }
+}
+
+#[tokio::test]
+async fn a_client_lists_spaces_opens_a_request_on_code_follows_it_and_replies() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let mut agent = fixture
+        .client(fixture.agent(&fixture.workspace).await)
+        .await;
+
+    let spaces = user.result("shoal/spaces/list", json!({})).await;
+    conforms(&spaces, "shoal/spaces/list");
+    let numbers: Vec<&Value> = spaces
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|space| &space["number"])
+        .collect();
+    assert!(
+        numbers.contains(&&json!(fixture.workspace.number.get())),
+        "{spaces:#}"
+    );
+
+    let subscribed = user
+        .result(
+            "shoal/subscriptions/subscribe",
+            json!({"topics": ["threads"]}),
+        )
+        .await;
+    let id = subscribed["subscription"].clone();
+    let snapshot = update_where(&mut user, &id, |update| update["kind"] == "snapshot").await;
+    assert_eq!(snapshot["resynced"], false);
+
+    let thread = fixture.open_request(&mut user).await;
+    let thread = selector(&thread);
+    update_where(&mut user, &id, thread_changed(thread.clone(), 1)).await;
+
+    let reply = json!({"thread": thread, "text": "Done in the next commit."});
+    let replied = agent.result("shoal/threads/post", reply).await;
+    conforms(&replied, "shoal/threads/post");
+    let update = update_where(&mut user, &id, thread_changed(thread.clone(), 2)).await;
+    assert_eq!(
+        update["record"]["record"]["posts"][1]["text"],
+        "Done in the next commit."
+    );
+
+    let answer = json!({"thread": thread, "text": "Thanks!"});
+    let answered = user.result("shoal/threads/post", answer).await;
+
+    assert_eq!(answered["posts"].as_array().unwrap().len(), 3);
+    let edits = user
+        .result("shoal/edits/list", json!({"space": fixture.space()}))
+        .await;
+    conforms(&edits, "shoal/edits/list");
+}
+
+#[tokio::test]
+async fn calls_answer_while_a_subscription_sends_its_updates() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let subscribe = user
+        .request(
+            "shoal/subscriptions/subscribe",
+            json!({"topics": ["spaces", "threads"]}),
+        )
+        .await;
+    let first = user.request("shoal/spaces/list", json!({})).await;
+    let second = user
+        .request("shoal/threads/list", json!({"state": "all"}))
+        .await;
+    let third = user.request("shoal/agents/list", json!({})).await;
+    let mut answered = Vec::new();
+    let mut subscription = None;
+    while answered.len() < 4 {
+        let message = user.receive().await;
+        if let Some(id) = message["id"].as_i64() {
+            assert!(message.get("result").is_some(), "{message}");
+            if id == subscribe {
+                subscription = Some(message["result"]["subscription"].clone());
+            }
+            answered.push(id);
+        } else {
+            let named = &message["params"]["subscription"];
+            assert_eq!(
+                Some(named),
+                subscription.as_ref(),
+                "an update came before its reply: {message}"
+            );
+            user.notifications.push_back(message);
+        }
+    }
+    let id = subscription.unwrap();
+    fixture.daemon.workspace("second").await;
+    let listed = user.request("shoal/spaces/list", json!({})).await;
+
+    answered.sort_unstable();
+    assert_eq!(answered, [subscribe, first, second, third]);
+    let first_update = update_where(&mut user, &id, |_| true).await;
+    assert_eq!(first_update["kind"], "snapshot");
+    update_where(&mut user, &id, |update| {
+        update["kind"] == "changed" && update["record"]["record"]["space"]["name"] == "second"
+    })
+    .await;
+    assert!(user.response(listed).await.get("result").is_some());
+}
+
+#[tokio::test]
+async fn cancelling_a_wait_answers_it_once_as_cancelled() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let thread = fixture.open_request(&mut user).await;
+    let params = json!({"thread": selector(&thread), "after": last_post_id(&thread)});
+
+    let waiting = user.request("shoal/threads/await_post", params).await;
+    let listed = user.result("shoal/agents/list", json!({})).await;
+    user.cancel(waiting).await;
+    let cancelled = user.response(waiting).await;
+    user.cancel(waiting).await;
+    let later = user.call("shoal/spaces/list", json!({})).await;
+
+    assert!(listed.is_array());
+    assert_eq!(error_code(&cancelled).0, codes::REQUEST_CANCELLED);
+    assert!(later.get("result").is_some(), "{later}");
+}
+
+#[tokio::test]
+async fn cancelling_a_queued_write_drops_it_unsent() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let thread = fixture.open_request(&mut user).await;
+    let selector = selector(&thread);
+    let post = json!({"jsonrpc": "2.0", "id": 70, "method": "shoal/threads/post",
+        "params": {"thread": selector, "text": "Never sent"}});
+    let cancel = json!({"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": 70}});
+    let both = [post, cancel].map(|message| {
+        let body = serde_json::to_vec(&message).unwrap();
+        [
+            format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes(),
+            body,
+        ]
+        .concat()
+    });
+
+    tokio::io::AsyncWriteExt::write_all(&mut user.input, &both.concat())
+        .await
+        .unwrap();
+    let cancelled = user.response(70).await;
+    let shown = user
+        .result("shoal/threads/show", json!({"thread": selector}))
+        .await;
+
+    assert_eq!(error_code(&cancelled).0, codes::REQUEST_CANCELLED);
+    assert_eq!(shown["posts"].as_array().unwrap().len(), 1, "{shown:#}");
+    conforms(&shown, "shoal/threads/show");
+}
+
+#[tokio::test]
+async fn unsubscribing_stops_the_updates() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let subscribed = user
+        .result(
+            "shoal/subscriptions/subscribe",
+            json!({"topics": ["spaces"]}),
+        )
+        .await;
+    let id = subscribed["subscription"].clone();
+    update_where(&mut user, &id, |update| update["kind"] == "snapshot").await;
+
+    let unsubscribed = user
+        .result(
+            "shoal/subscriptions/unsubscribe",
+            json!({"subscription": id}),
+        )
+        .await;
+    fixture.daemon.workspace("second").await;
+    let again = user
+        .call(
+            "shoal/subscriptions/unsubscribe",
+            json!({"subscription": id}),
+        )
+        .await;
+    let listed = user.call("shoal/spaces/list", json!({})).await;
+
+    assert_eq!(unsubscribed, Value::Null);
+    assert_eq!(
+        error_code(&again),
+        (codes::SHOAL_FAILURE, Some("no_subscription"))
+    );
+    assert!(listed.get("result").is_some());
+    assert!(user.notifications.is_empty(), "{:?}", user.notifications);
+}
+
+#[tokio::test]
+async fn a_new_connection_subscribes_again_from_a_fresh_snapshot() {
+    let fixture = Fixture::start().await;
+    let mut first = fixture.client(fixture.user()).await;
+    let subscribed = first
+        .result(
+            "shoal/subscriptions/subscribe",
+            json!({"topics": ["spaces"]}),
+        )
+        .await;
+    update_where(&mut first, &subscribed["subscription"], |_| true).await;
+    first.disconnect().await;
+    fixture.daemon.workspace("second").await;
+
+    let mut second = fixture.client(fixture.user()).await;
+    let subscribed = second
+        .result(
+            "shoal/subscriptions/subscribe",
+            json!({"topics": ["spaces"]}),
+        )
+        .await;
+    let snapshot = update_where(&mut second, &subscribed["subscription"], |_| true).await;
+
+    assert_eq!(snapshot["kind"], "snapshot");
+    let names: Vec<&Value> = (snapshot["records"].as_array().unwrap().iter())
+        .map(|record| &record["record"]["space"]["name"])
+        .collect();
+    assert!(names.contains(&&json!("second")), "{names:?}");
+}
+
+#[tokio::test]
+async fn disconnecting_cancels_waits_and_ends_the_session() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let thread = fixture.open_request(&mut user).await;
+    let params = json!({"thread": selector(&thread), "after": last_post_id(&thread)});
+    let waiting = user.request("shoal/threads/await_post", params).await;
+    user.result(
+        "shoal/subscriptions/subscribe",
+        json!({"topics": ["threads"]}),
+    )
+    .await;
+
+    let sent = user.disconnect().await;
+
+    let answered: Vec<&Value> = sent
+        .iter()
+        .filter(|message| message["id"] == json!(waiting))
+        .collect();
+    assert_eq!(answered.len(), 1, "{sent:?}");
+    assert_eq!(error_code(answered[0]).0, codes::REQUEST_CANCELLED);
+}
+
+#[tokio::test]
+async fn refusals_carry_their_code() {
+    let fixture = Fixture::start().await;
+    let second = fixture.daemon.workspace("second").await;
+    let mut agent = fixture.client(fixture.agent(&second).await).await;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let outside = json!({"name": "Rebase", "to": fixture.space(), "kind": "request"});
+    let refused = agent.call("shoal/threads/open", outside).await;
+    let missing = user
+        .call("shoal/threads/show", json!({"thread": "s99/t9"}))
+        .await;
+
+    assert_eq!(
+        error_code(&refused),
+        (codes::SHOAL_FAILURE, Some("scope_denied")),
+        "{refused}"
+    );
+    assert_eq!(
+        error_code(&missing),
+        (codes::SHOAL_FAILURE, Some("not_found")),
+        "{missing}"
+    );
+}
+
+#[tokio::test]
+async fn resolves_selectors_alone_and_in_sets() {
+    let fixture = Fixture::start().await;
+    fixture.daemon.workspace("second").await;
+    let mut user = fixture.client(fixture.user()).await;
+    let thread = fixture.open_request(&mut user).await;
+    let selector = selector(&thread);
+    let own = selector.rsplit('/').next().unwrap();
+
+    let qualified = user
+        .result("shoal/spaces/resolve", json!({"selector": selector}))
+        .await;
+    let relative = (user.result(
+        "shoal/spaces/resolve",
+        json!({"selector": own, "space": fixture.space()}),
+    ))
+    .await;
+    let page = user
+        .result(
+            "shoal/spaces/resolve_set",
+            json!({"selectors": ["s"], "limit": 1}),
+        )
+        .await;
+    let filtered = user
+        .result(
+            "shoal/spaces/resolve_set",
+            json!({"selectors": ["s:-done", "t"], "space": fixture.space()}),
+        )
+        .await;
+    let missing = user
+        .call("shoal/spaces/resolve", json!({"selector": "s99"}))
+        .await;
+
+    conforms(&qualified, "shoal/spaces/resolve");
+    conforms(&page, "shoal/spaces/resolve_set");
+    assert_eq!(qualified["entity"]["kind"], "thread");
+    assert_eq!(relative["entity"], qualified["entity"]);
+    assert_eq!(page["members"].as_array().unwrap().len(), 1);
+    assert!(page["next"].is_string(), "{page:#}");
+    let kinds: Vec<&Value> = (filtered["members"].as_array().unwrap().iter())
+        .map(|member| &member["entity"]["kind"])
+        .collect();
+    assert!(
+        kinds.contains(&&json!("space")) && kinds.contains(&&json!("thread")),
+        "{filtered:#}"
+    );
+    assert_eq!(error_code(&missing).1, Some("not_found"), "{missing}");
+}

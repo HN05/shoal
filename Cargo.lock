@@ -5583,10 +5583,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
+ "jsonschema",
  "schemars 1.2.3",
  "serde",
  "serde_json",
  "shoal-client",
+ "shoal-core",
  "shoal-daemon",
  "shoal-ids",
  "shoal-protocol",

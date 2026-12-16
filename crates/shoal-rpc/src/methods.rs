@@ -4,8 +4,10 @@ use crate::declaration::Visit;
 
 pub mod agents;
 pub mod approvals;
+pub mod edits;
 pub mod spaces;
 pub mod subscriptions;
+pub mod threads;
 
 /// Walk every public method, `shoal/initialize` first.
 pub fn each(visit: &mut impl Visit) {
@@ -15,6 +17,14 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<spaces::Resolve>();
     visit.method::<spaces::ResolveSet>();
     visit.method::<agents::List>();
+    visit.method::<threads::List>();
+    visit.method::<threads::Inbox>();
+    visit.method::<threads::Show>();
+    visit.method::<threads::Open>();
+    visit.method::<threads::Post>();
+    visit.method::<threads::Resolve>();
+    visit.method::<threads::AwaitPost>();
+    visit.method::<edits::List>();
     visit.method::<approvals::List>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();

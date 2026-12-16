@@ -11,6 +11,8 @@ use tokio::{
 
 use super::*;
 
+mod daemon;
+
 const RELEASE: &str = "0.28.4";
 
 /// A client of one session, which reads its responses and notifications

@@ -396,7 +396,7 @@ dependencies = [
 
 [shoal-rpc]
 dependencies = ["shoal-client", "shoal-protocol", "shoal-selectors"]
-dev-dependencies = ["shoal-daemon", "shoal-ids"]
+dev-dependencies = ["shoal-core", "shoal-daemon", "shoal-ids"]
 
 [shoal-runner]
 dependencies = [
