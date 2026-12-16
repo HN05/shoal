@@ -1,0 +1,3 @@
+-- Each step of a run's curve says what it showed of the jobserver's fifo,
+-- which the migration's record rewrite sets to unknown for the runs kept
+-- before it.

@@ -56,6 +56,7 @@
           "concurrency": 4,
           "counted_ms": 10000,
           "cpu_ms": 15000,
+          "fifo": "unknown",
           "memory": 100,
           "programs": {
             "rustc": 2
@@ -270,5 +271,63 @@
     "taken": true,
     "usage_recorded": false,
     "workspace_id": "ci-5"
+  },
+  {
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-9",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "number": 10,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-9"
   }
 ]

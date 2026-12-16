@@ -13,13 +13,14 @@ use crate::events::started::StartedKind;
 use crate::forge_access::hosts::HostKind;
 use crate::run_usage::RunsKind;
 
+mod curve_fifo;
 mod records;
 
 /// The daemon base's schema.
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 14,
+    version: 15,
     floor: 12,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -55,6 +56,14 @@ const MIGRATIONS: &[Migration] = &[
             kind: "run_usage",
             path: &["runs", EACH, "curve"],
             change: FieldChange::Insert(r#"{"step_seconds": 0, "programs": [], "steps": []}"#),
+        }])),
+    ),
+    (
+        15,
+        include_str!("migrations/0015_curve_fifo_use.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "run_usage",
+            rewrite: curve_fifo::unknown_in_each_step,
         }])),
     ),
 ];

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use serde_json::json;
-use shoal_curves::{Cpu, Reading};
+use shoal_curves::{Cpu, FifoUse, Reading};
 
 use super::*;
 
@@ -111,7 +111,42 @@ pub(super) fn claims() -> Vec<StoredClaim> {
         taken: true,
     });
     claims.extend(stopped);
+    claims.push(StoredClaim {
+        id: "job-9".into(),
+        number: 10,
+        repository_id: "repo".into(),
+        workspace_id: "ci-9".into(),
+        job: jobs().remove(1),
+        handle: "attempt-1".to_owned(),
+        started_at: UnixTime::from_seconds(1_700_000_100),
+        launched_at: None,
+        execution_id: None,
+        runner_id: None,
+        peak_memory: None,
+        curve: read_then_ignored(),
+        usage_recorded: false,
+        stop: None,
+        oom_killed: false,
+        taken: false,
+    });
     claims
+}
+
+/// A job's curve whose first sample saw a client hold a token, and whose
+/// second saw one wait untaken.
+fn read_then_ignored() -> Recording {
+    let mut recording = Recording::new(CURVE_STEP);
+    for (seconds, fifo) in [(10, FifoUse::Read), (20, FifoUse::Ignored)] {
+        recording.record(Reading {
+            at: Duration::from_secs(seconds),
+            memory: 100,
+            cpu: None,
+            concurrency: Some(2),
+            programs: [("rustc".to_owned(), 2)].into(),
+            fifo,
+        });
+    }
+    recording
 }
 
 /// A job's curve after a sample of it, as a claim keeps it.
@@ -123,6 +158,7 @@ fn sampled() -> Recording {
         cpu: Some(Cpu::Cores(1.5)),
         concurrency: Some(4),
         programs: [("rustc".to_owned(), 2)].into(),
+        fifo: FifoUse::Unknown,
     });
     recording
 }

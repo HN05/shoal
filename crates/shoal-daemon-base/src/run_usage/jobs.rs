@@ -1,6 +1,6 @@
 //! What a key's recorded runs say of its jobs under a jobserver.
 //! `docs/design/queue.md` says how admission counts a build by its jobs.
-use shoal_curves::Curve;
+use shoal_curves::{Curve, FifoUse};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::runs::EstimateSource;
 use shoal_store::{Key, State};
@@ -10,8 +10,8 @@ use super::{BY_REPOSITORY, RunKey, RunsKind};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Jobs {
     pub job_cost: Option<RecordedJobCost>,
-    /// None while no run ran under a jobserver.
-    pub ever_ran_two_jobs: Option<bool>,
+    /// None while no run showed either.
+    pub reads_fifo: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,13 +40,15 @@ fn jobs_of<'a>(own: &[&Curve], repository: impl Iterator<Item = &'a Curve>) -> J
         Some(bytes) => Some((bytes, EstimateSource::Own)),
         None => most(&mut { repository }).map(|bytes| (bytes, EstimateSource::Repository)),
     };
-    let ever_ran_two_jobs = (own.iter())
-        .filter_map(|curve| curve.most_jobs())
-        .max()
-        .map(|jobs| jobs > 1);
+    let fifo = FifoUse::of_run(own.iter().map(|curve| curve.fifo_use()));
+    let reads_fifo = match fifo {
+        FifoUse::Read => Some(true),
+        FifoUse::Ignored => Some(false),
+        FifoUse::Unknown => None,
+    };
     Jobs {
         job_cost: cost.map(|(bytes, source)| RecordedJobCost { bytes, source }),
-        ever_ran_two_jobs,
+        reads_fifo,
     }
 }
 

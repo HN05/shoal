@@ -3,11 +3,13 @@
 //! runs, and what a running run still needs, as pure code.
 //! `docs/design/queue.md`, under Curves, says what a run keeps.
 mod curve;
+mod fifo;
 mod prediction;
 mod programs;
 mod recording;
 
 pub use curve::{Curve, MAX_STEPS, Step};
+pub use fifo::FifoUse;
 pub use prediction::{Forecast, Matcher, Prediction};
 pub use programs::{MAX_PROGRAM_NAME, MAX_PROGRAMS, MAX_STEP_PROGRAMS, Programs};
 pub use recording::{Cpu, CpuCounter, READ_STEP, Reading, Recording};

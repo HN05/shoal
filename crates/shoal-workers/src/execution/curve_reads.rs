@@ -89,7 +89,7 @@ impl CurveReads {
         cpu_time: Option<Duration>,
         programs: Programs,
     ) {
-        let concurrency = self.concurrent.jobs();
+        let (concurrency, fifo) = self.concurrent.read();
         if let Some(reports) = &self.reports {
             reports.peaks.note(memory, concurrency);
             if let Some(total) = cpu_time {
@@ -103,6 +103,7 @@ impl CurveReads {
             cpu,
             concurrency,
             programs,
+            fifo,
         };
         self.recording.record(reading);
     }

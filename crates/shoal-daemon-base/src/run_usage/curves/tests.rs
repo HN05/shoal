@@ -76,6 +76,7 @@ fn reading(index: usize, step: &Step) -> Reading {
         }),
         concurrency: step.concurrency,
         programs: Programs::new(),
+        fifo: step.fifo,
     }
 }
 

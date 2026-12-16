@@ -283,11 +283,11 @@ impl AgentQueue {
         })
     }
 
-    /// The jobs the CI job in `space` runs now, as its wrapper last
-    /// reported them.
-    pub fn job_concurrency(&self, space: &SpaceId) -> Option<u32> {
+    /// The tokens of the CI job in `space`, as its wrapper last reported
+    /// them.
+    pub fn job_reported_tokens(&self, space: &SpaceId) -> Option<Tokens> {
         let jobs = self.job_jobservers.lock().unwrap();
-        Some(jobs.get(space)?.reported?.jobs())
+        jobs.get(space)?.reported
     }
 
     /// A warning begins at the first pass past it.

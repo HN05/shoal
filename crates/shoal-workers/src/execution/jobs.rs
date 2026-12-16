@@ -4,6 +4,7 @@ use std::{ffi::OsString, path::Path, sync::Arc};
 
 use anyhow::{Context, Result};
 use shoal_core::jobserver::Jobserver;
+use shoal_curves::FifoUse;
 use shoal_protocol::runs::Tokens;
 use tokio::sync::watch;
 
@@ -54,8 +55,8 @@ impl Jobs {
         self.keep(self.jobserver.grant(tokens));
     }
 
-    pub(super) fn follow_jobs(&self) -> u32 {
-        self.keep(self.jobserver.follow()).jobs()
+    pub(super) fn follow(&self) -> Tokens {
+        self.keep(self.jobserver.follow())
     }
 
     pub(super) fn tokens(&self) -> watch::Receiver<Tokens> {
@@ -93,9 +94,13 @@ impl Concurrent {
         }
     }
 
-    pub(super) fn jobs(&self) -> Option<u32> {
-        let following = self.jobserver.as_ref().map(Jobs::follow_jobs);
-        following.max(self.at_start)
+    /// The jobs it runs now, and what its jobserver's tokens show of the
+    /// fifo.
+    pub(super) fn read(&self) -> (Option<u32>, FifoUse) {
+        let tokens = self.jobserver.as_ref().map(Jobs::follow);
+        let following = tokens.map(Tokens::jobs);
+        let fifo = tokens.map_or(FifoUse::Unknown, Tokens::fifo_use);
+        (following.max(self.at_start), fifo)
     }
 }
 

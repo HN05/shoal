@@ -24,7 +24,7 @@ fn cost(under_jobserver: bool) -> JobCost {
             bytes: 2 * GIB,
             source: EstimateSource::Own,
         }),
-        ever_ran_two_jobs: Some(true),
+        reads_fifo: Some(true),
     };
     JobCost {
         estimate: Some(estimate),
@@ -103,7 +103,7 @@ fn a_running_job_the_daemon_has_not_heard_from_counts_at_its_whole_estimate() {
 fn a_reported_job_whose_runs_ran_one_job_counts_at_its_prediction() {
     let mut cost = cost(true);
     cost.jobs = (cost.jobs).map(|jobs| Jobs {
-        ever_ran_two_jobs: Some(false),
+        reads_fifo: Some(false),
         ..jobs
     });
     assert_eq!(PerJob::of_job(&cost, 16).unwrap().at_least, 20 * GIB);

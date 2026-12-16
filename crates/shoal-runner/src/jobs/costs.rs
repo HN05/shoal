@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use shoal_core::tmp_dirs::Layout;
-use shoal_curves::{Cpu, Reading};
+use shoal_curves::{Cpu, FifoUse, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     run_usage::{
@@ -13,7 +13,7 @@ use shoal_daemon_base::{
     },
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
-use shoal_protocol::model::QueuedJob;
+use shoal_protocol::{model::QueuedJob, runs::Tokens};
 
 use super::ClaimedJob;
 use super::claimed::records::{self, Claim};
@@ -36,12 +36,10 @@ impl Runner {
             let Some(sample) = daemon.usage().workspace_sample(&job.workspace_id) else {
                 continue;
             };
-            let concurrency = daemon.queue().job_concurrency(&job.workspace_id);
+            let tokens = daemon.queue().job_tokens(&job.workspace_id);
             let id = job.id.clone();
             self.store
-                .write(move |tx| {
-                    records::amend(tx, &id, |claim| add_sample(claim, sample, concurrency))
-                })
+                .write(move |tx| records::amend(tx, &id, |claim| add_sample(claim, sample, tokens)))
                 .await?;
         }
         Ok(())
@@ -155,10 +153,10 @@ impl Runner {
 }
 
 /// Raise `claim`'s peak to the memory `sample`, a usage sample of its
-/// workspace, shows, and add the sample to its curve with the jobs its
-/// jobserver ran, `concurrency`, unless the claim took it, or a later one,
-/// before: the runner's passes do not wait for the next sample.
-fn add_sample(claim: &mut Claim, sample: WorkspaceSample, concurrency: Option<u32>) {
+/// workspace, shows, and add the sample to its curve with the jobs and
+/// fifo use its jobserver's `tokens` show, unless the claim took it, or a
+/// later one, before: the runner's passes do not wait for the next sample.
+fn add_sample(claim: &mut Claim, sample: WorkspaceSample, tokens: Option<Tokens>) {
     let WorkspaceSample {
         usage,
         programs,
@@ -174,8 +172,9 @@ fn add_sample(claim: &mut Claim, sample: WorkspaceSample, concurrency: Option<u3
         at,
         memory,
         cpu: (usage.cpu_percent).map(|percent| Cpu::Cores(percent / 100.0)),
-        concurrency,
+        concurrency: tokens.map(Tokens::jobs),
         programs,
+        fifo: tokens.map_or(FifoUse::Unknown, Tokens::fifo_use),
     });
 }
 

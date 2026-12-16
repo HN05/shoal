@@ -841,9 +841,15 @@ a minute, whichever is more. A job's cost is the most memory a job of its
 key's recorded runs held, a step's memory shared among the jobs it ran, else
 the most of its repository's runs. Without either, its estimate covers a job
 on each core, which its tools ran without a jobserver, so its tokens need no
-room until they pass the cores. A key whose runs never ran a second job
-counts at no less than its whole estimate, since it does not read the fifo.
-So a command or CI job waits only until one job fits, and grows from there.
+room until they pass the cores. A key whose runs show it never reads the
+fifo counts at no less than its whole estimate. A run shows that only where
+a token waited in its fifo throughout a step and no client took it, and no
+step of the key's runs saw a client take one. A run can show nothing while
+no token waits, so a key whose steps show neither counts as reading the
+fifo. Each step records this apart from its concurrency, which counts the
+jobs Shoal set, so a run whose concurrency Shoal set otherwise, as
+[at its start](#concurrency-at-start), never makes its key look like one
+that reads the fifo. So a command or CI job waits only until one job fits, and grows from there.
 A CI job runs under a jobserver only where its steps reach Shoal and its
 fifo's path, its estimate is known and memory protection reads memory, so a
 waiting job counts at one job only then. Admitted, it counts at one job until its
@@ -1450,7 +1456,11 @@ run, and the programs its processes ran, by executable name alone, with the
 most processes of each that a reading found. A command's or CI job's
 concurrency is the jobs it runs under its [jobserver](#concurrency): one for
 each token its clients hold, and one more. A CI job's step takes the jobs
-its wrapper last reported. A step of a run without one holds none.
+its wrapper last reported. A step of a run without one holds none. A step
+also records what it showed of the jobserver's fifo: `read` where a client
+held a token at a reading, `ignored` where a token waited at every reading
+and no client held one, and `unknown` otherwise, as for a run without a
+jobserver.
 
 A step keeps only the few programs with the most processes, each name cut to
 a bounded length, and a curve names a bounded number of programs. A curve
@@ -1467,8 +1477,8 @@ then.
 
 A curve holds at most 720 steps, whatever the run's length. Once a reading
 falls past the last step, the step doubles and each pair of steps merges into
-one, keeping the higher memory, concurrency and count of each program, and
-the mean CPU of both. A curve thus keeps every peak a step held.
+one, keeping the higher memory, concurrency and count of each program, the
+mean CPU of both, and `ignored` only where both steps ignored the fifo. A curve thus keeps every peak a step held.
 
 A step without a reading holds none. A [paused command](#paused-commands)
 takes no reading, and its next reading counts its CPU from its resume, so its

@@ -178,7 +178,16 @@ fn sample(seconds: i64, memory: u64, cpu_percent: Option<f64>, program: &str) ->
 fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
     let mut sampled = claim(None, Some(130));
     add_sample(&mut sampled, sample(105, 30, None, "cargo"), None);
-    add_sample(&mut sampled, sample(125, 10, Some(150.0), "rustc"), Some(3));
+    let held = Tokens {
+        granted: 2,
+        circulating: 2,
+        idle: 0,
+    };
+    add_sample(
+        &mut sampled,
+        sample(125, 10, Some(150.0), "rustc"),
+        Some(held),
+    );
     assert_eq!(sampled.peak_memory, Some(30));
     let run = ended_run(&sampled, UnixTime::from_seconds(190), None).unwrap();
     let steps: Vec<_> = (run.curve.steps().iter())
@@ -188,8 +197,9 @@ fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
     assert_eq!(steps, [Some((30, None)), None, Some((10, Some(1500)))]);
     let last = run.curve.steps()[2].as_ref().unwrap();
     assert_eq!(last.programs, [("rustc".to_owned(), 2)].into());
-    // Its jobserver ran three jobs as the second sample was read.
-    assert_eq!(last.concurrency, Some(3));
+    // Its jobserver ran three jobs as the second sample was read, on tokens
+    // its clients took.
+    assert_eq!((last.concurrency, last.fifo), (Some(3), FifoUse::Read));
 }
 
 #[test]

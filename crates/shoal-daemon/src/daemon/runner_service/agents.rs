@@ -12,6 +12,7 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{firing_ids::FiringId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::LaunchAnswer;
+use shoal_protocol::runs::Tokens;
 use shoal_runner::daemon::{Agents, Launches, Queue};
 
 use crate::{
@@ -72,8 +73,8 @@ impl Queue for Manager {
         Box::pin(self.agents.claim_admission())
     }
 
-    fn job_concurrency(&self, space: &SpaceId) -> Option<u32> {
-        self.agents.agent_queue().job_concurrency(space)
+    fn job_tokens(&self, space: &SpaceId) -> Option<Tokens> {
+        self.agents.agent_queue().job_reported_tokens(space)
     }
 }
 

@@ -9,7 +9,7 @@ use shoal_daemon_base::Absent;
 use shoal_daemon_base::claims::Claim;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::model::QueueEntry;
+use shoal_protocol::{model::QueueEntry, runs::Tokens};
 
 use super::Recorded;
 use crate::daemon::Queue;
@@ -54,7 +54,7 @@ impl Queue for Recorded {
         Absent.claim_admission()
     }
 
-    fn job_concurrency(&self, space: &SpaceId) -> Option<u32> {
-        Absent.job_concurrency(space)
+    fn job_tokens(&self, space: &SpaceId) -> Option<Tokens> {
+        Absent.job_tokens(space)
     }
 }

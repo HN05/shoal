@@ -23,7 +23,7 @@ pub struct PerJob {
 impl PerJob {
     pub fn of(estimate: &Estimate, jobs: Jobs, cores: u32) -> Self {
         let margin = estimate.margin.map_or(0, |margin| margin.memory);
-        match (jobs.job_cost, jobs.ever_ran_two_jobs) {
+        match (jobs.job_cost, jobs.reads_fifo) {
             (None, _) => Self::estimate_spread_over_cores(estimate, margin, cores),
             // Its tools read no jobserver, so they run what they choose.
             (Some(cost), Some(false)) => Self {

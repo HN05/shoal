@@ -49,6 +49,7 @@ fn a_run_s_end_with_the_largest_curve_fits_a_frame() {
             cpu: Some(Cpu::Cores(1e12)),
             concurrency: Some(u32::MAX),
             programs: programs.collect(),
+            fifo: shoal_curves::FifoUse::Ignored,
         });
     }
     let curve = recording.curve();
@@ -74,4 +75,17 @@ fn a_build_runs_a_job_for_each_held_token_and_one_without() {
         idle: 2,
     };
     assert_eq!(tokens.jobs(), 4);
+}
+
+#[test]
+fn a_held_token_shows_the_fifo_read_and_an_idle_one_ignored() {
+    let tokens = |circulating, idle| Tokens {
+        granted: circulating,
+        circulating,
+        idle,
+    };
+    use shoal_curves::FifoUse::{Ignored, Read, Unknown};
+    assert_eq!(tokens(2, 1).fifo_use(), Read);
+    assert_eq!(tokens(1, 1).fifo_use(), Ignored);
+    assert_eq!(tokens(0, 0).fifo_use(), Unknown);
 }

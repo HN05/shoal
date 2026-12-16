@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     curve::{Curve, MAX_STEPS, Step},
+    fifo::FifoUse,
     programs::{self, Programs},
 };
 
@@ -40,6 +41,7 @@ struct Gathered {
     /// The most processes of each program a reading found, as a step keeps
     /// them.
     programs: Programs,
+    fifo: FifoUse,
 }
 
 /// What a run held, used and ran when it was read.
@@ -56,6 +58,7 @@ pub struct Reading {
     pub concurrency: Option<u32>,
     /// The programs its processes ran.
     pub programs: Programs,
+    pub fifo: FifoUse,
 }
 
 /// The CPU a run used.
@@ -92,6 +95,7 @@ impl Recording {
             counted_ms,
             concurrency: reading.concurrency,
             programs: programs::kept(reading.programs),
+            fifo: reading.fifo,
         };
         let index = self.index_at(at);
         if self.steps.len() <= index {
@@ -151,7 +155,7 @@ impl Recording {
 impl Gathered {
     /// What `self` and `other`, the readings of two steps or of one, found
     /// together: the higher memory, concurrency and count of each program,
-    /// and the CPU over both.
+    /// the CPU over both, and what both show of the fifo.
     fn and(self, other: Self) -> Self {
         Self {
             memory: self.memory.max(other.memory),
@@ -159,6 +163,7 @@ impl Gathered {
             counted_ms: self.counted_ms.saturating_add(other.counted_ms),
             concurrency: self.concurrency.max(other.concurrency),
             programs: programs::merged(self.programs, other.programs),
+            fifo: self.fifo.and(other.fifo),
         }
     }
 
@@ -177,6 +182,7 @@ impl Gathered {
                 .filter(|(name, _)| named.contains(*name))
                 .map(|(name, count)| (name.clone(), *count))
                 .collect(),
+            fifo: self.fifo,
         }
     }
 }

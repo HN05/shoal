@@ -1,7 +1,7 @@
 //! What each admitted command or seed build is predicted to need from now
 //! on, from its curve so far matched against its key's earlier runs.
 //! `docs/design/queue.md` gives the rule under Prediction.
-use shoal_curves::{Cpu, Forecast, Prediction, Programs, Reading};
+use shoal_curves::{Cpu, FifoUse, Forecast, Prediction, Programs, Reading};
 use shoal_protocol::{byte_counts::ByteCount, runs::Predicted};
 
 use super::{OneShot, OneShotAdmission};
@@ -65,6 +65,7 @@ impl OneShotAdmission<'_> {
             cpu,
             concurrency: jobs,
             programs: Programs::new(),
+            fifo: FifoUse::Unknown,
         });
         run.keep_least_predicted();
     }

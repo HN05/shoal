@@ -15,6 +15,7 @@ fn curve(memory: &[u64], concurrency: Option<u32>) -> Curve {
             millicores: None,
             concurrency,
             programs: Programs::new(),
+            fifo: crate::FifoUse::Unknown,
         })
     };
     Curve::new(5, memory.iter().map(step).collect())

@@ -54,7 +54,7 @@ fn estimated(jobserver: bool) -> JobCost {
             bytes: 4 * GIB,
             source: shoal_protocol::runs::EstimateSource::Own,
         }),
-        ever_ran_two_jobs: Some(true),
+        reads_fifo: Some(true),
     };
     JobCost {
         estimate: Some(shoal_protocol::runs::Estimate {

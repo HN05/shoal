@@ -191,7 +191,8 @@ fn a_ci_job_runs_at_the_jobs_granted_and_reports_its_tokens() {
     assert!(queue.job_tokens(&space, held), "every token is held");
     let controlled = queue.controlled_job(&space, job_run()).unwrap();
     assert_eq!((controlled.granted, controlled.expected()), (2, 3 * GIB));
-    assert_eq!(queue.job_concurrency(&space), Some(3));
+    let tokens = queue.job_reported_tokens(&space);
+    assert_eq!(tokens.map(Tokens::jobs), Some(3));
     queue.job_ended(&space);
     assert_eq!(queue.controlled_job(&space, job_run()), None);
     assert!(!queue.controls_jobs());

@@ -4,7 +4,7 @@ use std::{collections::BTreeSet, time::Duration};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::programs::Programs;
+use crate::{fifo::FifoUse, programs::Programs};
 
 /// The most steps a curve holds, whatever its run's length.
 pub const MAX_STEPS: usize = 720;
@@ -50,10 +50,8 @@ impl Curve {
         self.steps.iter().flatten().filter_map(per_job).max()
     }
 
-    pub fn most_jobs(&self) -> Option<u32> {
-        (self.steps.iter().flatten())
-            .filter_map(|step| step.concurrency)
-            .max()
+    pub fn fifo_use(&self) -> FifoUse {
+        FifoUse::of_run(self.steps.iter().flatten().map(|step| step.fifo))
     }
 }
 
@@ -72,10 +70,11 @@ pub struct Step {
     /// The most processes of each program a reading found in the step, as
     /// [`Programs`] bounds them.
     pub programs: Programs,
+    pub fifo: FifoUse,
 }
 
 /// A [`Curve`] as it is stored and sent. It names each program once, and
-/// each step is the array `[memory, millicores, concurrency, programs]`,
+/// each step is the array `[memory, millicores, concurrency, programs, fifo]`,
 /// its programs as pairs of a name's index and a count, since a long run's
 /// curve holds hundreds of steps.
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -86,7 +85,7 @@ struct StoredCurve {
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredStep(u64, Option<u32>, Option<u32>, Vec<(u32, u32)>);
+struct StoredStep(u64, Option<u32>, Option<u32>, Vec<(u32, u32)>, FifoUse);
 
 impl TryFrom<StoredCurve> for Curve {
     type Error = String;
@@ -99,7 +98,7 @@ impl TryFrom<StoredCurve> for Curve {
             name.cloned()
                 .ok_or_else(|| format!("a curve names no program {index}"))
         };
-        let step = |StoredStep(memory, millicores, concurrency, programs)| {
+        let step = |StoredStep(memory, millicores, concurrency, programs, fifo)| {
             let programs = (programs.into_iter())
                 .map(|(index, count)| Ok((named(index)?, count)))
                 .collect::<Result<_, String>>()?;
@@ -108,6 +107,7 @@ impl TryFrom<StoredCurve> for Curve {
                 millicores,
                 concurrency,
                 programs,
+                fifo,
             })
         };
         let steps = (stored.steps.into_iter())
@@ -134,6 +134,7 @@ impl From<Curve> for StoredCurve {
                 step.millicores,
                 step.concurrency,
                 named.collect(),
+                step.fifo,
             )
         };
         let steps = (curve.steps.iter())

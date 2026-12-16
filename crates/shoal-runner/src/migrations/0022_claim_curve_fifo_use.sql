@@ -1,0 +1,3 @@
+-- Each step of a claimed job's curve says what it showed of the
+-- jobserver's fifo, which the migration's record edit sets to unknown for
+-- the claims kept before it.

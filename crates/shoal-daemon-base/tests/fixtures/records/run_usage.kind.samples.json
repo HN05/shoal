@@ -209,7 +209,8 @@
                   0,
                   2
                 ]
-              ]
+              ],
+              "unknown"
             ],
             null
           ]
@@ -220,6 +221,43 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  },
+  {
+    "key": "seed",
+    "kind": "seed_build",
+    "repository_id": "other",
+    "runs": [
+      {
+        "curve": {
+          "programs": [],
+          "step_seconds": 5,
+          "steps": [
+            [
+              200,
+              null,
+              2,
+              [],
+              "read"
+            ],
+            [
+              300,
+              null,
+              2,
+              [],
+              "ignored"
+            ]
+          ]
+        },
+        "duration": 10,
+        "ended_at": 1,
+        "estimate": null,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 300,
         "stop": null,
         "whole": true
       }

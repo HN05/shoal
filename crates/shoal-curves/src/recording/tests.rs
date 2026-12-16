@@ -12,6 +12,7 @@ fn read(seconds: u64, memory: u64, cpu: Option<Cpu>) -> Reading {
         cpu,
         concurrency: None,
         programs: Programs::new(),
+        fifo: FifoUse::Unknown,
     }
 }
 
@@ -64,8 +65,33 @@ fn a_step_keeps_the_highest_memory_and_the_mean_cpu_of_its_reads() {
             millicores: Some(1500),
             concurrency: None,
             programs: Programs::new(),
+            fifo: FifoUse::Unknown,
         })]
     );
+}
+
+#[test]
+fn a_step_ignores_the_fifo_only_where_each_of_its_reads_did() {
+    let mut recording = Recording::new(READ_STEP);
+    let reads = [
+        (1, FifoUse::Ignored),
+        (2, FifoUse::Ignored),
+        (6, FifoUse::Ignored),
+    ];
+    let more = [
+        (7, FifoUse::Unknown),
+        (11, FifoUse::Ignored),
+        (12, FifoUse::Read),
+    ];
+    for (second, fifo) in reads.into_iter().chain(more) {
+        recording.record(Reading {
+            fifo,
+            ..read(second, 0, None)
+        });
+    }
+    let fifo = each_step(&recording.curve(), |step| step.fifo);
+    let expected = [FifoUse::Ignored, FifoUse::Unknown, FifoUse::Read];
+    assert_eq!(fifo, expected.map(Some));
 }
 
 #[test]

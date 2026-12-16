@@ -5,7 +5,8 @@ use shoal_core::{
     jobserver::Jobserver,
     process::usage::{TreeUsage, tree_usage},
 };
-use shoal_curves::{CpuCounter, Curve, READ_STEP, Reading, Recording};
+use shoal_curves::{CpuCounter, Curve, FifoUse, READ_STEP, Reading, Recording};
+use shoal_protocol::runs::Tokens;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::sync::{
@@ -133,12 +134,17 @@ impl<'a> BuildMemory<'a> {
         }
     }
 
-    /// Returns the jobs the build runs, none without a jobserver or where
-    /// its fifo cannot be read.
-    fn follow_jobs(&self) -> Option<u32> {
-        let held = self.jobserver()?.follow().ok()?;
-        self.admission.jobserver_holds(held);
-        Some(held.jobs())
+    /// The jobs the build runs, none without a jobserver or where its fifo
+    /// cannot be read, and what its tokens show of the fifo.
+    fn follow_jobs(&self) -> (Option<u32>, FifoUse) {
+        let held = self
+            .jobserver()
+            .and_then(|jobserver| jobserver.follow().ok());
+        if let Some(held) = held {
+            self.admission.jobserver_holds(held);
+        }
+        let fifo = held.map_or(FifoUse::Unknown, Tokens::fifo_use);
+        (held.map(Tokens::jobs), fifo)
     }
 
     /// The counter of the CPU time of a step that starts now, which counts
@@ -159,7 +165,7 @@ impl<'a> BuildMemory<'a> {
         self.admission.using(usage.memory, swapped, cached);
         let at = self.started.elapsed();
         let cpu = cpu.used(at, usage.cpu);
-        let concurrency = self.follow_jobs();
+        let (concurrency, fifo) = self.follow_jobs();
         self.admission.reads(usage.memory, cpu, concurrency);
         let reading = Reading {
             at,
@@ -167,6 +173,7 @@ impl<'a> BuildMemory<'a> {
             cpu,
             concurrency,
             programs: usage.programs,
+            fifo,
         };
         (self.curve.lock().expect("curve reads do not panic")).record(reading);
     }

@@ -401,7 +401,11 @@ pub(super) fn runs() -> Vec<StoredRuns> {
         },
         {
             "repository_id": "repo", "kind": "seed_build", "key": "seed",
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": ["rustc"], "steps": [[100, 1500, 4, [[0, 2]]], null]}}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": ["rustc"], "steps": [[100, 1500, 4, [[0, 2]], "unknown"], null]}}],
+        },
+        {
+            "repository_id": "other", "kind": "seed_build", "key": "seed",
+            "runs": [{"ended_at": 1, "peak_memory": 300, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": [], "steps": [[200, null, 2, [], "read"], [300, null, 2, [], "ignored"]]}}],
         },
     ]);
     serde_json::from_value(runs).unwrap()
@@ -436,6 +440,7 @@ fn curve() -> Curve {
             cpu: counter.used(at, at),
             concurrency: Some(4),
             programs: [("rustc".to_owned(), 2)].into(),
+            fifo: shoal_curves::FifoUse::Read,
         });
     }
     recording.curve()

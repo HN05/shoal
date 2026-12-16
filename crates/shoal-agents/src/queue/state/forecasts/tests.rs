@@ -1,4 +1,4 @@
-use shoal_curves::{Curve, READ_STEP, Recording};
+use shoal_curves::{Curve, FifoUse, READ_STEP, Recording};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource, Margin, Tokens};
 
@@ -19,6 +19,7 @@ fn reading(step: usize, per_job: u64, jobs: Option<u32>) -> Reading {
         cpu: None,
         concurrency: jobs,
         programs: Programs::new(),
+        fifo: FifoUse::Unknown,
     }
 }
 

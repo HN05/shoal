@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{byte_counts::ByteCount, model::HeldBy};
-use shoal_curves::Curve;
+use shoal_curves::{Curve, FifoUse};
 use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
 
 /// What a run of a configured command runs: the command's definition as
@@ -266,6 +266,16 @@ impl Tokens {
 
     pub fn wants_more(self) -> bool {
         self.idle == 0
+    }
+
+    /// What the tokens show of whether the clients read the fifo: a held
+    /// token was taken, and an idle one waits while no client takes it.
+    pub fn fifo_use(self) -> FifoUse {
+        match (self.held(), self.idle) {
+            (1.., _) => FifoUse::Read,
+            (0, 1..) => FifoUse::Ignored,
+            (0, 0) => FifoUse::Unknown,
+        }
     }
 }
 

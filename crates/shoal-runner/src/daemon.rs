@@ -1,6 +1,6 @@
 //! What the triggers and the runner need of the rest of the daemon, one
 //! interface per capability of the subsystem that provides it.
-use shoal_protocol::agent_ends::EndCause;
+use shoal_protocol::{agent_ends::EndCause, runs::Tokens};
 use shoal_store::{State, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -142,7 +142,7 @@ pub trait Queue: Send + Sync {
 
     /// The jobs the CI job in the workspace `space` runs under its
     /// jobserver, as its wrapper last reported them.
-    fn job_concurrency(&self, space: &SpaceId) -> Option<u32>;
+    fn job_tokens(&self, space: &SpaceId) -> Option<Tokens>;
 }
 
 /// The agents the daemon tracks.

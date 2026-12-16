@@ -34,7 +34,7 @@ impl<'a> JobTokens<'a> {
         loop {
             tokio::select! {
                 _ = self.follow.tick() => {
-                    self.jobs.follow_jobs();
+                    self.jobs.follow();
                 }
                 Ok(()) = self.read.changed() => return *self.read.borrow_and_update(),
             }
