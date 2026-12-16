@@ -22,7 +22,7 @@ use super::super::{
 use crate::protocol::{Body, Operation, OverviewMethod};
 
 mod forge_sections;
-mod labels;
+pub(super) mod labels;
 mod machine_sections;
 mod space_sections;
 mod thread_sections;

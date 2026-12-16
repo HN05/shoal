@@ -177,6 +177,18 @@ impl Stack {
         labels
     }
 
+    pub fn label_layer(&self, target: &shoal_protocol::labels::EditTarget) -> Option<Layer> {
+        use shoal_protocol::labels::EditTarget;
+        self.sources().into_iter().find_map(|(config, layer)| {
+            let present = match target {
+                EditTarget::Profile(name) => config.agents.profiles.contains_key(name),
+                EditTarget::Resource(name) => config.resources.contains_key(name),
+                _ => false,
+            };
+            present.then_some(layer)
+        })
+    }
+
     pub fn profile_labels(&self) -> BTreeMap<String, Sources> {
         let mut profiles = BTreeMap::<String, Sources>::new();
         for (config, layer) in self.sources() {

@@ -16,12 +16,25 @@ use crate::protocol::{Body, ConfigMethod, ConfigTarget, RepositoryLayers};
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_protocol::space_names::SpaceSelector;
 
+mod labels;
+
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ConfigMethod,
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
+        ConfigMethod::EditLabels {
+            target,
+            change,
+            space,
+        } => {
+            let context =
+                super::spaces::resolution_context(manager, caller, space.as_ref()).await?;
+            Body::EntityLabels(
+                labels::edit(manager, caller, context.as_ref(), target, change).await?,
+            )
+        }
         ConfigMethod::TrackedConfig { space } => Body::TrackedConfig(
             manager
                 .repositories
@@ -108,7 +121,8 @@ impl Checked for ConfigMethod {
             | Self::AgentAbilities { .. }
             | Self::Demos { .. }
             | Self::InstalledAgents { .. } => Some(TargetCheck::Space),
-            Self::LayeredConfig { .. }
+            Self::EditLabels { .. }
+            | Self::LayeredConfig { .. }
             | Self::NamedCommand { .. }
             | Self::Commands { .. }
             | Self::Report { .. }
@@ -124,6 +138,10 @@ impl Scoped for ConfigMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
+            ConfigMethod::EditLabels { .. } => {
+                labels::authorize(manager, caller, self).await?;
+                None
+            }
             ConfigMethod::LayeredConfig { target }
             | ConfigMethod::NamedCommand { target, .. }
             | ConfigMethod::Commands { target }
@@ -150,7 +168,7 @@ impl Scoped for ConfigMethod {
             | ConfigMethod::Report { .. }
             | ConfigMethod::ConfigFiles { .. }
             | ConfigMethod::InstalledAgents { .. } => Need::ReadControlled(Reading::Only),
-            ConfigMethod::ConfigValue { .. } => Need::Control,
+            ConfigMethod::EditLabels { .. } | ConfigMethod::ConfigValue { .. } => Need::Control,
         }
     }
 }

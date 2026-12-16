@@ -18,7 +18,7 @@ mod machines;
 mod spaces;
 mod worktrees;
 
-pub(super) async fn read(
+pub(in crate::daemon::requests) async fn read(
     manager: &Manager,
     caller: &Caller,
     context: Option<&SpaceId>,
