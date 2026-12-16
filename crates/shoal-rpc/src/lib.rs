@@ -4,3 +4,4 @@
 //! `shoal-client`. See the [apps design](../../../docs/design/apps.md#the-public-api).
 pub mod framing;
 pub mod messages;
+pub mod wire;
