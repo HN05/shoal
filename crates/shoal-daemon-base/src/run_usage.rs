@@ -119,8 +119,10 @@ pub(crate) struct StoredRuns {
 /// admission counted it at, the seconds of each of its pauses and what
 /// Shoal stopped it for, which a run recorded before Shoal kept them lacks;
 /// its memory and CPU over time, empty for a run recorded before Shoal kept
-/// that; and whether it ran again after a stop and whether it failed, false
-/// for a run recorded before Shoal kept them.
+/// that; whether it ran again after a stop and whether it failed, false
+/// for a run recorded before Shoal kept them; and how far it used more
+/// than its prediction said, none for a run nothing predicted or recorded
+/// before Shoal kept that.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredRun {
     ended_at: UnixTime,
@@ -134,6 +136,7 @@ struct StoredRun {
     curve: Curve,
     after_stop: bool,
     failed: bool,
+    shortfall: Option<u64>,
 }
 
 /// The seconds of a run that took `seconds` with `pauses`, its pauses left
@@ -279,6 +282,9 @@ pub struct RunUsage {
     pub after_stop: bool,
     /// Whether it ended in a failure of its own.
     pub failed: bool,
+    /// The most bytes it used beyond what its prediction said it needed,
+    /// none where nothing predicted it.
+    pub shortfall: Option<u64>,
 }
 
 /// What Shoal stopped a run for.
@@ -339,6 +345,7 @@ impl RunUsage {
             curve: self.curve.clone(),
             after_stop: self.after_stop,
             failed: self.failed,
+            shortfall: self.shortfall,
         }
     }
 
@@ -362,6 +369,7 @@ impl RunUsage {
             curve: stored.curve.clone(),
             after_stop: stored.after_stop,
             failed: stored.failed,
+            shortfall: stored.shortfall,
         }
     }
 }

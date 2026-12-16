@@ -130,7 +130,11 @@ fn a_run_an_idle_machine_cut_counts_at_the_room_it_had() {
     let mut cut = claim(Some(5), None);
     cut.may_use = Some(6);
     let counted = |claim: &Claim, estimate| {
-        let run = ended_run(claim, UnixTime::from_seconds(190), estimate).unwrap();
+        let counted = Counted {
+            estimate,
+            shortfall: None,
+        };
+        let run = ended_run(claim, UnixTime::from_seconds(190), counted).unwrap();
         run.estimate
     };
     assert_eq!(counted(&cut, Some(9)), Some(6));
@@ -143,7 +147,15 @@ fn a_launched_run_lasts_from_its_launch_with_what_its_claim_saw() {
     let mut launched = claim(Some(5), Some(130));
     launched.stop = Some(RunStop::Protection);
     launched.oom_killed = true;
-    let run = ended_run(&launched, UnixTime::from_seconds(190), Some(7)).unwrap();
+    let run = ended_run(
+        &launched,
+        UnixTime::from_seconds(190),
+        Counted {
+            estimate: Some(7),
+            shortfall: None,
+        },
+    )
+    .unwrap();
     assert_eq!(run.duration, std::time::Duration::from_secs(60));
     assert_eq!(run.peak_memory, 5);
     assert!(!run.whole);
@@ -156,7 +168,12 @@ fn a_launched_run_lasts_from_its_launch_with_what_its_claim_saw() {
 
 #[test]
 fn a_run_never_launched_lasts_from_its_claim() {
-    let run = ended_run(&claim(Some(5), None), UnixTime::from_seconds(190), None).unwrap();
+    let run = ended_run(
+        &claim(Some(5), None),
+        UnixTime::from_seconds(190),
+        Counted::default(),
+    )
+    .unwrap();
     assert_eq!(run.duration, std::time::Duration::from_secs(90));
     assert!(run.whole);
 }
@@ -164,10 +181,10 @@ fn a_run_never_launched_lasts_from_its_claim() {
 #[test]
 fn a_run_no_sample_saw_or_one_kept_already_keeps_nothing() {
     let now = UnixTime::from_seconds(190);
-    assert!(ended_run(&claim(None, Some(130)), now, None).is_none());
+    assert!(ended_run(&claim(None, Some(130)), now, Counted::default()).is_none());
     let mut kept = claim(Some(5), Some(130));
     kept.usage_recorded = true;
-    assert!(ended_run(&kept, now, None).is_none());
+    assert!(ended_run(&kept, now, Counted::default()).is_none());
 }
 
 /// A sample, read `seconds` after the epoch, of a workspace holding
@@ -202,7 +219,7 @@ fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
         Some(held),
     );
     assert_eq!(sampled.peak_memory, Some(30));
-    let run = ended_run(&sampled, UnixTime::from_seconds(190), None).unwrap();
+    let run = ended_run(&sampled, UnixTime::from_seconds(190), Counted::default()).unwrap();
     let steps: Vec<_> = (run.curve.steps().iter())
         .map(|step| step.as_ref().map(|step| (step.memory, step.millicores)))
         .collect();

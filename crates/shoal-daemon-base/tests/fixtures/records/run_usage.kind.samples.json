@@ -21,6 +21,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 900,
+        "shortfall": null,
         "stop": null,
         "whole": true
       },
@@ -38,6 +39,7 @@
         "oom_killed": true,
         "pauses": [],
         "peak_memory": 100,
+        "shortfall": null,
         "stop": null,
         "whole": false
       }
@@ -67,6 +69,7 @@
           45
         ],
         "peak_memory": 1500,
+        "shortfall": null,
         "stop": "other",
         "whole": false
       },
@@ -87,6 +90,7 @@
           45
         ],
         "peak_memory": 1500,
+        "shortfall": null,
         "stop": "long_pause",
         "whole": false
       },
@@ -107,6 +111,7 @@
           45
         ],
         "peak_memory": 1500,
+        "shortfall": null,
         "stop": "displaced",
         "whole": false
       },
@@ -127,6 +132,7 @@
           45
         ],
         "peak_memory": 1500,
+        "shortfall": null,
         "stop": "protection",
         "whole": false
       },
@@ -147,6 +153,7 @@
           45
         ],
         "peak_memory": 1500,
+        "shortfall": null,
         "stop": null,
         "whole": true
       },
@@ -164,6 +171,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
+        "shortfall": null,
         "stop": null,
         "whole": true
       }
@@ -201,6 +209,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
+        "shortfall": null,
         "stop": null,
         "whole": true
       }
@@ -241,6 +250,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
+        "shortfall": 600,
         "stop": null,
         "whole": true
       }
@@ -280,6 +290,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 300,
+        "shortfall": null,
         "stop": null,
         "whole": true
       }

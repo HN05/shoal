@@ -690,6 +690,7 @@ fn whole(seconds: i64, peak: u64) -> RunUsage {
         curve: Default::default(),
         after_stop: false,
         failed: false,
+        shortfall: None,
     }
 }
 

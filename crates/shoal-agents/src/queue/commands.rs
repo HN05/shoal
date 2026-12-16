@@ -582,6 +582,7 @@ impl Agents {
             curve,
             after_stop: kept.after_stop,
             failed: end == RunEnd::Finished && !succeeded,
+            shortfall: kept.shortfall,
         };
         let event = CommandRanEvent {
             command: command.clone(),

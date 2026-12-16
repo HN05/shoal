@@ -16,6 +16,7 @@ fn ran(seconds: u64) -> StoredRun {
         curve: Curve::default(),
         after_stop: false,
         failed: false,
+        shortfall: None,
     }
 }
 

@@ -46,6 +46,7 @@ impl RecordedRun {
             curve: self.curve.clone(),
             after_stop: false,
             failed: false,
+            shortfall: None,
         }
     }
 }

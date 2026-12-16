@@ -525,6 +525,7 @@ async fn measured_build(
         estimate: None,
         pauses: Vec::new(),
         stop: None,
+        shortfall: None,
         curve: memory.curve(),
         after_stop: false,
         failed: !cut_short && built.is_err(),

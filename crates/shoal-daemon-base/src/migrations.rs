@@ -20,7 +20,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 16,
+    version: 17,
     floor: 12,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -81,6 +81,15 @@ const MIGRATIONS: &[Migration] = &[
                 change: FieldChange::Insert("false"),
             },
         ])),
+    ),
+    (
+        17,
+        include_str!("migrations/0017_run_shortfalls.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "run_usage",
+            path: &["runs", EACH, "shortfall"],
+            change: FieldChange::Insert("null"),
+        }])),
     ),
 ];
 

@@ -198,6 +198,9 @@ pub struct Admitted {
     pub per_job: Option<PerJob>,
     /// Whether it runs again after Shoal stopped the run before it.
     pub after_stop: bool,
+    /// The most bytes it used beyond what its prediction said it needed,
+    /// none where nothing predicted it.
+    pub shortfall: Option<u64>,
 }
 
 impl Admitted {
@@ -278,6 +281,7 @@ impl OneShot {
                 OneShotWork::Review => None,
             },
             after_stop: self.after_stop,
+            shortfall: self.forecast.as_ref().and_then(Forecast::shortfall),
         }
     }
 

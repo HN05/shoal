@@ -72,7 +72,7 @@ impl Runner {
     async fn loaded_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<(ActiveJob, JobLoad)>> {
         let now = UnixTime::now();
         let jobs = self.starting_or_running_jobs().await?;
-        self.keep_forecasts(&jobs);
+        self.keep_forecasts(&self.store.state());
         let mut loads = Vec::new();
         for job in jobs {
             let prediction = self.prediction(&job);
@@ -152,12 +152,22 @@ impl Runner {
         matcher.prediction()
     }
 
-    /// Forget the matching of the jobs that no longer run.
-    fn keep_forecasts(&self, jobs: &[ActiveJob]) {
-        let running: std::collections::HashSet<&QueueEntryId> = (jobs.iter())
-            .filter_map(|job| job.claimed.as_ref().map(|(id, _)| id))
-            .collect();
-        (self.jobs.forecasts.lock().unwrap()).retain(|id, _| running.contains(id));
+    /// How far the claimed job `id` used more than its prediction said,
+    /// none where nothing predicted it.
+    pub(super) fn shortfall(&self, id: &QueueEntryId) -> Option<u64> {
+        let forecasts = self.jobs.forecasts.lock().unwrap();
+        forecasts.get(id)?.as_ref()?.shortfall()
+    }
+
+    /// Forget the matching of the jobs whose run is kept, or whose claim
+    /// ended without one.
+    fn keep_forecasts(&self, state: &shoal_store::State) {
+        let unkept: std::collections::HashSet<QueueEntryId> =
+            (super::claimed::records::claims(state).into_iter())
+                .filter(|claim| !claim.usage_recorded)
+                .map(|claim| claim.job.id)
+                .collect();
+        (self.jobs.forecasts.lock().unwrap()).retain(|id, _| unkept.contains(id));
     }
 }
 

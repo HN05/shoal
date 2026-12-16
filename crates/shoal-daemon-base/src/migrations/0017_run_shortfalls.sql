@@ -1,0 +1,2 @@
+-- Each run keeps how far it used more than its prediction said, which the
+-- migration's record edit leaves unknown for the runs kept before it.

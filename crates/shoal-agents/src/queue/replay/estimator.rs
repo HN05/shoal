@@ -68,6 +68,7 @@ impl Estimator {
             curve: Default::default(),
             after_stop: false,
             failed: false,
+            shortfall: None,
         };
         (self.history.entry(run.repository.clone()))
             .or_default()

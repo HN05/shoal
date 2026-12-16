@@ -44,6 +44,7 @@ fn record(db: &shoal_store::Write<'_>, command: &CommandKey, ended_at: i64, peak
         curve: Default::default(),
         after_stop: false,
         failed: false,
+        shortfall: None,
     };
     let key = RunKey::Command(command.clone());
     record_run(db, &repository(), &key, &run);

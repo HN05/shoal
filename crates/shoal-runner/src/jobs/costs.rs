@@ -83,6 +83,7 @@ impl Runner {
         let (id, repository, queued) = (job.id.clone(), job.repository_id.clone(), job.job.clone());
         let key = RunKey::ci_job(&queued);
         let now = UnixTime::now();
+        let shortfall = self.shortfall(&id);
         self.store
             .write(move |tx| {
                 // Before the run counts: what admission counted the job at
@@ -92,7 +93,14 @@ impl Runner {
                 };
                 let jobs = claim.curve.curve().most_jobs();
                 let estimate = job_admitted_at(&tx.state(), &repository, &queued, jobs);
-                let Some(run) = ended_run(&claim, now, estimate) else {
+                let Some(run) = ended_run(
+                    &claim,
+                    now,
+                    Counted {
+                        estimate,
+                        shortfall,
+                    },
+                ) else {
                     return Ok(());
                 };
                 records::amend(tx, &id, |claim| claim.usage_recorded = true)?;
@@ -193,10 +201,18 @@ fn usage_unkept(claim: &Claim) -> bool {
     !claim.usage_recorded && claim.peak_memory.is_some()
 }
 
-/// What `claim`, which ended at `now` and was counted at `estimate`, or
-/// the less it may use, used, unless no sample saw it run or it is kept
-/// already.
-fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunUsage> {
+/// How admission counted a job's run.
+#[derive(Debug, Clone, Copy, Default)]
+struct Counted {
+    /// The bytes admission counted the run at, or the less it may use.
+    estimate: Option<u64>,
+    /// The most bytes the run used beyond its prediction.
+    shortfall: Option<u64>,
+}
+
+/// What `claim`, which ended at `now` and was `counted`, used, unless no
+/// sample saw it run or it is kept already.
+fn ended_run(claim: &Claim, now: UnixTime, counted: Counted) -> Option<RunUsage> {
     if !usage_unkept(claim) {
         return None;
     }
@@ -207,13 +223,15 @@ fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunU
         duration: now.duration_since(launched),
         whole: claim.stop.is_none(),
         oom_killed: claim.oom_killed,
-        estimate: estimate.map(|estimate| claim.may_use.map_or(estimate, |may| estimate.min(may))),
+        estimate: (counted.estimate)
+            .map(|estimate| claim.may_use.map_or(estimate, |may| estimate.min(may))),
         // A job never pauses.
         pauses: Vec::new(),
         stop: claim.stop,
         curve: claim.curve.curve(),
         after_stop: false,
         failed: false,
+        shortfall: counted.shortfall,
     })
 }
 

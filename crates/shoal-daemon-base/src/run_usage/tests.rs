@@ -41,6 +41,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         curve: Curve::default(),
         after_stop: false,
         failed: false,
+        shortfall: None,
     }
 }
 
@@ -412,34 +413,34 @@ pub(super) fn runs() -> Vec<StoredRuns> {
         {
             "repository_id": "repo", "kind": "ci_job", "key": ["ci.yml", "rust"],
             "runs": [
-                {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
-                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
+                {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
             ],
         },
         {
             "repository_id": "repo", "kind": "command", "key": {"named": "test"},
             "runs": [
-                {"ended_at": 6, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "other", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
-                {"ended_at": 5, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "long_pause", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
-                {"ended_at": 4, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "displaced", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
-                {"ended_at": 3, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "protection", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
-                {"ended_at": 2, "peak_memory": 1500, "duration": 600, "whole": true, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
-                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false},
+                {"ended_at": 6, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "other", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 5, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "long_pause", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 4, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "displaced", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 3, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "protection", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 2, "peak_memory": 1500, "duration": 600, "whole": true, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
             ],
         },
         {
             "repository_id": "repo", "kind": "command",
             "key": {"argv": ["cargo", "nextest", "run", "-E", "test(a)"]},
             "family": ["cargo", "nextest", "run"],
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null}],
         },
         {
             "repository_id": "repo", "kind": "seed_build", "key": "seed",
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": ["rustc"], "steps": [[100, 1500, 4, [[0, 2]], "unknown"], null]}, "after_stop": false, "failed": false}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": ["rustc"], "steps": [[100, 1500, 4, [[0, 2]], "unknown"], null]}, "after_stop": false, "failed": false, "shortfall": 600}],
         },
         {
             "repository_id": "other", "kind": "seed_build", "key": "seed",
-            "runs": [{"ended_at": 1, "peak_memory": 300, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": [], "steps": [[200, null, 2, [], "read"], [300, null, 2, [], "ignored"]]}, "after_stop": false, "failed": false}],
+            "runs": [{"ended_at": 1, "peak_memory": 300, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": [], "steps": [[200, null, 2, [], "read"], [300, null, 2, [], "ignored"]]}, "after_stop": false, "failed": false, "shortfall": null}],
         },
     ]);
     serde_json::from_value(runs).unwrap()
@@ -461,6 +462,7 @@ fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
         curve: Curve::default(),
         after_stop: false,
         failed: false,
+        shortfall: None,
     }
 }
 

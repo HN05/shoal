@@ -67,6 +67,7 @@ fn run(repository: &str, key: RunKey, start: i64, seconds: u64) -> RecordedRun {
             curve: Default::default(),
             after_stop: false,
             failed: false,
+            shortfall: None,
         },
     }
 }

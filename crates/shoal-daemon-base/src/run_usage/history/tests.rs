@@ -70,6 +70,7 @@ fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage
         curve: Default::default(),
         after_stop: false,
         failed: false,
+        shortfall: None,
     }
 }
 

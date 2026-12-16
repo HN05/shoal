@@ -107,3 +107,16 @@ fn a_controlled_command_costs_each_job_what_its_prediction_says() {
     let [(_, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
     assert_eq!(controlled.per_job.job_cost, GIB);
 }
+
+#[test]
+fn a_command_keeps_how_far_it_used_more_than_its_prediction() {
+    let queue = AgentQueue::default();
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured(None), false, |_| {});
+    let mut forecast = forecast(7, None);
+    forecast.record(reading(8, 3, None));
+    forecast.record(reading(9, 1, None));
+    admission.forecasts_with(forecast);
+    admission.admit_now();
+    assert_eq!(admission.kept().shortfall, Some(2 * GIB));
+}

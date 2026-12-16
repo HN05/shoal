@@ -47,6 +47,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         curve: Curve::default(),
         after_stop: false,
         failed: false,
+        shortfall: None,
     }
 }
 

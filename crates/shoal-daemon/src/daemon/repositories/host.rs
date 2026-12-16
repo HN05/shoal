@@ -156,6 +156,7 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
                 pauses: kept.pauses,
                 stop: kept.stop.as_ref().map(RunStop::of_command),
                 after_stop: kept.after_stop,
+                shortfall: kept.shortfall,
                 ..run
             };
             let repository = self.repository.clone();
