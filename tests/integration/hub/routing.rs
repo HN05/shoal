@@ -184,7 +184,9 @@ fn a_restart_and_its_cancel_go_to_the_machine_of_the_space() {
         &hub,
         json!({"restart_agent": {"space": there, "restart": {}}}),
     );
-    assert_eq!(restart["data"]["outcome"], "skipped", "{restart}");
+    // Only the laptop's daemon knows the space runs no agent.
+    assert_eq!(restart["data"]["outcome"], "absent", "{restart}");
+    assert_eq!(restart["data"]["reason"], "no agent runs there", "{restart}");
     let cancel = request(&hub, json!({"cancel_restart": {"space": there}}));
     assert_eq!(cancel["type"], "cancelled_restart", "{cancel}");
 }
