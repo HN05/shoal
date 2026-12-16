@@ -1315,6 +1315,12 @@ pub trait NoticeRecords: Send + Sync {
         opener: &SpaceId,
         sequence: shoal_protocol::hub::notices::NoticeSequence,
     ) -> Result<()>;
+    fn take_carried_completion(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        opener: &shoal_ids::space_ids::SpaceId,
+    ) -> Option<shoal_protocol::hub::notices::ThreadChange>;
+
     fn take_thread_change(
         &self,
         tx: &Write<'_>,

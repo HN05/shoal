@@ -54,6 +54,14 @@ impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
         shoal_hub::notices::continue_sequence(tx, self.is_hub(), opener, sequence)
     }
 
+    fn take_carried_completion(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        opener: &shoal_ids::space_ids::SpaceId,
+    ) -> Option<shoal_protocol::hub::notices::ThreadChange> {
+        shoal_hub::notices::take_carried_completion(tx, opener)
+    }
+
     fn take_thread_change(
         &self,
         tx: &Write<'_>,

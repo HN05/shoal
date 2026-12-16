@@ -12,6 +12,7 @@ use crate::{Hub, daemon::Daemon, membership, outbox};
 
 pub(crate) mod admission;
 pub(crate) mod cursor;
+pub(crate) mod provisional;
 pub(crate) mod reservations;
 pub(crate) mod routing;
 mod sequence;
@@ -35,10 +36,12 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         return Ok(None);
     }
     let number = cursor::issue(tx)?;
+    let deferred = joined.is_some() && outbox::defer(&tx.state(), &mut notice, number);
     if let Notice::Threads { opener, change, .. } = &notice {
-        record_receipt(tx, opener, number, *change);
-        if standalone {
-            reservations::record_standalone(tx, opener, number);
+        if deferred || (standalone && reservations::record_standalone(tx, opener, number)) {
+            provisional::record(tx, opener, number, *change);
+        } else {
+            record_receipt(tx, opener, number, *change);
         }
     }
     if standalone {
@@ -48,7 +51,6 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         mark_files(&mut notice, &joined.membership.name);
         joined.membership.member
     });
-    let deferred = member.is_some() && outbox::defer(&tx.state(), &mut notice, number);
     let call = Call::SubmitNotice {
         member,
         number: (!deferred).then_some(number),
@@ -67,13 +69,24 @@ fn mark_files(notice: &mut Notice, machine: &str) {
     }
 }
 
+pub fn take_carried_completion(tx: &Write<'_>, opener: &SpaceId) -> Option<ThreadChange> {
+    let mut pending = provisional::Provisional::read(&tx.state(), opener);
+    if pending.completion.is_some() {
+        let change = pending.take_completion()?;
+        pending.save(tx, opener);
+        return Some(change);
+    }
+    let previous = sequence::completion(&tx.state(), opener)?;
+    record_receipt(tx, opener, previous.number(), previous.change()).then_some(previous.change())
+}
+
 pub fn take_thread_change(
     tx: &Write<'_>,
     opener: &SpaceId,
     number: u64,
     change: ThreadChange,
 ) -> bool {
-    if reservations::order_pending(&tx.state(), opener, change) {
+    if provisional::Provisional::read(&tx.state(), opener).pending(change) {
         return false;
     }
     record_receipt(tx, opener, number, change)
@@ -109,7 +122,7 @@ impl Hub {
                 order,
                 change,
             } => {
-                if reservations::order_pending(&self.store.state(), &opener, change) {
+                if provisional::Provisional::read(&self.store.state(), &opener).pending(change) {
                     return Ok(Reply::RetryNotice);
                 }
                 match daemon

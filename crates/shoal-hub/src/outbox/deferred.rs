@@ -59,18 +59,6 @@ pub(crate) fn deferred_ids(state: &State) -> impl Iterator<Item = (SpaceId, Noti
     waiting(state).map(|row| (row.opener, row.id))
 }
 
-pub(crate) fn supersedes(state: &State, opener: &SpaceId, incoming: ThreadChange) -> bool {
-    waiting(state).any(|row| {
-        row.opener == *opener
-            && match incoming {
-                ThreadChange::Restored | ThreadChange::Removed { .. } => true,
-                ThreadChange::Completed | ThreadChange::Undone => {
-                    matches!(row.change, ThreadChange::Completed | ThreadChange::Undone)
-                }
-            }
-    })
-}
-
 pub(crate) fn confirm(
     tx: &Write<'_>,
     opener: &SpaceId,

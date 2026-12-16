@@ -211,6 +211,14 @@ impl NoticeRecords for Supplied {
         Ok(())
     }
 
+    fn take_carried_completion(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &shoal_ids::space_ids::SpaceId,
+    ) -> Option<shoal_protocol::hub::notices::ThreadChange> {
+        None
+    }
+
     fn take_thread_change(
         &self,
         _: &shoal_store::Write<'_>,

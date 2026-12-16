@@ -12,6 +12,7 @@ use crate::{
     notices::{
         admission::{Decision, Snapshot, decide},
         cursor::{Channel, Receipts, accept},
+        provisional::Provisional,
         reservations::{already_reserved, reserved_order, translated_order},
     },
     queue::delivery::{Disposition, disposition},
@@ -131,6 +132,12 @@ fn join_after_undo(state: &mut State, _: &Picks) -> Result<()> {
 
 fn release_predecessor(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.deferred && state.online);
+    let mut provisional = Provisional {
+        completion: Some(CompletionNotice::Completed(state.applied)),
+        ..Default::default()
+    };
+    ensure!(provisional.take_completion() == Some(ThreadChange::Completed));
+    ensure!(provisional.take_completion().is_none());
     let restore = reserved_order(state.applied, 0)?;
     let completion = reserved_order(restore, 0)?;
     let imported = reserved_order(completion, 0)?;

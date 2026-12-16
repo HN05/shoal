@@ -114,6 +114,60 @@
             "inherited"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "provisional": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "$ref": "#/$defs/Provisional"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "provisional"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CompletionNotice": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "completed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "undone": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "undone"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -134,6 +188,36 @@
       "required": [
         "sender",
         "number"
+      ],
+      "type": "object"
+    },
+    "Provisional": {
+      "properties": {
+        "applied": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompletionNotice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restored": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "applied",
+        "restored",
+        "completion"
       ],
       "type": "object"
     },

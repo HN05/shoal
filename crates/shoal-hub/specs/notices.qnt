@@ -176,6 +176,9 @@ module notices {
 
   action releasePredecessor = all {
     deferred, online,
+    val provisionalCompletion = applied
+    val provisionalApplied = 0
+    provisionalCompletion > provisionalApplied,
     deferred' = false,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,

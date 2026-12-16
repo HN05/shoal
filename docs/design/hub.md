@@ -1139,6 +1139,11 @@ keeps both the order and the delivery IDs. If another owner's change arrives
 before the receiver can compare the two orders, the receiver asks the hub
 to retry that delivery.
 
+A provisional number can match an unrelated receipt in hub order. The
+receiver records provisional receipts separately and compares a carried
+completion only with receipts from the same sequence. Confirmation moves
+only the receipts for the changes the receiver has applied into hub order.
+
 A standalone importer keeps unresolved identities and adds a unique ID for
 each later local change. It creates no outbox work. Until the hub confirms
 the order, local receipts protect against delayed changes from the previous

@@ -15,7 +15,9 @@ pub fn sequence(state: &State, opener: &SpaceId) -> NoticeSequence {
     }
     NoticeSequence {
         issued: Channel::Issued.last(state),
-        completion: completion(state, opener),
+        completion: super::provisional::Provisional::read(state, opener)
+            .completion
+            .or_else(|| completion(state, opener)),
         deferred,
     }
 }
@@ -47,13 +49,21 @@ pub fn continue_sequence(
             (1..=sequence.issued).contains(&previous.number()),
             "the package's completion notice is outside its sequence"
         );
-        let channel = match previous {
-            CompletionNotice::Completed(_) => Channel::Completed(opener.clone()),
-            CompletionNotice::Undone(_) => Channel::Undone(opener.clone()),
-        };
-        advance(tx, channel, previous.number());
     }
     advance(tx, Channel::Issued, sequence.issued);
+    if let Some(previous) = sequence.completion {
+        if sequence
+            .deferred
+            .iter()
+            .any(|id| id.number == previous.number())
+        {
+            let mut pending = super::provisional::Provisional::read(&tx.state(), opener);
+            pending.completion = Some(previous);
+            pending.save(tx, opener);
+        } else {
+            remember(tx, opener, previous.number(), previous.change());
+        }
+    }
     super::reservations::inherit(tx, hub, opener, sequence.deferred, sequence.issued)
 }
 

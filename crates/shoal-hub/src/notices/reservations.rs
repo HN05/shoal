@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::notices::{
-    CompletionNotice, Deferred, NoticeId, Reservations, ThreadChange,
-};
+use shoal_protocol::hub::notices::{CompletionNotice, Deferred, NoticeId, Reservations};
 use shoal_store::{State, Write};
 
 use super::cursor::{self, Channel, Cursor, CursorKind, CursorWriter};
@@ -111,15 +109,15 @@ pub(super) fn inherit(
         );
     } else {
         let assigned = reserve_for(tx, space, ids)?;
-        translate_completion(tx, space, &assigned);
+        super::provisional::confirm(tx, space, &assigned);
     }
     Ok(())
 }
 
-pub(super) fn record_standalone(tx: &Write<'_>, space: &SpaceId, number: u64) {
+pub(super) fn record_standalone(tx: &Write<'_>, space: &SpaceId, number: u64) -> bool {
     let mut ids = inherited(&tx.state(), space);
     if ids.is_empty() {
-        return;
+        return false;
     }
     ids.push(NoticeId {
         sender: MemberId::generate(),
@@ -132,50 +130,18 @@ pub(super) fn record_standalone(tx: &Write<'_>, space: &SpaceId, number: u64) {
             number,
         },
     );
-}
-
-pub(super) fn order_pending(state: &State, space: &SpaceId, change: ThreadChange) -> bool {
-    let ids = inherited(state, space);
-    if (!ids.is_empty() || crate::pending_restores::pending(state, space))
-        && outbox::supersedes(state, space, change)
-    {
-        return true;
-    }
-    if ids.is_empty() {
-        return false;
-    }
-    let receipts = cursor::Receipts::read(state, space);
-    let latest = match change {
-        ThreadChange::Completed | ThreadChange::Undone => receipts.applied,
-        ThreadChange::Removed { .. } | ThreadChange::Restored => {
-            receipts.applied.max(receipts.restored)
-        }
-    };
-    ids.iter().any(|id| id.number == latest)
+    true
 }
 
 pub(crate) fn confirm(tx: &Write<'_>, space: &SpaceId, assigned: &[(NoticeId, u64)]) -> Result<()> {
     let inherited = inherited(&tx.state(), space);
     let (prefix, local) = assigned.split_at(inherited.len());
+    super::provisional::confirm(tx, space, assigned);
     if !prefix.is_empty() {
-        translate_completion(tx, space, prefix);
-        translate_receipts(tx, space, prefix);
         let key = Channel::Inherited(space.clone(), inherited).key();
         tx.remove(&CursorWriter::new(), &key);
     }
     outbox::confirm(tx, space, local, assigned)
-}
-
-fn translate_receipts(tx: &Write<'_>, space: &SpaceId, assigned: &[(NoticeId, u64)]) {
-    for channel in [
-        Channel::Applied(space.clone()),
-        Channel::Restored(space.clone()),
-    ] {
-        let local = channel.last(&tx.state());
-        if let Some(order) = translated_order(local, assigned) {
-            cursor::advance(tx, channel, order);
-        }
-    }
 }
 
 pub(crate) fn translated_order(number: u64, assigned: &[(NoticeId, u64)]) -> Option<u64> {
@@ -194,13 +160,6 @@ pub(crate) fn translated(
     match completion {
         CompletionNotice::Completed(_) => CompletionNotice::Completed(order),
         CompletionNotice::Undone(_) => CompletionNotice::Undone(order),
-    }
-}
-
-fn translate_completion(tx: &Write<'_>, space: &SpaceId, assigned: &[(NoticeId, u64)]) {
-    if let Some(completion) = super::sequence::completion(&tx.state(), space) {
-        let completion = translated(completion, assigned);
-        super::sequence::remember(tx, space, completion.number(), completion.change());
     }
 }
 

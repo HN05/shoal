@@ -1,3 +1,4 @@
+use super::provisional::Provisional;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -26,6 +27,7 @@ pub(crate) enum Channel {
     Undone(SpaceId),
     Reserved(SpaceId, NoticeId),
     Inherited(SpaceId, Vec<NoticeId>),
+    Provisional(SpaceId, Provisional),
 }
 
 impl Channel {
@@ -41,6 +43,7 @@ impl Channel {
                 Key::new(format!("reserved/{space}/{}/{}", id.sender, id.number))
             }
             Self::Inherited(space, _) => Key::new(format!("inherited/{space}")),
+            Self::Provisional(space, _) => Key::new(format!("provisional/{space}")),
         }
     }
 
@@ -129,6 +132,29 @@ fn samples() -> Vec<Cursor> {
         Channel::Undone(SpaceId::from("desk")),
         Channel::Reserved(SpaceId::from("desk"), id.clone()),
         Channel::Inherited(SpaceId::from("desk"), vec![id]),
+        Channel::Provisional(
+            SpaceId::from("desk"),
+            Provisional {
+                restored: 2,
+                ..Default::default()
+            },
+        ),
+        Channel::Provisional(
+            SpaceId::from("completed"),
+            Provisional {
+                applied: 2,
+                restored: 1,
+                completion: Some(shoal_protocol::hub::notices::CompletionNotice::Completed(2)),
+            },
+        ),
+        Channel::Provisional(
+            SpaceId::from("undone"),
+            Provisional {
+                applied: 2,
+                restored: 0,
+                completion: Some(shoal_protocol::hub::notices::CompletionNotice::Undone(2)),
+            },
+        ),
     ]
     .into_iter()
     .map(|channel| Cursor { channel, number: 2 })

@@ -258,3 +258,27 @@ fn a_refused_claim_cannot_reserve_new_changes() -> Result<()> {
     assert_eq!(super::super::floor(&tx.state()), 0);
     Ok(())
 }
+
+#[test]
+fn confirming_before_restore_does_not_translate_an_unrelated_removal() -> Result<()> {
+    let mut db = test_support::with_machines(&["desk"]);
+    let tx = test_support::write(&mut db)?;
+    let space = SpaceId::from("chat");
+    let removal = ThreadChange::Removed { completion: None };
+    assert!(take_thread_change(&tx, &space, 2, removal));
+    let sender = MemberId::from("desk");
+    let exported = shoal_protocol::hub::notices::NoticeSequence {
+        issued: 2,
+        completion: Some(CompletionNotice::Completed(2)),
+        deferred: vec![NoticeId { sender, number: 2 }],
+    };
+    continue_sequence(&tx, false, &space, exported)?;
+    let mut orders = for_report(&tx, pending(&tx.state()), &[], &[])?;
+    confirm(&tx, &space, &orders.remove(&space).unwrap())?;
+    assert_eq!(
+        super::super::take_carried_completion(&tx, &space),
+        Some(ThreadChange::Completed)
+    );
+    assert_eq!(super::super::take_carried_completion(&tx, &space), None);
+    Ok(())
+}

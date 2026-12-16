@@ -40,9 +40,8 @@ pub(crate) fn record_restore(
     opener: &SpaceId,
 ) -> Result<FollowUps> {
     let reopened = reopen_opened(tx, records, opener, CloseCause::Removal)?;
-    let sequence = records.notices().notice_sequence(&tx.state(), opener);
-    let local = match sequence.completion {
-        Some(previous) => apply_change(tx, records, opener, previous.number(), previous.change())?,
+    let local = match records.notices().take_carried_completion(tx, opener) {
+        Some(change) => apply_effect(tx, records, opener, change)?,
         None => FollowUps::default(),
     };
     let broadcast = record_change(tx, records, opener, ThreadChange::Restored)?;
@@ -123,6 +122,15 @@ fn apply_change(
     {
         return Ok(FollowUps::default());
     }
+    apply_effect(tx, records, opener, change)
+}
+
+fn apply_effect(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    change: ThreadChange,
+) -> Result<FollowUps> {
     match change {
         ThreadChange::Completed => close_opened(tx, records, opener, CloseCause::Completion),
         ThreadChange::Removed { .. } => close_opened(tx, records, opener, CloseCause::Removal),
