@@ -570,3 +570,13 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn a_build_sheds_only_tokens_beyond_the_jobs_it_started_with() {
+    let (_, mut build) = build("build", 3);
+    build.reported.circulating = 7;
+    assert!(build.sheds(), "{build:?}");
+
+    build.at_start = 8;
+    assert!(!build.sheds(), "{build:?}");
+}

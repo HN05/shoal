@@ -173,9 +173,10 @@ impl Controlled {
     }
 
     /// Whether it gives back tokens beyond its grant as its jobs end, which
-    /// frees memory without losing work.
+    /// frees memory without losing work. Tokens below the jobs it started
+    /// with free none.
     pub fn sheds(&self) -> bool {
-        self.reported.circulating > self.granted
+        self.freed_by_cutting_to(self.granted) > 0
     }
 
     /// Tokens beyond a smaller grant run jobs until they come back.
