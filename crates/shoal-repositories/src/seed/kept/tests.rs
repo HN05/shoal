@@ -96,3 +96,19 @@ async fn disk_cleanup_retires_only_the_kept_snapshots_on_its_filesystem() {
     assert_eq!(commits(&layout), ["c2"]);
     assert!(!layout.retire_kept_on(device).unwrap());
 }
+
+#[test]
+fn disk_cleanup_leaves_kept_snapshots_in_a_seed_directory_shoal_did_not_create() {
+    use std::os::unix::fs::MetadataExt;
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    let device = std::fs::metadata(root.path()).unwrap().dev();
+    assert!(!layout.retire_kept_on(device).unwrap(), "no seed, nothing kept");
+
+    let kept = layout.root().join("kept/1");
+    std::fs::create_dir_all(&kept).unwrap();
+    let refused = layout.retire_kept_on(device).unwrap_err();
+
+    assert!(format!("{refused:#}").contains("not a directory Shoal created"), "{refused:#}");
+    assert!(kept.exists());
+}

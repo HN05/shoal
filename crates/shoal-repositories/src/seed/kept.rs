@@ -81,14 +81,16 @@ impl Repositories {
             let Ok(_changing) = slot.snapshot().try_write() else {
                 return false;
             };
-            layout
-                .ensure_owned()
-                .and_then(|()| layout.retire_kept_on(device))
+            layout.retire_kept_on(device)
         };
         let deleted = match retired {
             Ok(true) => off_runtime::run(move || layout.remove_retired_kept()).await,
             Ok(false) => return false,
-            Err(error) => Err(error),
+            Err(error) => {
+                let name = repo.display_name();
+                log!("could not retire the kept seed snapshots of {name}: {error:#}");
+                return false;
+            }
         };
         if let Err(error) = deleted {
             let name = repo.display_name();
@@ -173,6 +175,7 @@ impl Layout {
             Ok(metadata) if metadata.dev() != device => return Ok(false),
             Ok(_) => {}
         }
+        self.ensure_owned()?;
         let kept = self.kept_dirs()?;
         for (_, dir) in &kept {
             let retired = retired_name(dir);
