@@ -143,6 +143,9 @@
     },
     "StoredRun": {
       "properties": {
+        "after_stop": {
+          "type": "boolean"
+        },
         "curve": {
           "$ref": "#/$defs/Curve"
         },
@@ -164,6 +167,9 @@
             "integer",
             "null"
           ]
+        },
+        "failed": {
+          "type": "boolean"
         },
         "oom_killed": {
           "type": "boolean"
@@ -204,7 +210,9 @@
         "estimate",
         "pauses",
         "stop",
-        "curve"
+        "curve",
+        "after_stop",
+        "failed"
       ],
       "type": "object"
     },

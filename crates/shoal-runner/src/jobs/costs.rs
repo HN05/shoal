@@ -206,6 +206,8 @@ fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunU
         pauses: Vec::new(),
         stop: claim.stop,
         curve: claim.curve.curve(),
+        after_stop: false,
+        failed: false,
     })
 }
 

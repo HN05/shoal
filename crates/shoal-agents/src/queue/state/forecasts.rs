@@ -2,6 +2,7 @@
 //! on, from its curve so far matched against its key's earlier runs.
 //! `docs/design/queue.md` gives the rule under Prediction.
 use shoal_curves::{Cpu, FifoUse, Forecast, Prediction, Programs, Reading};
+use shoal_daemon_base::run_usage::Interruptions;
 use shoal_protocol::{byte_counts::ByteCount, runs::Predicted};
 
 use super::{OneShot, OneShotAdmission};
@@ -37,6 +38,14 @@ impl OneShotAdmission<'_> {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
             run.forecast = Some(forecast);
+        }
+    }
+
+    /// Weigh a stop or a pause of the run by `interruptions`.
+    pub fn interrupts_at(&self, interruptions: Interruptions) {
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        if let Some(run) = oneshots.runs.get_mut(&self.number) {
+            run.interruptions = interruptions;
         }
     }
 

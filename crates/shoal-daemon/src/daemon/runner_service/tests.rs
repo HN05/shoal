@@ -567,6 +567,8 @@ async fn record_waiting_job_runs(manager: &Manager, repository: &RepositoryId) {
                 pauses: Vec::new(),
                 stop: None,
                 curve: Default::default(),
+                after_stop: false,
+                failed: false,
             };
             let (repository, key) = (repository.clone(), key.clone());
             (manager.store)

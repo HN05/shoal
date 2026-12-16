@@ -1,0 +1,2 @@
+-- Each run keeps whether it ran again after a stop and whether it failed,
+-- which the migration's record edits set to false for the runs kept before.

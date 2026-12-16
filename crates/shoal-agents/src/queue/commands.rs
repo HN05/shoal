@@ -18,7 +18,8 @@ use shoal_daemon_base::{
     callers::Caller,
     events::record_command_ran,
     run_usage::{
-        Jobs, RunKey, RunStop, RunUsage, expected_command_memory, expected_jobs, record_run,
+        Interruptions, Jobs, RunKey, RunStop, RunUsage, expected_command_memory, expected_jobs,
+        interruptions, record_run,
     },
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
@@ -83,6 +84,7 @@ struct Admitting {
     tools: Vec<BuildToolName>,
     forecast: Option<Forecast>,
     cpu_quota: bool,
+    interruptions: Interruptions,
 }
 
 impl Admitting {
@@ -438,6 +440,7 @@ impl Agents {
         let per_job = self.per_job_of(estimate, jobs);
         let cpu_quota = takes_cpu_quota(&tools, jobs);
         let forecast = self.forecast(&state, (&repository, &key));
+        let interruptions = interruptions(&state, &repository, &key);
         Ok(Admitting {
             space: space.id,
             repository,
@@ -446,6 +449,7 @@ impl Agents {
             tools,
             forecast,
             cpu_quota,
+            interruptions,
         })
     }
 
@@ -498,6 +502,7 @@ impl Agents {
                 queue.request_measured(repository, Some(serving), measured, after_stop, stop)
             }
         };
+        admission.interrupts_at(admitting.interruptions);
         match &request.admit_as {
             AdmitAs::Running { execution, .. } => {
                 admission.runs_as(Some(RunProcesses::Execution(execution.clone())));
@@ -558,9 +563,9 @@ impl Agents {
             peak,
             duration_ms,
             end,
+            succeeded,
             oom_killed,
             curve,
-            ..
         } = ran
         else {
             return false;
@@ -575,6 +580,8 @@ impl Agents {
             pauses: kept.pauses,
             stop: kept.stop.as_ref().map(RunStop::of_command),
             curve,
+            after_stop: kept.after_stop,
+            failed: end == RunEnd::Finished && !succeeded,
         };
         let event = CommandRanEvent {
             command: command.clone(),

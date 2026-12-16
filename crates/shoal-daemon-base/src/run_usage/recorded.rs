@@ -44,6 +44,8 @@ impl RecordedRun {
             pauses: Vec::new(),
             stop: None,
             curve: self.curve.clone(),
+            after_stop: false,
+            failed: false,
         }
     }
 }

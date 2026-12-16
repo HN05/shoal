@@ -151,6 +151,7 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
                 estimate: kept.estimate_at(run.curve.most_jobs()),
                 pauses: kept.pauses,
                 stop: kept.stop.as_ref().map(RunStop::of_command),
+                after_stop: kept.after_stop,
                 ..run
             };
             let repository = self.repository.clone();

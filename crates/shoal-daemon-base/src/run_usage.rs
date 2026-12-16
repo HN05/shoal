@@ -26,6 +26,7 @@ mod commands;
 mod curves;
 mod estimates;
 mod history;
+mod interruptions;
 mod job_model;
 use job_model::uncleared_stops;
 mod jobs;
@@ -37,6 +38,7 @@ use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use curves::{earlier_curves, predicted_memory};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
+pub use interruptions::{Interruptions, interruptions};
 pub use job_model::{COVERED_PER_JOB, Floors, JobFloor, JobModel};
 pub use jobs::{Jobs, RecordedJobCost, expected_jobs};
 pub use lower_bounds::{
@@ -116,8 +118,9 @@ pub(crate) struct StoredRuns {
 /// it ran, which a run recorded before Shoal measured that lacks; with what
 /// admission counted it at, the seconds of each of its pauses and what
 /// Shoal stopped it for, which a run recorded before Shoal kept them lacks;
-/// and its memory and CPU over time, empty for a run recorded before Shoal
-/// kept that.
+/// its memory and CPU over time, empty for a run recorded before Shoal kept
+/// that; and whether it ran again after a stop and whether it failed, false
+/// for a run recorded before Shoal kept them.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredRun {
     ended_at: UnixTime,
@@ -129,6 +132,8 @@ struct StoredRun {
     pauses: Vec<u64>,
     stop: Option<RunStop>,
     curve: Curve,
+    after_stop: bool,
+    failed: bool,
 }
 
 /// The seconds of a run that took `seconds` with `pauses`, its pauses left
@@ -270,6 +275,10 @@ pub struct RunUsage {
     pub stop: Option<RunStop>,
     /// Its memory and CPU over time.
     pub curve: Curve,
+    /// Whether it ran again after Shoal stopped the run before it.
+    pub after_stop: bool,
+    /// Whether it ended in a failure of its own.
+    pub failed: bool,
 }
 
 /// What Shoal stopped a run for.
@@ -328,6 +337,8 @@ impl RunUsage {
             pauses: self.pauses.iter().map(Duration::as_secs).collect(),
             stop: self.stop,
             curve: self.curve.clone(),
+            after_stop: self.after_stop,
+            failed: self.failed,
         }
     }
 
@@ -349,6 +360,8 @@ impl RunUsage {
                 .collect(),
             stop: stored.stop,
             curve: stored.curve.clone(),
+            after_stop: stored.after_stop,
+            failed: stored.failed,
         }
     }
 }

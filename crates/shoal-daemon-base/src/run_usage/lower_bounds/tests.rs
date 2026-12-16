@@ -45,6 +45,8 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         pauses: Vec::new(),
         stop: None,
         curve: Curve::default(),
+        after_stop: false,
+        failed: false,
     }
 }
 

@@ -65,6 +65,8 @@ fn run(repository: &str, key: RunKey, start: i64, seconds: u64) -> RecordedRun {
             pauses: Vec::new(),
             stop: None,
             curve: Default::default(),
+            after_stop: false,
+            failed: false,
         },
     }
 }

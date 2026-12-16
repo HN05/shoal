@@ -132,6 +132,7 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
         pause,
         backfilled: false,
         by_hand: false,
+        interruptions: Default::default(),
     }
 }
 

@@ -22,6 +22,7 @@ use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::MachineCap;
 use shoal_curves::Forecast;
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
+use shoal_daemon_base::run_usage::Interruptions;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
@@ -165,6 +166,8 @@ struct OneShot {
     forecast: Option<Forecast>,
     /// The least its prediction counted it at so far.
     least_predicted: Option<Predicted>,
+    /// What stopping or pausing it costs, as its key's runs show.
+    interruptions: Interruptions,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -182,6 +185,8 @@ pub struct Admitted {
     /// What its key's runs say of its jobs, where it runs under a
     /// jobserver.
     pub per_job: Option<PerJob>,
+    /// Whether it runs again after Shoal stopped the run before it.
+    pub after_stop: bool,
 }
 
 impl Admitted {
@@ -260,6 +265,7 @@ impl OneShot {
                 OneShotWork::Measured(measured) => measured.per_job,
                 OneShotWork::Review => None,
             },
+            after_stop: self.after_stop,
         }
     }
 
@@ -457,6 +463,8 @@ pub struct RunningMeasured {
     pub backfilled: bool,
     /// Whether `shoal queue start` or `--now` started it.
     pub by_hand: bool,
+    /// What stopping or pausing it costs, as its key's runs show.
+    pub interruptions: Interruptions,
 }
 
 impl RunningMeasured {
@@ -867,6 +875,7 @@ impl AgentQueue {
                 jobs: None,
                 at_start: None,
                 forecast: None,
+                interruptions: Interruptions::default(),
                 least_predicted: None,
             },
         );
@@ -982,6 +991,7 @@ impl AgentQueue {
                     pause: run.pause_state,
                     backfilled: run.backfilled,
                     by_hand: run.by_hand,
+                    interruptions: run.interruptions,
                 })
             })
             .collect()

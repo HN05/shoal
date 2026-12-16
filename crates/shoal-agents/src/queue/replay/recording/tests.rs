@@ -58,6 +58,8 @@ fn run(start: i64, seconds: u64, gib: u64) -> RecordedRun {
             pauses: Vec::new(),
             stop: None,
             curve: Default::default(),
+            after_stop: false,
+            failed: false,
         },
     }
 }

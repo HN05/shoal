@@ -600,6 +600,8 @@ fn whole(seconds: i64, peak: u64) -> RunUsage {
         pauses: Vec::new(),
         stop: None,
         curve: Default::default(),
+        after_stop: false,
+        failed: false,
     }
 }
 
