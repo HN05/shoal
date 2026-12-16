@@ -59,7 +59,7 @@ fn ports_are_named_idempotent_exported_and_released_with_the_workspace() {
         format!("{}:{}", web["port"], api["port"])
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("first")])["ports"]
+        fixture.section(&fixture.id("first"), "lease")["ports"]
             .as_array()
             .unwrap()
             .len(),
@@ -580,7 +580,7 @@ fn release_narrows_from_every_lease_to_one_kind_or_item() {
             .status
             .success()
     );
-    let inspection = fixture.ok(&["status", &fixture.id("first")]);
+    let inspection = fixture.section(&fixture.id("first"), "lease");
     assert!(inspection["ports"].as_array().unwrap().is_empty());
     assert!(inspection["resources"].as_array().unwrap().is_empty());
 }
@@ -705,7 +705,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
         "Parallel job",
     ]);
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("third")])["resources"]
+        fixture.section(&fixture.id("third"), "lease")["resources"]
             .as_array()
             .unwrap()
             .len(),
@@ -924,7 +924,7 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
     assert_eq!(renewed["created_at"], lease["created_at"]);
     assert_eq!(renewed["reason"], "still signing");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("first")])["resources"][0],
+        fixture.section(&fixture.id("first"), "lease")["resources"][0],
         renewed
     );
     fs::remove_file(first_path.join(".shoal.toml")).unwrap();
@@ -1717,6 +1717,10 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     assert_eq!(lease["mode"], "read");
     assert_eq!(lease["repository"]["id"], registration["id"]);
     assert_eq!(lease["repository"]["path"], related.to_str().unwrap());
+    let consumer_leases = format!(
+        "s{}/lease",
+        fixture.space(&fixture.id("consumer"))["number"]
+    );
     for args in [
         vec![
             "acquire",
@@ -1726,7 +1730,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
             &fixture.id("consumer"),
         ],
         vec!["leases", "repo", "--space", &fixture.id("consumer")],
-        vec!["status", &fixture.id("consumer")],
+        vec!["view", &consumer_leases],
     ] {
         let rendered = fixture.run(&args);
         assert!(rendered.status.success());
@@ -1840,7 +1844,7 @@ fn acquire_picks_an_omitted_resource_of_its_kind() {
     );
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(rows.lines().count(), 1, "{rows:?}");
-    let pools: Vec<_> = fixture.ok(&["status", &fixture.id("consumer")])["resources"]
+    let pools: Vec<_> = fixture.section(&fixture.id("consumer"), "lease")["resources"]
         .as_array()
         .unwrap()
         .iter()
@@ -1950,7 +1954,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
     ]);
     assert!(!missing.status.success());
     assert!(
-        fixture.ok(&["status", &fixture.id("consumer")])["resources"]
+        fixture.section(&fixture.id("consumer"), "lease")["resources"]
             .as_array()
             .unwrap()
             .is_empty()

@@ -152,13 +152,10 @@ fn restart_gives_a_workspaces_agent_permissions() {
         wait_until("agent to restore", || {
             running.path.join("restored").exists()
         });
-        let status = fixture.ok(&["status", &fixture.id("narrowed")]);
-        assert_eq!(
-            &status["workspace"]["narrowing"], given,
-            "{args:?}: {status}"
-        );
+        let status = fixture.space(&fixture.id("narrowed"));
+        assert_eq!(&status["narrowing"], given, "{args:?}: {status}");
     }
-    let status = fixture.ok(&["status", &fixture.id("narrowed")]);
+    let status = fixture.section(&fixture.id("narrowed"), "permission");
     assert_eq!(
         status["permissions"]["merge"]["value"], "direct",
         "{status}"

@@ -162,8 +162,8 @@ fn running_on_server(machines: &Machines, name: &str) -> String {
         let listed = machines.server.ok(&["list"]);
         let space = (listed.as_array().unwrap().iter()).find(|space| space["name"] == name)?;
         let id = space["id"].as_str()?.to_owned();
-        let status = machines.server.ok(&["status", &id]);
-        let runs = status["executions"].as_array()?;
+        let usage = machines.server.section_here(&id, "usage")?;
+        let runs = usage["executions"].as_array()?;
         runs.iter().any(|run| run["agent"] == "pi").then_some(id)
     })
 }
@@ -348,8 +348,8 @@ fn a_pooled_start_blocked_on_a_space_of_a_machine_without_heavy_agents_is_claime
     listed_pooled(&machines, "child");
     machines.hub.ok(&["done", &machines.coordinator]);
     let claimed = running_on_server(&machines, "child");
-    let status = machines.server.ok(&["status", &claimed]);
-    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+    let status = machines.server.space(&claimed);
+    assert_eq!(status["state"], "ready", "{status}");
 }
 
 #[test]
@@ -372,8 +372,8 @@ fn a_pooled_start_blocked_on_spaces_of_two_machines_is_claimed_once_both_are_don
     listed_pooled(&machines, "child");
     machines.server.ok(&["done", &far]);
     let claimed = running_on_server(&machines, "child");
-    let status = machines.server.ok(&["status", &claimed]);
-    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+    let status = machines.server.space(&claimed);
+    assert_eq!(status["state"], "ready", "{status}");
 }
 
 #[test]
@@ -393,8 +393,8 @@ fn a_pooled_start_waits_for_explicit_release_after_unfinished_removal() {
     });
     machines.hub.ok(&["set", id, "--remove-blocker", &sibling]);
     let claimed = running_on_server(&machines, "child");
-    let status = machines.server.ok(&["status", &claimed]);
-    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+    let status = machines.server.space(&claimed);
+    assert_eq!(status["state"], "ready", "{status}");
 }
 
 #[test]
@@ -413,15 +413,15 @@ fn a_copy_of_a_pooled_workspace_waits_for_its_claim_then_goes_to_its_machine() {
     assert_eq!(copy["worktree"]["branch"], "source-copy", "{copy}");
 }
 
-/// The space `name` of the server, by its ID, with its status there.
-fn server_status(machines: &Machines, name: &str) -> (String, Value) {
+/// The space `name` of the server, by its ID, with its record there.
+fn server_space(machines: &Machines, name: &str) -> (String, Value) {
     let id = wait_for("the space on the server", || {
         let listed = machines.server.ok(&["list"]);
         let space = (listed.as_array().unwrap().iter()).find(|space| space["name"] == name)?;
         Some(space["id"].as_str()?.to_owned())
     });
-    let status = machines.server.ok(&["status", &id]);
-    (id, status)
+    let space = machines.server.space(&id);
+    (id, space)
 }
 
 /// A workspace on the server whose preparation waits for the coordinator
@@ -433,11 +433,11 @@ fn copy_of_a_preparing_source(machines: &Machines) -> (String, String) {
         machines,
         &[&blocked[..], &["--add-blocker", &machines.coordinator]].concat(),
     );
-    let (source, _) = server_status(machines, "source");
+    let (source, _) = server_space(machines, "source");
     started_in_coordinator(machines, &["--copy", &source, "--name", "copy"]);
     let copy = wait_for("the copy waiting for its source", || {
-        let (copy, status) = server_status(machines, "copy");
-        let waits = &status["workspace"]["preparation_waits"]["for"];
+        let (copy, space) = server_space(machines, "copy");
+        let waits = &space["preparation_waits"]["for"];
         (waits == "copy").then_some(copy)
     });
     (source, copy)
@@ -449,8 +449,8 @@ fn a_copy_of_a_workspace_still_preparing_waits_for_it() {
     let (_, copy) = copy_of_a_preparing_source(&machines);
     machines.hub.ok(&["done", &machines.coordinator]);
     wait_for("the copy prepared", || {
-        let status = machines.server.ok(&["status", &copy]);
-        (status["workspace"]["state"] == "ready").then_some(())
+        let status = machines.server.space(&copy);
+        (status["state"] == "ready").then_some(())
     });
 }
 
@@ -460,7 +460,7 @@ fn a_copy_whose_source_is_removed_while_it_waits_fails() {
     let (source, copy) = copy_of_a_preparing_source(&machines);
     machines.hub.ok(&["rm", &source]);
     wait_for("the copy failed", || {
-        let status = machines.server.ok(&["status", &copy]);
-        (status["workspace"]["state"] == "failed").then_some(())
+        let status = machines.server.space(&copy);
+        (status["state"] == "failed").then_some(())
     });
 }

@@ -233,8 +233,8 @@ fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
     assert!(session["SHOAL_PLACE_PLAN"].is_string(), "{session}");
     let log = fs::read_to_string(home.join("zmx-background.log")).unwrap_or_default();
     assert_eq!(runs(), "background tracked go\n", "{log}");
-    let workspace = fixture.ok(&["status", &fixture.id("background")]);
-    let id = workspace["workspace"]["id"].as_str().unwrap();
+    let workspace = fixture.space(&fixture.id("background"));
+    let id = workspace["id"].as_str().unwrap();
     let labels = [
         "set",
         "background",
@@ -252,7 +252,7 @@ fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
     // detaching returns to the caller's shell where it was. Its slot must be
     // free in the daemon; the previous agent's output does not prove that.
     wait_until("the detached agent's recorded completion", || {
-        fixture.ok(&["status", &fixture.id("background")])["executions"] == serde_json::json!([])
+        fixture.section(&fixture.id("background"), "usage")["executions"] == serde_json::json!([])
     });
     let directive = home.join("shell-directive");
     let (output, transcript) = fixture.terminal_command(
@@ -290,10 +290,10 @@ fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
         "{}\n{transcript}",
         printed(&output)
     );
-    let workspace = fixture.ok(&["status", &fixture.id("shell-here")]);
+    let workspace = fixture.space(&fixture.id("shell-here"));
     assert_eq!(
         fs::read_to_string(&directive).unwrap().trim(),
-        workspace["workspace"]["path"].as_str().unwrap()
+        workspace["path"].as_str().unwrap()
     );
 }
 
@@ -321,19 +321,19 @@ fn background_create_opens_the_workspace_shell_in_its_session() {
     wait_until("the detached workspace shell", || {
         fs::read_to_string(home.join("shell-cwd")).is_ok_and(|cwd| !cwd.is_empty())
     });
-    let workspace = fixture.ok(&["status", &fixture.id("shell-only")]);
+    let workspace = fixture.space(&fixture.id("shell-only"));
     let log = fs::read_to_string(home.join("zmx-shell-only.log")).unwrap_or_default();
     assert_eq!(
         fs::read_to_string(home.join("shell-cwd"))
             .unwrap_or_default()
             .trim(),
-        fs::canonicalize(workspace["workspace"]["path"].as_str().unwrap())
+        fs::canonicalize(workspace["path"].as_str().unwrap())
             .unwrap()
             .to_str()
             .unwrap(),
         "{log}"
     );
-    let id = workspace["workspace"]["id"].as_str().unwrap();
+    let id = workspace["id"].as_str().unwrap();
     let labels = ["set", "shell-only", &format!("shoal.workspace={id}")];
     assert!(
         zmx_calls(&fixture)
@@ -511,7 +511,7 @@ fn a_detached_session_ends_once_a_kept_completion_resolves_its_agent() {
             .then_some(())
     });
     assert!(ended.is_some(), "{}\n{transcript}", watched());
-    assert!(fixture.ok(&["status", &fixture.id("kept")])["workspace"]["completion"].is_object());
+    assert!(fixture.space(&fixture.id("kept"))["completion"].is_object());
 }
 
 #[test]
@@ -1004,7 +1004,7 @@ fn attach_reaches_a_session_shoal_opened_for_a_workspace_without_an_agent() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(attached(), ["attach", "failed"]);
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("failed")])["sessions"],
+        fixture.section(&fixture.id("failed"), "session")["terminal_sessions"],
         serde_json::json!([{"name": "failed", "agent": null, "clients": 0}])
     );
 }
@@ -1016,7 +1016,7 @@ fn a_later_session_under_a_recorded_name_is_not_the_recorded_one() {
     let sessions = fixture.root.path().join("zmx-sessions");
     fs::write(&sessions, "  name=persist\tpid=1\tcreated=10\tclients=0\n").unwrap();
     let agent = agent_in_session(&fixture, "persist", "persist");
-    let listed = || fixture.ok(&["status", &fixture.id("persist")])["sessions"].clone();
+    let listed = || fixture.section(&fixture.id("persist"), "session")["terminal_sessions"].clone();
     assert_eq!(
         listed(),
         serde_json::json!([{"name": "persist", "agent": "claude", "clients": 0}])
@@ -1037,16 +1037,16 @@ fn status_lists_workspace_sessions_and_survives_a_failed_listing() {
     )
     .unwrap();
     let agent = agent_in_session(&fixture, "persist", "persist");
-    let status = fixture.ok(&["status", &fixture.id("persist")]);
+    let status = fixture.section(&fixture.id("persist"), "session");
     assert_eq!(
-        status["sessions"],
+        status["terminal_sessions"],
         serde_json::json!([{"name": "persist", "agent": "claude", "clients": 1}])
     );
 
     install_test_script(home.join("bin/zmx"), "#!/bin/sh\necho broken >&2\nexit 1\n");
-    let status = fixture.ok(&["status", &fixture.id("persist")]);
-    assert_eq!(status["sessions"], serde_json::json!([]));
-    assert!(status["sessions_error"].is_string(), "{status}");
+    let status = fixture.section(&fixture.id("persist"), "session");
+    assert_eq!(status["terminal_sessions"], serde_json::json!([]));
+    assert!(status["terminal_sessions_error"].is_string(), "{status}");
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
     drop(agent);
 }
@@ -1064,9 +1064,9 @@ fn status_reports_a_session_zmx_cannot_reach_instead_of_dropping_it() {
         "  name=persist\terr=Unexpected\tstatus=unreachable\n",
     )
     .unwrap();
-    let status = fixture.ok(&["status", &fixture.id("persist")]);
-    assert_eq!(status["sessions"], serde_json::json!([]));
-    assert!(status["sessions_error"].is_string(), "{status}");
+    let status = fixture.section(&fixture.id("persist"), "session");
+    assert_eq!(status["terminal_sessions"], serde_json::json!([]));
+    assert!(status["terminal_sessions_error"].is_string(), "{status}");
     fs::write(&sessions, "  name=persist\tpid=1\tclients=0\n").unwrap();
     drop(agent);
 }

@@ -52,7 +52,7 @@ fn a_proxied_agent_takes_its_key_from_its_environment_or_does_not_start() {
         .unwrap();
     assert!(!output.status.success(), "{}", printed(&output));
     assert!(!home.join("claude-args").exists());
-    let status = fixture.ok(&["status", &fixture.id("proxied")]);
+    let status = fixture.section(&fixture.id("proxied"), "usage");
     assert_eq!(status["executions"], serde_json::json!([]), "{status}");
 
     let output = fixture

@@ -855,6 +855,14 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     run(&["repo", "add", repo.to_str().unwrap()]);
     run(&["create", repo.to_str().unwrap(), "--branch", "keep-running"]);
     let keep_running = support::daemon_client::space_id(root.path(), "keep-running");
+    let usage = || {
+        let listed: Value = serde_json::from_slice(&run(&["--json", "list"]).stdout).unwrap();
+        let space = (listed.as_array().into_iter().flatten())
+            .find(|space| space["id"] == keep_running.as_str())
+            .unwrap_or_else(|| panic!("no keep-running space: {listed}"));
+        let section = format!("s{}/usage", space["number"]);
+        serde_json::from_slice::<Value>(&run(&["--json", "view", &section]).stdout).unwrap()
+    };
     let mut execution = HeldExecution::start(root.path(), &keep_running, "install");
     execution.wait_started();
     let replacement = bin.join("updated-shoal");
@@ -870,9 +878,7 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
         serde_json::from_slice(&run(&["--json", "daemon", "install", "--dry-run"]).stdout).unwrap();
     let written = fs::read_to_string(preview["path"].as_str().unwrap()).unwrap();
     assert!(written.contains(replacement.to_str().unwrap()), "{written}");
-    let inspection: Value =
-        serde_json::from_slice(&run(&["--json", "status", &keep_running]).stdout).unwrap();
-    assert_eq!(inspection["executions"][0]["state"], "running");
+    assert_eq!(usage()["executions"][0]["state"], "running");
     assert!(execution.running());
     execution.finish();
 
@@ -906,9 +912,7 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     assert_ne!(fs::read_to_string(&pid_path).unwrap(), upgraded);
     wait_until("execution to reattach", || {
         assert!(execution.running());
-        let inspection: Value =
-            serde_json::from_slice(&run(&["--json", "status", &keep_running]).stdout).unwrap();
-        inspection["executions"][0]["state"] == "running"
+        usage()["executions"][0]["state"] == "running"
     });
     execution.finish();
     run(&["daemon", "stop"]);

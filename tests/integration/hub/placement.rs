@@ -172,8 +172,10 @@ fn running_on_server(machines: &Machines, name: &str) {
     wait_for("the agent running on the server", || {
         let listed = machines.server.ok(&["list"]);
         let space = (listed.as_array().unwrap().iter()).find(|space| space["name"] == name)?;
-        let status = machines.server.ok(&["status", space["id"].as_str()?]);
-        let runs = status["executions"].as_array()?;
+        let usage = machines
+            .server
+            .section_here(space["id"].as_str()?, "usage")?;
+        let runs = usage["executions"].as_array()?;
         runs.iter().any(|run| run["agent"] == "pi").then_some(())
     });
 }

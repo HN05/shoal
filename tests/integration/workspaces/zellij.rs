@@ -457,8 +457,8 @@ fn additions_open_owned_tabs_that_removal_closes_leaving_the_users_pane() {
     wait_until("the place to record itself", || {
         sessions(&fixture, "placed") == ["placed"]
     });
-    let status = fixture.ok(&["status", &fixture.id("placed")]);
-    assert_eq!(status["places"][0]["group"], "caller", "{status}");
+    let session = fixture.section(&fixture.id("placed"), "session");
+    assert_eq!(session["places"][0]["group"], "caller", "{session}");
     // A listing can still miss the tab Shoal saw open.
     wait_until("the tab Shoal opened to show", || {
         zellij.tabs().contains(&"placed".to_owned())
@@ -586,7 +586,7 @@ fn additions_outside_zellij_open_sessions_that_removal_ends() {
 }
 
 fn place_beside(fixture: &Fixture, workspace: &str, pane: &str) -> Value {
-    let mut place = fixture.ok(&["status", &fixture.id(workspace)])["places"][0].clone();
+    let mut place = fixture.section(&fixture.id(workspace), "session")["places"][0].clone();
     place["place"] = format!("caller:{pane}").into();
     place
 }

@@ -177,20 +177,17 @@ fn link_picks_an_omitted_open_issue_or_pull_request() {
         let (output, transcript) = fixture.interactive_command(fixture.command().args(&args), "");
         assert!(output.status.success(), "{} {transcript}", printed(&output));
     }
-    let workspace = fixture.ok(&["status", &fixture.id("topic")]);
+    let workspace = fixture.space(&fixture.id("topic"));
     assert_eq!(
-        workspace["workspace"]["links"]["prs"],
+        workspace["links"]["prs"],
         serde_json::json!([{"kind": "pr", "url": "https://github.com/team/project/pull/7",
             "title": "Topic"}])
     );
     assert_eq!(
-        workspace["workspace"]["links"]["issues"][0]["url"],
+        workspace["links"]["issues"][0]["url"],
         "https://github.com/team/project/issues/34"
     );
-    assert_eq!(
-        workspace["workspace"]["links"]["issues"][0]["title"],
-        "Fix API timeout"
-    );
+    assert_eq!(workspace["links"]["issues"][0]["title"], "Fix API timeout");
 }
 
 pub(crate) fn script_api(home: &Path, endpoint: &str, body: &Value) {
@@ -239,7 +236,7 @@ pub(crate) fn wait_removed(fixture: &Fixture, name: &str) {
     .unwrap_or_else(|| {
         panic!(
             "PR cleanup did not remove workspace: {}",
-            fixture.ok(&["status", &fixture.id(name)])
+            fixture.section(&fixture.id(name), "cleanup")
         )
     });
 }
@@ -247,8 +244,8 @@ pub(crate) fn wait_removed(fixture: &Fixture, name: &str) {
 fn wait_pr_error(fixture: &Fixture, name: &str, message: &str) {
     let mut inspection = Value::Null;
     try_wait_for(|| {
-        inspection = fixture.ok(&["status", &fixture.id(name)]);
-        inspection["pr_cleanup"]["error"]
+        inspection = fixture.section(&fixture.id(name), "cleanup");
+        inspection["pr_watch"]["error"]
             .as_str()
             .is_some_and(|s| s.contains(message))
             .then_some(())
@@ -311,7 +308,7 @@ fn merged_retains_dirty_work_and_changed_head_across_restart_and_can_be_cancelle
     wait_pr_error(&fixture, "retain", "HEAD changed");
     assert!(path.join("dirty").exists());
     fixture.ok(&["unlink", "pr", "assigned", "--space", &fixture.id("retain")]);
-    assert!(fixture.ok(&["status", &fixture.id("retain")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("retain"), "cleanup")["pr_watch"].is_null());
 }
 
 #[test]
@@ -322,14 +319,14 @@ fn pr_cleanup_can_be_disabled_independently() {
     fixture.script_github(&github_pr(7, "keep"));
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("keep")]);
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("keep")])["workspace"]["links"]["prs"],
+        fixture.space(&fixture.id("keep"))["links"]["prs"],
         serde_json::json!([{"kind": "pr", "url": "https://github.com/team/project/pull/7",
             "title": "PR"}])
     );
     fixture.ok(&["unlink", "pr", "assigned", "--space", &fixture.id("keep")]);
     let output = fixture.acknowledge("keep");
     assert_eq!(output["type"], "error");
-    assert!(fixture.ok(&["status", &fixture.id("keep")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("keep"), "cleanup")["pr_watch"].is_null());
 }
 
 #[test]
@@ -350,12 +347,12 @@ fn persisted_pr_registrations_survive_disabled_cleanup_and_clear_after_restart()
         };
         fixture.put_registration(workspace["id"].as_str().unwrap(), record.clone());
         assert_eq!(
-            fixture.ok(&["status", &fixture.id(name)])["pr_cleanup"],
+            fixture.section(&fixture.id(name), "cleanup")["pr_watch"],
             record
         );
         assert_eq!(fixture.acknowledge(name)["type"], "error");
         assert_eq!(
-            fixture.ok(&["status", &fixture.id(name)])["pr_cleanup"],
+            fixture.section(&fixture.id(name), "cleanup")["pr_watch"],
             record
         );
         assert_eq!(
@@ -373,7 +370,7 @@ fn persisted_pr_registrations_survive_disabled_cleanup_and_clear_after_restart()
             serde_json::json!({"registered": false})
         );
         fixture.restart();
-        assert!(fixture.ok(&["status", &fixture.id(name)])["pr_cleanup"].is_null());
+        assert!(fixture.section(&fixture.id(name), "cleanup")["pr_watch"].is_null());
         let again = fixture.run(&["unlink", "pr", "assigned", "--space", &fixture.id(name)]);
         assert!(!again.status.success(), "{}", printed(&again));
         assert!(Path::new(workspace["path"].as_str().unwrap()).exists());
@@ -389,8 +386,9 @@ fn invalid_persisted_pr_registration_retains_workspace_and_can_be_cleared() {
         serde_json::json!({"urls": ["https://forge.example/team/repo/pulls/7"], "head": "abc123", "error": null}),
     ] {
         fixture.put_registration(workspace["id"].as_str().unwrap(), record);
-        let output = fixture.run(&["status", &fixture.id("invalid")]);
-        assert!(!output.status.success());
+        let cleanup = format!("s{}/cleanup", workspace["number"]);
+        let output = fixture.run(&["view", &cleanup]);
+        assert!(!output.status.success(), "{}", printed(&output));
         assert!(Path::new(workspace["path"].as_str().unwrap()).exists());
         fixture.ok(&[
             "unlink",
@@ -399,7 +397,7 @@ fn invalid_persisted_pr_registration_retains_workspace_and_can_be_cleared() {
             "--space",
             &fixture.id("invalid"),
         ]);
-        assert!(fixture.ok(&["status", &fixture.id("invalid")])["pr_cleanup"].is_null());
+        assert!(fixture.section(&fixture.id("invalid"), "cleanup")["pr_watch"].is_null());
     }
 }
 
@@ -422,7 +420,7 @@ fn repository_config_sets_pr_cleanup_over_the_global_default() {
     fixture.add("kept");
     let output = fixture.acknowledge("kept");
     assert_eq!(output["type"], "error");
-    assert!(fixture.ok(&["status", &fixture.id("kept")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("kept"), "cleanup")["pr_watch"].is_null());
 }
 
 #[test]
@@ -431,7 +429,7 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
     let workspace = fixture.add("watch");
     let failed = fixture.run(&["link", "pr56", "assigned", "--space", &fixture.id("watch")]);
     assert!(!failed.status.success());
-    assert!(fixture.ok(&["status", &fixture.id("watch")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("watch"), "cleanup")["pr_watch"].is_null());
     git(
         &fixture.repo,
         &[
@@ -449,7 +447,7 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
         &fixture.id("watch"),
     ]);
     assert!(!failed.status.success());
-    assert!(fixture.ok(&["status", &fixture.id("watch")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("watch"), "cleanup")["pr_watch"].is_null());
     assert!(
         !fixture
             .run(&[
@@ -524,7 +522,7 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
     ]);
     fixture.restart();
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("watch")])["pr_cleanup"]["urls"][0],
+        fixture.section(&fixture.id("watch"), "cleanup")["pr_watch"]["urls"][0],
         "https://github.com/team/repo/pull/56"
     );
     fixture.ok(&["done", &fixture.id("watch")]);
@@ -602,7 +600,7 @@ fn pr_watch_checks_forgejo_merge_and_commits_through_the_api() {
         "--space",
         &fixture.id("forgejo-watch"),
     ]);
-    assert!(fixture.ok(&["status", &fixture.id("forgejo-watch")])["completion"].is_null());
+    assert!(fixture.space(&fixture.id("forgejo-watch"))["completion"].is_null());
     fixture.ok(&["done", &fixture.id("forgejo-watch")]);
     wait_removed(&fixture, "forgejo-watch");
 }
@@ -693,7 +691,7 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
     let third = fixture.ok(&["watch", "pr", "--space", &fixture.id("watch")]);
     assert_eq!(third["updates"].as_array().unwrap().len(), 1, "{third}");
     assert_eq!(third["updates"][0]["kind"], "merge_conflict");
-    assert!(fixture.ok(&["status", &fixture.id("watch")])["completion"].is_null());
+    assert!(fixture.space(&fixture.id("watch"))["completion"].is_null());
     fixture.ok(&["unlink", "pr", "assigned", "--space", &fixture.id("watch")]);
     let missing = fixture.run(&["watch", "pr", "--space", &fixture.id("watch")]);
     assert!(!missing.status.success());
@@ -852,10 +850,10 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         "i1",
         "assigned",
     ]);
-    let inspection = fixture.ok(&["status", &fixture.id("items")]);
-    assert_eq!(inspection["issues"], serde_json::json!([]));
+    let links = &fixture.space(&fixture.id("items"))["links"];
+    assert_eq!(links["issues"], serde_json::json!([]));
     assert_eq!(
-        inspection["pr_cleanup"]["urls"][0],
+        fixture.section(&fixture.id("items"), "cleanup")["pr_watch"]["urls"][0],
         "https://github.com/team/project/pull/7"
     );
     write_issue(&fixture, 2, Some("unlinked issue"));
@@ -864,19 +862,19 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         explicit["updates"][0]["url"],
         "https://github.com/team/project/issues/2"
     );
-    let inspection = fixture.ok(&["status", &fixture.id("items")]);
-    assert_eq!(inspection["issues"], serde_json::json!([]));
+    let inspection = fixture.space(&fixture.id("items"));
+    assert_eq!(inspection["links"]["issues"], serde_json::json!([]));
     assert!(inspection["completion"].is_null());
     write_issue(&fixture, 1, Some("relink"));
     fixture.ok(&["link", "i1", "assigned", "--space", &fixture.id("items")]);
     fixture.ok(&["unlink", "assigned", "--space", &fixture.id("items")]);
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("items")])["issues"],
+        fixture.space(&fixture.id("items"))["links"]["issues"],
         serde_json::json!([])
     );
-    assert!(fixture.ok(&["status", &fixture.id("items")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("items"), "cleanup")["pr_watch"].is_null());
     let items = PathBuf::from(
-        fixture.ok(&["status", &fixture.id("items")])["workspace"]["path"]
+        fixture.space(&fixture.id("items"))["path"]
             .as_str()
             .unwrap(),
     );
@@ -899,7 +897,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
     fixture.script_github(&fork);
     let explicit = fixture.ok(&["watch", "pr7", "--space", &fixture.id("items")]);
     assert_eq!(explicit["updates"].as_array().unwrap().len(), 1);
-    assert!(fixture.ok(&["status", &fixture.id("items")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("items"), "cleanup")["pr_watch"].is_null());
     assert!(
         !fixture
             .run(&[
@@ -952,10 +950,11 @@ fn watch_explicit_forgejo_fork_pr_without_linking_or_checkout() {
     assert_eq!(updates[0]["kind"], "comment");
     assert_eq!(updates[1]["message"], "rust: success");
     assert_eq!(updates[0]["url"], "https://forge.example/team/repo/pulls/7");
-    let inspection = fixture.ok(&["status", &fixture.id("items")]);
-    assert!(inspection["pr_cleanup"].is_null());
+    let inspection = fixture.space(&fixture.id("items"));
+    let inspection_cleanup = fixture.section(&fixture.id("items"), "cleanup");
+    assert!(inspection_cleanup["pr_watch"].is_null());
     assert!(inspection["completion"].is_null());
-    assert_eq!(inspection["workspace"]["branch"], "items");
+    assert_eq!(inspection["branch"], "items");
 }
 
 #[test]
@@ -1014,7 +1013,7 @@ fn watch_forgejo_issue_reports_comments_closure_and_reopening() {
     state("open");
     let reopened = fixture.ok(&["watch", "i8", "--space", &fixture.id("issue-watch")]);
     assert_eq!(reopened["updates"][0]["kind"], "reopened");
-    assert!(fixture.ok(&["status", &fixture.id("issue-watch")])["completion"].is_null());
+    assert!(fixture.space(&fixture.id("issue-watch"))["completion"].is_null());
 }
 
 #[test]
@@ -1269,9 +1268,9 @@ fn merge_asks_before_merging_files_changed_on_both_sides() {
         check["changed_on_both_sides"],
         serde_json::json!(["version"])
     );
-    let status = fixture.ok(&["status", &fixture.id("worker")]);
+    let conflict = fixture.section(&fixture.id("worker"), "conflict");
     assert_eq!(
-        status["changed_on_both_sides"]["files"],
+        conflict["check"]["changed_on_both_sides"],
         serde_json::json!(["version"])
     );
 
@@ -1400,9 +1399,6 @@ fn view_shows_linked_items_with_status_and_discussion() {
         }),
         "{pr}"
     );
-
-    let status = fixture.ok(&["status", &fixture.id("view")]);
-    assert_eq!(status["issue_states"][0]["state"], "open");
 
     let brief = fixture.ok(&[
         "view",
@@ -1636,7 +1632,7 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     fixture.ok(&["link", "pr2", "assigned", "--space", &fixture.id("upper")]);
     fixture.restart();
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
+        fixture.space(&fixture.id("upper"))["base_worktree"]["writers"][0]["name"],
         "lower"
     );
 
@@ -1645,7 +1641,7 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     }
     fixture.restart();
     wait_until("restacked upper", || {
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"].is_null()
+        fixture.space(&fixture.id("upper"))["base_worktree"].is_null()
     });
     let (api, authorization) = if github {
         ("https://api.github.com", "Bearer secret123")
@@ -1759,7 +1755,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     fs::write(root.join("forge/fail"), "commits").unwrap();
     fixture.restart();
     wait_until("recorded merge lookup failure", || {
-        fixture.ok(&["status", &fixture.id("lower")])["pr_cleanup"]["error"]
+        fixture.section(&fixture.id("lower"), "cleanup")["pr_watch"]["error"]
             .as_str()
             .is_some_and(|error| error.contains("could not check whether"))
     });
@@ -1776,12 +1772,12 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     write_pr(&fixture, 1, "merged", "lower", "main", &"0".repeat(40));
     fixture.restart();
     wait_until("recorded unmerged base HEAD", || {
-        fixture.ok(&["status", &fixture.id("lower")])["pr_cleanup"]["error"]
+        fixture.section(&fixture.id("lower"), "cleanup")["pr_watch"]["error"]
             .as_str()
             .is_some_and(|error| error.contains("do not contain the base workspace's HEAD"))
     });
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
+        fixture.space(&fixture.id("upper"))["base_worktree"]["writers"][0]["name"],
         "lower"
     );
     // A failure after the merge is confirmed is reported: the merged PR now
@@ -1791,20 +1787,20 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     write_pr(&fixture, 1, "merged", "lower", "", head.trim());
     fixture.restart();
     wait_until("reported restack failure", || {
-        fixture.ok(&["status", &fixture.id("lower")])["pr_cleanup"]["error"]
+        fixture.section(&fixture.id("lower"), "cleanup")["pr_watch"]["error"]
             .as_str()
             .is_some_and(|error| error.contains("has no head or base branch"))
     });
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
+        fixture.space(&fixture.id("upper"))["base_worktree"]["writers"][0]["name"],
         "lower"
     );
     write_pr(&fixture, 1, "merged", "lower", "main", head.trim());
     fixture.restart();
     wait_until("restack after recovery", || {
-        let lower = fixture.ok(&["status", &fixture.id("lower")]);
-        lower["pr_cleanup"]["error"].is_null()
-            && fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"].is_null()
+        let lower = fixture.section(&fixture.id("lower"), "cleanup");
+        lower["pr_watch"]["error"].is_null()
+            && fixture.space(&fixture.id("upper"))["base_worktree"].is_null()
     });
 }
 
@@ -1853,7 +1849,7 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     script(&first);
     let output = run(&["--json", "create", url]);
     assert!(output.status.success(), "{}", printed(&output));
-    let workspace = &fixture.ok(&["status", &fixture.id("PR 8")])["workspace"];
+    let workspace = &fixture.space(&fixture.id("PR 8"));
     assert!(
         workspace["path"].as_str().unwrap().ends_with("/pr-8"),
         "{workspace}"
@@ -1901,7 +1897,7 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     script(&second);
     let output = run(&["create", url]);
     assert!(output.status.success(), "{}", printed(&output));
-    let moved = &fixture.ok(&["status", &fixture.id("PR 8")])["workspace"];
+    let moved = &fixture.space(&fixture.id("PR 8"));
     assert_eq!(moved["id"], workspace["id"]);
     assert_eq!(moved["at"]["commit"], second);
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);

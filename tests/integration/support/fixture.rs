@@ -243,6 +243,51 @@ impl Base {
         support::daemon_client::space_id(self.root.path(), name)
     }
 
+    /// The record `shoal list` gives the space `space` names, by its ID or
+    /// its name: this machine's own record, else what another machine
+    /// reported, without whether the caller controls it.
+    pub fn space(&self, space: &str) -> Value {
+        let id = self.id(space);
+        let listed = self.ok(&["list", "--hidden"]);
+        let records: Vec<&Value> = (listed.as_array().into_iter().flatten())
+            .filter(|record| record["id"] == id.as_str())
+            .collect();
+        let found = (records.iter())
+            .find(|record| record.get("machine").is_none())
+            .or(records.first());
+        let mut record = (found.map(|record| (*record).clone()))
+            .unwrap_or_else(|| panic!("shoal list has no space {space}: {listed}"));
+        if let Some(fields) = record.as_object_mut() {
+            fields.remove("controls");
+        }
+        record
+    }
+
+    /// The overview `shoal view` shows of the space `space` names, by its
+    /// ID or its name.
+    pub fn overview(&self, space: &str) -> Value {
+        let number = &self.space(space)["number"];
+        self.ok(&["view", &format!("s{number}")])
+    }
+
+    /// The section `section` of the space `space` names, by its ID or its
+    /// name, as `shoal view` shows it.
+    pub fn section(&self, space: &str, section: &str) -> Value {
+        let number = &self.space(space)["number"];
+        self.ok(&["view", &format!("s{number}/{section}")])
+    }
+
+    /// The section as [`Self::section`] reads it, or none while this
+    /// machine does not run the space, which keeps its sections.
+    pub fn section_here(&self, space: &str, section: &str) -> Option<Value> {
+        let number = self.space(space)["number"].clone();
+        let output = self.run(&["--json", "view", &format!("s{number}/{section}")]);
+        output
+            .status
+            .success()
+            .then(|| serde_json::from_slice(&output.stdout).unwrap())
+    }
+
     pub fn database(&self) -> Snapshot {
         let directory = tempfile::tempdir_in(self.root.path()).unwrap();
         let path = directory.path().join("copy.db");

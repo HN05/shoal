@@ -70,8 +70,9 @@ child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
 try:
     if mode in ('interrupt', 'stop'):
         import json
-        workspace = pathlib.Path(json.loads(subprocess.check_output(
-            [binary, '--json', 'status', space], text=True, timeout=hang_guard))['workspace']['path'])
+        listed = json.loads(subprocess.check_output(
+            [binary, '--json', 'list'], text=True, timeout=hang_guard))
+        workspace = pathlib.Path(next(each['path'] for each in listed if each['id'] == space))
         deadline = time.monotonic() + hang_guard
         while not (workspace / 'raw-ready').exists():
             assert child.poll() is None, child.communicate()
@@ -158,11 +159,8 @@ finally:
                 );
             }
         }
-        let workspace = fixture.ok(&["status", &fixture.id("terminal")]);
-        fs::remove_file(
-            Path::new(workspace["workspace"]["path"].as_str().unwrap()).join("raw-ready"),
-        )
-        .unwrap();
+        let workspace = fixture.space(&fixture.id("terminal"));
+        fs::remove_file(Path::new(workspace["path"].as_str().unwrap()).join("raw-ready")).unwrap();
     }
 }
 
@@ -241,7 +239,7 @@ fn execution_preserves_pipes_exit_code_environment_and_current_workspace() {
     assert_eq!(output.stdout, b"pipe:execute");
     assert_eq!(output.stderr, b"error");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("execute")])["executions"],
+        fixture.section(&fixture.id("execute"), "usage")["executions"],
         serde_json::json!([])
     );
     fixture.ok(&["rm", "--wait", &fixture.id("execute")]);
@@ -346,7 +344,7 @@ fn stop_and_manual_removal_terminate_connected_executions() {
             .spawn()
             .unwrap();
         wait_until("execution registration", || {
-            !fixture.ok(&["status", &fixture.id("running")])["executions"]
+            !fixture.section(&fixture.id("running"), "usage")["executions"]
                 .as_array()
                 .unwrap()
                 .is_empty()

@@ -716,7 +716,7 @@ fn export_of_several_workspaces_writes_a_file_each_to_the_directory() {
     let (refused, rows) = fixture.pick(&["move", "-o", existing.to_str().unwrap()], "", "");
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(rows.is_empty(), "{rows}");
-    let third = fixture.ok(&["status", &fixture.id("third")])["workspace"]["id"]
+    let third = fixture.space(&fixture.id("third"))["id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -1148,7 +1148,7 @@ fn a_chat_moves_with_its_session_and_continues_it() {
     let mut id = String::new();
     talk_until(&fixture, |transcript, chats| {
         id = chats[0]["id"].as_str().unwrap().to_owned();
-        let status = fixture.ok(&["status", &fixture.id("talk")]);
+        let status = fixture.section(&fixture.id("talk"), "session");
         assert_eq!(
             (
                 &status["transcripts"][0]["path"],
@@ -1476,8 +1476,8 @@ fn exporting_a_parent_takes_its_children_which_import_opens_below_it() {
     let imported = fixture.run(&["restore", "--from", file, "--repo", repo, "--no-resume"]);
     assert!(imported.status.success(), "{}", printed(&imported));
     assert_eq!(fs::read_to_string(child.join("notes")).unwrap(), "draft\n");
-    let status = fixture.ok(&["status", &ids[1]]);
-    assert_eq!(status["workspace"]["parent"]["id"], ids[0], "{status}");
+    let status = fixture.space(&ids[1]);
+    assert_eq!(status["parent"]["id"], ids[0], "{status}");
 }
 
 #[test]
@@ -1540,9 +1540,9 @@ fn a_batch_writes_a_file_per_tree_unless_children_stay() {
     let args = ["move", &lone, "-o", file.to_str().unwrap()];
     fixture.ok(&[&args[..], &["--no-recursive"]].concat());
     assert!(kid.exists());
-    let status = fixture.ok(&["status", &fixture.id("kid")]);
+    let status = fixture.space(&fixture.id("kid"));
     assert_eq!(
-        status["workspace"]["parent"],
+        status["parent"],
         serde_json::json!(SpaceRef::root()),
         "{status}"
     );

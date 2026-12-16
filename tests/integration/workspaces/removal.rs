@@ -468,7 +468,7 @@ fn removal_goes_on_in_the_background_once_its_checks_pass() {
     fs::write(path.join("untracked"), "keep me").unwrap();
     let id = workspace["id"].as_str().unwrap();
     assert!(!fixture.run(&["rm", id]).status.success());
-    assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "ready");
+    assert_eq!(fixture.space(id)["state"], "ready");
     let started = fixture.ok(&["rm", id, "--yes"]);
     assert_eq!(started["background"]["children"], serde_json::json!([]));
     assert!(started.get("removed").is_none(), "{started}");
@@ -530,10 +530,7 @@ fn dirty_workspace_is_retained_and_failed_creation_can_be_removed() {
             .success()
     );
     assert_eq!(fs::read_to_string(file).unwrap(), "keep me");
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("dirty")])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&fixture.id("dirty"))["state"], "ready");
     fixture.ok(&["rm", "--wait", &fixture.id("dirty"), "--yes"]);
     assert!(!Path::new(workspace["path"].as_str().unwrap()).exists());
     assert!(
@@ -549,10 +546,7 @@ fn dirty_workspace_is_retained_and_failed_creation_can_be_removed() {
             .status
             .success()
     );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("broken")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("broken"))["state"], "failed");
     fixture.ok(&["rm", "--wait", &fixture.id("broken")]);
 }
 
@@ -773,10 +767,7 @@ fn a_parent_removes_its_child_and_creates_it_again() {
         ],
     );
     assert!(!refused.status.success(), "{}", printed(&refused));
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("child")])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&fixture.id("child"))["state"], "ready");
     let removed = scoped_command(
         &fixture,
         "parent",
@@ -786,13 +777,10 @@ fn a_parent_removes_its_child_and_creates_it_again() {
     let again = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
     assert!(again.status.success(), "{}", printed(&again));
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("child")])["workspace"]["parent"]["name"],
+        fixture.space(&fixture.id("child"))["parent"]["name"],
         "parent"
     );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("other")])["workspace"]["name"],
-        "other"
-    );
+    assert_eq!(fixture.space(&fixture.id("other"))["name"], "other");
 }
 
 #[test]
@@ -1097,10 +1085,7 @@ fn holds_are_visible_and_manual_removal_confirms_holders() {
     ]);
     assert_eq!(hold["space_id"], workspace["id"]);
     let expected = serde_json::json!([hold]);
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("held")])["workspace"]["holds"],
-        expected
-    );
+    assert_eq!(fixture.space(&fixture.id("held"))["holds"], expected);
     assert_eq!(fixture.ok(&["list"])[0]["holds"], expected);
     assert_eq!(
         fixture.ok(&["leases", "hold", "--space", &fixture.id("held")]),

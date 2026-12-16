@@ -86,11 +86,7 @@ fn laptop_demo(hub: &Base) -> (Base, String, String) {
         &space,
     ];
     laptop.ok(&[&args[..], &["--", "python3", "-c", ECHO]].concat());
-    let path = PathBuf::from(
-        laptop.ok(&["status", &space])["workspace"]["path"]
-            .as_str()
-            .unwrap(),
-    );
+    let path = PathBuf::from(laptop.space(&space)["path"].as_str().unwrap());
     let listening = try_wait_for(|| path.join("listening").exists().then_some(()));
     assert!(
         listening.is_some(),

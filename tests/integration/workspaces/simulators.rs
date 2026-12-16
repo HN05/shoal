@@ -104,7 +104,7 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
     let first = fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
     assert_eq!(first["state"], "leased");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("first")])["simulators"][0],
+        fixture.section(&fixture.id("first"), "lease")["simulators"][0],
         first
     );
     assert_eq!(
@@ -142,7 +142,7 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
         &fixture.id("first"),
     ]);
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("first")])["simulators"],
+        fixture.section(&fixture.id("first"), "lease")["simulators"],
         serde_json::json!([])
     );
     let second = waiting.wait_with_output().unwrap();

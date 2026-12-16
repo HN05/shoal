@@ -72,7 +72,7 @@ impl Stopped {
     }
 
     fn executions(&self, fixture: &Fixture) -> Vec<Value> {
-        let status = fixture.ok(&["status", &fixture.id(self.name)]);
+        let status = fixture.section(&fixture.id(self.name), "usage");
         status["executions"].as_array().unwrap().clone()
     }
 
@@ -169,18 +169,20 @@ fn stop_saves_agents_and_commands_preserving_work_and_leases() {
     let workspace = Stopped::new(&fixture, "stopped");
     fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("stopped")]);
     fs::write(workspace.path.join("unfinished"), "work in progress").unwrap();
-    let before = fixture.ok(&["status", &fixture.id("stopped")]);
+    let before = fixture.space(&fixture.id("stopped"));
     let agent = workspace.start_agent(&fixture);
     let command = workspace.start_command(&fixture);
     let stopped = workspace.stop(&fixture, vec![agent, command]);
     assert_eq!(stopped["saved"], true, "{stopped}");
 
-    let after = fixture.ok(&["status", &fixture.id("stopped")]);
-    assert_eq!(after["workspace"]["state"], before["workspace"]["state"]);
-    assert_eq!(after["ports"].as_array().unwrap().len(), 1, "{after}");
+    let after = fixture.space(&fixture.id("stopped"));
+    assert_eq!(after["state"], before["state"]);
+    let leases = fixture.section(&fixture.id("stopped"), "lease");
+    assert_eq!(leases["ports"].as_array().unwrap().len(), 1, "{leases}");
+    let usage = fixture.section(&fixture.id("stopped"), "usage");
     assert!(
-        after["executions"].as_array().unwrap().is_empty(),
-        "{after}"
+        usage["executions"].as_array().unwrap().is_empty(),
+        "{usage}"
     );
     assert_eq!(
         fs::read_to_string(workspace.path.join("unfinished")).unwrap(),

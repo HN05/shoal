@@ -8,9 +8,9 @@ fn done_records_a_summary_that_status_shows() {
     fixture.add("audit");
     let refused = fixture.run(&["done", &fixture.id("audit"), "--summary", "two\nlines"]);
     assert!(!refused.status.success());
-    assert!(fixture.ok(&["status", &fixture.id("audit")])["completion"].is_null());
+    assert!(fixture.space(&fixture.id("audit"))["completion"].is_null());
     fixture.ok(&["done", &fixture.id("audit"), "--summary", "No leak"]);
-    let status = fixture.ok(&["status", &fixture.id("audit")]);
+    let status = fixture.space(&fixture.id("audit"));
     assert_eq!(status["completion"]["summary"], "No leak", "{status}");
 }
 
@@ -60,7 +60,7 @@ fn agent_exit_hook_exposes_custom_agent_results_without_completing_the_assignmen
         fs::read_to_string(&events).unwrap(),
         "post_agent_exit|agent-work|helper|7|true|unset|unset\n"
     );
-    assert!(fixture.ok(&["status", &fixture.id("agent-work")])["completion"].is_null());
+    assert!(fixture.space(&fixture.id("agent-work"))["completion"].is_null());
     assert_eq!(
         fixture
             .run(&["run", "failing", "--workspace", &fixture.id("agent-work")])
@@ -127,7 +127,7 @@ fn agent_exit_hook_can_signal_completion_without_a_post_done_hook() {
     ]);
     assert_eq!(agent.status.code(), Some(7), "{}", printed(&agent));
     wait_until("completion from exit hook", || {
-        fixture.ok(&["status", &fixture.id("agent-work")])["completion"]["cleanup"] == false
+        fixture.space(&fixture.id("agent-work"))["completion"]["cleanup"] == false
     });
 }
 
@@ -232,7 +232,7 @@ fn post_done_hook_runs_for_scoped_done_and_retained_cleanup_with_config_layers()
     fs::write(path.join("retain-work"), "uncommitted work\n").unwrap();
     fixture.ok(&["done", &fixture.id("hooked")]);
     wait_until("completion cleanup error", || {
-        fixture.ok(&["status", &fixture.id("hooked")])["completion"]["error"].is_string()
+        fixture.space(&fixture.id("hooked"))["completion"]["error"].is_string()
     });
     assert_eq!(
         fs::read_to_string(&events).unwrap(),
@@ -251,7 +251,7 @@ fn post_done_hook_runs_for_scoped_done_and_retained_cleanup_with_config_layers()
     assert!(!failed.status.success(), "{output}");
     assert!(output.contains("hooks.post_done"), "{output}");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("hooked")])["completion"]["cleanup"],
+        fixture.space(&fixture.id("hooked"))["completion"]["cleanup"],
         false
     );
     assert!(
@@ -300,7 +300,7 @@ fn post_done_hook_observes_persisted_completion_and_excludes_lifecycle_and_permi
         fixture.root.path().join("done-started").exists()
     });
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("hooked")])["completion"]["cleanup"],
+        fixture.space(&fixture.id("hooked"))["completion"]["cleanup"],
         false
     );
     for args in [
@@ -405,10 +405,10 @@ fn done_records_completion_without_claiming_dirty_work_is_merged() {
     fs::write(path.join("work"), "retain").unwrap();
     fixture.ok(&["done", &fixture.id("unfinished")]);
     wait_until("completion cleanup error", || {
-        fixture.ok(&["status", &fixture.id("unfinished")])["completion"]["error"].is_string()
+        fixture.space(&fixture.id("unfinished"))["completion"]["error"].is_string()
     });
     assert_eq!(fs::read_to_string(path.join("work")).unwrap(), "retain");
-    assert!(fixture.ok(&["status", &fixture.id("unfinished")])["pr_cleanup"].is_null());
+    assert!(fixture.section(&fixture.id("unfinished"), "cleanup")["pr_watch"].is_null());
 }
 
 #[test]
@@ -460,7 +460,7 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
     fixture.ok(&["link", "pr2", "assigned", "--space", &fixture.id("multi")]);
     fixture.ok(&["link", "pr1", "assigned", "--space", &fixture.id("multi")]);
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("multi")])["pr_cleanup"]["urls"]
+        fixture.section(&fixture.id("multi"), "cleanup")["pr_watch"]["urls"]
             .as_array()
             .unwrap()
             .len(),
@@ -478,7 +478,7 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
         "assigned",
     ]);
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("multi")])["pr_cleanup"]["urls"][0],
+        fixture.section(&fixture.id("multi"), "cleanup")["pr_watch"]["urls"][0],
         "https://github.com/team/project/pull/1"
     );
     fixture.ok(&[
@@ -504,18 +504,18 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
             .unwrap()
             .contains("GET repos/team/project/pulls/2\"")
     });
-    assert!(fixture.ok(&["status", &fixture.id("multi")])["pr_cleanup"]["merged_head"].is_null());
+    assert!(fixture.section(&fixture.id("multi"), "cleanup")["pr_watch"]["merged_head"].is_null());
     write_pr(&fixture, 2, "merged", head.trim());
     fixture.restart();
     if cleanup {
         wait_removed(&fixture, "multi");
     } else {
         wait_until("confirmed merges", || {
-            fixture.ok(&["status", &fixture.id("multi")])["pr_cleanup"]["merged_head"]
+            fixture.section(&fixture.id("multi"), "cleanup")["pr_watch"]["merged_head"]
                 == head.trim()
         });
-        let state = fixture.ok(&["status", &fixture.id("multi")]);
-        assert_eq!(state["pr_cleanup"]["merged_head"], head.trim());
+        let state = fixture.section(&fixture.id("multi"), "cleanup");
+        assert_eq!(state["pr_watch"]["merged_head"], head.trim());
         fixture.ok(&["alert", "list", "--unread"]);
         fs::write(
             root.join(".config/shoal/config.toml"),
@@ -524,7 +524,7 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
         .unwrap();
         fixture.restart();
         assert_eq!(
-            fixture.ok(&["status", &fixture.id("multi")])["completion"]["cleanup"],
+            fixture.space(&fixture.id("multi"))["completion"]["cleanup"],
             false
         );
     }
@@ -566,9 +566,7 @@ fn scoped_undone_withdraws_completion_without_keeping_the_workspace() {
         "review",
     ]);
     scoped(&fixture, &["done"]);
-    assert!(
-        fixture.ok(&["status", &fixture.id("issue-work")])["workspace"]["completion"].is_object()
-    );
+    assert!(fixture.space(&fixture.id("issue-work"))["completion"].is_object());
     let undone = scoped(&fixture, &["done", "--undo"]);
     assert_eq!(undone["withdrawn"]["cleanup"], true);
     let refused = fixture.run(&[
@@ -581,9 +579,9 @@ fn scoped_undone_withdraws_completion_without_keeping_the_workspace() {
         "--undo",
     ]);
     assert!(!refused.status.success());
-    let inspection = fixture.ok(&["status", &fixture.id("issue-work")]);
+    let inspection = fixture.space(&fixture.id("issue-work"));
     assert!(inspection["completion"].is_null());
-    assert!(inspection["workspace"]["completion"].is_null());
+    assert!(inspection["completion"].is_null());
     fixture.ok(&[
         "release",
         "hold",

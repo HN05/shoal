@@ -31,9 +31,10 @@ fn own(machine: &Base, id: &str) -> Option<Value> {
 }
 
 pub(super) fn runs_agent(machine: &Base, id: &str) -> bool {
-    let status = machine.ok(&["status", id]);
-    let executions = status["executions"].as_array();
-    super::support::runs(&status["chat"])
+    let space = machine.space(id);
+    let usage = machine.section_here(id, "usage").unwrap_or_default();
+    let executions = usage["executions"].as_array();
+    super::support::runs(&space)
         || executions.is_some_and(|runs| runs.iter().any(|run| run["agent"] == "pi"))
 }
 
@@ -79,8 +80,8 @@ fn joined(laptop: &str) -> (Base, Base) {
 fn wait_for_starts(hub: &Base, laptop: &Base, spaces: &[&str]) {
     for id in spaces {
         wait_for("the laptop to record the agent's child process", || {
-            let status = laptop.ok(&["status", id]);
-            let mut runs = status["executions"].as_array()?.iter();
+            let usage = laptop.section_here(id, "usage")?;
+            let mut runs = usage["executions"].as_array()?.iter();
             runs.any(|run| run["agent"] == "pi" && run["child"].is_object())
                 .then_some(())
         });

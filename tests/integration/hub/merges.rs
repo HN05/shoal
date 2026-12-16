@@ -21,10 +21,7 @@ fn laptop_work(laptop: Base) -> (Base, Base, String, PathBuf) {
 }
 
 fn commit_in(machine: &Base, id: &str) -> PathBuf {
-    let path: PathBuf = machine.ok(&["status", id])["workspace"]["path"]
-        .as_str()
-        .unwrap()
-        .into();
+    let path: PathBuf = machine.space(id)["path"].as_str().unwrap().into();
     fs::write(path.join("notes"), "from the laptop\n").unwrap();
     git(&path, &["add", "notes"]);
     git_with_identity(&path, &["commit", "-q", "-m", "notes"]);

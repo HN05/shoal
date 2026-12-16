@@ -357,8 +357,8 @@ fn a_chats_commands_act_on_the_chat_whatever_directory_they_run_in() {
         assert_eq!(rename_in(directory, name), chat.as_str());
     }
     for (workspace, name) in [(&opened, "opened"), (&deeper, "deeper"), (&other, "other")] {
-        let status = fixture.ok(&["status", workspace["id"].as_str().unwrap()]);
-        assert_eq!(status["workspace"]["name"], name);
+        let status = fixture.space(workspace["id"].as_str().unwrap());
+        assert_eq!(status["name"], name);
     }
     for agent in [&mut agent, &mut nested_agent] {
         agent.kill().unwrap();
@@ -395,27 +395,27 @@ pub(crate) fn start_test_chat(fixture: &Fixture, name: &str) -> (std::process::C
 }
 
 #[test]
-fn status_shows_a_chat_without_the_parts_a_worktree_has() {
+fn a_chat_s_overview_leaves_out_the_fields_a_worktree_has() {
     let fixture = Fixture::new();
-    let own = fixture.add("own");
+    fixture.add("own");
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
 
-    let status = fixture.ok(&["status", &fixture.id("planning")]);
-    assert_eq!(status["kind"], "chat", "{status}");
-    assert_eq!(status["chat"]["id"], chat.as_str(), "{status}");
-    assert_eq!(status["sessions"], serde_json::json!([]), "{status}");
-    for worktree in ["workspace", "executions", "ports", "diff"] {
-        assert_eq!(status.get(worktree), None, "{worktree}: {status}");
-    }
+    let overview = fixture.overview(&chat);
+    assert_eq!(overview["line"]["line"]["chat"], true, "{overview}");
+    assert_eq!(overview["fields"].get("worktree"), None, "{overview}");
+    let session = fixture.section(&chat, "session");
     assert_eq!(
-        status["cleanup_reason"]["reason"], "agent_running",
-        "{status}"
+        session["terminal_sessions"],
+        serde_json::json!([]),
+        "{session}"
     );
+    let cleanup = fixture.section(&chat, "cleanup");
+    assert_eq!(cleanup["reason"]["reason"], "agent_running", "{cleanup}");
 
-    let status = fixture.ok(&["status", &fixture.id("own")]);
-    assert_eq!(status["kind"], "workspace", "{status}");
-    assert_eq!(status["workspace"]["id"], own["id"], "{status}");
-    assert_eq!(status["setup_finished"], true, "{status}");
+    let overview = fixture.overview(&fixture.id("own"));
+    assert_eq!(overview["line"]["line"]["chat"], false, "{overview}");
+    let setup = &overview["fields"]["worktree"]["setup"];
+    assert_eq!(setup["state"], "finished", "{overview}");
 
     fixture.add("other");
     for other in ["planning", "other"] {
@@ -595,12 +595,10 @@ fn a_hold_keeps_a_stopped_chat_until_it_is_released() {
     assert!(listed.status.success(), "{}", printed(&listed));
     let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
     assert_eq!(listed[0]["name"], "quay-thread", "{listed}");
-    let status = fixture.ok(&["status", &space]);
-    assert_eq!(
-        status["chat"]["holds"][0]["name"], "quay-thread",
-        "{status}"
-    );
-    assert_eq!(status["cleanup_reason"]["reason"], "held", "{status}");
+    let chat = fixture.space(&space);
+    assert_eq!(chat["holds"][0]["name"], "quay-thread", "{chat}");
+    let cleanup = fixture.section(&space, "cleanup");
+    assert_eq!(cleanup["reason"]["reason"], "held", "{cleanup}");
     let preview = fixture.ok(&["cleanup", "--dry-run"]);
     assert_eq!(
         preview["kept"],
@@ -1085,10 +1083,10 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
         &fixture.id("opened"),
     ]);
 
-    let opened = fixture.ok(&["status", &fixture.id("opened")]);
-    assert_eq!(opened["workspace"]["parent"]["id"], chat.as_str());
-    assert_eq!(opened["workspace"]["parent"].get("worktree"), None);
-    assert_eq!(opened["workspace"]["children"][0]["name"], "below");
+    let opened = fixture.space(&fixture.id("opened"));
+    assert_eq!(opened["parent"]["id"], chat.as_str());
+    assert_eq!(opened["parent"].get("worktree"), None);
+    assert_eq!(opened["children"][0]["name"], "below");
     let chats = fixture.ok(&["list", "--chats"]);
     let listed = chats
         .as_array()
@@ -1334,11 +1332,8 @@ run remove rm "$below" --yes --wait
         .map(|workspace| workspace["name"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(names, ["outside"]);
-    let outside = fixture.ok(&["status", &fixture.id("outside")]);
-    assert_eq!(
-        outside["workspace"]["parent"],
-        serde_json::json!(SpaceRef::root())
-    );
+    let outside = fixture.space(&fixture.id("outside"));
+    assert_eq!(outside["parent"], serde_json::json!(SpaceRef::root()));
 }
 
 #[test]
@@ -1381,16 +1376,13 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
     assert_eq!(reports.len(), 2, "{added}");
     assert_eq!(reports[0]["name"], "worker", "{added}");
     assert_eq!(reports[1]["agent"], "codex", "{added}");
-    let worker = fixture.ok(&["status", &fixture.id("worker")]);
-    assert_eq!(
-        worker["workspace"]["parent"]["name"], "planning",
-        "{worker}"
-    );
+    let worker = fixture.space(&fixture.id("worker"));
+    assert_eq!(worker["parent"]["name"], "planning", "{worker}");
     let started = home.join("worker");
     wait_until("the worker's agent start", || started.exists());
     let started = fs::read_to_string(&started).unwrap();
     let lines: Vec<_> = started.lines().collect();
-    assert_eq!(lines[0], worker["workspace"]["path"], "{started}");
+    assert_eq!(lines[0], worker["path"], "{started}");
     assert_eq!(lines.last(), Some(&"Take the part"), "{started}");
     let error = fs::read_to_string(home.join("later.err")).unwrap();
     let code = fs::read_to_string(home.join("later")).unwrap();
@@ -1400,12 +1392,9 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
         .find(|entry| entry["name"] == "later")
         .unwrap_or_else(|| panic!("{queue}"));
     let chat = &fixture.ok(&["list", "--chats"])[0];
-    let workspace = fixture.ok(&["status", &fixture.id("later")]);
-    assert_eq!(later["space_id"], workspace["workspace"]["id"], "{later}");
-    assert_eq!(
-        workspace["workspace"]["parent"]["id"], chat["id"],
-        "{workspace} {chat}"
-    );
+    let workspace = fixture.space(&fixture.id("later"));
+    assert_eq!(later["space_id"], workspace["id"], "{later}");
+    assert_eq!(workspace["parent"]["id"], chat["id"], "{workspace} {chat}");
     let error = fs::read_to_string(home.join("now.err")).unwrap();
     let code = fs::read_to_string(home.join("now")).unwrap();
     assert_eq!(code.trim(), "2", "{error}");
@@ -1415,7 +1404,7 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
             .status
             .success()
     );
-    let id = worker["workspace"]["id"].as_str().unwrap();
+    let id = worker["id"].as_str().unwrap();
     let relabelled = zmx_calls(&fixture).into_iter().find(|call| {
         call.first().is_some_and(|command| command == "set")
             && call.get(1).is_some_and(|session| session == "outer")
@@ -1460,11 +1449,8 @@ fn a_chats_agent_adds_a_workspace_for_an_issue_it_reads_in_its_chat() {
     let report: Value = serde_json::from_str(added.lines().next().unwrap_or_default())
         .unwrap_or_else(|_| panic!("{added}\n{error}"));
     assert_eq!(report["name"], "Clarify retries", "{added}");
-    let worker = fixture.ok(&["status", &fixture.id("Clarify retries")]);
-    assert_eq!(
-        worker["workspace"]["parent"]["name"], "planning",
-        "{worker}"
-    );
+    let worker = fixture.space(&fixture.id("Clarify retries"));
+    assert_eq!(worker["parent"]["name"], "planning", "{worker}");
 }
 
 #[test]
@@ -1486,8 +1472,8 @@ fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
         ],
     );
     assert!(added.status.success(), "{}", printed(&added));
-    let worker = fixture.ok(&["status", &fixture.id("Clarify retries")]);
-    assert_eq!(worker["workspace"]["parent"]["name"], "parent", "{worker}");
+    let worker = fixture.space(&fixture.id("Clarify retries"));
+    assert_eq!(worker["parent"]["name"], "parent", "{worker}");
     let planned = scoped_command(
         &fixture,
         "parent",
@@ -1650,8 +1636,8 @@ fn control_any_space_opens_any_kind_of_child() {
     let below = scoped_command(&fixture, "parent", &["create", repo, "--branch", "below"]);
     assert!(below.status.success(), "{}", printed(&below));
     let parent = |space: &Value| space["parent"]["name"].as_str().map(str::to_owned);
-    let status = fixture.ok(&["status", &fixture.id("below")]);
-    assert_eq!(parent(&status["workspace"]).as_deref(), Some("parent"));
+    let status = fixture.space(&fixture.id("below"));
+    assert_eq!(parent(&status).as_deref(), Some("parent"));
     fixture.add("other");
     let args = ["start", "--in", &fixture.id("other"), "--agent", "claude"];
     let outside = scoped_command(&fixture, "parent", &args);
@@ -1767,8 +1753,8 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     );
     assert!(middle.status.success(), "{}", printed(&middle));
     wait_until("the chat's workspace", || home.join("chat-ready").exists());
-    let deep = fixture.ok(&["status", &fixture.id("deep")]);
-    assert_eq!(deep["workspace"]["parent"]["name"], "middle", "{deep}");
+    let deep = fixture.space(&fixture.id("deep"));
+    assert_eq!(deep["parent"]["name"], "middle", "{deep}");
     let chats = fixture.ok(&["list", "--chats"]);
     let middle = chats[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(chats[0]["parent"]["name"], "top", "{chats}");
@@ -1883,12 +1869,7 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     install_recording_agent(&fixture, "claude");
     fixture.add("worker");
     let worker = fixture.id("worker");
-    let worktree = fs::canonicalize(
-        fixture.ok(&["status", &worker])["workspace"]["path"]
-            .as_str()
-            .unwrap(),
-    )
-    .unwrap();
+    let worktree = fs::canonicalize(fixture.space(&worker)["path"].as_str().unwrap()).unwrap();
     let (output, transcript) = fixture.terminal_command(
         fixture
             .command()
@@ -1922,8 +1903,9 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
         "{chats}"
     );
     let id = chat["id"].as_str().unwrap().to_owned();
-    let status = fixture.ok(&["status", &worker]);
-    assert_eq!(status["readers"][0]["id"], id.as_str(), "{status}");
+    let overview = fixture.overview(&worker);
+    let readers = &overview["fields"]["worktree"]["readers"];
+    assert_eq!(readers[0]["id"], id.as_str(), "{overview}");
 
     let scope = fs::read_to_string(home.join("chat-scope")).unwrap();
     let in_chat = |args: &[&str]| {
@@ -2441,8 +2423,8 @@ fn set_offers_a_stopped_chat_in_the_picker() {
     let (output, rows) = fixture.pick(&["set", "--name", "Review notes"], &chat, "");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.contains("notes"), "{rows}");
-    let status = fixture.ok(&["status", &chat]);
-    assert_eq!(status["chat"]["name"], "Review notes", "{status}");
+    let status = fixture.space(&chat);
+    assert_eq!(status["name"], "Review notes", "{status}");
 }
 
 #[test]
@@ -2636,9 +2618,9 @@ fn a_chat_converts_onto_the_space_the_user_names_with_s_dot() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let status = fixture.ok(&["status", &chat]);
+    let status = fixture.space(&chat);
     assert_eq!(
-        status["workspace"]["base_worktree"]["writers"][0]["name"], "lower",
+        status["base_worktree"]["writers"][0]["name"], "lower",
         "{status}"
     );
     agent.kill().unwrap();

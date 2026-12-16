@@ -143,8 +143,8 @@ impl Fixture {
     }
 
     fn topic(&self) -> PathBuf {
-        let status = self.ok(&["status", &self.id("topic")]);
-        PathBuf::from(status["workspace"]["path"].as_str().unwrap())
+        let status = self.space(&self.id("topic"));
+        PathBuf::from(status["path"].as_str().unwrap())
     }
 
     fn events(&self) -> Vec<Value> {
@@ -2314,7 +2314,7 @@ fn watches_deliver_item_activity_while_git_fails_in_the_worktree() {
             {"body": [{"id": 1, "body": "Hello?"}]},
     }));
     fixture.link_before_discussion(&["link", "i8", "assigned", "--space", &fixture.id("topic")]);
-    let workspace = fixture.ok(&["status", &fixture.id("topic")])["workspace"].clone();
+    let workspace = fixture.space(&fixture.id("topic")).clone();
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(path.join(".git"), "gitdir: missing\n").unwrap();
     let result = fixture.ok(&["watch", "--space", &fixture.id("topic"), "--timeout", "600"]);
@@ -2585,7 +2585,7 @@ fn selectors_select_the_issue_or_pr_they_name() {
     assert!(refused.contains("i8, pr8, ci8"), "{}", printed(&bare));
     fixture.ok(&["link", "i8", "assigned", "--space", &fixture.id("topic")]);
     fixture.ok(&["link", "pr9", "assigned", "--space", &fixture.id("topic")]);
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     assert_eq!(
         links["issues"][0]["url"],
         format!("{}/issues/8", fixture.web)
@@ -2607,7 +2607,7 @@ fn selectors_select_the_issue_or_pr_they_name() {
     assert_eq!(marks.as_array().unwrap().len(), 1, "{marks}");
     assert_eq!(marks[0]["kind"], "issue", "{marks}");
     fixture.ok(&["unlink", "i8", "assigned", "--space", &fixture.id("topic")]);
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     assert_eq!(links["issues"], json!([]), "{links}");
     assert_eq!(links["prs"], json!([fix]));
 
@@ -2626,7 +2626,7 @@ fn selectors_select_the_issue_or_pr_they_name() {
         })
         .collect();
     assert!(asked.is_empty(), "{asked:?}");
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     assert_eq!(links["related"], json!([]), "{links}");
 }
 
@@ -2645,7 +2645,7 @@ fn a_pr_from_another_branch_of_the_worktree_is_assigned_and_watched() {
             {"body": {"total_count": 0, "statuses": []}},
     }));
     fixture.link_before_discussion(&["link", "pr8", "assigned", "--space", &fixture.id("topic")]);
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     let stacked =
         json!({"kind": "pr", "url": format!("{}/pulls/8", fixture.web), "title": "Stacked"});
     assert_eq!(links["prs"], json!([stacked]));
@@ -2898,7 +2898,7 @@ fn issues_open_with_labels_and_link_on_request() {
         assert_eq!(opened["labels"], json!(["bug"]));
         assert_eq!(opened["created"], true);
         assert_eq!(opened["linked"], forge == Forge::GitHub);
-        let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+        let links = &fixture.space(&fixture.id("topic"))["links"];
         let item = json!([{"kind": "issue", "url": url, "title": "Flaky"}]);
         let (opened, issues) = match forge == Forge::GitHub {
             true => (json!([]), item),
@@ -2920,7 +2920,7 @@ fn issues_open_with_labels_and_link_on_request() {
                         json!({"title": "Flaky", "body": "", "labels": ["bug"]})
                     )]
                 );
-                let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+                let links = &fixture.space(&fixture.id("topic"))["links"];
                 assert_eq!(links["issues"][0]["url"], url);
                 assert_eq!(links["issues"][0]["title"], "Flaky");
             }
@@ -2993,13 +2993,12 @@ fn pr_open_pushes_creates_and_links_or_finds_the_open_pr() {
             .find(|request| request[0] == "POST repos/team/project/pulls")
             .unwrap();
         assert_eq!(created[1], expected);
-        let path = fixture.ok(&["status", &fixture.id("topic")])["workspace"]["path"].clone();
+        let path = fixture.space(&fixture.id("topic"))["path"].clone();
         assert_eq!(
             git(&remote, &["rev-parse", "refs/heads/topic"]),
             git(Path::new(path.as_str().unwrap()), &["rev-parse", "HEAD"])
         );
-        let links =
-            fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["prs"].clone();
+        let links = fixture.space(&fixture.id("topic"))["links"]["prs"].clone();
         assert_eq!(links, json!([{"kind": "pr", "url": url, "title": "Fix"}]));
 
         fixture.ok(&["unlink", "pr", "assigned", "--space", &fixture.id("topic")]);
@@ -3056,7 +3055,7 @@ fn pr_open_pushes_to_a_fork_and_opens_the_pr_from_it() {
         .find(|request| request[0] == "POST repos/team/project/pulls")
         .unwrap();
     assert_eq!(created[1]["head"], "someone:topic");
-    let path = fixture.ok(&["status", &fixture.id("topic")])["workspace"]["path"].clone();
+    let path = fixture.space(&fixture.id("topic"))["path"].clone();
     assert_eq!(
         git(&fork, &["rev-parse", "refs/heads/topic"]),
         git(Path::new(path.as_str().unwrap()), &["rev-parse", "HEAD"])
@@ -3073,7 +3072,7 @@ fn pr_open_refuses_unverified_or_switched_worktrees_before_pushing() {
         &fixture.repo,
         &["config", "remote.origin.pushurl", remote.to_str().unwrap()],
     );
-    let workspace = fixture.ok(&["status", &fixture.id("topic")])["workspace"].clone();
+    let workspace = fixture.space(&fixture.id("topic")).clone();
     let path = Path::new(workspace["path"].as_str().unwrap());
     let refused = || {
         let output = fixture.run(&["pr", "open", "--workspace", &fixture.id("topic")]);
@@ -3417,7 +3416,7 @@ fn issue_open_with_link_assigns_the_issue_after_the_one_linked() {
         "--link",
     ]);
     assert_eq!(opened["linked"], true, "{opened}");
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     let numbers: Vec<_> = (links["issues"].as_array().unwrap().iter())
         .map(|issue| {
             issue["url"]
@@ -4063,8 +4062,7 @@ fn ci_actions_rerun_failed_jobs_and_cancel_running_runs_on_the_head() {
     assert_eq!(rerun["checks"], json!(["rust"]), "{rerun}");
     assert_eq!(posts(), ["POST repos/team/project/actions/jobs/11/rerun"]);
 
-    let repository =
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["repository_id"].clone();
+    let repository = fixture.space(&fixture.id("topic"))["repository_id"].clone();
     let in_checkout = |item: Value| {
         fixture.request(json!({"ci_action": {"checkout": repository, "item": item,
             "action": "rerun", "checks": ["rust"]}}))
@@ -4302,7 +4300,7 @@ fn forgejo_workflow_links_of_another_repository_link_the_run_for_the_user_only()
         ),
         "{started}"
     );
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     assert_eq!(links["opened"][0]["url"], started["url"], "{links}");
     assert_eq!(
         writes(&fixture),
@@ -4468,7 +4466,7 @@ fn forgejo_ci_runs_link_the_run_they_start() {
         [json!([dispatch, {"ref": "topic", "inputs": {}, "return_run_info": true}])]
     );
     assert_eq!(started["linked"], true, "{started}");
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     assert_eq!(
         links["opened"],
         json!([{"kind": "ci", "url": started["url"], "title": "deps.yml"}]),
@@ -4573,7 +4571,7 @@ fn linked_runs_are_viewed_and_watched_for_each_finish() {
         "--space",
         &fixture.id("topic"),
     ]);
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     assert_eq!(links["related"], json!([]), "{links}");
     fixture.ok(&["link", "ci2765", "opened", "--space", &fixture.id("topic")]);
     let again = fixture.ok(&[
@@ -4733,8 +4731,6 @@ fn github_reports_runs_waiting_for_approval_and_approves_them_as_the_user() {
     assert_eq!(view["pr"]["checks"], json!([]), "{view}");
     assert_eq!(view["pr"]["waiting_runs"], waiting, "{view}");
     fixture.ok(&["link", "pr8", "assigned", "--space", &fixture.id("topic")]);
-    let status = fixture.ok(&["status", &fixture.id("topic")]);
-    assert_eq!(status["prs"][0]["waiting_runs"], waiting, "{status}");
     fixture.requests();
 
     let shoal = support::shoal_binary();
@@ -4983,7 +4979,7 @@ fn runs_of_another_repository_are_read_linked_and_acted_on_by_the_user() {
     let viewed = fixture.ok(&["view", &other, "--space", &fixture.id("topic")]);
     assert_eq!(viewed["url"], other, "{viewed}");
     fixture.ok(&["link", &other, "related", "--space", &fixture.id("topic")]);
-    let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
+    let links = &fixture.space(&fixture.id("topic"))["links"];
     assert_eq!(
         links["related"],
         json!([{"kind": "ci", "url": other, "title": "deps.yml"}]),
@@ -5423,7 +5419,7 @@ fn proposed_issues_open_on_approval_with_the_users_edits() {
     assert_eq!(listed.as_array().unwrap().len(), 1);
     assert_eq!(listed[0]["space"], "topic");
 
-    let workspace = fixture.ok(&["status", &fixture.id("topic")])["workspace"].clone();
+    let workspace = fixture.space(&fixture.id("topic")).clone();
     let marker =
         Path::new(workspace["checkout"]["git_dir"].as_str().unwrap()).join("shoal-workspace");
     let owner = fs::read_to_string(&marker).unwrap();
@@ -5445,7 +5441,7 @@ fn proposed_issues_open_on_approval_with_the_users_edits() {
     );
     assert_eq!(fixture.ok(&["approvals"]), json!([]));
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["opened"],
+        fixture.space(&fixture.id("topic"))["links"]["opened"],
         json!([{"kind": "issue", "url": url, "title": "Flaky test"}])
     );
     let told = messages(&fixture);
@@ -5795,7 +5791,7 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
         "POST repos/team/project/pulls": {"status": 201, "body": {"number": 9}},
         "GET repos/team/project/pulls/9": {"body": pull(9, "open", "Fix", &[])},
     }));
-    let workspace = fixture.ok(&["status", &fixture.id("topic")])["workspace"].clone();
+    let workspace = fixture.space(&fixture.id("topic")).clone();
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     let head = || git(&path, &["rev-parse", "HEAD"]).trim().to_owned();
 
@@ -5809,7 +5805,7 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
     );
     assert!(writes(&fixture).is_empty());
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("topic")])["cleanup_reason"]["reason"],
+        fixture.section(&fixture.id("topic"), "cleanup")["reason"]["reason"],
         "pr_proposal"
     );
 
@@ -5860,7 +5856,7 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
             {"title": "Fix", "body": "", "head": "topic", "base": "main", "draft": false}])]
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["prs"],
+        fixture.space(&fixture.id("topic"))["links"]["prs"],
         json!([{"kind": "pr", "url": url, "title": "Fix"}])
     );
     let messages = messages(&fixture);
@@ -5892,7 +5888,7 @@ fn a_proposed_fork_pr_opens_only_at_the_commit_the_fork_has() {
         ]);
     }
     config(&["config", "remote.pushDefault", "alice"]);
-    let workspace = fixture.ok(&["status", &fixture.id("topic")])["workspace"].clone();
+    let workspace = fixture.space(&fixture.id("topic")).clone();
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     let head = git(&path, &["rev-parse", "HEAD"]).trim().to_owned();
     let mut opened = pull(9, "open", "Fix", &[]);
@@ -6127,7 +6123,7 @@ fn a_pr_approval_that_fails_after_opening_finishes_on_retry() {
         [json!(["PUT repos/team/project/issues/9/labels", {"labels": ["bug"]}])]
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["prs"],
+        fixture.space(&fixture.id("topic"))["links"]["prs"],
         json!([{"kind": "pr", "url": url, "title": "initial"}])
     );
 }
@@ -6206,8 +6202,7 @@ fn issues_open_from_a_registered_checkout_under_its_settings() {
     assert!(stderr.contains("type/"), "{stderr}");
     let (output, stderr) = open_in(&fixture.repo, &["--label", "type/bug", "--link"]);
     assert!(!output.status.success(), "{stderr}");
-    let repository =
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["repository_id"].clone();
+    let repository = fixture.space(&fixture.id("topic"))["repository_id"].clone();
     let method = json!({"open_issue": {"checkout": repository, "repository": null,
         "link": false, "issue": {"title": "Flaky", "body": "", "labels": ["type/bug"]}}});
     let scope = fixture.ok(&["internal", "env", &fixture.id("topic")])["SHOAL_SCOPE_TOKEN"].clone();
@@ -6226,7 +6221,7 @@ fn issues_open_from_a_registered_checkout_under_its_settings() {
             {"title": "Flaky", "body": "", "labels": ["type/bug"]}])]
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["opened"],
+        fixture.space(&fixture.id("topic"))["links"]["opened"],
         json!([])
     );
 }
@@ -6428,8 +6423,7 @@ fn checkout_merges_go_out_without_the_agent_account() {
         format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
         format!("POST {endpoint}/merge"): {"body": {}},
     }));
-    let repository =
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["repository_id"].clone();
+    let repository = fixture.space(&fixture.id("topic"))["repository_id"].clone();
     let merged = fixture.request(json!({"item_action": {"checkout": repository, "kind": "pr",
         "item": "8", "action": {"action": "merge", "method": "rebase", "delete_branch": false}}}));
     assert_eq!(merged["type"], "item", "{merged}");
@@ -6508,7 +6502,7 @@ fn issues_for_other_repositories_wait_for_approval_unless_settings_say_otherwise
             {"title": "Wrong finding", "body": "", "labels": ["bug"]}])]
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["opened"],
+        fixture.space(&fixture.id("topic"))["links"]["opened"],
         json!([{"kind": "issue", "url": url, "title": "Wrong finding"}])
     );
     let told = messages(&fixture);
@@ -6568,7 +6562,7 @@ fn agents_open_issues_directly_on_another_forge_when_allowed() {
         [json!(["POST repos/them/tool/issues", {"title": "Crash", "body": "", "labels": []}])]
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["opened"],
+        fixture.space(&fixture.id("topic"))["links"]["opened"],
         json!([{"kind": "issue", "url": url, "title": "Crash"}])
     );
 }

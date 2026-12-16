@@ -243,10 +243,10 @@ fn herdr_handoff_preserves_choices_and_literal_arguments() {
         printed(&agent)
     );
     let tab_directive = herdr_tab_directive(&fixture);
-    let workspace = fixture.ok(&["status", &fixture.id("herdr-agent")]);
+    let workspace = fixture.space(&fixture.id("herdr-agent"));
     assert_eq!(
         fs::read_to_string(&tab_directive).unwrap(),
-        format!("{}\n", workspace["workspace"]["path"].as_str().unwrap())
+        format!("{}\n", workspace["path"].as_str().unwrap())
     );
     fs::remove_file(tab_directive).unwrap();
     assert_eq!(
@@ -663,10 +663,7 @@ fn a_rename_renames_the_herdr_tab_shoal_opened_for_it() {
         herdr_changes(&fixture).last().unwrap(),
         &["tab", "rename", "w1:t9", "Agent tab names"]
     );
-    assert_eq!(
-        fixture.ok(&["status", &topic])["workspace"]["name"],
-        "Agent tab names"
-    );
+    assert_eq!(fixture.space(&topic)["name"], "Agent tab names");
 
     fs::write(
         fixture.root.path().join("herdr-tab-labels"),
@@ -888,12 +885,12 @@ fn herdr_no_agent_opens_workspace_shell_and_honors_focus_setting() {
     let (worker, transcript) =
         fixture.interactive_command(herdr_worker_command(&fixture).env("SHELL", shell), "");
     assert!(worker.status.success(), "{} {transcript}", printed(&worker));
-    let workspace = fixture.ok(&["status", &fixture.id("herdr-shell")]);
+    let workspace = fixture.space(&fixture.id("herdr-shell"));
     assert_eq!(
         fs::read_to_string(fixture.root.path().join("shell-cwd"))
             .unwrap()
             .trim(),
-        workspace["workspace"]["path"].as_str().unwrap()
+        workspace["path"].as_str().unwrap()
     );
     assert_eq!(herdr_changes(&fixture).len(), 3);
     fixture.ok(&["rm", "--wait", &fixture.id("herdr-shell"), "--yes"]);
@@ -1063,7 +1060,7 @@ fn herdr_retains_detached_happy_exits_and_closes_on_done_after_restart() {
         fixture.root.path().join("happy-exited").exists()
     });
     wait_until("Happy execution reporting", || {
-        fixture.ok(&["status", &fixture.id("happy-tab")])["executions"]
+        fixture.section(&fixture.id("happy-tab"), "usage")["executions"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -1072,7 +1069,7 @@ fn herdr_retains_detached_happy_exits_and_closes_on_done_after_restart() {
     fixture.restart();
     fixture.ok(&["done", &fixture.id("happy-tab")]);
     wait_for_herdr_close(&fixture);
-    assert!(fixture.ok(&["status", &fixture.id("happy-tab")])["completion"].is_object());
+    assert!(fixture.space(&fixture.id("happy-tab"))["completion"].is_object());
 }
 
 #[test]

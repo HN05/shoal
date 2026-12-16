@@ -441,7 +441,7 @@ fn merge_interruptions_stop_merge_drivers_and_restore_the_default_checkout() {
             .trim()
             .parse()
             .unwrap();
-        let during = fixture.ok(&["status", &fixture.id("worker")]);
+        let during = fixture.section(&fixture.id("worker"), "usage");
         assert_eq!(during["executions"].as_array().unwrap().len(), 1);
         assert!(during["executions"][0]["child"].is_object());
         // The daemon starts the merge, whose wrapper restores the checkout

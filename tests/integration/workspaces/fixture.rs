@@ -429,7 +429,7 @@ pub(crate) const SLEEPING_AGENT: &str =
     "[agents.profiles.pi]\ncommand = ['sh', '-c', 'echo agent ran; exec sleep 600']\n";
 
 pub(crate) fn sessions(fixture: &Fixture, workspace: &str) -> Vec<String> {
-    fixture.ok(&["status", &fixture.id(workspace)])["sessions"]
+    fixture.section(&fixture.id(workspace), "session")["terminal_sessions"]
         .as_array()
         .unwrap()
         .iter()
@@ -438,7 +438,7 @@ pub(crate) fn sessions(fixture: &Fixture, workspace: &str) -> Vec<String> {
 }
 
 pub(crate) fn executions(fixture: &Fixture, workspace: &str) -> usize {
-    fixture.ok(&["status", &fixture.id(workspace)])["executions"]
+    fixture.section(&fixture.id(workspace), "usage")["executions"]
         .as_array()
         .unwrap()
         .len()
@@ -464,9 +464,9 @@ pub(crate) fn agent_running(fixture: &Fixture, workspace: &str) -> bool {
     {
         return false;
     }
-    let status = fixture.ok(&["status", &fixture.id(workspace)]);
-    status["setup_finished"] == true
-        && status["executions"]
+    let id = fixture.id(workspace);
+    fixture.overview(&id)["fields"]["worktree"]["setup"]["state"] == "finished"
+        && fixture.section(&id, "usage")["executions"]
             .as_array()
             .is_some_and(|runs| runs.len() == 1 && runs[0]["agent"] == "pi")
 }
@@ -474,7 +474,7 @@ pub(crate) fn agent_running(fixture: &Fixture, workspace: &str) -> bool {
 pub(crate) fn wait_registered_execution(fixture: &Fixture, workspace: &str) -> Value {
     let workspace = fixture.id(workspace);
     wait_for("registered execution with a child", || {
-        let inspection = fixture.ok(&["status", &workspace]);
+        let inspection = fixture.section(&workspace, "usage");
         inspection["executions"]
             .as_array()
             .unwrap()

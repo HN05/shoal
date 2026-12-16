@@ -43,7 +43,7 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
         "{execution}: {saved:#?}"
     );
     assert!(
-        fixture.ok(&["status", &fixture.id("quarantined")])["executions"]
+        fixture.section(&fixture.id("quarantined"), "usage")["executions"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -68,7 +68,7 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
     let [agent, command] = &mut launches;
     let id = workspace["id"].as_str().unwrap();
     let running = |fixture: &Fixture| {
-        fixture.ok(&["status", &workspace_id])["executions"]
+        fixture.section(&workspace_id, "usage")["executions"]
             .as_array()
             .unwrap()
             .iter()
@@ -101,7 +101,7 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
     let saved = saved_kinds(&fixture.database(), id);
     assert_eq!(saved, [SavedKind::LastSession]);
     assert!(
-        fixture.ok(&["status", &workspace_id])["executions"]
+        fixture.section(&workspace_id, "usage")["executions"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -310,8 +310,9 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
             fixture.restart();
         }
         for (state, workspace) in states.iter().zip(&workspaces) {
-            let inspection = fixture.ok(&["status", &fixture.id(state)]);
-            let saved = &inspection["workspace"];
+            let inspection = fixture.space(&fixture.id(state));
+            let inspection_usage = fixture.section(&fixture.id(state), "usage");
+            let saved = &inspection;
             assert_eq!(
                 saved["state"],
                 if *state == "ready" { "ready" } else { "failed" }
@@ -338,7 +339,7 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
                     .exists()
             );
             if *state == "preparing" {
-                let executions = inspection["executions"].as_array().unwrap();
+                let executions = inspection_usage["executions"].as_array().unwrap();
                 assert_eq!(executions.len(), 2);
                 assert!(
                     executions
@@ -397,18 +398,12 @@ fn reconcile_repairs_interrupted_state_and_preserves_work_and_leases() {
         &interrupted,
         shoal_protocol::state::WorkspaceState::Removing,
     );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("interrupted")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("interrupted"))["state"], "failed");
     let preview = recovery_report(&fixture, &["interrupted"]);
     assert_eq!(preview[0]["directory"], "valid");
     let issue = preview[0]["issues"][0].as_str().unwrap();
     assert!(issue.starts_with(preview[0]["workspace"]["error"].as_str().unwrap()));
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("interrupted")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("interrupted"))["state"], "failed");
     fixture.edit_database(|mut db| {
         shoal_store::test_support::seeded(&mut db, |tx| {
             shoal_store::test_support::seeds::set_workspace_error(tx, &interrupted.into(), None)
@@ -467,7 +462,7 @@ fn the_owner_marker_keeps_a_workspace_verified_across_restarts() {
         &fixture.id("marked"),
     ]);
     fixture.restart();
-    let saved = fixture.ok(&["status", &fixture.id("marked")])["workspace"].clone();
+    let saved = fixture.space(&fixture.id("marked")).clone();
     assert_eq!(saved["state"], "ready", "{saved}");
     assert!(
         fixture
@@ -512,10 +507,7 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
     ]);
     unmark_owner(&workspace);
     fixture.restart();
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("reclaimed")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("reclaimed"))["state"], "failed");
     git(path, &["switch", "-q", "-c", "elsewhere"]);
     let refused = fixture.run(&["adopt", path_arg]);
     assert!(!refused.status.success());
@@ -530,10 +522,7 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
     fs::remove_file(&marker).unwrap();
     let refused = fixture.run(&["adopt", path_arg, "--repo", "missing"]);
     assert!(!refused.status.success());
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("reclaimed")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("reclaimed"))["state"], "failed");
 
     let directive = fixture.root.path().join("directive");
     let output = fixture
@@ -544,7 +533,7 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(fs::read_to_string(&directive).unwrap().trim(), path_arg);
-    let reclaimed = fixture.ok(&["status", &fixture.id("reclaimed")])["workspace"].clone();
+    let reclaimed = fixture.space(&fixture.id("reclaimed")).clone();
     assert_eq!(reclaimed["id"], workspace["id"]);
     assert_eq!(reclaimed["state"], "ready");
     assert_eq!(
@@ -580,10 +569,7 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
     ]);
     unmark_owner(&workspace);
     fixture.restart();
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("reclaimed")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("reclaimed"))["state"], "failed");
     let report = recovery_report(&fixture, &["reclaimed", "--repair"]);
     assert_eq!(report[0]["directory"], "unverified");
     git(path, &["switch", "-q", "-c", "elsewhere"]);
@@ -619,10 +605,7 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
         "preserve me"
     );
     fixture.restart();
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("reclaimed")])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&fixture.id("reclaimed"))["state"], "ready");
 }
 
 #[test]
@@ -777,10 +760,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         (names == ["moved"]).then_some(())
     })
     .unwrap_or_else(|| panic!("deleted worktrees remain: {last_names:?}"));
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("moved")])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&fixture.id("moved"))["state"], "failed");
     assert!(
         !fixture
             .run(&["rm", "--wait", &fixture.id("moved")])
@@ -879,7 +859,7 @@ fn reconcile_stops_identity_verified_orphans_after_wrapper_death() {
     wrapper.kill().unwrap();
     wrapper.wait().unwrap();
     wait_until("orphan execution to become unknown", || {
-        fixture.ok(&["status", &fixture.id("orphan")])["executions"][0]["state"] == "unknown"
+        fixture.section(&fixture.id("orphan"), "usage")["executions"][0]["state"] == "unknown"
     });
     let report = recovery_report(&fixture, &["orphan", "--repair"]);
     assert!(
@@ -890,7 +870,7 @@ fn reconcile_stops_identity_verified_orphans_after_wrapper_death() {
             .any(|p| p["pid"] == execution["child"]["pid"])
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("orphan")])["executions"]
+        fixture.section(&fixture.id("orphan"), "usage")["executions"]
             .as_array()
             .unwrap()
             .len(),
@@ -901,13 +881,10 @@ fn reconcile_stops_identity_verified_orphans_after_wrapper_death() {
         &["orphan", "--repair", "--stop", "--acknowledge-stopped"],
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("orphan")])["executions"],
+        fixture.section(&fixture.id("orphan"), "usage")["executions"],
         serde_json::json!([])
     );
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("orphan")])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&fixture.id("orphan"))["state"], "ready");
 }
 
 /// Unlike a record without a wrapper, its wrapper born during the test keeps
@@ -964,7 +941,7 @@ fn a_finished_command_stops_the_detached_children_it_leaves() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("detached")])["executions"],
+        fixture.section(&fixture.id("detached"), "usage")["executions"],
         serde_json::json!([])
     );
     let pid = fs::read_to_string(Path::new(workspace["path"].as_str().unwrap()).join("child-pid"))
@@ -998,7 +975,7 @@ fn manual_removal_stops_recorded_orphans_before_releasing_resources() {
     wrapper.kill().unwrap();
     wrapper.wait().unwrap();
     wait_until("orphan execution to become unknown", || {
-        fixture.ok(&["status", &fixture.id("orphan")])["executions"][0]["state"] == "unknown"
+        fixture.section(&fixture.id("orphan"), "usage")["executions"][0]["state"] == "unknown"
     });
     fixture.ok(&["rm", "--wait", &fixture.id("orphan")]);
     assert_eq!(
@@ -1049,7 +1026,7 @@ fn reconcile_preserves_connected_commands_until_stop_is_explicit() {
     repaired_workspaces(&fixture, &["connected", "--repair", "--stop"]);
     wrapper.wait().unwrap();
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("connected")])["executions"],
+        fixture.section(&fixture.id("connected"), "usage")["executions"],
         serde_json::json!([])
     );
     assert_eq!(
@@ -1097,7 +1074,7 @@ time.sleep(30)
     wrapper.kill().unwrap();
     wrapper.wait().unwrap();
     wait_until("orphan execution to become unknown", || {
-        fixture.ok(&["status", &fixture.id("orphan")])["executions"][0]["state"] == "unknown"
+        fixture.section(&fixture.id("orphan"), "usage")["executions"][0]["state"] == "unknown"
     });
     let mut stopping = fixture
         .command()

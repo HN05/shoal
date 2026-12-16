@@ -24,10 +24,7 @@ fn workspace_rename_takes_dot_and_enforces_execution_scope() {
     assert!(!denied.status.success());
     let error: Value = serde_json::from_slice(&denied.stderr).unwrap();
     assert_eq!(error["error"]["code"], "scope_denied", "{error}");
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("other")])["workspace"]["branch"],
-        "other"
-    );
+    assert_eq!(fixture.space(&fixture.id("other"))["branch"], "other");
     let renamed = fixture.ok(&[
         "run",
         "--workspace",
@@ -85,10 +82,7 @@ fn workspace_rename_takes_dot_and_enforces_execution_scope() {
     fixture.record_execution(&unknown);
     let denied = fixture.rename_branch("original", "blocked");
     assert_eq!(denied["type"], "error");
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("original")])["workspace"]["branch"],
-        "explicit"
-    );
+    assert_eq!(fixture.space(&fixture.id("original"))["branch"], "explicit");
     fixture.forget_execution("unknown");
     let output = fixture.run(&[
         "run",
@@ -136,15 +130,20 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
     ]);
     fixture.acknowledge("original");
     fixture.ok(&["done", &fixture.id("original")]);
-    let before = fixture.ok(&["status", &fixture.id("original")]);
-    assert!(before["pr_cleanup"]["head"].is_string(), "{before}");
+    let before = fixture.space(&fixture.id("original"));
+    let before_leases = fixture.section(&fixture.id("original"), "lease");
+    let before_cleanup = fixture.section(&fixture.id("original"), "cleanup");
+    assert!(
+        before_cleanup["pr_watch"]["head"].is_string(),
+        "{before_cleanup}"
+    );
     let response = fixture.rename_branch("original", "feature/topic");
     assert_eq!(response["type"], "workspace", "{response}");
     let renamed = &response["data"];
     assert_eq!(renamed["name"], "original");
     assert_eq!(renamed["branch"], "feature/topic");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("original")])["workspace"]["branch"],
+        fixture.space(&fixture.id("original"))["branch"],
         "feature/topic"
     );
     fs::write(path.join("after-rename"), "changed after rename\n").unwrap();
@@ -176,17 +175,22 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
         "preserve\n"
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("dependent")])["workspace"]["checkout"]["base"]["reference"],
+        fixture.space(&fixture.id("dependent"))["checkout"]["base"]["reference"],
         "refs/heads/feature/topic"
     );
     fixture.restart();
-    let after = fixture.ok(&["status", id]);
+    let after = fixture.space(id);
+    let after_leases = fixture.section(id, "lease");
+    let after_cleanup = fixture.section(id, "cleanup");
     for field in ["ports", "resources"] {
-        assert_eq!(after[field], before[field]);
+        assert_eq!(after_leases[field], before_leases[field]);
     }
     assert_eq!(after["completion"]["head"], before["completion"]["head"]);
-    assert_eq!(after["pr_cleanup"]["head"], before["pr_cleanup"]["head"]);
-    assert_eq!(after["workspace"], *renamed);
+    assert_eq!(
+        after_cleanup["pr_watch"]["head"],
+        before_cleanup["pr_watch"]["head"]
+    );
+    assert_eq!(after, *renamed);
 }
 
 #[test]
@@ -232,10 +236,7 @@ fn workspace_rename_refuses_taken_branches_and_recovers_git_failure() {
     ] {
         let response = fixture.rename_branch("original", branch);
         assert_eq!(response["type"], "error", "{branch}: {response}");
-        assert_eq!(
-            fixture.ok(&["status", &fixture.id("original")])["workspace"],
-            workspace
-        );
+        assert_eq!(fixture.space(&fixture.id("original")), workspace);
         assert_eq!(
             git(path, &["symbolic-ref", "HEAD"]).trim(),
             "refs/heads/original"
@@ -308,7 +309,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
                 .unwrap();
             interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap());
         });
-        assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
+        assert_eq!(fixture.space(id)["state"], "failed");
         if branch == "unrelated" {
             recovery_report(&fixture, &[id, "--repair"]);
             assert_eq!(renames(&fixture.database()), 1);
@@ -320,20 +321,21 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             vec![id, "--repair"]
         };
         repaired_workspaces(&fixture, &repair_args);
-        let inspection = fixture.ok(&["status", id]);
-        assert_eq!(inspection["workspace"]["state"], "ready");
+        let inspection = fixture.space(id);
+        let inspection_lease = fixture.section(id, "lease");
+        assert_eq!(inspection["state"], "ready");
         assert_eq!(
-            inspection["workspace"]["branch"],
+            inspection["branch"],
             if branch == "new/topic" {
                 "new/topic"
             } else {
                 "original"
             }
         );
-        assert_eq!(inspection["workspace"]["name"], "original");
-        assert_eq!(inspection["workspace"]["path"], workspace["path"]);
-        assert_eq!(inspection["ports"][0], port);
-        assert_eq!(inspection["resources"][0], lease);
+        assert_eq!(inspection["name"], "original");
+        assert_eq!(inspection["path"], workspace["path"]);
+        assert_eq!(inspection_lease["ports"][0], port);
+        assert_eq!(inspection_lease["resources"][0], lease);
         assert_eq!(
             fs::read_to_string(path.join("dirty")).unwrap(),
             "preserve\n"
@@ -364,10 +366,10 @@ fn work_rename_finishes_an_interrupted_rename() {
             shoal_store::test_support::seeded(&mut db, seed).unwrap();
             interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap());
         });
-        assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
+        assert_eq!(fixture.space(id)["state"], "failed");
         let refused = fixture.run(&["branch", "rename", id, requested]);
         assert!(!refused.status.success());
-        assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
+        assert_eq!(fixture.space(id)["state"], "failed");
         fixture.forget_execution("leftover");
         let renamed = fixture.ok(&["branch", "rename", id, requested]);
         assert_eq!(renamed["branch"], "new/topic");

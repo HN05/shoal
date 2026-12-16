@@ -150,15 +150,16 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
         let execution_id = launch["start"]["execution_id"].as_str().unwrap();
         let log = PathBuf::from(launch["start"]["log"].as_str().unwrap());
         assert!(log.starts_with(fixture.root.path().join("state/workspaces")));
-        let inspection = fixture.ok(&["status", &fixture.id(&name)]);
-        let executions = inspection["executions"].as_array().unwrap();
-        assert_eq!(executions.len(), 1, "{inspection}");
+        let usage = fixture.section(&fixture.id(&name), "usage");
+        let executions = usage["executions"].as_array().unwrap();
+        assert_eq!(executions.len(), 1, "{usage}");
         assert_eq!(executions[0]["id"], execution_id);
         assert_eq!(executions[0]["group_id"], pid);
         assert_eq!(executions[0]["state"], "running");
         wait_until("fake happy record", || record.exists());
         let recorded = fs::read_to_string(&record).unwrap();
-        let path = fs::canonicalize(inspection["workspace"]["path"].as_str().unwrap()).unwrap();
+        let space = fixture.space(&fixture.id(&name));
+        let path = fs::canonicalize(space["path"].as_str().unwrap()).unwrap();
         assert!(
             recorded.contains(&format!("cwd={}\n", path.display())),
             "{recorded}"
@@ -204,7 +205,7 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
         wait_until("happy to exit", || !process_alive(pid));
         if operation == "stop" {
             assert_eq!(
-                fixture.ok(&["status", &fixture.id(&name)])["executions"],
+                fixture.section(&fixture.id(&name), "usage")["executions"],
                 serde_json::json!([])
             );
             assert!(log.exists());
@@ -625,7 +626,7 @@ fn a_happy_codex_launch_happy_cannot_seed_is_refused_before_it_starts() {
     .unwrap();
     start();
     assert!(!record.exists());
-    let status = fixture.ok(&["status", &id]);
+    let status = fixture.section(&id, "usage");
     assert_eq!(status["executions"], serde_json::json!([]), "{status}");
     assert_eq!(server.state()["sessions"], serde_json::json!({}));
 }
@@ -648,7 +649,7 @@ fn a_happy_codex_session_that_misses_its_first_message_is_stopped() {
     assert!(!output.status.success(), "{}", printed(&output));
     assert!(record.exists());
     wait_until("the session to stop", || {
-        fixture.ok(&["status", &id])["executions"] == serde_json::json!([])
+        fixture.section(&id, "usage")["executions"] == serde_json::json!([])
     });
     let state = server.state();
     assert_eq!(state["sessions"], serde_json::json!({}), "{state}");
@@ -993,15 +994,12 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
     let entry: Value = serde_json::from_str(stdout.lines().last().unwrap()).unwrap();
     assert_eq!(entry["state"], "queued", "{stdout}");
     assert!(!record.exists());
-    let status = fixture.ok(&["status", &fixture.id("happy")]);
     assert_eq!(
         support::queued_entries(fixture.ok(&["queue"]))[0]["space_id"],
-        status["workspace"]["id"]
+        fixture.id("happy").as_str()
     );
-    assert_eq!(
-        status["cleanup_reason"]["reason"], "queued_agent",
-        "{status}"
-    );
+    let cleanup = fixture.section(&fixture.id("happy"), "cleanup");
+    assert_eq!(cleanup["reason"]["reason"], "queued_agent", "{cleanup}");
     fixture.ok(&["rm", "--wait", &fixture.id("first"), "--yes"]);
     first.wait().unwrap();
     let happy = fixture.id("happy");

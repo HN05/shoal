@@ -68,7 +68,7 @@ impl Launch {
             if launches.iter_mut().any(|launch| launch.exited().is_some()) {
                 return Some(false);
             }
-            executions = fixture.ok(&["status", workspace])["executions"].clone();
+            executions = fixture.section(workspace, "usage")["executions"].clone();
             launches
                 .iter()
                 .all(|launch| launch.started(&executions))

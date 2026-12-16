@@ -184,7 +184,7 @@ fn assert_failed_labelling_refuses_launches(
         assert!(!fixture.root.path().join("new-agent-started").exists());
         assert_eq!(fixture.saved_record(id, "saved"), record);
         assert_eq!(
-            fixture.ok(&["status", &fixture.id("new-owner")])["executions"],
+            fixture.section(&fixture.id("new-owner"), "usage")["executions"],
             serde_json::json!([])
         );
     }
@@ -432,7 +432,7 @@ fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow:
         sent[2].contains(" --opened-in zmx --close-in zmx "),
         "{sent:?}"
     );
-    assert!(fixture.ok(&["status", &fixture.id("resumed")])["workspace"]["completion"].is_object());
+    assert!(fixture.space(&fixture.id("resumed"))["completion"].is_object());
     Ok(())
 }
 

@@ -81,10 +81,7 @@ fn a_failed_setup_elsewhere_names_its_commands_and_skip_runs_the_hook_there() {
         printed(&failed)
     );
     assert_eq!(read(path.join(".setup-ran")), "laptop");
-    assert_eq!(
-        laptop.ok(&["status", &there])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(laptop.space(&there)["state"], "failed");
     let inspection = hub.request(json!({"inspect_workspace": {"workspace": there}}));
     assert_eq!(
         inspection["data"]["machine"]["name"], "laptop",

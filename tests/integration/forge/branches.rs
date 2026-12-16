@@ -135,7 +135,7 @@ impl Branches {
         for (name, value) in env.as_object().unwrap() {
             command.env(name, value.as_str().unwrap());
         }
-        let path = self.fixture.ok(&["status", &id])["workspace"]["path"].clone();
+        let path = self.fixture.space(&id)["path"].clone();
         command.current_dir(PathBuf::from(path.as_str().unwrap()));
         let args = [&["--json", "branch", "delete"][..], args].concat();
         self.fixture.output(command.args(args))
@@ -510,11 +510,10 @@ fn an_agent_deletes_an_active_spaces_branch_only_within_its_scope() {
     branches.heads.insert("child", head(&child));
     for name in ["other", "finished"] {
         branches.fixture.ok(&["create", &repo, "--branch", name]);
-        let path =
-            branches.fixture.ok(&["status", &branches.fixture.id(name)])["workspace"]["path"]
-                .as_str()
-                .unwrap()
-                .to_owned();
+        let path = branches.fixture.space(&branches.fixture.id(name))["path"]
+            .as_str()
+            .unwrap()
+            .to_owned();
         commit(std::path::Path::new(&path), name);
         branches
             .heads

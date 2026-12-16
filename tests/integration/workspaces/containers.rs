@@ -78,7 +78,7 @@ fn release_stops_the_project_and_keeps_its_ports() {
     let space = fixture.id("worker");
     let started = fixture.ok(&["acquire", "containers", "--space", &space]);
     let port = started["services"][0]["ports"][0]["published"].clone();
-    let cleanup = || fixture.ok(&["status", &space])["cleanup_reason"]["reason"].clone();
+    let cleanup = || fixture.section(&space, "cleanup")["reason"]["reason"].clone();
     assert_eq!(cleanup(), "containers");
 
     fixture.ok(&["release", "containers", "--space", &space]);
@@ -111,7 +111,7 @@ fn a_workspaces_running_containers_count_in_its_usage() {
     // can measure the workspace's CPU before it reads the container, so wait
     // for the one that holds the container's memory.
     let usage = wait_for("the containers' usage", || {
-        let usage = fixture.ok(&["status", &space])["workspace"]["usage"].clone();
+        let usage = fixture.space(&space)["usage"].clone();
         let read = usage["cpu_percent"].is_number() && usage["memory_bytes"] != 0;
         read.then_some(usage)
     });
@@ -130,8 +130,8 @@ fn a_failed_start_is_recorded_and_retried_by_the_next_acquire() {
     let listed = fixture.ok(&["leases", "containers", "--space", &space]);
     let project = listed["projects"][0].clone();
     assert_eq!(project["state"], "failed");
-    let status = fixture.ok(&["status", &space]);
-    assert_eq!(status["cleanup_reason"]["reason"], "containers");
+    let status_cleanup = fixture.section(&space, "cleanup");
+    assert_eq!(status_cleanup["reason"]["reason"], "containers");
     fixture.ok(&["release", "--space", &space]);
     assert_eq!(commands(&fixture, &project["project"]), ["up", "stop"]);
 
@@ -286,7 +286,7 @@ fn setup_starts_the_project_once_the_workspace_is_ready() {
     assert_eq!(project["state"], "running");
     assert_eq!(project["acquirer"]["kind"], "user");
     assert_eq!(commands(&fixture, &project["project"]), ["up"]);
-    let status = fixture.ok(&["status", &space]);
+    let status = fixture.section(&space, "lease");
     assert_eq!(status["containers"]["project"], project["project"]);
 }
 
@@ -302,10 +302,7 @@ fn containers_that_do_not_start_fail_setup_until_it_is_retried() {
     ]);
     assert!(!failed.status.success(), "{}", printed(&failed));
     let space = fixture.id("worker");
-    assert_eq!(
-        fixture.ok(&["status", &space])["workspace"]["state"],
-        "failed"
-    );
+    assert_eq!(fixture.space(&space)["state"], "failed");
     let listed = fixture.ok(&["leases", "containers", "--space", &space]);
     assert_eq!(listed["projects"][0]["state"], "stopped");
     assert_eq!(
@@ -315,10 +312,7 @@ fn containers_that_do_not_start_fail_setup_until_it_is_retried() {
 
     fs::remove_file(fixture.root.path().join("compose-fail")).unwrap();
     fixture.ok(&["setup", &space]);
-    assert_eq!(
-        fixture.ok(&["status", &space])["workspace"]["state"],
-        "ready"
-    );
+    assert_eq!(fixture.space(&space)["state"], "ready");
     let listed = fixture.ok(&["leases", "containers", "--space", &space]);
     assert_eq!(listed["projects"][0]["state"], "running");
 }

@@ -64,7 +64,7 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
         fs::read_to_string(home.join("post-setup-ran")).unwrap(),
         format!("{}\nhooked\n", path.display())
     );
-    let inspection = fixture.ok(&["status", &fixture.id("hooked")]);
+    let inspection = fixture.section(&fixture.id("hooked"), "usage");
     assert_eq!(
         inspection["executions"],
         serde_json::json!([]),
@@ -92,9 +92,9 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
         .output()
         .unwrap();
     assert!(!output.status.success());
-    let failed = fixture.ok(&["status", &fixture.id("hook-fails")]);
-    assert_eq!(failed["workspace"]["state"], "ready");
-    let failed_path = Path::new(failed["workspace"]["path"].as_str().unwrap());
+    let failed = fixture.space(&fixture.id("hook-fails"));
+    assert_eq!(failed["state"], "ready");
+    let failed_path = Path::new(failed["path"].as_str().unwrap());
     assert!(!failed_path.join("agent-started").exists());
     assert_eq!(
         fixture.ok(&["setup", &fixture.id("hook-fails")])["state"],
@@ -115,8 +115,8 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
         fs::read_to_string(home.join("pre-remove-ran")).unwrap(),
         format!("{}\nhooked\n", path.display())
     );
-    let retained = fixture.ok(&["status", &fixture.id("hooked")]);
-    assert_eq!(retained["workspace"]["state"], "ready");
+    let retained = fixture.space(&fixture.id("hooked"));
+    assert_eq!(retained["state"], "ready");
     assert!(path.join("tracked").exists());
     fs::remove_file(path.join("fail-removal")).unwrap();
     fixture.ok(&["rm", "--wait", &fixture.id("hooked"), "--yes"]);
@@ -162,10 +162,11 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
         "test signing",
     ]);
     assert!(!output.status.success());
-    let inspection = fixture.ok(&["status", &fixture.id("hooked")]);
-    let lease = &inspection["resources"][0];
+    let inspection_usage = fixture.section(&fixture.id("hooked"), "usage");
+    let inspection_lease = fixture.section(&fixture.id("hooked"), "lease");
+    let lease = &inspection_lease["resources"][0];
     assert_eq!(lease["reason"], "test signing");
-    assert_eq!(inspection["executions"], serde_json::json!([]));
+    assert_eq!(inspection_usage["executions"], serde_json::json!([]));
     assert_eq!(
         fixture
             .run(&[
@@ -218,7 +219,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
             printed(&output)
         );
         assert_eq!(
-            fixture.ok(&["status", &fixture.id("hooked")])["resources"][0],
+            fixture.section(&fixture.id("hooked"), "lease")["resources"][0],
             *lease
         );
         assert!(path.exists());
@@ -282,7 +283,7 @@ while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
     wait_until("permit hook", || {
         fixture.root.path().join("hook-entered").exists()
     });
-    let leases = fixture.ok(&["status", &fixture.id("hooked")])["resources"].clone();
+    let leases = fixture.section(&fixture.id("hooked"), "lease")["resources"].clone();
     assert_eq!(leases.as_array().unwrap().len(), 1);
     assert_eq!(leases[0]["resource"], "signing");
     for args in [
@@ -450,9 +451,10 @@ test ! -f "$HOME/fail-before" || { echo 'prepare failed' >&2; exit 7; }
         "hooked",
     ]);
     assert!(!output.status.success());
-    let inspection = fixture.ok(&["status", &fixture.id("hooked")]);
-    assert_eq!(inspection["workspace"]["state"], "failed");
-    assert_eq!(inspection["executions"], serde_json::json!([]));
+    let inspection = fixture.space(&fixture.id("hooked"));
+    let inspection_usage = fixture.section(&fixture.id("hooked"), "usage");
+    assert_eq!(inspection["state"], "failed");
+    assert_eq!(inspection_usage["executions"], serde_json::json!([]));
     assert_eq!(
         fs::read_to_string(home.join("setup-order")).unwrap(),
         "before\n"
@@ -466,7 +468,7 @@ test ! -f "$HOME/fail-before" || { echo 'prepare failed' >&2; exit 7; }
         fs::read_to_string(home.join("setup-order")).unwrap(),
         "before\nbefore\nsetup\n"
     );
-    let path = Path::new(inspection["workspace"]["path"].as_str().unwrap());
+    let path = Path::new(inspection["path"].as_str().unwrap());
     fs::write(
         path.join(".shoal.toml"),
         "hooks.pre_setup = '/usr/bin/true'\n",

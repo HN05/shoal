@@ -156,7 +156,7 @@ fn leftovers_reach_status_and_the_agent_hook_once() {
 
     fixture.restart();
     let leftovers = wait_for("the sweep to find the leftover", || {
-        let status = fixture.ok(&["status", &fixture.id("leaky")]);
+        let status = fixture.section(&fixture.id("leaky"), "usage");
         let leftovers = status["leftovers"].as_array().unwrap().clone();
         (!leftovers.is_empty()).then_some(leftovers)
     });
@@ -222,7 +222,7 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
     fixture.add("unused");
     for name in running {
         wait_until("execution registration", || {
-            !fixture.ok(&["status", &fixture.id(name)])["executions"]
+            !fixture.section(&fixture.id(name), "usage")["executions"]
                 .as_array()
                 .unwrap()
                 .is_empty()
@@ -245,7 +245,7 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
         ["first", "second"]
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("third")])["executions"]
+        fixture.section(&fixture.id("third"), "usage")["executions"]
             .as_array()
             .unwrap()
             .len(),
@@ -338,7 +338,7 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
     let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
     assert!(split.status.success(), "{}", printed(&split));
     let save_agent = |name: &str| {
-        let id = fixture.ok(&["status", &fixture.id(name)])["workspace"]["id"]
+        let id = fixture.space(&fixture.id(name))["id"]
             .as_str()
             .unwrap()
             .to_owned();
@@ -421,7 +421,7 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
     let split = scoped_command(&fixture, "child", &["create", "--branch", "grandchild"]);
     assert!(split.status.success(), "{}", printed(&split));
     let paths = ["child", "grandchild"].map(|name| {
-        let workspace = fixture.ok(&["status", &fixture.id(name)])["workspace"].clone();
+        let workspace = fixture.space(&fixture.id(name)).clone();
         fixture.save_last_session(
             workspace["id"].as_str().unwrap(),
             &format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
@@ -479,7 +479,7 @@ fn stopping_a_workspace_stops_the_workspaces_below_it() {
     fixture.add("parent");
     let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
     assert!(split.status.success(), "{}", printed(&split));
-    let child = fixture.ok(&["status", &fixture.id("child")])["workspace"].clone();
+    let child = fixture.space(&fixture.id("child")).clone();
     fixture.save_agent(
         child["id"].as_str().unwrap(),
         "child-agent",
@@ -489,7 +489,7 @@ fn stopping_a_workspace_stops_the_workspaces_below_it() {
     fixture.ok(&["resume", &fixture.id("child")]);
     wait_until("the restore", || path.join("restored").exists());
     let running = || {
-        fixture.ok(&["status", &fixture.id("child")])["executions"]
+        fixture.section(&fixture.id("child"), "usage")["executions"]
             .as_array()
             .unwrap()
             .iter()
@@ -562,7 +562,7 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
     ];
     let mut last_inspection = Value::Null;
     let ids = try_wait_for(|| {
-        let inspection = fixture.ok(&["status", &fixture.id("stopped")]);
+        let inspection = fixture.section(&fixture.id("stopped"), "usage");
         last_inspection = inspection.clone();
         let ids = inspection["executions"]
             .as_array()
@@ -592,7 +592,7 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
     assert!(
-        fixture.ok(&["status", &fixture.id("stopped")])["executions"]
+        fixture.section(&fixture.id("stopped"), "usage")["executions"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -679,7 +679,7 @@ fn status_shows_where_each_reported_session_keeps_its_transcript() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 
-    let status = fixture.ok(&["status", &fixture.id("talked")]);
+    let status = fixture.section(&fixture.id("talked"), "session");
     assert_eq!(
         status["transcripts"],
         serde_json::json!([{
@@ -698,7 +698,7 @@ fn status_shows_where_each_reported_session_keeps_its_transcript() {
     fs::create_dir_all(subagent.parent().unwrap()).unwrap();
     fs::write(&transcript, "{}\n").unwrap();
     fs::write(&subagent, "{}\n").unwrap();
-    let status = fixture.ok(&["status", &fixture.id("talked")]);
+    let status = fixture.section(&fixture.id("talked"), "session");
     let found = &status["transcripts"][0];
     assert_eq!(found["path"], transcript.to_str().unwrap(), "{status}");
     assert_eq!(
@@ -811,7 +811,7 @@ while True:
         printed(&output)
     );
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("worker")])["executions"],
+        fixture.section(&fixture.id("worker"), "usage")["executions"],
         serde_json::json!([])
     );
 }

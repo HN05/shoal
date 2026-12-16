@@ -452,7 +452,7 @@ fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
     );
 
     assert!(!fixture.run(&["repo", "move", "~/moved"]).status.success());
-    let running = fixture.ok(&["status", &fixture.id("moving")]);
+    let running = fixture.section(&fixture.id("moving"), "usage");
     assert!(
         !running["executions"].as_array().unwrap().is_empty(),
         "{running}"
@@ -840,7 +840,7 @@ fn repository_removal_deletes_local_checkout_workspaces_and_leases_and_stops_com
         .spawn()
         .unwrap();
     wait_until("execution registration", || {
-        !fixture.ok(&["status", &fixture.id("first")])["executions"]
+        !fixture.section(&fixture.id("first"), "usage")["executions"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -1178,8 +1178,8 @@ fn a_repository_that_keeps_its_refs_in_a_reftable_takes_workspaces() {
     fs::write(path.join("tracked"), "changed\n").unwrap();
     git(path, &["commit", "-qam", "work"]);
     let head = git(path, &["rev-parse", "HEAD"]);
-    let status = fixture.ok(&["status", &fixture.id("topic")]);
-    assert_eq!(status["workspace"]["branch"], "topic");
+    let status = fixture.space(&fixture.id("topic"));
+    assert_eq!(status["branch"], "topic");
     fixture.ok(&["rm", "--wait", &fixture.id("topic"), "--yes"]);
     assert!(!path.exists());
     assert_eq!(git(&repo, &["rev-parse", "refs/heads/topic"]), head);

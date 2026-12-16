@@ -34,11 +34,7 @@ fn start_laptop() -> Base {
 
 fn session_on(laptop: &Base) -> (String, PathBuf) {
     let space = workspace(laptop, "followed");
-    let path = PathBuf::from(
-        laptop.ok(&["status", &space])["workspace"]["path"]
-            .as_str()
-            .unwrap(),
-    );
+    let path = PathBuf::from(laptop.space(&space)["path"].as_str().unwrap());
     fs::write(
         path.join("agent.sh"),
         format!(
