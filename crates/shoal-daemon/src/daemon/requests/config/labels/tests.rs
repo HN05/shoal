@@ -63,7 +63,22 @@ async fn readers_count_only_visible_spaces_and_controls_edit_their_own_worktrees
         .repositories
         .register(checkout.to_str().unwrap().into(), None, None)
         .await?;
-    let lead = chat(&manager, "lead", "chat", Some(&repo), None).await;
+    use crate::config::permissions::{Acting, PermissionsConfig};
+    use crate::daemon::test_support::given_chat;
+    let confined = PermissionsConfig {
+        read_any_space: Some(Acting::Deny),
+        control_any_space: Some(Acting::Deny),
+        ..Default::default()
+    };
+    let lead = given_chat(
+        &manager,
+        "lead",
+        "chat",
+        Some(&repo),
+        None,
+        confined.clone(),
+    )
+    .await;
     let own = SpaceSelector::id(&lead.id);
     let caller = caller_in(&own);
     let change = SpaceChange {
@@ -92,7 +107,7 @@ async fn readers_count_only_visible_spaces_and_controls_edit_their_own_worktrees
     std::fs::write(child.path.join("new"), "changed")?;
     let dirty = read(&manager, &caller, None, Some("w:dirty")).await?;
     assert_eq!(dirty.entities.len(), 1, "{dirty:?}");
-    let other = chat(&manager, "other", "chat", Some(&repo), None).await;
+    let other = given_chat(&manager, "other", "chat", Some(&repo), None, confined).await;
     let other = caller_in(&SpaceSelector::id(&other.id));
     edit(&manager, &other, None, target, add("denied"))
         .await
