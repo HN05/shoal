@@ -277,6 +277,10 @@ fn apply_step(state: &mut State, number: u64, change: ThreadChange) {
 
 fn deliver(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.online);
+    if state.deferred {
+        ensure!(reply(state, Ok(Reply::RetryNotice)) == Disposition::Retry);
+        return Ok(());
+    }
     let number = state.queue[0];
     apply(state, number, queued_change(number));
     Ok(())

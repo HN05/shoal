@@ -1135,7 +1135,9 @@ the hub returns existing reservations to the source without granting its
 restore claim. The member accepts a reply only if it
 covers every pending change for that space. In one transaction it updates
 local receipts and assigns fresh delivery IDs to its own changes. A retry
-keeps both the order and the delivery IDs.
+keeps both the order and the delivery IDs. If another owner's change arrives
+before the receiver can compare the two orders, the receiver asks the hub
+to retry that delivery.
 
 A standalone importer keeps unresolved identities and adds a unique ID for
 each later local change. It creates no outbox work. Until the hub confirms

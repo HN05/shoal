@@ -50,7 +50,7 @@ module notices {
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,
     val n = queue.head()
-    val take = n > prior(n)
+    val take = not(deferred) and n > prior(n)
     all {
       applied' = if (take and n % 4 != 0) n else applied,
       restored' = if (take and n % 4 == 0) n else restored,

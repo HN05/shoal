@@ -134,7 +134,7 @@ pub(super) fn record_standalone(tx: &Write<'_>, space: &SpaceId, number: u64) {
     );
 }
 
-pub(super) fn supersedes(state: &State, space: &SpaceId, change: ThreadChange) -> bool {
+pub(super) fn order_pending(state: &State, space: &SpaceId, change: ThreadChange) -> bool {
     let ids = inherited(state, space);
     if (!ids.is_empty() || crate::pending_restores::pending(state, space))
         && outbox::supersedes(state, space, change)

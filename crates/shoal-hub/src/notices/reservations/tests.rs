@@ -127,7 +127,26 @@ async fn transfer(reconnect: Reconnect) -> Result<()> {
     }
     report_import(&hub, &daemon, &next, &laptop).await?;
     if !source_first {
+        let undo = notice(ThreadChange::Undone);
+        let id = NoticeId {
+            sender: laptop,
+            number: 15,
+        };
+        let reply = source.deliver_notice(&daemon, id, undo).await?;
+        assert!(matches!(reply, Reply::RetryNotice), "{reply:?}");
         confirm().await?;
+        let applied = source
+            .store
+            .write(|tx| {
+                Ok(take_thread_change(
+                    tx,
+                    &SpaceId::from("chat"),
+                    15,
+                    ThreadChange::Undone,
+                ))
+            })
+            .await?;
+        assert!(applied);
         assert!(crate::pending_restores::pending(
             &source.store.state(),
             &opener

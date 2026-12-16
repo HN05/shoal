@@ -73,7 +73,7 @@ pub fn take_thread_change(
     number: u64,
     change: ThreadChange,
 ) -> bool {
-    if reservations::supersedes(&tx.state(), opener, change) {
+    if reservations::order_pending(&tx.state(), opener, change) {
         return false;
     }
     record_receipt(tx, opener, number, change)
@@ -109,6 +109,9 @@ impl Hub {
                 order,
                 change,
             } => {
+                if reservations::order_pending(&self.store.state(), &opener, change) {
+                    return Ok(Reply::RetryNotice);
+                }
                 match daemon
                     .threads()
                     .apply_change(order.unwrap_or(id.number), opener, change)
