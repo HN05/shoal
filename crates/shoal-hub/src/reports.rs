@@ -332,16 +332,18 @@ impl Hub {
         if let Some(unmeasured) = unmeasured {
             self.tell_unreported(sink, unmeasured).await;
         }
+        let notice_floor = crate::notices::floor(&self.store.state());
         let mut numbering = match sink {
             Sink::Hub(own) => {
                 self.capacities
                     .keep((own, None), &report, capacity, medians);
                 let held = (held, repositories);
-                (self.record_report(daemon, (own, report), held, heard)).await?
+                (self.record_report(daemon, (own, report, notice_floor), held, heard)).await?
             }
             Sink::Link(calls) => {
                 let call = Call::Report {
                     report,
+                    notice_floor,
                     reserved: held.reserved,
                     kept: held.kept,
                     present: held.present,

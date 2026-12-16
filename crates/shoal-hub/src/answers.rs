@@ -113,6 +113,7 @@ impl Hub {
             }
             Call::Report {
                 report,
+                notice_floor,
                 reserved,
                 kept,
                 present,
@@ -138,7 +139,7 @@ impl Hub {
                 };
                 let held = (held, repositories);
                 Reply::Reported(
-                    self.record_report(&**daemon, (&member.id, report), held, heard)
+                    self.record_report(&**daemon, (&member.id, report, notice_floor), held, heard)
                         .await?,
                 )
             }

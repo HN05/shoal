@@ -323,6 +323,7 @@ pub enum Call {
     /// [`Reply::Reported`] and the numbers the hub keeps for the machine.
     Report {
         report: Report,
+        notice_floor: u64,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         reserved: Vec<SpaceNumber>,
         #[serde(

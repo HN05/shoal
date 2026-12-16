@@ -99,14 +99,19 @@ impl Hub {
     pub(super) async fn record_report(
         &self,
         daemon: &dyn Daemon,
-        (member, report): (&MemberId, Report),
+        (member, report, notice_floor): (&MemberId, Report, u64),
         (mut held, repositories): (Held, Option<Vec<RegisteredRepository>>),
         heard: Option<Revision>,
     ) -> Result<Numbering> {
         let member = member.clone();
+        anyhow::ensure!(
+            notice_floor <= i64::MAX as u64,
+            "the report's notice sequence is out of range"
+        );
         let reported = reported_spaces(&report);
         let (conflicts, overlaps, numbering, arrivals) = (self.store)
             .write(move |tx| {
+                crate::notices::observe(tx, notice_floor);
                 let refresh_completions = completion_owners::discard_stale(
                     &tx.state(),
                     &member,

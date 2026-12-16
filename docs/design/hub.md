@@ -1119,7 +1119,10 @@ their alert delivery IDs. Each receiver commits the sequence for the opener
 with the thread changes. It advances its own sequence past received changes
 when issuing the next notice.
 
-The hub also advances its sequence when admitting notices. A restore claim
+The hub also advances its sequence when admitting notices and recording
+directory reports. Each member reads its sequence after collecting the
+spaces to report. This covers a removal whose report reaches the hub
+before the outbox submits the removal notice. A restore claim
 returns that sequence so the former owner can restore a retained record
 before it hears of a later removal. While an offline restore awaits the
 hub's [confirmation](#the-pool), the outbox keeps its

@@ -220,6 +220,7 @@ async fn a_spare_the_directory_lists_no_space_with_routes_to_its_connected_holde
     let whole = (
         &laptop,
         shoal_protocol::hub::directory::Report::Whole(Vec::new()),
+        0,
     );
     let numbering = (hub.record_report(&daemon, whole, Default::default(), None))
         .await

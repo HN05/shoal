@@ -233,8 +233,9 @@ pub async fn report_restores(
     let mut held = crate::directory::Held::default();
     held.kept.restored = crate::pending_restores::ids(&member.store.state());
     let report = shoal_protocol::hub::directory::Report::Whole(Vec::new());
+    let floor = crate::notices::floor(&member.store.state());
     let numbering = hub
-        .record_report(daemon, (sender, report), (held, None), None)
+        .record_report(daemon, (sender, report, floor), (held, None), None)
         .await?;
     member
         .acknowledge_restores(numbering.accepted_restores, numbering.notice_floor)

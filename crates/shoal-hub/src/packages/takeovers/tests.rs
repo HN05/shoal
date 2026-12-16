@@ -137,7 +137,7 @@ async fn report_moved_away(hub: &Hub, member: &str, id: &str) {
     let member = MemberId::from(member.to_owned());
     (hub.record_report(
         &crate::stand_in::StandIn::default(),
-        (&member, Report::Whole(vec![space])),
+        (&member, Report::Whole(vec![space]), 0),
         (crate::directory::Held::default(), None),
         None,
     ))
