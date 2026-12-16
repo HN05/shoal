@@ -1,7 +1,7 @@
 -- Rows as v0.27.4, the floor, wrote them.
 BEGIN;
 PRAGMA defer_foreign_keys=ON;
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,setup_skipped,record) VALUES ('work','/work/0','topic','ready','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','refs/heads/main','/git/0',1,0,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,setup_skipped,record) VALUES ('work','/work/0','topic','ready','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','refs/heads/main','/git/0',1,0,'{"labels":["ios"]}');
 INSERT INTO workspaces(id,path,state,base_commit,git_dir,setup_finished,start_commit,made_for,setup_skipped,record) VALUES ('pinned','/work/1','failed','bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','/git/1',0,'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','{"ref":"v1"}',0,'{"error":"setup failed","lifecycle_generation":2}');
 INSERT INTO workspaces(id,path,state,base_commit,git_dir,setup_finished,start_commit,made_for,setup_skipped,record) VALUES ('review','/work/2','ready','cccccccccccccccccccccccccccccccccccccccc','/git/2',0,'cccccccccccccccccccccccccccccccccccccccc','{"pr":7}',1,'{}');
 INSERT INTO workspaces(id,path,branch,state,setup_finished,setup_skipped,pending_plan,record) VALUES ('new','/work/3','fresh','preparing',0,0,'{"source":{"base":"main","branch":{"name":"fresh","remote":"origin"},"kind":"existing"}}','{}');
