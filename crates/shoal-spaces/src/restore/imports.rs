@@ -103,6 +103,7 @@ impl Spaces {
     ) -> Result<RemovedSpace> {
         let id = import.space.space_id.clone();
         let claim = import.claim.clone();
+        let package_sequence = import.notice_sequence.issued;
         // Held until the hub answers, so no restore or move of the record
         // runs before this import knows what its claim did.
         let _record = self.claim_removal_records([&id]).await?;
@@ -116,7 +117,12 @@ impl Spaces {
                 return Ok(recorded);
             }
             Claim::Move(ticket) => daemon.claims().claim_moved(&id, ticket).await,
-            Claim::Takeover => daemon.claims().claim_taken_over(&id).await,
+            Claim::Takeover => {
+                daemon
+                    .claims()
+                    .claim_taken_over(&id, package_sequence)
+                    .await
+            }
         };
         match claimed {
             Ok(()) => {

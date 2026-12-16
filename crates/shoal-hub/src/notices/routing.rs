@@ -123,6 +123,7 @@ fn snapshot(
         machines,
         last: Channel::Accepted(id.sender.clone()).last(state),
         target,
+        former_owner: super::ownership::former_owner(state, id, notice),
     }
 }
 
@@ -130,6 +131,10 @@ fn apply(tx: &Write<'_>, decision: Decision, now: UnixTime) -> Result<Admission>
     Ok(match decision {
         Decision::Revoked => Admission::Revoked,
         Decision::Duplicate => Admission::Duplicate,
+        Decision::Superseded(cursor) => {
+            cursor::save(tx, cursor);
+            Admission::Duplicate
+        }
         Decision::NoRoute(cursor, space) => {
             cursor::save(tx, cursor);
             Admission::NoRoute(space)

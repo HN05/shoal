@@ -91,7 +91,7 @@ impl Hub {
         if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
             return Ok(());
         }
-        let claimed = self.claim_at_hub(daemon, id, (None, false)).await;
+        let claimed = self.claim_at_hub(daemon, id, (None, None)).await;
         let result = self.keep_claim(id, claimed).await;
         self.finish_import_claim(id, result).await
     }
@@ -121,7 +121,7 @@ impl Hub {
         id: &SpaceId,
         ticket: &MoveTicket,
     ) -> Result<(), ClaimFailure> {
-        let claimed = self.claim_at_hub(daemon, id, (Some(ticket), false)).await;
+        let claimed = self.claim_at_hub(daemon, id, (Some(ticket), None)).await;
         self.keep_claim(id, claimed).await
     }
 
@@ -130,8 +130,11 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
+        package_sequence: u64,
     ) -> Result<(), ClaimFailure> {
-        let claimed = self.claim_at_hub(daemon, id, (None, true)).await;
+        let claimed = self
+            .claim_at_hub(daemon, id, (None, Some(package_sequence)))
+            .await;
         self.keep_claim(id, claimed).await
     }
 
@@ -162,16 +165,18 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        (ticket, takeover): (Option<&MoveTicket>, bool),
+        (ticket, takeover_through): (Option<&MoveTicket>, Option<u64>),
     ) -> Result<(Option<SpaceNumber>, u64)> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            return self.record_space_claim(&own, id, (ticket, takeover)).await;
+            return self
+                .record_space_claim(&own, id, (ticket, takeover_through))
+                .await;
         }
         let call = Call::Claim {
             space: id.clone(),
             ticket: ticket.cloned(),
-            takeover,
+            takeover_through,
         };
         self.claim_through_hub(call).await
     }

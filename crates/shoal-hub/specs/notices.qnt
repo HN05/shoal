@@ -99,6 +99,10 @@ module notices {
 
   action newOwner = all {
     issued > 0, latest <= issued,
+    val through = issued
+    val late = issued + 2
+    val forwarded = [through, late].select(n => n <= through)
+    forwarded == [through],
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,

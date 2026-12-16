@@ -82,6 +82,24 @@ fn commit(state: &mut State, _: &Picks) -> Result<()> {
 fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
     let floor = accept(Channel::Issued, 0, state.issued).unwrap();
     let next = floor.number + 1;
+    let late = next + 1;
+    let snapshot = Snapshot {
+        machines: vec![(sender(), "Desk".into())],
+        last: state.accepted,
+        target: None,
+        former_owner: Some(crate::notices::ownership::FormerOwner {
+            through: state.issued,
+            issued: Some(late),
+        }),
+    };
+    let id = NoticeId {
+        sender: sender(),
+        number: late,
+    };
+    ensure!(matches!(
+        decide(snapshot, id, threads(late)),
+        Decision::Superseded(_)
+    ));
     apply(state, next, completion(next));
     Ok(())
 }
@@ -233,6 +251,7 @@ fn submit(state: &mut State, _: &Picks) -> Result<()> {
         machines: vec![(sender(), "Desk".into()), (hub.clone(), "Hub".into())],
         last: state.accepted,
         target: None,
+        former_owner: None,
     };
     let number = state.outbox[0];
     let id = NoticeId {

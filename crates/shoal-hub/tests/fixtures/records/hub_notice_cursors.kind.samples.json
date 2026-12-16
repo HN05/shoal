@@ -5,6 +5,15 @@
   },
   {
     "channel": {
+      "taken_over": [
+        "chat",
+        "desk"
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
       "accepted": "desk"
     },
     "number": 2

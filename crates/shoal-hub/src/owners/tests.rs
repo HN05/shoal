@@ -125,7 +125,13 @@ async fn a_takeover_issues_notices_after_changes_the_hub_already_accepted() -> R
     let machine = crate::stand_in::hub(&root, Default::default()).await;
     let _link = crate::test_support::join_stand_in(&machine, "desk", |call| {
         assert!(
-            matches!(call, Call::Claim { takeover: true, .. }),
+            matches!(
+                call,
+                Call::Claim {
+                    takeover_through: Some(10),
+                    ..
+                }
+            ),
             "{call:?}"
         );
         Reply::Claimed {
@@ -136,7 +142,7 @@ async fn a_takeover_issues_notices_after_changes_the_hub_already_accepted() -> R
     .await;
     let daemon = crate::stand_in::StandIn::default();
     machine
-        .claim_taken_over(&daemon, &SpaceId::from("chat"))
+        .claim_taken_over(&daemon, &SpaceId::from("chat"), 10)
         .await
         .unwrap();
     assert_eq!(crate::notices::floor(&machine.store.state()), 20);

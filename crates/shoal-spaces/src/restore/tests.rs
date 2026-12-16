@@ -979,8 +979,9 @@ impl crate::daemon::Claims for ClaimedBy {
     fn claim_taken_over<'a>(
         &'a self,
         id: &'a SpaceId,
+        package_sequence: u64,
     ) -> BoxFuture<'a, Result<(), crate::daemon::ClaimFailure>> {
-        crate::daemon::Claims::claim_taken_over(&Absent, id)
+        crate::daemon::Claims::claim_taken_over(&Absent, id, package_sequence)
     }
 
     fn settle_move<'a>(

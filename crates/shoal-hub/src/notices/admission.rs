@@ -17,11 +17,13 @@ pub(crate) struct Snapshot {
     pub(crate) machines: Vec<(MemberId, String)>,
     pub(crate) last: u64,
     pub(crate) target: Option<Target>,
+    pub(crate) former_owner: Option<super::ownership::FormerOwner>,
 }
 
 pub(crate) enum Decision {
     Revoked,
     Duplicate,
+    Superseded(Cursor),
     NoRoute(Cursor, SpaceId),
     Queue {
         cursor: Cursor,
@@ -35,6 +37,7 @@ pub(crate) fn decide(snapshot: Snapshot, id: NoticeId, mut notice: Notice) -> De
         machines,
         last,
         target,
+        former_owner,
     } = snapshot;
     let Some((_, name)) = machines.iter().find(|(member, _)| *member == id.sender) else {
         return Decision::Revoked;
@@ -42,6 +45,13 @@ pub(crate) fn decide(snapshot: Snapshot, id: NoticeId, mut notice: Notice) -> De
     let Some(cursor) = cursor::accept(Channel::Accepted(id.sender.clone()), last, id.number) else {
         return Decision::Duplicate;
     };
+    if let Some(previous) = former_owner
+        && previous
+            .issued
+            .is_none_or(|issued| issued > previous.through)
+    {
+        return Decision::Superseded(cursor);
+    }
     super::mark_files(&mut notice, name);
     let recipients = match &mut notice {
         Notice::Event { told, fallback } => {

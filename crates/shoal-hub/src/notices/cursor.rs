@@ -25,6 +25,7 @@ pub(crate) enum Channel {
     Restored(SpaceId),
     Completed(SpaceId),
     Undone(SpaceId),
+    TakenOver(SpaceId, MemberId),
     Reserved(SpaceId, NoticeId),
     Inherited(SpaceId, Vec<NoticeId>),
     Provisional(SpaceId, Provisional),
@@ -39,6 +40,7 @@ impl Channel {
             Self::Restored(space) => Key::new(format!("restored/{space}")),
             Self::Completed(space) => Key::new(format!("completed/{space}")),
             Self::Undone(space) => Key::new(format!("undone/{space}")),
+            Self::TakenOver(space, member) => Key::new(format!("taken_over/{space}/{member}")),
             Self::Reserved(space, id) => {
                 Key::new(format!("reserved/{space}/{}/{}", id.sender, id.number))
             }
@@ -125,6 +127,7 @@ fn samples() -> Vec<Cursor> {
     };
     [
         Channel::Issued,
+        Channel::TakenOver(SpaceId::from("chat"), member.clone()),
         Channel::Accepted(member),
         Channel::Applied(SpaceId::from("desk")),
         Channel::Restored(SpaceId::from("desk")),

@@ -71,6 +71,28 @@
         {
           "additionalProperties": false,
           "properties": {
+            "taken_over": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "$ref": "#/$defs/MemberId"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "taken_over"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "reserved": {
               "maxItems": 2,
               "minItems": 2,

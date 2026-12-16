@@ -181,7 +181,7 @@ impl Hub {
         &self,
         member: &MemberId,
         id: &SpaceId,
-        (ticket, takeover): (Option<&MoveTicket>, bool),
+        (ticket, takeover_through): (Option<&MoveTicket>, Option<u64>),
     ) -> Result<(Option<SpaceNumber>, u64)> {
         let (member, id, ticket) = (member.clone(), id.clone(), ticket.cloned());
         let run = self.claims.run().as_str().to_owned();
@@ -192,15 +192,15 @@ impl Hub {
                 if let Some(ticket) = &ticket {
                     tickets::record_claim(tx, &member, &id, ticket)?;
                 }
-                let follow_ups = match takeover {
-                    true => {
+                let follow_ups = match takeover_through {
+                    Some(through) => {
                         let connected = claims::Connected {
                             run: &run,
                             own: &own,
                         };
-                        claims::record_takeover(tx, &id, &member, connected)?
+                        claims::record_takeover(tx, &id, &member, connected, through)?
                     }
-                    false => {
+                    None => {
                         claims::ensure_not_handed_elsewhere(&tx.state(), &id, &member)?;
                         FollowUps::default()
                     }

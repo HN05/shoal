@@ -12,6 +12,7 @@ use crate::{Hub, daemon::Daemon, membership, outbox};
 
 pub(crate) mod admission;
 pub(crate) mod cursor;
+pub(crate) mod ownership;
 pub(crate) mod provisional;
 pub(crate) mod reservations;
 pub(crate) mod routing;

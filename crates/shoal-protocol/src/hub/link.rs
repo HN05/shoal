@@ -640,7 +640,7 @@ pub enum Call {
     RecordGrants { start_job: Option<SpaceId> },
     /// A machine's claim of `space`, which it imports, so that its report
     /// of the space takes the ID over. A claim with a move's `ticket` is
-    /// refused once that move's source settled it unclaimed. A `takeover` is
+    /// refused once that move's source settled it unclaimed. A takeover is
     /// refused once the space's machine is connected again. Answered with
     /// [`Reply::Claimed`] and the number the space keeps, if the hub lists
     /// it.
@@ -648,8 +648,7 @@ pub enum Call {
         space: SpaceId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ticket: Option<MoveTicket>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        takeover: bool,
+        takeover_through: Option<u64>,
     },
     /// A machine's claim of `space`, whose removal record it restores while
     /// the hub lists the space on a machine that reported it moved away, so

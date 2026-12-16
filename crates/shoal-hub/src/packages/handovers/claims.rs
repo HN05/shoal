@@ -30,6 +30,7 @@ pub(crate) fn record_takeover(
     id: &SpaceId,
     claimer: &MemberId,
     connected: Connected<'_>,
+    package_sequence: u64,
 ) -> Result<FollowUps> {
     let Some((owner, _)) = takeovers::owners_package(&tx.state(), id)? else {
         bail!("the hub keeps no package of space {id} to take it over from");
@@ -42,6 +43,9 @@ pub(crate) fn record_takeover(
         Ok(step) => step,
         Err(refused) => return Err(refusal(&tx.state(), id, refused)),
     };
+    if !matches!(step, decide::Step::Unchanged) {
+        crate::notices::ownership::take_over(tx, id, &owner, package_sequence);
+    }
     handovers::apply(tx, (&owner, id), recorded.as_ref(), &step)
 }
 

@@ -196,9 +196,9 @@ impl Hub {
             Call::Claim {
                 space,
                 ticket,
-                takeover,
+                takeover_through,
             } => {
-                let claim = (ticket.as_ref(), takeover);
+                let claim = (ticket.as_ref(), takeover_through);
                 let (number, notice_floor) =
                     self.record_space_claim(&member.id, &space, claim).await?;
                 Reply::Claimed {

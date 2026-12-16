@@ -27,7 +27,7 @@ async fn a_takeover_s_claim_needs_another_machine_s_package_while_it_is_offline(
         let (hub, claimer, space) = (hub.clone(), claimer.clone(), space.to_owned());
         async move {
             let space = SpaceId::from(space);
-            (hub.record_space_claim(&claimer, &space, (None, takeover))
+            (hub.record_space_claim(&claimer, &space, (None, takeover.then_some(0)))
                 .await)
                 .is_ok()
         }
@@ -61,7 +61,7 @@ async fn take_over_from_linked_laptop(hub: &Hub, handed: bool) -> Result<()> {
             run: &run,
             own: &own,
         };
-        record_takeover(tx, &plan, &desk, connected).map(drop)
+        record_takeover(tx, &plan, &desk, connected, 0).map(drop)
     });
     taken.await
 }
@@ -159,7 +159,67 @@ async fn a_space_its_offline_machine_reported_moved_away_is_not_taken_over() {
     );
     let kept = crate::packages::built_at_of(&hub.store.state(), &plan, &laptop).unwrap();
     assert!(kept.is_some());
-    let claimed = hub.record_space_claim(&desk, &plan, (None, true)).await;
+    let claimed = hub.record_space_claim(&desk, &plan, (None, Some(0))).await;
     assert!(claimed.is_err());
     assert!(takeovers(&hub).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_completion_after_the_package_cannot_override_the_new_owners_undo() -> Result<()> {
+    use shoal_protocol::hub::notices::{CompletionNotice, Notice, NoticeId, ThreadChange};
+    let root = tempfile::tempdir()?;
+    let hub = hub(&root, "", &["laptop", "desk", "observer"]).await;
+    let space = SpaceId::from("plan");
+    let laptop = MemberId::from("laptop");
+    let desk = MemberId::from("desk");
+    report(&hub, "laptop", &["plan"]).await;
+    send(&hub, "laptop", "plan", b"plan").await?;
+    hub.record_space_claim(&desk, &space, (None, Some(10)))
+        .await?;
+    report(&hub, "desk", &["plan"]).await;
+    hub.record_handover((&laptop, &space), Event::Retired)
+        .await?;
+    for (sender, number, change) in [
+        (&desk, 12, ThreadChange::Completed),
+        (&desk, 13, ThreadChange::Undone),
+        (&laptop, 10, ThreadChange::Completed),
+        (&laptop, 20, ThreadChange::Completed),
+        (&laptop, 20, ThreadChange::Completed),
+    ] {
+        let id = NoticeId {
+            sender: sender.clone(),
+            number,
+        };
+        let notice = Notice::Threads {
+            opener: space.clone(),
+            order: None,
+            change,
+        };
+        let reply = hub.accept_notice(id, notice).await?;
+        assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+    }
+    let calls = crate::test_support::held_calls(&hub.store.state());
+    let mut db = crate::test_support::with_machines(&[]);
+    let tx = crate::test_support::write(&mut db)?;
+    let mut seen = Vec::new();
+    for (receiver, call) in calls {
+        if receiver.as_str() != "observer" {
+            continue;
+        }
+        let Call::DeliverNotice {
+            id,
+            notice: Notice::Threads { opener, change, .. },
+        } = call
+        else {
+            panic!("{call:?}");
+        };
+        seen.push(id.number);
+        crate::notices::take_thread_change(&tx, &opener, id.number, change)?;
+    }
+    assert_eq!(seen, [12, 13, 10]);
+    assert_eq!(
+        crate::notices::sequence(&tx.state(), &space).completion,
+        Some(CompletionNotice::Undone(13))
+    );
+    Ok(())
 }

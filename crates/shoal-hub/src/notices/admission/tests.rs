@@ -17,6 +17,7 @@ fn snapshot() -> Snapshot {
         ],
         last: 2,
         target: None,
+        former_owner: None,
     }
 }
 

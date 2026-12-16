@@ -1147,7 +1147,11 @@ pub trait Claims: Send + Sync {
 
     /// Claims the space for this machine's takeover from the package the
     /// hub keeps.
-    fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>>;
+    fn claim_taken_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        package_sequence: u64,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>>;
 
     /// Returns whether `machine` claimed the space.
     fn settle_move<'a>(

@@ -1337,6 +1337,13 @@ A machine that last reported the space moved away runs it no longer, though
 the hub lists the space there until that machine reports its end. So no
 machine takes the space over from that machine's package.
 
+The takeover claim records the package’s last issued notice number for
+the former owner. The hub accepts delayed thread changes from that owner
+through the package’s number. For deferred changes it compares the original
+number behind the reservation. Later edits belong to the diverging copy.
+The hub acknowledges them without forwarding them. This limit survives
+retirement and ends when the machine regains ownership of the space.
+
 The machine it was taken from retires its copy through the removal path once
 its link opens. It alerts the user when its copy changed after the package.
 
