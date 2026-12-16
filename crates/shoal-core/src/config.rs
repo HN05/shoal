@@ -323,6 +323,10 @@ impl Config {
             crate::config::proxies::validate(&machine.proxies),
         )?;
         crate::config_error::at(&["machine", "root_dir"], self.root_dir(paths))?;
+        crate::config_error::at(
+            &["machine", "labels"],
+            shoal_protocol::labels::Owner::Machine.check(&machine.labels),
+        )?;
         crate::config_error::at(&["machine", "overload"], machine.overload.validate())?;
         crate::config_error::at(&["machine", "simulators"], machine.simulators.validate())?;
         crate::config_error::at(

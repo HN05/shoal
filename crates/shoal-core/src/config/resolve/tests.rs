@@ -64,6 +64,47 @@ fn local_settings_override_shared_repository_settings_above_the_checkout() -> an
     Ok(())
 }
 
+#[test]
+fn duplicate_labels_keep_both_layers_without_merging_other_settings() -> anyhow::Result<()> {
+    use shoal_protocol::labels::Labels;
+    let settings = |name: &str, capacity: u32| {
+        parse(&format!(
+            r#"
+        labels = ["mobile", "{name}", "mobile"]
+        [resources.phone]
+        labels = ["{name}"]
+        capacity = {capacity}
+        [agents.profiles.codex]
+        labels = ["{name}"]
+    "#
+        ))
+    };
+    let layers = ConfigLayers {
+        shared_repository: settings("ios", 5)?,
+        local_config: settings("gpu=amd", 2)?,
+        ..Default::default()
+    };
+    let global = Config::from_toml("")?;
+    let stack = global.stack(&layers)?;
+    assert_eq!(
+        stack.repository_labels().0["mobile"],
+        [
+            Source::Config(Layer::LocalConfig),
+            Source::Config(Layer::SharedRepository)
+        ]
+    );
+    assert_eq!(stack.profile_labels()["codex"].0.len(), 2);
+    let resolved = stack.resolve()?;
+    assert_eq!(resolved.labels.len(), 3);
+    assert_eq!(
+        resolved.resources["phone"].labels,
+        Labels::from(["ios".into(), "gpu=amd".into()])
+    );
+    assert_eq!(resolved.resources["phone"].capacity, 2);
+    parse("labels=['shared']").unwrap_err();
+    Ok(())
+}
+
 fn json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap()
 }

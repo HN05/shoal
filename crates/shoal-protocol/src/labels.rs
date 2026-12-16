@@ -1,0 +1,122 @@
+use crate::config::repo::ConfigLayer;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_selectors::Kind;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub type Labels = BTreeSet<String>;
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Owner {
+    Space,
+    Worktree,
+    Repository,
+    Machine,
+    Profile,
+    Resource,
+    Pr,
+    Issue,
+    Ci,
+    Thread,
+    Alert,
+}
+
+impl Owner {
+    pub fn check(self, labels: &Labels) -> anyhow::Result<()> {
+        for name in labels {
+            anyhow::ensure!(
+                !self.reserved(name),
+                "{name:?} is a read-only label on {self:?}"
+            );
+        }
+        Ok(())
+    }
+
+    fn reserved(self, name: &str) -> bool {
+        let kind = match self {
+            Self::Space => Kind::Space,
+            Self::Worktree => return matches!(name, "clean" | "dirty" | "detached" | "replica"),
+            Self::Repository => return name == "shared",
+            Self::Machine => {
+                if matches!(
+                    name,
+                    "linux"
+                        | "macos"
+                        | "arm64"
+                        | "x86_64"
+                        | "hub"
+                        | "always-on"
+                        | "intermittent"
+                        | "paused"
+                ) {
+                    return true;
+                }
+                Kind::Machine
+            }
+            Self::Profile | Self::Resource => return false,
+            Self::Pr => Kind::Pr,
+            Self::Issue if name == "assigned" => return true,
+            Self::Issue => Kind::Issue,
+            Self::Ci => Kind::Ci,
+            Self::Thread => Kind::Thread,
+            Self::Alert => Kind::Alert,
+        };
+        kind.filters().iter().any(|filter| filter.name() == name)
+    }
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Change {
+    pub add: Labels,
+    pub remove: Labels,
+}
+
+impl Change {
+    pub fn is_empty(&self) -> bool {
+        self.add.is_empty() && self.remove.is_empty()
+    }
+
+    pub fn check(&self, owner: Owner) -> anyhow::Result<()> {
+        owner.check(&self.add)?;
+        owner.check(&self.remove)
+    }
+
+    pub fn apply(&self, labels: &mut Labels) {
+        labels.extend(self.add.iter().cloned());
+        labels.retain(|label| !self.remove.contains(label));
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    State,
+    Record,
+    Forge,
+    Config(ConfigLayer),
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Sources(pub BTreeMap<String, Vec<Source>>);
+
+impl Sources {
+    pub fn insert(&mut self, label: impl Into<String>, source: Source) {
+        let sources = self.0.entry(label.into()).or_default();
+        if !sources.contains(&source) {
+            sources.push(source);
+        }
+    }
+
+    pub fn extend(&mut self, labels: &Labels, source: Source) {
+        for name in labels {
+            self.insert(name, source);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

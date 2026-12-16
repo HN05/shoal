@@ -170,6 +170,27 @@ pub fn scalar_entry<T: Serialize>(
     Ok(())
 }
 
+pub fn label_entry(
+    key: String,
+    sources: &[(&crate::labels::Labels, Layer)],
+    entries: &mut Vec<Entry>,
+) -> Result<()> {
+    let Some((_, layer)) = sources.iter().find(|(labels, _)| !labels.is_empty()) else {
+        return Ok(());
+    };
+    let labels: crate::labels::Labels = sources
+        .iter()
+        .flat_map(|(labels, _)| labels.iter().cloned())
+        .collect();
+    entries.push(Entry {
+        key,
+        value: serde_json::to_value(labels)?,
+        layer: *layer,
+        file: None,
+    });
+    Ok(())
+}
+
 pub fn list_entry<T: Serialize>(
     key: String,
     sources: &[(&Vec<T>, Layer)],

@@ -64,6 +64,8 @@ states!(LockMode: ValueEnum {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ResourceConfig {
+    #[serde(skip_serializing_if = "crate::labels::Labels::is_empty")]
+    pub labels: crate::labels::Labels,
     pub requires_approval: bool,
     pub approval_lifetime: Lifetime,
     pub kind: ResourceKind,
@@ -76,6 +78,7 @@ pub struct ResourceConfig {
 impl Default for ResourceConfig {
     fn default() -> Self {
         Self {
+            labels: Default::default(),
             requires_approval: false,
             approval_lifetime: Lifetime::Lease,
             kind: ResourceKind::Semaphore,

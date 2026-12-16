@@ -13,7 +13,11 @@ add `[machine]`, the settings that describe this machine. Nothing is thus
 declared twice, and a setting copies from one file to another. Every option
 outside `[machine]` may be set in any file.
 
-Each option resolves on its own, from the highest layer that sets it. One
+Label arrays on repositories, machines, agent profiles and resources form
+a union. Shoal keeps each source of a label for discovery. Labels on a
+profile stay with that profile even when another profile uses its launcher.
+
+Each other option resolves on its own, from the highest layer that sets it. One
 declaration of each option, the schema field with its kind, generates its
 built-in default, its merge, its resolved form and its provenance. A reported
 layer is therefore the one whose value is in use.

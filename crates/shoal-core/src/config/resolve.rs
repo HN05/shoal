@@ -16,6 +16,7 @@ use crate::config::{
     repo::{ConfigLayer as Layer, ConfigLayers, RepoConfig, Settings},
     same_as,
 };
+use shoal_protocol::labels::{Source, Sources};
 
 #[derive(Debug, Serialize)]
 pub struct Effective {
@@ -149,6 +150,7 @@ impl Stack {
     /// The settings in effect; fails when the layers combine into an invalid
     /// setting, such as a repository `ports.start` above the global `ports.end`.
     pub(crate) fn resolve(self) -> Result<Settings> {
+        let resources = self.resource_labels();
         let configs = self.layers.map(|(config, _)| config);
         let (mut base, repository) = levels(&configs);
         base.validate_resources().context("layered global config")?;
@@ -159,9 +161,46 @@ impl Stack {
             .validate_resources()
             .context("layered repository config")?;
         base.merge(repository, Merge::RepositoryOverGlobal);
+        for (name, resource) in &mut base.resources {
+            resource.labels = resources[name].0.keys().cloned().collect();
+        }
         let settings = base.resolve("")?;
         crate::config_error::at(&["ports"], settings.ports.validate())?;
         Ok(settings)
+    }
+
+    pub fn repository_labels(&self) -> Sources {
+        let mut labels = Sources::default();
+        for (config, layer) in self.sources() {
+            labels.extend(&config.labels, Source::Config(layer));
+        }
+        labels
+    }
+
+    pub fn profile_labels(&self) -> BTreeMap<String, Sources> {
+        let mut profiles = BTreeMap::<String, Sources>::new();
+        for (config, layer) in self.sources() {
+            for (name, profile) in &config.agents.profiles {
+                profiles
+                    .entry(name.clone())
+                    .or_default()
+                    .extend(&profile.labels, Source::Config(layer));
+            }
+        }
+        profiles
+    }
+
+    pub fn resource_labels(&self) -> BTreeMap<String, Sources> {
+        let mut resources = BTreeMap::<String, Sources>::new();
+        for (config, layer) in self.sources() {
+            for (name, resource) in &config.resources {
+                resources
+                    .entry(name.clone())
+                    .or_default()
+                    .extend(&resource.labels, Source::Config(layer));
+            }
+        }
+        resources
     }
 
     pub fn report(&self) -> Result<Vec<Entry>> {
