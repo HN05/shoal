@@ -207,11 +207,13 @@ impl Work {
             return None;
         };
         let build = self.measured() || self.arrival.kind == WaitKind::Job;
+        let estimate = self.estimate.map(|estimate| cap.estimate(estimate));
+        let expected = estimate.map_or(0, |estimate| estimate.memory);
+        let margin =
+            (estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
         build.then(|| timeline::Running {
-            margin: 0,
-            holds: cap
-                .memory(self.expected().unwrap_or(0))
-                .max(self.arrival.peak),
+            margin: capacity::unused_margin(expected, margin, self.arrival.peak),
+            holds: expected.max(self.arrival.peak),
             ends_in: ends.map(|ends| ends.duration_since(now)),
         })
     }

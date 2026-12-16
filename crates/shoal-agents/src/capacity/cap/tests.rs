@@ -57,5 +57,4 @@ fn a_running_build_above_the_machine_reserves_no_more_than_it() {
     assert_eq!(agents.command_reservation, 4 * GIB);
     assert_eq!(agents.margin_reserve, 37 * GIB);
     assert_eq!(agents.job_reservation, 41 * GIB);
-    assert_eq!(agents.margins, 37 * GIB);
 }

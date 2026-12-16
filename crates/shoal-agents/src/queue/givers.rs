@@ -13,7 +13,7 @@ use super::state::{PauseState, RunningMeasured};
 use super::target::{Giver, Giving};
 use super::timeline::Running;
 use crate::Agents;
-use crate::capacity::MachineCap;
+use crate::capacity::{self, MachineCap};
 use crate::control::idle_stop::Candidate;
 use crate::daemon::Daemon;
 use crate::engagement::FLOOR;
@@ -32,12 +32,13 @@ pub struct Ranked {
 impl Agents {
     /// The running work that gives its memory back, each with what it holds
     /// and has yet to use, at `now`, where an agent's start counts at
-    /// `agent` and a build at no more than `cap`.
+    /// `agent`, a build at no more than `cap`, and the running builds'
+    /// margins pool into `pool`.
     pub async fn memory_givers(
         &self,
         daemon: &dyn Daemon,
         now: UnixTime,
-        (agent, cap): (u64, MachineCap),
+        (agent, cap, pool): (u64, MachineCap, u64),
     ) -> Result<Ranked> {
         // An agent with work in flight outside its process group counts as
         // working, as its sleep would find it.
@@ -49,7 +50,7 @@ impl Agents {
         let order = self.stop_order(daemon, &turns).await;
         let owned = self.owned_memory(turns.keys().cloned().collect()).await?;
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
-            .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run.capped(cap))?)))
+            .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run.capped(cap), pool)?)))
             .collect();
         let mut givers = Vec::new();
         let mut builds = Vec::new();
@@ -202,16 +203,16 @@ pub(crate) struct CommandGiver {
 }
 
 impl CommandGiver {
-    /// What `run` gives back and how long it has left, none while its
-    /// pause has yet to show what its reclaim freed or when it was started
-    /// by hand.
-    pub(crate) fn of(run: &RunningMeasured) -> Option<Self> {
+    /// What `run` gives back beside running builds whose margins pool into
+    /// `pool`, and how long it has left, none while its pause has yet to
+    /// show what its reclaim freed or when it was started by hand.
+    pub(crate) fn of(run: &RunningMeasured, pool: u64) -> Option<Self> {
         if run.by_hand {
             return None;
         }
         let overran = run.runs_for.is_some_and(|runs_for| run.active > runs_for);
         Some(Self {
-            gives: command_gives(run)?,
+            gives: command_gives(run, pool)?,
             ends_in: Running::command(run).and_then(|running| running.ends_in),
             settling: run.active < SHOWS_SIZE,
             overran_booking: run.backfilled && overran,
@@ -234,12 +235,15 @@ impl CommandGiver {
 }
 
 /// What the admitted command `run` gives back by a pause or a stop: what
-/// it holds and has yet to use while it runs, and what stays in RAM once
-/// paused. A command whose pause has yet to show what its reclaim freed
-/// gives nothing more meanwhile.
-pub(crate) fn command_gives(run: &RunningMeasured) -> Option<u64> {
+/// it holds and has yet to use while it runs, its margin only what it
+/// releases of the running builds' margins pooled into `pool`, and what
+/// stays in RAM once paused. A command whose pause has yet to show what
+/// its reclaim freed gives nothing more meanwhile.
+pub(crate) fn command_gives(run: &RunningMeasured, pool: u64) -> Option<u64> {
+    let margin = capacity::unused_margin(run.expected, run.margin, run.using);
+    let released = capacity::released_from_pool(pool, margin);
     match run.pause {
-        PauseState::Running => Some(run.expected.max(run.using)),
+        PauseState::Running => Some(run.expected.max(run.using) - margin + released),
         PauseState::Reclaiming { .. } => None,
         PauseState::Paused { .. } => Some(run.using),
     }

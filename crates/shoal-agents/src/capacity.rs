@@ -109,10 +109,6 @@ pub struct Agents {
     /// [`pooled_margin`] says: the reserve their mispredictions take
     /// together.
     pub margin_reserve: u64,
-    /// What the estimates of the jobs, commands and seed builds running
-    /// add for how far their predictions miss: admission's reserve for
-    /// mispredictions.
-    pub margins: u64,
     /// Time since the newest agent, job or start began.
     pub newest: Option<Duration>,
 }
@@ -333,7 +329,6 @@ pub struct Footprint {
 }
 
 impl Footprint {
-    /// The footprint `estimate` predicts.
     pub fn of(estimate: &shoal_protocol::runs::Estimate) -> Self {
         Self {
             whole: estimate.memory,
@@ -349,7 +344,6 @@ impl Footprint {
         }
     }
 
-    /// The footprint as admission counts it under `cap`.
     pub fn capped(self, cap: MachineCap) -> Self {
         Self {
             whole: cap.memory(self.whole),
@@ -402,9 +396,8 @@ impl Agents {
         if activity == Activity::Paused {
             return;
         }
-        if let Activity::Measured { margin, .. } = activity {
+        if let Activity::Measured { .. } = activity {
             self.commands += 1;
-            self.margins = self.margins.saturating_add(margin);
             return;
         }
         self.total += 1;
@@ -434,11 +427,8 @@ impl Agents {
                 }
                 age
             }
-            Activity::Job { age, cost, .. } => {
+            Activity::Job { age, .. } => {
                 self.jobs += 1;
-                let margin = cost.estimate.and_then(|estimate| estimate.margin);
-                let margin = margin.map_or(0, |margin| margin.memory);
-                self.margins = self.margins.saturating_add(margin);
                 age
             }
             Activity::Measured { .. }
@@ -483,10 +473,9 @@ impl YetToUse {
     /// What a build expected to use `expected` bytes, `margin` of them for
     /// how far its predictions miss, that holds `using` has yet to use.
     fn of(expected: u64, margin: u64, using: u64) -> Self {
-        let left = expected.saturating_sub(using);
-        let margin = margin.min(left);
+        let margin = unused_margin(expected, margin, using);
         Self {
-            central: left - margin,
+            central: expected.saturating_sub(using) - margin,
             margin,
         }
     }
@@ -526,16 +515,54 @@ fn command_yet_to_use(activity: Activity, agent: u64) -> Option<YetToUse> {
 /// misses, and the sum of the margins would reserve for every build
 /// missing at once. One build keeps its whole margin.
 pub fn pooled_margin(margins: impl IntoIterator<Item = u64>) -> u64 {
-    let squares = (margins.into_iter()).fold(0u128, |sum, margin| {
-        sum.saturating_add(u128::from(margin) * u128::from(margin))
-    });
-    u64::try_from(squares.isqrt()).unwrap_or(u64::MAX)
+    PooledMargins::of(margins).pool()
+}
+
+/// Margins as [`pooled_margin`] pools them, from which builds leave as
+/// they end, whatever their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PooledMargins(u128);
+
+impl PooledMargins {
+    pub fn of(margins: impl IntoIterator<Item = u64>) -> Self {
+        Self((margins.into_iter()).fold(0, |sum, margin| sum.saturating_add(square(margin))))
+    }
+
+    pub fn remove(&mut self, margins: impl IntoIterator<Item = u64>) {
+        for margin in margins {
+            self.0 = self.0.saturating_sub(square(margin));
+        }
+    }
+
+    pub fn pool(self) -> u64 {
+        u64::try_from(self.0.isqrt()).unwrap_or(u64::MAX)
+    }
+}
+
+fn square(bytes: u64) -> u128 {
+    u128::from(bytes) * u128::from(bytes)
 }
 
 /// What a build whose margin is `margin` adds to the reserve that running
 /// builds' margins pooled into `pool` take.
 pub fn added_to_pool(pool: u64, margin: u64) -> u64 {
     pooled_margin([pool, margin]).saturating_sub(pool)
+}
+
+/// What a running build whose margin has `margin` left gives back of the
+/// reserve that running builds' margins pooled into `pool` take, once it
+/// ends or gives its memory back.
+pub fn released_from_pool(pool: u64, margin: u64) -> u64 {
+    let mut rest = PooledMargins::of([pool]);
+    rest.remove([margin]);
+    pool.saturating_sub(rest.pool())
+}
+
+/// What a build expected to use `expected` bytes, `margin` of them for how
+/// far its predictions miss, that holds `using` has yet to use of its
+/// margin, which it uses last.
+pub fn unused_margin(expected: u64, margin: u64, using: u64) -> u64 {
+    margin.min(expected.saturating_sub(using))
 }
 
 /// One reading of the machine's memory as admission takes it.

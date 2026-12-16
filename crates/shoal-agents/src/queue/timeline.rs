@@ -7,7 +7,7 @@ use std::time::Duration;
 use shoal_protocol::time::UnixTime;
 
 use super::state::{PauseState, RunningMeasured};
-use crate::capacity::Activity;
+use crate::capacity::{self, Activity};
 
 /// The running jobs, commands and seed builds as one admission pass reads
 /// them.
@@ -27,8 +27,9 @@ pub struct Timeline {
 pub struct Running {
     /// What it holds in RAM and has yet to use, which its end frees.
     pub holds: u64,
-    /// What its estimate adds for how far its predictions miss, which swap
-    /// on disk may hold until it ends.
+    /// What it has yet to use of what its estimate adds for how far its
+    /// predictions miss, which joins the running builds' pooled reserve,
+    /// and which swap on disk may hold until it ends.
     pub margin: u64,
     /// How long until it is predicted to end, its margin included; none
     /// while how long it takes is unknown, and once it ran past that.
@@ -51,7 +52,8 @@ impl Running {
     /// it then waits to resume as waiting work does.
     pub fn command(run: &RunningMeasured) -> Option<Self> {
         let outlasting = run.swapped.saturating_add(run.cached);
-        let holds = (frees(run.expected, run.using, outlasting), run.margin);
+        let margin = capacity::unused_margin(run.expected, run.margin, run.using);
+        let holds = (frees(run.expected, run.using, outlasting), margin);
         (run.pause == PauseState::Running).then(|| Self::of(holds, run.active, run.runs_for))
     }
 
@@ -75,6 +77,7 @@ impl Running {
         let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());
         let margin =
             (cost.estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
+        let margin = capacity::unused_margin(expected, margin, using);
         Some(Self::of((holds, margin), age, runs_for))
     }
 }
@@ -116,7 +119,8 @@ pub enum Pass {
 impl Timeline {
     /// When a build that needs more than `needed` bytes starts, where
     /// `free` is left now and each running build's end frees what it
-    /// holds, less the margin of it that swap on disk held. Once no build
+    /// holds, its margin only what it releases of the running builds'
+    /// pooled reserve, less what swap on disk held of that. Once no build
     /// runs, the first starts whatever it needs, so it starts by the last
     /// predicted end. Nothing running predicts nothing. Builds that end
     /// together free their memory together. The memory left beside it
@@ -126,13 +130,18 @@ impl Timeline {
             .filter(|run| run.ends_in.is_some())
             .collect();
         ends.sort_unstable_by_key(|run| run.ends_in);
-        let mut margins = (self.running.iter()).fold(0, |sum, run| sum + u128::from(run.margin));
+        let mut squares = capacity::PooledMargins::of(self.running.iter().map(|run| run.margin));
         let mut free = free;
         for ending in ends.chunk_by(|one, other| one.ends_in == other.ends_in) {
-            let covered = self.covered(margins);
-            margins -= (ending.iter()).fold(0, |sum, run| sum + u128::from(run.margin));
-            let frees = (ending.iter()).fold(0, |sum, run| sum + i128::from(run.holds));
-            free += frees - (covered - self.covered(margins));
+            let before = squares.pool();
+            squares.remove(ending.iter().map(|run| run.margin));
+            let after = squares.pool();
+            // Their margins free only what they release of the pool.
+            let frees = (ending.iter()).fold(0, |sum, run| {
+                sum + i128::from(run.holds.saturating_sub(run.margin))
+            });
+            let released = i128::from(before - after);
+            free += frees + released - (self.covered(before) - self.covered(after));
             if free > i128::from(needed) {
                 let spare = free - i128::from(needed) - 1;
                 return Booking::At {
@@ -147,9 +156,10 @@ impl Timeline {
         }
     }
 
-    /// What swap on disk holds of running builds' `margins`.
-    fn covered(&self, margins: u128) -> i128 {
-        i128::try_from(margins.min(u128::from(self.swap))).unwrap_or(i128::MAX)
+    /// What swap on disk holds of running builds' margins pooled into
+    /// `pool`.
+    fn covered(&self, pool: u64) -> i128 {
+        i128::from(pool.min(self.swap))
     }
 
     /// When `after` has passed since the pass.

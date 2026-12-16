@@ -187,17 +187,17 @@ fn a_build_s_end_frees_only_what_it_holds_in_ram() {
 
 #[test]
 fn builds_that_end_together_free_their_memory_together() {
-    // Two builds end at once: one frees 8 GiB, the other 1 GiB but takes
+    // Two builds end at once: one frees 8 GiB, the other 5 GiB but takes
     // back the 4 GiB of swap that held its margin. Beside 8 GiB free, a
-    // 12 GiB build has 13 GiB then, not the 16 GiB the first end alone
-    // would show.
+    // 12 GiB build has 17 GiB then, not the 16 GiB the first end alone
+    // would show, nor the 21 GiB both ends would without the swap.
     let ending = |holds, margin| Running {
         holds,
         margin,
         ends_in: Some(5 * MINUTE),
     };
     let timeline = Timeline {
-        running: vec![ending(8 * GIB, 0), ending(GIB, 4 * GIB)],
+        running: vec![ending(8 * GIB, 0), ending(5 * GIB, 4 * GIB)],
         swap: 4 * GIB,
         ..timeline(&[])
     };
@@ -208,10 +208,10 @@ fn builds_that_end_together_free_their_memory_together() {
         booking,
         Booking::At {
             after: 5 * MINUTE,
-            spare: GIB - 1
+            spare: 5 * GIB - 1
         }
     );
-    assert_eq!(booking.passes(3 * GIB, None), None);
+    assert_eq!(booking.passes(6 * GIB, None), None);
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn bookings() -> impl proptest::strategy::Strategy<Value = (Timeline, u64, i128)
         (0..8u64, 0..4u64, proptest::option::of(0..6u64)).prop_map(|(holds, margin, ends_in)| {
             Running {
                 holds: holds * GIB,
-                margin: margin * GIB,
+                margin: margin.min(holds) * GIB,
                 ends_in: ends_in.map(|minutes| MINUTE * minutes as u32),
             }
         });
@@ -321,20 +321,22 @@ fn bookings() -> impl proptest::strategy::Strategy<Value = (Timeline, u64, i128)
 }
 
 /// What is free once every build predicted to end by `at` has, recounted
-/// from scratch: what they hold, less the swap cover their margins lose.
+/// from scratch: what they hold beside their margins, what their margins
+/// release of the running builds' pooled margins, less the swap cover
+/// that pool loses.
 fn free_at(timeline: &Timeline, free: i128, at: Duration) -> i128 {
     let ended = |run: &Running| run.ends_in.is_some_and(|ends_in| ends_in <= at);
-    let cover = |runs: &mut dyn Iterator<Item = &Running>| {
-        let margins: u128 = runs.map(|run| u128::from(run.margin)).sum();
-        i128::try_from(margins.min(u128::from(timeline.swap))).unwrap()
+    let pool = |runs: &mut dyn Iterator<Item = &Running>| {
+        i128::from(crate::capacity::pooled_margin(runs.map(|run| run.margin)))
     };
-    let before = cover(&mut timeline.running.iter());
-    let after = cover(&mut timeline.running.iter().filter(|run| !ended(run)));
+    let before = pool(&mut timeline.running.iter());
+    let after = pool(&mut timeline.running.iter().filter(|run| !ended(run)));
+    let cover = |pool: i128| pool.min(i128::from(timeline.swap));
     let freed: i128 = (timeline.running.iter())
         .filter(|run| ended(run))
-        .map(|run| i128::from(run.holds))
+        .map(|run| i128::from(run.holds - run.margin))
         .sum();
-    free + freed - (before - after)
+    free + freed + (before - after) - (cover(before) - cover(after))
 }
 
 proptest::proptest! {
@@ -371,4 +373,33 @@ proptest::proptest! {
             proptest::prop_assert!(!fits(end), "fits at {end:?} before {after:?}");
         }
     }
+}
+
+/// Two builds' 6 GiB margins pool into 8.49 GiB, so the end of one
+/// releases only the 2.49 GiB the other leaves of that, beside the 4 GiB
+/// it holds of its median.
+#[test]
+fn a_build_s_end_frees_only_what_its_margin_releases_of_the_pool() {
+    let run = |ends_in| Running {
+        holds: 10 * GIB,
+        margin: 6 * GIB,
+        ends_in: Some(ends_in),
+    };
+    let timeline = Timeline {
+        running: vec![run(5 * MINUTE), run(60 * MINUTE)],
+        ..timeline(&[])
+    };
+    let released = crate::capacity::pooled_margin([6 * GIB, 6 * GIB]) - 6 * GIB;
+
+    let booking = timeline.booking(6 * GIB, 0);
+
+    let first = 4 * GIB + released;
+    assert!(first < 7 * GIB, "{first}");
+    assert_eq!(
+        booking,
+        Booking::At {
+            after: 5 * MINUTE,
+            spare: first - 6 * GIB - 1
+        }
+    );
 }

@@ -167,6 +167,13 @@ pass starts joins it. A build keeps the margin it has yet to use, which it
 uses last: one past its central prediction has used part of it. Its own
 estimate keeps its whole margin, so its runs calibrate it as before.
 
+Whatever counts memory a running build frees counts its margin as only what
+it releases of the pool: its end in [Bookings](#bookings), and its pause or
+stop in [Work that gives memory back](#work-that-gives-memory-back). Swap on
+disk covers the pool rather than the sum of the margins. A build the pass
+leaves out, as a stopped run before healthy readings recover, does not join
+the pool.
+
 Pooling lets a machine partly busy with long builds start more beside them,
 and grants their jobservers more tokens. A replay of a day on a 24 GiB
 machine cut the time work waited for memory or behind a booking by 7% and
@@ -313,7 +320,8 @@ that carry its identity, which its stop ends, and, while it warms up, the
 memory its start is counted at. A space's usage also counts what its sleep
 leaves running, such as its containers or a server a hook started, so a
 giver never reads it. A command gives what it holds and has yet to
-use; whether a pause can take it is judged by what it holds.
+use, its margin only what it releases of the [pooled reserve](#the-reserve);
+whether a pause can take it is judged by what it holds.
 
 A command that stops to give memory back names the work it gave it to: the
 first claimant above its band in rank order, else the first claimant. Its run's
@@ -372,8 +380,9 @@ cluster's nodes.
 
 Each pass predicts when each running build ends: its start plus its expected
 duration, its pauses left out. Its end frees what it holds in RAM and has yet
-to use, less the part of its margin that swap on disk held, since [the
-reserve](#the-reserve) then needs that swap no more. Its active page cache
+to use, its margin only what it releases of [the reserve](#the-reserve)'s
+pool, less the part of that pool that swap on disk held, since the reserve
+then needs that swap no more. Its active page cache
 stays in RAM once it ends, so its end frees none of it. The work slice's
 reading leaves that cache out once the build ends, as [Protection under a
 limit](protection.md#protection-under-a-limit) says, so under a limit the

@@ -658,7 +658,7 @@ impl Agents {
         limits.won = work.won(&slots, &held);
         let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
-            let counted = (budget.agent, limits.cap);
+            let counted = (budget.agent, limits.cap, limits.margin_pool);
             ranked = self.memory_givers(daemon, now, counted).await?;
         }
         limits.givers = ranked.givers_in_stop_order;

@@ -903,6 +903,29 @@ fn a_build_beside_running_builds_reserves_what_its_margin_adds_to_their_pool() {
     assert!(pooled(0).is_empty(), "alone, it keeps its whole margin");
 }
 
+/// A stopped command the pass leaves out until healthy readings recover
+/// does not join the pool, so the build after it still counts its whole
+/// margin.
+#[test]
+fn a_build_the_pass_leaves_out_does_not_join_the_pool() {
+    let measured = |id, after_stop| Waiting {
+        work: Work::Measured {
+            expected: Some(10 * GIB),
+            footprint: Some(capacity::Footprint {
+                whole: 10 * GIB,
+                central: 6 * GIB,
+            }),
+            runs_for: None,
+            after_stop,
+        },
+        ..job(id, 0)
+    };
+    let limits = dynamic(free(9 * GIB));
+    let queue = [measured("stopped", true), measured("next", false)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+}
+
 /// Each build the pass starts joins the pool, so the next adds less.
 #[test]
 fn builds_a_pass_starts_join_the_pool() {

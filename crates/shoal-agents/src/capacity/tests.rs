@@ -132,7 +132,6 @@ fn slots_count_by_how_far_their_memory_shows() {
             // 3 GiB left, the last of it its margin's.
             command_reservation: 2 * GIB,
             margin_reserve: GIB,
-            margins: GIB,
             newest: Some(MINUTE),
         }
     );

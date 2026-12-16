@@ -547,7 +547,10 @@ impl<'a> AdmissionPass<'a> {
             ..entry.clone()
         };
         match self.weigh_build(entry) {
-            Ok(()) => self.margin_pool = capacity::pooled_margin([self.margin_pool, work.margin()]),
+            Ok(Weighed::Started) => {
+                self.margin_pool = capacity::pooled_margin([self.margin_pool, work.margin()]);
+            }
+            Ok(Weighed::LeftOut) => {}
             Err(held) => {
                 let held = held.map(|held| needs_whole_machine(held, capped));
                 self.admission.hold(entry, held);
@@ -558,7 +561,7 @@ impl<'a> AdmissionPass<'a> {
     /// Weigh the build `entry`: it starts where it fits and passes any
     /// booking, and otherwise waits for what this returns, booking its
     /// start where it is the first to wait for memory.
-    fn weigh_build(&mut self, entry: &Waiting) -> Result<(), Unfit> {
+    fn weigh_build(&mut self, entry: &Waiting) -> Result<Weighed, Unfit> {
         let (memory, after_stop, slotted) = match entry.work {
             Work::Measured {
                 expected,
@@ -566,10 +569,10 @@ impl<'a> AdmissionPass<'a> {
                 ..
             } => (expected, after_stop, false),
             Work::Job { cost } | Work::PooledJob { cost } => (cost.memory(), false, true),
-            _ => return Ok(()),
+            _ => return Ok(Weighed::LeftOut),
         };
         if after_stop && !self.recovered {
-            return Ok(());
+            return Ok(Weighed::LeftOut);
         }
         let fit =
             (self.build_fit(entry)).map_err(|held| self.builds.held((memory, slotted), *held))?;
@@ -583,7 +586,7 @@ impl<'a> AdmissionPass<'a> {
         }
         self.recovered &= !after_stop;
         self.admission.admit_build(entry, &fit);
-        Ok(())
+        Ok(Weighed::Started)
     }
 
     /// What holds back the build `entry`, or how it fits.
@@ -775,6 +778,15 @@ struct Build {
     memory: Option<u64>,
     runs_for: Option<Duration>,
     job: bool,
+}
+
+/// What weighing a build decided, where nothing holds it back: that it
+/// starts, or that the pass leaves it out, as a stopped run while healthy
+/// readings have not recovered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Weighed {
+    Started,
+    LeftOut,
 }
 
 /// How a build fits: how it passes a booking, whether it starts only by
@@ -1497,9 +1509,9 @@ impl Agents {
         let activities: Vec<_> = (activities.into_iter())
             .map(|activity| cap.activity(activity))
             .collect();
-        let margins = capacity::Agents::count(activities.iter().copied()).margins;
+        let pool = capacity::Agents::count(activities.iter().copied()).margin_reserve;
         let reserve = capacity::Reserve {
-            covered: self.covered_reserve(daemon, margins),
+            covered: self.covered_reserve(daemon, pool),
             outside: outside_memory::margin(&self.store.state(), UnixTime::now()),
         };
         let sample = capacity::sample(&paths, overload, (&memory, reserve), &self.free_space);
@@ -1507,10 +1519,11 @@ impl Agents {
     }
 
     /// The bytes of the reserve for the running work's mispredictions,
-    /// `margins`, that free swap on disk holds, where `load` lets it.
-    fn covered_reserve(&self, daemon: &dyn Daemon, margins: u64) -> u64 {
-        match margins > 0 {
-            true => margins.min(self.reserve_swap(daemon)),
+    /// its margins pooled into `pool`, that free swap on disk holds, where
+    /// `load` lets it.
+    fn covered_reserve(&self, daemon: &dyn Daemon, pool: u64) -> u64 {
+        match pool > 0 {
+            true => pool.min(self.reserve_swap(daemon)),
             false => 0,
         }
     }
