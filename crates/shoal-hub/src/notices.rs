@@ -37,6 +37,9 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
     let number = cursor::issue(tx)?;
     if let Notice::Threads { opener, change, .. } = &notice {
         record_receipt(tx, opener, number, *change);
+        if standalone {
+            reservations::record_standalone(tx, opener, number);
+        }
     }
     if standalone {
         return Ok(None);
@@ -70,10 +73,7 @@ pub fn take_thread_change(
     number: u64,
     change: ThreadChange,
 ) -> bool {
-    if (crate::pending_restores::pending(&tx.state(), opener)
-        || !reservations::inherited(&tx.state(), opener).is_empty())
-        && outbox::supersedes(&tx.state(), opener, change)
-    {
+    if reservations::supersedes(&tx.state(), opener, change) {
         return false;
     }
     record_receipt(tx, opener, number, change)

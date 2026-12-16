@@ -42,15 +42,27 @@ fn capture(sent: Arc<Mutex<Vec<(u64, ThreadChange)>>>) -> impl Fn(Call) -> Reply
 #[tokio::test]
 async fn a_source_confirmed_after_export_keeps_its_completion_before_the_importers_undo()
 -> Result<()> {
-    transfer(true).await
+    transfer(Reconnect::SourceFirst).await
 }
 
 #[tokio::test]
 async fn an_importer_reserves_its_predecessors_order_before_the_source_reconnects() -> Result<()> {
-    transfer(false).await
+    transfer(Reconnect::ImporterFirst).await
 }
 
-async fn transfer(source_first: bool) -> Result<()> {
+#[tokio::test]
+async fn a_standalone_undo_survives_a_delayed_completion_before_and_after_reporting() -> Result<()>
+{
+    transfer(Reconnect::JoinAfterUndo).await
+}
+
+enum Reconnect {
+    SourceFirst,
+    ImporterFirst,
+    JoinAfterUndo,
+}
+
+async fn transfer(reconnect: Reconnect) -> Result<()> {
     let root = tempfile::tempdir()?;
     let other = tempfile::tempdir()?;
     let server = tempfile::tempdir()?;
@@ -78,7 +90,10 @@ async fn transfer(source_first: bool) -> Result<()> {
     let laptop = MemberId::from("laptop");
     let sent = Arc::new(Mutex::new(Vec::new()));
     let _desk = test_support::join_stand_in(&source, "desk", capture(sent.clone())).await;
-    let _laptop = test_support::join_stand_in(&next, "laptop", capture(sent.clone())).await;
+    let standalone = matches!(reconnect, Reconnect::JoinAfterUndo);
+    let source_first = !matches!(reconnect, Reconnect::ImporterFirst);
+    let join = || test_support::join_stand_in(&next, "laptop", capture(sent.clone()));
+    let mut link = if standalone { None } else { Some(join().await) };
     let opener = SpaceId::from("chat");
     source.defer_restore_claim(opener.clone()).await?;
     let exported = source
@@ -96,7 +111,7 @@ async fn transfer(source_first: bool) -> Result<()> {
     }
     next.store
         .write(move |tx| {
-            continue_sequence(tx, &SpaceId::from("chat"), exported)?;
+            continue_sequence(tx, false, &SpaceId::from("chat"), exported)?;
             record(tx, false, notice(ThreadChange::Restored))?;
             record(tx, false, notice(ThreadChange::Completed))?;
             record(tx, false, notice(ThreadChange::Undone))?;
@@ -105,6 +120,11 @@ async fn transfer(source_first: bool) -> Result<()> {
         .await?;
     next.send_outbox(&daemon).await;
     assert!(sent.lock().unwrap().is_empty());
+    if standalone {
+        assert_eq!(test_support::outbox_len(&next.store.state()), 0);
+        link = Some(join().await);
+        reject_delayed_close(&next).await?;
+    }
     report_import(&hub, &daemon, &next, &laptop).await?;
     if !source_first {
         confirm().await?;
@@ -115,7 +135,19 @@ async fn transfer(source_first: bool) -> Result<()> {
     }
     source.send_outbox(&daemon).await;
     next.send_outbox(&daemon).await;
+    drop(link);
     let changes = sent.lock().unwrap().clone();
+    if standalone {
+        assert_eq!(
+            changes,
+            [(11, ThreadChange::Restored), (12, ThreadChange::Completed)]
+        );
+        reject_delayed_close(&next).await?;
+        let after = sequence(&next.store.state(), &opener);
+        assert_eq!(after.completion, Some(CompletionNotice::Undone(15)));
+        assert!(after.deferred.is_empty(), "{after:?}");
+        return Ok(());
+    }
     assert_eq!(
         changes,
         [
@@ -147,6 +179,22 @@ async fn transfer(source_first: bool) -> Result<()> {
             Ok(())
         })
         .await
+}
+
+async fn reject_delayed_close(next: &crate::Hub) -> Result<()> {
+    let accepted = next
+        .store
+        .write(|tx| {
+            Ok(take_thread_change(
+                tx,
+                &SpaceId::from("chat"),
+                12,
+                ThreadChange::Completed,
+            ))
+        })
+        .await?;
+    assert!(!accepted);
+    Ok(())
 }
 
 async fn report_import(

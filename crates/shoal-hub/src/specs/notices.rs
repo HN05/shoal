@@ -12,7 +12,7 @@ use crate::{
     notices::{
         admission::{Decision, Snapshot, decide},
         cursor::{Channel, Receipts, accept},
-        reservations::{already_reserved, reserved_order},
+        reservations::{already_reserved, reserved_order, translated_order},
     },
     queue::delivery::{Disposition, disposition},
 };
@@ -36,7 +36,7 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 19] = [
+    let actions: [(&str, Action<State>); 20] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
@@ -46,6 +46,7 @@ fn replay() -> Replay<State, State> {
         ("removeAfterMove", remove_after_move),
         ("restoreOffline", restore_offline),
         ("importDeferred", import_deferred),
+        ("joinAfterUndo", join_after_undo),
         ("releasePredecessor", release_predecessor),
         ("restoreBeforeRemoval", restore_before_removal),
         ("restoreAfterMove", restore_after_move),
@@ -103,6 +104,28 @@ fn restore_before_removal(state: &mut State, _: &Picks) -> Result<()> {
     let reported = accept(Channel::Issued, state.issued, removal).unwrap();
     apply(state, reported.number + 1, ThreadChange::Restored);
     apply(state, removal, queued_change(removal));
+    Ok(())
+}
+
+fn join_after_undo(state: &mut State, _: &Picks) -> Result<()> {
+    ensure!(state.deferred && state.online);
+    state.deferred = false;
+    let mut floor = state.applied;
+    let mut assigned = Vec::new();
+    for number in 1..=5 {
+        floor = reserved_order(floor, 0)?;
+        assigned.push((
+            NoticeId {
+                sender: sender(),
+                number,
+            },
+            floor,
+        ));
+    }
+    let order = |number| translated_order(number, &assigned).unwrap();
+    apply(state, order(3), ThreadChange::Restored);
+    apply(state, order(5), ThreadChange::Undone);
+    apply(state, order(2), ThreadChange::Completed);
     Ok(())
 }
 

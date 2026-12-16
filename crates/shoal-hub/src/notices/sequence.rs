@@ -32,7 +32,12 @@ pub(crate) fn completion(state: &State, opener: &SpaceId) -> Option<CompletionNo
     }
 }
 
-pub fn continue_sequence(tx: &Write<'_>, opener: &SpaceId, sequence: NoticeSequence) -> Result<()> {
+pub fn continue_sequence(
+    tx: &Write<'_>,
+    hub: bool,
+    opener: &SpaceId,
+    sequence: NoticeSequence,
+) -> Result<()> {
     ensure!(
         sequence.issued <= i64::MAX as u64,
         "the package's notice sequence is out of range"
@@ -49,7 +54,7 @@ pub fn continue_sequence(tx: &Write<'_>, opener: &SpaceId, sequence: NoticeSeque
         advance(tx, channel, previous.number());
     }
     advance(tx, Channel::Issued, sequence.issued);
-    super::reservations::inherit(tx, opener, sequence.deferred, sequence.issued)
+    super::reservations::inherit(tx, hub, opener, sequence.deferred, sequence.issued)
 }
 
 pub(super) fn remember(tx: &Write<'_>, opener: &SpaceId, number: u64, change: ThreadChange) {

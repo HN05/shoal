@@ -1137,6 +1137,12 @@ covers every pending change for that space. In one transaction it updates
 local receipts and assigns fresh delivery IDs to its own changes. A retry
 keeps both the order and the delivery IDs.
 
+A standalone importer keeps unresolved identities and adds a unique ID for
+each later local change. It creates no outbox work. Until the hub confirms
+the order, local receipts protect against delayed changes from the previous
+owner. The first successful report translates those receipts to hub order.
+A further export carries any identities that still await confirmation.
+
 A removal carries the opener's last completion or undo.
 The receiver applies that decision first if its original sequence is new.
 This lets a removal that overtakes an undo close the thread for removal

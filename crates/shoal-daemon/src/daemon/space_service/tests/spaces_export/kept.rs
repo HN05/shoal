@@ -698,6 +698,7 @@ async fn exporting_before_confirmation_preserves_the_importers_undo() -> anyhow:
         .write(|tx| {
             shoal_hub::notices::continue_sequence(
                 tx,
+                true,
                 &SpaceId::from("earlier"),
                 NoticeSequence {
                     issued: 10,

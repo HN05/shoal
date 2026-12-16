@@ -14,12 +14,14 @@ use crate::daemon::config_state::ConfigState;
 pub(crate) struct NoticeWriter(pub(crate) Option<Arc<ConfigState>>);
 
 impl NoticeWriter {
-    fn record(&self, tx: &Write<'_>, notice: Notice) -> Result<Option<Wake>> {
-        let hub = self
-            .0
+    fn is_hub(&self) -> bool {
+        self.0
             .as_ref()
-            .is_some_and(|config| config.current().machine.hub.enabled);
-        shoal_hub::notices::record(tx, hub, notice)
+            .is_some_and(|config| config.current().machine.hub.enabled)
+    }
+
+    fn record(&self, tx: &Write<'_>, notice: Notice) -> Result<Option<Wake>> {
+        shoal_hub::notices::record(tx, self.is_hub(), notice)
     }
 }
 
@@ -49,7 +51,7 @@ impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
         opener: &shoal_ids::space_ids::SpaceId,
         sequence: shoal_protocol::hub::notices::NoticeSequence,
     ) -> Result<()> {
-        shoal_hub::notices::continue_sequence(tx, opener, sequence)
+        shoal_hub::notices::continue_sequence(tx, self.is_hub(), opener, sequence)
     }
 
     fn take_thread_change(

@@ -73,7 +73,7 @@ async fn a_package_cannot_claim_a_completion_after_its_last_notice() -> Result<(
     };
     let result = hub
         .store
-        .write(move |tx| continue_sequence(tx, &SpaceId::from("moved"), invalid))
+        .write(move |tx| continue_sequence(tx, false, &SpaceId::from("moved"), invalid))
         .await;
     assert!(result.is_err(), "{result:?}");
     Ok(())
@@ -92,7 +92,7 @@ async fn standalone_completion_after_import_prevents_a_delayed_undo_after_joinin
                 issued: 2,
                 completion: Some(CompletionNotice::Undone(2)),
             };
-            continue_sequence(tx, &opener, previous.clone())?;
+            continue_sequence(tx, false, &opener, previous.clone())?;
             assert_eq!(sequence(&tx.state(), &opener), previous);
             record(tx, false, change(ThreadChange::Completed))
         })

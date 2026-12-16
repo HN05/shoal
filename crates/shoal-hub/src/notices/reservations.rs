@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::notices::{CompletionNotice, Deferred, NoticeId, Reservations};
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::hub::notices::{
+    CompletionNotice, Deferred, NoticeId, Reservations, ThreadChange,
+};
 use shoal_store::{State, Write};
 
 use super::cursor::{self, Channel, Cursor, CursorKind, CursorWriter};
-use crate::{membership, outbox};
+use crate::outbox;
 
 pub(crate) fn inherited(state: &State, space: &SpaceId) -> Vec<NoticeId> {
     let key = Channel::Inherited(space.clone(), Vec::new()).key();
@@ -85,6 +87,7 @@ fn reserve_for(
 
 pub(super) fn inherit(
     tx: &Write<'_>,
+    hub: bool,
     space: &SpaceId,
     ids: Vec<NoticeId>,
     issued: u64,
@@ -97,7 +100,7 @@ pub(super) fn inherit(
             && ids.windows(2).all(|pair| pair[0].number < pair[1].number),
         "the package's deferred notices are outside their sequence"
     );
-    if membership::load(&tx.state()).is_some_and(|m| !m.revoked) {
+    if !hub {
         let channel = Channel::Inherited(space.clone(), ids);
         cursor::save(
             tx,
@@ -113,30 +116,84 @@ pub(super) fn inherit(
     Ok(())
 }
 
+pub(super) fn record_standalone(tx: &Write<'_>, space: &SpaceId, number: u64) {
+    let mut ids = inherited(&tx.state(), space);
+    if ids.is_empty() {
+        return;
+    }
+    ids.push(NoticeId {
+        sender: MemberId::generate(),
+        number,
+    });
+    cursor::save(
+        tx,
+        Cursor {
+            channel: Channel::Inherited(space.clone(), ids),
+            number,
+        },
+    );
+}
+
+pub(super) fn supersedes(state: &State, space: &SpaceId, change: ThreadChange) -> bool {
+    let ids = inherited(state, space);
+    if (!ids.is_empty() || crate::pending_restores::pending(state, space))
+        && outbox::supersedes(state, space, change)
+    {
+        return true;
+    }
+    if ids.is_empty() {
+        return false;
+    }
+    let receipts = cursor::Receipts::read(state, space);
+    let latest = match change {
+        ThreadChange::Completed | ThreadChange::Undone => receipts.applied,
+        ThreadChange::Removed { .. } | ThreadChange::Restored => {
+            receipts.applied.max(receipts.restored)
+        }
+    };
+    ids.iter().any(|id| id.number == latest)
+}
+
 pub(crate) fn confirm(tx: &Write<'_>, space: &SpaceId, assigned: &[(NoticeId, u64)]) -> Result<()> {
     let inherited = inherited(&tx.state(), space);
     let (prefix, local) = assigned.split_at(inherited.len());
     if !prefix.is_empty() {
         translate_completion(tx, space, prefix);
+        translate_receipts(tx, space, prefix);
         let key = Channel::Inherited(space.clone(), inherited).key();
         tx.remove(&CursorWriter::new(), &key);
     }
     outbox::confirm(tx, space, local, assigned)
 }
 
+fn translate_receipts(tx: &Write<'_>, space: &SpaceId, assigned: &[(NoticeId, u64)]) {
+    for channel in [
+        Channel::Applied(space.clone()),
+        Channel::Restored(space.clone()),
+    ] {
+        let local = channel.last(&tx.state());
+        if let Some(order) = translated_order(local, assigned) {
+            cursor::advance(tx, channel, order);
+        }
+    }
+}
+
+pub(crate) fn translated_order(number: u64, assigned: &[(NoticeId, u64)]) -> Option<u64> {
+    assigned
+        .iter()
+        .find_map(|(id, order)| (id.number == number).then_some(*order))
+}
+
 pub(crate) fn translated(
     completion: CompletionNotice,
     assigned: &[(NoticeId, u64)],
 ) -> CompletionNotice {
-    let Some((_, order)) = assigned
-        .iter()
-        .find(|(id, _)| id.number == completion.number())
-    else {
+    let Some(order) = translated_order(completion.number(), assigned) else {
         return completion;
     };
     match completion {
-        CompletionNotice::Completed(_) => CompletionNotice::Completed(*order),
-        CompletionNotice::Undone(_) => CompletionNotice::Undone(*order),
+        CompletionNotice::Completed(_) => CompletionNotice::Completed(order),
+        CompletionNotice::Undone(_) => CompletionNotice::Undone(order),
     }
 }
 

@@ -183,12 +183,21 @@ module notices {
     online' = online, active' = active,
   }
 
-  action step = any { restoreOffline, restoreAfterMove, importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart, restoreBeforeRemoval, any { importDeferred, releasePredecessor } }
+  action joinAfterUndo = all {
+    deferred, online,
+    deferred' = false,
+    issued' = issued, outbox' = outbox,
+    accepted' = accepted, queue' = queue,
+    applied' = applied + 5, restored' = applied + 3, closed' = false,
+    online' = online, active' = active,
+  }
+
+  action step = any { restoreOffline, restoreAfterMove, importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart, restoreBeforeRemoval, any { importDeferred, releasePredecessor, joinAfterUndo } }
 
   val invariants = all {
     deferred implies (closed and applied == 3 and restored < applied),
     issued >= accepted,
-    (accepted >= latest or latest == issued + 1 or (issued == 2 and restored == 6 and applied == 5) or (issued == 2 and (applied == 2 or applied == 3 or applied == 6) and restored == 4)),
+    (accepted >= latest or latest == issued + 1 or (issued == 2 and restored == 6 and (applied == 5 or applied == 8)) or (issued == 2 and (applied == 2 or applied == 3 or applied == 6) and restored == 4)),
     closed == (if (restored > issued and applied != 3) applied % 2 == 1 else latest % 2 == 1),
     outbox.length() == 0 implies issued == accepted,
     queue.indices().forall(i => (queue[i] >= prior(queue[i]) or latest > issued) and queue[i] <= accepted),
@@ -227,6 +236,10 @@ module notices {
   run reportOvertakesRemovalTest =
     init.then(commit).then(commit).then(restoreBeforeRemoval).then(lateClose)
       .expect(not(closed) and restored == 4 and applied == 2)
+
+  run standaloneBeforeJoinTest =
+    init.then(commit).then(commit).then(restoreOffline).then(joinAfterUndo)
+      .then(lateClose).expect(not(closed) and applied == 8 and restored == 6)
 
   run ownershipBeforeConfirmationTest =
     init.then(commit).then(commit).then(restoreOffline).then(releasePredecessor)
