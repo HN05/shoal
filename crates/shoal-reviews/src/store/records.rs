@@ -70,7 +70,7 @@ pub(super) fn next_number(state: &State, workspace: &SpaceId) -> u32 {
     reviews.map(|review| review.number).max().unwrap_or(0) + 1
 }
 
-pub(super) fn review_key(id: ReviewId) -> Key {
+pub(crate) fn review_key(id: ReviewId) -> Key {
     Key::new(id.to_string())
 }
 

@@ -4,6 +4,7 @@ use shoal_store::schema::{FieldChange, Migration, RecordEdit, Schema, Step};
 
 use crate::influences::InfluencesKind;
 use crate::store::{records::ReviewKind, reopens::ReopenKind};
+use crate::sync::records::LinkKind;
 
 mod numbers;
 mod records;
@@ -16,7 +17,12 @@ pub static SCHEMA: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[InfluencesKind::INFO, ReviewKind::INFO, ReopenKind::INFO],
+    kinds: &[
+        InfluencesKind::INFO,
+        ReviewKind::INFO,
+        ReopenKind::INFO,
+        LinkKind::INFO,
+    ],
 };
 
 const MIGRATIONS: &[Migration] = &[

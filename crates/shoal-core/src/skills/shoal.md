@@ -918,8 +918,11 @@ refusal starts no review; it names `shoal review request`.
 
 `review publish` posts a finished review on its PR as a comment review of
 the commit it covers, or a series' reviews each of its own commit. A
-finding on a line the PR's changes show becomes a line comment. A review a
-trigger started publishes itself.
+finding on a line the PR's changes show becomes a line comment, whose
+forge thread then syncs with the finding unless `--no-sync`: a reply on
+the forge lands in the finding, a post in the finding replies there, and a
+resolve on the forge by anyone but the agent account settles the finding
+as `dismissed`. A review a trigger started publishes itself.
 
 ### Your own review of a space below
 

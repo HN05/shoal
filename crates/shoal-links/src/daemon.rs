@@ -431,6 +431,15 @@ pub trait Reviews: Send + Sync {
         owner: &'a Workspace,
         head: &'a CommitId,
     ) -> BoxFuture<'a, Result<Option<CommitStatus>>>;
+
+    /// Carry what is new between the published findings of the PR `pull`,
+    /// which the space `owner` owns, and their forge threads, and import
+    /// the reviews people wrote there.
+    fn sync_published<'a>(
+        &'a self,
+        owner: &'a SpaceId,
+        pull: &'a ItemRef,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// What links read and write of other subsystems' records in their own

@@ -38,6 +38,20 @@ impl Links {
         (self.post_status_where_lacking(forge, head, wanted, checks)).await
     }
 
+    /// Sync the reviews of the polled `head`'s PR, which the space `id`
+    /// follows, in the workspace whose reviews the PR's are.
+    pub(crate) async fn sync_polled_reviews(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        head: &PolledHead,
+    ) -> Result<()> {
+        match self.review_owner(daemon, id, head).await? {
+            Some(owner) => daemon.reviews().sync_published(&owner.id, &head.pr).await,
+            None => Ok(()),
+        }
+    }
+
     async fn review_owner(
         &self,
         daemon: &dyn Daemon,

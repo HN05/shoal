@@ -45,8 +45,8 @@ fn findings_on_diff_lines_become_line_comments_and_the_rest_go_in_the_body() {
         finding(1, "src/a.rs", Severity::Blocker),
         finding(2, "README.md", Severity::Nit),
     ]);
-    let inline = |thread: &Thread| thread.about().unwrap().original.path == "src/a.rs";
-    let posted = new_review(&review, inline, None);
+    let placed = placed(&review, |path, _| path == "src/a.rs");
+    let posted = new_review(&review, &placed, None);
     // A verdict of any kind posts as a comment.
     assert_eq!(posted.verdict, ReviewVerdict::Comment);
     assert_eq!(posted.comments.len(), 1);
@@ -69,7 +69,7 @@ fn findings_on_diff_lines_become_line_comments_and_the_rest_go_in_the_body() {
 #[test]
 fn a_review_of_a_moved_head_puts_every_finding_in_the_body() {
     let review = review(vec![finding(1, "src/a.rs", Severity::Blocker)]);
-    let posted = new_review(&review, |_| false, Some(&"0123456789abcdef".into()));
+    let posted = new_review(&review, &[], Some(&"0123456789abcdef".into()));
     assert!(posted.comments.is_empty());
     assert_eq!(posted.commit, None);
     assert!(posted.body.contains("src/a.rs:7"), "{}", posted.body);
@@ -81,14 +81,15 @@ fn a_comment_on_another_version_than_the_reviewed_commit_goes_in_the_body() {
     let mut written = finding(1, "src/a.rs", Severity::Blocker);
     written.posts[0].code[0].commit = Some("fedcba9876543210".into());
     let review = review(vec![written]);
-    let posted = new_review(&review, |_| true, None);
+    let placed = placed(&review, |_, _| true);
+    let posted = new_review(&review, &placed, None);
     assert!(posted.comments.is_empty());
     assert!(posted.body.contains("src/a.rs:7"), "{}", posted.body);
 }
 
 #[test]
 fn a_clean_review_posts_its_summary_without_the_note() {
-    let posted = new_review(&review(Vec::new()), |_| true, None);
+    let posted = new_review(&review(Vec::new()), &[], None);
     assert!(posted.body.starts_with("One blocker."), "{}", posted.body);
     assert!(!posted.body.contains(AUTOMATED_NOTE), "{}", posted.body);
     posted.validate().unwrap();
@@ -109,7 +110,7 @@ fn a_review_of_one_commit_names_it_and_comments_on_its_lines() {
         subject: "Read the series".to_owned(),
         patch_id: "9f8e7d".to_owned(),
     });
-    let posted = new_review(&review, |_| true, None);
+    let posted = new_review(&review, &placed(&review, |_, _| true), None);
     assert_eq!(posted.comments.len(), 1);
     let expected = "Commit c1c1c1c1c1c1 Read the series (2 of 3): One blocker.";
     assert!(posted.body.starts_with(expected), "{}", posted.body);
@@ -209,127 +210,13 @@ fn a_series_publishes_its_finished_reviews_not_yet_published_in_order() {
 
 mod published {
     use super::*;
-    use crate::daemon::{FindingCode, FindingThread, ThreadRecords as _};
-    use crate::stand_in::{Fixture, forge::PostFailure};
-    use crate::store::{Commits, Submitted};
+    use crate::stand_in::{
+        Fixture,
+        forge::PostFailure,
+        reviewed::{PULL, REVIEWER, reviewed_fixture as fixture},
+    };
+    use crate::store::Commits;
     use shoal_ids::space_ids::SpaceId;
-    use shoal_protocol::code::Lines;
-    use shoal_store::test_support::seeds;
-
-    const REVIEWER: &str = "reviewer";
-    const PULL: &str = "https://forge.example/team/repo/pulls/4";
-
-    /// The fixture, with the reviewer's workspace.
-    async fn fixture() -> Fixture {
-        let fixture = Fixture::new(tempfile::tempdir().unwrap(), "").await;
-        (fixture.reviews.store)
-            .write(|tx| {
-                let mut reviewer = shoal_protocol::test_support::workspace(
-                    REVIEWER,
-                    "repo",
-                    REVIEWER,
-                    "/reviewer".as_ref(),
-                );
-                reviewer.number = 2.into();
-                seeds::workspace(tx, &reviewer)?;
-                Ok(())
-            })
-            .await
-            .unwrap();
-        fixture
-    }
-
-    impl Fixture {
-        /// A pending review of the PR at a new commit that makes `login`
-        /// hold `text`, with a blocker on its second line, which the
-        /// request asked to publish when `publish`.
-        async fn reviewed(&self, publish: bool, text: &str) -> (ReviewId, CommitId) {
-            let path = &self.workspace.path;
-            std::fs::write(path.join("login"), text).unwrap();
-            let committed = crate::test_support::git(path, &["hash-object", "login"]);
-            (self.reviewed_in(publish, text, Some(committed.trim().to_owned()))).await
-        }
-
-        /// As [`Self::reviewed`], with the blocker written on the version
-        /// `blob` of `login`, or on one it did not record.
-        async fn reviewed_in(
-            &self,
-            publish: bool,
-            text: &str,
-            blob: Option<String>,
-        ) -> (ReviewId, CommitId) {
-            let path = &self.workspace.path;
-            std::fs::write(path.join("login"), text).unwrap();
-            crate::test_support::commit(path, "login");
-            let head: CommitId = crate::test_support::git(path, &["rev-parse", "HEAD"])
-                .trim()
-                .into();
-            let worktrees = crate::daemon::Daemon::worktrees(&*self.daemon);
-            let base = worktrees.diff_base(&self.workspace.id).await.unwrap();
-            let target = ReviewTarget::Pr {
-                url: PULL.parse().unwrap(),
-                head: "fix-login".into(),
-                base: "main".into(),
-                publish,
-            };
-            let (records, workspace, commit) = (
-                self.records.clone(),
-                self.workspace.id.clone(),
-                head.clone(),
-            );
-            let id = (self.reviews.store)
-                .write(move |tx| {
-                    let reviewer = (&SpaceId::from(REVIEWER), &"claude".into());
-                    let commits = Commits {
-                        head: &commit,
-                        base: &base,
-                    };
-                    let now = UnixTime::from_seconds(1);
-                    let id = store::request(tx, &workspace, &target, reviewer, commits, now)?;
-                    let code = [FindingCode {
-                        commit: commit.clone(),
-                        at: CodeAt {
-                            path: "login".into(),
-                            lines: Some(Lines { start: 1, end: 2 }),
-                            blob,
-                        },
-                        snippet: None,
-                    }];
-                    let finding = FindingThread {
-                        review: id,
-                        reviewer: &REVIEWER.into(),
-                        workspace: &workspace,
-                        severity: Severity::Blocker,
-                        title: "Unbounded retries",
-                        body: "Cap them.",
-                        code: &code,
-                    };
-                    records.open_finding(tx, &finding)?;
-                    Ok(id)
-                })
-                .await
-                .unwrap();
-            (id, head)
-        }
-
-        /// Submit review `id` as its reviewer does.
-        async fn submit_reviewed(&self, id: ReviewId) {
-            let (records, workspace) = (self.records.clone(), self.workspace.id.clone());
-            let moved = (self.reviews.store)
-                .write(move |tx| {
-                    let submitted = Submitted {
-                        commits: None,
-                        summary: Some("One blocker."),
-                        approve: false,
-                    };
-                    let now = UnixTime::from_seconds(2);
-                    store::submit(tx, &*records, id, &workspace, &submitted, now)
-                })
-                .await
-                .unwrap();
-            store::ensure_moved(moved).unwrap();
-        }
-    }
 
     #[tokio::test]
     async fn a_finding_on_an_uncommitted_or_unrecorded_version_of_its_file_goes_in_the_body() {
@@ -340,7 +227,11 @@ mod published {
             let blob = recorded.then(|| unsaved.trim().to_owned());
             let (id, _) = fixture.reviewed_in(false, "one\ntwo\n", blob).await;
             fixture.submit_reviewed(id).await;
-            fixture.reviews.publish(&*fixture.daemon, id).await.unwrap();
+            fixture
+                .reviews
+                .publish(&*fixture.daemon, id, false)
+                .await
+                .unwrap();
             let posted = fixture.recorded.posted.lock().unwrap().clone();
             let [(_, review)] = posted.as_slice() else {
                 panic!("one review is posted: {posted:?}");
@@ -358,7 +249,7 @@ mod published {
         failures.lock().unwrap().push_back(PostFailure::Unanswered);
         let refused = fixture
             .reviews
-            .publish(&*fixture.daemon, id)
+            .publish(&*fixture.daemon, id, false)
             .await
             .unwrap_err();
         assert!(refused.to_string().contains("check the PR"), "{refused}");
@@ -368,7 +259,7 @@ mod published {
             matches!(publication, Some(Publication::Sending { .. })),
             "{publication:?}"
         );
-        let again = fixture.reviews.publish(&*fixture.daemon, id).await;
+        let again = fixture.reviews.publish(&*fixture.daemon, id, false).await;
         assert!(again.is_err());
         assert_eq!(fixture.recorded.posted.lock().unwrap().len(), 1);
     }
@@ -378,7 +269,11 @@ mod published {
         let fixture = fixture().await;
         let (id, head) = fixture.reviewed(false, "one\ntwo\nthree\n").await;
         fixture.submit_reviewed(id).await;
-        let published = fixture.reviews.publish(&*fixture.daemon, id).await.unwrap();
+        let published = fixture
+            .reviews
+            .publish(&*fixture.daemon, id, false)
+            .await
+            .unwrap();
         let url = PULL.to_owned();
         assert_eq!(
             published[0].published,
@@ -397,7 +292,7 @@ mod published {
             .collect();
         assert_eq!(lines, [("login", 2)]);
 
-        let again = fixture.reviews.publish(&*fixture.daemon, id).await;
+        let again = fixture.reviews.publish(&*fixture.daemon, id, false).await;
         let error = again.expect_err("a published review is refused");
         assert!(error.to_string().contains("already published"), "{error}");
     }
@@ -420,7 +315,7 @@ mod published {
     }
 
     #[tokio::test]
-    async fn a_review_the_forge_took_stays_published_whatever_failed_after() {
+    async fn a_review_the_forge_took_stays_published_and_synced_whatever_failed_after() {
         let fixture = fixture().await;
         let (id, _) = fixture.reviewed(false, "one\ntwo\n").await;
         fixture.submit_reviewed(id).await;
@@ -429,13 +324,26 @@ mod published {
             .lock()
             .unwrap()
             .push_back(PostFailure::AfterSending);
-        let published = fixture.reviews.publish(&*fixture.daemon, id).await.unwrap();
+        let published = fixture
+            .reviews
+            .publish(&*fixture.daemon, id, true)
+            .await
+            .unwrap();
         let publication = &published[0].published;
         assert!(
             matches!(publication, Some(Publication::Published { .. })),
             "{publication:?}"
         );
-        assert!(fixture.reviews.publish(&*fixture.daemon, id).await.is_err());
+        let pull = PULL.parse().unwrap();
+        let links = crate::sync::records::of_pull(&fixture.reviews.store.state(), &pull);
+        assert_eq!(links.len(), 1, "{links:?}");
+        assert!(
+            fixture
+                .reviews
+                .publish(&*fixture.daemon, id, false)
+                .await
+                .is_err()
+        );
         assert_eq!(fixture.recorded.posted.lock().unwrap().len(), 1);
     }
 
@@ -452,7 +360,11 @@ mod published {
             let review = state.get::<crate::store::records::ReviewKind>(&key);
             *recorded.lock().unwrap() = review.and_then(|review| review.published.clone());
         }));
-        fixture.reviews.publish(&*fixture.daemon, id).await.unwrap();
+        fixture
+            .reviews
+            .publish(&*fixture.daemon, id, false)
+            .await
+            .unwrap();
         let seen = seen.lock().unwrap().take();
         assert!(
             matches!(
@@ -477,7 +389,7 @@ mod published {
             })
             .await
             .unwrap();
-        let refused = fixture.reviews.publish(&*fixture.daemon, id).await;
+        let refused = fixture.reviews.publish(&*fixture.daemon, id, false).await;
         let error = refused.expect_err("an unconfirmed publication is refused");
         assert!(error.to_string().contains("may already be on"), "{error}");
         assert!(fixture.recorded.posted.lock().unwrap().is_empty());
@@ -489,8 +401,10 @@ mod published {
         let (id, _) = fixture.reviewed(false, "one\ntwo\n").await;
         fixture.submit_reviewed(id).await;
         let (reviews, daemon) = (&fixture.reviews, &*fixture.daemon);
-        let (first, second) =
-            tokio::join!(reviews.publish(daemon, id), reviews.publish(daemon, id));
+        let (first, second) = tokio::join!(
+            reviews.publish(daemon, id, false),
+            reviews.publish(daemon, id, false)
+        );
         assert_ne!(first.is_ok(), second.is_ok(), "{first:?} {second:?}");
         assert_eq!(fixture.recorded.posted.lock().unwrap().len(), 1);
     }
@@ -501,13 +415,13 @@ mod published {
         let lead = fixture.series(&["first", "second"]).await;
         let failures = &fixture.recorded.post_failures;
         failures.lock().unwrap().push_back(PostFailure::Refused);
-        let refused = fixture.reviews.publish(&*fixture.daemon, lead).await;
+        let refused = fixture.reviews.publish(&*fixture.daemon, lead, false).await;
         assert!(refused.is_err());
         assert!(fixture.recorded.posted.lock().unwrap().is_empty());
 
         let published = fixture
             .reviews
-            .publish(&*fixture.daemon, lead)
+            .publish(&*fixture.daemon, lead, false)
             .await
             .unwrap();
         assert_eq!(published.len(), 2);

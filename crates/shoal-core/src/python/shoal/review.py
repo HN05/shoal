@@ -53,6 +53,7 @@ def publish(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    no_sync: bool = False,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Review]:
     return _runtime.call(
@@ -61,6 +62,7 @@ def publish(
             _runtime.value("--space", space),
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
+            _runtime.switch("--no-sync", no_sync),
         ],
         [review],
         stdin=stdin,

@@ -31,6 +31,7 @@ mod series;
 #[cfg(test)]
 mod stand_in;
 pub mod store;
+pub mod sync;
 mod view;
 mod writing;
 pub mod written;
@@ -46,6 +47,10 @@ pub struct Reviews {
     records: Arc<dyn Records>,
     /// Held while a publish reads what is published and records it.
     publishing: tokio::sync::Mutex<()>,
+    /// When sync last read each PR's forge threads, by the PR's URL.
+    forge_reads: std::sync::Mutex<std::collections::HashMap<String, sync::ForgeRead>>,
+    /// Held while a sync pass reads and carries.
+    syncing: tokio::sync::Mutex<()>,
 }
 
 impl Reviews {
@@ -61,6 +66,8 @@ impl Reviews {
             claims,
             records,
             publishing: tokio::sync::Mutex::default(),
+            forge_reads: Default::default(),
+            syncing: tokio::sync::Mutex::default(),
         }
     }
 }

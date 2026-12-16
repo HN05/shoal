@@ -548,3 +548,52 @@ async fn a_workspace_that_becomes_a_chat_cancels_the_pending_reviews_of_its_work
         .unwrap();
     assert_eq!(after.state, crate::reviews::ReviewState::Cancelled);
 }
+
+#[tokio::test]
+async fn sync_dismisses_reopens_and_posts_in_a_finding_through_coordination() {
+    let Fixture {
+        _root,
+        manager,
+        workspace,
+    } = fixture().await;
+    let [review] = finished_reviews(&manager, &workspace.id, 1, 1, "Cap them.").await[..] else {
+        panic!("one review is finished");
+    };
+    let finding = |manager: Arc<Manager>| async move {
+        let read = manager
+            .store
+            .read(move |db| super::super::threads::findings::of_review(db, review));
+        read.await.unwrap().remove(0)
+    };
+    let threads: &dyn Threads = manager.as_ref();
+    let open = finding(manager.clone()).await;
+    threads.dismiss(&open, "ann".into()).await.unwrap();
+    let dismissed = finding(manager.clone()).await;
+    let outcome = dismissed
+        .resolution
+        .as_ref()
+        .map(|resolution| resolution.outcome.clone());
+    let login = "ann".to_owned();
+    assert_eq!(
+        outcome,
+        Some(shoal_protocol::threads::Outcome::Dismissed { login })
+    );
+    assert!(
+        threads
+            .post_for_user(&dismissed, "Late.".into())
+            .await
+            .is_err()
+    );
+
+    threads.reopen(&dismissed).await.unwrap();
+    let reopened = finding(manager.clone()).await;
+    assert!(reopened.is_open(), "{:?}", reopened.resolution);
+    let posted = threads.post_for_user(&reopened, "**ann** on the forge:\n\nStill there.".into());
+    let posted = posted.await.unwrap();
+    let last = posted
+        .posts
+        .last()
+        .map(|post| (post.sender, post.post.text.clone()));
+    let text = "**ann** on the forge:\n\nStill there.".to_owned();
+    assert_eq!(last, Some((shoal_protocol::threads::Sender::User, text)));
+}

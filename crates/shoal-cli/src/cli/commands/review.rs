@@ -53,7 +53,7 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
                 Some(review) => Some(numbered(&ctx, review, None).await?),
                 None => None,
             };
-            publish::publish(&ctx, review, space).await
+            publish::publish(&ctx, review, space, !args.no_sync).await
         }
         ReviewCommand::Vouch(args) => {
             let ctx = ctx.typed(&args);

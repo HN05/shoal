@@ -1,4 +1,6 @@
 //! The forge item actions go to, and the account a place changes items as.
+use std::path::Path;
+
 use anyhow::Result;
 use shoal_forge::transport::account::Account;
 use shoal_forge_types::ForgeRepo;
@@ -22,7 +24,13 @@ impl Links {
         &self,
         workspace: &Workspace,
     ) -> Result<(ForgeRepo, Account)> {
-        let forge = self.forges.origin_forge(&workspace.path).await?;
+        self.origin_forge_account(&workspace.path).await
+    }
+
+    /// The forge of the `origin` of the worktree or checkout at `path`,
+    /// such as a space's workdir, with the agent account.
+    pub async fn origin_forge_account(&self, path: &Path) -> Result<(ForgeRepo, Account)> {
+        let forge = self.forges.origin_forge(path).await?;
         Ok((forge, self.forges.agent_account()))
     }
 

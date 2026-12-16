@@ -20,12 +20,12 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::{
     item_numbers::ItemNumber,
     reviews::ReviewId,
-    threads::{Thread, ThreadSpace},
+    threads::{NewPost, Resolving, Thread, ThreadNumber, ThreadSpace},
 };
 use shoal_refs::CommitId;
 use shoal_reviews::daemon::{
-    FindingThread, Forge, Messages, NewReviewer, Pulls, Records, Repositories, ReviewerSpaces,
-    Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
+    FindingThread, Forge, ForgeThreads, Messages, NewReviewer, Pulls, Records, Repositories,
+    ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
 };
 
 use super::{
@@ -37,16 +37,19 @@ use crate::{
     config::Effective,
     forge::{
         PullRequest,
+        capability::Capability,
         items::{
-            action::Action,
+            action::{Action, ThreadChange},
             link::ItemKind,
             reference::{ItemInput, ItemRef},
             review::NewReview,
         },
+        numbers::PullNumber,
     },
     model::{Repository, Space, Workspace},
     protocol::ItemContext,
 };
+use shoal_forge::activity::view::ViewRequests as _;
 
 impl Daemon for Manager {
     fn spaces(&self) -> &dyn Spaces {
@@ -260,9 +263,71 @@ impl Threads for Manager {
         let changed = super::threads::findings::changed(workspace);
         Box::pin(self.coordination.follow_up(self, changed))
     }
+
+    fn post_for_user<'a>(
+        &'a self,
+        thread: &'a Thread,
+        text: String,
+    ) -> BoxFuture<'a, Result<Thread>> {
+        let post = NewPost {
+            text,
+            ..NewPost::default()
+        };
+        let number = ThreadNumber::Full(thread.number);
+        let (files, code, edits) = (Vec::new(), Vec::new(), Vec::new());
+        Box::pin(self.coordination.post_to_thread(
+            self,
+            Caller::root(),
+            number,
+            post,
+            files,
+            code,
+            edits,
+        ))
+    }
+
+    fn dismiss<'a>(&'a self, thread: &'a Thread, by: String) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            self.coordination.dismiss_finding(self, thread, by).await?;
+            Ok(())
+        })
+    }
+
+    fn reopen<'a>(&'a self, thread: &'a Thread) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let number = ThreadNumber::Full(thread.number);
+            let reopening = Resolving::default();
+            (self.coordination)
+                .resolve_thread(self, Caller::root(), number, reopening)
+                .await?;
+            Ok(())
+        })
+    }
 }
 
 impl Forge for Manager {
+    fn review_threads<'a>(
+        &'a self,
+        space: &'a Space,
+        pull: &'a ItemRef,
+    ) -> BoxFuture<'a, Result<ForgeThreads>> {
+        Box::pin(async move {
+            let workdir = space.workdir.path();
+            let (forge, account) = self.links.origin_forge_account(workdir).await?;
+            pull.belongs_to(&forge)?;
+            let number = PullNumber::new(pull.number().get());
+            let (reviews, agent) = tokio::try_join!(
+                forge.pr_reviews(&account, number),
+                forge.account_login(&account),
+            )?;
+            Ok(ForgeThreads {
+                reviews,
+                agent,
+                resolves: forge.supports(Capability::ResolveThreads),
+            })
+        })
+    }
+
     fn post<'a>(
         &'a self,
         space: &'a SpaceId,
@@ -273,6 +338,24 @@ impl Forge for Manager {
             let target = ItemContext::space(SpaceSelector::id(space)).into();
             let pull = Some(pull.clone().into());
             let action = Action::Review(review);
+            (self
+                .links
+                .item_action(self, &target, ItemKind::Pr, pull, action, Caller::root()))
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn change_thread<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        pull: &'a ItemRef,
+        change: ThreadChange,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let target = ItemContext::space(SpaceSelector::id(space)).into();
+            let pull = Some(pull.clone().into());
+            let action = Action::Thread(change);
             (self
                 .links
                 .item_action(self, &target, ItemKind::Pr, pull, action, Caller::root()))

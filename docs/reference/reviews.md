@@ -188,7 +188,8 @@ shoal send s3/t4 --action agree      # Resolves the finding with that outcome
 shoal send s3/t4 --action disagree   # Keeps it open
 ```
 
-Your own resolve of a blocker needs nobody's agreement.
+Your own resolve of a blocker needs nobody's agreement. Neither does a
+finding someone [dismissed on the forge](#sync-with-the-forge).
 
 Fix a finding after `shoal thread switch` to its thread. The edits made then
 belong to the thread, and the next review checks the finding against them.
@@ -385,6 +386,7 @@ pending review, on whichever machine keeps it.
 ```sh
 shoal review publish              # The newest review of the space this runs in
 shoal review publish s3/review2   # Or review2 or 2 in this space; -s names a space
+shoal review publish --no-sync    # Publish without syncing the findings
 ```
 
 A review lands as local threads. `shoal review publish [review]` posts a
@@ -427,3 +429,27 @@ the forge's answer to the post is lost, `shoal view review` shows it as
 unconfirmed, and publishing refuses its series
 rather than risk posting it twice; check the PR for it. A workspace that became a chat keeps its
 reviews, and publishes them as the workspace did.
+
+### Sync with the forge
+
+A published review syncs with its forge threads unless `--no-sync`. Each
+finding that became a line comment links to the forge thread the comment
+started, and Shoal carries between them what the other side lacks, each time
+it polls the PR:
+
+- A reply on the forge by anyone but the agent account becomes a post in the
+  finding, from you, naming its author. It wakes the workspace's agent and the
+  reviewer, as your post would.
+- A post in the finding becomes a reply in the forge thread, as the agent
+  account, naming who posted it.
+- Resolving the forge thread, by anyone but the agent account, settles the
+  finding as `dismissed`, naming who. It counts as your agreement, so a
+  dismissed blocker needs nobody else's.
+- Settling the finding in Shoal resolves the forge thread, and reopening it
+  reopens the thread, where the forge resolves threads through its API, as
+  [`shoal forge capabilities`](issues.md#forges) shows. Reopening the forge
+  thread reopens the finding.
+
+A finding in the review's body has no forge thread, and does not sync. Shoal
+reads a PR's forge threads at most every two minutes while its findings hold
+nothing new for the forge.

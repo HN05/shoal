@@ -286,6 +286,8 @@ pub enum ReviewCommand {
     /// A review of one commit of a series publishes with the series' other
     /// reviews, each as a review of its own commit. A finding on a line the
     /// PR's changes show becomes a line comment; the others go in the body.
+    /// Each line comment's thread then stays in sync with its finding:
+    /// replies and resolves reach the other side.
     Publish(ReviewPublishArgs),
     /// Vouch for a review whose reviewer an agent influenced, so it attests
     /// its commit again; only you vouch.
@@ -387,6 +389,9 @@ pub struct ReviewPublishArgs {
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
+    /// Publish without syncing the findings with their forge threads.
+    #[arg(long)]
+    pub no_sync: bool,
 }
 
 #[derive(Debug, Subcommand)]

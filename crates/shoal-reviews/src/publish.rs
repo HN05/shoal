@@ -39,10 +39,16 @@ struct Publishing<'a> {
 impl Reviews {
     /// Publish finished review `id` to its PR with the other reviews of
     /// its series, in order, each as a comment review of its own commit,
-    /// and record what each did. The reviews come back as published; a
-    /// failure is recorded, leaves the series' later reviews for a retry,
-    /// and refuses the request.
-    pub async fn publish(&self, daemon: &dyn Daemon, id: ReviewId) -> Result<Vec<Review>> {
+    /// and record what each did. With `sync`, each finding placed as a
+    /// line comment links to its forge thread. The reviews come back as
+    /// published; a failure is recorded, leaves the series' later reviews
+    /// for a retry, and refuses the request.
+    pub async fn publish(
+        &self,
+        daemon: &dyn Daemon,
+        id: ReviewId,
+        sync: bool,
+    ) -> Result<Vec<Review>> {
         // Held from the read of what is published to its record, so two
         // requests never both post a review.
         let _publishing = self.publishing.lock().await;
@@ -51,7 +57,8 @@ impl Reviews {
         let space = daemon.spaces().space(&review.workspace_id).await?;
         let publishing = plan(&review, &series, &space.links)?;
         for review in &publishing.reviews {
-            let publication = self.publish_one(daemon, &space, &publishing.pull, review);
+            let published = (&space, &publishing.pull, sync);
+            let publication = self.publish_one(daemon, published, review);
             match publication.await {
                 Publication::Published { .. } => {}
                 Publication::Failed { error } => {
@@ -82,7 +89,7 @@ impl Reviews {
         if !(requested && ends) {
             return;
         }
-        if let Err(error) = self.publish(daemon, id).await {
+        if let Err(error) = self.publish(daemon, id, true).await {
             log!("publishing review {id}: {error:#}");
         }
     }
@@ -100,14 +107,14 @@ impl Reviews {
     }
 
     /// Post `review` on `pull` as the agents of `space`, the workspace
-    /// whose work it reviews, or the chat that workspace became, and record
-    /// what happened. A review the forge received counts as published
-    /// whatever failed after it, since posting it again would repeat it.
+    /// whose work it reviews, or the chat that workspace became, link its
+    /// placed findings to their forge threads when `sync`, and record what
+    /// happened. A review the forge received counts as published whatever
+    /// failed after it, since posting it again would repeat it.
     async fn publish_one(
         &self,
         daemon: &dyn Daemon,
-        space: &Space,
-        pull: &ItemRef,
+        (space, pull, sync): (&Space, &ItemRef, bool),
         review: &Review,
     ) -> Publication {
         let url = pull.to_string();
@@ -120,9 +127,10 @@ impl Reviews {
             };
         }
         let publication = match submit(daemon, space, pull, review).await {
-            Ok(()) => Publication::Published { url },
-            Err(error) if error.downcast_ref::<Sent>().is_some() => {
-                log!("publishing review {}: {error:#}", review.id);
+            Ok(placed) => {
+                if sync && let Err(error) = self.link_findings(pull, (review, &placed)).await {
+                    log!("linking the findings of review {}: {error:#}", review.id);
+                }
                 Publication::Published { url }
             }
             // The forge may hold it, so it stays unconfirmed.
@@ -223,33 +231,70 @@ fn linked_pull(links: &SpaceLinks) -> Result<ItemRef> {
 }
 
 /// Submit `review` on `pull` as a review of its commit, with the findings
-/// the PR's changes up to that commit show as line comments. Where the
-/// forge places comments only on the PR's head, and the head moved past
-/// the commit, every finding goes in the body with a note that it is
-/// outdated. Any other failure is not retried, since the review may have
+/// the PR's changes up to that commit show as line comments; those
+/// findings with their comments. Where the forge places comments only on
+/// the PR's head, and the head moved past the commit, every finding goes
+/// in the body with a note that it is outdated. A post the forge received
+/// counts as made whatever failed after it, since posting it again would
+/// repeat it. Any other failure is not retried, since the review may have
 /// reached the forge.
-async fn submit(daemon: &dyn Daemon, space: &Space, pull: &ItemRef, review: &Review) -> Result<()> {
+async fn submit<'a>(
+    daemon: &dyn Daemon,
+    space: &Space,
+    pull: &ItemRef,
+    review: &'a Review,
+) -> Result<Vec<(&'a Thread, LineComment)>> {
     let of = reviewed_commit(space, review).await?;
     let committed = committed_findings(space, review, &of.commit).await?;
     let diff = Diff::of_commit(&of.patch, &of.merge_base, &of.target)?;
-    let shows = |thread: &Thread| match reviewed(thread, review) {
-        Some((path, Some(line))) => committed.contains(&thread.id) && diff.shows(path, line),
-        _ => false,
-    };
+    let placed: Vec<_> = (placed(review, |path, line| diff.shows(path, line)).into_iter())
+        .filter(|(thread, _)| committed.contains(&thread.id))
+        .collect();
     let head = of.commit.clone();
     let posted = NewReview {
         of: Some(of),
-        ..new_review(review, shows, None)
+        ..new_review(review, &placed, None)
     };
-    match daemon.forge().post(&space.id, pull, posted).await {
-        Ok(()) => Ok(()),
+    match received(review, daemon.forge().post(&space.id, pull, posted).await) {
+        Ok(()) => Ok(placed),
         // Nothing was sent, and the lines no longer match.
         Err(error) if error.downcast_ref::<HeadMoved>().is_some() => {
-            let posted = new_review(review, |_| false, Some(&head));
-            daemon.forge().post(&space.id, pull, posted).await
+            let posted = new_review(review, &[], Some(&head));
+            received(review, daemon.forge().post(&space.id, pull, posted).await)?;
+            Ok(Vec::new())
         }
         Err(error) => Err(error),
     }
+}
+
+/// The outcome of `posted`, a post of `review`, with a failure after the
+/// forge received it logged as a success.
+fn received(review: &Review, posted: Result<()>) -> Result<()> {
+    match posted {
+        Err(error) if error.downcast_ref::<Sent>().is_some() => {
+            log!("publishing review {}: {error:#}", review.id);
+            Ok(())
+        }
+        posted => posted,
+    }
+}
+
+/// The findings of `review` on a line that `shows` accepts, each with its
+/// line comment.
+fn placed(review: &Review, shows: impl Fn(&str, u64) -> bool) -> Vec<(&Thread, LineComment)> {
+    (review.threads.iter())
+        .filter_map(|thread| {
+            let (path, line) = reviewed(thread, review)?;
+            let line = line.filter(|line| shows(path, *line))?;
+            let comment = LineComment {
+                path: path.to_owned(),
+                line,
+                side: Side::New,
+                body: render(thread, false),
+            };
+            Some((thread, comment))
+        })
+        .collect()
 }
 
 /// The commit `review` covers, with the PR's changes up to it from where
@@ -303,18 +348,18 @@ async fn committed_findings(
     Ok(committed)
 }
 
-/// The comment review of `review`: line comments for the findings `inline`
-/// accepts, the summary and every other finding in the body, and the
+/// The comment review of `review`: the line comments of the `placed`
+/// findings, the summary and every other finding in the body, and the
 /// automated-review note when there are findings. A review of `outdated`, a
 /// commit newer ones were pushed over, says so.
 fn new_review(
     review: &Review,
-    inline: impl Fn(&Thread) -> bool,
+    placed: &[(&Thread, LineComment)],
     outdated: Option<&CommitId>,
 ) -> NewReview {
-    let on_line = |thread: &Thread| matches!(reviewed(thread, review), Some((_, Some(_))));
-    let (placed, elsewhere): (Vec<&Thread>, Vec<&Thread>) =
-        (review.threads.iter()).partition(|thread| on_line(thread) && inline(thread));
+    let elsewhere: Vec<&Thread> = (review.threads.iter())
+        .filter(|thread| !placed.iter().any(|(found, _)| found.id == thread.id))
+        .collect();
     let mut body = match (&review.part, &review.head) {
         (Some(part), Some(commit)) => format!(
             "Commit {} {} ({} of {}): ",
@@ -360,18 +405,7 @@ fn new_review(
         body,
         commit: None,
         of: None,
-        comments: placed
-            .into_iter()
-            .filter_map(|thread| {
-                let (path, line) = reviewed(thread, review)?;
-                Some(LineComment {
-                    path: path.to_owned(),
-                    line: line?,
-                    side: Side::New,
-                    body: render(thread, false),
-                })
-            })
-            .collect(),
+        comments: placed.iter().map(|(_, comment)| comment.clone()).collect(),
     }
 }
 
@@ -393,7 +427,7 @@ fn reviewed<'a>(thread: &'a Thread, review: &Review) -> Option<(&'a str, Option<
 
 /// A finding's thread as the forge shows it: its severity, title and
 /// opening post, with its location when it is not a comment on that line.
-fn render(thread: &Thread, located: bool) -> String {
+pub(crate) fn render(thread: &Thread, located: bool) -> String {
     let label = match thread.finding.and_then(|finding| finding.severity) {
         Some(Severity::Blocker) => "Blocker",
         Some(Severity::ShouldFix) => "Should fix",

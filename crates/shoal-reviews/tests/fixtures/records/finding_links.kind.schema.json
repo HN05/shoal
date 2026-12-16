@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "ForgeThread": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "line": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "state": {
+              "const": "pending",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "path",
+            "line",
+            "body"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "comment": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "state": {
+              "const": "found",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "comment"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "carried": {
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "forge": {
+      "$ref": "#/$defs/ForgeThread"
+    },
+    "imported": {
+      "items": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "pull": {
+      "$ref": "#/$defs/ItemRef"
+    },
+    "resolved": {
+      "type": "boolean"
+    },
+    "review": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "thread": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "thread",
+    "review",
+    "workspace_id",
+    "pull",
+    "forge",
+    "carried"
+  ],
+  "title": "StoredLink",
+  "type": "object"
+}

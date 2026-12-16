@@ -44,12 +44,14 @@ pub enum ReviewMethod {
     },
     /// Publish the workspace's finished review `number`, else its latest,
     /// to its PR with the other reviews of its series, answering with the
-    /// reviews published.
+    /// reviews published. With `sync`, its findings and their forge threads
+    /// stay in sync.
     PublishReview {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         number: Option<u32>,
+        sync: bool,
     },
     /// Reviews of the workspaces, newest first: of one workspace, of a
     /// repository's, or of all, in as many frames as they need.

@@ -101,7 +101,8 @@ impl Seen {
     /// the PR heads of its branch that newly conflict. A space with an agent
     /// of its own tells its coordinator of each assigned PR that ended,
     /// whose activity the coordinator does not receive. The heads of its
-    /// open PRs get the review status they lack.
+    /// open PRs get the review status they lack, and their published
+    /// findings sync with their forge threads.
     pub fn follow_ups(self, space: &PolledSpace) -> FollowUps {
         let mut follow_ups = FollowUps::default();
         if let Some(repository) = space.repository.clone().filter(|_| self.merged) {
@@ -122,8 +123,9 @@ impl Seen {
             follow_ups = follow_ups.then(FollowUp::TellPrEnded(space.ended(url, end)));
         }
         if !self.heads.is_empty() {
+            let sync = FollowUp::SyncReviews(space.id.clone(), self.heads.clone());
             let post = FollowUp::PostHeadStatuses(space.id.clone(), self.heads);
-            follow_ups = follow_ups.then(post);
+            follow_ups = follow_ups.then(post).then(sync);
         }
         follow_ups
     }

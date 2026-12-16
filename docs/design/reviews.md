@@ -484,6 +484,41 @@ Shoal posts as the workspace's agent account, and forges refuse an approval
 or a change request from a PR's author, which that account usually is. The
 review gates enforce the reviews, so the forge review only informs.
 
+### A published finding links to its forge thread
+
+Publishing links each finding it placed as a line comment to the forge
+thread that comment starts, by the comment's ID, unless `--no-sync`. Not
+every forge's answer to a review names its comments, so Shoal reads the
+PR's review comments after the post and finds each line comment among the
+agent account's by its file, line and text. A finding in the review's body
+has no thread, so it does not sync. The link is a record of its own, which
+goes with its review.
+
+### One pass reconciles both sides
+
+Each poll of a PR with linked findings runs a sync pass. It reads the PR's
+forge threads once, and for each link one pure decision, over the thread's
+comments, the finding's posts and what the link recorded as carried, gives
+the posts and resolutions to make on each side. So the forge needs no
+webhook, and a pass that finds nothing new changes nothing.
+
+- A forge comment by anyone but the agent account becomes the user's post in
+  the finding, naming its author, so it wakes the holder and the reviewer as
+  any post does. The agent account's comments are Shoal's own.
+- A post in the finding becomes a reply in the forge thread, as the agent
+  account, naming its sender.
+- A resolve on the forge by anyone but the agent account settles the finding
+  as `dismissed`, naming who. Only people with access to the PR resolve its
+  threads, so it counts as the user's agreement, and a dismissed blocker
+  needs no reviewer's.
+- Settling the finding resolves the forge thread, and reopening either side
+  reopens the other, where the forge resolves threads through its API.
+
+The link records each step before the pass makes it, so a crash leaves a
+step undone rather than made twice. A pass reads the forge at once when a
+finding holds a post the forge lacks, and otherwise at most every two
+minutes, since a forge's poll does not always show a resolve or a reply.
+
 ## Reviews across machines
 
 ### A review lives with its workspace

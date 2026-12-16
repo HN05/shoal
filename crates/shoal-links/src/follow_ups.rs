@@ -2,6 +2,7 @@
 //! change's writer returns and [`Links::follow_up`] runs after the commit.
 //! See `docs/design/daemon.md#transactions`.
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::log;
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -49,6 +50,10 @@ pub enum FollowUp {
     TellPrEnded(PrEnded),
     /// Post the statuses the heads of the space's open PRs lack.
     PostHeadStatuses(SpaceId, Vec<PolledHead>),
+    /// Sync the reviews of the PRs of these heads, which the space
+    /// follows, with their forge threads, in the workspace whose reviews
+    /// each PR's are.
+    SyncReviews(SpaceId, Vec<PolledHead>),
 }
 
 /// A space that came to work the issue `url`, as `sharing` says, which
@@ -131,6 +136,13 @@ impl Links {
             }
             FollowUp::PostHeadStatuses(id, heads) => {
                 self.post_polled_statuses(daemon, &id, heads).await;
+            }
+            FollowUp::SyncReviews(id, heads) => {
+                for head in heads {
+                    if let Err(error) = self.sync_polled_reviews(daemon, &id, &head).await {
+                        log!("could not sync the reviews of {}: {error:#}", head.pr);
+                    }
+                }
             }
         }
     }

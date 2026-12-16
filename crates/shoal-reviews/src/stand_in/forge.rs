@@ -1,13 +1,15 @@
-//! The forge, which records the reviews posted on it, and fails the posts
-//! a test asks it to fail.
+//! The forge, which records the reviews posted on it and the changes to
+//! its review threads, fails the posts a test asks it to fail, and reads
+//! the threads a test gives it.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_forge::items::action::{Sent, Unanswered};
 use shoal_ids::space_ids::SpaceId;
 
 use super::Recorded;
-use crate::daemon::Forge;
-use crate::forge::items::{reference::ItemRef, review::NewReview};
+use crate::daemon::{Forge, ForgeThreads};
+use crate::forge::items::{action::ThreadChange, reference::ItemRef, review::NewReview};
+use crate::model::Space;
 
 /// How the stand-in forge fails a post.
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +23,14 @@ pub(crate) enum PostFailure {
 }
 
 impl Forge for Recorded {
+    fn review_threads<'a>(
+        &'a self,
+        _space: &'a Space,
+        _pull: &'a ItemRef,
+    ) -> BoxFuture<'a, Result<ForgeThreads>> {
+        Box::pin(async { Ok(self.forge_threads.lock().unwrap().clone()) })
+    }
+
     fn post<'a>(
         &'a self,
         _space: &'a SpaceId,
@@ -48,6 +58,23 @@ impl Forge for Recorded {
                 }
                 _ => Ok(()),
             }
+        })
+    }
+
+    fn change_thread<'a>(
+        &'a self,
+        _space: &'a SpaceId,
+        _pull: &'a ItemRef,
+        change: ThreadChange,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let mut failures = self.thread_change_failures.lock().unwrap();
+            if *failures > 0 {
+                *failures -= 1;
+                anyhow::bail!("the forge refused the change");
+            }
+            self.thread_changes.lock().unwrap().push(change);
+            Ok(())
         })
     }
 }

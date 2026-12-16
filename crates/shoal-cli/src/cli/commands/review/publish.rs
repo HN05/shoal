@@ -23,10 +23,11 @@ pub(super) async fn publish(
     ctx: &CommandContext<ReviewPublishArgs>,
     review: Option<Numbered>,
     space: Option<SpaceSelector>,
+    sync: bool,
 ) -> Result<i32> {
     let publishing = match review {
-        Some(review) => reviews::publish(review.workspace, Some(review.number)),
-        None => reviews::publish(super::selected(ctx, space).await?, None),
+        Some(review) => reviews::publish(review.workspace, Some(review.number), sync),
+        None => reviews::publish(super::selected(ctx, space).await?, None, sync),
     };
     let published = publishing.send(&ctx.paths).await?;
     let lines: Vec<String> = published.iter().map(published_line).collect();

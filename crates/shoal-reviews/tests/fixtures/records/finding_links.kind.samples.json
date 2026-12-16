@@ -1,0 +1,36 @@
+[
+  {
+    "carried": [
+      1
+    ],
+    "forge": {
+      "body": "**Nit** — Rename it",
+      "line": 7,
+      "path": "src/a.rs",
+      "state": "pending"
+    },
+    "pull": "https://forge.example/team/repo/pulls/12",
+    "review": 5,
+    "thread": 4,
+    "workspace_id": "work"
+  },
+  {
+    "carried": [
+      1,
+      2,
+      4
+    ],
+    "forge": {
+      "comment": 33,
+      "state": "found"
+    },
+    "imported": [
+      34
+    ],
+    "pull": "https://forge.example/team/repo/pulls/12",
+    "resolved": true,
+    "review": 5,
+    "thread": 6,
+    "workspace_id": "work"
+  }
+]

@@ -326,7 +326,9 @@ another machine, are refused.
 - `duplicate --of <thread>`, for any kind.
 - `withdrawn`, for any kind, with an optional `--reason`.
 
-Only Shoal sets `closed`, with its cause, `completion` or `removal`.
+Only Shoal sets `closed`, with its cause, `completion` or `removal`, and a
+finding's `dismissed`, with who [dismissed it on the
+forge](reviews.md#sync-with-the-forge).
 
 The opener resolves its thread, the holder resolves one Shoal opened, and you
 resolve any thread. `--undo` reopens a resolved thread.

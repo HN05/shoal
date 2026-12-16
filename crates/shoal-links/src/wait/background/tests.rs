@@ -155,8 +155,9 @@ fn conflict_actions() -> FollowUps {
         checks: Vec::new(),
     };
     let cancel = FollowUp::CancelConflictingRuns(fix(), vec![conflict]);
+    let sync = FollowUp::SyncReviews(fix(), vec![head.clone()]);
     let post = FollowUp::PostHeadStatuses(fix(), vec![head]);
-    FollowUps::call(cancel).then(post)
+    FollowUps::call(cancel).then(post).then(sync)
 }
 
 #[tokio::test]

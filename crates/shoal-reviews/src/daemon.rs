@@ -24,7 +24,10 @@ use shoal_protocol::protocol::ItemContext;
 use crate::{
     config::Effective,
     forge::PullRequest,
-    forge::{items::reference::ItemRef, items::review::NewReview},
+    forge::{
+        activity::view::Review as ForgeReview,
+        items::{action::ThreadChange, reference::ItemRef, review::NewReview},
+    },
     model::{Repository, Space, Workspace},
 };
 
@@ -123,6 +126,21 @@ pub trait Settings: Send + Sync {
 #[interface]
 pub trait Threads: Send + Sync {
     fn review_threads_changed<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()>;
+
+    /// Post `text` in the finding `thread` for the user, delivered as the
+    /// user's post is; the thread after it.
+    fn post_for_user<'a>(
+        &'a self,
+        thread: &'a Thread,
+        text: String,
+    ) -> BoxFuture<'a, Result<Thread>>;
+
+    /// Settle the open finding `thread` as dismissed by `by`, who resolved
+    /// it on the forge.
+    fn dismiss<'a>(&'a self, thread: &'a Thread, by: String) -> BoxFuture<'a, Result<()>>;
+
+    /// Reopen the settled finding `thread` for the user.
+    fn reopen<'a>(&'a self, thread: &'a Thread) -> BoxFuture<'a, Result<()>>;
 }
 
 #[interface]
@@ -148,12 +166,39 @@ pub trait Alerts: Send + Sync {
 
 #[interface]
 pub trait Forge: Send + Sync {
+    fn review_threads<'a>(
+        &'a self,
+        space: &'a Space,
+        pull: &'a ItemRef,
+    ) -> BoxFuture<'a, Result<ForgeThreads>>;
+
     fn post<'a>(
         &'a self,
         space: &'a SpaceId,
         pull: &'a ItemRef,
         review: NewReview,
     ) -> BoxFuture<'a, Result<()>>;
+
+    /// Reply in, or resolve or reopen, the review thread of the PR `pull`
+    /// that `change` names, as the agents of the space `space`, recording
+    /// the change as the space's own.
+    fn change_thread<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        pull: &'a ItemRef,
+        change: ThreadChange,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+/// What the forge holds of a PR's review threads, as the agent account
+/// reads them.
+#[derive(Debug, Clone, Default)]
+pub struct ForgeThreads {
+    pub reviews: Vec<ForgeReview>,
+    /// The login Shoal posts as, whose comments are its own.
+    pub agent: String,
+    /// Whether the forge resolves threads through its API.
+    pub resolves: bool,
 }
 
 #[interface]

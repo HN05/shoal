@@ -86,4 +86,12 @@ impl Reviews for Manager {
     ) -> BoxFuture<'a, Result<Option<CommitStatus>>> {
         Box::pin(self.reviews.head_status(self, owner, head))
     }
+
+    fn sync_published<'a>(
+        &'a self,
+        owner: &'a SpaceId,
+        pull: &'a ItemRef,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.reviews.sync_pull(self, owner, pull))
+    }
 }

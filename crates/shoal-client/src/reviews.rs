@@ -53,11 +53,17 @@ pub fn cancel_here(workspace: SpaceSelector) -> PreparedReview<Review> {
 }
 
 /// Publish `workspace`'s finished review `number`, else its latest, to
-/// its PR with the other reviews of its series.
-pub fn publish(workspace: SpaceSelector, number: Option<u32>) -> PreparedReview<Vec<Review>> {
+/// its PR with the other reviews of its series, kept in sync with its
+/// forge threads when `sync`.
+pub fn publish(
+    workspace: SpaceSelector,
+    number: Option<u32>,
+    sync: bool,
+) -> PreparedReview<Vec<Review>> {
     PreparedReview::new(ReviewMethod::PublishReview {
         workspace: Some(workspace),
         number,
+        sync,
     })
 }
 

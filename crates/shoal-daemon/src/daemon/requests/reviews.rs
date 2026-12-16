@@ -89,7 +89,11 @@ pub(super) async fn handle(
                 .await,
             )
         }
-        ReviewMethod::PublishReview { workspace, number } => pieces(
+        ReviewMethod::PublishReview {
+            workspace,
+            number,
+            sync,
+        } => pieces(
             async {
                 let workspace = named(workspace)?;
                 let id = match number {
@@ -97,7 +101,7 @@ pub(super) async fn handle(
                     None => reviews.newest(daemon, caller, &workspace).await?,
                 };
                 let mut seen = Vec::new();
-                for review in reviews.publish(daemon, id).await? {
+                for review in reviews.publish(daemon, id, sync).await? {
                     seen.push(seen_by(manager, caller, review).await?);
                 }
                 Ok(seen)

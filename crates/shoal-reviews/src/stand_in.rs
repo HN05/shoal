@@ -23,11 +23,11 @@ use crate::{
     Reviews,
     config::{Config, Effective, repo::ConfigLayers},
     daemon::{
-        Alerts, Daemon, FindingCode, FindingThread, Forge, Machines, Messages, Notices, Pulls,
-        Records, Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces,
-        ThreadRecords, Threads, Worktrees,
+        Alerts, Daemon, FindingCode, FindingThread, Forge, ForgeThreads, Machines, Messages,
+        Notices, Pulls, Records, Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords,
+        Spaces, ThreadRecords, Threads, Worktrees,
     },
-    forge::items::{reference::ItemRef, review::NewReview},
+    forge::items::{action::ThreadChange, reference::ItemRef, review::NewReview},
     model::Workspace,
     shoal_dirs, test_support,
 };
@@ -36,6 +36,7 @@ mod alerts;
 pub(crate) mod forge;
 mod messages;
 mod notices;
+pub(crate) mod reviewed;
 mod reviewer_spaces;
 mod settings;
 mod spaces;
@@ -92,6 +93,10 @@ impl Fixture {
             posted: Mutex::default(),
             post_failures: Mutex::default(),
             on_post: Mutex::default(),
+            records: records.clone(),
+            forge_threads: Mutex::default(),
+            thread_changes: Mutex::default(),
+            thread_change_failures: Mutex::default(),
         }));
         Self {
             root,
@@ -161,6 +166,14 @@ pub(crate) struct State {
     pub(crate) post_failures: Mutex<std::collections::VecDeque<forge::PostFailure>>,
     /// What runs as the forge receives a post, before it records it.
     pub(crate) on_post: Mutex<Option<Box<dyn Fn() + Send>>>,
+    /// The records of the workspace and its threads.
+    records: Arc<StandInRecords>,
+    /// The review threads the forge holds.
+    pub(crate) forge_threads: Mutex<ForgeThreads>,
+    /// The replies and resolutions sent to the forge's review threads.
+    pub(crate) thread_changes: Mutex<Vec<ThreadChange>>,
+    /// How many of the next changes to review threads the forge refuses.
+    pub(crate) thread_change_failures: Mutex<u32>,
 }
 
 impl State {
