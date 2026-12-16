@@ -34,7 +34,9 @@ impl Inventory<'_> {
                     if !word.is_empty() {
                         return Err(error);
                     }
-                    report.partial.push(format!("s{}/t", space.number));
+                    report
+                        .partial
+                        .push(format!("{}/t", Selector::Space(space.number)));
                 }
             }
         }
