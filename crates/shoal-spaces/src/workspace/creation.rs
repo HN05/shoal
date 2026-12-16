@@ -321,7 +321,7 @@ impl Spaces {
             ),
         };
         let workspace = self
-            .insert_workspace_as(workspace, base_branch, record)
+            .insert_workspace_as(daemon, workspace, base_branch, record)
             .await?;
         if pending {
             return self.reread(&workspace.workspace).await;

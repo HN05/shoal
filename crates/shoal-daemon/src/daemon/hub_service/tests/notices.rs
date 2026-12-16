@@ -13,9 +13,10 @@ use crate::daemon::{
     test_support::{away_on_offline_machine, chat, manager},
     workspace_files::Attacher,
 };
+use crate::removal::{InspectionPolicy, UnsavedWork};
 
 #[tokio::test]
-async fn a_replayed_close_leaves_the_remote_thread_reopened() -> Result<()> {
+async fn removal_and_restore_follow_queued_completion_changes_despite_replays() -> Result<()> {
     let (_home, origin) = manager().await;
     let (_away, receiver) = manager().await;
     let writer = chat(&origin, "writer", "chat", None, None).await;
@@ -38,11 +39,20 @@ async fn a_replayed_close_leaves_the_remote_thread_reopened() -> Result<()> {
     origin.spaces.undo_space_done(&*origin, &selector).await?;
     let refused = origin.spaces.undo_space_done(&*origin, &selector).await;
     assert!(refused.is_err(), "{refused:?}");
-    assert_eq!(outbox_len(&origin.store.state()), 2);
+    origin
+        .spaces
+        .remove_selected(
+            &*origin,
+            &selector,
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    assert_eq!(outbox_len(&origin.store.state()), 3);
     send_outbox(&origin.hub, &*origin).await;
     assert_eq!(outbox_len(&origin.store.state()), 0);
     let held = held_calls(&origin.store.state());
-    let [(_, close), (_, reopen)] = held.as_slice() else {
+    let [(_, close), (_, reopen), (_, removal)] = held.as_slice() else {
         panic!("{held:?}");
     };
     let thread = || {
@@ -50,16 +60,31 @@ async fn a_replayed_close_leaves_the_remote_thread_reopened() -> Result<()> {
             .coordination
             .thread(&*receiver, Caller::root(), number)
     };
-    for (call, closed) in [(close, true), (reopen, false), (close, false)] {
+    for (call, cause) in [
+        (close, Some(CloseCause::Completion)),
+        (reopen, None),
+        (close, None),
+        (removal, Some(CloseCause::Removal)),
+        (reopen, Some(CloseCause::Removal)),
+    ] {
         let reply = deliver(&receiver.hub, &*receiver, call.clone()).await?;
         assert!(matches!(reply, Reply::Delivered), "{reply:?}");
         let outcome = thread().await?.resolution.map(|record| record.outcome);
-        assert_eq!(
-            outcome,
-            closed.then_some(Outcome::Closed {
-                cause: CloseCause::Completion
-            })
-        );
+        assert_eq!(outcome, cause.map(|cause| Outcome::Closed { cause }));
+    }
+    origin
+        .spaces
+        .restore_space(&*origin, &selector, None, Caller::root())
+        .await?;
+    send_outbox(&origin.hub, &*origin).await;
+    let restored = held_calls(&origin.store.state());
+    let [_, _, _, (_, restore)] = restored.as_slice() else {
+        panic!("{restored:?}");
+    };
+    for call in [restore, removal] {
+        let reply = deliver(&receiver.hub, &*receiver, call.clone()).await?;
+        assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+        assert_eq!(thread().await?.resolution, None);
     }
     Ok(())
 }

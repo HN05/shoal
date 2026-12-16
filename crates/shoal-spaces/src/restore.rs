@@ -3,8 +3,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{Copied, LastSession, SavedEntry, SavedValue, StoppedAgent};
-use crate::follow_ups::{FollowUp, FollowUps};
-use crate::opened_elsewhere::Followed;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::transcripts::CarriedSessionFile;
@@ -103,9 +101,6 @@ impl Spaces {
         {
             warnings.push(format!("its threads stay closed: {error:#}"));
         }
-        let reopened = Followed::Reopened(CloseCause::Removal);
-        let told = FollowUps::call(FollowUp::TellOtherMachines(id.clone(), reopened));
-        self.follow_up(daemon, told).await?;
         warnings.extend(
             daemon
                 .links()

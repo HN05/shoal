@@ -103,16 +103,17 @@ impl Spaces {
             [self.space_removals.clone(), self.completed_owners.clone()],
         );
         let (records, worktree) = (self.records.clone(), workplace.worktree.clone());
-        let space = self
+        let (space, follow_ups) = self
             .store
             .write(move |tx| {
-                let space = insert(tx, &*records, space, below, worktree.as_ref())?;
+                let (space, follow_ups) = insert(tx, &*records, space, below, worktree.as_ref())?;
                 if let Some(priority) = priority {
                     super::spaces::priority::set(tx, &space.id, priority);
                 }
-                Ok(space)
+                Ok((space, follow_ups))
             })
             .await?;
+        self.follow_up(daemon, follow_ups).await?;
         let space = (self.give_tmp_dir(space, workplace.repository.as_ref())).await?;
         if let Some(place) = place {
             daemon.places().take_chat_place(&space.id, place).await?;
@@ -316,13 +317,13 @@ fn insert(
     mut chat: Space,
     (parent, held): (super::tree::Parent, [super::removing::Removing; 2]),
     worktree: Option<&WorktreeId>,
-) -> Result<Space> {
+) -> Result<(Space, crate::follow_ups::FollowUps)> {
     ensure_repository_free(&tx.state(), chat.repository_id())?;
     if let Some(worktree) = worktree {
         ensure_worktree_unworked(&tx.state(), &chat.name, worktree)?;
     }
     super::tree::place_opened(tx, chat.repository_id(), &chat.id, &parent, &held)?;
-    chat.number = spaces::records::record(
+    let (number, follow_ups) = spaces::records::record_opened(
         tx,
         records,
         &spaces::records::NewSpace {
@@ -344,7 +345,8 @@ fn insert(
     }
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
     chat.parent = super::tree::parent(&tx.read(), &chat.id)?;
-    Ok(chat)
+    chat.number = number;
+    Ok((chat, follow_ups))
 }
 
 /// Refuses to let `name` work again in `worktree` once it went, as with

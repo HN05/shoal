@@ -99,6 +99,13 @@ module notices {
       .then(commit).then(newOwner).then(submit).then(deliver).then(retire)
       .expect(closed and applied == 3)
 
+  run removeAndRestoreTest =
+    init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
+      .then(commit).then(commit).then(commit).then(submit).then(acknowledge)
+      .then(submit).then(acknowledge).then(submit).then(deliver).then(retire)
+      .then(deliver).then(deliver).then(retire).then(deliver).then(lateClose)
+      .expect(not(closed) and applied == 4)
+
   run lostReplyTest =
     init.then(commit).then(restart).then(commit).then(submit).then(submit)
       .then(acknowledge).then(submit).then(restart).then(deliver).then(deliver)

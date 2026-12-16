@@ -548,6 +548,7 @@ impl Spaces {
         let pending = PendingWorktree::copy(copied.source, copied.checkpoint, new.git_profile);
         let parent = self.parent_link(daemon, new.parent.clone()).await?;
         self.insert_workspace(
+            daemon,
             record,
             base_branch,
             parent,

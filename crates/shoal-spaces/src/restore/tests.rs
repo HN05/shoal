@@ -1813,29 +1813,29 @@ async fn a_disposable_chat_restored_from_a_package_an_agent_started_in_tells_of_
     assert!(packaging.await.unwrap().agent_started);
 }
 
-/// The removal of a disposable chat restored from a package that says
-/// whether an agent started in it, on a machine joined with `desk`: the
-/// chat, and the openers whose threads the removal closes on `desk`.
 async fn removal_told(agent_started: bool) -> (SpaceId, Vec<SpaceId>) {
-    use crate::stand_in::{machines::Desk, relay::Telling, relay::Told};
-    use shoal_protocol::protocol::{Operation, ThreadMethod};
-    let told = Told::default();
-    let telling = told.clone();
+    use shoal_protocol::hub::notices::{Notice, ThreadChange};
+    use shoal_protocol::threads::CloseCause;
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let notices = told.clone();
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
         supplied.alone();
-        supplied.machines = Box::new(Desk);
-        supplied.relay = Box::new(Telling(telling.clone()));
+        supplied.notices = notices.clone();
     })
     .await;
     let chat = packaged_disposable_chat(&manager, agent_started).await;
     restore_chat(&manager, &chat).await;
-    told.lock().unwrap().clear();
-
     remove(&manager, &chat).await;
 
-    let closed = (told.lock().unwrap().iter())
-        .filter_map(|(_, operation)| match operation {
-            Operation::Thread(ThreadMethod::CloseOpened { opener, .. }) => Some(opener.clone()),
+    let closed = told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|notice| match notice {
+            Notice::Threads {
+                opener,
+                change: ThreadChange::Closed(CloseCause::Removal),
+            } => Some(opener.clone()),
             _ => None,
         })
         .collect();

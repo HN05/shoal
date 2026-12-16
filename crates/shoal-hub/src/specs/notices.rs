@@ -76,10 +76,15 @@ fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
 }
 
 fn threads(number: u64) -> Notice {
-    let change = if number % 2 == 1 {
-        ThreadChange::Closed(CloseCause::Completion)
+    let cause = if matches!(number % 4, 1 | 2) {
+        CloseCause::Completion
     } else {
-        ThreadChange::Reopened(CloseCause::Completion)
+        CloseCause::Removal
+    };
+    let change = if number % 2 == 1 {
+        ThreadChange::Closed(cause)
+    } else {
+        ThreadChange::Reopened(cause)
     };
     Notice::Threads {
         opener: SpaceId::from("writer"),

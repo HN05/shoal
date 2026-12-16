@@ -106,6 +106,7 @@ impl Spaces {
         // Record the admin directory, base and readiness together: a crash
         // must never leave an adopted directory with pending setup.
         self.insert_workspace(
+            daemon,
             workspace,
             None,
             crate::tree::Parent::root(),
@@ -147,6 +148,7 @@ impl Spaces {
         let pending = PendingWorktree::outside(source.to_owned());
         let workspace = self
             .insert_workspace(
+                daemon,
                 workspace,
                 None,
                 crate::tree::Parent::root(),

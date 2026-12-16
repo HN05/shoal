@@ -252,7 +252,7 @@ impl Spaces {
             .with_context(|| format!("the job's space {space} is gone"))?;
         let workspace = job_workspace((space, name), &repo.id, path, commit);
         let pending = PendingWorktree::commit(commit.to_owned());
-        let workspace = self.insert_in_task(workspace, pending).await?;
+        let workspace = self.insert_in_task(daemon, workspace, pending).await?;
         Ok(RecordedJobWorkspace {
             repo,
             workspace,
@@ -535,10 +535,12 @@ impl Spaces {
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
         if let Some(holder) = new.held_by {
-            return self.insert_held(workspace, plan, holder.access).await;
+            return self
+                .insert_held(daemon, workspace, plan, holder.access)
+                .await;
         }
         let parent = self.parent_link(daemon, new.parent).await?;
-        self.insert_workspace(workspace, None, parent, plan, true)
+        self.insert_workspace(daemon, workspace, None, parent, plan, true)
             .await
     }
 

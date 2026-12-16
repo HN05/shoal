@@ -1083,8 +1083,10 @@ resends it repeats nothing, unless new updates joined it meanwhile.
 
 ### Pending daemon notices
 
-A space records completion or undo and the corresponding thread close or
-reopen in one transaction. The hub owns the outbox on both members and the
+A space records a thread close in the transaction that completes or
+removes it. Undo and restore record a reopen in the same order. A move
+leaves the space alive. Removing a disposable space that never ran an agent
+also skips the broadcast. The hub owns the outbox on both members and the
 hub itself. A standalone daemon has no peers to tell. The record holds the
 opener ID and cause, so dispatch needs no surviving space. The same writer
 accepts an event for a space or a request to pass on approvals after a move.
@@ -1111,8 +1113,8 @@ Requests to pass on approvals recompute which approvals still need a decider.
 
 After a lost reply or restart the hub retries a claimed notice. Events keep
 their alert delivery IDs. Each receiver commits its last applied thread
-sequence for the opener with the thread changes. A local completion or
-undo advances that same sequence even while the machine stands alone.
+sequence for the opener with the thread changes. A local change advances
+that same sequence even while the machine stands alone.
 A [move](moves.md#what-a-package-carries)
 carries the sender's sequence forward so a late close or reopen from the
 previous owner cannot undo the new owner's decision. The [delivery model](../../crates/shoal-hub/specs/notices.qnt)

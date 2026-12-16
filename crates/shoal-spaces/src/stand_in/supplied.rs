@@ -13,6 +13,7 @@ use crate::daemon::*;
 /// One stand-in per interface the spaces and coordination take of the
 /// rest of the daemon and of its records.
 pub(crate) struct Supplied {
+    pub(crate) notices: std::sync::Arc<std::sync::Mutex<Vec<shoal_protocol::hub::notices::Notice>>>,
     pub(crate) operations: Box<dyn Operations>,
     pub(crate) items: Box<dyn Items>,
     pub(crate) links: Box<dyn Links>,
@@ -85,6 +86,7 @@ impl Supplied {
     /// rest.
     pub(super) fn recorded(recorded: &Recorded) -> Self {
         Self {
+            notices: Default::default(),
             operations: Box::new(Absent),
             items: Box::new(recorded.clone()),
             links: Box::new(Absent),
@@ -186,8 +188,9 @@ impl NoticeRecords for Supplied {
     fn record_notice(
         &self,
         _tx: &shoal_store::Write<'_>,
-        _notice: shoal_protocol::hub::notices::Notice,
+        notice: shoal_protocol::hub::notices::Notice,
     ) -> anyhow::Result<crate::follow_ups::FollowUps> {
+        self.notices.lock().unwrap().push(notice);
         Ok(Default::default())
     }
 

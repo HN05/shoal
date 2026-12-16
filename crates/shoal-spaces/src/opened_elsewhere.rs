@@ -1,13 +1,8 @@
 //! Telling other machines what became of a space whose threads they keep,
 //! such as its comments on their reviews. See `docs/design/reviews.md`.
-use futures_util::future::join_all;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::{
-        Member,
-        notices::{NoticeId, ThreadChange},
-    },
-    protocol::{Operation, ThreadMethod},
+    hub::notices::{Notice, NoticeId, ThreadChange},
     threads::CloseCause,
 };
 
@@ -23,49 +18,22 @@ use anyhow::Result;
 use shoal_protocol::events::EventKind;
 use shoal_store::{Write, space_records};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Followed {
-    /// It finished or went: its threads there close.
-    Closed(CloseCause),
-    /// That was undone: the threads it closed reopen.
-    Reopened(CloseCause),
-}
-
-impl Followed {
-    fn operation(self, id: &SpaceId) -> Operation {
-        let opener = id.clone();
-        Operation::Thread(match self {
-            Self::Closed(cause) => ThreadMethod::CloseOpened { opener, cause },
-            Self::Reopened(cause) => ThreadMethod::ReopenOpened { opener, cause },
-        })
-    }
+pub(crate) fn record_change(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    change: ThreadChange,
+) -> Result<FollowUps> {
+    records.notices().record_notice(
+        tx,
+        Notice::Threads {
+            opener: opener.clone(),
+            change,
+        },
+    )
 }
 
 impl Spaces {
-    /// The hub holds the request for a machine that is offline, and this
-    /// machine's outbox while the hub cannot be reached. A machine's refusal
-    /// is only logged, since what happened here stands.
-    pub(crate) async fn tell_other_machines(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        followed: Followed,
-    ) {
-        let machines = daemon.machines().other_machines().await;
-        let told = (machines.iter()).map(|machine| tell(daemon, machine, id, followed));
-        join_all(told).await;
-    }
-
-    /// Its removal tells them only where it may have
-    /// [written elsewhere](Self::wrote_nothing_elsewhere).
-    pub async fn tell_removed(&self, daemon: &dyn Daemon, space: &Space) {
-        let closed = Followed::Closed(CloseCause::Removal);
-        let told = FollowUps::call(FollowUp::TellOtherMachines(space.id.clone(), closed));
-        if let Err(error) = self.follow_up(daemon, told).await {
-            crate::log!("machines not told of {}'s removal: {error:#}", space.id);
-        }
-    }
-
     /// Whether the space is disposable and no agent ever started in it, as a
     /// CI job's workspace: then it wrote no review and opened no thread on
     /// another machine. A failed read counts as a start.
@@ -143,16 +111,6 @@ fn close_opened(
     }
     let (_, closing) = threads::close(tx, records.coordination(), opener, cause)?;
     Ok(FollowUps::call(FollowUp::Coordination(closing)))
-}
-
-async fn tell(daemon: &dyn Daemon, machine: &Member, id: &SpaceId, followed: Followed) {
-    let told = daemon.relay().tell_machine(machine, followed.operation(id));
-    if let Err(error) = told.await {
-        crate::log!(
-            "machine {} did not follow {followed:?} of {id}: {error:#}",
-            machine.name
-        );
-    }
 }
 
 #[cfg(test)]
