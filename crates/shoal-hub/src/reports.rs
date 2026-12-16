@@ -126,6 +126,18 @@ pub(crate) enum Sink<'a> {
 type Sent = HashMap<SpaceId, (SpaceSummary, String)>;
 
 impl Hub {
+    #[cfg(feature = "test-support")]
+    pub async fn report_own_snapshot(&self, daemon: &dyn Daemon) -> Result<()> {
+        let own = self.own_member().await?;
+        let held = self.held().await?;
+        let spaces = self.space_summaries(daemon, &mut Default::default()).await?;
+        let report = Report::Whole(spaces.into_values().collect());
+        let floor = crate::notices::floor(&self.store.state());
+        self.record_report(daemon, (&own, report, floor), (held, None), None)
+            .await?;
+        Ok(())
+    }
+
     async fn report_spaces(&self, daemon: &dyn Daemon, sink: Sink<'_>) -> Result<()> {
         let (measuring, measured) = watch::channel(Measured::default());
         let reported = tokio::select! {

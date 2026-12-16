@@ -563,6 +563,7 @@ async fn restore_retained(offline: bool) -> anyhow::Result<()> {
     }
     test_support::away_on_offline_machine(&next, None).await;
     hand_over(&first, &next, &writer).await;
+    next.hub.report_own_snapshot(&*next).await?;
     first.spaces.retire_space(&*first, &writer).await?;
     next.spaces
         .remove_selected(
@@ -572,6 +573,7 @@ async fn restore_retained(offline: bool) -> anyhow::Result<()> {
             InspectionPolicy::GitOnly,
         )
         .await?;
+    next.hub.report_own_snapshot(&*next).await?;
     send_outbox(&next.hub, &*next).await;
     let pending = held_calls(&next.store.state());
     let [(_, import), (_, removal)] = pending.as_slice() else {
