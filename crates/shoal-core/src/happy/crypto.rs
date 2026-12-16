@@ -5,11 +5,12 @@ use aes_gcm::{
     aead::{Aead as _, Generate, KeyInit as _},
 };
 use anyhow::{Context, Result, ensure};
-use crypto_box::{PublicKey, SalsaBox, SecretKey};
 use crypto_secretbox::{
     XSalsa20Poly1305,
-    aead::{Aead, AeadCore, KeyInit, OsRng, rand_core::RngCore},
+    aead::{Aead, AeadCore, KeyInit, Nonce, OsRng, rand_core::RngCore},
 };
+use salsa20::{cipher::consts::U10, hsalsa};
+use x25519_dalek::{PublicKey, StaticSecret};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Variant {
@@ -58,18 +59,35 @@ pub(crate) fn seal_for_account(data: &[u8], account_public_key: &[u8]) -> Result
     let recipient: [u8; 32] = account_public_key
         .try_into()
         .context("Happy account public key must be 32 bytes")?;
-    let ephemeral = SecretKey::generate(&mut OsRng);
-    let nonce = SalsaBox::generate_nonce(&mut OsRng);
-    let ciphertext = SalsaBox::new(&PublicKey::from(recipient), &ephemeral)
-        .encrypt(&nonce, data)
+    let ephemeral = StaticSecret::from(random_key());
+    let nonce = XSalsa20Poly1305::generate_nonce(&mut OsRng);
+    seal(data, &PublicKey::from(recipient), &ephemeral, &nonce)
+}
+
+fn seal(
+    data: &[u8],
+    recipient: &PublicKey,
+    ephemeral: &StaticSecret,
+    nonce: &Nonce<XSalsa20Poly1305>,
+) -> Result<Vec<u8>> {
+    let ciphertext = salsa_box(recipient, ephemeral)
+        .encrypt(nonce, data)
         .context("box encryption failed")?;
     Ok([
         &[0u8][..],
-        ephemeral.public_key().as_bytes().as_slice(),
+        PublicKey::from(ephemeral).as_bytes().as_slice(),
         nonce.as_slice(),
         ciphertext.as_slice(),
     ]
     .concat())
+}
+
+/// NaCl's `crypto_box`, which happy-cli's tweetnacl opens: X25519, then
+/// HSalsa20 with a zero input to derive the XSalsa20-Poly1305 key.
+pub(crate) fn salsa_box(public: &PublicKey, secret: &StaticSecret) -> XSalsa20Poly1305 {
+    let shared = secret.diffie_hellman(public);
+    let key = hsalsa::<U10>(shared.as_bytes().into(), &Default::default());
+    XSalsa20Poly1305::new(&key)
 }
 
 #[cfg(test)]

@@ -1,13 +1,14 @@
 use super::*;
 use std::collections::HashMap;
+use x25519_dalek::{PublicKey, StaticSecret};
 
 #[test]
 fn creation_payload_and_reconnect_share_the_account_encryption() -> Result<()> {
-    let account_key = crypto_box::SecretKey::from([3u8; 32]);
+    let account_key = StaticSecret::from([3u8; 32]);
     let accounts = [
         Encryption::Legacy(vec![7u8; 32]),
         Encryption::DataKey {
-            public_key: account_key.public_key().as_bytes().to_vec(),
+            public_key: PublicKey::from(&account_key).as_bytes().to_vec(),
         },
     ];
     let paths = Paths::for_test("/fixture");
@@ -108,15 +109,15 @@ fn decrypt_record(value: &Value, key: &[u8], variant: Variant) -> Result<Value> 
     Ok(serde_json::from_slice(&plaintext)?)
 }
 
-fn open_sealed_key(value: &Value, account: &crypto_box::SecretKey) -> Result<Vec<u8>> {
-    use crypto_box::{PublicKey, SalsaBox, aead::Aead};
+fn open_sealed_key(value: &Value, account: &StaticSecret) -> Result<Vec<u8>> {
+    use crypto_secretbox::aead::Aead;
     let bundle = BASE64.decode(value.as_str().context("missing sealed key")?)?;
     let (version, bundle) = bundle.split_first().context("missing key version")?;
     assert_eq!(*version, 0);
     let (public_key, bundle) = bundle.split_at_checked(32).context("missing public key")?;
     let public_key: [u8; 32] = public_key.try_into()?;
     let (nonce, ciphertext) = bundle.split_at_checked(24).context("missing nonce")?;
-    SalsaBox::new(&PublicKey::from(public_key), account)
+    crypto::salsa_box(&PublicKey::from(public_key), account)
         .decrypt(nonce.into(), ciphertext)
         .context("open session key")
 }
