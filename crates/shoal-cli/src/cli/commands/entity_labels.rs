@@ -1,9 +1,6 @@
 use crate::cli::{context::Context, ui};
 use anyhow::Result;
-use shoal_protocol::{
-    labels::{Owner, Query, Report, Source},
-    refusal::Reason,
-};
+use shoal_protocol::labels::{Owner, Query, Report, Source};
 use shoal_selectors::Current;
 
 pub(super) async fn query(ctx: &Context, target: Option<String>) -> Result<Query> {
@@ -28,7 +25,7 @@ async fn current_name(ctx: &Context, current: Current) -> Result<String> {
         Ok(selector) => Ok(selector.to_string()),
         Err(error)
             if matches!(current, Current::Machine | Current::Innermost)
-                && Reason::of(&error) == Some(Reason::NotFound) =>
+                && crate::client::connection::not_found(&error) =>
         {
             Ok("m.".to_owned())
         }
