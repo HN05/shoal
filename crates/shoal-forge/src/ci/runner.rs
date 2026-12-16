@@ -140,6 +140,26 @@ pub struct JobLaunch<'a> {
     pub labels: &'a [String],
     pub job: &'a WaitingJob,
     pub backend: JobBackend<'a>,
+    /// The machine's cache server, which the job's `actions/cache` steps
+    /// reach through its runner; none leaves the job without a cache.
+    pub cache: Option<&'a JobCache>,
+}
+
+/// The cache server a job's runner forwards the job's cache requests to.
+#[derive(Clone, PartialEq, Eq)]
+pub struct JobCache {
+    pub server: String,
+    /// What the runner signs each request with, which the server checks.
+    pub secret: String,
+}
+
+impl std::fmt::Debug for JobCache {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("JobCache")
+            .field("server", &self.server)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Where a job's steps run.

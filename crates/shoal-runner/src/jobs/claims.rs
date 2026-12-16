@@ -399,6 +399,7 @@ impl Runner {
             labels,
             job: &job.job,
             backend,
+            cache: None,
         };
         claim
             .forge

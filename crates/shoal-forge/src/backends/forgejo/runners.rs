@@ -12,8 +12,8 @@ use serde_json::Value;
 use super::Forgejo;
 use crate::{
     ci::runner::{
-        JobBackend, JobCommand, JobContainers, JobLaunch, JobTaker, RegisteredRunner, Runners,
-        file_url, registration,
+        JobBackend, JobCache, JobCommand, JobContainers, JobLaunch, JobTaker, RegisteredRunner,
+        Runners, file_url, registration,
     },
     transport::{
         account::Account,
@@ -209,7 +209,7 @@ fn job_command(repo: &ForgeRepo, launch: &JobLaunch<'_>) -> Result<JobCommand> {
     for label in backend_labels(launch.labels, &launch.backend) {
         argv.extend(["--label".into(), label.into()]);
     }
-    let config = runner_config(launch.work_dir, &launch.backend)?;
+    let config = runner_config(launch.work_dir, &launch.backend, launch.cache)?;
     Ok(JobCommand {
         argv: backend_argv(argv, &launch.backend),
         files: vec![(token_file, runner.token.clone()), (config_file, config)],
@@ -251,8 +251,14 @@ const ENV_PROGRAM: &str = "/usr/bin/env";
 /// The runner's configuration: its files in `work`, and what `backend`
 /// gives the job. Its steps and `env` context get the backend's variables
 /// through `runner.envs`. A container job's containers carry its labels,
-/// mount only its directories of the host and reach no runtime.
-fn runner_config(work: &Path, backend: &JobBackend<'_>) -> Result<String> {
+/// mount only its directories of the host and reach no runtime. The job's
+/// cache requests go to `cache`, else the job has no cache: the runner's
+/// own server would share one directory with every other job's.
+fn runner_config(
+    work: &Path,
+    backend: &JobBackend<'_>,
+    cache: Option<&JobCache>,
+) -> Result<String> {
     let work = work
         .to_str()
         .context("the job's work directory is not UTF-8")?;
@@ -268,16 +274,43 @@ fn runner_config(work: &Path, backend: &JobBackend<'_>) -> Result<String> {
         yaml_scalar(&format!("{work}/.runner")),
         yaml_scalar(&format!("{work}/host")),
     );
+    config.push_str(&cache_section(backend, cache));
     if let JobBackend::Container(containers) = backend {
-        config.push_str(&container_section(containers)?);
+        config.push_str(&container_section(containers, cache.is_some())?);
     }
     Ok(config)
+}
+
+/// The name a job's containers reach the host by, which
+/// [`container_section`] maps to the host's address on their network.
+const CONTAINER_HOST: &str = "host.docker.internal";
+
+/// The `cache` section that sends the job's requests through the runner's
+/// proxy to `cache`. The job reaches the proxy on the host: on the loopback
+/// interface from the host, by [`CONTAINER_HOST`] from a container.
+fn cache_section(backend: &JobBackend<'_>, cache: Option<&JobCache>) -> String {
+    let Some(cache) = cache else {
+        return "cache:\n  enabled: false\n".to_owned();
+    };
+    let host = match backend {
+        JobBackend::Host { .. } => "127.0.0.1",
+        JobBackend::Container(_) => CONTAINER_HOST,
+    };
+    format!(
+        "cache:\n  enabled: true\n  external_server: {}\n  secret: {}\n  host: {}\n",
+        yaml_scalar(&cache.server),
+        yaml_scalar(&cache.secret),
+        yaml_scalar(host),
+    )
 }
 
 /// The `container` section for `containers`: a network of the job's own,
 /// its labels on every container, its mounts of the host and no other, and
 /// `-` for the host, which mounts the runtime's socket in no container.
-fn container_section(containers: &JobContainers) -> Result<String> {
+/// With a `cache`, [`CONTAINER_HOST`] names the host's address on the
+/// job's network, as the runtime's `host-gateway` gives it.
+fn container_section(containers: &JobContainers, cache: bool) -> Result<String> {
+    let host = (cache.then(|| format!("--add-host={CONTAINER_HOST}:host-gateway"))).map(Ok);
     let labels = (containers.labels.iter()).map(|(name, value)| {
         let label = format!("{name}={value}");
         Ok(format!("--label {}", shlex::try_quote(&label)?))
@@ -289,7 +322,11 @@ fn container_section(containers: &JobContainers) -> Result<String> {
             shlex::try_quote(&format!("{path}:{path}"))?
         ))
     });
-    let options: Vec<String> = labels.chain(mounts).collect::<Result<_>>()?;
+    let options: Vec<String> = host
+        .into_iter()
+        .chain(labels)
+        .chain(mounts)
+        .collect::<Result<_>>()?;
     // forgejo-runner drops a mount that no entry here matches, as a glob.
     let valid: Vec<String> = (containers.mounts.iter())
         .map(|path| {
