@@ -621,6 +621,28 @@ jobs:
 Its containers carry the labels, count in the usage and go at the job's end
 as [container jobs](#container-jobs) says.
 
+### Cache
+
+`actions/cache` and the setup actions' caching work on Forgejo's jobs, host
+and container jobs alike. The daemon serves the cache: one server per
+machine, which every job's runner reaches. A job restores what an earlier
+job of the same repository saved on this machine. A job on another machine
+misses, and saves its own copy there.
+
+Entries are scoped by the ref of the job's run, as on GitHub:
+
+- A job restores its own ref's entries, then the default branch's.
+- It saves under its own ref alone. A PR's job saves under the PR's ref,
+  so a fork's PR never saves what a branch's job restores.
+- A run that names no ref saves nothing.
+
+The entries live in the repository's
+[shared cache](setup.md#shared-caches) `runner.actions`, so
+`shoal cleanup caches` empties them with the others. No size limit applies:
+[disk cleanup](load.md#disk-cleanup) deletes the least recently used
+entries when it needs space. While the daemon restarts, a job's cache steps
+miss and save nothing.
+
 ### Where a job shows
 
 A waiting job has a space of its own, with a number, from the time the

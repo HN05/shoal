@@ -1,18 +1,60 @@
 //! The server that keeps this machine's jobs' `actions/cache` entries, as
 //! `docs/design/runner.md` describes under "One cache server per machine".
+use std::sync::Mutex;
+
 use anyhow::Result;
 use shoal_core::caches::{ACTIONS_CACHE, Layout};
+use shoal_forge::ci::runner::JobCache;
 use shoal_protocol::model::Repository;
 
 use entries::Entries;
+use scopes::Scopes;
 
+mod endpoint;
 mod entries;
 mod routes;
 mod scopes;
 mod selection;
+mod server;
 mod signed;
 
 pub use selection::EntryId;
+pub use server::run as serve;
+
+/// What the runner keeps of the cache server: where it listens, once it
+/// does.
+#[derive(Default)]
+pub struct ActionsCache {
+    endpoint: Mutex<Option<endpoint::Endpoint>>,
+}
+
+impl ActionsCache {
+    fn publish(&self, endpoint: endpoint::Endpoint) {
+        *self
+            .endpoint
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(endpoint);
+    }
+
+    /// The server a job's runner forwards its cache requests to, with the
+    /// secret it signs them with; none until the server listens.
+    pub fn job_cache(&self) -> Option<JobCache> {
+        let endpoint = self
+            .endpoint
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        endpoint.as_ref().map(|endpoint| JobCache {
+            server: endpoint.url(),
+            secret: endpoint.secret.expose().to_owned(),
+        })
+    }
+}
+
+/// A job's view of the entries: its repository's, through its scopes.
+struct Job {
+    entries: Entries,
+    scopes: Scopes,
+}
 
 /// An entry of a repository's that eviction may delete.
 #[derive(Debug, Clone)]
