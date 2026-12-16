@@ -9,8 +9,10 @@ use crate::{
     transfer::{PackageImport, PackageSource},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::progress::{Blocker, PlanStep, ProgressChange, StepNumber, StepState};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::threads::ThreadNumber;
 
 #[tokio::test]
 async fn a_handed_over_chat_keeps_its_id_and_its_space_and_step_blockers() {
@@ -293,8 +295,7 @@ async fn moved_notices(cause: shoal_protocol::threads::CloseCause) -> anyhow::Re
         assignments::Done,
         files::Attacher,
         hub::link::Reply,
-        item_numbers::ItemNumber,
-        threads::{CloseCause, Outcome, ThreadNumber},
+        threads::{CloseCause, Outcome},
     };
 
     let (_a, first) = test_support::manager().await;
@@ -393,26 +394,13 @@ async fn the_importing_machine_applies_the_carried_undo_before_local_removal() -
         assignments::Done,
         files::Attacher,
         hub::link::Reply,
-        item_numbers::ItemNumber,
-        threads::{CloseCause, Outcome, ThreadNumber},
+        threads::{CloseCause, Outcome},
     };
 
     let (_a, first) = test_support::manager().await;
     let (_b, next) = test_support::manager().await;
     let writer = test_support::chat(&first, "writer", "chat", None, None).await;
-    let local = test_support::chat(&next, "local", "chat", None, None).await;
-    let holder = writer.id.clone();
-    let number = next
-        .store
-        .write(move |tx| {
-            let number = ItemNumber {
-                space: local.number,
-                item: 1,
-            };
-            shoal_coordination::test_support::waiting_thread(tx, &local.id, &holder, number)?;
-            Ok(ThreadNumber::Full(number))
-        })
-        .await?;
+    let number = local_thread(&next, writer.id.clone()).await?;
     let thread = || next.coordination.thread(&*next, Caller::root(), number);
     let selector = SpaceSelector::id(&writer.id);
     test_support::away_on_offline_machine(&first, None).await;
@@ -457,5 +445,85 @@ async fn the_importing_machine_applies_the_carried_undo_before_local_removal() -
         .restore_space(&*next, &selector, None, Caller::root())
         .await?;
     assert_eq!(thread().await?.resolution, None);
+    Ok(())
+}
+
+async fn local_thread(
+    next: &std::sync::Arc<crate::daemon::Manager>,
+    holder: SpaceId,
+) -> anyhow::Result<ThreadNumber> {
+    let local = test_support::chat(next, "local", "chat", None, None).await;
+    next.store
+        .write(move |tx| {
+            let number = ItemNumber {
+                space: local.number,
+                item: 1,
+            };
+            shoal_coordination::test_support::waiting_thread(tx, &local.id, &holder, number)?;
+            Ok(ThreadNumber::Full(number))
+        })
+        .await
+}
+
+#[tokio::test]
+async fn import_reopens_local_removal_closures_before_applying_a_carried_completion()
+-> anyhow::Result<()> {
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+    use shoal_hub::test_support::{deliver, held_calls, send_outbox};
+    use shoal_protocol::{
+        assignments::Done,
+        files::Attacher,
+        hub::link::Reply,
+        threads::{CloseCause, Outcome},
+    };
+
+    let (_a, first) = test_support::manager().await;
+    let (_b, next) = test_support::manager().await;
+    let writer = test_support::chat(&first, "writer", "chat", None, None).await;
+    let number = local_thread(&next, writer.id.clone()).await?;
+    let thread = || next.coordination.thread(&*next, Caller::root(), number);
+    let selector = SpaceSelector::id(&writer.id);
+    test_support::away_on_offline_machine(&first, None).await;
+    first
+        .spaces
+        .remove_selected(
+            &*first,
+            &selector,
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    first
+        .spaces
+        .restore_space(&*first, &selector, None, Caller::root())
+        .await?;
+    first
+        .spaces
+        .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
+        .await?;
+    send_outbox(&first.hub, &*first).await;
+    let pending = held_calls(&first.store.state());
+    let [(_, remove), (_, restore), (_, done)] = pending.as_slice() else {
+        panic!("{pending:?}")
+    };
+    let reply = deliver(&next.hub, &*next, remove.clone()).await?;
+    assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+    assert_eq!(
+        thread().await?.resolution.map(|r| r.outcome),
+        Some(Outcome::Closed {
+            cause: CloseCause::Removal
+        })
+    );
+
+    hand_over(&first, &next, &writer).await;
+    let completed = Some(Outcome::Closed {
+        cause: CloseCause::Completion,
+    });
+    assert_eq!(thread().await?.resolution.map(|r| r.outcome), completed);
+    for delayed in [restore, done] {
+        let reply = deliver(&next.hub, &*next, delayed.clone()).await?;
+        assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+        assert_eq!(thread().await?.resolution.map(|r| r.outcome), completed);
+    }
     Ok(())
 }

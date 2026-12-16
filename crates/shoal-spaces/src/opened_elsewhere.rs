@@ -38,13 +38,14 @@ pub(crate) fn record_restore(
     records: &dyn Records,
     opener: &SpaceId,
 ) -> Result<FollowUps> {
+    let reopened = reopen_opened(tx, records, opener, CloseCause::Removal)?;
     let sequence = records.notices().notice_sequence(&tx.state(), opener);
     let local = match sequence.completion {
         Some(previous) => apply_change(tx, records, opener, previous.number(), previous.change())?,
         None => FollowUps::default(),
     };
     let broadcast = record_change(tx, records, opener, ThreadChange::Restored)?;
-    Ok(local.and(broadcast))
+    Ok(reopened.and(local).and(broadcast))
 }
 
 impl Spaces {

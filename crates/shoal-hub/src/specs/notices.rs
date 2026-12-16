@@ -92,12 +92,10 @@ fn remove_after_move(state: &mut State, _: &Picks) -> Result<()> {
 }
 
 fn import_here(state: &mut State, picks: &Picks) -> Result<()> {
-    let previous = match state.issued {
-        1 => CompletionNotice::Completed(1),
-        number => CompletionNotice::Undone(number),
-    };
-    apply(state, previous.number(), previous.change());
-    import_space(state, picks)
+    import_space(state, picks)?;
+    let number = state.issued;
+    apply(state, number, completion(number));
+    Ok(())
 }
 
 fn import_space(state: &mut State, _: &Picks) -> Result<()> {
@@ -187,7 +185,7 @@ fn apply_step(state: &mut State, number: u64, change: ThreadChange) {
         Channel::Applied(_) => state.applied = cursor.number,
         _ => panic!("expected a thread receipt"),
     }
-    if change != ThreadChange::Restored || number <= state.issued {
+    if change != ThreadChange::Restored || number <= state.issued || state.applied % 4 == 3 {
         state.closed = matches!(
             change,
             ThreadChange::Completed | ThreadChange::Removed { .. }

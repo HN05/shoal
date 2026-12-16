@@ -103,10 +103,10 @@ module notices {
   }
 
   action importHere = all {
-    (issued == 1 or issued == 2), latest <= issued,
+    (issued == 1 or issued == 2 or issued == 5), latest <= issued,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,
-    applied' = issued, restored' = issued + 1, closed' = issued == 1,
+    applied' = issued, restored' = issued + 1, closed' = issued % 2 == 1,
     online' = online, active' = active,
   }
 
@@ -136,6 +136,16 @@ module notices {
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
       .then(commit).then(importHere).expect(not(closed) and applied == 2)
       .then(submit).then(deliver).expect(not(closed) and applied == 2)
+
+  run localImportAfterRemovalTest =
+    init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
+      .then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
+      .then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
+      .expect(closed and applied == 3)
+      .then(commit).then(commit).then(importHere)
+      .expect(closed and applied == 5 and restored == 6)
+      .then(submit).then(acknowledge).then(deliver).then(retire)
+      .then(submit).then(deliver).expect(closed and applied == 5)
 
   run importBeforeUndoTest =
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
