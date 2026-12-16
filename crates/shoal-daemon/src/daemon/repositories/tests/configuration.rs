@@ -214,7 +214,7 @@ async fn a_malformed_checkout_file_withholds_local_webhook_secrets() {
 }
 
 #[tokio::test]
-async fn skipped_release_hooks_keep_the_permit_until_config_is_repaired() -> anyhow::Result<()> {
+async fn skipped_resource_hooks_block_acquisition_and_release() -> anyhow::Result<()> {
     use crate::daemon::resources::ResourceRequest;
     use shoal_daemon_base::allocation::Allocation;
     let (root, manager) = test_support::manager().await;
@@ -255,6 +255,26 @@ async fn skipped_release_hooks_keep_the_permit_until_config_is_repaired() -> any
         reason: None,
         queue: false,
     };
+    let shared_file = crate::config::repo::shared_config_path(&repo.workspaces_dir);
+    std::fs::write(&shared_file, "hooks.post_resource_acquire = 7\n")?;
+    let refused = manager
+        .leases
+        .acquire_resource(&*manager, &selector, request(), Caller::root())
+        .await;
+    let Err(error) = refused else {
+        anyhow::bail!("invalid hook must block acquisition")
+    };
+    let error = format!("{error:#}");
+    assert!(
+        error.contains("config recovery ignored hooks.post_resource_acquire"),
+        "{error}"
+    );
+    let leases = manager
+        .leases
+        .list_resources(&*manager, Some(&selector))
+        .await?;
+    assert_eq!(leases.len(), 0);
+    std::fs::write(&shared_file, "")?;
     let acquired = manager
         .leases
         .acquire_resource(&*manager, &selector, request(), Caller::root())
@@ -272,6 +292,7 @@ async fn skipped_release_hooks_keep_the_permit_until_config_is_repaired() -> any
         (&worktree_file, "[hooks\n", valid),
         (&worktree_file, "hooks.pre_resource_release = 7\n", valid),
         (&worktree_file, "hooks = 'broken'\n", valid),
+        (&shared_file, "hooks.pre_resource_release = 7\n", ""),
         (&local_file, "hooks.pre_resource_release = 7\n", ""),
         (
             &global_file,
