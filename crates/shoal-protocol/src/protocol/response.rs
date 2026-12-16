@@ -266,6 +266,7 @@ response_bodies! {
     StartedLaunch(Option<shoal_ids::space_ids::SpaceId>),
     BlockerDone(super::BlockerDone),
     QueuedPlan(crate::model::QueuedPlan),
+    QueueTarget(crate::model::QueueTarget),
     Holds(Vec<crate::model::SpaceHold>),
     AttachedFiles(Vec<crate::files::AttachedFile>),
     LogEntries(Vec<crate::log::LogEntry>),

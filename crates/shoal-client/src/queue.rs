@@ -7,7 +7,7 @@ use anyhow::Result;
 use crate::connection::{Daemon, pages, request};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    model::{QueueEntry, QueuedPlan, Queues},
+    model::{QueueEntry, QueueTarget, QueuedPlan, Queues},
     protocol::QueueMethod,
 };
 
@@ -46,6 +46,12 @@ pub async fn entries(daemon: &impl Daemon) -> Result<Vec<QueueEntry>> {
 
 pub async fn plan(daemon: &impl Daemon, entry: QueueEntryId) -> Result<QueuedPlan> {
     request(daemon, QueueMethod::QueuedPlan { entry }).await
+}
+
+/// What `selector` names among the waiting work this process reaches on
+/// every joined machine, as [`QueueMethod::QueueTarget`] resolves it.
+pub async fn target(daemon: &impl Daemon, selector: String) -> Result<QueueTarget> {
+    request(daemon, QueueMethod::QueueTarget { selector }).await
 }
 
 /// Have the daemon open the space of the starting launch `entry` for the

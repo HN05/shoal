@@ -1287,6 +1287,17 @@ An entry's ID is its machine's own. A start or cancel of another machine's
 entry names that machine, and goes there through the hub. That machine checks
 the caller's scope and permissions as it does for its own callers.
 
+The caller's daemon resolves what a start or cancel names, so no client
+joins listings to find the entry. It reads the listing of every machine's
+queue, with this machine's entries narrowed to those the caller's scope
+reaches. A pooled space names its pooled start, and an entry's ID names that
+entry. A space names its agent's launch or restore, else its only entry. A
+space with several other entries, such as commands, is refused as ambiguous.
+The client then starts or cancels the entry by its ID and machine, or the
+pooled start by its space. An entry that leaves the queue meanwhile is thus
+refused, never replaced by another. A picker passes what it listed in the same
+way.
+
 ### Priority
 
 A space's [priority](../reference/queue.md#queue-order) goes first, so the user

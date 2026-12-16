@@ -149,6 +149,14 @@ pub struct PooledEntry {
     pub blockers: Vec<crate::progress::RecordedBlocker>,
 }
 
+/// What a selector names among the waiting work of every joined machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueTarget {
+    Entry(Box<MachineEntry>),
+    Pooled(PooledEntry),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum QueuePart {

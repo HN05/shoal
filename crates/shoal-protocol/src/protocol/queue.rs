@@ -29,6 +29,14 @@ pub enum QueueMethod {
     QueuedPlan {
         entry: QueueEntryId,
     },
+    /// What `selector` names among the waiting work the caller reaches on
+    /// every joined machine: a start in the hub's pool by its space, an
+    /// entry by its ID, else a space's entry. A space's agent launch or
+    /// restore comes before its other entries, and several other entries
+    /// are refused as ambiguous. Answers with [`super::Body::QueueTarget`].
+    QueueTarget {
+        selector: String,
+    },
     /// Open the space of the starting launch `entry` for the agent its
     /// caller runs there now, as admission would for a queued agent. A
     /// workspace must still be ready, with its verified worktree. Answers
@@ -167,6 +175,7 @@ impl QueueMethod {
             | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
+            | Self::QueueTarget { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
             | Self::QueueStart { .. }
@@ -190,6 +199,7 @@ impl QueueMethod {
             | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
+            | Self::QueueTarget { .. }
             | Self::BlockerDone { .. } => true,
             Self::QueueAgent { .. }
             | Self::OpenStart { .. }
@@ -213,6 +223,7 @@ impl QueueMethod {
             | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
+            | Self::QueueTarget { .. }
             | Self::BlockerDone { .. } => true,
             Self::QueueAgent { .. }
             | Self::OpenStart { .. }
@@ -242,6 +253,7 @@ impl QueueMethod {
             | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
+            | Self::QueueTarget { .. }
             | Self::OpenStart { .. }
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
@@ -282,6 +294,7 @@ impl QueueMethod {
             | Self::ListMachineQueue(crate::hub::Location::Other(_))
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
+            | Self::QueueTarget { .. }
             | Self::OpenStart { .. }
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
@@ -306,6 +319,7 @@ impl QueueMethod {
             | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
+            | Self::QueueTarget { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
             | Self::QueueStart { .. }

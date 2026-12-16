@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use anyhow::Result;
 use shoal_store::agent_queue::EntryState;
 use std::sync::{Arc, Mutex};
 
@@ -6,7 +7,7 @@ use shoal_agents::queue::store::seeds;
 use shoal_hub::test_support::{Linked, join_stand_in};
 use shoal_protocol::hub::{
     Member,
-    directory::{Directory, ListedRepository, RegisteredRepository, RepositoryOrigin},
+    directory::{Directory, Listed, ListedRepository, RegisteredRepository, RepositoryOrigin},
     link::{Call, Reply},
     routing::Answered,
 };
@@ -18,7 +19,7 @@ use crate::{
         answer::Answer,
         test_support::{global_config, manager, repository},
     },
-    model::{DiskProblem, DiskStatus, MachineEntry, QueueEntry, Queues},
+    model::{DiskProblem, DiskStatus, MachineEntry, QueueEntry, QueueTarget, Queues},
     protocol::{Body, QueueMethod, Response, RetryStart},
     state::QueueKind,
 };
@@ -80,9 +81,9 @@ fn member(id: &str, connected: bool) -> Member {
 }
 
 /// Join `manager` as the machine `laptop` to a stand-in for the hub that
-/// lists `fedora`, which registers the repository `shoal` and answers each
-/// request forwarded to it with `fedora`, and `mac`, which is offline. It
-/// keeps each forwarded request in `forwarded`.
+/// lists `fedora`, which runs space s70 `away`, registers the repository
+/// `shoal` and answers each request forwarded to it with `fedora`, and
+/// `mac`, which is offline. It keeps each forwarded request in `forwarded`.
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "the stand-in leaves every other call unanswered"
@@ -113,6 +114,7 @@ async fn join_with_fedora(
             member("fedora", true),
             member("mac", false),
         ],
+        spaces: vec![on_fedora("away", 70)],
         repositories: vec![repository],
         ..Default::default()
     };
@@ -129,6 +131,15 @@ async fn join_with_fedora(
     };
     let link = join_stand_in(&manager.hub, "laptop", answer).await;
     (link, forwarded)
+}
+
+/// The space `id`, numbered `number`, as fedora reports it to the hub.
+fn on_fedora(id: &str, number: u32) -> Listed {
+    serde_json::from_value(serde_json::json!({
+        "machine": "fedora", "id": id, "number": number, "name": id, "status": "working",
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
+    }))
+    .unwrap()
 }
 
 /// A launch waiting first in its machine's queue, of the repository `repository`.
@@ -279,4 +290,110 @@ async fn selecting_one_queue_keeps_its_repository_origins_and_disk_report() {
         *forwarded.lock().unwrap(),
         [serde_json::json!({"list_machine_queue": "here"})]
     );
+}
+
+/// The entry `id` of `kind` waiting in fedora's queue for the space `away`.
+fn waiting_in_away(id: &str, kind: &str) -> QueueEntry {
+    let mut entry = waiting(id, "shoal");
+    entry.kind = serde_json::from_value(serde_json::json!(kind)).unwrap();
+    entry.space_id = Some("away".into());
+    entry
+}
+
+async fn target(manager: &Arc<Manager>, selector: &str, caller: &Caller) -> Result<QueueTarget> {
+    let method = QueueMethod::QueueTarget {
+        selector: selector.into(),
+    };
+    let Answer::Body(body) = super::handle(manager, method, caller).await? else {
+        panic!("the target is not answered with a body");
+    };
+    QueueTarget::try_from(body)
+}
+
+#[tokio::test]
+async fn a_space_of_another_machine_names_its_agent_entry_there() {
+    let (_temp, manager) = manager().await;
+    let entries = vec![
+        waiting_in_away("tests", "command"),
+        waiting_in_away("restore", "restore"),
+    ];
+    let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(entries)).await;
+
+    let named = target(&manager, "s70", Caller::root()).await.unwrap();
+
+    let QueueTarget::Entry(listed) = named else {
+        panic!("s70 names no entry: {named:?}");
+    };
+    assert_eq!(listed.entry.id, "restore");
+    let machine = listed.elsewhere().map(|machine| machine.name.as_str());
+    assert_eq!(machine, Some("fedora"));
+}
+
+#[tokio::test]
+async fn a_space_with_several_commands_elsewhere_is_ambiguous() {
+    let (_temp, manager) = manager().await;
+    let entries = vec![
+        waiting_in_away("tests", "command"),
+        waiting_in_away("lint", "command"),
+    ];
+    let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(entries)).await;
+
+    let refused = target(&manager, "s70", Caller::root()).await.unwrap_err();
+
+    let refused = format!("{refused:#}");
+    assert!(
+        refused.contains("space s70 has several entries"),
+        "{refused}"
+    );
+}
+
+/// A space's own process does not start or cancel its own agent, so its
+/// space names none of its own launches for it.
+#[tokio::test]
+async fn a_space_names_its_launch_here_within_the_caller_s_scope() {
+    let (temp, manager) = manager().await;
+    let path = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None);
+    let repo = repo.await.unwrap();
+    let workspace = manager.create_workspace(&repo.id, "work".into(), None, None, None);
+    let workspace = workspace.await.unwrap();
+    let mut launch = seeds::QueueEntry::new("launch", QueueKind::Launch, EntryState::Queued);
+    launch.space = Some(workspace.id.clone());
+    (manager
+        .store
+        .write(move |tx| seeds::queue_entry(tx, &launch)))
+    .await
+    .unwrap();
+    let selector = shoal_selectors::Selector::from(workspace.number).to_string();
+
+    let named = target(&manager, &selector, Caller::root()).await.unwrap();
+    let QueueTarget::Entry(listed) = named else {
+        panic!("{selector} names no entry: {named:?}");
+    };
+    assert_eq!(listed.entry.id, "launch");
+    assert!(listed.here);
+
+    let own = Caller::of_space(workspace.id.clone());
+    let refused = target(&manager, &selector, &own).await.unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("is not in the agent queue"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_selector_that_names_nothing_waiting_is_refused() {
+    let (_temp, manager) = manager().await;
+    let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(Vec::new())).await;
+    // A picked entry that left the queue is named by its ID, which names
+    // no space either.
+    let gone = "0b5c3d64-8f53-4ad9-9a3c-2f3e7c1f8a01";
+
+    for selector in ["s70", "s999", gone] {
+        let refused = target(&manager, selector, Caller::root())
+            .await
+            .unwrap_err();
+        let refused = format!("{refused:#}");
+        assert!(refused.contains("is not in the agent queue"), "{refused}");
+    }
 }

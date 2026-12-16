@@ -88,6 +88,11 @@ pub(super) async fn handle(
         QueueMethod::QueuedPlan { entry } => {
             Body::QueuedPlan(manager.agents.queued_plan(&entry).await?)
         }
+        QueueMethod::QueueTarget { selector } => Body::QueueTarget(
+            (manager.coordination)
+                .queue_target(&**manager, caller, &selector)
+                .await?,
+        ),
         QueueMethod::OpenStart { entry } => Body::QueuedPlan(
             manager
                 .agents
@@ -231,6 +236,7 @@ impl Checked for QueueMethod {
             | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
+            | Self::QueueTarget { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
             | Self::QueueStart { .. }
@@ -259,6 +265,7 @@ impl Scoped for QueueMethod {
             QueueMethod::ListQueue
             | QueueMethod::ListMachineQueue(_)
             | QueueMethod::ListQueueEverywhere
+            | QueueMethod::QueueTarget { .. }
             | QueueMethod::QueueRemove { .. } => None,
             QueueMethod::CancelPooled { space } | QueueMethod::BlockerDone { space } => Some(space),
             QueueMethod::GrantPooled { space, .. } => {
@@ -370,6 +377,7 @@ impl Scoped for QueueMethod {
             | QueueMethod::ListMachineQueue(_)
             | QueueMethod::ListQueueEverywhere
             | QueueMethod::QueuedPlan { .. }
+            | QueueMethod::QueueTarget { .. }
             | QueueMethod::BlockerDone { .. } => Need::ReadControlled(Reading::Only),
             QueueMethod::QueueAgent { .. }
             | QueueMethod::OpenStart { .. }

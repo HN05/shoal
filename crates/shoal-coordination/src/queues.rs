@@ -23,6 +23,8 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 /// What another machine answered for its queue, or why it did not.
 type Answer = Result<Vec<QueueEntry>, String>;
 
+mod targets;
+
 impl Coordination {
     pub async fn machine_queue(
         &self,
@@ -69,31 +71,32 @@ impl Coordination {
     /// lists for `caller`.
     pub async fn queues_everywhere(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
         let running = daemon.queue().running_builds().await?;
-        let queues = self.queues_with_others(daemon, caller).await?;
+        let here = self.visible_queue(daemon).await?;
+        let queues = with_others(daemon, caller, here).await;
         Ok(Queues { running, ..queues })
     }
+}
 
-    async fn queues_with_others(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
-        let here = self.visible_queue(daemon).await?;
-        let view = match hub_view(daemon).await {
-            Ok(view) => view,
-            Err(error) => return Ok(without_hub(here, error)),
-        };
-        let Some(view) = view else {
-            return Ok(listing(here, None, Vec::new(), &[]));
-        };
-        let own = own_machine(&view);
-        let others = (view.directory.machines.iter()).filter(|member| member.id != view.machine);
-        let answers =
-            join_all(others.map(|member| async {
-                (member.clone(), other_queue(daemon, member, caller).await)
-            }));
-        let answers = answers.await;
-        let repositories = &view.directory.repositories;
-        let mut queues = listing(here, own, answers, repositories);
-        queues.pooled = pooled_entries(view.directory.pooled);
-        Ok(queues)
-    }
+/// This machine's entries `here`, then each other machine's, which that
+/// machine lists for `caller`, and the starts in the hub's pool.
+async fn with_others(daemon: &dyn Daemon, caller: &Caller, here: Vec<QueueEntry>) -> Queues {
+    let view = match hub_view(daemon).await {
+        Ok(view) => view,
+        Err(error) => return without_hub(here, error),
+    };
+    let Some(view) = view else {
+        return listing(here, None, Vec::new(), &[]);
+    };
+    let own = own_machine(&view);
+    let others = (view.directory.machines.iter()).filter(|member| member.id != view.machine);
+    let answers = join_all(
+        others.map(|member| async { (member.clone(), other_queue(daemon, member, caller).await) }),
+    );
+    let answers = answers.await;
+    let repositories = &view.directory.repositories;
+    let mut queues = listing(here, own, answers, repositories);
+    queues.pooled = pooled_entries(view.directory.pooled);
+    queues
 }
 
 /// The hub's machines with the repositories each registers, none on a
