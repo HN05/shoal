@@ -394,6 +394,15 @@ pages an ended one left, such as rlibs, which stay charged to the slice. When
 it does, the kernel reclaims them only under `MemoryHigh`, and the slice's own
 stall rises, which holds admission and stops work as any stall does.
 
+Swap that ended scopes left stays out for the same reason. The kernel keeps
+charging a tmpfs file's pages to the slice after the scope that wrote it ends,
+until the file is deleted, and under pressure moves those pages to swap.
+Counting them would let files nobody reads, such as a stopped sandbox
+daemon's store reserve on a tmpfs `/tmp`, hold admission while RAM sits free.
+The slice's swap less the sum over its live scopes is that swap. Whoever
+reads such a page again brings it back into RAM, where the slice's memory
+counts it.
+
 macOS has no such control. There the limit holds only through protection and
 admission, on the usage Shoal samples.
 

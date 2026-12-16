@@ -2,27 +2,28 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use super::{active_cache, working_set};
+use super::{outlasting, working_set};
 
-/// The working set of the slice `slice` less the active page cache that
-/// groups below it left when they ended, which the kernel charges to their
-/// parent. `docs/design/protection.md` says why it counts as reclaimable.
+/// The working set of the slice `slice` less the active page cache and
+/// swap that groups below it left when they ended, which the kernel
+/// charges to their parent. `docs/design/protection.md` says why neither
+/// counts as live demand.
 pub(crate) fn live_working_set(slice: &Path) -> Result<Option<u64>> {
-    let (Some(working_set), Some(active)) = (working_set(slice)?, active_cache(slice)?) else {
+    let (Some(working_set), Some(outlasting)) = (working_set(slice)?, outlasting(slice)?) else {
         return Ok(None);
     };
-    let left = active.saturating_sub(live_cache(slice)?);
+    let left = outlasting.saturating_sub(live_outlasting(slice)?);
     Ok(Some(working_set.saturating_sub(left)))
 }
 
-/// The active page cache the live groups below the slice `slice` hold:
-/// each scope's or service's own, and that of the live groups below each
-/// slice in it.
-fn live_cache(slice: &Path) -> Result<u64> {
+/// The active page cache and swap the live groups below the slice `slice`
+/// hold: each scope's or service's own, and that of the live groups below
+/// each slice in it.
+fn live_outlasting(slice: &Path) -> Result<u64> {
     groups_below(slice)?.iter().try_fold(0u64, |total, group| {
         let held = match is_slice(group) {
-            true => live_cache(group)?,
-            false => active_cache(group)?.unwrap_or(0),
+            true => live_outlasting(group)?,
+            false => outlasting(group)?.unwrap_or(0),
         };
         Ok(total.saturating_add(held))
     })

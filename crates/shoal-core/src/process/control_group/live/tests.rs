@@ -38,3 +38,21 @@ fn a_slice_counts_the_active_cache_its_live_scopes_hold() {
     let gone = root.path().join("gone.slice");
     assert_eq!(live_working_set(&gone).unwrap(), None);
 }
+
+#[test]
+fn a_slice_leaves_out_the_swap_of_groups_that_ended() {
+    let root = tempfile::tempdir().unwrap();
+    // A live scope swapped out 200 bytes. The 7000 the tier slice holds
+    // beyond them are a tmpfs file's that an ended scope wrote.
+    let slice = group(&root.path().join("work.slice"), 1000, 0, 0);
+    swapped(&slice, 7200);
+    let tier = group(&slice.join("task.slice"), 1000, 0, 0);
+    swapped(&tier, 7200);
+    let scope = group(&tier.join("shoal-s1-2.scope"), 1000, 0, 0);
+    swapped(&scope, 200);
+    assert_eq!(live_working_set(&slice).unwrap(), Some(1000 + 200));
+}
+
+fn swapped(group: &Path, bytes: u64) {
+    std::fs::write(group.join("memory.swap.current"), format!("{bytes}\n")).unwrap();
+}
