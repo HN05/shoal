@@ -28,9 +28,15 @@ pub(super) async fn handle(
             target,
             change,
             space,
+            directory,
         } => {
-            let context =
-                super::spaces::resolution_context(manager, caller, space.as_ref()).await?;
+            let context = super::label_context::resolve(
+                manager,
+                caller,
+                space.as_ref(),
+                directory.as_deref(),
+            )
+            .await?;
             Body::EntityLabels(
                 labels::edit(manager, caller, context.as_ref(), target, change).await?,
             )

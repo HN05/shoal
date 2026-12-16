@@ -18,7 +18,7 @@ impl Inventory<'_> {
                     selected(name, "s", &group.selector)
                         && conditions.is_none_or(|test| group.matches(test))
                 });
-            } else if let Some(context) = self.context {
+            } else if let Some(Location::Space(context)) = self.context {
                 spaces.retain(|space| &space.id == context);
             } else {
                 anyhow::bail!("name the space for {word}, for example s3/{word}/labels");

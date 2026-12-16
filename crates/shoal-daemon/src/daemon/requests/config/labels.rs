@@ -1,8 +1,9 @@
+use super::super::label_context::{self, Location};
 use super::*;
 use anyhow::{Context, ensure};
 use shoal_core::config_file::edits::Edits;
 use shoal_daemon_base::callers::reach::Question;
-use shoal_ids::{space_ids::SpaceId, worktree_ids::WorktreeNumber};
+use shoal_ids::worktree_ids::WorktreeNumber;
 use shoal_protocol::labels::{Change, EditTarget, Query, Report};
 use shoal_store::workspace_records::WorkspaceKind;
 
@@ -32,7 +33,7 @@ pub(super) async fn authorize(
 pub(super) async fn edit(
     manager: &Manager,
     caller: &Caller,
-    context: Option<&SpaceId>,
+    context: Option<&Location>,
     target: EditTarget,
     change: Change,
 ) -> Result<Report> {
@@ -106,11 +107,11 @@ async fn worktree(
 async fn configured(
     manager: &Manager,
     caller: &Caller,
-    context: Option<&SpaceId>,
+    context: Option<&Location>,
     target: EditTarget,
     change: Change,
 ) -> Result<()> {
-    let config_target = if let Some(id) = context {
+    if let Some(Location::Space(id)) = context {
         manager
             .coordination
             .ensure_reaches_named(
@@ -121,10 +122,8 @@ async fn configured(
                 Question::Control,
             )
             .await?;
-        ConfigTarget::Space(SpaceSelector::id(id))
-    } else {
-        ConfigTarget::Global
-    };
+    }
+    let (config_target, repo) = label_context::settings(manager, caller, context).await?;
     let config = manager.config();
     let layers = manager
         .repositories
@@ -136,23 +135,10 @@ async fn configured(
         .with_context(|| format!("unknown {}", target.selector()))?;
     let edits = Edits::Labels(target, change);
     if layer.is_repository() {
-        let id = context.context("no space for this repository setting")?;
-        let space = manager.spaces.space(&SpaceSelector::id(id)).await?;
-        let repo = space
-            .repository_id()
-            .context("this space has no repository")?;
-        manager
-            .coordination
-            .own_repository(
-                manager,
-                caller,
-                &repo.into(),
-                "scoped processes edit only their own repository",
-            )
-            .await?;
+        let repo = repo.context("no repository for this setting")?;
         manager
             .repositories
-            .apply_config_edits(manager, repo, false, edits)
+            .apply_config_edits(manager, &repo, false, edits)
             .await?;
         Ok(())
     } else {

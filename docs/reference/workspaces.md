@@ -259,7 +259,9 @@ Use `config set --repo r12 labels '["ios"]'` to replace the machine-local
 array. Machine edits use this machine's global config. Use `m.` for this
 machine or its number on the network. Profiles and resources use the local
 repository config when the repository defines them and the local global
-config otherwise. Each edit requires permission to change that layer.
+config otherwise. Shoal uses the current space's repository or, outside a
+space, the registered checkout containing the working directory.
+Each edit requires permission to change that layer.
 The result shows the sources that still supply a removed label.
 
 ```sh

@@ -1,11 +1,10 @@
+use super::super::label_context::{self, Location};
 use super::Manager;
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::{Caller, reach::Question};
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     labels::{Group, Owner, Query, Report, Source, Sources},
     protocol::ConfigTarget,
-    space_names::SpaceSelector,
 };
 use shoal_resolver::{
     daemon::{Alerts, NumberedItems, SpaceFacts, Spaces},
@@ -21,10 +20,10 @@ mod worktrees;
 pub(in crate::daemon::requests) async fn query(
     manager: &Manager,
     caller: &Caller,
-    context: Option<&SpaceId>,
+    context: Option<&Location>,
     query: Query,
 ) -> Result<Report> {
-    if let Some(space) = context {
+    if let Some(Location::Space(space)) = context {
         manager
             .coordination
             .ensure_reaches_named(
@@ -60,7 +59,7 @@ fn split(path: &str) -> (&str, Option<&str>) {
 struct Inventory<'a> {
     manager: &'a Manager,
     caller: &'a Caller,
-    context: Option<&'a SpaceId>,
+    context: Option<&'a Location>,
 }
 
 impl Inventory<'_> {
@@ -184,35 +183,8 @@ impl Inventory<'_> {
         config.stack(&layers)
     }
 
-    async fn context_repository(&self) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
-        let Some(id) = self.context else {
-            return self
-                .manager
-                .coordination
-                .caller_repository(self.caller)
-                .await;
-        };
-        let space = self.manager.spaces.space(&SpaceSelector::id(id)).await?;
-        if let Some(repository) = space.repository_id() {
-            self.manager
-                .coordination
-                .own_repository(
-                    self.manager,
-                    self.caller,
-                    &repository.into(),
-                    "scoped processes read only their own repository's settings",
-                )
-                .await?;
-        }
-        Ok(space.repository_id().cloned())
-    }
-
     async fn configured(&self, word: &str) -> Result<Vec<Group>> {
-        let target = match (self.context, self.context_repository().await?) {
-            (Some(id), _) => ConfigTarget::Space(SpaceSelector::id(id)),
-            (None, Some(id)) => ConfigTarget::Repository(id.into()),
-            (None, None) => ConfigTarget::Global,
-        };
+        let (target, _) = label_context::settings(self.manager, self.caller, self.context).await?;
         let stack = self.stack(target).await?;
         let mut groups = Vec::new();
         for (kind, prefix, names) in [

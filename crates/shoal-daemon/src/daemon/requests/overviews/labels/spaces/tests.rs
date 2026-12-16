@@ -13,7 +13,7 @@ async fn unqualified_thread_labels_use_only_the_context_spaces_number() -> Resul
         query(
             &manager,
             Caller::root(),
-            Some(&first.id),
+            Some(&Location::Space(first.id.clone())),
             Query::Target(word),
         )
         .await

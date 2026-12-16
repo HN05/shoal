@@ -50,7 +50,13 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
         };
         use shoal_protocol::labels::Query;
         let query = target.map_or(Query::Count, Query::Target);
-        let report = overviews::labels(&ctx.paths, query, context).await?;
+        let report = overviews::labels(
+            &ctx.paths,
+            query,
+            context,
+            crate::cli::ui::current_directory()?,
+        )
+        .await?;
         ctx.show(report, super::entity_labels::render)?;
         return Ok(0);
     }

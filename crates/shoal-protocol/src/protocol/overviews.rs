@@ -15,6 +15,7 @@ pub enum OverviewMethod {
     ViewLabels {
         query: crate::labels::Query,
         space: Option<SpaceSelector>,
+        directory: Option<std::path::PathBuf>,
     },
     /// The overview of the entity `selector` names. Answers with
     /// [`super::Body::Overview`].

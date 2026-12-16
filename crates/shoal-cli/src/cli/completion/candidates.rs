@@ -136,7 +136,9 @@ impl Typed {
                     self.workspace_scoping(),
                     &context,
                 );
-                let names = crate::cli::ui::label_suggestions(paths, space, owner).await?;
+                let names =
+                    crate::cli::ui::label_suggestions(paths, space, self.directory.clone(), owner)
+                        .await?;
                 Ok(names.into_iter().map(CompletionCandidate::new).collect())
             }
             Target::Edits => {

@@ -38,9 +38,18 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        OverviewMethod::ViewLabels { query, space } => {
-            let context =
-                super::spaces::resolution_context(manager, caller, space.as_ref()).await?;
+        OverviewMethod::ViewLabels {
+            query,
+            space,
+            directory,
+        } => {
+            let context = super::label_context::resolve(
+                manager,
+                caller,
+                space.as_ref(),
+                directory.as_deref(),
+            )
+            .await?;
             Body::EntityLabels(labels::query(manager, caller, context.as_ref(), query).await?)
         }
         OverviewMethod::ViewOverview {

@@ -63,8 +63,14 @@ pub(in crate::cli::commands) async fn set(
                 target.selector()
             );
             let context = ui::space_here(ctx).await?;
-            let report =
-                crate::client::config::edit_labels(&ctx.paths, target, labels, context).await?;
+            let report = crate::client::config::edit_labels(
+                &ctx.paths,
+                target,
+                labels,
+                context,
+                ui::current_directory()?,
+            )
+            .await?;
             ctx.show(report, super::super::entity_labels::render)?;
             return Ok(0);
         }

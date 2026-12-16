@@ -304,3 +304,50 @@ fn install_preserves_symlink_targets_and_refuses_directories() {
         backup
     );
 }
+
+#[test]
+fn checkout_profile_labels_use_the_repository_layer_and_leave_global_settings_alone() {
+    use support::fixture::{Base, home};
+    let base = Base::start(
+        home(),
+        "agents.profiles.codex.labels = ['review']",
+        "app",
+        &[],
+    );
+    base.ok(&[
+        "config",
+        "set",
+        "--repo",
+        base.repo.to_str().unwrap(),
+        "agents.profiles.codex.effort",
+        "high",
+    ]);
+    let here = |args: &[&str]| base.ok_from(base.command().current_dir(&base.repo), args);
+    let view = ["view", "profile.codex/labels"];
+    here(&[
+        "set",
+        "profile.codex",
+        "--add-label",
+        "review",
+        "--add-label",
+        "local-only",
+    ]);
+    let report = here(&view);
+    let labels = &report["entities"][0]["labels"];
+    assert_eq!(
+        labels["local-only"][0]["config"], "local_config",
+        "{report}"
+    );
+    assert_eq!(labels["review"].as_array().unwrap().len(), 2, "{report}");
+    let outside = base.ok_from(base.command().current_dir(base.root.path()), &view);
+    assert!(
+        outside["entities"][0]["labels"]["local-only"].is_null(),
+        "{outside}"
+    );
+    let removed = here(&["set", "profile.codex", "--remove-label", "review"]);
+    assert_eq!(
+        removed["entities"][0]["labels"]["review"],
+        serde_json::json!([{"config":"global_config"}]),
+        "{removed}"
+    );
+}

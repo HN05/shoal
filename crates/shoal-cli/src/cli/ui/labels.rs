@@ -12,9 +12,10 @@ use shoal_protocol::{
 pub async fn label_suggestions(
     paths: &CommandPaths,
     space: Option<SpaceSelector>,
+    directory: Option<std::path::PathBuf>,
     owner: Owner,
 ) -> Result<Vec<String>> {
-    let report = overviews::labels(paths, Query::Suggest, space).await?;
+    let report = overviews::labels(paths, Query::Suggest, space, directory).await?;
     Ok(report
         .counts
         .into_keys()
@@ -31,7 +32,13 @@ pub async fn label_changes(
     let select = async |prompt: &str, names: Option<Vec<String>>| -> Result<Labels> {
         match names {
             Some(names) if names.is_empty() => {
-                let names = label_suggestions(&ctx.paths, space_here(ctx).await?, owner).await?;
+                let names = label_suggestions(
+                    &ctx.paths,
+                    space_here(ctx).await?,
+                    super::current_directory()?,
+                    owner,
+                )
+                .await?;
                 ensure!(
                     !names.is_empty(),
                     "no visible labels to pick, supply a label value"

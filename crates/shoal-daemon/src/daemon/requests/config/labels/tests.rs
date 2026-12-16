@@ -44,6 +44,7 @@ async fn removing_shared_repository_labels_reports_the_remaining_layer() -> Resu
         target,
         change: add("private"),
         space: None,
+        directory: None,
     };
     let denied = method
         .scope(&manager, &caller)
@@ -161,14 +162,25 @@ async fn space_readers_cannot_discover_resources_in_a_restricted_repository() ->
     std::fs::create_dir_all(path.parent().unwrap())?;
     std::fs::write(path, "[resources.phone]\nlabels = ['private']")?;
     let resource = || Query::Target("resource.phone".into());
-    let visible = read(&manager, Caller::root(), Some(&other.id), resource()).await?;
+    let visible = read(
+        &manager,
+        Caller::root(),
+        Some(&Location::Space(other.id.clone())),
+        resource(),
+    )
+    .await?;
     assert_eq!(
         visible.entities[0].labels.0["private"],
         [Source::Config(ConfigLayer::LocalConfig)]
     );
-    read(&manager, &caller, Some(&other.id), resource())
-        .await
-        .unwrap_err();
+    read(
+        &manager,
+        &caller,
+        Some(&Location::Space(other.id.clone())),
+        resource(),
+    )
+    .await
+    .unwrap_err();
     Ok(())
 }
 

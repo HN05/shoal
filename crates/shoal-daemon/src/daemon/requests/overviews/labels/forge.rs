@@ -19,7 +19,8 @@ impl Inventory<'_> {
             .visible_repositories(self.manager, self.caller)
             .await?;
         let current = if parent.is_none() && !word.is_empty() {
-            let repository = self.context_repository().await?;
+            let repository =
+                label_context::repository(self.manager, self.caller, self.context).await?;
             ensure!(
                 repository.is_some() || repos.len() == 1,
                 "name the repository for {word}, for example r12/{word}/labels"

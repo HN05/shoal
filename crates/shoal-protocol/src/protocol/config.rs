@@ -12,6 +12,7 @@ pub enum ConfigMethod {
         target: crate::labels::EditTarget,
         change: crate::labels::Change,
         space: Option<SpaceSelector>,
+        directory: Option<std::path::PathBuf>,
     },
     /// The config file the repository of the space `space` tracks, as
     /// TOML, which a machine without that repository reads a child's modes

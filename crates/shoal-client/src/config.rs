@@ -21,6 +21,7 @@ pub async fn edit_labels(
     target: shoal_protocol::labels::EditTarget,
     change: shoal_protocol::labels::Change,
     space: Option<SpaceSelector>,
+    directory: Option<std::path::PathBuf>,
 ) -> Result<shoal_protocol::labels::Report> {
     request(
         daemon,
@@ -28,6 +29,7 @@ pub async fn edit_labels(
             target,
             change,
             space,
+            directory,
         },
     )
     .await
