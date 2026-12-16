@@ -528,6 +528,34 @@ pub struct Thread {
     pub held: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edits: Vec<crate::edits::EditEntry>,
+    /// What keeps it whatever its holders, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holds: Vec<ThreadHold>,
+}
+
+/// A hold that keeps a thread whatever its holders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ThreadHold {
+    #[serde(flatten)]
+    pub keeper: ThreadKeeper,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub created_at: crate::time::UnixTime,
+}
+
+/// Who holds a thread: the user, a space, or a review of a workspace,
+/// which holds the threads of its findings while it exists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum ThreadKeeper {
+    User,
+    Space {
+        space: ThreadSpace,
+    },
+    Review {
+        review: crate::reviews::ReviewId,
+        workspace: ThreadSpace,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

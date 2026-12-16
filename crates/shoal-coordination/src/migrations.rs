@@ -12,17 +12,18 @@ use crate::edits::records::{EntryKind, NumberingKind, PointerKind, StateKind, Sw
 use crate::scope::tokens::ScopeKind;
 use crate::threads::settling::SettlingKind;
 use crate::threads::{
-    HolderKind, LinkKind, PartyNumberKind, PostFileKind, PostKind, ThreadStateKind,
+    HolderKind, LinkKind, PartyNumberKind, PostFileKind, PostKind, ThreadHoldKind, ThreadStateKind,
 };
 
 mod party_numbers;
 mod post_numbers;
+mod review_holds;
 
 /// The coordination schema.
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 17,
+    version: 18,
     floor: 15,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -46,6 +47,7 @@ pub static SCHEMA: Schema = Schema {
         RequestKind::INFO,
         SettlingKind::INFO,
         PartyNumberKind::INFO,
+        ThreadHoldKind::INFO,
     ],
 };
 
@@ -70,6 +72,14 @@ const MIGRATIONS: &[Migration] = &[
         Some(Step::Records(&[RecordEdit::Derive {
             kind: "thread_posts",
             derive: post_numbers::derive,
+        }])),
+    ),
+    (
+        18,
+        include_str!("migrations/0018_review_holds.sql"),
+        Some(Step::Records(&[RecordEdit::Derive {
+            kind: "thread_holds",
+            derive: review_holds::derive,
         }])),
     ),
 ];

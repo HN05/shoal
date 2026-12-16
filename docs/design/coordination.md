@@ -458,6 +458,12 @@ Shoal's closing posts. A thread something resolved since stays resolved. A
 thread a removal closed reopens once every space it involves is back: the
 space it was opened in, its opener, its holder and the removed space.
 
+### Thread holds
+
+A thread records the holds on it, and `shoal view` lists them. A review holds
+the threads of its findings while it exists. The review goes with its
+workspace, so the review's hold goes with that workspace too.
+
 ## Code references
 
 ### References belong to posts

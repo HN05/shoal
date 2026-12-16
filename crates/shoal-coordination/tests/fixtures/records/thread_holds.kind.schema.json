@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "Keeper": {
+      "oneOf": [
+        {
+          "properties": {
+            "by": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "space",
+              "type": "string"
+            },
+            "space_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "by",
+            "space_id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "review",
+              "type": "string"
+            },
+            "review_id": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "workspace_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "by",
+            "review_id",
+            "workspace_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "keeper": {
+      "$ref": "#/$defs/Keeper"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "thread_id": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "thread_id",
+    "keeper",
+    "created_at"
+  ],
+  "title": "StoredThreadHold",
+  "type": "object"
+}

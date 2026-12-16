@@ -1,0 +1,36 @@
+[
+  {
+    "created_at": 1795721037,
+    "keeper": {
+      "by": "review",
+      "review_id": 4,
+      "workspace_id": "work"
+    },
+    "thread_id": 1
+  },
+  {
+    "created_at": 1795721100,
+    "keeper": {
+      "by": "user"
+    },
+    "reason": "Keep the design note",
+    "thread_id": 1
+  },
+  {
+    "created_at": 1795721037,
+    "keeper": {
+      "by": "review",
+      "review_id": 5,
+      "workspace_id": "own"
+    },
+    "thread_id": 2
+  },
+  {
+    "created_at": 1795721100,
+    "keeper": {
+      "by": "space",
+      "space_id": "lead"
+    },
+    "thread_id": 2
+  }
+]

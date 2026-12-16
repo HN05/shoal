@@ -39,6 +39,7 @@ fn closed(space: &str, holder: &str, resolver: &str, cause: CloseCause) -> Threa
         working: false,
         held: false,
         edits: Vec::new(),
+        holds: Vec::new(),
     }
 }
 

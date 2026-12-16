@@ -324,6 +324,7 @@ impl StandInRecords {
             working: false,
             held: true,
             edits: Vec::new(),
+            holds: Vec::new(),
         });
         number
     }
@@ -508,6 +509,7 @@ fn finding_thread(item: u32, name: &str, finding: &FindingThread<'_>) -> Thread 
         working: false,
         held: true,
         edits: Vec::new(),
+        holds: Vec::new(),
     }
 }
 

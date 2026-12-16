@@ -12,6 +12,7 @@ use shoal_protocol::{space_names::SpaceName, threads::Resolution};
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write, kind_ids};
 
+use super::holds::Keeper;
 use super::outcomes::{self, Details};
 use super::post_columns::StoredAnswer;
 use crate::ids;
@@ -139,6 +140,20 @@ impl StoredThread {
 impl StoredThread {
     pub(crate) fn is_open(&self) -> bool {
         self.resolution.is_none()
+    }
+
+    /// The hold of the review whose finding it is. The review is of the
+    /// workspace that holds the thread, or of the one it is numbered in
+    /// where its reviewer reviews its own workspace for the user.
+    pub(crate) fn review_keeper(&self) -> Option<Keeper> {
+        let workspace = match self.holder_id.is_root() {
+            true => &self.space_id,
+            false => &self.holder_id,
+        };
+        Some(Keeper::Review {
+            review_id: self.review_id?,
+            workspace_id: workspace.clone(),
+        })
     }
 
     /// The outcome kind it records, none while it is open.

@@ -990,6 +990,12 @@
         "holder": {
           "$ref": "#/$defs/Holder"
         },
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/ThreadHold"
+          },
+          "type": "array"
+        },
         "id": {
           "format": "int64",
           "type": "integer"
@@ -1077,6 +1083,74 @@
         "name",
         "opener",
         "holder",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "ThreadHold": {
+      "oneOf": [
+        {
+          "properties": {
+            "by": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "space",
+              "type": "string"
+            },
+            "space": {
+              "$ref": "#/$defs/ThreadSpace"
+            }
+          },
+          "required": [
+            "by",
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "review",
+              "type": "string"
+            },
+            "review": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "workspace": {
+              "$ref": "#/$defs/ThreadSpace"
+            }
+          },
+          "required": [
+            "by",
+            "review",
+            "workspace"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
         "created_at"
       ],
       "type": "object"

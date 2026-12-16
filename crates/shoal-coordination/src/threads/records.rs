@@ -9,12 +9,13 @@ use shoal_protocol::{
     space_names::SpaceName,
     threads::{
         Finding, Holder, MAX_THREAD_BYTES, NewPost, PartyNumber, Post, Resolution, Sender, Side,
-        Thread, ThreadKind, ThreadSpace,
+        Thread, ThreadHold, ThreadKeeper, ThreadKind, ThreadSpace,
     },
 };
 use shoal_store::thread_numbers::{self, ThreadNumber, ThreadNumberWriter};
 use shoal_store::{Key, Read, State, Write, kind_ids};
 
+use super::holds::{self, Keeper};
 use super::journal::{self, Posted, Subject};
 use super::stored::{self, StoredParty, StoredPost, StoredResolution, StoredThread};
 use super::{party_numbers, post_columns, post_files};
@@ -142,7 +143,34 @@ fn thread(
         working: crate::edits::records::works_for(state, &stored.holder_id, stored.id),
         held: stored.held,
         edits: Vec::new(),
+        holds: thread_holds(state, spaces, stored.id)?,
     })
+}
+
+/// The holds on the thread `id`, oldest first.
+fn thread_holds(state: &State, spaces: &mut Spaces<'_>, id: i64) -> Result<Vec<ThreadHold>> {
+    let mut shown = Vec::new();
+    for hold in holds::of_thread(state, id) {
+        let keeper = match &hold.keeper {
+            Keeper::User => ThreadKeeper::User,
+            Keeper::Space { space_id } => ThreadKeeper::Space {
+                space: spaces.party(space_id, &None, None)?,
+            },
+            Keeper::Review {
+                review_id,
+                workspace_id,
+            } => ThreadKeeper::Review {
+                review: *review_id,
+                workspace: spaces.party(workspace_id, &None, None)?,
+            },
+        };
+        shown.push(ThreadHold {
+            keeper,
+            reason: hold.reason.clone(),
+            created_at: hold.created_at,
+        });
+    }
+    Ok(shown)
 }
 
 /// The number each space that numbers `stored` gives it, the space it was
@@ -600,28 +628,30 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
 fn insert_thread_records(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber) -> Result<i64> {
     let opener = new.opener.space();
     let id = put_number(tx, number);
-    stored::put(
-        tx,
-        StoredThread {
-            id,
-            space_id: new.space_id.clone(),
-            kind: new.kind,
-            name: new.name.to_owned(),
-            created_at: UnixTime::now(),
-            opener: new.opener.sender(),
-            opener_id: party_id(new.opener.sender(), opener.map(|opener| &opener.id)),
-            opener_name: opener.and_then(|opener| opener.name.clone()),
-            opener_number: opener.and_then(|opener| opener.number),
-            holder_id: SpaceId::or_root(new.holder.map(|holder| &holder.id)),
-            holder_name: new.holder.and_then(|holder| holder.name.clone()),
-            holder_number: new.holder.and_then(|holder| holder.number),
-            held: new.held,
-            severity: new.finding.and_then(|finding| finding.severity),
-            review_id: new.finding.and_then(|finding| finding.review),
-            resolution: None,
-            reviewer: new.finding.is_some_and(|finding| finding.reviewer),
-        },
-    );
+    let thread = StoredThread {
+        id,
+        space_id: new.space_id.clone(),
+        kind: new.kind,
+        name: new.name.to_owned(),
+        created_at: UnixTime::now(),
+        opener: new.opener.sender(),
+        opener_id: party_id(new.opener.sender(), opener.map(|opener| &opener.id)),
+        opener_name: opener.and_then(|opener| opener.name.clone()),
+        opener_number: opener.and_then(|opener| opener.number),
+        holder_id: SpaceId::or_root(new.holder.map(|holder| &holder.id)),
+        holder_name: new.holder.and_then(|holder| holder.name.clone()),
+        holder_number: new.holder.and_then(|holder| holder.number),
+        held: new.held,
+        severity: new.finding.and_then(|finding| finding.severity),
+        review_id: new.finding.and_then(|finding| finding.review),
+        resolution: None,
+        reviewer: new.finding.is_some_and(|finding| finding.reviewer),
+    };
+    let keeper = thread.review_keeper();
+    stored::put(tx, thread);
+    if let Some(keeper) = keeper {
+        holds::place(tx, id, keeper, None);
+    }
     Ok(id)
 }
 

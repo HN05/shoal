@@ -53,6 +53,7 @@ fn thread(opener: Sender, holder: Holder, posts: Vec<Post>) -> Thread {
         working: false,
         held: false,
         edits: Vec::new(),
+        holds: Vec::new(),
     }
 }
 

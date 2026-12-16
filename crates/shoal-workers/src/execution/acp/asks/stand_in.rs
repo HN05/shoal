@@ -185,6 +185,7 @@ pub(in crate::execution::acp) fn thread(posts: Vec<Post>, resolved: bool) -> Thr
         working: false,
         held: false,
         edits: Vec::new(),
+        holds: Vec::new(),
     }
 }
 

@@ -56,6 +56,7 @@ fn thread(name: &str, numbers: &[(&str, u32, u32)]) -> Thread {
         settling: None,
         working: false,
         held: false,
+        holds: Vec::new(),
         edits: Vec::new(),
     }
 }

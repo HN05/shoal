@@ -85,6 +85,30 @@
     "holder": {
       "kind": "user"
     },
+    "holds": [
+      {
+        "by": "review",
+        "created_at": 1795900000,
+        "review": 4,
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        }
+      },
+      {
+        "by": "user",
+        "created_at": 1795900060,
+        "reason": "Keep the design note"
+      },
+      {
+        "by": "space",
+        "created_at": 1795900060,
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "fix-login",
+          "number": 3
+        }
+      }
+    ],
     "id": 5,
     "item": 5,
     "kind": "question",
@@ -424,6 +448,30 @@
     "holder": {
       "kind": "user"
     },
+    "holds": [
+      {
+        "by": "review",
+        "created_at": 1795900000,
+        "review": 4,
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        }
+      },
+      {
+        "by": "user",
+        "created_at": 1795900060,
+        "reason": "Keep the design note"
+      },
+      {
+        "by": "space",
+        "created_at": 1795900060,
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "fix-login",
+          "number": 3
+        }
+      }
+    ],
     "id": 11,
     "item": 11,
     "kind": "review",
@@ -492,6 +540,30 @@
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
       "kind": "space"
     },
+    "holds": [
+      {
+        "by": "review",
+        "created_at": 1795900000,
+        "review": 4,
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        }
+      },
+      {
+        "by": "user",
+        "created_at": 1795900060,
+        "reason": "Keep the design note"
+      },
+      {
+        "by": "space",
+        "created_at": 1795900060,
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "fix-login",
+          "number": 3
+        }
+      }
+    ],
     "id": 14,
     "item": 14,
     "kind": "review",
@@ -543,6 +615,30 @@
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
       "kind": "space"
     },
+    "holds": [
+      {
+        "by": "review",
+        "created_at": 1795900000,
+        "review": 4,
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        }
+      },
+      {
+        "by": "user",
+        "created_at": 1795900060,
+        "reason": "Keep the design note"
+      },
+      {
+        "by": "space",
+        "created_at": 1795900060,
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "fix-login",
+          "number": 3
+        }
+      }
+    ],
     "id": 16,
     "item": 16,
     "kind": "request",
@@ -591,6 +687,30 @@
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
       "kind": "space"
     },
+    "holds": [
+      {
+        "by": "review",
+        "created_at": 1795900000,
+        "review": 4,
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        }
+      },
+      {
+        "by": "user",
+        "created_at": 1795900060,
+        "reason": "Keep the design note"
+      },
+      {
+        "by": "space",
+        "created_at": 1795900060,
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "fix-login",
+          "number": 3
+        }
+      }
+    ],
     "id": 18,
     "item": 18,
     "kind": "question",
@@ -637,6 +757,30 @@
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa7",
       "kind": "space"
     },
+    "holds": [
+      {
+        "by": "review",
+        "created_at": 1795900000,
+        "review": 4,
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        }
+      },
+      {
+        "by": "user",
+        "created_at": 1795900060,
+        "reason": "Keep the design note"
+      },
+      {
+        "by": "space",
+        "created_at": 1795900060,
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "fix-login",
+          "number": 3
+        }
+      }
+    ],
     "id": 20,
     "item": 20,
     "kind": "review",

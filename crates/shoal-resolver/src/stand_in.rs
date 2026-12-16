@@ -213,6 +213,7 @@ pub(crate) fn thread(number: (u32, u32), opener: &str, holder: &str) -> Thread {
         working: false,
         held: false,
         edits: Vec::new(),
+        holds: Vec::new(),
     }
 }
 

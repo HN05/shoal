@@ -7969,6 +7969,7 @@ class Thread:
     working: Optional[bool] = _runtime.field(absent=None)
     held: Optional[bool] = _runtime.field(absent=None)
     edits: Optional[List[EditEntry]] = _runtime.field(absent=None)
+    holds: Optional[List[ThreadHold]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7981,6 +7982,30 @@ class ThreadEvent:
     sender: Optional[str] = _runtime.field(absent=None)
     to: Optional[str] = _runtime.field(absent=None)
     outcome: Optional[OutcomeKind] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ThreadHoldReview:
+    reason: Optional[str] = _runtime.field(absent=None)
+    created_at: UnixTime
+    by: Literal["review"]
+    review: int
+    workspace: ThreadSpace
+
+
+@dataclass(frozen=True)
+class ThreadHoldSpace:
+    reason: Optional[str] = _runtime.field(absent=None)
+    created_at: UnixTime
+    by: Literal["space"]
+    space: ThreadSpace
+
+
+@dataclass(frozen=True)
+class ThreadHoldUser:
+    reason: Optional[str] = _runtime.field(absent=None)
+    created_at: UnixTime
+    by: Literal["user"]
 
 
 @dataclass(frozen=True)
@@ -9430,6 +9455,7 @@ SubmittedReviewState = Literal["approved", "changes_requested", "commented", "di
 Summary = Union[SummaryCount, SummaryText, SummaryLatest, SummaryUnread]
 Surface = Any
 Target = str
+ThreadHold = Union[ThreadHoldUser, ThreadHoldSpace, ThreadHoldReview]
 ThreadKind = Literal["question", "request", "review"]
 ThreadListing = Union[Listing2, Thread]
 Tier = Literal["conflicting", "new", "started", "finishing", "checking"]
