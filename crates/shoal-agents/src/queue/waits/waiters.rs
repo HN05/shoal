@@ -1,9 +1,9 @@
 //! What the record of a waiting entry keeps once it starts, as an
 //! admission pass reads it.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use shoal_daemon_base::run_usage::RunKey;
-use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_schedule::scheduler::Ranked;
 
 use super::{WaitKind, WaitRank, WaitReason, Waiter};
@@ -38,20 +38,28 @@ pub fn wait_rank(ranked: Ranked) -> (QueueEntryId, WaitRank) {
 }
 
 /// What the record of each waiting entry, `queued` and `oneshots`, keeps
-/// once it starts, as `light` reads its agents' weight.
+/// once it starts, as `light` reads its agents' weight. The launches and
+/// CI jobs of the spaces in `pooled` came from the hub's pool.
 pub fn waiters(
     queued: &[QueuedRow],
     oneshots: &[WaitingOneShot],
     light: &Light,
+    pooled: &HashSet<SpaceId>,
 ) -> HashMap<QueueEntryId, Waiter> {
-    let rows = (queued.iter()).map(|row| (row.id.clone(), row_waiter(row, light.queued(row))));
+    let rows = (queued.iter()).map(|row| {
+        let from_pool = (row.workspace.as_ref()).is_some_and(|space| pooled.contains(space));
+        (
+            row.id.clone(),
+            row_waiter(row, light.queued(row), from_pool),
+        )
+    });
     let runs = (oneshots.iter()).map(|oneshot| (oneshot.id.clone(), oneshot_waiter(oneshot)));
     rows.chain(runs).collect()
 }
 
 /// What the record of a waiting queue `row`, which starts a light agent or
-/// not, keeps once it starts.
-fn row_waiter(row: &QueuedRow, light: bool) -> Waiter {
+/// not and came from the hub's pool or not, keeps once it starts.
+fn row_waiter(row: &QueuedRow, light: bool, pooled: bool) -> Waiter {
     let kind = match row.kind {
         QueueKind::Launch => WaitKind::Launch,
         QueueKind::Restore => WaitKind::Restore,
@@ -66,6 +74,7 @@ fn row_waiter(row: &QueuedRow, light: bool) -> Waiter {
         run: row.job.as_ref().map(RunKey::ci_job),
         queued_at: row.queued_at,
         light,
+        pooled,
     }
 }
 
@@ -98,6 +107,7 @@ fn oneshot_waiter(oneshot: &WaitingOneShot) -> Waiter {
         run,
         queued_at: oneshot.requested_at,
         light: false,
+        pooled: false,
     }
 }
 

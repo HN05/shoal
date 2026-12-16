@@ -37,6 +37,7 @@ fn started(kind: WaitKind, space: &str, start: i64) -> Started {
             memory: Some(2 * GIB),
             queued_at: at(start - 100),
             holds: Vec::new(),
+            pooled: false,
         },
     }
 }

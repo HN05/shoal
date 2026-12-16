@@ -453,6 +453,7 @@ fn recorded_waits_count_by_the_tier_their_rank_rose_from() {
         memory: None,
         queued_at: at(queued),
         holds,
+        pooled: false,
     };
     let memory = |seconds| Hold {
         reason: WaitReason::Memory,

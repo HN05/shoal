@@ -141,6 +141,7 @@ fn launch_waiter() -> Waiter {
         run: None,
         queued_at: UnixTime::from_seconds(1),
         light: false,
+        pooled: false,
     }
 }
 
@@ -202,6 +203,7 @@ fn a_leaving_entry_counts_at_its_estimate_or_an_agents_and_a_resume_records_noth
         run: None,
         queued_at: UnixTime::from_seconds(1),
         light: false,
+        pooled: false,
     };
     let measured = Work::Measured {
         expected: Some(9),
@@ -246,6 +248,7 @@ fn launch_wait(id: &str) -> QueueWait {
         memory: None,
         queued_at: UnixTime::from_seconds(1),
         holds: Vec::new(),
+        pooled: false,
     }
 }
 

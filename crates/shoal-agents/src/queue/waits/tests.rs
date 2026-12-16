@@ -63,6 +63,7 @@ fn a_light_agent_records_no_memory() {
         run: None,
         queued_at: at(1),
         light: true,
+        pooled: false,
     };
 
     let wait = QueueWait::new(id("chat"), waiter, None, Some(1 << 30), Vec::new());

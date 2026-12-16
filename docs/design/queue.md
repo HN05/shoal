@@ -1424,11 +1424,12 @@ estimate held.
 When admission starts an entry, the queue records its wait: the kind of work,
 its space and run, its rank at that pass with the tier it had before it took
 rank from other work, the memory admission counted it at, when it arrived and
-when it started. It also records how long each reason held it back. A reason
-is what the passes named, its blockers, the update or healthy readings a
-stopped run waits for, or `other` where a pass named nothing, such as the
-stagger. A reason holds from the pass that first sees it until the pass that
-sees another.
+when it started, and whether the machine claimed it from the hub's
+[pool](hub.md#the-pool). It also records how long each reason held it back.
+A reason is what the passes named, its blockers, the update or healthy
+readings a stopped run waits for, or `other` where a pass named nothing, such
+as the stagger. A reason holds from the pass that first sees it until the
+pass that sees another.
 
 The daemon keeps the reasons of waiting entries in memory, as it keeps what
 held each back at the last pass. A daemon restart forgets them, so the

@@ -776,7 +776,8 @@ impl Agents {
         let mut updates = Updates::waiting(&state, &queued);
         let mut held_out = Vec::new();
         let mut hub_held = HashSet::new();
-        let waiters = waiters(&queued, &oneshots, &light);
+        let pooled_spaces = claims.iter().map(|claim| claim.space.clone()).collect();
+        let waiters = waiters(&queued, &oneshots, &light, &pooled_spaces);
         let resumes = (oneshots.iter())
             .filter(|oneshot| oneshot.resume)
             .map(|oneshot| oneshot.id.clone())

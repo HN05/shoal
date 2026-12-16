@@ -1,3 +1,5 @@
+use shoal_protocol::time::UnixTime;
+
 use super::*;
 
 #[test]
@@ -47,7 +49,7 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
         weight: None,
         footprint: None,
         runs_for: None,
-        requested_at: shoal_protocol::time::UnixTime::from_seconds(10),
+        requested_at: UnixTime::from_seconds(10),
         after_stop: false,
         resume: false,
     }
@@ -61,7 +63,7 @@ fn a_seed_build_records_its_task_space_and_a_command_the_space_it_serves() {
         measured("command", MeasuredKind::Command(key.clone())),
     ];
 
-    let waiters = waiters(&[], &oneshots, &Light::default());
+    let waiters = waiters(&[], &oneshots, &Light::default(), &HashSet::new());
 
     let recorded = |id: &str| {
         let waiter = &waiters[&QueueEntryId::from(id.to_owned())];
@@ -83,4 +85,38 @@ fn a_seed_build_records_its_task_space_and_a_command_the_space_it_serves() {
             Some(RunKey::SeedBuild)
         )
     );
+}
+
+/// A launch waiting in the queue for the space `space`.
+fn launch(id: &str, space: &str) -> QueuedRow {
+    QueuedRow {
+        id: id.to_owned().into(),
+        repository: None,
+        kind: QueueKind::Launch,
+        execution: None,
+        workspace: Some(space.into()),
+        started_here: true,
+        automatic: false,
+        by_user: false,
+        job: None,
+        mode: None,
+        agent: "claude".into(),
+        model: None,
+        moving: false,
+        blocked: false,
+        at_once: true,
+        queued_at: UnixTime::from_seconds(10),
+    }
+}
+
+#[test]
+fn only_the_launch_of_a_space_claimed_from_the_pool_records_it_as_pooled() {
+    let queued = [launch("claimed", "pooled"), launch("own", "local")];
+    let pooled = HashSet::from([SpaceId::from("pooled")]);
+
+    let waiters = waiters(&queued, &[], &Light::default(), &pooled);
+
+    let pooled = |id: &str| waiters[&QueueEntryId::from(id.to_owned())].pooled;
+    assert!(pooled("claimed"));
+    assert!(!pooled("own"));
 }

@@ -239,6 +239,9 @@
       "format": "int64",
       "type": "integer"
     },
+    "pooled": {
+      "type": "boolean"
+    },
     "queued_at": {
       "$ref": "#/$defs/UnixTime"
     },

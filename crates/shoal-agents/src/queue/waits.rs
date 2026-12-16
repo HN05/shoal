@@ -192,6 +192,8 @@ pub struct Waiter {
     pub queued_at: UnixTime,
     /// Whether it starts a light agent.
     pub light: bool,
+    /// Whether this machine claimed it from the hub's pool.
+    pub pooled: bool,
 }
 
 /// An entry's rank at the pass that started it.
@@ -221,6 +223,10 @@ pub struct QueueWait {
     /// How long each reason held it back, from the first pass this daemon
     /// saw it wait in.
     pub holds: Vec<Hold>,
+    /// Whether this machine claimed it from the hub's pool, which a replay
+    /// of several machines places again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pooled: bool,
 }
 
 impl QueueWait {
@@ -244,6 +250,7 @@ impl QueueWait {
             memory: memory.filter(|_| !waiter.light),
             queued_at: waiter.queued_at,
             holds,
+            pooled: waiter.pooled,
         }
     }
 }

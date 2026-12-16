@@ -49,6 +49,7 @@ fn wait(number: usize, kind: WaitKind, run: Option<RunKey>) -> QueueWait {
             reason: WaitReason::Memory,
             seconds: 60,
         }],
+        pooled: false,
     }
 }
 
@@ -68,6 +69,7 @@ fn waits() -> Vec<QueueWait> {
         wait(4, WaitKind::Command, Some(command)),
         wait(5, WaitKind::SeedBuild, Some(RunKey::SeedBuild)),
     ];
+    waits[2].pooled = true;
     waits[2].rank = Some(WaitRank {
         priority: Priority::URGENT,
         tier: Tier::Checking,

@@ -57,6 +57,7 @@
     "light": false,
     "memory": 1073741824,
     "number": 3,
+    "pooled": true,
     "queued_at": 10,
     "rank": {
       "base": "checking",
