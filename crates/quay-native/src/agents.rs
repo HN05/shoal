@@ -8,7 +8,7 @@ use shoal_protocol::{
 
 /// Cancel the turn each agent of `space` works on.
 pub(crate) async fn interrupt(connector: &Connector, space: SpaceId) -> Result<()> {
-    let interrupt = agents::interrupt_turns(SpaceSelector::from(space));
+    let interrupt = agents::interrupt_turns(SpaceSelector::from(space), None);
     interrupted(interrupt.send(connector).await?)
 }
 

@@ -163,6 +163,8 @@ pub(crate) struct State {
     pub(crate) moved_past_done: Mutex<HashSet<SpaceId>>,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
+    /// The record ID of the thread each space's agent works for.
+    pub(crate) current_threads: Mutex<HashMap<SpaceId, i64>>,
     /// The spaces with a request that waits for a decision.
     pub(crate) pending_requests: Mutex<HashSet<SpaceId>>,
     /// The workspaces a CI job runs in.

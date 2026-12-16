@@ -100,3 +100,65 @@ fn a_space_without_a_running_turn_refuses_nothing() {
     assert!(turns.is_empty());
     refuse_any(&turns).unwrap();
 }
+
+#[test]
+fn an_expected_turn_holds_only_while_its_agent_runs_it_for_its_thread() {
+    let expected = ExpectedTurn { thread: 7, turn: 3 };
+    let current = Current {
+        state: Some(AgentState::Working),
+        turn: Some(3),
+        thread: Some(7),
+    };
+    let cases = [
+        (current, true),
+        (
+            Current {
+                state: Some(AgentState::Waiting),
+                ..current
+            },
+            true,
+        ),
+        (
+            Current {
+                state: Some(AgentState::Idle),
+                ..current
+            },
+            false,
+        ),
+        (
+            Current {
+                turn: Some(4),
+                ..current
+            },
+            false,
+        ),
+        (
+            Current {
+                thread: Some(8),
+                ..current
+            },
+            false,
+        ),
+        (
+            Current {
+                thread: None,
+                ..current
+            },
+            false,
+        ),
+        // A daemon restart forgets the turn until the agent reports again.
+        (
+            Current {
+                state: None,
+                turn: None,
+                ..current
+            },
+            false,
+        ),
+    ];
+
+    for (current, holds) in cases {
+        let decided = ensure_expected(&"fix".into(), &expected, &current);
+        assert_eq!(decided.is_ok(), holds, "{current:?}: {decided:?}");
+    }
+}

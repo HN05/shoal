@@ -57,7 +57,9 @@ mod version;
 mod workspaces;
 mod wrapper;
 
-pub use agents::{AgentMethod, SubagentChange, TurnEnd, WaitingUpdates, WakeEnd, WokenTurn};
+pub use agents::{
+    AgentMethod, ExpectedTurn, SubagentChange, TurnEnd, WaitingUpdates, WakeEnd, WokenTurn,
+};
 pub use alerts::{AlertMethod, AlertTarget, AlertsFor};
 pub use approvals::ApprovalMethod;
 pub use apps::AppMethod;

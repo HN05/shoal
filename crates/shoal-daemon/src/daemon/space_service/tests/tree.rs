@@ -705,7 +705,10 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
         let methods = [
             AgentMethod::SpaceAgents { space: name() },
             AgentMethod::CheckInterrupt { space: name() },
-            AgentMethod::InterruptTurns { space: name() },
+            AgentMethod::InterruptTurns {
+                space: name(),
+                expected: None,
+            },
         ];
         for mut method in methods {
             let authorized =

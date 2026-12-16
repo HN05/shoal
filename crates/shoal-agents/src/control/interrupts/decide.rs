@@ -7,6 +7,7 @@ use shoal_protocol::agent::Agent;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceName;
 
+use super::ExpectedTurn;
 use crate::model::RunningAgent;
 use crate::state::AgentState;
 
@@ -80,6 +81,35 @@ fn interruption(
         place: place.clone().into_typed(),
         key: key.to_owned(),
     }))
+}
+
+/// What the records say the agent of a space works on now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Current {
+    pub state: Option<AgentState>,
+    /// The turn the agent is in, as its space counts them.
+    pub turn: Option<i64>,
+    /// The record ID of the thread the agent works for.
+    pub thread: Option<i64>,
+}
+
+/// Refuse an interrupt for `expected` unless the agent of the space
+/// `space`, which works on `current`, still runs that turn for that thread.
+pub(super) fn ensure_expected(
+    space: &SpaceName,
+    expected: &ExpectedTurn,
+    current: &Current,
+) -> Result<(), String> {
+    let same = runs_turn(current.state)
+        && current.turn == Some(expected.turn)
+        && current.thread == Some(expected.thread);
+    if same {
+        return Ok(());
+    }
+    Err(format!(
+        "the agent of {space} no longer runs turn {} for that thread, so Shoal left it running",
+        expected.turn
+    ))
 }
 
 /// Refuse, naming each, when Shoal cannot interrupt one of `turns`.

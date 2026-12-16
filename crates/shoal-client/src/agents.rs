@@ -13,7 +13,7 @@ use shoal_protocol::{
         AgentRestart, AgentResume, AgentSession, AgentStatus, InterruptedTurns, RestartOutcome,
         ResumeOutcome, RunningAgent,
     },
-    protocol::{AgentMethod, SubagentChange, TurnEnd, WakeEnd, WokenTurn},
+    protocol::{AgentMethod, ExpectedTurn, SubagentChange, TurnEnd, WakeEnd, WokenTurn},
     state::AgentState,
 };
 
@@ -105,8 +105,13 @@ pub fn check_interrupt(space: SpaceSelector) -> Prepared<()> {
     Prepared::new(AgentMethod::CheckInterrupt { space })
 }
 
-pub fn interrupt_turns(space: SpaceSelector) -> Prepared<InterruptedTurns> {
-    Prepared::new(AgentMethod::InterruptTurns { space })
+/// Interrupt the running turns of the space `space`; with `expected`, only
+/// while its agent runs that turn for that thread.
+pub fn interrupt_turns(
+    space: SpaceSelector,
+    expected: Option<ExpectedTurn>,
+) -> Prepared<InterruptedTurns> {
+    Prepared::new(AgentMethod::InterruptTurns { space, expected })
 }
 
 pub async fn report_attach(daemon: &impl Daemon, space: SpaceSelector) -> Result<()> {

@@ -110,7 +110,7 @@ impl TargetSpace {
     }
 
     async fn interrupt(&self, ctx: &Context) -> Result<InterruptedTurns> {
-        crate::client::agents::interrupt_turns(SpaceSelector::id(&self.id))
+        crate::client::agents::interrupt_turns(SpaceSelector::id(&self.id), None)
             .send(&ctx.paths)
             .await
     }
@@ -141,7 +141,7 @@ impl TargetSpace {
 }
 
 pub(super) fn interrupting() -> Acting {
-    Acting::request(crate::client::agents::interrupt_turns)
+    Acting::request(|space| crate::client::agents::interrupt_turns(space, None))
 }
 
 #[cfg(test)]

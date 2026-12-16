@@ -12,7 +12,7 @@ use super::super::{
     target_checks::{AgentEvent, Checked, TargetCheck},
 };
 use crate::{
-    protocol::{AgentMethod, Body, WaitingUpdates, WokenTurn},
+    protocol::{AgentMethod, Body, ExpectedTurn, WaitingUpdates, WokenTurn},
     state::AgentState,
     time::UnixTime,
 };
@@ -54,8 +54,15 @@ pub(super) async fn handle(
             (manager.agents).check_interrupt(&**manager, &space).await?;
             Body::Ok
         }
-        AgentMethod::InterruptTurns { space } => {
-            Body::InterruptedTurns((manager.agents).interrupt_turns(&**manager, &space).await?)
+        AgentMethod::InterruptTurns { space, expected } => {
+            let expected = match expected {
+                Some(expected) => Some(expected_turn(manager, caller, expected).await?),
+                None => None,
+            };
+            let interrupted = manager
+                .agents
+                .interrupt_turns(&**manager, &space, expected.as_ref());
+            Body::InterruptedTurns(interrupted.await?)
         }
         AgentMethod::WaitAgentUpdates { space } => {
             let manager = manager.clone();
@@ -373,7 +380,7 @@ impl Scoped for AgentMethod {
             // below its own.
             AgentMethod::SpaceAgents { space }
             | AgentMethod::CheckInterrupt { space }
-            | AgentMethod::InterruptTurns { space }
+            | AgentMethod::InterruptTurns { space, .. }
             | AgentMethod::ReportTyping {
                 workspace: space, ..
             }
@@ -447,4 +454,20 @@ impl Scoped for AgentMethod {
 /// The tracked execution a report comes from.
 fn execution(caller: &Caller) -> Option<ExecutionId> {
     caller.execution_id().cloned()
+}
+
+/// The turn `expected` names, with its thread, which `caller` reads, by
+/// record ID.
+async fn expected_turn(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+    expected: ExpectedTurn,
+) -> Result<shoal_agents::control::interrupts::ExpectedTurn> {
+    let thread = (manager.coordination)
+        .readable_thread(&**manager, caller, expected.thread)
+        .await?;
+    Ok(shoal_agents::control::interrupts::ExpectedTurn {
+        thread: thread.id,
+        turn: expected.turn,
+    })
 }

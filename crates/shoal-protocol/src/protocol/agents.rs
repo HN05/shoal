@@ -146,8 +146,12 @@ pub enum AgentMethod {
     },
     /// Cancel every running turn of the space: the daemon of its machine
     /// types each agent's interrupt key into its place and records it idle.
+    /// With `expected`, only while the agent is in that turn and works for
+    /// that thread, else it refuses and leaves the agent running.
     InterruptTurns {
         space: SpaceSelector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<ExpectedTurn>,
     },
     /// Restart the space's agent; with `agent`, only an agent of that name.
     RestartAgent {
@@ -192,6 +196,14 @@ pub enum AgentMethod {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         leftovers: Vec<u32>,
     },
+}
+
+/// The turn an interrupt is for, as the space's agent record showed it:
+/// the turn the agent was in and the thread it worked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ExpectedTurn {
+    pub thread: crate::threads::ThreadNumber,
+    pub turn: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -420,7 +432,7 @@ impl AgentMethod {
             | Self::ReportAttach { space }
             | Self::SpaceAgents { space }
             | Self::CheckInterrupt { space }
-            | Self::InterruptTurns { space }
+            | Self::InterruptTurns { space, .. }
             | Self::RestartAgent { space, .. }
             | Self::CancelRestart { space }
             | Self::ResumeAgent { space, .. }

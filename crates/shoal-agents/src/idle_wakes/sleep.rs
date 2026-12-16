@@ -190,7 +190,7 @@ impl Agents {
         );
         let slept = self.sleep(daemon, selector, sleep, timer).await?;
         if interrupt {
-            let interrupted = self.interrupt_turns(daemon, selector).await?;
+            let interrupted = self.interrupt_turns(daemon, selector, None).await?;
             for turn in interrupted.turns {
                 if let Some(error) = turn.error {
                     anyhow::bail!(

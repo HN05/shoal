@@ -8,11 +8,20 @@ use shoal_ids::execution_ids::ExecutionId;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::model::{AgentStatus, InterruptedTurns, RunningAgent, TurnInterruption};
-use decide::{Interruption, Keystrokes, Turn};
+use crate::model::{AgentStatus, InterruptedTurns, RunningAgent, Space, TurnInterruption};
+use crate::refusal::{Reason, Refusal};
+use decide::{Current, Interruption, Keystrokes, Turn};
 use shoal_protocol::space_names::SpaceSelector;
 
 mod decide;
+
+/// The turn an interrupt is for: the turn its agent was in, as the space
+/// counts them, and the record ID of the thread the agent worked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExpectedTurn {
+    pub thread: i64,
+    pub turn: i64,
+}
 
 impl Agents {
     /// The agents connected in the space `selector` names, a workspace's or
@@ -43,13 +52,19 @@ impl Agents {
     /// Cancel every running turn of the space `selector` names: type each
     /// agent's interrupt key into its place, or have its ACP client cancel
     /// it, then record the interrupt. One that fails does not keep the
-    /// others from it.
+    /// others from it. With `expected`, refuse unless the space's agent
+    /// still runs that turn for that thread.
     pub async fn interrupt_turns(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        expected: Option<&ExpectedTurn>,
     ) -> Result<InterruptedTurns> {
-        let (selector, turns) = self.running_turns(daemon, selector).await?;
+        let (space, turns) = self.running_turns(daemon, selector).await?;
+        if let Some(expected) = expected {
+            self.ensure_expected(&space, expected)?;
+        }
+        let selector = SpaceSelector::id(&space.id);
         let mut interrupted = Vec::new();
         for turn in turns {
             interrupted.push(self.interrupt_one(daemon, &selector, turn).await);
@@ -77,21 +92,31 @@ impl Agents {
         }
     }
 
-    /// The space `selector` names, by its ID, with how to interrupt each
-    /// running turn of its agents.
+    /// The space `selector` names, with how to interrupt each running turn
+    /// of its agents.
     async fn running_turns(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-    ) -> Result<(SpaceSelector, Vec<Turn>)> {
+    ) -> Result<(Space, Vec<Turn>)> {
         let space = daemon.spaces().space(selector).await?;
-        let selector = SpaceSelector::id(&space.id);
-        let agents = self.space_agents(daemon, &selector).await?;
+        let agents = (self.space_agents(daemon, &SpaceSelector::id(&space.id))).await?;
         let settings = daemon.settings().space_settings(&space).await?;
-        Ok((
-            selector,
-            decide::running_turns(&space.name, &agents, &settings),
-        ))
+        let turns = decide::running_turns(&space.name, &agents, &settings);
+        Ok((space, turns))
+    }
+
+    /// Refuse an interrupt for `expected` unless the agent of `space` still
+    /// runs that turn for that thread, as one snapshot of the records says.
+    fn ensure_expected(&self, space: &Space, expected: &ExpectedTurn) -> Result<()> {
+        let state = self.store.state();
+        let current = Current {
+            state: crate::turn_state::get(&state, &space.id).map(|status| status.state),
+            turn: crate::turn_state::turn_of(&state, &space.id).0,
+            thread: self.records.threads().current_thread(&state, &space.id),
+        };
+        decide::ensure_expected(&space.name, expected, &current)
+            .map_err(|message| Refusal::new(Reason::NotFound, message).into())
     }
 
     async fn type_interrupt(

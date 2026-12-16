@@ -1,3 +1,4 @@
+use super::ExpectedTurn;
 use crate::executions::ExecutionKind;
 use crate::model::Workspace;
 use crate::protocol::TurnEnd;
@@ -222,7 +223,7 @@ async fn an_interrupt_types_the_agents_key_into_its_place() {
         .unwrap();
     assert!(fixture.recorded.typed.lock().unwrap().is_empty());
     let interrupted = (fixture.agents)
-        .interrupt_turns(&*fixture.daemon, &selected)
+        .interrupt_turns(&*fixture.daemon, &selected, None)
         .await
         .unwrap();
     assert_eq!(
@@ -255,7 +256,7 @@ async fn a_turn_whose_agent_runs_in_no_place_is_refused_and_left_running() {
         .await
         .unwrap_err();
     let interrupted = (fixture.agents)
-        .interrupt_turns(&*fixture.daemon, &selected)
+        .interrupt_turns(&*fixture.daemon, &selected, None)
         .await
         .unwrap();
     let [refused] = interrupted.turns.as_slice() else {
@@ -292,4 +293,107 @@ async fn manual_sleep_interrupts_a_working_turn_once_and_leaves_an_idle_agent_al
         );
     }
     assert_eq!(fixture.recorded.typed.lock().unwrap().len(), 1);
+}
+
+/// A placed agent working in `workspace` for the thread of record ID 7;
+/// the turn it is in, which an interrupt for it expects.
+async fn working_for_thread(
+    fixture: &Arc<Fixture>,
+    workspace: &Workspace,
+) -> (ExecutionId, ExpectedTurn) {
+    let place = Origin::created(HostName::Zmx, "fix".into());
+    let id = placed_agent(fixture, workspace, place).await;
+    working(fixture, workspace, &id).await;
+    (fixture.recorded.current_threads.lock().unwrap()).insert(workspace.id.clone(), 7);
+    let turn = crate::turn_state::turn_of(&fixture.agents.store.state(), &workspace.id).0;
+    (
+        id,
+        ExpectedTurn {
+            thread: 7,
+            turn: turn.unwrap(),
+        },
+    )
+}
+
+/// Interrupt the turns of `workspace` that `expected` names.
+async fn interrupt_expected(
+    fixture: &Arc<Fixture>,
+    workspace: &Workspace,
+    expected: ExpectedTurn,
+) -> anyhow::Result<crate::model::InterruptedTurns> {
+    let selected = SpaceSelector::id(&workspace.id);
+    (fixture.agents)
+        .interrupt_turns(&*fixture.daemon, &selected, Some(&expected))
+        .await
+}
+
+#[tokio::test]
+async fn an_interrupt_for_the_turn_the_agent_runs_takes_it() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture, "fix").await;
+    let (_, expected) = working_for_thread(&fixture, &workspace).await;
+
+    interrupt_expected(&fixture, &workspace, expected)
+        .await
+        .unwrap();
+
+    assert_eq!(fixture.recorded.typed.lock().unwrap().len(), 1);
+    assert_eq!(
+        turn(&fixture, &workspace).await,
+        (Some(AgentState::Idle), true)
+    );
+}
+
+#[tokio::test]
+async fn an_interrupt_for_a_thread_the_agent_left_leaves_it_running() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture, "fix").await;
+    let (_, expected) = working_for_thread(&fixture, &workspace).await;
+    (fixture.recorded.current_threads.lock().unwrap()).insert(workspace.id.clone(), 8);
+
+    let refused = interrupt_expected(&fixture, &workspace, expected)
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        crate::refusal::Reason::of(&refused),
+        Some(crate::refusal::Reason::NotFound)
+    );
+    assert!(fixture.recorded.typed.lock().unwrap().is_empty());
+    assert_eq!(
+        turn(&fixture, &workspace).await,
+        (Some(AgentState::Working), false)
+    );
+}
+
+#[tokio::test]
+async fn an_interrupt_for_an_earlier_turn_on_the_thread_leaves_the_next_running() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture, "fix").await;
+    let (id, expected) = working_for_thread(&fixture, &workspace).await;
+    (fixture.agents)
+        .end_agent_turn(
+            &*fixture.daemon,
+            &SpaceSelector::id(&workspace.id),
+            Some(id.clone()),
+            None,
+            TurnEnd::default(),
+        )
+        .await
+        .unwrap();
+    working(&fixture, &workspace, &id).await;
+
+    let refused = interrupt_expected(&fixture, &workspace, expected)
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        crate::refusal::Reason::of(&refused),
+        Some(crate::refusal::Reason::NotFound)
+    );
+    assert!(fixture.recorded.typed.lock().unwrap().is_empty());
+    assert_eq!(
+        turn(&fixture, &workspace).await,
+        (Some(AgentState::Working), false)
+    );
 }
