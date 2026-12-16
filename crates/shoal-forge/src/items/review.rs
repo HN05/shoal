@@ -2,7 +2,7 @@ pub mod diff;
 pub mod reviewers;
 pub mod thread;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use shoal_refs::CommitId;
 
@@ -10,6 +10,7 @@ use crate::{
     items::{
         Items,
         action::{Acted, after_post},
+        commits::CommitRequests,
         item::ItemRequests,
     },
     transport::{
@@ -26,7 +27,7 @@ use shoal_forge_types::{
     items::{
         item::Current,
         link::ItemKind,
-        review::{NewReview, ReviewVerdict, reviewers::Reviewer, thread::Thread},
+        review::{NewReview, ReviewVerdict, ReviewedCommit, reviewers::Reviewer, thread::Thread},
     },
     numbers::{CommentId, PullNumber},
 };
@@ -77,6 +78,12 @@ pub(crate) trait Reviews: Items {
         number: PullNumber,
         review: &PlacedReview,
     ) -> Result<Submission>;
+
+    /// Whether a review's line comments can name a commit of the PR other
+    /// than its head.
+    fn reviews_earlier_commits(&self) -> bool {
+        true
+    }
 
     fn discard_draft(
         &self,
@@ -251,6 +258,9 @@ impl ForgeRepo {
         // drafts must not be pending while another is checked or published.
         let url = self.item_url(ItemKind::Pr, number.get())?.to_string();
         let _submitting = account.memory().turns().take(url).await;
+        if let Some(of) = &review.of {
+            return self.submit_review_of(account, number, review, of).await;
+        }
         let current = self.read(account, ItemKind::Pr, number.get()).await?;
         if let Some(reviewed) = &review.commit
             && current.head_sha.as_ref() != Some(reviewed)
@@ -273,14 +283,64 @@ impl ForgeRepo {
             head: current.head_sha.as_ref().map(shoal_refs::CommitId::as_str),
             bases: diff.bases.as_ref(),
         };
-        let submission = self.kind().review(self, number, &placed)?;
+        self.send_review(account, number, &placed).await
+    }
+
+    /// Submit `review` on the PR `number` as a review of `of`, one of its
+    /// commits, placing its line comments on the PR's changes up to that
+    /// commit. A commit the PR lacks is refused, and one behind its head
+    /// where the forge places comments only on the head's diff is
+    /// [`HeadMoved`].
+    async fn submit_review_of(
+        &self,
+        account: &Account,
+        number: PullNumber,
+        review: &NewReview,
+        of: &ReviewedCommit,
+    ) -> Result<Acted> {
+        let commit = &of.commit;
+        let diff = Diff::of_commit(&of.patch, &of.merge_base, &of.target)?;
+        let current = self.read(account, ItemKind::Pr, number.get()).await?;
+        if current.head_sha.as_ref() != Some(commit) {
+            let listed = self.listed_pull_commits(account, number).await?;
+            ensure!(
+                listed.limit.is_some() || listed.commits.iter().any(|each| each.id == *commit),
+                "{} has no commit {}; push it first",
+                number.selector(),
+                commit.short()
+            );
+            if !self.kind().reviews_earlier_commits() {
+                return Err(HeadMoved {
+                    reviewed: commit.clone(),
+                }
+                .into());
+            }
+        }
+        self.kind().check_review(self, account, number).await?;
+        let placed = PlacedReview {
+            verdict: review.verdict,
+            body: &review.body,
+            comments: diff.place(&review.comments)?,
+            head: Some(commit.as_str()),
+            bases: diff.bases.as_ref(),
+        };
+        self.send_review(account, number, &placed).await
+    }
+
+    async fn send_review(
+        &self,
+        account: &Account,
+        number: PullNumber,
+        placed: &PlacedReview<'_>,
+    ) -> Result<Acted> {
+        let submission = self.kind().review(self, number, placed)?;
         let forge = Forge {
             repo: self,
             account,
             number,
         };
         let submitted = submission.send(&forge).await;
-        let authored = self.posted_keys(account, number, &placed, &submitted).await;
+        let authored = self.posted_keys(account, number, placed, &submitted).await;
         if let Some(error) = submitted.failure {
             return Err(after_post(error, submitted.published, &authored));
         }

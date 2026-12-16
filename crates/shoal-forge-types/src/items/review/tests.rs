@@ -14,6 +14,7 @@ fn review(verdict: ReviewVerdict, body: &str, comments: &[(&str, u64, &str)]) ->
             })
             .collect(),
         commit: None,
+        of: None,
     }
 }
 
@@ -37,6 +38,19 @@ fn reviews_need_a_body_or_line_comments_and_change_requests_a_body() {
     ] {
         assert!(refused.validate().is_err(), "{refused:?}");
     }
+}
+
+#[test]
+fn a_review_bound_to_the_head_names_no_other_commit() {
+    let mut review = review(ReviewVerdict::Comment, "Fine", &[]);
+    review.commit = Some(CommitId::from("a1b2c3d"));
+    review.of = Some(ReviewedCommit {
+        commit: CommitId::from("b2c3d4e"),
+        merge_base: CommitId::from("c3d4e5f"),
+        target: CommitId::from("c3d4e5f"),
+        patch: String::new(),
+    });
+    assert!(review.validate().is_err());
 }
 
 #[test]

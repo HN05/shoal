@@ -107,6 +107,11 @@ impl Reviews for Bitbucket {
     ) -> Result<Submission> {
         Ok(submit(repo, number, review))
     }
+
+    /// Bitbucket's inline comments name no commit.
+    fn reviews_earlier_commits(&self) -> bool {
+        false
+    }
 }
 
 /// Bitbucket shows a pull request's diff from where its head forks from the

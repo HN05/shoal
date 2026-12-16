@@ -104,3 +104,73 @@ async fn a_verdict_is_refused_to_the_account_that_opened_the_pr() {
     assert!(missing.await.is_err());
     assert_eq!(server.received().len(), received);
 }
+
+#[tokio::test]
+async fn a_review_of_an_earlier_commit_names_it_and_places_comments_on_its_diff() {
+    use crate::test_support::Server;
+    use shoal_forge_types::backends::ForgeKind;
+    use shoal_forge_types::items::review::{LineComment, Side};
+
+    let (head, earlier) = ("b".repeat(40), "c".repeat(40));
+    let listed = serde_json::json!([{"sha": earlier, "commit": {"message": "Fix"}}]);
+    let server = Server::start(move |request| {
+        let body = match request.line.split_whitespace().nth(1) {
+            Some(path) if path.starts_with("/api/v1/repos/team/repo/pulls/8/commits") => {
+                listed.clone()
+            }
+            Some("/api/v1/repos/team/repo/pulls/8/reviews") => serde_json::json!({"id": 3}),
+            _ => serde_json::json!({
+                "number": 8, "title": "Fix", "state": "open", "user": {"login": "someone"},
+                "head": {"ref": "topic", "sha": "b".repeat(40)}, "base": {"ref": "main"},
+            }),
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let repo = crate::test_support::repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = crate::test_support::agent_on(&server, "agent");
+    let base = CommitId::from("a".repeat(40));
+    let patch = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1,2 @@\n a\n+b\n";
+    let of = |commit: &str| ReviewedCommit {
+        commit: CommitId::from(commit),
+        merge_base: base.clone(),
+        target: base.clone(),
+        patch: patch.into(),
+    };
+    let mut review = NewReview {
+        verdict: ReviewVerdict::Comment,
+        body: "Summary".into(),
+        comments: vec![LineComment {
+            path: "a.rs".into(),
+            line: 2,
+            side: Side::New,
+            body: "Why?".into(),
+        }],
+        commit: None,
+        of: Some(of(&earlier)),
+    };
+    let number = PullNumber::new(8);
+    repo.submit_review(&account, number, &review).await.unwrap();
+    let received = server.received();
+    let posted = received
+        .iter()
+        .find(|request| request.line.starts_with("POST"))
+        .expect("the review was posted");
+    let body: Value = serde_json::from_str(&posted.body).unwrap();
+    assert_eq!(body["commit_id"], earlier, "{body}");
+    assert_eq!(body["comments"][0]["new_position"], 2, "{body}");
+
+    review.of = Some(of(&head.replace('b', "d")));
+    let refused = repo.submit_review(&account, number, &review);
+    let error = refused
+        .await
+        .err()
+        .expect("the commit is refused")
+        .to_string();
+    assert!(error.contains("push it first"), "{error}");
+    let posts = server
+        .received()
+        .iter()
+        .filter(|request| request.line.starts_with("POST"))
+        .count();
+    assert_eq!(posts, 1);
+}

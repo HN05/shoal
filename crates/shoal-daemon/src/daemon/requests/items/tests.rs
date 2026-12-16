@@ -97,6 +97,7 @@ fn approval(id: &shoal_ids::space_ids::SpaceId, number: &str) -> ItemMethod {
             body: "Looks right".into(),
             comments: Vec::new(),
             commit: None,
+            of: None,
         }),
         confirmed: None,
     }

@@ -150,6 +150,7 @@ fn new_review(
         // A review of the current head is bound to it, so a push before the
         // forge receives it refuses it; one already outdated says so.
         commit: review.asked_head().cloned().filter(|_| outdated.is_none()),
+        of: None,
         comments: placed
             .into_iter()
             .filter_map(|thread| {

@@ -14,6 +14,7 @@ fn a_scoped_verdict_is_the_space_s_own_post_and_the_user_s_is_not() {
         body: "Looks right".into(),
         comments: Vec::new(),
         commit: None,
+        of: None,
     });
     let posted = || vec!["review-1".to_owned()];
     let scoped = Caller {

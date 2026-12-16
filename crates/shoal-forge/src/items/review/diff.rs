@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
+use shoal_refs::CommitId;
 
 use crate::{
     items::{item::ItemRequests, review::Reviews},
@@ -88,6 +89,19 @@ impl ForgeRepo {
 impl Diff {
     pub(crate) fn new(files: Vec<FileDiff>) -> Self {
         Self { files, bases: None }
+    }
+
+    /// The diff Git gives from `merge_base` to a commit, which the PR's
+    /// diff was at that commit when its target branch was at `target`.
+    pub fn of_commit(text: &str, merge_base: &CommitId, target: &CommitId) -> Result<Self> {
+        let bases = Bases {
+            base: merge_base.to_string(),
+            start: target.to_string(),
+        };
+        Ok(Self {
+            bases: Some(bases),
+            ..Self::parse(text)?
+        })
     }
 
     pub(crate) fn parse(text: &str) -> Result<Self> {

@@ -96,6 +96,7 @@ fn reviews_need_line_comments_and_their_verdict_and_only_prs_take_them() {
                 })
                 .collect(),
             commit: None,
+            of: None,
         })
     };
     assert!(
