@@ -1211,6 +1211,13 @@ waiting launch's new worktree checks out. The
 [seed waits](repositories.md#seed-waits) decide this from the diffs of the
 commits. Other work starts from the best snapshot it has at once.
 
+Admission leaves the waiting work out, held by `SeedBuild`, which
+`shoal queue` shows. It books no memory, so other work fills the machine
+while the seed builds. Ranking keeps its place and the seed build goes
+ahead of it, so it starts first once the seed publishes its snapshot,
+before work ranked below it. A launch started with `--now` passes the build
+as it passes other builds.
+
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon
 restart it asks again as its running execution's, which only that execution's

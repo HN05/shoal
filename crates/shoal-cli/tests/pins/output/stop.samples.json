@@ -755,6 +755,40 @@
         "repository_id": null,
         "space_id": null,
         "state": "starting"
+      },
+      {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "kind": "seed_build",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "gate",
+          "push": "gate"
+        },
+        "position": 7,
+        "rank": {
+          "priority": 7,
+          "priority_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          },
+          "tier": "conflicting",
+          "tier_from": {
+            "dependency": "thread",
+            "from": "from 4"
+          }
+        },
+        "repository_id": null,
+        "space_id": null,
+        "state": "starting",
+        "wait": {
+          "held_by": {
+            "reason": "seed_build"
+          },
+          "state": "held"
+        }
       }
     ],
     "failed": [],

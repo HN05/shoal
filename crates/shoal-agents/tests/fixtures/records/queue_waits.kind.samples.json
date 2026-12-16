@@ -255,6 +255,10 @@
       {
         "reason": "pressure",
         "seconds": 19
+      },
+      {
+        "reason": "seed_build",
+        "seconds": 20
       }
     ],
     "kind": "launch",

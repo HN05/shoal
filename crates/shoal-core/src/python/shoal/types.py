@@ -2524,6 +2524,11 @@ class HeldByRepositoryLimit:
 
 
 @dataclass(frozen=True)
+class HeldBySeedBuild:
+    reason: Literal["seed_build"]
+
+
+@dataclass(frozen=True)
 class HeldByUnestimated:
     reason: Literal["unestimated"]
 
@@ -8947,6 +8952,7 @@ HeldBy = Union[
     HeldByCpu,
     HeldByMoving,
     HeldByHub,
+    HeldBySeedBuild,
     HeldByRecovery,
     HeldByOomBackoff,
     HeldByUpstreamLimit,

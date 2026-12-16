@@ -132,6 +132,8 @@ struct WaitingWork {
     waiters: HashMap<QueueEntryId, Waiter>,
     /// Each ranked entry's rank, which its record keeps once it starts.
     ranks: HashMap<QueueEntryId, WaitRank>,
+    /// The ranked entries that wait for their repository's seed build.
+    awaiting_seed: HashSet<QueueEntryId>,
     /// The entries left out of `entries` while their blockers hold them.
     blocked: Vec<QueueEntryId>,
     /// The paused commands among `entries`, whose admission resumes them.
@@ -388,6 +390,7 @@ impl Agents {
         let mut work = self.waiting_work(daemon, caller).await?;
         self.hold_back_for_exit(&mut work);
         self.hold_back_blocked(daemon, &mut work).await?;
+        hold_back_for_seed(&mut work);
         let published = self.overload_recovery.published();
         let admission = self
             .fitting_entries(daemon, &work, published.is_some(), clock())
@@ -936,7 +939,7 @@ impl Agents {
         for offer in &pooled {
             waiting.extend(pooled_work(daemon, offer, &light).await?);
         }
-        let ranks = self.in_rank_order(daemon, &mut waiting).await?;
+        let (ranks, awaiting_seed) = self.in_rank_order(daemon, &mut waiting).await?;
         let spaced = waiting_in_spaces(entry_spaces, &waiting);
         Ok(WaitingWork {
             entries: waiting,
@@ -948,6 +951,7 @@ impl Agents {
             light,
             waiters,
             ranks,
+            awaiting_seed,
             blocked: Vec::new(),
             resumes,
             kept_out,
@@ -967,13 +971,14 @@ impl Agents {
     }
 
     /// Sort `waiting` in rank order, each entry with its band, and return
-    /// each ranked entry's rank; an entry that arrived since the rank was
-    /// read goes last, unranked.
+    /// each ranked entry's rank and the entries that wait for their seed
+    /// build; an entry that arrived since the rank was read goes last,
+    /// unranked.
     async fn in_rank_order(
         &self,
         daemon: &dyn Daemon,
         waiting: &mut [Waiting],
-    ) -> Result<HashMap<QueueEntryId, WaitRank>> {
+    ) -> Result<(HashMap<QueueEntryId, WaitRank>, HashSet<QueueEntryId>)> {
         let ranked = self.ranked_queue(daemon).await?;
         let order: HashMap<QueueEntryId, (usize, Band)> = (ranked.iter())
             .enumerate()
@@ -984,7 +989,11 @@ impl Agents {
             entry.band = place(entry).map_or(Band::Unranked, |(_, band)| *band);
         }
         waiting.sort_by_key(|entry| place(entry).map_or(usize::MAX, |(index, _)| *index));
-        Ok(ranked.into_iter().map(wait_rank).collect())
+        let awaiting_seed = (ranked.iter())
+            .filter(|ranked| ranked.awaits_seed)
+            .map(|ranked| ranked.id.clone())
+            .collect();
+        Ok((ranked.into_iter().map(wait_rank).collect(), awaiting_seed))
     }
 
     /// Take the launches and pooled starts that blockers hold back out of
@@ -1179,6 +1188,21 @@ async fn pooled_work(
         light,
         band: Band::Unranked,
     }))
+}
+
+/// Hold the entries of `work` that wait for their seed build out of
+/// admission, so other work fills the machine until the seed is published.
+/// A launch started at once passes the seed build as it passes other builds.
+fn hold_back_for_seed(work: &mut WaitingWork) {
+    let awaits = |entry: &Waiting| {
+        work.awaiting_seed.contains(&entry.id) && entry.work != Work::Launch { at_once: true }
+    };
+    let (held, entries): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut work.entries)
+        .into_iter()
+        .partition(awaits);
+    work.entries = entries;
+    let held = held.into_iter().map(|entry| (entry.id, HeldBy::SeedBuild));
+    work.held_out.extend(held);
 }
 
 /// The running `builds` under a jobserver in the order `ranked` gives,

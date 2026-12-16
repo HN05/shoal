@@ -205,6 +205,9 @@ pub enum HeldBy {
     },
     Moving,
     Hub,
+    /// Work that starts from its repository's seed, which waits until the
+    /// seed build that brings its build inputs publishes its snapshot.
+    SeedBuild,
     /// A restore of an agent, or a run, that load or disk space stopped,
     /// which waits for the recovery interval's healthy readings.
     Recovery,

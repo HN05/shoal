@@ -195,6 +195,26 @@ fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its
 }
 
 #[test]
+fn work_that_waits_for_its_seed_build_is_held_out_unless_started_at_once() {
+    let launch = Work::Launch { at_once: false };
+    let mut work = WaitingWork {
+        entries: vec![
+            waiting("awaiting", launch),
+            waiting("at once", Work::Launch { at_once: true }),
+            waiting("ready", launch),
+        ],
+        awaiting_seed: HashSet::from(["awaiting".into(), "at once".into()]),
+        ..WaitingWork::default()
+    };
+
+    hold_back_for_seed(&mut work);
+
+    let left: Vec<&str> = work.entries.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(left, ["at once", "ready"]);
+    assert_eq!(work.held_out, [("awaiting".into(), HeldBy::SeedBuild)]);
+}
+
+#[test]
 fn a_leaving_entry_counts_at_its_estimate_or_an_agents_and_a_resume_records_nothing() {
     let waiter = |kind| Waiter {
         kind,

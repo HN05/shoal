@@ -42,6 +42,8 @@ pub enum WaitReason {
     Moving,
     Hub,
     UpstreamLimit,
+    /// The seed build of its build inputs.
+    SeedBuild,
     /// A build ranked above it, booked to start before this one would
     /// end.
     Booking,
@@ -76,6 +78,7 @@ impl WaitReason {
             HeldBy::Cpu { .. } => Self::Cpu,
             HeldBy::Moving => Self::Moving,
             HeldBy::Hub => Self::Hub,
+            HeldBy::SeedBuild => Self::SeedBuild,
             HeldBy::Recovery => Self::Recovery,
             // Its restore waits for its backoff as for an update.
             HeldBy::OomBackoff { .. } => Self::Update,

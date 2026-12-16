@@ -184,6 +184,10 @@
           "type": "string"
         },
         {
+          "const": "seed_build",
+          "type": "string"
+        },
+        {
           "const": "booking",
           "type": "string"
         },
