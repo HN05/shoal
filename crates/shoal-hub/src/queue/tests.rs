@@ -342,6 +342,11 @@ async fn a_claimed_event_retries_after_restart_and_a_refusal_reaches_the_senders
     assert_eq!(id.number, 7);
     assert_eq!(*fallback, Fallback::Log);
     assert_eq!(told.above, SpaceId::root());
+    let exiting = hub.gates.keep_for_exit(hub.gates.quiesce().await);
+    hub.deliver_held_here(&daemon).await;
+    assert_eq!(sent(&hub, &sender).await, [false]);
+    assert!(hub.notifications.list(false, 10).await?.is_empty());
+    drop(exiting);
     hub.deliver_held_here(&daemon).await;
     assert!(held_calls(&hub.store.state()).is_empty());
     assert_eq!(hub.notifications.list(false, 10).await?.len(), 1);

@@ -110,6 +110,13 @@ impl Hub {
         recipient: Recipient<'_>,
         (seq, lapsed): (i64, super::Lapsed),
     ) -> Result<bool> {
+        let _operation = match recipient {
+            Recipient::Here(_) => match self.gates.operation_unless_exiting().await {
+                Some(guard) => Some(guard),
+                None => return self.release_claim(seq).await,
+            },
+            Recipient::Link(_) => None,
+        };
         let call = lapsed.held.call.clone();
         let sent = match recipient {
             Recipient::Here(_) => self.answer_hub_call(daemon, call).await,
