@@ -3,7 +3,6 @@ use super::{
     marks::{Evidence, Marker, Marks, Observed, observe},
     owners,
 };
-use crate::protocol::timing;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
