@@ -171,6 +171,7 @@ fn a_session_started_anew_begins_one_though_it_replaces_a_stopped_one() {
     let anew = Opening::Anew {
         mode: modes::ModeName::DEFAULT,
         subject: None,
+        note: None,
     };
     assert!(anew.begins_session(&replacing));
     let continued = Opening::New {

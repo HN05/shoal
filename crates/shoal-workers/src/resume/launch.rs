@@ -15,6 +15,7 @@ use crate::{
     model::Space,
     protocol::ConfigTarget,
     starts::first_issue_subject,
+    subject::Subject,
 };
 
 /// Run the restore `recovery` resolved of an agent of `space`, which takes
@@ -63,11 +64,38 @@ pub async fn forks(
     Ok(abilities.forks && advertised().is_none_or(|advertised| advertised.fork))
 }
 
+/// How the launch that resumes `session` opens, with `handoff`: from the
+/// session it saved, or without one anew on `subject`, told `handoff` after
+/// its mode's instructions.
+fn resumed_opening(
+    session: &LastSession,
+    handoff: Option<&str>,
+    subject: Option<Subject>,
+) -> (Opening, SessionOrigin) {
+    let mode = session.mode.clone();
+    match &session.session {
+        Some(saved) => {
+            let message = resumed_prompt(session.ending(), handoff);
+            let resumed = Opening::Resumed { mode, message };
+            (resumed, SessionOrigin::Resume(saved.clone()))
+        }
+        None => {
+            let note = handoff.map(str::to_owned);
+            let anew = Opening::Anew {
+                mode,
+                subject,
+                note,
+            };
+            (anew, SessionOrigin::New)
+        }
+    }
+}
+
 /// Resume the saved `session` of `space` through a launch, where its
 /// agent's launch resumes sessions, with the model and permissions it ran
 /// with. It is told why it stopped mid-turn, and `handoff`. It takes the
 /// saved agents and commands of the executions it `restores` once it has
-/// started. A session that saved no ID starts anew. Returns none for an
+/// started. A session that saved no ID starts anew, told `handoff` too. Returns none for an
 /// agent that a restore command resumes.
 pub async fn resume_through_launch(
     caller: crate::caller::Caller<'_>,
@@ -82,18 +110,11 @@ pub async fn resume_through_launch(
     if !integration.launch().resumes_sessions() {
         return Ok(None);
     }
-    let mode = session.mode.clone();
-    let (opening, origin) = match &session.session {
-        Some(saved) => {
-            let message = resumed_prompt(session.ending(), handoff);
-            let resumed = Opening::Resumed { mode, message };
-            (resumed, SessionOrigin::Resume(saved.clone()))
-        }
-        None => {
-            let subject = first_issue_subject(paths, selector.clone(), &space.links).await?;
-            (Opening::Anew { mode, subject }, SessionOrigin::New)
-        }
+    let subject = match session.session {
+        Some(_) => None,
+        None => first_issue_subject(paths, selector.clone(), &space.links).await?,
     };
+    let (opening, origin) = resumed_opening(session, handoff, subject);
     let options = LaunchOptions {
         replaces: restores,
         origin,
@@ -107,3 +128,6 @@ pub async fn resume_through_launch(
         .await
         .map(Some)
 }
+
+#[cfg(test)]
+mod tests;

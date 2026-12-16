@@ -80,10 +80,12 @@ pub enum Opening {
         message: String,
     },
     /// A new session in place of a stopped one whose session is gone, which
-    /// begins as a first launch does, on `subject` when it has one.
+    /// begins as a first launch does, on `subject` when it has one, with
+    /// `note` after its mode's instructions.
     Anew {
         mode: modes::ModeName,
         subject: Option<Subject>,
+        note: Option<String>,
     },
     /// A stopped session that continues in `mode`, told `message` when
     /// there is one.
@@ -148,9 +150,14 @@ impl Opening {
                 let brief = templates::brief(settings, mode, place, subject.as_ref())?;
                 Ok(noted(brief, note.as_deref()))
             }
-            Self::Anew { mode, subject } => {
+            Self::Anew {
+                mode,
+                subject,
+                note,
+            } => {
                 let place = home.place(settings, name, typed_prompts);
-                templates::brief(settings, mode, place, subject.as_ref())
+                let brief = templates::brief(settings, mode, place, subject.as_ref())?;
+                Ok(noted(brief, note.as_deref()))
             }
             Self::Told { mode, message } => Ok(templates::Brief {
                 system: home.system((settings, typed_prompts), name, mode)?,

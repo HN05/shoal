@@ -39,6 +39,7 @@ pub(super) async fn start_anew<C: Prints<Started>>(
             &space.links,
         )
         .await?,
+        note: None,
     };
     let options = LaunchOptions {
         replaces: restores,

@@ -384,7 +384,9 @@ an ACP agent has neither of. The wrapper resumes the session with
 `session/resume`, else `session/load`, whichever the agent advertises. It
 drops the history `session/load` replays, since the session file holds it. An
 agent that offers neither starts a new session. Its first prompt tells it
-where the old session's file is, as a handoff to another tool does. A queued
+where the old session's file is, as a handoff to another tool does. An agent
+that stopped before it saved a session ID starts anew, told the commands
+that stopped with it. A queued
 restore of an ACP agent needs no terminal host, since the agent runs detached.
 
 A fork works the same way through `session/fork`, which ACP v1 still marks
