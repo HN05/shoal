@@ -19,6 +19,7 @@ use crate::outside_memory::Origin;
 
 mod estimator;
 mod machine;
+pub mod network;
 pub mod recording;
 pub mod report;
 mod seeds;

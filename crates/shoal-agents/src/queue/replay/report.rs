@@ -110,7 +110,7 @@ pub struct WaitStats {
 
 impl WaitStats {
     /// The stats of `waits`, at least one.
-    fn of(mut waits: Vec<u64>) -> Self {
+    pub(super) fn of(mut waits: Vec<u64>) -> Self {
         waits.sort_unstable();
         let at = |share: f64| waits[((waits.len() - 1) as f64 * share).round() as usize];
         Self {
@@ -181,7 +181,7 @@ impl Waits {
 }
 
 impl WaitStats {
-    fn render(&self) -> String {
+    pub(super) fn render(&self) -> String {
         format!(
             "{:>5} {:>7} {:>7} {:>7}",
             self.count,
@@ -234,7 +234,7 @@ fn name(value: &impl Serialize) -> String {
 }
 
 /// `seconds` as hours and minutes, or minutes and seconds below an hour.
-fn duration(seconds: u64) -> String {
+pub(super) fn duration(seconds: u64) -> String {
     match seconds {
         0..3600 => format!("{}m{:02}s", seconds / 60, seconds % 60),
         _ => format!("{}h{:02}m", seconds / 3600, seconds % 3600 / 60),
