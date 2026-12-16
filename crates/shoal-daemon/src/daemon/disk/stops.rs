@@ -84,7 +84,7 @@ pub(super) async fn stop_executions(
 async fn workspaces_with_unprotected_executions(manager: &Manager) -> Result<Vec<SpaceId>> {
     let state = manager.store.state();
     let jobs: std::collections::HashSet<&SpaceId> =
-        shoal_runner::jobs::claimed_workspaces(&state).collect();
+        shoal_runner::jobs::claimed_spaces(&state).collect();
     let executions: Vec<(ExecutionId, SpaceId)> = (shoal_store::execution_spaces(&state)
         .into_iter())
     .filter(|(_, space)| !jobs.contains(space))

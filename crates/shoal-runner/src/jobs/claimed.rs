@@ -14,7 +14,7 @@ pub struct ClaimedJob {
     /// The ID its queue entry had.
     pub id: QueueEntryId,
     pub repository_id: RepositoryId,
-    pub workspace_id: SpaceId,
+    pub space_id: SpaceId,
     /// The execution running the forge's runner, once it started.
     pub execution_id: Option<ExecutionId>,
     pub launched_at: Option<UnixTime>,
@@ -30,7 +30,7 @@ impl ClaimedJob {
     pub(super) fn has_runner(&self, executions: &crate::daemon::RecordedExecutions) -> bool {
         match &self.execution_id {
             Some(id) => executions.ids.contains(id),
-            None => executions.spaces.contains(&self.workspace_id),
+            None => executions.spaces.contains(&self.space_id),
         }
     }
 }

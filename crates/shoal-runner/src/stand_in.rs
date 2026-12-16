@@ -179,7 +179,7 @@ impl Fixture {
         let claim = crate::jobs::ClaimedJob {
             id: id.into(),
             repository_id: self.repository().clone(),
-            workspace_id: workspace,
+            space_id: workspace,
             execution_id: execution,
             launched_at,
             job: job.clone(),

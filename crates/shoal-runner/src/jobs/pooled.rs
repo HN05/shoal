@@ -130,9 +130,7 @@ impl Runner {
         let state = self.store.state();
         let entry = self.records.queue().job_entry_of_space(&state, space);
         let claims = super::claimed::claims(&state);
-        let claim = claims
-            .into_iter()
-            .find(|claim| claim.workspace_id == *space);
+        let claim = claims.into_iter().find(|claim| claim.space_id == *space);
         let claimed = claim.map(|claim| claim.launched_at.is_some());
         Ok(match (entry, claimed) {
             (Some(job), _)

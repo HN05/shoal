@@ -24,7 +24,7 @@ shoal_store::stored_record! {
     pub(crate) ClaimKind(StoredClaim) kind ci_job_claims {
         const REFERENCES: &'static [Reference<StoredClaim>] = &[
             Reference::kind::<shoal_store::space_records::SpaceKind>("space",
-                |claim| Some(Key::new(claim.workspace_id.as_str())),
+                |claim| Some(Key::new(claim.space_id.as_str())),
                 OnRemove::Cascade,
             ),
             Reference::kind::<RepositoryKind>(
@@ -33,14 +33,14 @@ shoal_store::stored_record! {
                 OnRemove::Cascade,
             ),
         ];
-        const UNIQUE: &'static [Index<StoredClaim>] = &[BY_WORKSPACE];
+        const UNIQUE: &'static [Index<StoredClaim>] = &[BY_SPACE];
 
         fn key(claim: &StoredClaim) -> Key {
             Key::new(claim.id.as_str())
         }
 
         fn space(claim: &StoredClaim) -> Option<SpaceId> {
-            Some(claim.workspace_id.clone())
+            Some(claim.space_id.clone())
         }
     }
     schema = crate::SCHEMA;
@@ -48,10 +48,10 @@ shoal_store::stored_record! {
     samples = tests::claims();
 }
 
-/// The claim of each workspace, of which there is one at most.
-const BY_WORKSPACE: Index<StoredClaim> = Index {
-    name: "by_workspace",
-    key: |claim| Some(Key::new(claim.workspace_id.as_str())),
+/// The claim of each space, of which there is one at most.
+const BY_SPACE: Index<StoredClaim> = Index {
+    name: "by_space",
+    key: |claim| Some(Key::new(claim.space_id.as_str())),
 };
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -61,7 +61,7 @@ pub(crate) struct StoredClaim {
     /// The order the runner claimed it in, which no other claim takes.
     number: i64,
     repository_id: RepositoryId,
-    workspace_id: SpaceId,
+    space_id: SpaceId,
     job: StoredJob,
     handle: String,
     started_at: UnixTime,
@@ -124,7 +124,7 @@ impl Claim {
             id: job.id.clone(),
             number,
             repository_id: job.repository_id.clone(),
-            workspace_id: job.workspace_id.clone(),
+            space_id: job.space_id.clone(),
             job: StoredJob::of(&job.job),
             handle: job.job.job.handle.clone(),
             started_at: self.started_at,
@@ -149,7 +149,7 @@ impl StoredClaim {
             job: ClaimedJob {
                 id: self.id.clone(),
                 repository_id: self.repository_id.clone(),
-                workspace_id: self.workspace_id.clone(),
+                space_id: self.space_id.clone(),
                 execution_id: self.execution_id.clone(),
                 launched_at: self.launched_at,
                 job: self.job.clone().into_job(self.handle.clone()),
@@ -179,16 +179,16 @@ pub fn get(state: &State, id: &QueueEntryId) -> Option<Claim> {
     (state.get::<ClaimKind>(&Key::new(id.as_str()))).map(StoredClaim::claim)
 }
 
-/// The workspaces of the jobs the runner claimed.
-pub fn workspaces(state: &State) -> impl Iterator<Item = &SpaceId> {
-    state.all::<ClaimKind>().map(|claim| &claim.workspace_id)
+/// The spaces of the jobs the runner claimed.
+pub fn spaces(state: &State) -> impl Iterator<Item = &SpaceId> {
+    state.all::<ClaimKind>().map(|claim| &claim.space_id)
 }
 
 /// Forget the claim of the job that runs in the space `id`, which gives
 /// way to the job's task space again.
 pub fn forget_of(tx: &Write<'_>, id: &SpaceId) {
     let key = Key::new(id.as_str());
-    let claimed: Vec<Key> = (tx.state().find::<ClaimKind>(&BY_WORKSPACE, &key))
+    let claimed: Vec<Key> = (tx.state().find::<ClaimKind>(&BY_SPACE, &key))
         .map(|claim| Key::new(claim.id.as_str()))
         .collect();
     for key in &claimed {

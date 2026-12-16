@@ -19,7 +19,7 @@ async fn claimed(fixture: &Fixture, n: usize, job: &QueuedJob, memory: i64) -> C
     let claimed = ClaimedJob {
         id: format!("job-{n}").into(),
         repository_id: fixture.repository().clone(),
-        workspace_id: workspace,
+        space_id: workspace,
         execution_id: None,
         launched_at: None,
         job: job.clone(),
@@ -113,7 +113,7 @@ fn claim(peak: Option<u64>, launched: Option<i64>) -> Claim {
     let job = ClaimedJob {
         id: "job".into(),
         repository_id: "repo".into(),
-        workspace_id: "ci".into(),
+        space_id: "ci".into(),
         execution_id: None,
         launched_at: launched.map(UnixTime::from_seconds),
         job: queued("ci.yml", "rust"),

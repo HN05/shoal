@@ -65,7 +65,7 @@ impl Runner {
 
     async fn finish_disk_stop(&self, daemon: &dyn Daemon, job: ClaimedJob, cause: JobStop) {
         let stopped = self
-            .stop_job_to_rerun(daemon, &job.workspace_id, cause.clone())
+            .stop_job_to_rerun(daemon, &job.space_id, cause.clone())
             .await;
         let recorded = match stopped {
             Ok(true) => Ok(()),

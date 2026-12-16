@@ -13,7 +13,7 @@ fn claimed(lower_bound: Option<u64>) -> ClaimedJob {
     ClaimedJob {
         id: "job".into(),
         repository_id: "repo".into(),
-        workspace_id: "ci".into(),
+        space_id: "ci".into(),
         execution_id: None,
         launched_at: None,
         job,

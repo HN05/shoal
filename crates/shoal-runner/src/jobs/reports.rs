@@ -211,7 +211,7 @@ impl Runner {
             if claim.repository_id != *repository {
                 continue;
             }
-            let here = local_job(&state, &claim.workspace_id, true);
+            let here = local_job(&state, &claim.space_id, true);
             local.insert(claim.job.job.handle.clone(), (claim.job, here));
         }
         Ok(local)

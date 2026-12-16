@@ -15,7 +15,7 @@ impl Jobs for Manager {
         Box::pin(async {
             let jobs = self.runner.claimed_jobs().await?;
             Ok((jobs.into_iter())
-                .filter_map(|job| Some((job.workspace_id, job.execution_id?)))
+                .filter_map(|job| Some((job.space_id, job.execution_id?)))
                 .collect())
         })
     }
@@ -26,7 +26,7 @@ impl Jobs for Manager {
             let now = UnixTime::now();
             Ok((jobs.into_iter())
                 .map(|job| RunningJob {
-                    space: job.workspace_id,
+                    space: job.space_id,
                     started: job.launched_at.unwrap_or(now),
                 })
                 .collect())

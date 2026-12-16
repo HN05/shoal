@@ -77,7 +77,7 @@ impl Runner {
             daemon
                 .workspaces()
                 .move_job_workspace(
-                    &job.workspace_id,
+                    &job.space_id,
                     &record.run.commit,
                     record.run.reference.as_deref(),
                 )

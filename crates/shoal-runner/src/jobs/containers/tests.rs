@@ -84,16 +84,16 @@ async fn the_sweep_spares_the_containers_of_a_claimed_job() {
         .record_claim("claimed", &docker_job(), None, None)
         .await;
     let runner = &fixture.runner;
-    (runner.record_container_job(&claim.workspace_id, DOCKER))
+    (runner.record_container_job(&claim.space_id, DOCKER))
         .await
         .unwrap();
-    *runtime.spaces.lock().unwrap() = vec![claim.workspace_id.clone(), space("orphan")];
+    *runtime.spaces.lock().unwrap() = vec![claim.space_id.clone(), space("orphan")];
 
     runner.sweep_job_containers(&*fixture.daemon).await;
 
     let removed = runtime.removed.lock().unwrap().clone();
     assert_eq!(removed, [Runtime::removal(&space("orphan"))]);
-    assert!(records::get(&runner.store.state(), &claim.workspace_id).is_some());
+    assert!(records::get(&runner.store.state(), &claim.space_id).is_some());
 }
 
 #[tokio::test]
@@ -128,7 +128,7 @@ async fn a_running_job_s_volumes_are_recorded_before_its_runner_can_delete_its_c
     let job = fixture
         .record_claim("claimed", &docker_job(), None, None)
         .await;
-    let space = job.workspace_id.clone();
+    let space = job.space_id.clone();
     runner.record_container_job(&space, DOCKER).await.unwrap();
     *runtime.spaces.lock().unwrap() = vec![space.clone()];
 
@@ -156,7 +156,7 @@ async fn a_stop_records_what_a_job_s_containers_hold_before_it_signals() {
     let job = fixture
         .record_claim("claimed", &docker_job(), None, None)
         .await;
-    let space = job.workspace_id.clone();
+    let space = job.space_id.clone();
     runner.record_container_job(&space, DOCKER).await.unwrap();
     *runtime.spaces.lock().unwrap() = vec![space.clone()];
 

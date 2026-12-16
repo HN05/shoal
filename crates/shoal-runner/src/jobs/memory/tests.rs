@@ -21,7 +21,7 @@ async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, 
     let claimed = crate::jobs::ClaimedJob {
         id: id.clone(),
         repository_id: fixture.repository().clone(),
-        workspace_id: workspace.clone(),
+        space_id: workspace.clone(),
         execution_id: Some(execution.into()),
         launched_at: None,
         job,

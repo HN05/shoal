@@ -42,11 +42,11 @@
     "peak_memory": 6000000,
     "repository_id": "repo",
     "runner_id": 77,
+    "space_id": "ci-0",
     "started_at": 1700000000,
     "stop": "other",
     "taken": true,
-    "usage_recorded": true,
-    "workspace_id": "ci-0"
+    "usage_recorded": true
   },
   {
     "band": null,
@@ -92,11 +92,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-1",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-1"
+    "usage_recorded": false
   },
   {
     "band": null,
@@ -131,11 +131,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-2",
     "started_at": 1700000200,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-2"
+    "usage_recorded": false
   },
   {
     "band": null,
@@ -180,11 +180,11 @@
     "peak_memory": 1000000,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-3",
     "started_at": 1700000300,
     "stop": "protection",
     "taken": true,
-    "usage_recorded": false,
-    "workspace_id": "ci-3"
+    "usage_recorded": false
   },
   {
     "band": null,
@@ -229,11 +229,11 @@
     "peak_memory": 1000000,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-4",
     "started_at": 1700000300,
     "stop": "displaced",
     "taken": true,
-    "usage_recorded": false,
-    "workspace_id": "ci-4"
+    "usage_recorded": false
   },
   {
     "band": null,
@@ -278,11 +278,11 @@
     "peak_memory": 1000000,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-5",
     "started_at": 1700000300,
     "stop": "long_pause",
     "taken": true,
-    "usage_recorded": false,
-    "workspace_id": "ci-5"
+    "usage_recorded": false
   },
   {
     "band": null,
@@ -338,11 +338,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-9",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-9"
+    "usage_recorded": false
   },
   {
     "band": "unranked",
@@ -398,11 +398,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-10",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-10"
+    "usage_recorded": false
   },
   {
     "band": "first",
@@ -458,11 +458,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-11",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-11"
+    "usage_recorded": false
   },
   {
     "band": {
@@ -523,11 +523,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-12",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-12"
+    "usage_recorded": false
   },
   {
     "band": {
@@ -588,11 +588,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-13",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-13"
+    "usage_recorded": false
   },
   {
     "band": {
@@ -653,11 +653,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-14",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-14"
+    "usage_recorded": false
   },
   {
     "band": {
@@ -718,11 +718,11 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-15",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-15"
+    "usage_recorded": false
   },
   {
     "band": {
@@ -783,10 +783,10 @@
     "peak_memory": null,
     "repository_id": "repo",
     "runner_id": null,
+    "space_id": "ci-16",
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false,
-    "workspace_id": "ci-16"
+    "usage_recorded": false
   }
 ]

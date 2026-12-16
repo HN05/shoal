@@ -409,6 +409,9 @@
         "null"
       ]
     },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "started_at": {
       "$ref": "#/$defs/UnixTime"
     },
@@ -427,16 +430,13 @@
     },
     "usage_recorded": {
       "type": "boolean"
-    },
-    "workspace_id": {
-      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
     "id",
     "number",
     "repository_id",
-    "workspace_id",
+    "space_id",
     "job",
     "handle",
     "started_at",

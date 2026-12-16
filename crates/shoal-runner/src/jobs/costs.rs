@@ -33,10 +33,10 @@ impl Runner {
     /// peak memory and curve.
     pub async fn sample_job_usage(&self, daemon: &dyn Daemon) -> Result<()> {
         for job in self.claimed_jobs().await? {
-            let Some(sample) = daemon.usage().workspace_sample(&job.workspace_id) else {
+            let Some(sample) = daemon.usage().workspace_sample(&job.space_id) else {
                 continue;
             };
-            let tokens = daemon.queue().job_tokens(&job.workspace_id);
+            let tokens = daemon.queue().job_tokens(&job.space_id);
             let id = job.id.clone();
             self.store
                 .write(move |tx| records::amend(tx, &id, |claim| add_sample(claim, sample, tokens)))

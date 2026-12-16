@@ -43,7 +43,7 @@ pub struct JobLoad {
 struct ActiveJob {
     repository_id: RepositoryId,
     /// The workspace it runs in, once claimed.
-    workspace_id: Option<SpaceId>,
+    space_id: Option<SpaceId>,
     /// When its runner's execution started.
     launched_at: Option<UnixTime>,
     job: QueuedJob,
@@ -78,13 +78,12 @@ impl Runner {
             let prediction = self.prediction(&job);
             let cost = self.job_cost(&job.repository_id, &job.job).await?;
             let load = JobLoad {
-                space: job.workspace_id.clone(),
+                space: job.space_id.clone(),
                 age: now.duration_since(job.launched_at.unwrap_or(now)),
                 cost: cost.predicted(prediction),
                 prediction,
-                memory: (job.workspace_id.as_ref()).and_then(|id| workspace_memory(daemon, id)),
-                outlasting: (job.workspace_id.as_ref())
-                    .and_then(|id| workspace_outlasting(daemon, id)),
+                memory: (job.space_id.as_ref()).and_then(|id| workspace_memory(daemon, id)),
+                outlasting: (job.space_id.as_ref()).and_then(|id| workspace_outlasting(daemon, id)),
                 band: job.band,
             };
             loads.push((job, load));
@@ -112,7 +111,7 @@ impl Runner {
             .filter(|(id, _, _)| !claimed_ids.contains(id))
             .map(|(_, repository_id, job)| ActiveJob {
                 repository_id,
-                workspace_id: None,
+                space_id: None,
                 launched_at: None,
                 job,
                 claimed: None,
@@ -124,7 +123,7 @@ impl Runner {
             })
             .map(|(job, (curve, band), _)| ActiveJob {
                 repository_id: job.repository_id,
-                workspace_id: Some(job.workspace_id),
+                space_id: Some(job.space_id),
                 launched_at: job.launched_at,
                 job: job.job,
                 claimed: Some((job.id, curve)),
@@ -180,7 +179,7 @@ fn running_build(
     load: JobLoad,
 ) -> Option<RunningBuild> {
     job.claimed.as_ref()?;
-    let space_id = job.workspace_id?;
+    let space_id = job.space_id?;
     let name = shoal_store::space_records::name_of(state, &space_id)?;
     let holds = load.memory.unwrap_or(0);
     let reservation = Reservation {

@@ -28,7 +28,7 @@ impl Runner {
         );
         log!("runner: {name}: {reason}");
         let ended = ended_job(name, job.job.run.url.to_string(), reason, Vec::new());
-        record_job_ended(&self.store, &job.workspace_id, ended).await;
+        record_job_ended(&self.store, &job.space_id, ended).await;
         Ok(())
     }
 }

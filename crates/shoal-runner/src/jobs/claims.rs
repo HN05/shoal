@@ -274,7 +274,7 @@ impl Runner {
         let claimed = ClaimedJob {
             id: entry.id.clone(),
             repository_id: repository.clone(),
-            workspace_id: workspace.to_owned(),
+            space_id: workspace.to_owned(),
             execution_id: None,
             launched_at: None,
             job: super::bounds::with_bound_of(linked.await?, job),

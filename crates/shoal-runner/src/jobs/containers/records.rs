@@ -11,7 +11,7 @@ shoal_store::stored_record! {
     /// no space the store would remove it with.
     pub(crate) ContainerJobKind(StoredContainerJob) kind ci_container_jobs {
         fn key(job: &StoredContainerJob) -> Key {
-            Key::new(job.workspace_id.as_str())
+            Key::new(job.space_id.as_str())
         }
     }
     schema = crate::SCHEMA;
@@ -22,7 +22,7 @@ shoal_store::stored_record! {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredContainerJob {
-    workspace_id: SpaceId,
+    space_id: SpaceId,
     docker_host: String,
     removal: Option<StoredRemoval>,
 }
@@ -50,7 +50,7 @@ pub struct ContainerJob {
 impl StoredContainerJob {
     fn of(job: &ContainerJob) -> Self {
         Self {
-            workspace_id: job.space.clone(),
+            space_id: job.space.clone(),
             docker_host: job.docker_host.clone(),
             removal: job.removal.as_ref().map(|removal| StoredRemoval {
                 containers: removal.containers.clone(),
@@ -62,7 +62,7 @@ impl StoredContainerJob {
 
     fn job(&self) -> ContainerJob {
         ContainerJob {
-            space: self.workspace_id.clone(),
+            space: self.space_id.clone(),
             docker_host: self.docker_host.clone(),
             removal: self.removal.as_ref().map(|removal| JobContainerRemoval {
                 containers: removal.containers.clone(),

@@ -40,11 +40,7 @@ async fn a_jobs_runner_runs_from_its_copy_and_goes_once_no_job_is_left_for_it() 
         panic!("{claimed:?}");
     };
     assert_eq!(job.runner_id, Some(RunnerId::new(77)));
-    let workspace = manager
-        .spaces
-        .workspace_by_id(&job.workspace_id)
-        .await
-        .unwrap();
+    let workspace = manager.spaces.workspace_by_id(&job.space_id).await.unwrap();
     assert_eq!(workspace.at().unwrap().commit, fixture.head);
     let (command, started) = launched(workspace.id.as_str());
     let copy = manager.runner.job_directory(&job.id).join("runner");
@@ -96,7 +92,7 @@ async fn a_runner_that_took_a_job_stays_until_the_job_ends() {
     fixture.state.lock().unwrap().queued = vec![github_job(11, 1)];
     admit_and_claim(manager).await;
     let job = manager.runner.claimed_jobs().await.unwrap().remove(0);
-    let (_, started) = launched(job.workspace_id.as_str());
+    let (_, started) = launched(job.space_id.as_str());
     launched_ago(manager, job.id.as_str(), 120).await;
     // Its hook reported the job it took, which the forge no longer lists.
     let directory = manager.runner.job_directory(&job.id);

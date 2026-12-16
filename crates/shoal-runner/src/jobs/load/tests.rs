@@ -47,7 +47,7 @@ async fn a_job_counts_as_just_started_until_its_runner_starts() {
             Some(execution.clone()),
         )
         .await;
-    record_execution(&fixture, &execution, &claim.workspace_id);
+    record_execution(&fixture, &execution, &claim.space_id);
     assert!(ages(&fixture).await[0] >= Duration::from_secs(600));
 
     // One whose runner has not started yet has just started.
@@ -77,7 +77,7 @@ async fn a_job_whose_runner_ended_reserves_nothing_while_its_workspace_remains()
     assert_eq!(ages(&fixture).await.len(), 1);
     drop(claiming);
     // Or once its workspace runs an execution the next pass adopts.
-    record_execution(&fixture, &ExecutionId::generate(), &unrecorded.workspace_id);
+    record_execution(&fixture, &ExecutionId::generate(), &unrecorded.space_id);
     assert_eq!(ages(&fixture).await.len(), 1);
 }
 
@@ -116,7 +116,7 @@ async fn a_claimed_job_loads_with_the_band_admission_let_it_start_in() {
             Some(execution.clone()),
         )
         .await;
-    record_execution(&fixture, &execution, &claim.workspace_id);
+    record_execution(&fixture, &execution, &claim.space_id);
     let band = Band::Ranked {
         priority: Priority::NORMAL,
         tier: Tier::Checking,

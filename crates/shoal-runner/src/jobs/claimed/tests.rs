@@ -6,7 +6,7 @@ fn claimed(repository: &str, handle: &str, execution: Option<&str>) -> ClaimedJo
     ClaimedJob {
         id: handle.into(),
         repository_id: repository.into(),
-        workspace_id: handle.into(),
+        space_id: handle.into(),
         execution_id: execution.map(Into::into),
         launched_at: None,
         job: serde_json::from_value(json!({
@@ -43,7 +43,7 @@ fn a_claim_uses_its_workspace_only_until_the_runner_id_is_saved() {
     let mut executions = crate::daemon::RecordedExecutions::default();
     let mut job = claimed("repo", "a", None);
     assert!(!job.has_runner(&executions));
-    executions.spaces.insert(job.workspace_id.clone());
+    executions.spaces.insert(job.space_id.clone());
     assert!(job.has_runner(&executions));
     job.execution_id = Some("run-1".into());
     assert!(!job.has_runner(&executions));

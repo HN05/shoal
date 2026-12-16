@@ -48,8 +48,8 @@ impl Runner {
     }
 
     async fn remove_job_containers(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
-        let _removing = self.claim_removal(&job.workspace_id).await?;
-        let Some(recorded) = records::get(&self.store.state(), &job.workspace_id) else {
+        let _removing = self.claim_removal(&job.space_id).await?;
+        let Some(recorded) = records::get(&self.store.state(), &job.space_id) else {
             return Ok(());
         };
         self.remove_containers(daemon, &recorded).await?;
@@ -67,8 +67,8 @@ impl Runner {
         daemon: &dyn Daemon,
         job: &ClaimedJob,
     ) -> Result<()> {
-        let _removing = self.claim_removal(&job.workspace_id).await?;
-        let Some(recorded) = records::get(&self.store.state(), &job.workspace_id) else {
+        let _removing = self.claim_removal(&job.space_id).await?;
+        let Some(recorded) = records::get(&self.store.state(), &job.space_id) else {
             return Ok(());
         };
         self.finish_containers(daemon, &recorded).await
@@ -81,9 +81,7 @@ impl Runner {
     /// A pass records a job's containers once it has run as long as a pass.
     pub(super) async fn record_running_job_containers(&self, daemon: &dyn Daemon) {
         let state = self.store.state();
-        let claimed: HashSet<SpaceId> = super::claimed::records::workspaces(&state)
-            .cloned()
-            .collect();
+        let claimed: HashSet<SpaceId> = super::claimed::records::spaces(&state).cloned().collect();
         let running = (records::all(&state).into_iter()).filter(|job| claimed.contains(&job.space));
         for job in running {
             if let Err(error) = self.record_job_containers(daemon, &job.space).await {
@@ -104,7 +102,7 @@ impl Runner {
         daemon: &dyn Daemon,
         job: &ClaimedJob,
     ) {
-        if let Err(error) = self.record_job_containers(daemon, &job.workspace_id).await {
+        if let Err(error) = self.record_job_containers(daemon, &job.space_id).await {
             log!("runner: the containers of {}: {error:#}", job.job.job.name);
         }
     }
@@ -155,9 +153,7 @@ impl Runner {
         // that neither holds after has ended.
         let listed = daemon.job_containers().job_container_spaces().await;
         let state = self.store.state();
-        let claimed = super::claimed::records::workspaces(&state)
-            .cloned()
-            .collect();
+        let claimed = super::claimed::records::spaces(&state).cloned().collect();
         unclaimed(records::all(&state), listed, &claimed)
     }
 
@@ -192,9 +188,7 @@ impl Runner {
     /// jobs apart.
     pub fn container_job_hosts(&self) -> JobContainerHosts {
         let state = self.store.state();
-        let claimed = super::claimed::records::workspaces(&state)
-            .cloned()
-            .collect();
+        let claimed = super::claimed::records::spaces(&state).cloned().collect();
         container_hosts(records::all(&state), &claimed)
     }
 

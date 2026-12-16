@@ -19,7 +19,7 @@ impl Runner {
                 continue;
             };
             worktree.job = (claimed.iter())
-                .find(|job| job.workspace_id == space.id)
+                .find(|job| job.space_id == space.id)
                 .map(|job| Box::new(job.job.clone()));
         }
         Ok(())
@@ -34,7 +34,7 @@ impl Runner {
             .linked_claimed_jobs(daemon)
             .await?
             .into_iter()
-            .find(|job| job.workspace_id == *id)
+            .find(|job| job.space_id == *id)
             .map(|job| Box::new(job.job)))
     }
 
@@ -51,7 +51,7 @@ impl Runner {
                 continue;
             }
             // A job that ended meanwhile is gone with its workspace.
-            let Ok(mut workspace) = daemon.spaces().workspace_by_id(&job.workspace_id).await else {
+            let Ok(mut workspace) = daemon.spaces().workspace_by_id(&job.space_id).await else {
                 continue;
             };
             workspace.usage = daemon.usage().workspace_usage(&workspace.id);

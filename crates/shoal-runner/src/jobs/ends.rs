@@ -23,7 +23,7 @@ impl Runner {
                 Some(execution) => {
                     (daemon
                         .executions()
-                        .job_execution_runs(&job.workspace_id, execution))
+                        .job_execution_runs(&job.space_id, execution))
                     .await?
                 }
                 None if self.claiming(&job.id).await? => true,
@@ -74,7 +74,7 @@ impl Runner {
         }
         if let Err(error) = daemon
             .workspaces()
-            .remove_job_workspace(&job.workspace_id)
+            .remove_job_workspace(&job.space_id)
             .await
         {
             let message = format!(
@@ -91,7 +91,7 @@ impl Runner {
     /// workspace, naming it in the workspace's log; a stop that fails is
     /// logged, and the workspace's removal stops what it left.
     async fn stop_job_leftovers(&self, daemon: &dyn Daemon, job: &ClaimedJob) {
-        let stopped = match daemon.stops().stop_job_processes(&job.workspace_id).await {
+        let stopped = match daemon.stops().stop_job_processes(&job.space_id).await {
             Ok(stopped) if stopped.is_empty() => return,
             Ok(stopped) => stopped,
             Err(error) => {
@@ -102,7 +102,7 @@ impl Runner {
         let (name, run) = (job.job.job.name.clone(), job.job.run.url.to_string());
         let reason = "its steps left processes running".to_owned();
         let ended = ended_job(name, run, reason, stopped);
-        record_job_ended(&self.store, &job.workspace_id, ended).await;
+        record_job_ended(&self.store, &job.space_id, ended).await;
     }
 
     /// Whether Shoal ended `job`, whose runner outlived its run; a job it
@@ -121,7 +121,7 @@ impl Runner {
     async fn adopt_job_execution(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<bool> {
         let Some(execution) = daemon
             .executions()
-            .workspace_execution(&job.workspace_id)
+            .workspace_execution(&job.space_id)
             .await?
         else {
             return Ok(false);

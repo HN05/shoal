@@ -74,7 +74,7 @@ impl Runner {
         self.discard_job_usage(&job.id).await?;
         daemon
             .stops()
-            .stop_job_runner(&job.workspace_id, EndCause::JobUntaken)
+            .stop_job_runner(&job.space_id, EndCause::JobUntaken)
             .await?;
         self.log_job_stop(job, JobStop::Untaken, "it had taken no job");
         Ok(())

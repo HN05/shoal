@@ -34,16 +34,16 @@ impl Runner {
     }
 
     /// Cancel on the forge the run of a job still running in the workspace
-    /// `workspace_id` before `cause` has the daemon stop its runner,
+    /// `space_id` before `cause` has the daemon stop its runner,
     /// returning whether the workspace holds a job; a forge that refuses is
     /// told to the user, and the run times out there.
     pub async fn cancel_job_before_stopping(
         &self,
         daemon: &dyn Daemon,
-        workspace_id: &SpaceId,
+        space_id: &SpaceId,
         cause: JobStop,
     ) -> bool {
-        let Ok(Some(job)) = self.workspace_claim(workspace_id).await else {
+        let Ok(Some(job)) = self.workspace_claim(space_id).await else {
             return false;
         };
         // The runner may run before its claim records its execution, so
@@ -53,7 +53,7 @@ impl Runner {
             None => {
                 daemon
                     .executions()
-                    .workspace_has_executions(workspace_id)
+                    .workspace_has_executions(space_id)
                     .await
             }
         };
@@ -108,7 +108,7 @@ impl Runner {
     /// The workspaces of the claimed jobs, none when they cannot be read.
     pub async fn job_workspaces(&self) -> HashSet<SpaceId> {
         match self.claimed_jobs().await {
-            Ok(jobs) => jobs.into_iter().map(|job| job.workspace_id).collect(),
+            Ok(jobs) => jobs.into_iter().map(|job| job.space_id).collect(),
             Err(error) => {
                 log!("runner: claimed jobs unavailable: {error:#}");
                 HashSet::new()
@@ -128,11 +128,11 @@ impl Runner {
 
     pub(super) async fn workspace_claim(
         &self,
-        workspace_id: &SpaceId,
+        space_id: &SpaceId,
     ) -> Result<Option<ClaimedJob>> {
         Ok((self.claimed_jobs().await?)
             .into_iter()
-            .find(|job| job.workspace_id == *workspace_id))
+            .find(|job| job.space_id == *space_id))
     }
 
     /// Cancel `job`'s run as `cause` stops its runner, cutting it short,

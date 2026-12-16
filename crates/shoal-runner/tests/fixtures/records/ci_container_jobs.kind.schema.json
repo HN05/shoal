@@ -49,12 +49,12 @@
         }
       ]
     },
-    "workspace_id": {
+    "space_id": {
       "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
-    "workspace_id",
+    "space_id",
     "docker_host",
     "removal"
   ],

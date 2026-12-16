@@ -2,7 +2,7 @@
   {
     "docker_host": "unix:///var/run/docker.sock",
     "removal": null,
-    "workspace_id": "ci-0"
+    "space_id": "ci-0"
   },
   {
     "docker_host": "unix:///run/user/501/podman/podman.sock",
@@ -18,6 +18,6 @@
         "TASK-1-env"
       ]
     },
-    "workspace_id": "ci-1"
+    "space_id": "ci-1"
   }
 ]

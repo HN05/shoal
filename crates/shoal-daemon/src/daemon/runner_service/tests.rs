@@ -470,7 +470,7 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
     assert_eq!(claimed.len(), 1);
     let workspace = manager
         .spaces
-        .workspace_by_id(&claimed[0].workspace_id)
+        .workspace_by_id(&claimed[0].space_id)
         .await
         .unwrap();
     assert_eq!(workspace.name, "rust");
@@ -600,7 +600,7 @@ async fn a_job_whose_jobs_shoal_sizes_names_its_fifo_in_cargo_makeflags_alone() 
     let config = std::fs::read_to_string(directory.join("config.yaml")).unwrap();
     let state = manager.store.state();
     let repository = shoal_store::repositories::repository(&state, &fixture.repository).unwrap();
-    let own = shoal_core::tmp_dirs::Layout::of(&repository).locate(&claimed[0].workspace_id);
+    let own = shoal_core::tmp_dirs::Layout::of(&repository).locate(&claimed[0].space_id);
     let flags = format!(
         "\"CARGO_MAKEFLAGS\": \"-j --jobserver-auth=fifo:{}\"",
         own.join("shoal-jobserver").display()
@@ -628,7 +628,7 @@ async fn a_jobs_wrapper_starts_outside_an_admitted_command() {
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
-    let (command, _) = launched(claimed[0].workspace_id.as_str());
+    let (command, _) = launched(claimed[0].space_id.as_str());
     let admitted = job_variable(&command, shoal_protocol::env::ADMITTED_RUN);
     assert_eq!(admitted, None);
 }
@@ -643,7 +643,7 @@ async fn the_cargo_presets_jobs_build_incrementally_as_its_seed_did() {
         .unwrap();
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
-    let (command, _) = launched(claimed[0].workspace_id.as_str());
+    let (command, _) = launched(claimed[0].space_id.as_str());
     assert_eq!(job_variable(&command, "CARGO_INCREMENTAL"), Some("1"));
 }
 
@@ -795,14 +795,11 @@ async fn a_job_waits_while_its_permit_pool_is_full() {
     assert_eq!(claimed.len(), 1);
     let leases = manager
         .leases
-        .list_resources(
-            &**manager,
-            Some(&SpaceSelector::id(&claimed[0].workspace_id)),
-        )
+        .list_resources(&**manager, Some(&SpaceSelector::id(&claimed[0].space_id)))
         .await
         .unwrap();
     assert_eq!(leases.len(), 1);
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
 }
 
 #[tokio::test]
@@ -814,7 +811,7 @@ async fn a_restart_during_a_claim_keeps_a_started_command_and_removes_the_rest()
     let (_, started) = LAUNCHED
         .lock()
         .unwrap()
-        .remove(&claimed[0].workspace_id)
+        .remove(&claimed[0].space_id)
         .unwrap();
     let forget_execution = || {
         let id = claimed[0].id.clone();
@@ -849,7 +846,7 @@ async fn a_restart_during_a_claim_keeps_a_started_command_and_removes_the_rest()
     assert!(
         manager
             .spaces
-            .workspace_by_id(&claimed[0].workspace_id)
+            .workspace_by_id(&claimed[0].space_id)
             .await
             .is_err()
     );
@@ -861,11 +858,11 @@ async fn a_jobs_directory_goes_however_its_workspace_went() {
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
     let directory = manager.runner.job_directory(&claimed[0].id);
     assert!(directory.join("token").exists());
     manager
-        .remove_job_workspace(&claimed[0].workspace_id)
+        .remove_job_workspace(&claimed[0].space_id)
         .await
         .unwrap();
     finish_ended_jobs(manager).await;
@@ -925,7 +922,7 @@ async fn a_jobs_workspace_names_its_job_and_lists_with_its_branchs_workspace() {
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     assert_eq!(claimed.len(), 1);
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
 
     let listed = manager
         .spaces
@@ -933,7 +930,7 @@ async fn a_jobs_workspace_names_its_job_and_lists_with_its_branchs_workspace() {
         .await
         .unwrap();
     let job = (listed.into_iter())
-        .find_map(|space| (space.into_workspace().ok()).filter(|w| w.id == claimed[0].workspace_id))
+        .find_map(|space| (space.into_workspace().ok()).filter(|w| w.id == claimed[0].space_id))
         .unwrap();
     let named = job.job.as_ref().unwrap();
     assert_eq!(named.job.name, "rust");
@@ -951,7 +948,7 @@ async fn a_jobs_workspace_names_its_job_and_lists_with_its_branchs_workspace() {
         .await
         .unwrap();
     assert_eq!(linked.len(), 1);
-    assert_eq!(linked[0].id, claimed[0].workspace_id);
+    assert_eq!(linked[0].id, claimed[0].space_id);
 }
 
 #[tokio::test]
@@ -1070,13 +1067,13 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     assert_eq!(claimed.len(), 1);
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
     let status = chat_status().await;
     assert!(status.waiting_jobs.is_empty());
     assert_eq!(status.jobs.len(), 1);
-    assert_eq!(status.jobs[0].id, claimed[0].workspace_id);
+    assert_eq!(status.jobs[0].id, claimed[0].space_id);
     let above = (manager.spaces)
-        .ancestors(&claimed[0].workspace_id)
+        .ancestors(&claimed[0].space_id)
         .await
         .unwrap();
     let above: Vec<_> = above.into_iter().map(|space| space.id).collect();
@@ -1102,7 +1099,7 @@ async fn stopping_a_jobs_workspace_cancels_its_run_and_leaves_the_end_to_the_for
     let (_, started) = LAUNCHED
         .lock()
         .unwrap()
-        .remove(&claimed[0].workspace_id)
+        .remove(&claimed[0].space_id)
         .unwrap();
     // A running job stays cancellable once its runner is turned off.
     manager
@@ -1126,7 +1123,7 @@ async fn stopping_a_jobs_workspace_cancels_its_run_and_leaves_the_end_to_the_for
         .agents
         .stop_space_manually(
             &**manager,
-            &SpaceSelector::id(&claimed[0].workspace_id),
+            &SpaceSelector::id(&claimed[0].space_id),
             false,
             crate::protocol::QueuedLaunches::Cancel,
         )
@@ -1209,7 +1206,7 @@ async fn the_machine_going_to_sleep_ends_a_job_alone_and_reruns_it() {
     let ConnectedRunner {
         mut connection,
         executing,
-    } = connect_runner(manager, &claimed[0].workspace_id, false).await;
+    } = connect_runner(manager, &claimed[0].space_id, false).await;
 
     let stopping = tokio::spawn({
         let manager = manager.clone();
@@ -1257,7 +1254,7 @@ async fn a_signal_to_the_daemon_leaves_a_jobs_runner_running_for_the_next_daemon
     let ConnectedRunner {
         mut connection,
         executing,
-    } = connect_runner(manager, &claimed[0].workspace_id, true).await;
+    } = connect_runner(manager, &claimed[0].space_id, true).await;
 
     manager.end_work(Ending::Save).await;
     // The exit's last step detaches what the signal's stop left running,
@@ -1283,12 +1280,12 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     let (_, started) = (LAUNCHED.lock().unwrap())
-        .remove(&claimed[0].workspace_id)
+        .remove(&claimed[0].space_id)
         .unwrap();
     // The job's wrapper tells the daemon of a signal before it stops.
     assert!(started.plan.reports_signals);
     let wrapper = Caller {
-        space_id: claimed[0].workspace_id.clone(),
+        space_id: claimed[0].space_id.clone(),
         execution: Some(ScopedExecution {
             id: started.plan.id.clone(),
             kind: ExecutionKind::Command,
@@ -1305,7 +1302,7 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         .agents
         .begin_execution(
             &**manager,
-            claimed[0].workspace_id.as_str(),
+            claimed[0].space_id.as_str(),
             None,
             ExecutionKind::Command,
             &wrapper,
@@ -1319,7 +1316,7 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         .agents
         .begin_execution(
             &**manager,
-            claimed[0].workspace_id.as_str(),
+            claimed[0].space_id.as_str(),
             None,
             ExecutionKind::Command,
             Caller::root(),
@@ -1485,10 +1482,7 @@ async fn connect_runner(
         .store
         .write(move |tx| {
             let claims = shoal_runner::test_support::claims(&tx.state());
-            for claim in claims
-                .iter()
-                .filter(|claim| claim.job.workspace_id == claimed)
-            {
+            for claim in claims.iter().filter(|claim| claim.job.space_id == claimed) {
                 shoal_runner::test_support::amend_claim(tx, &claim.job.id, |claim| {
                     claim.job.execution_id = Some(plan.id.clone());
                 })?;
@@ -1527,7 +1521,7 @@ async fn daemon_exit_with_runner(job: Value, cancelling: Cancelling) -> Fixture 
     let ConnectedRunner {
         mut connection,
         executing,
-    } = connect_runner(manager, &claimed[0].workspace_id, false).await;
+    } = connect_runner(manager, &claimed[0].space_id, false).await;
 
     let ending = tokio::spawn({
         let manager = manager.clone();
@@ -1589,7 +1583,7 @@ async fn a_runner_that_outlives_its_run_is_stopped_after_what_its_steps_left() {
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     let workspace = manager
         .spaces
-        .workspace_by_id(&claimed[0].workspace_id)
+        .workspace_by_id(&claimed[0].space_id)
         .await
         .unwrap();
     let ConnectedRunner {
@@ -1680,7 +1674,7 @@ async fn a_job_that_ended_stops_what_its_steps_left_and_names_it() {
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     let workspace = manager
         .spaces
-        .workspace_by_id(&claimed[0].workspace_id)
+        .workspace_by_id(&claimed[0].space_id)
         .await
         .unwrap();
     let (_, started) = LAUNCHED.lock().unwrap().remove(&workspace.id).unwrap();
@@ -1733,7 +1727,7 @@ async fn load_protection_retries_the_stopped_job_while_another_job_waits() {
     let ConnectedRunner {
         mut connection,
         executing,
-    } = connect_runner(manager, &claimed[0].workspace_id, false).await;
+    } = connect_runner(manager, &claimed[0].space_id, false).await;
 
     let stopping = tokio::spawn({
         let manager = manager.clone();
@@ -1804,7 +1798,7 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
-    let workspace = claimed[0].workspace_id.clone();
+    let workspace = claimed[0].space_id.clone();
     let _runner = connect_runner(manager, &workspace, false).await;
     let _held = manager
         .spaces
@@ -1883,7 +1877,7 @@ async fn disk_stop_keeps_the_rerun_when_the_runner_exits_before_persistence() {
         resume_gib: 5,
     };
     manager.runner.plan_disk_stops(stop.clone());
-    runner_exits(manager, &claimed[0].workspace_id).await;
+    runner_exits(manager, &claimed[0].space_id).await;
     manager.runner.finish_ended_jobs(&**manager).await.unwrap();
     assert!(manager.runner.finish_disk_stops(&**manager).await);
     assert_eq!(logged_stops(manager), [stop]);
@@ -1992,17 +1986,14 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     assert_eq!(claimed.len(), 1);
-    assert_ne!(claimed[0].workspace_id, workspace.id);
+    assert_ne!(claimed[0].space_id, workspace.id);
     let leases = manager
         .leases
-        .list_resources(
-            &**manager,
-            Some(&SpaceSelector::id(&claimed[0].workspace_id)),
-        )
+        .list_resources(&**manager, Some(&SpaceSelector::id(&claimed[0].space_id)))
         .await
         .unwrap();
     assert_eq!(leases.len(), 1);
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
 }
 
 /// The job workspace of the fixture's one job as a restart leaves it when
@@ -2105,8 +2096,8 @@ async fn a_claim_a_crash_cut_off_before_recording_it_is_made_again_in_the_jobs_s
     claim_job(manager, entry).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     assert_eq!(claimed.len(), 1, "the job is claimed, not passed over");
-    assert_eq!(&claimed[0].workspace_id, space);
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    assert_eq!(&claimed[0].space_id, space);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
 }
 
 #[tokio::test]
@@ -2226,9 +2217,9 @@ async fn removing_a_running_jobs_workspace_cancels_its_run_first() {
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
     manager
-        .remove_job_workspace(&claimed[0].workspace_id)
+        .remove_job_workspace(&claimed[0].space_id)
         .await
         .unwrap();
     assert!(
@@ -2248,7 +2239,7 @@ async fn removing_a_job_whose_execution_is_not_recorded_yet_cancels_its_run() {
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
     let id = claimed[0].id.clone();
     // As if removal came between the runner's start and its record.
     manager
@@ -2259,7 +2250,7 @@ async fn removing_a_job_whose_execution_is_not_recorded_yet_cancels_its_run() {
         .await
         .unwrap();
     manager
-        .remove_job_workspace(&claimed[0].workspace_id)
+        .remove_job_workspace(&claimed[0].space_id)
         .await
         .unwrap();
     assert!(
@@ -2278,7 +2269,7 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
-    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
     let execution = claimed[0].execution_id.clone().unwrap();
     let mark = |wrapper: &Identity, child: &Identity| {
         let (execution, wrapper, child) = (execution.clone(), wrapper.clone(), child.clone());
@@ -2331,7 +2322,7 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
     assert!(
         manager
             .spaces
-            .workspace_by_id(&claimed[0].workspace_id)
+            .workspace_by_id(&claimed[0].space_id)
             .await
             .is_err()
     );

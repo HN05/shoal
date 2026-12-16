@@ -49,7 +49,7 @@ mod waiting;
 
 pub use claimed::ClaimedJob;
 pub use claimed::records::forget_of as forget_claim_of;
-pub use claimed::records::workspaces as claimed_workspaces;
+pub use claimed::records::spaces as claimed_spaces;
 pub use load::JobLoad;
 pub use overrun::GRACE;
 pub use passes::run;
@@ -83,7 +83,7 @@ impl Runner {
             job.job.run.url
         );
         #[cfg(any(test, feature = "test-support"))]
-        (self.jobs.stops.lock().unwrap()).push((job.workspace_id.clone(), cause));
+        (self.jobs.stops.lock().unwrap()).push((job.space_id.clone(), cause));
     }
 }
 

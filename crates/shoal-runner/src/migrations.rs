@@ -18,7 +18,7 @@ use crate::triggers::unowned::clock::ClockKind;
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 23,
+    version: 24,
     floor: 16,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -118,7 +118,25 @@ const MIGRATIONS: &[Migration] = &[
             },
         ])),
     ),
+    (
+        24,
+        include_str!("migrations/0024_claim_spaces.sql"),
+        Some(Step::Records(&[
+            space_named("ci_job_claims"),
+            space_named("ci_container_jobs"),
+        ])),
+    ),
 ];
+
+/// The `workspace_id` of `kind`'s records, renamed `space_id`.
+const fn space_named(kind: &'static str) -> RecordEdit {
+    let change = FieldChange::Rename("space_id");
+    RecordEdit::Field {
+        kind,
+        path: &["workspace_id"],
+        change,
+    }
+}
 
 #[cfg(test)]
 mod tests;

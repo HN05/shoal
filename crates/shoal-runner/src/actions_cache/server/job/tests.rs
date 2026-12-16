@@ -10,7 +10,7 @@ fn claimed(id: &str, forge: &str, repository: &str, run: u64) -> ClaimedJob {
     ClaimedJob {
         id: id.into(),
         repository_id: "repo".into(),
-        workspace_id: "space".into(),
+        space_id: "space".into(),
         execution_id: None,
         launched_at: None,
         job: serde_json::from_value(json!({

@@ -8,7 +8,7 @@ async fn claimed(fixture: &Fixture) -> SpaceId {
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let workspace = manager.runner.claimed_jobs().await.unwrap()[0]
-        .workspace_id
+        .space_id
         .clone();
     sample_peaks(manager).await;
     workspace

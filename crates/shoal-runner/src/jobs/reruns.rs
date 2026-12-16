@@ -74,7 +74,7 @@ impl Runner {
             cause: Box::new(cause.clone().cause()),
         };
         let reason = end.to_string();
-        (daemon.stops().stop_job_runner(&job.workspace_id, end)).await?;
+        (daemon.stops().stop_job_runner(&job.space_id, end)).await?;
         self.remove_stopped_job_containers(daemon, &job).await;
         let (name, run) = match &taken {
             Ok(taken) => (taken.name.clone(), taken.run.to_string()),
@@ -85,7 +85,7 @@ impl Runner {
             self.alert_not_rerun(&name, cause, &error, &run).await;
         }
         let event = ended_job(name, run, reason, stopped);
-        record_job_ended(&self.store, &job.workspace_id, event).await;
+        record_job_ended(&self.store, &job.space_id, event).await;
         Ok(true)
     }
 
@@ -129,7 +129,7 @@ impl Runner {
             Err(error) => return log!("runner: running jobs unavailable for {cause}: {error:#}"),
         };
         let stops = (jobs.iter())
-            .map(|job| self.stop_job_to_rerun(daemon, &job.workspace_id, cause.clone()));
+            .map(|job| self.stop_job_to_rerun(daemon, &job.space_id, cause.clone()));
         for (job, stopped) in jobs.iter().zip(join_all(stops).await) {
             if let Err(error) = stopped {
                 log!(
@@ -218,7 +218,7 @@ impl Runner {
         };
         let stopped = (daemon
             .stops()
-            .interrupt_job_processes(&job.workspace_id, first.boxed()))
+            .interrupt_job_processes(&job.space_id, first.boxed()))
         .await?;
         Ok((stopped, cancelled))
     }

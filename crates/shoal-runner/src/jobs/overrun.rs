@@ -28,16 +28,16 @@ impl Runner {
             return Ok(false);
         };
         self.record_stopping_job_containers(daemon, job).await;
-        let stopped = daemon.stops().stop_job_processes(&job.workspace_id).await?;
+        let stopped = daemon.stops().stop_job_processes(&job.space_id).await?;
         daemon
             .stops()
-            .stop_job_runner(&job.workspace_id, EndCause::JobRunFinished)
+            .stop_job_runner(&job.space_id, EndCause::JobRunFinished)
             .await?;
         self.remove_stopped_job_containers(daemon, job).await;
         self.log_job_stop(job, JobStop::Overrun, "its run had finished");
         let reason = "its runner outlived its finished run".into();
         let ended = ended_job(job.job.job.name.clone(), run, reason, stopped);
-        record_job_ended(&self.store, &job.workspace_id, ended).await;
+        record_job_ended(&self.store, &job.space_id, ended).await;
         Ok(true)
     }
 

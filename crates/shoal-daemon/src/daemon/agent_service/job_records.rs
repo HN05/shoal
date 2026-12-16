@@ -7,9 +7,7 @@ use std::collections::HashSet;
 
 impl JobRecords for AgentRecords {
     fn recorded_job_workspaces(&self, state: &shoal_store::State) -> HashSet<SpaceId> {
-        shoal_runner::jobs::claimed_workspaces(state)
-            .cloned()
-            .collect()
+        shoal_runner::jobs::claimed_spaces(state).cloned().collect()
     }
 
     fn runners_registered(&self, state: &shoal_store::State) -> bool {
