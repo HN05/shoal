@@ -130,7 +130,7 @@ impl Endpoint {
             hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
             "invalid running Rex release"
         );
-        let binary = root.join("releases").join(&hash).join("rex");
+        let binary = root.join("releases").join(&hash).join(super::PROGRAM);
         ensure!(
             usable(binary.clone(), hash).await?,
             "cannot verify running Rex binary {}",

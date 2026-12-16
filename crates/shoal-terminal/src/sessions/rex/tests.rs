@@ -398,9 +398,10 @@ fn a_dedicated_server_never_substitutes_a_personal_binary() {
         ("REX_BIN_DIR", "/personal"),
     ]);
     assert!(Rex::here(&env).is_err());
-    let env = env.with([("REX_BIN_DIR", "/state/rex/releases/pinned")]);
+    let binary = Path::new("/state/rex/releases/pinned").join(crate::managed_rex::PROGRAM);
+    let env = env.with([("REX_BIN_DIR", binary.parent().unwrap())]);
     let server = Rex::here(&env).unwrap();
-    assert_eq!(server.program, Path::new("/state/rex/releases/pinned/rex"));
+    assert_eq!(server.program, binary);
     assert_eq!(Rex::recorded(&server.data()).unwrap(), server);
     assert_eq!(
         Rex::managed_state(&server.data()),

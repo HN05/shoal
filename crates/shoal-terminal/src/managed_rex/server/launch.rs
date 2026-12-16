@@ -45,9 +45,8 @@ impl<'a> Planned<'a> {
         }
         let config = root.join("init.lua");
         File::options().append(true).create(true).open(&config)?;
-        let release = binary
-            .parent()
-            .and_then(Path::file_name)
+        let release = crate::managed_rex::release_dir(binary)?
+            .file_name()
             .context("missing Rex release")?;
         self.lock.set_len(0)?;
         self.lock.write_all(release.as_encoded_bytes())?;

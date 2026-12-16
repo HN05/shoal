@@ -47,9 +47,13 @@ async fn a_block_whose_rex_is_gone_is_no_place_to_rerun_in() {
 #[tokio::test]
 async fn a_focused_window_on_another_rex_server_selects_its_app() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let bin = root.path().join("rex/releases/pinned");
+    let binary = root
+        .path()
+        .join("rex/releases/pinned")
+        .join(crate::managed_rex::PROGRAM);
+    let bin = binary.parent().unwrap();
     shoal_core::test_support::install_test_script(
-        bin.join("rex"),
+        &binary,
         r#"#!/bin/sh
 case "$*" in
     *"block inspect"*) echo '{"session_id":"session:1","block":{"window_id":"window:1"}}' ;;

@@ -607,20 +607,21 @@ supplies a running server's API revision or a confirmed stop.
 
 Shoal pins Rex 1.0.1 (API revision 31) for Intel and ARM64 Macs and for
 x86-64 and ARM64 Linux. It downloads the publisher's stable disk image
-or Linux archive and checks its SHA-256 before extraction. On macOS,
-Shoal reads the universal helper from the verified image without mounting
-it. The helper occupies a contiguous range across XZ streams in this
-release. The pin records the compressed byte range, the offset in the
-decoded data and the executable length. When updating the pin, locate
-`Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex` in the HFS+
-partition, map its extents to the image's block table and compare the
-decoded bytes with the helper. On Linux, `tar` extracts `rex`.
+or Linux archive and checks its SHA-256 before extraction. On Linux,
+`tar` extracts `rex`. On macOS, Shoal preserves the signed helper bundle
+so macOS can authenticate the executable, property list and icon. Shoal
+reads the files directly from the image's XZ streams without mounting the
+image. When updating the pin, map the files under
+`Rex.app/Contents/Helpers/Rex Server.rex` in the HFS+ partition to the
+image's block table. Record the compressed range and each file's decoded
+extent and SHA-256, including `_CodeSignature/CodeResources`.
 
-Shoal checks the executable's SHA-256 before publishing it by atomic
-rename under `rex/releases/<sha256>/rex` in the state directory. Concurrent
-installers can publish only identical bytes. A retry ignores unfinished
-directories. Shoal checks the cached executable before each selection
-and needs no network on a cache hit.
+Shoal verifies every file before publishing under
+`rex/releases/<executable-sha256>/` in the state directory. It renames
+the executable into place last, at `rex` on Linux or
+`Rex Server.rex/Contents/MacOS/rex` on macOS. Concurrent installers can
+publish only identical bytes. Shoal checks the cached release before
+selection, repairs incomplete installs and needs no network on a cache hit.
 
 A compatible running server stays in use even when staging fails. A
 different API revision fails explicitly. Only a confirmed stop selects

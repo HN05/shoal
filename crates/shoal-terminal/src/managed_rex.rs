@@ -18,6 +18,24 @@ use release::{Release, verify};
 
 pub const API_REVISION: u64 = 31;
 
+pub(crate) const PROGRAM: &str = if cfg!(target_os = "macos") {
+    release::MAC_PROGRAM
+} else {
+    "rex"
+};
+
+pub(crate) fn release_dir(binary: &Path) -> Result<&Path> {
+    ensure!(
+        binary.ends_with(PROGRAM),
+        "invalid managed Rex path {}",
+        binary.display()
+    );
+    binary
+        .ancestors()
+        .nth(Path::new(PROGRAM).components().count())
+        .context("missing Rex release directory")
+}
+
 pub enum Server {
     Running { api_revision: u64 },
     Stopped,
@@ -87,7 +105,7 @@ async fn choose_binary(
         Err(error) => error,
     };
     for hash in compatible {
-        let binary = cache.join(hash).join("rex");
+        let binary = cache.join(hash).join(PROGRAM);
         if usable(binary.clone(), hash.clone()).await? {
             return Ok(Action::Start {
                 binary,
@@ -114,8 +132,10 @@ async fn stage(
     download: impl Future<Output = Result<Vec<u8>>>,
 ) -> Result<PathBuf> {
     let dest = cache.join(&release.binary);
-    let binary = dest.join("rex");
-    if usable(binary.clone(), release.binary.clone()).await? {
+    let binary = dest.join(release.package.program());
+    if usable(binary.clone(), release.binary.clone()).await?
+        && release.package.verify_resources(&dest).is_ok()
+    {
         return Ok(binary);
     }
     let package = release.package.clone();
@@ -127,15 +147,26 @@ async fn stage(
         fs::create_dir_all(&dest)?;
         let work = tempfile::tempdir_in(&dest)?;
         package.extract(&bytes, work.path())?;
-        publish(&work.path().join("rex"), &binary, &hash)?;
+        publish(work.path(), &dest, &hash, &package)?;
         Ok(binary)
     })
     .await?
 }
 
-fn publish(source: &Path, binary: &Path, hash: &str) -> Result<()> {
-    verify(&fs::read(source)?, hash)?;
-    fs::set_permissions(source, fs::Permissions::from_mode(0o700))?;
-    fs::rename(source, binary)?;
+fn publish(work: &Path, dest: &Path, hash: &str, package: &release::Package) -> Result<()> {
+    let source = work.join(package.program());
+    verify(&fs::read(&source)?, hash)?;
+    package.verify_resources(work)?;
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o700))?;
+    for resource in package.resources() {
+        publish_file(work, dest, resource.path)?;
+    }
+    publish_file(work, dest, package.program())
+}
+
+fn publish_file(work: &Path, dest: &Path, relative: &str) -> Result<()> {
+    let target = dest.join(relative);
+    fs::create_dir_all(target.parent().unwrap())?;
+    fs::rename(work.join(relative), target)?;
     Ok(())
 }

@@ -20,9 +20,16 @@ pub(super) enum Package {
     Tar,
     DiskImage {
         streams: Range<usize>,
-        offset: u64,
-        length: u64,
+        executable: Range<u64>,
+        resources: Vec<Resource>,
     },
+}
+
+#[derive(Clone)]
+pub(super) struct Resource {
+    pub path: &'static str,
+    pub extent: Range<u64>,
+    pub hash: String,
 }
 
 pub(super) struct Release {
@@ -58,8 +65,27 @@ pub(super) fn pinned() -> Result<Release> {
         ("macos", "x86_64" | "aarch64") => Release {
             package: Package::DiskImage {
                 streams: 52_495_052..80_614_876,
-                offset: 278_528,
-                length: 99_585_328,
+                executable: 278_528..99_863_856,
+                resources: vec![
+                    Resource {
+                        path: "Rex Server.rex/Contents/_CodeSignature/CodeResources",
+                        extent: 274_432..276_880,
+                        hash: "560ddc37434fab93ad1ed1486fffd41492c1a454488256790318d2ea21fac035"
+                            .into(),
+                    },
+                    Resource {
+                        path: "Rex Server.rex/Contents/Resources/App Icon.icns",
+                        extent: 99_864_576..99_938_182,
+                        hash: "a0407a1799bb96c9bb74b731f284f24215fcd4a9eb57cda872a4d064cc5cc2fe"
+                            .into(),
+                    },
+                    Resource {
+                        path: "Rex Server.rex/Contents/Info.plist",
+                        extent: 99_938_304..99_941_567,
+                        hash: "99b755106992147494a56545aa5609cf89cc73b479f7d8acc5b1eb3e7f6a0d19"
+                            .into(),
+                    },
+                ],
             },
             url: "https://dl.superlogical.com/public/rex-app/stable/Rex-1.0.0-2275.dmg".into(),
             archive: "6c3919eec1b5cca825a98fcbbcc49369d9663ae091cf3ec81db4a14d40a46dbd".into(),
@@ -88,30 +114,76 @@ pub(super) fn verify(bytes: &[u8], expected: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) const MAC_PROGRAM: &str = "Rex Server.rex/Contents/MacOS/rex";
+
 impl Package {
+    pub(super) fn program(&self) -> &'static str {
+        match self {
+            Self::Tar => "rex",
+            Self::DiskImage { .. } => MAC_PROGRAM,
+        }
+    }
+
+    pub(super) fn resources(&self) -> &[Resource] {
+        match self {
+            Self::Tar => &[],
+            Self::DiskImage { resources, .. } => resources,
+        }
+    }
+
+    pub(super) fn verify_resources(&self, dir: &Path) -> Result<()> {
+        for resource in self.resources() {
+            let path = dir.join(resource.path);
+            ensure!(
+                path.symlink_metadata()?.is_file(),
+                "invalid Rex resource {}",
+                path.display()
+            );
+            verify(&fs::read(path)?, &resource.hash)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn extract(&self, bytes: &[u8], dir: &Path) -> Result<()> {
         match self {
             Self::Tar => extract_tar(bytes, dir),
             Self::DiskImage {
                 streams,
-                offset,
-                length,
+                executable,
+                resources,
             } => {
                 let compressed = bytes
                     .get(streams.clone())
                     .context("missing Rex disk image streams")?;
-                extract_server(compressed, *offset, *length, dir)
+                let mut files = vec![(self.program(), executable)];
+                files.extend(resources.iter().map(|file| (file.path, &file.extent)));
+                files.sort_by_key(|(_, extent)| extent.start);
+                extract_files(compressed, files, dir)
             }
         }
     }
 }
 
-fn extract_server(compressed: &[u8], offset: u64, length: u64, dir: &Path) -> Result<()> {
+fn extract_files(compressed: &[u8], files: Vec<(&str, &Range<u64>)>, dir: &Path) -> Result<()> {
     let mut reader = lzma_rust2::XzReader::new(compressed, true);
-    io::copy(&mut reader.by_ref().take(offset), &mut io::sink())?;
-    let mut server = fs::File::create_new(dir.join("rex"))?;
-    let written = io::copy(&mut reader.take(length), &mut server)?;
-    ensure!(written == length, "truncated Rex server in disk image");
+    let mut position = 0;
+    for (name, extent) in files {
+        ensure!(
+            extent.start >= position && !extent.is_empty(),
+            "invalid Rex extent for {name}"
+        );
+        io::copy(
+            &mut reader.by_ref().take(extent.start - position),
+            &mut io::sink(),
+        )?;
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap())?;
+        let mut file = fs::File::create_new(path)?;
+        let length = extent.end - extent.start;
+        let written = io::copy(&mut reader.by_ref().take(length), &mut file)?;
+        ensure!(written == length, "truncated Rex file {name} in disk image");
+        position = extent.end;
+    }
     Ok(())
 }
 

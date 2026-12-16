@@ -1,4 +1,5 @@
 use super::*;
+use crate::managed_rex::{PROGRAM, publish, release, release_dir};
 use sha2::{Digest, Sha256};
 use shoal_core::test_support::install_test_script;
 use std::os::unix::net::UnixListener;
@@ -28,7 +29,7 @@ async fn a_live_lock_with_no_socket_refuses_a_second_start() -> Result<()> {
     let root = state.path().join("rex");
     let script = "#!/bin/sh\necho unexpected status call >&2\nexit 4\n";
     let hash = hex::encode(Sha256::digest(script));
-    install_test_script(root.join("releases").join(&hash).join("rex"), script);
+    install_test_script(root.join("releases").join(&hash).join(PROGRAM), script);
     let lock = lock_file(&root.join("server.lock"))?;
     lock.lock()?;
     fs::write(root.join("server.lock"), hash)?;
@@ -49,12 +50,14 @@ async fn a_live_lock_with_no_socket_refuses_a_second_start() -> Result<()> {
 async fn a_failed_start_releases_the_lock_and_reports_the_server_error() -> Result<()> {
     let state = directory();
     let root = state.path().join("rex");
-    fs::create_dir(&root)?;
+    let binary = root.join("releases/test").join(PROGRAM);
+    fs::create_dir_all(binary.parent().unwrap())?;
+    std::os::unix::fs::symlink("/bin/sh", &binary)?;
     let script = "echo 'cannot load config' >&2\nexit 1\n";
     fs::write(root.join("server"), script)?;
     let error = connect_with(state.path(), &Environment::default(), async |_| {
         Ok(Action::Start {
-            binary: PathBuf::from("/bin/sh"),
+            binary,
             staging_error: None,
         })
     })
@@ -198,27 +201,37 @@ async fn request(endpoint: &Endpoint, args: &[&str]) -> Result<Vec<u8>> {
 fn publish_server(root: &Path, binary: &Path) -> Result<Endpoint> {
     let bytes = fs::read(binary)?;
     let hash = hex::encode(Sha256::digest(&bytes));
-    let release = root.join("releases").join(&hash);
-    fs::create_dir_all(&release)?;
-    let staged = release.join("staged");
-    fs::write(&staged, bytes)?;
-    let binary = release.join("rex");
-    crate::managed_rex::publish(&staged, &binary, &hash)?;
+    let destination = root.join("releases").join(&hash);
+    fs::create_dir_all(&destination)?;
+    let work = tempfile::tempdir_in(&destination)?;
+    let staged = work.path().join(PROGRAM);
+    fs::create_dir_all(staged.parent().unwrap())?;
+    fs::write(staged, bytes)?;
+    let mut package = release::pinned()?.package;
+    if let release::Package::DiskImage { resources, .. } = &mut package {
+        let source = release_dir(binary)?;
+        for resource in resources {
+            let bytes = fs::read(source.join(resource.path))?;
+            resource.hash = hex::encode(Sha256::digest(&bytes));
+            let path = work.path().join(resource.path);
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::write(path, bytes)?;
+        }
+    }
+    publish(work.path(), &destination, &hash, &package)?;
     Ok(Endpoint {
-        binary,
+        binary: destination.join(PROGRAM),
         socket: root.join("control"),
     })
 }
 
+#[cfg(target_os = "macos")]
 fn installed_rex() -> Option<PathBuf> {
-    #[cfg(target_os = "macos")]
-    {
-        let helper = PathBuf::from(
-            "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex",
-        );
-        if helper.is_file() {
-            return Some(helper);
-        }
-    }
+    let helper = Path::new("/Applications/Rex.app/Contents/Helpers").join(PROGRAM);
+    helper.is_file().then_some(helper)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn installed_rex() -> Option<PathBuf> {
     crate::fsutil::executables::find_executable("rex".as_ref(), crate::env::inherited_path())
 }

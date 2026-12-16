@@ -75,7 +75,7 @@ async fn update_preserves_live_server_and_selects_pin_after_exit() {
     let cache = state.join("rex/releases");
     let (mut release, bytes) = fixture();
     let previous = hash(b"old");
-    let old = cache.join(&previous).join("rex");
+    let old = cache.join(&previous).join(PROGRAM);
     fs::create_dir_all(old.parent().unwrap()).unwrap();
     fs::write(&old, b"old").unwrap();
     fs::set_permissions(&old, fs::Permissions::from_mode(0o700)).unwrap();
@@ -190,7 +190,10 @@ async fn rejects_checksum(release: &Release, bytes: Vec<u8>, expected: &str) {
         error.contains("checksum mismatch") && error.contains(expected),
         "{error}"
     );
-    let binary = cache.path().join(&release.binary).join("rex");
+    let binary = cache
+        .path()
+        .join(&release.binary)
+        .join(release.package.program());
     assert!(!binary.try_exists().unwrap(), "{binary:?}");
 }
 
@@ -201,8 +204,8 @@ fn disk_image(length: u64) -> (Release, Vec<u8>) {
     bytes.extend(hex::decode("fd377a585a000000ff12d9410200210116000000742fe5a301000565777461696c00000000011606c9a57dd506729e7a010000000000595a").unwrap());
     let package = release::Package::DiskImage {
         streams: start..bytes.len(),
-        offset: 6,
-        length,
+        executable: 6..6 + length,
+        resources: Vec::new(),
     };
     bytes.extend_from_slice(b"trailer");
     let release = Release {
@@ -235,7 +238,11 @@ async fn truncated_disk_image_cannot_publish_a_short_server() {
         .to_string();
     assert!(error.contains("truncated"), "{error}");
     assert!(
-        !root.path().join(&release.binary).join("rex").exists(),
+        !root
+            .path()
+            .join(&release.binary)
+            .join(release.package.program())
+            .exists(),
         "{root:?}"
     );
 }
@@ -250,4 +257,54 @@ fn missing_disk_image_streams_fail_before_extraction() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("missing Rex disk image streams"), "{error}");
+}
+
+#[tokio::test]
+async fn signed_resources_survive_extraction_and_a_damaged_cache_is_repaired() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (mut release, bytes) = disk_image(3);
+    let release::Package::DiskImage { resources, .. } = &mut release.package else {
+        unreachable!()
+    };
+    resources.extend([
+        release::Resource {
+            path: "Rex Server.rex/Contents/Info.plist",
+            extent: 9..13,
+            hash: hash(b"tail"),
+        },
+        release::Resource {
+            path: "Rex Server.rex/Contents/_CodeSignature/CodeResources",
+            extent: 0..6,
+            hash: hash(b"prefix"),
+        },
+    ]);
+    let install = || stage(root.path(), &release, async { Ok(bytes.clone()) });
+    let binary = install().await?;
+    let dir = root.path().join(&release.binary);
+    assert_eq!(binary, dir.join("Rex Server.rex/Contents/MacOS/rex"));
+    let plist = dir.join("Rex Server.rex/Contents/Info.plist");
+    assert_eq!(
+        fs::read(dir.join("Rex Server.rex/Contents/_CodeSignature/CodeResources"))?,
+        b"prefix"
+    );
+    assert_eq!(fs::read(&plist)?, b"tail");
+    fs::write(&plist, b"changed")?;
+    assert_eq!(install().await?, binary);
+    assert_eq!(fs::read(plist)?, b"tail");
+    Ok(())
+}
+
+#[tokio::test]
+async fn wrong_resource_checksum_prevents_publishing_the_executable() {
+    let (mut release, bytes) = disk_image(3);
+    let release::Package::DiskImage { resources, .. } = &mut release.package else {
+        unreachable!()
+    };
+    let expected = hash(b"other metadata");
+    resources.push(release::Resource {
+        path: "Rex Server.rex/Contents/Info.plist",
+        extent: 9..13,
+        hash: expected.clone(),
+    });
+    rejects_checksum(&release, bytes, &expected).await;
 }

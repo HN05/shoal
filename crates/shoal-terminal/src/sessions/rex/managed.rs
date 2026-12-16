@@ -31,12 +31,13 @@ impl Rex {
         if let Some(socket) = server.and_then(managed_socket) {
             let directory = directory.context("missing dedicated Rex binary directory")?;
             let root = socket.parent().unwrap();
+            let binary = directory.join("rex");
             ensure!(
-                directory.parent() == Some(&root.join("releases")),
+                crate::managed_rex::release_dir(&binary)?.parent() == Some(&root.join("releases")),
                 "invalid dedicated Rex binary directory"
             );
             return Self::managed(Endpoint {
-                binary: directory.join("rex"),
+                binary,
                 socket: socket.to_owned(),
             });
         }
