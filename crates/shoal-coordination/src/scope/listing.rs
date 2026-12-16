@@ -4,6 +4,7 @@ use shoal_daemon_base::callers::reach::{Answer, Need, Placement, Question, Reach
 use shoal_ids::space_ids::SpaceId;
 
 use super::Caller;
+use shoal_daemon_base::callers::Requester;
 
 impl Coordination {
     /// The spaces for which `caller` meets `need`: the subtrees it takes
@@ -19,6 +20,7 @@ impl Coordination {
             granted: Vec::new(),
             within: None,
             read_worktrees: Vec::new(),
+            confined: !caller.controls_every_space(),
         };
         if reach.every_space() {
             return Ok(reach);

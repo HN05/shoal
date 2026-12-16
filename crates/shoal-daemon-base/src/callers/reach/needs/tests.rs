@@ -253,6 +253,7 @@ fn a_listing_takes_what_the_decision_admits() {
                             true => vec![id.clone()],
                             false => Vec::new(),
                         },
+                        confined: true,
                     };
                     let target = Target {
                         placement: Placement {
@@ -284,9 +285,28 @@ fn a_listing_of_every_space_takes_each_but_where_the_need_names_its_own() {
             granted: Vec::new(),
             within: None,
             read_worktrees: Vec::new(),
+            confined: true,
         };
         assert_eq!(reach.takes(&own), need != Need::Below, "{need:?}");
         assert_eq!(reach.takes(&other), need != Need::Own, "{need:?}");
+    }
+}
+
+#[test]
+fn a_listing_for_a_caller_its_scope_does_not_confine_takes_every_space() {
+    let own = SpaceId::root();
+    let other = SpaceId::from("other".to_owned());
+    for need in NEEDS {
+        let reach = Reach {
+            need,
+            own: own.clone(),
+            root: None,
+            granted: Vec::new(),
+            within: None,
+            read_worktrees: Vec::new(),
+            confined: false,
+        };
+        assert!(reach.takes(&own) && reach.takes(&other), "{need:?}");
     }
 }
 

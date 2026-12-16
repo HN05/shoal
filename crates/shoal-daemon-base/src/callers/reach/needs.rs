@@ -218,6 +218,8 @@ pub struct Reach {
     pub within: Option<Vec<SpaceId>>,
     /// The spaces whose worktrees the caller's space reads.
     pub read_worktrees: Vec<SpaceId>,
+    /// The caller's scope confines its requests, as the user's does not.
+    pub confined: bool,
 }
 
 impl Reach {
@@ -237,6 +239,9 @@ impl Reach {
     /// Whether the caller meets the need for the space `id`, which lies in
     /// one of the subtrees it takes where `within` says so.
     pub fn takes_where(&self, id: &SpaceId, within: bool) -> bool {
+        if !self.confined {
+            return true;
+        }
         let answered = match self.every_space() || within {
             true => Answer::Yes,
             false => Answer::No,

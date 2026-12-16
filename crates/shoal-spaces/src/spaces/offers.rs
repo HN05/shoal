@@ -116,6 +116,7 @@ fn every_space(need: Need, caller: &Caller) -> Reach {
         granted: Vec::new(),
         within: None,
         read_worktrees: Vec::new(),
+        confined: false,
     }
 }
 

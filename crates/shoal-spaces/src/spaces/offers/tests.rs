@@ -20,15 +20,19 @@ fn ids(ids: &[&str]) -> Vec<SpaceId> {
 
 fn offers(need: Need, reached: Option<&[&str]>, read_worktrees: &[&str]) -> Vec<(String, Offer)> {
     let own = SpaceId::from("own".to_owned());
-    let reach = Reach {
+    offered(&Reach {
         need,
         own: own.clone(),
         root: reached.is_some().then_some(own),
         granted: Vec::new(),
         within: reached.map(ids),
         read_worktrees: ids(read_worktrees),
-    };
-    let judged = judged(None, &chats(&["own", "other"]), &Facts::default(), &reach);
+        confined: true,
+    })
+}
+
+fn offered(reach: &Reach) -> Vec<(String, Offer)> {
+    let judged = judged(None, &chats(&["own", "other"]), &Facts::default(), reach);
     (judged.into_iter())
         .map(|judged| (judged.space.to_string(), judged.offer))
         .collect()
@@ -91,4 +95,20 @@ fn a_command_on_its_own_space_lacks_every_other() {
             ("other".to_owned(), Offer::Lacking),
         ]
     );
+}
+
+/// The user's scope confines no request, so a command on its own space
+/// takes any space for the user.
+#[test]
+fn a_command_on_its_own_space_takes_every_space_for_an_unconfined_caller() {
+    let offered = offered(&Reach {
+        need: Need::Own,
+        own: SpaceId::root(),
+        root: None,
+        granted: Vec::new(),
+        within: None,
+        read_worktrees: Vec::new(),
+        confined: false,
+    });
+    assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
 }

@@ -27,6 +27,7 @@ fn offer(acting: Operation, space: Space) -> Offer {
         granted: Vec::new(),
         within: None,
         read_worktrees: Vec::new(),
+        confined: false,
     };
     let judged = judged(acting.target_check(), &[space], &Facts::default(), &reach);
     let [judged] = <[_; 1]>::try_from(judged).unwrap();

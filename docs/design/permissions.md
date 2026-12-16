@@ -356,7 +356,8 @@ One pure decision answers every need from the caller's stances, where the
 space lies for it, whether the space is the caller's own, and whether the
 caller's space reads its worktree. A request that only reads takes a space
 whose worktree the caller's space reads, and a change of that space is
-refused. The decision also words each refusal.
+refused. The decision also words each refusal. The user's scope confines
+no request, so the user meets every need for every space.
 
 `shoal status`, `log` and `list`, and the lookup of a workspace that status
 and other commands make, need a read. So do the reads of a space's work: its
@@ -375,7 +376,7 @@ takes for the need's question, this machine's spaces within them, and the
 spaces whose worktrees its space reads. Lists, pickers, the hub's view of
 other machines, alert routing and the log check all ask it, and the hub
 keeps the other machines' spaces below those subtrees. A list thus shows the
-spaces a request takes. A list of spaces also shows the task spaces of the
+spaces a request takes, every space for the user. A list of spaces also shows the task spaces of the
 CI jobs run for the spaces it lists.
 
 ### Reaching a worktree
