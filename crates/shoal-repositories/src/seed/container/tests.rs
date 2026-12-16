@@ -22,7 +22,14 @@ fn texts(argv: Vec<OsString>) -> Vec<String> {
 
 #[test]
 fn a_step_runs_in_the_image_by_its_id_with_its_directories_at_their_host_paths() {
-    let mounts = [PathBuf::from("/seed/worktree"), PathBuf::from("/repo/.git")];
+    let mounts = [
+        Mount::writable("/seed/worktree".into()),
+        Mount::writable("/repo/.git".into()),
+        Mount {
+            path: "/seed/container.gitconfig".into(),
+            read_only: true,
+        },
+    ];
     let names = ["CARGO_HOME", shoal_core::env::PATH_PREFIX, "RUSTFLAGS"];
     let argv = run_argv(
         &image(),
@@ -47,6 +54,8 @@ fn a_step_runs_in_the_image_by_its_id_with_its_directories_at_their_host_paths()
             "/seed/worktree:/seed/worktree",
             "--volume",
             "/repo/.git:/repo/.git",
+            "--volume",
+            "/seed/container.gitconfig:/seed/container.gitconfig:ro",
             "--workdir",
             "/seed/worktree",
             "--env",
@@ -61,8 +70,56 @@ fn a_step_runs_in_the_image_by_its_id_with_its_directories_at_their_host_paths()
 }
 
 #[test]
+fn a_steps_git_reads_the_denying_system_config_whatever_the_environment_sets() {
+    let (image, seeds) = (image(), Seeds::default());
+    let container = StepContainer {
+        image: &image,
+        name: "shoal-seed-r1".into(),
+        mounts: Vec::new(),
+        containers: &crate::stand_in::containers::NoRuntime,
+        marker: "/seed/container".into(),
+        repository: RepositoryId::from("r1".to_owned()),
+        seeds: &seeds,
+        git_system: "/seed/container.gitconfig".into(),
+    };
+    let environment = BTreeMap::from([
+        ("GIT_CONFIG_NOSYSTEM".to_owned(), OsString::from("1")),
+        ("GIT_CONFIG_SYSTEM".to_owned(), OsString::from("/etc/other")),
+        ("RUSTFLAGS".to_owned(), OsString::from("-Dwarnings")),
+    ]);
+    let argv = texts(
+        container
+            .argv(&[], Path::new("/seed"), &environment)
+            .unwrap(),
+    );
+    let passed: Vec<&str> = (argv.windows(2))
+        .filter(|pair| pair[0] == "--env")
+        .map(|pair| pair[1].as_str())
+        .collect();
+    assert_eq!(
+        passed,
+        ["RUSTFLAGS", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"],
+        "{argv:?}"
+    );
+    let mut command = tokio::process::Command::new("docker");
+    command.env("GIT_CONFIG_NOSYSTEM", "1");
+    container.deny_pushes(&mut command);
+    let set: BTreeMap<_, _> = (command.as_std().get_envs())
+        .map(|(name, value)| (name.to_owned(), value.map(ToOwned::to_owned)))
+        .collect();
+    assert_eq!(
+        set.get(std::ffi::OsStr::new("GIT_CONFIG_SYSTEM")),
+        Some(&Some("/seed/container.gitconfig".into()))
+    );
+    assert_eq!(
+        set.get(std::ffi::OsStr::new("GIT_CONFIG_NOSYSTEM")),
+        Some(&Some("0".into()))
+    );
+}
+
+#[test]
 fn a_directory_whose_path_holds_a_colon_is_refused() {
-    let mounts = [PathBuf::from("/seed:worktree")];
+    let mounts = [Mount::writable("/seed:worktree".into())];
     let refused = run_argv(
         &image(),
         "shoal-seed-r1",

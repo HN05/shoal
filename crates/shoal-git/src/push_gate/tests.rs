@@ -227,7 +227,11 @@ fn the_rendered_file_reads_back_as_the_rewrites_and_includes_the_ungated_file() 
         },
     ];
     let file = root.path().join("gitconfig");
-    std::fs::write(&file, render(&rewrites, Some(&ungated)).unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        render((&rewrites, TRANSPORT), Some(&ungated)).unwrap(),
+    )
+    .unwrap();
 
     let listed = crate::test_support::git(
         root.path(),
@@ -461,4 +465,53 @@ async fn a_push_source_names_the_branch_head_has_checked_out() {
     );
     crate::test_support::git(&repo, &["switch", "-q", "--detach"]);
     assert_eq!(source_branch("HEAD", &Default::default()).await, None);
+}
+
+#[tokio::test]
+async fn a_push_under_the_denying_config_reaches_no_remote_while_fetches_do() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    crate::test_support::git(&root, &["init", "--quiet", "--bare", "remote.git"]);
+    let remote = root.join("remote.git").display().to_string();
+    let work = crate::test_support::repository(&root, "work");
+    let git = |args: &[&str]| crate::test_support::git(&work, args);
+    git(&["remote", "add", "origin", &remote]);
+    // A rewrite as long as the remote's URL, which Git would take over a
+    // later one of the same length.
+    git(&["config", &format!("url.{remote}.pushInsteadOf"), &remote]);
+    git(&[
+        "remote",
+        "add",
+        "other",
+        "https://forge.test/team/other.git",
+    ]);
+    let image_system = root.join("image gitconfig");
+    std::fs::write(&image_system, "[image]\n\tprobe = included\n").unwrap();
+    let config = root.join("gitconfig");
+    let denying = denying_config(&work, &image_system).await.unwrap();
+    std::fs::write(&config, denying).unwrap();
+    let run = |args: &[&str]| {
+        let mut command = std::process::Command::new(crate::PROGRAM);
+        command
+            .args(args)
+            .current_dir(&work)
+            .env("GIT_CONFIG_SYSTEM", &config)
+            // As a seed step's container sets it over the image's own.
+            .env("GIT_CONFIG_NOSYSTEM", "0");
+        command.output().unwrap()
+    };
+
+    let pushed = run(&["push", "-q", "origin", "HEAD:refs/heads/main"]);
+    let stderr = String::from_utf8_lossy(&pushed.stderr);
+    assert!(!pushed.status.success(), "{stderr}");
+    assert!(stderr.contains(DENIED), "{stderr}");
+    let listed = crate::test_support::git(&work, &["ls-remote", "origin"]);
+    assert!(listed.is_empty(), "{listed}");
+    let destinations = run(&["remote", "get-url", "--push", "other"]);
+    let destinations = String::from_utf8_lossy(&destinations.stdout);
+    assert!(destinations.starts_with(DENIED), "{destinations}");
+    let fetched = run(&["fetch", "-q", "origin"]);
+    assert!(fetched.status.success(), "{fetched:?}");
+    let included = run(&["config", "image.probe"]);
+    assert_eq!(String::from_utf8_lossy(&included.stdout).trim(), "included");
 }

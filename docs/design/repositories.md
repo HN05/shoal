@@ -389,17 +389,28 @@ container. `crates/shoal-repositories/specs/seedContainers.qnt` models these
 steps across daemon restarts. A removal that fails is tried again until
 the runtime confirms the container gone, and the build keeps its gate and
 admission meanwhile: the container could otherwise write to the worktree and
-its caches once the build ends, beyond the queue's count. The build's memory
-is the container's, as the runtime's stats report it. The runtime runs the
-container outside the work slice, so the limit on Shoal's work counts each
-running seed container's latest reading as work outside it. Until a
-container's first read succeeds, while its reads fail, and once its reading is
-older than 30 seconds, the work counts as unread, as it does when a
-workspace's container cannot be read. The alert that tells the user unread
-work holds back starts names the repository of each unread seed container.
-The runtime runs the container's processes outside the CLI's control group,
-so a step reads an OOM kill from the container's state, which stays until its
-removal.
+its caches once the build ends, beyond the queue's count.
+
+The build's memory is the container's, as the runtime's stats report it. The
+runtime runs the container's processes outside the CLI's control group, so a
+step reads an OOM kill from the container's state, which stays until its
+removal. The runtime also runs the container outside the work slice, so the
+limit on Shoal's work counts each running seed container's latest reading as
+work outside it. Until a container's first read succeeds, while its reads
+fail, and once its reading is older than 30 seconds, the work counts as
+unread, as it does when a workspace's container cannot be read. The alert
+that tells the user unread work holds back starts names the repository of
+each unread seed container.
+
+A step's container cannot reach the push gate's helper, which asks the
+daemon. The seed's task space may push nothing, so the container's Git reads
+a system config file, mounted read-only from the seed directory, that rewrites
+every push URL, as the gate's rewrites name them and every other, to a path no
+repository holds. Git reads the system file first, so these rewrites win ties
+with the repository's own, as the
+[gate's](permissions.md#plain-git-push) do. The file includes the
+image's `/etc/gitconfig` after them. The step sets `GIT_CONFIG_NOSYSTEM` to
+`0` over the image's environment, so its Git reads that file.
 
 A build in an image runs without the jobserver a build on the host shares
 among its steps. The jobserver hands each step a descriptor, and the runtime

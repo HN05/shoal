@@ -22,6 +22,26 @@ use tokio::process::Command;
 /// a URL that starts with it.
 const TRANSPORT: &str = "shoal::";
 
+/// Where a denied push goes: a path no repository holds, so Git refuses the
+/// push and names it.
+const DENIED: &str = "/shoal-denies-pushes-here/";
+
+/// A system config file, for Git in place of `image_system`, that sends
+/// every push from `worktree`'s repository to a path no repository holds:
+/// for work that the gate's helper cannot reach, such as a container's,
+/// whose pushes the gate denies. The gate's rewrites cover the remotes' URLs
+/// and hosts, an explicit push URL included, and an empty prefix every
+/// other URL. Git reads the system file first, so they win every tie with
+/// the repository's own, and the file includes `image_system` after them.
+pub async fn denying_config(worktree: &Path, image_system: &Path) -> Result<String> {
+    let mut rewrites = rewrites_of(&super::remote_urls(worktree).await?)?;
+    rewrites.push(Rewrite {
+        url: String::new(),
+        uses: Uses::Pushes,
+    });
+    render((&rewrites, DENIED), Some(image_system))
+}
+
 /// Git reads the system file first, and of equally long prefixes
 /// takes the first configured, so the rewrites win every tie with the
 /// user's own.
@@ -45,7 +65,7 @@ impl SystemConfig {
     }
 
     fn write(&self, path: &Path, ungated: Option<&Path>) -> Result<()> {
-        let contents = render(&self.rewrites, ungated)?;
+        let contents = render((&self.rewrites, TRANSPORT), ungated)?;
         std::fs::write(path, contents)
             .with_context(|| format!("write the push gate's {}", path.display()))
     }
@@ -208,10 +228,12 @@ fn competing_prefixes<'a>(
         .map(|(_, prefix)| prefix)
 }
 
-fn render(rewrites: &[Rewrite], ungated: Option<&Path>) -> Result<String> {
+/// The config file that sends each URL `rewrites` name to it behind
+/// `prefix`, then includes `ungated`.
+fn render((rewrites, prefix): (&[Rewrite], &str), ungated: Option<&Path>) -> Result<String> {
     let mut text = String::new();
     for rewrite in rewrites {
-        let base = subsection(&format!("{TRANSPORT}{}", rewrite.url))?;
+        let base = subsection(&format!("{prefix}{}", rewrite.url))?;
         let variable = rewrite.uses.variable();
         let value = quoted(&rewrite.url);
         text.push_str(&format!("[url \"{base}\"]\n\t{variable} = {value}\n"));

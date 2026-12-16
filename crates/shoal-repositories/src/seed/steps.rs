@@ -317,7 +317,8 @@ impl<'a> Steps<'a> {
 /// `inherited`, the daemon's environment, printing to `stdout` and `stderr`.
 /// It acts as `identity`, its task space, which the system space above
 /// denies every permission. In `container`, the runtime's CLI runs it there
-/// and passes it the `[env]` alone.
+/// and passes it the `[env]` alone, with the Git config that denies its
+/// pushes in place of the gate, whose helper it cannot reach.
 fn step_command(
     step: &Step,
     (plan, inherited): (&Plan, &Environment),
@@ -346,6 +347,9 @@ fn step_command(
     shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
     shoal_core::env::apply_configured(&mut command, environment);
     identity.apply(&mut command, inherited)?;
+    if let Some(container) = container {
+        container.deny_pushes(&mut command);
+    }
     if let Some(jobserver) = jobserver {
         let configured = |name: &str| shoal_core::env::configured_var(environment, name, inherited);
         command.envs(jobserver.environment(command.as_std(), configured));

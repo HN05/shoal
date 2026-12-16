@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use backon::ExponentialBuilder;
 use shoal_core::{
+    env::git::gate::{NO_SYSTEM, SYSTEM},
     fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically},
     process::usage::TreeUsage,
 };
@@ -31,8 +32,8 @@ use crate::daemon::Containers;
 pub(super) struct StepContainer<'a> {
     image: &'a SeedImage,
     name: String,
-    /// The directories of the host it mounts, each at its host path.
-    mounts: Vec<PathBuf>,
+    /// What of the host it mounts, each at its host path.
+    mounts: Vec<Mount>,
     containers: &'a dyn Containers,
     /// Where the build records that a step's container may run.
     marker: PathBuf,
@@ -40,13 +41,35 @@ pub(super) struct StepContainer<'a> {
     /// Where the daemon keeps what the container holds, which runs outside
     /// the work slice.
     seeds: &'a Seeds,
+    /// The system config file of the container's Git, which denies its
+    /// pushes, since the push gate's helper on the host is out of its reach.
+    git_system: PathBuf,
 }
+
+/// A path of the host that a step's container mounts at the same path.
+struct Mount {
+    path: PathBuf,
+    read_only: bool,
+}
+
+impl Mount {
+    fn writable(path: PathBuf) -> Self {
+        Self {
+            path,
+            read_only: false,
+        }
+    }
+}
+
+/// Where distributions' Git reads its system config, which the denying
+/// file includes in its place.
+const IMAGE_SYSTEM_CONFIG: &str = "/etc/gitconfig";
 
 impl<'a> StepContainer<'a> {
     /// The container the steps of the seed of `repository`, in `layout`,
     /// run in, in `image`, through `containers`, its readings kept in
-    /// `seeds`. It mounts the seed worktree, the repository's Git directory
-    /// and `caches`.
+    /// `seeds`. It mounts the seed worktree, the repository's Git directory,
+    /// `caches` and, read-only, the Git config that denies its pushes.
     pub(super) async fn prepare(
         image: &'a SeedImage,
         (repository, layout): (&RepositoryId, &Layout),
@@ -55,8 +78,18 @@ impl<'a> StepContainer<'a> {
     ) -> Result<Self> {
         let worktree = layout.worktree();
         let git = shoal_git::common_dir(&worktree).await?;
-        let mut mounts = vec![worktree, git];
-        mounts.extend(caches);
+        let git_system = layout.container_git_config();
+        let image_system = Path::new(IMAGE_SYSTEM_CONFIG);
+        let denying = shoal_git::push_gate::denying_config(&worktree, image_system).await?;
+        (fs::write(&git_system, denying))
+            .with_context(|| format!("write {}", git_system.display()))?;
+        let mut mounts: Vec<Mount> = ([worktree, git].into_iter().chain(caches))
+            .map(Mount::writable)
+            .collect();
+        mounts.push(Mount {
+            path: git_system.clone(),
+            read_only: true,
+        });
         Ok(Self {
             image,
             name: container_name(repository),
@@ -65,6 +98,7 @@ impl<'a> StepContainer<'a> {
             marker: layout.container_marker(),
             repository: repository.to_owned(),
             seeds,
+            git_system,
         })
     }
 
@@ -88,21 +122,31 @@ impl<'a> StepContainer<'a> {
     }
 
     /// `argv` as the runtime's CLI runs it in this container, in
-    /// `worktree`, with the variables of `environment` taken from the CLI's
-    /// own environment.
+    /// `worktree`, with the variables of `environment` and the one
+    /// [`Self::deny_pushes`] sets taken from the CLI's own environment.
     pub(super) fn argv(
         &self,
         argv: &[OsString],
         worktree: &Path,
         environment: &BTreeMap<String, OsString>,
     ) -> Result<Vec<OsString>> {
+        let git = [SYSTEM, NO_SYSTEM];
+        let configured =
+            (environment.keys().map(String::as_str)).filter(|name| !git.contains(name));
         run_argv(
             self.image,
             &self.name,
             (&self.mounts, worktree),
-            environment.keys().map(String::as_str),
+            configured.chain(git),
             argv,
         )
+    }
+
+    /// Point the container's Git, through the environment of `command`,
+    /// the runtime's CLI, at the system config file that denies its pushes,
+    /// whatever the image's environment sets.
+    pub(super) fn deny_pushes(&self, command: &mut tokio::process::Command) {
+        command.env(SYSTEM, &self.git_system).env(NO_SYSTEM, "0");
     }
 
     /// What the running step's container holds and has used, or nothing
@@ -200,7 +244,7 @@ fn container_name(repository: &RepositoryId) -> String {
 fn run_argv<'a>(
     image: &SeedImage,
     name: &str,
-    (mounts, worktree): (&[PathBuf], &Path),
+    (mounts, worktree): (&[Mount], &Path),
     names: impl Iterator<Item = &'a str>,
     argv: &[OsString],
 ) -> Result<Vec<OsString>> {
@@ -210,9 +254,10 @@ fn run_argv<'a>(
     // An image's entrypoint would take the step's command as its arguments,
     // as `cargo` would `cargo build`; the step's command runs alone.
     run.extend(["run", "--pull=never", "--entrypoint=", "--name", name].map(OsString::from));
-    for path in mounts {
-        let path = mount_path(path)?;
-        run.extend(["--volume".into(), format!("{path}:{path}").into()]);
+    for mount in mounts {
+        let path = mount_path(&mount.path)?;
+        let options = if mount.read_only { ":ro" } else { "" };
+        run.extend(["--volume".into(), format!("{path}:{path}{options}").into()]);
     }
     run.extend(["--workdir".into(), worktree.into()]);
     for name in names.filter(|name| *name != shoal_core::env::PATH_PREFIX) {

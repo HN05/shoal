@@ -119,6 +119,7 @@ impl Layout {
         }
         remove_file(&self.log())?;
         remove_file(&self.container_marker())?;
+        remove_file(&self.container_git_config())?;
         self.dir.unmark()
     }
 
@@ -126,6 +127,11 @@ impl Layout {
     /// container on, until a removal confirms the container gone.
     pub(super) fn container_marker(&self) -> PathBuf {
         self.root().join("container")
+    }
+
+    /// The system config file of the Git in a step's container.
+    pub(super) fn container_git_config(&self) -> PathBuf {
+        self.root().join("container.gitconfig")
     }
 
     /// Output of the latest seed build, for diagnosing a failure.
