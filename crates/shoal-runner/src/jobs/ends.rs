@@ -21,10 +21,8 @@ impl Runner {
         for job in jobs {
             let running = match &job.execution_id {
                 Some(execution) => {
-                    (daemon
-                        .executions()
-                        .job_execution_runs(&job.space_id, execution))
-                    .await?
+                    let place = self.job_place(daemon, &job).await?;
+                    (daemon.executions().job_execution_runs(&place, execution)).await?
                 }
                 None if self.claiming(&job.id).await? => true,
                 None => self.adopt_job_execution(daemon, &job).await?,
@@ -74,7 +72,7 @@ impl Runner {
         }
         if let Err(error) = daemon
             .workspaces()
-            .remove_job_workspace(&job.space_id)
+            .remove_claimed_space(&job.space_id)
             .await
         {
             let message = format!(

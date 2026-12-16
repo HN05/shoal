@@ -17,9 +17,9 @@ use crate::{Runner, daemon::Daemon, log};
 use shoal_daemon_base::jobs::JobStop;
 
 impl Runner {
-    /// Cancel on the forge the run of the job in the workspace `selector`
+    /// Cancel on the forge the run of the job in the space `selector`
     /// names, as `cause` stops it. Returns the run's URL, or `None` when the
-    /// workspace runs no job.
+    /// space runs no job.
     pub async fn cancel_job_in(
         &self,
         daemon: &dyn Daemon,
@@ -27,35 +27,30 @@ impl Runner {
         cause: JobStop,
     ) -> Result<Option<String>> {
         let space = daemon.spaces().select_space_id(selector).await?;
-        let Some(job) = self.workspace_claim(&space).await? else {
+        let Some(job) = self.space_claim(&space).await? else {
             return Ok(None);
         };
         Ok(Some(self.cancel_for_stop(&job, cause).await?.to_string()))
     }
 
-    /// Cancel on the forge the run of a job still running in the workspace
-    /// `space_id` before `cause` has the daemon stop its runner,
-    /// returning whether the workspace holds a job; a forge that refuses is
-    /// told to the user, and the run times out there.
+    /// Cancel on the forge the run of a job still running in the space
+    /// `space_id` before `cause` has the daemon stop its runner, returning
+    /// whether the space holds a job; a forge that refuses is told to the
+    /// user, and the run times out there.
     pub async fn cancel_job_before_stopping(
         &self,
         daemon: &dyn Daemon,
         space_id: &SpaceId,
         cause: JobStop,
     ) -> bool {
-        let Ok(Some(job)) = self.workspace_claim(space_id).await else {
+        let Ok(Some(job)) = self.space_claim(space_id).await else {
             return false;
         };
         // The runner may run before its claim records its execution, so
-        // any execution of the workspace counts.
+        // any execution of the space counts.
         let running = match &job.execution_id {
             Some(execution) => daemon.executions().execution_recorded(execution).await,
-            None => {
-                daemon
-                    .executions()
-                    .workspace_has_executions(space_id)
-                    .await
-            }
+            None => daemon.executions().workspace_has_executions(space_id).await,
         };
         if !running.unwrap_or(true) {
             return true;
@@ -80,7 +75,7 @@ impl Runner {
         let caller = Some(caller)
             .filter(|caller| caller.execution_id().is_some())
             .context("only an execution's wrapper reports the signal that ends its session")?;
-        let Some(job) = self.workspace_claim(&caller.space_id).await? else {
+        let Some(job) = self.space_claim(&caller.space_id).await? else {
             return Ok(());
         };
         // The runner may run before its claim records its execution.
@@ -100,12 +95,12 @@ impl Runner {
     /// Whether the space `space_id` runs a claimed job, whose runner's
     /// wrapper reports the signal that ends its session.
     pub async fn runs_job(&self, space_id: &SpaceId) -> bool {
-        self.workspace_claim(space_id)
+        self.space_claim(space_id)
             .await
             .is_ok_and(|job| job.is_some())
     }
 
-    /// The workspaces of the claimed jobs, none when they cannot be read.
+    /// The spaces of the claimed jobs, none when they cannot be read.
     pub async fn job_workspaces(&self) -> HashSet<SpaceId> {
         match self.claimed_jobs().await {
             Ok(jobs) => jobs.into_iter().map(|job| job.space_id).collect(),
@@ -126,10 +121,7 @@ impl Runner {
         self.notifications.notify_user(alert).await;
     }
 
-    pub(super) async fn workspace_claim(
-        &self,
-        space_id: &SpaceId,
-    ) -> Result<Option<ClaimedJob>> {
+    pub(super) async fn space_claim(&self, space_id: &SpaceId) -> Result<Option<ClaimedJob>> {
         Ok((self.claimed_jobs().await?)
             .into_iter()
             .find(|job| job.space_id == *space_id))

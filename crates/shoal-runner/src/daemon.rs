@@ -252,11 +252,11 @@ pub struct WorkspaceSample {
 /// The executions that run jobs.
 #[interface]
 pub trait Executions: Send + Sync {
-    /// Whether the execution `id` of a job in the workspace `workspace` may
-    /// still run, which the daemon proves from its processes.
+    /// Whether the execution `id` of a job's runner at `place` may still
+    /// run, which the daemon proves from its processes.
     fn job_execution_runs<'a>(
         &'a self,
-        workspace: &'a SpaceId,
+        place: &'a JobPlace,
         id: &'a ExecutionId,
     ) -> BoxFuture<'a, Result<bool>>;
 
@@ -273,45 +273,54 @@ pub trait Executions: Send + Sync {
     /// Whether the workspace `id` has any recorded execution, in any state.
     fn workspace_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
-    /// Run `command` in `workspace` as a tracked execution that outlives
-    /// the daemon, and the service it runs as, returning the execution's
-    /// ID. `files` names the log its output goes to, and the fifo of the
+    /// Run `command` at `place` as a tracked execution that outlives the
+    /// daemon, and the service it runs as, returning the execution's ID.
+    /// `files` names the log its output goes to, and the fifo of the
     /// jobserver its wrapper holds, where it runs under one.
     fn launch_job_command<'a>(
         &'a self,
-        workspace: &'a Workspace,
+        place: &'a JobPlace,
         files: (PathBuf, Option<PathBuf>),
         command: JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>>;
 }
 
+/// Where a claimed job's runner runs: the space the job runs in, a
+/// workspace or its task space, and the directory its runner runs in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobPlace {
+    pub space: SpaceId,
+    pub directory: PathBuf,
+}
+
 /// The stops of jobs' executions and of their processes.
 #[interface]
 pub trait Stops: Send + Sync {
-    /// Stop every process of the job workspace `id` but its runner,
+    /// Stop every process of the space `id` a job runs in but its runner,
     /// leftovers whose parent is gone included, returning what it stopped.
     fn stop_job_processes<'a>(
         &'a self,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>>;
 
-    /// Stop every process of the job workspace `id` but its runner, as
-    /// [`Self::stop_job_processes`] does. It reserves the workspace's lifecycle
-    /// and runs `first` before it signals anything, so another lifecycle
-    /// operation refuses both.
+    /// Stop every process of the space `id` a job runs in but its runner,
+    /// as [`Self::stop_job_processes`] does, after `first`, which signals
+    /// nothing should it fail. In a workspace, it reserves the lifecycle
+    /// for both, so another lifecycle operation refuses them.
     fn interrupt_job_processes<'a>(
         &'a self,
         id: &'a SpaceId,
         first: BoxFuture<'a, Result<()>>,
     ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>>;
 
-    /// Stop the runner of the job workspace `id` for `cause`, saving
+    /// Stop the runner of the job in the space `id` for `cause`, saving
     /// nothing.
     fn stop_job_runner<'a>(&'a self, id: &'a SpaceId, cause: EndCause)
     -> BoxFuture<'a, Result<()>>;
 }
 
-/// The workspaces jobs run in.
+/// The spaces jobs run in: workspaces, and task spaces for jobs without a
+/// worktree.
 #[interface]
 pub trait Workspaces: Send + Sync {
     /// Move the job workspace `id` to `commit`, fetched by `reference` when
@@ -335,9 +344,9 @@ pub trait Workspaces: Send + Sync {
     /// temporary directory.
     fn workspace_directories<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<PathBuf>>>;
 
-    /// Remove the job workspace `id` whatever it holds; its claim goes with
-    /// it.
-    fn remove_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+    /// Remove the space `id` a claimed job runs in, a workspace or its task
+    /// space, whatever it holds; its claim goes with it.
+    fn remove_claimed_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
     /// Remove the worktree of the job workspace `id`, whose claim gave way
     /// before the job started, and give the space back to the job as the

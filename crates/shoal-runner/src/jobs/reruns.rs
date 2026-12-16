@@ -61,7 +61,7 @@ impl Runner {
         space: &SpaceId,
         cause: JobStop,
     ) -> Result<bool> {
-        let Some(job) = self.workspace_claim(space).await? else {
+        let Some(job) = self.space_claim(space).await? else {
             return Ok(false);
         };
         if !self.job_execution_recorded(daemon, &job).await? {
@@ -128,8 +128,8 @@ impl Runner {
             Ok(jobs) => jobs,
             Err(error) => return log!("runner: running jobs unavailable for {cause}: {error:#}"),
         };
-        let stops = (jobs.iter())
-            .map(|job| self.stop_job_to_rerun(daemon, &job.space_id, cause.clone()));
+        let stops =
+            (jobs.iter()).map(|job| self.stop_job_to_rerun(daemon, &job.space_id, cause.clone()));
         for (job, stopped) in jobs.iter().zip(join_all(stops).await) {
             if let Err(error) = stopped {
                 log!(

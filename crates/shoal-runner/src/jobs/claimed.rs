@@ -7,7 +7,11 @@ use shoal_ids::{
 };
 use shoal_protocol::model::QueuedJob;
 
-use crate::{Runner, time::UnixTime};
+use crate::{
+    Runner,
+    daemon::{Daemon, JobPlace},
+    time::UnixTime,
+};
 
 #[derive(Debug, Clone)]
 pub struct ClaimedJob {
@@ -38,6 +42,24 @@ impl ClaimedJob {
 impl Runner {
     pub async fn claimed_jobs(&self) -> Result<Vec<ClaimedJob>> {
         Ok(claims(&self.store.state()))
+    }
+
+    /// Where the runner of the claimed `job` runs: in its workspace's
+    /// worktree, or in the job's directory for a job in its task space.
+    pub(super) async fn job_place(
+        &self,
+        daemon: &dyn Daemon,
+        job: &ClaimedJob,
+    ) -> Result<JobPlace> {
+        let space = daemon.spaces().space_by_id(&job.space_id).await?;
+        let directory = match space.worktree() {
+            Some(worktree) => worktree.path.clone(),
+            None => self.job_directory(&job.id),
+        };
+        Ok(JobPlace {
+            space: job.space_id.clone(),
+            directory,
+        })
     }
 
     /// Record `execution` as the one running the claimed job `id`'s

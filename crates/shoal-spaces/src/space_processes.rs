@@ -95,39 +95,41 @@ impl Spaces {
     ) -> Result<Stopped> {
         let requester = requester_identity(requester);
         let space = self.space(selector).await?;
-        let stopped = match space.to_workspace() {
-            Some(workspace) => {
-                (self.stop_workspace_untracked(daemon, &workspace, selection, requester)).await?
-            }
-            None => {
-                let ties = self.space_ties(daemon, &space, WorktreeTies::None).await?;
-                self.stop_untracked(ties, selection, requester).await?
-            }
-        };
+        let first = std::future::ready(Ok(()));
+        let stopped =
+            (self.stop_space_untracked_after(daemon, &space, selection, requester, first)).await?;
         Ok(Stopped {
             space: space.name.clone(),
             processes: stopped.len(),
         })
     }
 
+    /// Runs `first` before anything is signalled, under the reserved
+    /// lifecycle of a workspace. A `first` that fails signals nothing.
+    pub async fn stop_space_untracked_after(
+        &self,
+        daemon: &dyn Daemon,
+        space: &model::Space,
+        selection: Selection,
+        requester: Option<Identity>,
+        first: impl Future<Output = Result<()>>,
+    ) -> Result<Vec<StoppedProcess>> {
+        if let Some(workspace) = space.to_workspace() {
+            return (self
+                .stop_workspace_untracked_after(daemon, &workspace, selection, requester, first))
+            .await;
+        }
+        first.await?;
+        let ties = self.space_ties(daemon, space, WorktreeTies::None).await?;
+        self.stop_untracked(ties, selection, requester).await
+    }
+
     /// Runs under a reserved lifecycle, so no execution registers between
     /// reading the tracked processes and signalling: its processes would
     /// count as untracked. Nothing runs in a workspace whose preparation
-    /// waits.
-    pub async fn stop_workspace_untracked(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        selection: Selection,
-        requester: Option<Identity>,
-    ) -> Result<Vec<StoppedProcess>> {
-        let first = std::future::ready(Ok(()));
-        (self.stop_workspace_untracked_after(daemon, workspace, selection, requester, first)).await
-    }
-
-    /// Runs `first` under the reserved lifecycle before anything is
+    /// waits. Runs `first` under the reserved lifecycle before anything is
     /// signalled. A `first` that fails signals nothing.
-    pub async fn stop_workspace_untracked_after(
+    async fn stop_workspace_untracked_after(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,

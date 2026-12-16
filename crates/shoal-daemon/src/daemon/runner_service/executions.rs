@@ -9,7 +9,7 @@ use futures_util::future::BoxFuture;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_runner::daemon::Stops;
+use shoal_runner::daemon::{JobPlace, Stops};
 
 use crate::{
     daemon::{
@@ -18,7 +18,6 @@ use crate::{
         executions::{Save, StopRequest},
         space_processes::Selection,
     },
-    model::Workspace,
     process::execution::Processes,
     state::ExecutionState,
 };
@@ -35,10 +34,10 @@ impl shoal_runner::daemon::Executions for Manager {
 
     fn job_execution_runs<'a>(
         &'a self,
-        workspace: &'a SpaceId,
+        place: &'a JobPlace,
         id: &'a ExecutionId,
     ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(Manager::job_execution_runs(self, workspace, id))
+        Box::pin(Manager::job_execution_runs(self, place, id))
     }
 
     fn workspace_execution<'a>(
@@ -53,11 +52,11 @@ impl shoal_runner::daemon::Executions for Manager {
 
     fn launch_job_command<'a>(
         &'a self,
-        workspace: &'a Workspace,
-        files: (std::path::PathBuf, Option<std::path::PathBuf>),
-        command: shoal_forge::ci::runner::JobCommand,
+        place: &'a JobPlace,
+        files: (PathBuf, Option<PathBuf>),
+        command: JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>> {
-        Box::pin(Manager::launch_job_command(self, workspace, files, command))
+        Box::pin(Manager::launch_job_command(self, place, files, command))
     }
 }
 
@@ -66,13 +65,7 @@ impl Stops for Manager {
         &'a self,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>> {
-        Box::pin(async move {
-            let workspace = self.spaces.workspace_by_id(id).await?;
-            (self
-                .spaces
-                .stop_workspace_untracked(self, &workspace, Selection::Processes, None))
-            .await
-        })
+        self.interrupt_job_processes(id, Box::pin(std::future::ready(Ok(()))))
     }
 
     fn interrupt_job_processes<'a>(
@@ -81,11 +74,11 @@ impl Stops for Manager {
         first: BoxFuture<'a, Result<()>>,
     ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>> {
         Box::pin(async move {
-            let workspace = self.spaces.workspace_by_id(id).await?;
+            let space = self.spaces.space_by_id(id).await?;
             let processes = Selection::Processes;
             (self
                 .spaces
-                .stop_workspace_untracked_after(self, &workspace, processes, None, first))
+                .stop_space_untracked_after(self, &space, processes, None, first))
             .await
         })
     }
@@ -105,7 +98,7 @@ impl Stops for Manager {
 }
 
 impl Manager {
-    /// Whether the execution `id` of a job in `workspace_id` may still run.
+    /// Whether the execution `id` of a job's runner at `place` may still run.
     /// One whose wrapper has not reattached since a daemon restart, which
     /// restart recovery leaves to its owner since a job's runner has no agent
     /// record, counts as ended, and is forgotten, once the shared process
@@ -115,13 +108,12 @@ impl Manager {
     /// recorded proves nothing and keeps the job.
     pub(super) async fn job_execution_runs(
         &self,
-        workspace_id: &SpaceId,
+        place: &JobPlace,
         id: &ExecutionId,
     ) -> Result<bool> {
-        let workspace = self.spaces.workspace_by_id(workspace_id).await?;
         let execution = self
             .spaces
-            .workspace_executions(workspace_id)
+            .workspace_executions(&place.space)
             .await?
             .into_iter()
             .find(|execution| execution.id == *id);
@@ -136,7 +128,7 @@ impl Manager {
             .scan(HashSet::from([id.to_owned()]))
             .await?;
         let agents = self.agents.agent_wrappers().await?;
-        let processes = Processes::inspect(&execution, &workspace.path, &scan, &agents).await?;
+        let processes = Processes::inspect(&execution, &place.directory, &scan, &agents).await?;
         if processes.wrapper.is_some() || !processes.visibility_complete() {
             return Ok(true);
         }
@@ -150,17 +142,22 @@ impl Manager {
 }
 
 impl Manager {
-    /// Run `command` in `workspace` as a tracked execution that outlives the
+    /// Run `command` at `place` as a tracked execution that outlives the
     /// daemon, and the service it runs as, with its output in `log`, under
     /// a jobserver at `jobserver` where one is named, returning the
     /// execution's ID.
     #[cfg(not(test))]
     pub(super) async fn launch_job_command(
         &self,
-        workspace: &Workspace,
+        place: &JobPlace,
         (log, jobserver): (PathBuf, Option<PathBuf>),
         command: JobCommand,
     ) -> Result<ExecutionId> {
+        let space = self.spaces.space_by_id(&place.space).await?;
+        let space = crate::model::ExecutionSpace {
+            path: place.directory.clone(),
+            ..(&space).into()
+        };
         let env: Vec<(&str, String)> = (command.env.iter())
             .map(|(name, value)| (name.as_str(), value.clone()))
             .collect();
@@ -172,7 +169,7 @@ impl Manager {
         };
         let execution = crate::execution::launch_detached(
             &self.paths,
-            &workspace.into(),
+            &space,
             log,
             command.argv,
             &wrapper,
@@ -186,10 +183,10 @@ impl Manager {
     #[cfg(test)]
     pub(super) async fn launch_job_command(
         &self,
-        workspace: &Workspace,
+        place: &JobPlace,
         _files: (PathBuf, Option<PathBuf>),
         command: JobCommand,
     ) -> Result<ExecutionId> {
-        super::tests::launch(self, workspace, command).await
+        super::tests::launch(self, &place.space, command).await
     }
 }

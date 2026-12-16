@@ -23,7 +23,7 @@ module lifecycle {
     | Gone
 
   // The operations that reserve the workspace: a stop
-  // (`stop_workspace_executions`, `stop_workspace_untracked_after`), a
+  // (`stop_workspace_executions`, `stop_space_untracked_after`), a
   // return to a checkpoint (`restore_checkpoint`), an update (fast-forward,
   // refresh, revert, a PR's or a CI job's new head, an absorb), a repair
   // (`shoal reconcile`, the startup audit's recheck), a branch change, and

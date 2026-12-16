@@ -33,7 +33,7 @@ use super::claimed::records;
 use super::{ClaimedJob, Registration, host_labels};
 use crate::{
     Runner,
-    daemon::{Daemon, RecordedJobWorkspace},
+    daemon::{Daemon, JobPlace, RecordedJobWorkspace},
     log,
     time::UnixTime,
 };
@@ -248,9 +248,13 @@ impl Runner {
         }
         self.take_over_entry(&claim.entry.id).await?;
         let log = self.job_directory(&claim.entry.id).join("job.log");
+        let place = JobPlace {
+            space: claim.workspace.id.clone(),
+            directory: claim.workspace.path.clone(),
+        };
         let execution = daemon
             .executions()
-            .launch_job_command(claim.workspace, (log, jobserver), command)
+            .launch_job_command(&place, (log, jobserver), command)
             .await?;
         self.record_job_execution(&claim.entry.id, execution)
             .await?;
@@ -481,7 +485,7 @@ async fn give_way(daemon: &dyn Daemon, id: &SpaceId) {
 /// Remove the job workspace `id` that a claim could not use, logging a
 /// removal that fails.
 async fn discard_job_workspace(daemon: &dyn Daemon, id: &SpaceId) {
-    if let Err(error) = daemon.workspaces().remove_job_workspace(id).await {
+    if let Err(error) = daemon.workspaces().remove_claimed_space(id).await {
         log!("runner: {error:#}");
     }
 }

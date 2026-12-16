@@ -39,7 +39,7 @@ impl Workspaces for Manager {
         Box::pin(self.spaces.workspace_directories(self, id))
     }
 
-    fn remove_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn remove_claimed_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let selector = SpaceSelector::id(id);
             (self.spaces.remove_selected(

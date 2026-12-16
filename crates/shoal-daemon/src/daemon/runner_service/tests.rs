@@ -40,7 +40,7 @@ static LAUNCHED: LazyLock<Mutex<HashMap<SpaceId, Launched>>> = LazyLock::new(Def
 /// Record `command` as run in `workspace` by an execution the test ends.
 pub(super) async fn launch(
     manager: &Manager,
-    workspace: &Workspace,
+    space: &SpaceId,
     command: JobCommand,
 ) -> anyhow::Result<ExecutionId> {
     let request = crate::daemon::executions::ExecutionRequest {
@@ -51,7 +51,7 @@ pub(super) async fn launch(
         .agents
         .begin_execution_placed(
             manager,
-            &SpaceSelector::from(workspace.id.as_str()),
+            &SpaceSelector::id(space),
             None,
             ExecutionKind::Command,
             Caller::root(),
@@ -62,7 +62,7 @@ pub(super) async fn launch(
     LAUNCHED
         .lock()
         .unwrap()
-        .insert(workspace.id.clone(), (command, started));
+        .insert(space.clone(), (command, started));
     Ok(id)
 }
 
@@ -862,7 +862,7 @@ async fn a_jobs_directory_goes_however_its_workspace_went() {
     let directory = manager.runner.job_directory(&claimed[0].id);
     assert!(directory.join("token").exists());
     manager
-        .remove_job_workspace(&claimed[0].space_id)
+        .remove_claimed_space(&claimed[0].space_id)
         .await
         .unwrap();
     finish_ended_jobs(manager).await;
@@ -2219,7 +2219,7 @@ async fn removing_a_running_jobs_workspace_cancels_its_run_first() {
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
     manager
-        .remove_job_workspace(&claimed[0].space_id)
+        .remove_claimed_space(&claimed[0].space_id)
         .await
         .unwrap();
     assert!(
@@ -2250,7 +2250,7 @@ async fn removing_a_job_whose_execution_is_not_recorded_yet_cancels_its_run() {
         .await
         .unwrap();
     manager
-        .remove_job_workspace(&claimed[0].space_id)
+        .remove_claimed_space(&claimed[0].space_id)
         .await
         .unwrap();
     assert!(
