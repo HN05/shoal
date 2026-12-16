@@ -1,5 +1,5 @@
 use shoal_daemon_base::callers::reach::{Need, Reach};
-use shoal_store::{Read, State, Write, tree::OwnAgents};
+use shoal_store::{Key, Read, State, Write, tree::OwnAgents, watches::Interest};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -459,6 +459,7 @@ pub trait CutOffJobs: Send + Sync {
 pub trait Records: Send + Sync {
     fn spaces(&self) -> &dyn SpaceRecords;
     fn alerts(&self) -> &dyn AlertRecords;
+    fn waiting(&self) -> &dyn WaitingRecords;
     fn links(&self) -> &dyn LinkRecords;
 }
 
@@ -507,4 +508,17 @@ pub trait SpaceRecords: Send + Sync {
 #[interface]
 pub trait AlertRecords: Send + Sync {
     fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool>;
+}
+
+#[interface]
+pub trait WaitingRecords: Send + Sync {
+    fn interests(&self) -> Vec<Interest>;
+    fn decided_by(&self, state: &State, space: &SpaceId) -> Vec<Key>;
+    fn threads_involving(&self, state: &State, space: &SpaceId) -> Vec<i64>;
+    fn pending_requests(
+        &self,
+        read: &Read<'_>,
+        keys: Option<&HashSet<Key>>,
+    ) -> Result<Vec<ApprovalRequest>>;
+    fn waiting_threads(&self, read: &Read<'_>, ids: Option<&HashSet<i64>>) -> Result<Vec<Thread>>;
 }

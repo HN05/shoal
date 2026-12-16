@@ -641,7 +641,13 @@ impl GlobalConfig for Manager {
 /// connections and transactions.
 pub(crate) struct HubRecords;
 
+mod waiting;
+
 impl Records for HubRecords {
+    fn waiting(&self) -> &dyn shoal_hub::daemon::WaitingRecords {
+        self
+    }
+
     fn spaces(&self) -> &dyn SpaceRecords {
         self
     }

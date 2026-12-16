@@ -471,6 +471,10 @@ impl Daemon for StandIn {
 pub(crate) struct SuppliedRecords;
 
 impl Records for SuppliedRecords {
+    fn waiting(&self) -> &dyn crate::daemon::WaitingRecords {
+        &Absent
+    }
+
     fn spaces(&self) -> &dyn SpaceRecords {
         &space_records::NoSpaceRecords
     }
