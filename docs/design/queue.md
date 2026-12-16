@@ -288,6 +288,13 @@ overrides an engaged user. Neither does a light agent, which frees too little,
 nor an agent with a running agent below it. A demo and a review keep their
 memory too.
 
+A command started by hand, with `shoal queue start` or `shoal run --now`, never
+gives memory back either. The user chose to run it whatever the limits, and
+the next admission pass would otherwise take back that choice. Protection still
+stops it under memory pressure, and the run after that stop waits as any
+other. A daemon restart forgets how a running command started, so the
+wrappers that reconnect count as admitted by the queue.
+
 A working agent's memory is its base, outside its commands, which it needs to
 work. Its builds and tests are commands, which give their memory back. A CI
 job is the work closest to its end, and the forge gives up on a job that stops

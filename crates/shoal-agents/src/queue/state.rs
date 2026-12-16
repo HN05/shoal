@@ -153,6 +153,9 @@ struct OneShot {
     /// Whether admission let it pass the booking of a build ranked above
     /// it, as predicted to end first.
     backfilled: bool,
+    /// Whether `shoal queue start` or `--now` started it, whatever the
+    /// limits, so it gives no memory back to higher-ranked work.
+    by_hand: bool,
     jobs: Option<jobs::RunJobs>,
     at_start: Option<jobs::AtStart>,
     /// Its curve so far, matched against its key's earlier runs; none for
@@ -434,6 +437,8 @@ pub struct RunningMeasured {
     /// Whether it passed the booking of a build ranked above it, as
     /// predicted to end first.
     pub backfilled: bool,
+    /// Whether `shoal queue start` or `--now` started it.
+    pub by_hand: bool,
 }
 
 impl RunningMeasured {
@@ -807,6 +812,7 @@ impl AgentQueue {
                 pauses: Vec::new(),
                 stopped_for: None,
                 backfilled: false,
+                by_hand: false,
                 jobs: None,
                 at_start: None,
                 forecast: None,
@@ -922,6 +928,7 @@ impl AgentQueue {
                     cached: run.cached,
                     pause: run.pause_state,
                     backfilled: run.backfilled,
+                    by_hand: run.by_hand,
                 })
             })
             .collect()
@@ -1096,6 +1103,17 @@ impl AgentQueue {
     /// still waited; none when `id` names no one-shot request.
     /// A paused command resumes.
     pub fn admit_oneshot(&self, id: &QueueEntryId) -> Option<bool> {
+        self.admit_oneshot_as(id, false)
+    }
+
+    /// Admit the one-shot request `id` as [`Self::admit_oneshot`] does,
+    /// started by hand whatever the limits: it keeps its memory from
+    /// higher-ranked work.
+    pub fn start_oneshot(&self, id: &QueueEntryId) -> Option<bool> {
+        self.admit_oneshot_as(id, true)
+    }
+
+    fn admit_oneshot_as(&self, id: &QueueEntryId, by_hand: bool) -> Option<bool> {
         let number = oneshot_number(id)?;
         let mut oneshots = self.oneshots.lock().unwrap();
         if self.disk_emergency.load(Ordering::SeqCst) {
@@ -1106,6 +1124,7 @@ impl AgentQueue {
         else {
             return Some(false);
         };
+        run.by_hand |= by_hand;
         match (run.pause_state.paused(), &run.pause) {
             (true, Some(pause)) => {
                 pause(Pausing::Resume);
@@ -1287,6 +1306,12 @@ impl OneShotAdmission<'_> {
 
     /// Admit it now, whatever the limits, as `--now` starts work.
     pub fn admit_now(&self) {
+        self.queue.start_oneshot(&self.id());
+    }
+
+    /// Admit it now as the run a wrapper already runs, which an earlier
+    /// daemon admitted.
+    pub fn admit_running(&self) {
         self.queue.admit_oneshot(&self.id());
     }
 

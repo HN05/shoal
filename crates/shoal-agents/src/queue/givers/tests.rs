@@ -131,6 +131,7 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
         cached: 0,
         pause,
         backfilled: false,
+        by_hand: false,
     }
 }
 
@@ -212,4 +213,14 @@ fn a_command_too_young_to_have_shown_its_size_settles() {
         CommandGiver::of(&young).map(|command| command.giver(&"command".into(), finishing()));
 
     assert!(giver.is_some_and(|giver| giver.settling));
+}
+
+#[test]
+fn a_command_started_by_hand_gives_nothing_back() {
+    let started = RunningMeasured {
+        by_hand: true,
+        ..command(4 * GIB, GIB, PauseState::Running)
+    };
+
+    assert_eq!(CommandGiver::of(&started), None);
 }

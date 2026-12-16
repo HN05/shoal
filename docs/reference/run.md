@@ -59,8 +59,10 @@ that instead, and says it needs the whole machine.
 `--now` runs it at once, as the space's
 [`skip_queue` permission](modes.md#permitted-actions) allows. It starts only the
 first run at once: a run that protection stopped waits for healthy readings all
-the same. A configured `edit` command waits like any other; `shoal edit` with
-`$VISUAL` or `$EDITOR` does not wait.
+the same. A run started at once, by `--now` or
+[`shoal queue start`](queue.md), keeps its memory from higher-ranked work, and
+only protection stops it. A configured `edit` command waits like any other;
+`shoal edit` with `$VISUAL` or `$EDITOR` does not wait.
 
 A `shoal run` inside an admitted command, such as one a configured script
 runs, starts at once, since the enclosing run's admission counts it. An

@@ -59,6 +59,9 @@ module displacement {
   var placedIn: str -> int
   // What the last admission pass started, none after any other step.
   var started: Set[str]
+  // Whether `shoal queue start` or `shoal run --now` started each running
+  // build, which a daemon restart forgets.
+  var byHand: str -> bool
 
   pure def holding(st: str -> State, w: str): bool =
     st.get(w) == Running or st.get(w) == Giving
@@ -80,9 +83,10 @@ module displacement {
   pure def bandNow(rn: str -> int, bf: str -> bool, w: str): int =
     if (bf.get(w) and rn.get(w) > lengthOf.get(w)) 0 else bandOf.get(w)
 
-  // The running work that may give its memory back.
-  pure def givers(st: str -> State): Set[str] =
-    Works.filter(w => st.get(w) == Running and kindOf.get(w) == Gives)
+  // The running work that may give its memory back: `CommandGiver::of`
+  // leaves out a build started by hand.
+  pure def givers(st: str -> State, hand: str -> bool): Set[str] =
+    Works.filter(w => st.get(w) == Running and kindOf.get(w) == Gives and not(hand.get(w)))
 
   // `Booking`: when the head starts.
   type Booking = { after: int, spare: int }
@@ -123,8 +127,8 @@ module displacement {
   // `Budget::guard`: keep each giver predicted to end before work that
   // runs for `runsFor` would, -1 for work without end, as an agent is. A
   // claim keeps them only where it fits, as `Budget::claim_guarded` does.
-  pure def guard(st: str -> State, rn: str -> int, walk: Walk, runsFor: int): Walk =
-    val keep = givers(st).filter(g =>
+  pure def guard(st: str -> State, hand: str -> bool, rn: str -> int, walk: Walk, runsFor: int): Walk =
+    val keep = givers(st, hand).filter(g =>
       not(walk.guarded.contains(g)) and not(walk.displaced.contains(g))
         and remaining(rn, g) >= 0 and (runsFor < 0 or remaining(rn, g) < runsFor)
     )
@@ -148,8 +152,8 @@ module displacement {
 
   // What the target set leaves free beside the running work that keeps
   // its memory: `Budget::kept_free`.
-  pure def keptFree(st: str -> State, walk: Walk): int =
-    val unplaced = givers(st).exclude(walk.placed).exclude(walk.guarded).exclude(walk.displaced)
+  pure def keptFree(st: str -> State, hand: str -> bool, walk: Walk): int =
+    val unplaced = givers(st, hand).exclude(walk.placed).exclude(walk.guarded).exclude(walk.displaced)
     walk.left - unplaced.fold(0, (sum, g) => sum + costOf.get(g))
 
   // The claim of waiting work `w`, which takes its memory of the target
@@ -167,23 +171,23 @@ module displacement {
   // `Work::passes_waiting_builds` for the two agents here.
   pure def passesBuilds(w: str): bool = w == "merge"
 
-  pure def claimAgent(st: str -> State, rn: str -> int, walk: Walk, w: str, band: int): Walk =
+  pure def claimAgent(st: str -> State, hand: str -> bool, rn: str -> int, walk: Walk, w: str, band: int): Walk =
     if (walk.buildWaits and not(passesBuilds(w))) walk
     else
-      val guarded = guard(st, rn, walk, -1)
+      val guarded = guard(st, hand, rn, walk, -1)
       if (costOf.get(w) <= guarded.left) take(guarded, w, band) else walk
 
   // `admit` for a build: below the head it passes only where it ends
   // before the booking or fits beside it; one that does not fit books,
   // where it is the first.
-  pure def claimBuild(st: str -> State, rn: str -> int, walk: Walk, w: str, band: int): Walk =
+  pure def claimBuild(st: str -> State, hand: str -> bool, rn: str -> int, walk: Walk, w: str, band: int): Walk =
     val runsFor = lengthOf.get(w)
     val booked = walk.head
     val endsFirst = booked.after >= 0 and runsFor <= booked.after
     val beside = booked.after >= 0 and costOf.get(w) <= booked.spare
     if (booked.after != NoBooking and not(endsFirst or beside)) walk
     else
-      val guarded = guard(st, rn, walk, runsFor)
+      val guarded = guard(st, hand, rn, walk, runsFor)
       if (costOf.get(w) <= guarded.left)
         val taken = take(guarded, w, band)
         val passedHead = if (booked.after == NoBooking) taken
@@ -194,21 +198,21 @@ module displacement {
           { ...passedHead, buildWaits: true, head: { after: 0, spare: 0 } }
         else { ...passedHead, buildWaits: true }
       else if (booked.after == NoBooking)
-        { ...walk, buildWaits: true, head: booking(st, rn, costOf.get(w), keptFree(st, walk)) }
+        { ...walk, buildWaits: true, head: booking(st, rn, costOf.get(w), keptFree(st, hand, walk)) }
       else { ...walk, buildWaits: true }
 
-  pure def walkBand(st: str -> State, rn: str -> int, bf: str -> bool, walk: Walk, band: int): Walk =
+  pure def walkBand(st: str -> State, hand: str -> bool, rn: str -> int, bf: str -> bool, walk: Walk, band: int): Walk =
     val inBand = Ranked.select(w => bandNow(rn, bf, w) == band)
     val placed = inBand.foldl(walk, (acc, w) =>
-      if (givers(st).contains(w)) placeGiver(acc, w, band) else acc)
+      if (givers(st, hand).contains(w)) placeGiver(acc, w, band) else acc)
     inBand.foldl(placed, (acc, w) =>
       if (st.get(w) != Queued) acc
-      else if (isBuild(w)) claimBuild(st, rn, acc, w, band)
-      else claimAgent(st, rn, acc, w, band))
+      else if (isBuild(w)) claimBuild(st, hand, rn, acc, w, band)
+      else claimAgent(st, hand, rn, acc, w, band))
 
-  pure def target(st: str -> State, rn: str -> int, bf: str -> bool): Walk =
+  pure def target(st: str -> State, hand: str -> bool, rn: str -> int, bf: str -> bool): Walk =
     val free = Memory - used(st)
-    val held = givers(st).fold(0, (sum, w) => sum + costOf.get(w))
+    val held = givers(st, hand).fold(0, (sum, w) => sum + costOf.get(w))
     val empty = {
       left: free + held,
       free: free,
@@ -223,7 +227,7 @@ module displacement {
       head: { after: NoBooking, spare: 0 },
       buildWaits: false,
     }
-    Bands.foldl(empty, (walk, band) => walkBand(st, rn, bf, walk, band))
+    Bands.foldl(empty, (walk, band) => walkBand(st, hand, rn, bf, walk, band))
 
   pure def fits(st: str -> State): bool = used(st) <= Memory
 
@@ -237,13 +241,14 @@ module displacement {
       cause' = Works.mapBy(w => 0),
       placedIn' = Works.mapBy(w => 0),
       started' = Set(),
+      byHand' = Works.mapBy(w => false),
     }
   }
 
   // `admit` with the budget of `Target` and the bookings of `Builds`, then
   // `give_memory_back` and `mark_backfilled`.
   action pass = {
-    val walk = target(state, ran, backfilled)
+    val walk = target(state, byHand, ran, backfilled)
     all {
       state' = Works.mapBy(w =>
         if (walk.started.contains(w)) Running
@@ -257,6 +262,7 @@ module displacement {
       cause' = Works.mapBy(w => if (walk.displaced.contains(w)) walk.causes.get(w) else cause.get(w)),
       placedIn' = Works.mapBy(w => if (walk.displaced.contains(w)) walk.bands.get(w) else placedIn.get(w)),
       started' = walk.started,
+      byHand' = byHand,
     }
   }
 
@@ -270,6 +276,7 @@ module displacement {
     cause' = cause,
     placedIn' = placedIn,
     started' = Set(),
+    byHand' = byHand,
   }
 
   // A displaced command pauses or stops, or an idle agent sleeps, and waits
@@ -282,6 +289,7 @@ module displacement {
     cause' = cause,
     placedIn' = placedIn,
     started' = Set(),
+    byHand' = byHand.set(w, false),
   }
 
   // Running work ends on its own, before or after its prediction, or
@@ -294,6 +302,7 @@ module displacement {
     cause' = cause,
     placedIn' = placedIn,
     started' = Set(),
+    byHand' = byHand.set(w, false),
   }
 
   // Work arrives again.
@@ -305,11 +314,41 @@ module displacement {
     cause' = cause,
     placedIn' = placedIn,
     started' = Set(),
+    byHand' = byHand,
+  }
+
+  // `start_oneshot` or `admit_now`: the user starts a waiting command
+  // whatever its rank. The spec leaves out protection, which stops work
+  // past the machine's memory, so it starts one only where memory holds it.
+  action startByHand(w: str): bool = all {
+    state.get(w) == Queued,
+    kindOf.get(w) == Gives,
+    isBuild(w),
+    used(state) + costOf.get(w) <= Memory,
+    state' = state.set(w, Running),
+    ran' = ran.set(w, 0),
+    backfilled' = backfilled.set(w, false),
+    cause' = cause,
+    placedIn' = placedIn,
+    started' = Set(),
+    byHand' = byHand.set(w, true),
+  }
+
+  // The daemon restarts: each running command's wrapper asks again as
+  // running, which `admit_running` admits without the mark.
+  action restart = all {
+    state' = state,
+    ran' = ran,
+    backfilled' = backfilled,
+    cause' = cause,
+    placedIn' = placedIn,
+    started' = Set(),
+    byHand' = Works.mapBy(w => false),
   }
 
   action step = {
     nondet w = Works.oneOf()
-    any { pass, tick, giveBack(w), finish(w), arrive(w) }
+    any { pass, tick, giveBack(w), finish(w), arrive(w), startByHand(w), restart }
   }
 
   // The work holding memory never holds more than the machine has.
@@ -329,8 +368,12 @@ module displacement {
       (isBuild(b) and rankOf(b) < rankOf(a)) implies state.get(b) != Queued
     ))
 
+  // A command started by hand never gives its memory back.
+  val handStartsKeepTheirMemory =
+    Works.forall(w => byHand.get(w) implies state.get(w) == Running)
+
   val invariants = withinMemory and onlyHigherBandsDisplace and keepersKeepTheirMemory
-    and ordinaryAgentsWaitForBuilds
+    and ordinaryAgentsWaitForBuilds and handStartsKeepTheirMemory
 
   // Sets the state of every work, for a test to start from.
   action startFrom(st: str -> State, rn: str -> int): bool = all {
@@ -340,6 +383,7 @@ module displacement {
     cause' = cause,
     placedIn' = placedIn,
     started' = Set(),
+    byHand' = byHand,
   }
 
   pure val fresh = Works.mapBy(w => 0)
@@ -402,4 +446,16 @@ module displacement {
       .then(pass)
       .expect(state.get("job") == Queued and state.get("agent") == Queued
         and state.get("merge") == Running and invariants)
+
+  // A build started by hand keeps its memory from a higher-ranked job,
+  // until a daemon restart forgets how it started.
+  run aBuildStartedByHandKeepsItsMemoryUntilARestartTest =
+    init
+      .then(startFrom(Map("job" -> Done, "lint" -> Done, "test" -> Done, "build" -> Queued, "agent" -> Done, "merge" -> Done), fresh))
+      .then(startByHand("build"))
+      .then(arrive("job"))
+      .then(pass)
+      .then(all { assert(state.get("build") == Running and state.get("job") == Queued), restart })
+      .then(pass)
+      .expect(state.get("build") == Giving and state.get("job") == Queued and invariants)
 }

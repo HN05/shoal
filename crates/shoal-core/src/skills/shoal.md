@@ -1492,7 +1492,8 @@ runs again once that fits, however often it was stopped. Higher-ranked work may 
 stop it where a pause frees no memory; a paused command resumes once it fits. Run builds
 and tests this way, a long one in the background, since one may wait longer
 than your tool's timeout. `--now` follows the space's `skip_queue`
-[permission](#permitted-actions). `shoal log` shows each run's peak memory.
+[permission](#permitted-actions); a run it or `shoal queue start` started keeps
+its memory from higher-ranked work. `shoal log` shows each run's peak memory.
 
 A command that the config's `[ci.attest]` names attests a CI check: a run of
 it in full, without arguments after `--`, that succeeds at a committed HEAD

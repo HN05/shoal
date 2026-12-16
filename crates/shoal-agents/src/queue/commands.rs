@@ -508,7 +508,9 @@ impl Agents {
                 }
             }
         }
-        if request.now || matches!(request.admit_as, AdmitAs::Running { .. }) {
+        if matches!(request.admit_as, AdmitAs::Running { .. }) {
+            admission.admit_running();
+        } else if request.now {
             admission.admit_now();
         }
         Ok(admission)

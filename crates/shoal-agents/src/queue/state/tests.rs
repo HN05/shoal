@@ -11,6 +11,17 @@ fn admitted_command(
     expected: u64,
     using: u64,
 ) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<Pausing>>>) {
+    let admission = waiting_command(queue, expected);
+    let pausings = Arc::new(Mutex::new(Vec::new()));
+    let recorded = pausings.clone();
+    admission.pauses_with(move |pausing| recorded.lock().unwrap().push(pausing));
+    admission.admit_now();
+    admission.using(using, 0);
+    (admission, pausings)
+}
+
+/// A command of `expected` bytes waiting for admission.
+fn waiting_command(queue: &AgentQueue, expected: u64) -> OneShotAdmission<'_> {
     let estimate = shoal_protocol::runs::Estimate {
         memory: expected,
         source: shoal_protocol::runs::EstimateSource::Own,
@@ -27,13 +38,34 @@ fn admitted_command(
         queued_after: 0,
     };
     let repository: RepositoryId = "repo".into();
-    let admission = queue.request_measured(&repository, Some(serving), measured, false, |_| {});
-    let pausings = Arc::new(Mutex::new(Vec::new()));
-    let recorded = pausings.clone();
-    admission.pauses_with(move |pausing| recorded.lock().unwrap().push(pausing));
-    admission.admit_now();
-    admission.using(using, 0);
-    (admission, pausings)
+    queue.request_measured(&repository, Some(serving), measured, false, |_| {})
+}
+
+#[test]
+fn only_a_start_by_hand_marks_a_run_started_by_hand() {
+    let queue = AgentQueue::default();
+    let (admitted, started, now, running) = (
+        waiting_command(&queue, GIB),
+        waiting_command(&queue, GIB),
+        waiting_command(&queue, GIB),
+        waiting_command(&queue, GIB),
+    );
+
+    queue.admit_oneshot(&admitted.id());
+    queue.start_oneshot(&started.id());
+    now.admit_now();
+    running.admit_running();
+
+    let by_hand: Vec<_> = (queue.running_measured().into_iter())
+        .map(|run| (run.id, run.by_hand))
+        .collect();
+    let expected = [
+        (admitted.id(), false),
+        (started.id(), true),
+        (now.id(), true),
+        (running.id(), false),
+    ];
+    assert_eq!(by_hand, expected);
 }
 
 #[test]

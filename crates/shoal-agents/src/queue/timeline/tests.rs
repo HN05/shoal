@@ -233,6 +233,7 @@ fn a_command_s_end_frees_only_what_it_holds_in_ram() {
         cached: 0,
         pause: PauseState::Running,
         backfilled: false,
+        by_hand: false,
     };
 
     let running = Running::command(&run);
@@ -260,6 +261,7 @@ fn a_command_s_end_frees_none_of_its_active_cache() {
         cached: 4 * GIB,
         pause: PauseState::Running,
         backfilled: false,
+        by_hand: false,
     };
     let timeline = Timeline {
         running: Running::command(&run).into_iter().collect(),

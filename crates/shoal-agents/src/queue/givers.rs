@@ -203,8 +203,12 @@ pub(crate) struct CommandGiver {
 
 impl CommandGiver {
     /// What `run` gives back and how long it has left, none while its
-    /// pause has yet to show what its reclaim freed.
+    /// pause has yet to show what its reclaim freed or when it was started
+    /// by hand.
     pub(crate) fn of(run: &RunningMeasured) -> Option<Self> {
+        if run.by_hand {
+            return None;
+        }
         let overran = run.runs_for.is_some_and(|runs_for| run.active > runs_for);
         Some(Self {
             gives: command_gives(run)?,
