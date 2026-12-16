@@ -1,11 +1,11 @@
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use std::collections::BTreeMap;
 
 use super::{
     records::{leases, stored_definition},
     usage::{PoolUsage, ResourceConfigExt, grouped_usage},
 };
-use crate::{Leases, daemon::Daemon, model::Workspace};
+use crate::{Leases, daemon::Daemon, holders::Holder};
 pub use shoal_protocol::resources::{
     Catalog, CatalogPool, Definition, LockMode, Overview, PoolStatus, ResourceLease,
     ResourceStatus, Scope, definitions,
@@ -16,10 +16,10 @@ impl Leases {
     pub(super) async fn resource_definitions(
         &self,
         daemon: &dyn Daemon,
-        workspace: &Workspace,
+        holder: &Holder,
     ) -> Result<BTreeMap<String, (Scope, Definition)>> {
         let config = self.config.current();
-        let repo = daemon.settings().settings(&config, workspace).await?;
+        let repo = holder.settings(daemon, &config).await?;
         let global = config.global_settings()?;
         let global = definitions(&global.resources, &global.resource_pools)?;
         let local = definitions(&repo.resources, &repo.resource_pools)?;
@@ -34,10 +34,9 @@ impl Leases {
                     "repo definition for {name} conflicts with the global resource; rename it or use the global definition"
                 );
             } else {
-                result.insert(
-                    name,
-                    (Scope::Repo(workspace.repository_id().clone()), definition),
-                );
+                let repository = (holder.repository_id())
+                    .context("a space without a repository holds no repository's lease")?;
+                result.insert(name, (Scope::Repo(repository.clone()), definition));
             }
         }
         Ok(result)
@@ -61,9 +60,9 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Catalog> {
-        let workspace = daemon.spaces().workspace(selector).await?;
+        let holder = Holder::Workspace(daemon.spaces().workspace(selector).await?);
         let pools = self
-            .resource_definitions(daemon, &workspace)
+            .resource_definitions(daemon, &holder)
             .await?
             .into_iter()
             .map(|(name, (scope, definition))| CatalogPool {
@@ -80,8 +79,8 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Overview> {
-        let workspace = daemon.spaces().workspace(selector).await?;
-        let definitions = self.resource_definitions(daemon, &workspace).await?;
+        let holder = Holder::Workspace(daemon.spaces().workspace(selector).await?);
+        let definitions = self.resource_definitions(daemon, &holder).await?;
         let state = self.store.state();
         let all = leases(&state, None);
         let mut grouped = grouped_usage(&all);
@@ -102,7 +101,7 @@ impl Leases {
             pools,
             leases: all
                 .into_iter()
-                .filter(|l| l.workspace_id == workspace.id)
+                .filter(|l| &l.workspace_id == holder.id())
                 .collect(),
         })
     }

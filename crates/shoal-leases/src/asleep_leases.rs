@@ -82,12 +82,12 @@ impl Leases {
     pub(crate) async fn give_to_request(
         &self,
         daemon: &dyn Daemon,
-        workspace: &Workspace,
+        (id, number): (&SpaceId, SpaceNumber),
         caller: &Caller,
         freeing: Vec<Vec<Acquired>>,
         device: Device,
     ) -> bool {
-        let requester = (!caller.outranks_asleep_agents()).then_some(&workspace.id);
+        let requester = (!caller.outranks_asleep_agents()).then_some(id);
         let sleepers = match self.sleepers(daemon, requester).await {
             Ok(sleepers) => sleepers,
             Err(error) => {
@@ -106,7 +106,7 @@ impl Leases {
         for lease in &given {
             let released = self.release_acquired_lease(daemon, lease, device);
             if let Some(holding) = released.await {
-                tell_taken(daemon, lease, &holding, Taken::Given(workspace.number)).await;
+                tell_taken(daemon, lease, &holding, Taken::Given(number)).await;
                 any = true;
             }
         }

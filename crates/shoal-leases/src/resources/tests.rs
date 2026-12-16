@@ -362,8 +362,9 @@ async fn an_approval_that_selects_no_member_fails_the_acquisition() {
 async fn a_global_resource_takes_another_ones_definition() {
     let global = "[resources]\nlock = { capacity = 2 }\ncopy = { same_as = \"lock\" }\n";
     let fixture = Fixture::new(global, "").await;
+    let holder = crate::holders::Holder::Workspace(fixture.workspace.clone());
     let definitions = (fixture.leases)
-        .resource_definitions(&fixture.daemon, &fixture.workspace)
+        .resource_definitions(&fixture.daemon, &holder)
         .await
         .unwrap();
     let (scope, copy) = &definitions["copy"];

@@ -22,6 +22,7 @@ mod asleep_leases;
 pub mod containers;
 pub mod daemon;
 pub mod held;
+mod holders;
 mod migrations;
 pub mod ports;
 mod queue;

@@ -214,7 +214,7 @@ async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it()
 
     let given = (fixture.leases).give_to_request(
         &fixture.daemon,
-        &fixture.workspace,
+        (&fixture.workspace.id, fixture.workspace.number),
         Caller::root(),
         freeing,
         Device::ForRequest,

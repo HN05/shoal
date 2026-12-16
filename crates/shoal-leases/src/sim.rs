@@ -577,7 +577,8 @@ impl Leases {
                 return false;
             }
         };
-        (self.give_to_request(daemon, workspace, caller, freeing, Device::ForRequest)).await
+        let requester = (&workspace.id, workspace.number);
+        (self.give_to_request(daemon, requester, caller, freeing, Device::ForRequest)).await
     }
 
     async fn freeing_simulators(&self, limit: Limit) -> Result<Vec<Vec<Acquired>>> {

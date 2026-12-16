@@ -18,8 +18,8 @@ use crate::{
     allocation::Allocation,
     callers::{Caller, Requester},
     daemon::{Daemon, Records},
+    holders::Holder,
     hooks::{Hook, HookKind},
-    model::Workspace,
     queue, store, validate,
 };
 use shoal_daemon_base::approval_requests::ApprovalRequestExt;
@@ -43,25 +43,29 @@ impl Leases {
             validate::lowercase_name("resource", resource)?;
         }
         validate::reason("resource", request.reason.as_deref())?;
-        let workspace = daemon.spaces().workspace(selector).await?;
-        daemon.spaces().touch(&workspace.id).await;
-        let mut definitions = self.resource_definitions(daemon, &workspace).await?;
+        let holder = Holder::of(daemon.spaces().space(selector).await?)?;
+        daemon.spaces().touch(holder.id()).await;
+        let mut definitions = self.resource_definitions(daemon, &holder).await?;
         let (scope, definition) = definitions
             .remove(&request.pool)
             .ok_or_else(|| anyhow::anyhow!("unknown resource or pool: {}", request.pool))?;
-        let hook = daemon
-            .hooks()
-            .hook(&workspace, HookKind::PostResourceAcquire)
-            .await?;
+        let hook = match holder.workspace() {
+            Some(workspace) => {
+                (daemon.hooks())
+                    .hook(workspace, HookKind::PostResourceAcquire)
+                    .await?
+            }
+            None => None,
+        };
         let target = Target::Resource {
             scope: scope.clone(),
             pool: request.pool.clone(),
         };
         let mut place = self
             .queues
-            .enter(target, &workspace.id, &request.name, request.queue);
+            .enter(target, holder.id(), &request.name, request.queue);
         let asked = ResourceClaim {
-            workspace: &workspace,
+            holder: &holder,
             scope: &scope,
             definition: &definition,
             request: &request,
@@ -76,7 +80,8 @@ impl Leases {
             let freeing = permits(std::mem::take(&mut claim.freeing));
             // Their releases take their workspaces' guards, this one's too.
             claim.guard = None;
-            let given = self.give_to_request(daemon, &workspace, caller, freeing, Device::Keep);
+            let requester = (holder.id(), holder.number());
+            let given = self.give_to_request(daemon, requester, caller, freeing, Device::Keep);
             if given.await {
                 claimed = self.claim_resource(daemon, &asked, place.ahead()).await;
             }
@@ -90,14 +95,15 @@ impl Leases {
         let acquisition = acquisition?;
         if let Allocation::Granted(lease) = &acquisition
             && let Some(command) = hook
+            && let Some(workspace) = holder.workspace()
         {
             (daemon
                 .hooks()
-                .run_hook(&workspace, Hook::PostResourceAcquire(lease), &command))
+                .run_hook(workspace, Hook::PostResourceAcquire(lease), &command))
             .await
             .context("resource lease retained; repeat acquire to retry the hook, or release it")?;
         }
-        let space = (&workspace.name, &workspace.id);
+        let space = (holder.name(), holder.id());
         (self.notify_allocation(daemon, space, &acquisition, "")).await;
         Ok(acquisition)
     }
@@ -111,24 +117,26 @@ impl Leases {
         claim: &ResourceClaim<'_>,
         ahead: usize,
     ) -> Result<Claim> {
-        let workspace = claim.workspace;
+        let holder = claim.holder;
         let related = repositories::related(daemon, claim.definition).await?;
         let mode = match claim.hooked {
             true => ClaimMode::Exclusive,
             false => ClaimMode::Shared,
         };
-        let guard = match self.claims.space_resources([&workspace.id], mode).await {
+        let guard = match self.claims.space_resources([holder.id()], mode).await {
             Ok(guard) => guard,
             Err(error) if claim.request.queue => {
                 return Ok(Allocation::Busy(error.to_string()).into());
             }
             Err(error) => return Err(error),
         };
-        if claim.hooked {
+        if claim.hooked
+            && let Some(workspace) = holder.workspace()
+        {
             daemon.hooks().verify_worktree(workspace).await?;
         }
         let claimant = Claimant {
-            workspace_id: workspace.id.clone(),
+            workspace_id: holder.id().clone(),
             caller: claim.caller.clone(),
             acquirer: self.acquirer(daemon, claim.caller).await,
             ahead,
@@ -166,7 +174,7 @@ pub(super) fn permits(leases: Vec<Vec<ResourceLease>>) -> Vec<Vec<Acquired>> {
 }
 
 pub(super) struct ResourceClaim<'a> {
-    workspace: &'a Workspace,
+    holder: &'a Holder,
     scope: &'a Scope,
     definition: &'a Definition,
     request: &'a ResourceRequest,
@@ -216,7 +224,7 @@ pub(super) fn acquire_lease(
         acquirer,
         ahead,
     } = claimant;
-    store::require_ready(&tx.state(), &workspace_id)?;
+    store::require_ready_space(&tx.state(), &workspace_id)?;
     let state = tx.state();
     if let Some(existing) = named_lease(&state, &workspace_id, &request.pool, &request.name) {
         return renew_lease(tx, &existing, &scope, request, &acquirer).map(Claim::from);
