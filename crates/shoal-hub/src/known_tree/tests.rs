@@ -58,6 +58,7 @@ pub(super) fn trees() -> Vec<Known> {
     });
     let ready = json!({
         "id": "child",
+        "labels": ["ios"],
         "number": 4,
         "name": "child",
         "repository": {"origin": "git@forge.example:team/repo.git",

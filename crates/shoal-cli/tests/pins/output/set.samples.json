@@ -137,6 +137,17 @@
       "ios": {
         "repository": 1,
         "space": 1
+      },
+      "mobile": {
+        "alert": 1,
+        "ci": 1,
+        "issue": 1,
+        "machine": 1,
+        "pr": 1,
+        "profile": 1,
+        "resource": 1,
+        "thread": 1,
+        "worktree": 1
       }
     },
     "entities": [],

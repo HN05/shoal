@@ -1937,6 +1937,9 @@
           "url": "https://git.example.com/owner/repo/actions/runs/2768"
         }
       },
+      "labels": [
+        "ios"
+      ],
       "latest_review": {
         "id": 6,
         "number": 6,
