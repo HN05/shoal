@@ -13,7 +13,7 @@ use crate::{
         admission::{Decision, Snapshot, decide},
         cursor::{Channel, Receipts, accept},
         provisional::Provisional,
-        reservations::{reserved_order, reserved_prefix, translated_order},
+        reservations::{reserved_order, reserved_prefix, translated_order, with_local_ids},
     },
     queue::delivery::{Disposition, disposition},
 };
@@ -113,15 +113,22 @@ fn join_after_undo(state: &mut State, _: &Picks) -> Result<()> {
     state.deferred = false;
     let mut floor = state.applied;
     let mut assigned = Vec::new();
-    for number in 1..=5 {
+    let opener = SpaceId::from("writer");
+    let id = |number| NoticeId {
+        sender: sender(),
+        number,
+    };
+    let inherited = [(opener.clone(), vec![id(1), id(2)])].into();
+    let departing = (3..=4).map(|number| (opener.clone(), id(number)));
+    let mut pending = with_local_ids(inherited, departing);
+    let mut ids = pending.remove(&opener).unwrap();
+    ids.push(NoticeId {
+        sender: MemberId::from("new"),
+        number: 5,
+    });
+    for id in ids {
         floor = reserved_order(floor, 0)?;
-        assigned.push((
-            NoticeId {
-                sender: sender(),
-                number,
-            },
-            floor,
-        ));
+        assigned.push((id, floor));
     }
     let order = |number| translated_order(number, &assigned).unwrap();
     apply(state, order(3), ThreadChange::Restored);

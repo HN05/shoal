@@ -197,6 +197,11 @@ module notices {
 
   action joinAfterUndo = all {
     deferred, online,
+    val inherited = [1, 2]
+    val departing = [3, 4]
+    val afterLeave = inherited.concat(departing)
+    val reported = afterLeave.append(5)
+    reported == [1, 2, 3, 4, 5],
     deferred' = false,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,

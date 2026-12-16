@@ -23,10 +23,31 @@ pub(crate) fn pending(state: &State) -> Deferred {
             pending.insert(space.clone(), ids.clone());
         }
     }
-    for (space, id) in outbox::deferred_ids(state) {
+    with_local_ids(pending, outbox::deferred_ids(state))
+}
+
+pub(crate) fn with_local_ids(
+    mut pending: Deferred,
+    local: impl Iterator<Item = (SpaceId, NoticeId)>,
+) -> Deferred {
+    for (space, id) in local {
         pending.entry(space).or_default().push(id);
     }
     pending
+}
+
+pub(crate) fn leave(tx: &Write<'_>) {
+    let pending = pending(&tx.state());
+    for (space, ids) in pending {
+        let channel = Channel::Inherited(space, ids);
+        cursor::save(
+            tx,
+            Cursor {
+                channel,
+                number: super::floor(&tx.state()),
+            },
+        );
+    }
 }
 
 pub(crate) fn for_report(

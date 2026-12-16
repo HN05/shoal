@@ -1155,6 +1155,9 @@ each later local change. It creates no outbox work. Until the hub confirms
 the order, local receipts protect against delayed changes from the previous
 owner. The first successful report translates those receipts to hub order.
 A further export carries any identities that still await confirmation.
+When a machine leaves or the hub revokes its membership, the machine keeps
+the IDs of its deferred changes with these inherited IDs. A later membership
+can confirm their order without sending notices under the old credential.
 
 A removal carries the opener's last completion or undo.
 The receiver applies that decision first if its original sequence is new.

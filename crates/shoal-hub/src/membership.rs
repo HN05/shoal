@@ -163,6 +163,9 @@ fn stored(state: &State, member: &MemberId) -> Option<StoredMembership> {
 pub struct LinkNumber(pub i64);
 
 pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    if stored(&tx.state(), member).is_some_and(|stored| !stored.revoked) {
+        crate::notices::reservations::leave(tx);
+    }
     change(tx, member, |stored| {
         stored.revoked = true;
         true
@@ -170,6 +173,7 @@ pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 }
 
 pub fn forget(tx: &Write<'_>) -> Result<()> {
+    crate::notices::reservations::leave(tx);
     tx.remove(&MembershipWriter::new(), &Key::new(MEMBERSHIP));
     Ok(())
 }

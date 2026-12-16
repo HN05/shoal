@@ -343,3 +343,58 @@ async fn an_undo_after_export_cannot_hold_back_the_reserved_completion() -> Resu
     assert_eq!(test_support::outbox_len(&source.store.state()), 0);
     Ok(())
 }
+
+#[tokio::test]
+async fn leaving_preserves_the_order_of_an_offline_completion_after_rejoining() -> Result<()> {
+    rejoin(false).await
+}
+
+#[tokio::test]
+async fn revocation_preserves_the_order_of_an_offline_completion_after_rejoining() -> Result<()> {
+    rejoin(true).await
+}
+
+async fn rejoin(revoked: bool) -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let server = tempfile::tempdir()?;
+    let source = stand_in::hub(&root, Default::default()).await;
+    let hub = stand_in::hub(&server, Default::default()).await;
+    prepare_hub(&hub).await?;
+    let opener = SpaceId::from("chat");
+    source.defer_restore_claim(opener.clone()).await?;
+    source
+        .store
+        .write(|tx| {
+            crate::membership::save(tx, &test_support::joined("desk", false))?;
+            record(tx, false, notice(ThreadChange::Restored))?;
+            record(tx, false, notice(ThreadChange::Completed))?;
+            Ok(())
+        })
+        .await?;
+    let before = sequence(&source.store.state(), &opener);
+    if revoked {
+        source
+            .store
+            .write(|tx| crate::membership::revoked(tx, &MemberId::from("desk")))
+            .await?;
+    } else {
+        source.leave_hub().await?;
+    }
+    let daemon = StandIn::default();
+    source.send_outbox(&daemon).await;
+    assert_eq!(test_support::outbox_len(&source.store.state()), 0);
+    assert_eq!(sequence(&source.store.state(), &opener), before);
+    let _link = test_support::join_stand_in(&source, "laptop", |call| panic!("{call:?}")).await;
+    test_support::report_restores(&hub, &daemon, &source, &MemberId::from("laptop")).await?;
+    let confirmed = sequence(&source.store.state(), &opener);
+    assert!(confirmed.deferred.is_empty(), "{confirmed:?}");
+    assert_eq!(confirmed.completion, Some(CompletionNotice::Completed(12)));
+    source
+        .store
+        .write(move |tx| {
+            assert!(!take_thread_change(tx, &opener, 11, ThreadChange::Undone)?);
+            assert!(take_thread_change(tx, &opener, 13, ThreadChange::Undone)?);
+            Ok(())
+        })
+        .await
+}
