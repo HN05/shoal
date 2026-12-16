@@ -84,8 +84,27 @@ fn shared_edits_leave_each_machine_its_local_settings() {
             .ok()
             .filter(|text| text.contains("false"))
     });
-    let local = hub.ok(&["repo", "config", cloned]);
-    assert!(local["toml"].as_str().unwrap().contains("true"), "{local}");
+    let runner = |machine: &Base, repo: &str| {
+        let report = machine.ok(&["config", "show", "--repo", repo]);
+        report
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["key"] == "runner.enabled")
+            .unwrap()
+            .clone()
+    };
+    let local = runner(&hub, cloned);
+    assert_eq!(local["value"], true, "{local}");
+    assert_eq!(local["layer"], "local_config", "{local}");
+    let shared_setting = runner(&desk, repo);
+    assert_eq!(shared_setting["value"], false, "{shared_setting}");
+    assert_eq!(
+        shared_setting["layer"], "shared_repository",
+        "{shared_setting}"
+    );
+    hub.ok(&["config", "unset", "--repo", cloned, "runner.enabled"]);
+    assert_eq!(runner(&hub, cloned), shared_setting);
     desk.ok(&[
         "config",
         "unset",
@@ -99,7 +118,7 @@ fn shared_edits_leave_each_machine_its_local_settings() {
             .ok()
             .filter(|text| !text.contains("enabled"))
     });
-    assert_eq!(hub.ok(&["repo", "config", cloned])["toml"], local["toml"]);
+    assert_eq!(runner(&hub, cloned)["layer"], "built_in_default");
 }
 
 #[test]
@@ -145,8 +164,13 @@ fn labels_follow_an_unshared_origin_without_registering_it_elsewhere() {
         (sources["ios"].is_null() && sources["mobile"].as_array()?.len() == 1).then_some(())
     });
     let third = laptop.ok(&["repo", "ls"]);
-    assert_eq!(third.as_array().unwrap().len(), 1, "{third}");
-    assert_eq!(third[0]["path"], laptop.repo.to_str().unwrap());
+    let paths: Vec<_> = third
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|entry| entry["path"].as_str())
+        .collect();
+    assert_eq!(paths, [laptop.repo.to_str().unwrap()], "{third}");
     for path in [desk.repo.as_path(), Path::new(checkout)] {
         assert!(!path.join(".shoal.toml").exists(), "{}", path.display());
         assert!(!path.join(".shoal").exists(), "{}", path.display());
