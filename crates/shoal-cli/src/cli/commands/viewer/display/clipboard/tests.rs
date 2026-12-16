@@ -38,6 +38,27 @@ fn focus_reports_only_apply_while_enabled_and_outside_pastes() {
 }
 
 #[test]
+fn combined_mode_changes_start_and_stop_filtering_across_reads() {
+    let mut viewer = Clipboard::default();
+    for byte in b"\x1b[?1000;1004;1006h" {
+        assert_eq!(viewer.screen(vec![*byte]), [*byte]);
+    }
+    viewer.input(b"\x1b[O");
+    let unchanged = b"\x1b[?10040;1000l\x1b[?1004;1006h\x1b[1004l";
+    assert_eq!(
+        viewer.screen([unchanged.as_slice(), COPY].concat()),
+        unchanged
+    );
+    let reset = b"\x1b[?1000;1004l";
+    let mut shown = Vec::new();
+    for byte in reset {
+        shown.extend(viewer.screen(vec![*byte]));
+    }
+    assert_eq!(shown, reset);
+    assert_eq!(viewer.screen(COPY.to_vec()), COPY);
+}
+
+#[test]
 fn focus_changes_apply_to_the_next_request() {
     for split in 1..COPY.len() {
         let mut viewer = background();

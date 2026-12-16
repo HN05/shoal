@@ -2,8 +2,8 @@
 pub(super) struct Clipboard {
     focus: Focus,
     paste: bool,
-    input: Escape,
-    mode: Escape,
+    input: InputEscape,
+    mode: ModeParser,
     write: Osc52,
 }
 
@@ -49,21 +49,21 @@ impl Clipboard {
     }
 
     fn mode_change(&mut self, byte: u8) {
-        match self.mode.push(byte) {
-            b"\x1b[?1004h" if self.focus == Focus::Disabled => self.focus = Focus::Foreground,
-            b"\x1b[?1004l" | b"\x1bc" => self.focus = Focus::Disabled,
+        match self.mode.focus_reporting(byte) {
+            Some(true) if self.focus == Focus::Disabled => self.focus = Focus::Foreground,
+            Some(false) => self.focus = Focus::Disabled,
             _ => {}
         }
     }
 }
 
 #[derive(Default)]
-struct Escape {
-    bytes: [u8; 8],
+struct InputEscape {
+    bytes: [u8; 6],
     len: usize,
 }
 
-impl Escape {
+impl InputEscape {
     fn push(&mut self, byte: u8) -> &[u8] {
         if byte == 0x1b {
             self.len = 0;
@@ -73,6 +73,53 @@ impl Escape {
         self.bytes[self.len] = byte;
         self.len += 1;
         &self.bytes[..self.len]
+    }
+}
+
+#[derive(Default)]
+enum ModeParser {
+    #[default]
+    Idle,
+    Escape,
+    Csi,
+    Private(ModeList),
+}
+
+#[derive(Default)]
+struct ModeList {
+    number: u16,
+    has_focus_mode: bool,
+}
+
+impl ModeList {
+    fn includes_focus(&self) -> bool {
+        self.has_focus_mode || self.number == 1004
+    }
+}
+
+impl ModeParser {
+    fn focus_reporting(&mut self, byte: u8) -> Option<bool> {
+        match (std::mem::take(self), byte) {
+            (_, 0x1b) => *self = Self::Escape,
+            (Self::Escape, b'c') => return Some(false),
+            (Self::Escape, b'[') => *self = Self::Csi,
+            (Self::Csi, b'?') => *self = Self::Private(ModeList::default()),
+            (Self::Private(mut modes), b'0'..=b'9') => {
+                let digit = u16::from(byte - b'0');
+                modes.number = modes.number.saturating_mul(10).saturating_add(digit);
+                *self = Self::Private(modes);
+            }
+            (Self::Private(mut modes), b';') => {
+                modes.has_focus_mode = modes.includes_focus();
+                modes.number = 0;
+                *self = Self::Private(modes);
+            }
+            (Self::Private(modes), b'h' | b'l') if modes.includes_focus() => {
+                return Some(byte == b'h');
+            }
+            _ => {}
+        }
+        None
     }
 }
 
