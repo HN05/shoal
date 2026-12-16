@@ -121,6 +121,14 @@ impl Saved {
     pub fn restores_outside_wrappers(&self) -> bool {
         (self.agents.iter().chain(&self.sessions)).any(|session| !session.waits_in_wrapper)
     }
+
+    /// Whether a restore of these starts an agent in a terminal place: one
+    /// that no wrapper waits to restore and that does not `run_detached`.
+    pub fn restores_in_places(&self, runs_detached: impl Fn(&Agent) -> bool) -> bool {
+        (self.agents.iter().chain(&self.sessions)).any(|session| {
+            !session.waits_in_wrapper && !session.agent.as_ref().is_some_and(&runs_detached)
+        })
+    }
 }
 
 #[cfg(test)]

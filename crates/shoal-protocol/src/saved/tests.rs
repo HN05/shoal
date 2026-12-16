@@ -27,6 +27,24 @@ fn an_agent_its_wrapper_restores_is_not_restorable_work() {
     assert!(saved.restores_outside_wrappers());
 }
 
+#[test]
+fn only_an_agent_that_runs_attached_restores_in_a_place() {
+    let detached = |agent: &Agent| agent.name() == "acp";
+    let mut saved = Saved {
+        agents: vec![SavedSession {
+            agent: Some("acp".into()),
+            ..session("detached")
+        }],
+        ..Saved::default()
+    };
+    assert!(!saved.restores_in_places(detached));
+    saved.sessions.push(SavedSession {
+        agent: Some("claude".into()),
+        ..session("attached")
+    });
+    assert!(saved.restores_in_places(detached));
+}
+
 fn command(id: &str) -> SavedCommand {
     SavedCommand {
         id: id.into(),

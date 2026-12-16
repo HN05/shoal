@@ -65,8 +65,8 @@ impl Agents {
 
     /// Refuse the restores of `saved` that the daemon would start from the
     /// background when no host can take them there from the caller's place
-    /// `resume` records; a waiting wrapper restores its agent where it
-    /// stopped.
+    /// `resume` records. A waiting wrapper restores its agent where it
+    /// stopped, and an agent that runs detached needs no place.
     async fn ensure_restores_start(
         &self,
         daemon: &dyn Daemon,
@@ -78,6 +78,12 @@ impl Agents {
             return Ok(());
         }
         let settings = daemon.settings().space_settings(space).await?;
+        let detached = |agent: &shoal_protocol::agent::Agent| {
+            (crate::agents::agent_integration(&settings, agent).launch()).is_detached()
+        };
+        if !saved.restores_in_places(detached) {
+            return Ok(());
+        }
         crate::queued_starts::ensure_background_start(
             &self.operations,
             &settings,
