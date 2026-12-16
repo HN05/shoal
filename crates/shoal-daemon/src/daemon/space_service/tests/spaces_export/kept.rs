@@ -383,3 +383,79 @@ async fn moved_notices(cause: shoal_protocol::threads::CloseCause) -> anyhow::Re
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn the_importing_machine_applies_the_carried_undo_before_local_removal() -> anyhow::Result<()>
+{
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+    use shoal_hub::test_support::{deliver, held_calls, send_outbox};
+    use shoal_protocol::{
+        assignments::Done,
+        files::Attacher,
+        hub::link::Reply,
+        item_numbers::ItemNumber,
+        threads::{CloseCause, Outcome, ThreadNumber},
+    };
+
+    let (_a, first) = test_support::manager().await;
+    let (_b, next) = test_support::manager().await;
+    let writer = test_support::chat(&first, "writer", "chat", None, None).await;
+    let local = test_support::chat(&next, "local", "chat", None, None).await;
+    let holder = writer.id.clone();
+    let number = next
+        .store
+        .write(move |tx| {
+            let number = ItemNumber {
+                space: local.number,
+                item: 1,
+            };
+            shoal_coordination::test_support::waiting_thread(tx, &local.id, &holder, number)?;
+            Ok(ThreadNumber::Full(number))
+        })
+        .await?;
+    let thread = || next.coordination.thread(&*next, Caller::root(), number);
+    let selector = SpaceSelector::id(&writer.id);
+    test_support::away_on_offline_machine(&first, None).await;
+    first
+        .spaces
+        .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
+        .await?;
+    first.spaces.undo_space_done(&*first, &selector).await?;
+    send_outbox(&first.hub, &*first).await;
+    let pending = held_calls(&first.store.state());
+    let [(_, close), (_, undo)] = pending.as_slice() else {
+        panic!("{pending:?}")
+    };
+    let reply = deliver(&next.hub, &*next, close.clone()).await?;
+    assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+    assert_eq!(
+        thread().await?.resolution.map(|r| r.outcome),
+        Some(Outcome::Closed {
+            cause: CloseCause::Completion
+        })
+    );
+
+    hand_over(&first, &next, &writer).await;
+    assert_eq!(thread().await?.resolution, None);
+    next.spaces
+        .remove_selected(
+            &*next,
+            &selector,
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    let reply = deliver(&next.hub, &*next, undo.clone()).await?;
+    assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+    assert_eq!(
+        thread().await?.resolution.map(|r| r.outcome),
+        Some(Outcome::Closed {
+            cause: CloseCause::Removal
+        })
+    );
+    next.spaces
+        .restore_space(&*next, &selector, None, Caller::root())
+        .await?;
+    assert_eq!(thread().await?.resolution, None);
+    Ok(())
+}

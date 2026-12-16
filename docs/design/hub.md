@@ -1121,6 +1121,8 @@ so a later restore reopens it.
 A restore only reopens threads closed by removal, so the receiver tracks
 its sequence separately. An import can then arrive before a pending
 completion or undo from the previous owner without suppressing either.
+The importing machine applies the carried decision to its own threads when
+it records the restored space, before a later removal can close those threads.
 A local change advances the same sequences even while the machine stands alone.
 A [move](moves.md#what-a-package-carries)
 carries the sender's sequence forward so a late close or reopen from the

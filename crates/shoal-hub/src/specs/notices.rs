@@ -34,12 +34,13 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 13] = [
+    let actions: [(&str, Action<State>); 14] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
         ("newOwner", new_owner),
         ("importSpace", import_space),
+        ("importHere", import_here),
         ("removeAfterMove", remove_after_move),
         ("submit", submit),
         ("acknowledge", acknowledge),
@@ -88,6 +89,15 @@ fn remove_after_move(state: &mut State, _: &Picks) -> Result<()> {
     let (number, change) = steps.next().unwrap();
     apply_step(state, number, change);
     Ok(())
+}
+
+fn import_here(state: &mut State, picks: &Picks) -> Result<()> {
+    let previous = match state.issued {
+        1 => CompletionNotice::Completed(1),
+        number => CompletionNotice::Undone(number),
+    };
+    apply(state, previous.number(), previous.change());
+    import_space(state, picks)
 }
 
 fn import_space(state: &mut State, _: &Picks) -> Result<()> {

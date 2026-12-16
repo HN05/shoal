@@ -102,6 +102,14 @@ module notices {
     online' = online, active' = active,
   }
 
+  action importHere = all {
+    (issued == 1 or issued == 2), latest <= issued,
+    issued' = issued, outbox' = outbox,
+    accepted' = accepted, queue' = queue,
+    applied' = issued, restored' = issued + 1, closed' = issued == 1,
+    online' = online, active' = active,
+  }
+
   action removeAfterMove = all {
     issued == 2, latest <= issued,
     issued' = issued, outbox' = outbox,
@@ -110,19 +118,24 @@ module notices {
     online' = online, active' = active,
   }
 
-  action step = any { removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
+  action step = any { importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart }
 
   val invariants = all {
     issued >= accepted, (accepted >= latest or latest == issued + 1),
     closed == (if (restored > issued) applied % 2 == 1 else latest % 2 == 1),
     outbox.length() == 0 implies issued == accepted,
-    queue.indices().forall(i => (queue[i] >= prior(queue[i]) or applied > issued) and queue[i] <= accepted),
+    queue.indices().forall(i => (queue[i] >= prior(queue[i]) or latest > issued) and queue[i] <= accepted),
     queue.indices().forall(i => i == 0 or queue[i - 1] < queue[i]),
   }
 
   run importBeforeCompletionTest =
     init.then(commit).then(importSpace).then(submit).then(deliver)
       .expect(closed and applied == 1 and restored == 2)
+
+  run localImportBeforeUndoTest =
+    init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
+      .then(commit).then(importHere).expect(not(closed) and applied == 2)
+      .then(submit).then(deliver).expect(not(closed) and applied == 2)
 
   run importBeforeUndoTest =
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)

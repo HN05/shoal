@@ -18,6 +18,13 @@ pub enum CompletionNotice {
 }
 
 impl CompletionNotice {
+    pub fn change(self) -> ThreadChange {
+        match self {
+            Self::Completed(_) => ThreadChange::Completed,
+            Self::Undone(_) => ThreadChange::Undone,
+        }
+    }
+
     pub fn number(self) -> u64 {
         match self {
             Self::Completed(number) | Self::Undone(number) => number,
@@ -70,13 +77,7 @@ impl ThreadChange {
         let prior = match self {
             Self::Removed {
                 completion: Some(previous),
-            } if previous.number() < number => {
-                let change = match previous {
-                    CompletionNotice::Completed(_) => Self::Completed,
-                    CompletionNotice::Undone(_) => Self::Undone,
-                };
-                Some((previous.number(), change))
-            }
+            } if previous.number() < number => Some((previous.number(), previous.change())),
             _ => None,
         };
         prior.into_iter().chain([(number, self)])

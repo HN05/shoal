@@ -33,6 +33,20 @@ pub(crate) fn record_change(
     )
 }
 
+pub(crate) fn record_restore(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+) -> Result<FollowUps> {
+    let sequence = records.notices().notice_sequence(&tx.state(), opener);
+    let local = match sequence.completion {
+        Some(previous) => apply_change(tx, records, opener, previous.number(), previous.change())?,
+        None => FollowUps::default(),
+    };
+    let broadcast = record_change(tx, records, opener, ThreadChange::Restored)?;
+    Ok(local.and(broadcast))
+}
+
 impl Spaces {
     /// Whether the space is disposable and no agent ever started in it, as a
     /// CI job's workspace: then it wrote no review and opened no thread on
