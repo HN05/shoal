@@ -218,15 +218,15 @@ async fn a_sweep_after_an_unreachable_hub_passes_a_waiting_turn_once() -> Result
         }
     })
     .await;
-    hub.escalate_once(&daemon, &mut index, &mut watch, None)
-        .await?;
-    assert_eq!(hub.notifications.unread().await?, 0);
-    tokio::time::advance(SWEEP).await;
-    let sweep = index.sweep();
-    hub.escalate_once(&daemon, &mut index, &mut watch, Some(sweep))
-        .await?;
+    let start = tokio::time::Instant::now();
+    let marked = tokio::select! {
+        () = hub.escalate_waiting(&daemon) => panic!("escalation stopped"),
+        changes = watch.changed() => changes,
+    };
+    assert!(start.elapsed() >= SWEEP, "{:?}", start.elapsed());
     assert_eq!(hub.notifications.unread().await?, 1);
-    let marked = watch.drain().unwrap();
+    let rebuilt = hub.refresh_candidates(&mut index, None).await?;
+    assert!(rebuilt.is_empty());
     assert!(
         index
             .affected(&hub, marked, Keys::default())
@@ -251,5 +251,42 @@ async fn a_sweep_after_an_unreachable_hub_passes_a_waiting_turn_once() -> Result
     assert_eq!(hub.store.state().all::<EscalationKind>().count(), 0);
     assert!(index.sweep().is_empty());
     assert_eq!(calls.load(Ordering::Relaxed), before);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_while_the_directory_is_in_flight_prevents_escalation() -> Result<()> {
+    use crate::{
+        membership,
+        test_support::{answering_async, joined, serve_welcomed},
+    };
+    let (_root, hub, inputs) = fixture().await?;
+    hub.store
+        .write(|tx| membership::save(tx, &joined("here", false)))
+        .await?;
+    inputs.threads.lock().unwrap().push(thread("holder"));
+    let store = hub.store.clone();
+    let link = answering_async(move |call| {
+        assert!(matches!(call, Call::Directory), "{call:?}");
+        inputs.threads.lock().unwrap().clear();
+        let store = store.clone();
+        async move {
+            store
+                .write(|tx| {
+                    seeds::thread_number(tx, 1, 1);
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            Reply::Directory(directory())
+        }
+    });
+    serve_welcomed(&hub, link.opener.clone()).await;
+    let mut watch = hub.watch_candidates();
+    let mut index = Candidates::default();
+    hub.escalate_once(&StandIn::default(), &mut index, &mut watch, None)
+        .await?;
+    assert!(index.sweep().is_empty());
+    assert_eq!(hub.store.state().all::<EscalationKind>().count(), 0);
     Ok(())
 }

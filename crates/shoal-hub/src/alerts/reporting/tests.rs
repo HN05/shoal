@@ -138,3 +138,25 @@ async fn the_reporting_window_combines_changes_and_keeps_a_spare_used_during_a_c
     assert_eq!(snapshot.numbers().spares, [2, 3]);
     Ok(())
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_spare_refill_waits_for_the_quiet_report() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, Default::default()).await;
+    let sink = Sink::Hub(hub.own_member().await?);
+    let mut watch = sink.watch_alerts(&hub.store);
+    let mut snapshot = hub.first_alert_report(&StandIn::default(), &sink).await?;
+    let deadline = Instant::now() + QUIET;
+    let changes = snapshot.next(&hub.store, &mut watch, deadline).await;
+    assert!(Instant::now() >= deadline, "{deadline:?}");
+    let state = hub.store.state();
+    let delta = snapshot.delta(&state, sink.file_owner(&state), changes, true);
+    assert_eq!(
+        delta,
+        Some(UsersAlerts::Changes {
+            changed: vec![],
+            removed: vec![]
+        })
+    );
+    Ok(())
+}

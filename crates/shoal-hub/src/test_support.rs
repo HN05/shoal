@@ -32,19 +32,39 @@ pub fn linked() -> Linked {
 }
 
 pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Linked {
+    answering_async(move |call| std::future::ready(answer(call)))
+}
+
+pub(crate) fn answering_async<F>(answer: impl Fn(Call) -> F + Send + Sync + 'static) -> Linked
+where
+    F: Future<Output = Reply> + Send + 'static,
+{
     let (ours, theirs) = tokio::io::duplex(1 << 20);
     let side = |stream: tokio::io::DuplexStream, side: Side, peer: &str, answer: Answer| {
         let (calls, served) = session::open(stream, side, peer);
         let serving = calls.clone();
         let task = tokio::spawn(async move {
-            let answer = |call: Call, _: Answering| std::future::ready((answer(call), ()));
+            let answer = |call: Call, _: Answering| {
+                let reply = answer(call);
+                async move { (reply.await, ()) }
+            };
             let pending = std::future::pending();
             serve(served, &serving, &Default::default(), answer, pending).await;
         });
         (calls, task)
     };
-    let (opener, first) = side(ours, Side::Member, "the writer", Arc::new(|_| Reply::Left));
-    let (writer, second) = side(theirs, Side::Hub, "the opener", Arc::new(answer));
+    let (opener, first) = side(
+        ours,
+        Side::Member,
+        "the writer",
+        Arc::new(|_| Box::pin(std::future::ready(Reply::Left))),
+    );
+    let (writer, second) = side(
+        theirs,
+        Side::Hub,
+        "the opener",
+        Arc::new(move |call| Box::pin(answer(call))),
+    );
     Linked {
         opener,
         writer,
@@ -52,7 +72,7 @@ pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Link
     }
 }
 
-type Answer = Arc<dyn Fn(Call) -> Reply + Send + Sync>;
+type Answer = Arc<dyn Fn(Call) -> futures_util::future::BoxFuture<'static, Reply> + Send + Sync>;
 
 pub async fn join_stand_in(
     hub: &Hub,
