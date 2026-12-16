@@ -393,7 +393,9 @@ impl Hub {
                 self.route_value(from, asked).await?
             }
             Call::Ping => Reply::Pong,
-            Call::Serve { .. }
+            Call::SubmitNotice { .. }
+            | Call::DeliverNotice { .. }
+            | Call::Serve { .. }
             | Call::RunValue { .. }
             | Call::ServeStream { .. }
             | Call::Expired { .. }

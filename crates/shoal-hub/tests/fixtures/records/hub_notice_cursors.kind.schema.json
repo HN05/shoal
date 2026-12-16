@@ -1,0 +1,56 @@
+{
+  "$defs": {
+    "Channel": {
+      "oneOf": [
+        {
+          "const": "issued",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "accepted"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "applied": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "applied"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MemberId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "channel": {
+      "$ref": "#/$defs/Channel"
+    },
+    "number": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "channel",
+    "number"
+  ],
+  "title": "Cursor",
+  "type": "object"
+}

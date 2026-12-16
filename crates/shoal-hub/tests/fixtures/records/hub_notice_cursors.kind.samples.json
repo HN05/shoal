@@ -1,0 +1,18 @@
+[
+  {
+    "channel": "issued",
+    "number": 2
+  },
+  {
+    "channel": {
+      "accepted": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "applied": "desk"
+    },
+    "number": 2
+  }
+]

@@ -63,6 +63,7 @@ pub mod membership;
 mod messages;
 mod migrations;
 pub mod multiplex;
+pub mod notices;
 pub mod numbering;
 mod open_items;
 mod opened_elsewhere;

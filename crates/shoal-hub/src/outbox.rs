@@ -93,7 +93,7 @@ impl Hub {
     }
 }
 
-fn push_outbox(tx: &Write<'_>, call: &Call) -> Result<()> {
+pub(crate) fn push_outbox(tx: &Write<'_>, call: &Call) -> Result<()> {
     let state = tx.state();
     let last = state.all::<OutboxKind>().next_back().map(|kept| kept.seq);
     let outgoing = Outgoing {

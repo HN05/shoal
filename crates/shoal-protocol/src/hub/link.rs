@@ -53,6 +53,7 @@ use super::{
     alerts::{AlertNumbering, AlertsReport},
     availability::{Classified, Description},
     directory::{Directory, Report},
+    notices::{Notice, NoticeId},
     numbering::Numbering,
     pairing::Pairing,
     routing::{Answered, Delivery, Expired, Forwarded, Queued, Told},
@@ -720,6 +721,14 @@ pub enum Call {
         proposal: ActionProposal,
         origin: Option<String>,
     },
+    /// A member waits for the hub to commit every recipient before it retires this notice.
+    SubmitNotice {
+        member: Option<MemberId>,
+        number: u64,
+        notice: Notice,
+    },
+    /// Only the hub sends a delivery. Its ID survives a lost answer on either link.
+    DeliverNotice { id: NoticeId, notice: Notice },
     /// The hub's call to a machine whose queued request or event expired.
     /// Answered with [`Reply::Delivered`].
     Expired { expired: Expired },
@@ -798,6 +807,13 @@ impl Call {
             | Self::ServeStream { request, .. } => request.acts_for(),
             Self::ActionApproval { proposal, .. } => Some(proposal.requester.clone()),
             Self::Tell { told } => Some(told.above.clone()),
+            Self::SubmitNotice { notice, .. } | Self::DeliverNotice { notice, .. } => {
+                Some(match notice {
+                    Notice::Event { told, .. } => told.above.clone(),
+                    Notice::Threads { opener, .. } => opener.clone(),
+                    Notice::PassOnMoved { moved } => moved.clone(),
+                })
+            }
             Self::Expired { expired } => expired.from.clone(),
             Self::Pair
             | Self::Members
@@ -874,6 +890,8 @@ impl Call {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
+    RetryNotice,
+    PassNoticeUp(SpaceId),
     Pairing(Pairing),
     Members(Overview),
     Revoked(super::Revoked),
