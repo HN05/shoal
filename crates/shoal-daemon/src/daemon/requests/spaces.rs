@@ -116,6 +116,19 @@ pub(super) async fn handle(
             );
             Body::StatusLines(Box::new(lines.await?))
         }
+        SpaceMethod::SelectorCandidates {
+            kinds,
+            owner,
+            space,
+        } => {
+            let context = resolution_context(manager, caller, space.as_ref()).await?;
+            let asked = crate::daemon::selector_candidates::Asked {
+                kinds: &kinds,
+                owner,
+                context: context.as_ref(),
+            };
+            Body::SelectorCandidates(manager.selector_candidates(caller, asked).await?)
+        }
         SpaceMethod::LocateSpace { space } => Body::LocatedSpace(Box::new(
             manager
                 .spaces
@@ -345,6 +358,7 @@ impl Checked for SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
+            | Self::SelectorCandidates { .. }
             | Self::SelectSpaces { .. }
             | Self::WatchSpaceEvents { .. } => None,
         }
@@ -375,7 +389,8 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::ResolveSet { .. }
-            | SpaceMethod::StatusLines { .. } => None,
+            | SpaceMethod::StatusLines { .. }
+            | SpaceMethod::SelectorCandidates { .. } => None,
             // A space comes to read only spaces the caller reads.
             SpaceMethod::ReadWorktrees { space, reads } => {
                 for read in reads {
@@ -420,6 +435,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
+            | SpaceMethod::SelectorCandidates { .. }
             | SpaceMethod::SpaceStatus { .. }
             | SpaceMethod::SpaceSessions { .. }
             | SpaceMethod::FollowSession { .. }

@@ -216,6 +216,22 @@ pub async fn status_lines(
     Ok(*lines)
 }
 
+/// The entities of `kinds` that complete a selector after `owner`, or
+/// without one in the context of the space `space`.
+pub async fn selector_candidates(
+    daemon: &impl Daemon,
+    kinds: Vec<shoal_selectors::Kind>,
+    owner: Option<shoal_selectors::Selector>,
+    space: Option<SpaceSelector>,
+) -> Result<Vec<shoal_protocol::entities::Candidate>> {
+    let method = SpaceMethod::SelectorCandidates {
+        kinds,
+        owner,
+        space,
+    };
+    request(daemon, method).await
+}
+
 /// What a message selects the space `id` by: its number while a machine of
 /// the hub has it, else its ID, as
 /// [Numbers](../../../docs/design/spaces.md#numbers) says.

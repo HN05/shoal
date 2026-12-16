@@ -73,6 +73,7 @@ pub(crate) mod review_service;
 pub(crate) mod runner_service;
 pub(crate) mod schemas;
 pub mod scope;
+mod selector_candidates;
 mod shared_repositories;
 mod shutdown_lock;
 mod skill_listing;

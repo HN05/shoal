@@ -15,6 +15,15 @@ pub struct Resolved {
     pub entity: Entity,
 }
 
+/// An entity that completes a selector: its selector as the caller types
+/// it, and the name people know it by, such as a space's name or an
+/// issue's title.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Candidate {
+    pub selector: Selector,
+    pub name: String,
+}
+
 /// The members of a page of a set: at most `limit`, those after the member
 /// `after` names, in the order [`Members`] lists them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
