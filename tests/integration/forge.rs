@@ -305,9 +305,10 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
     let organization = "GET orgs/team";
     let teams = "GET repos/team/project/teams";
     let mut responses = json!({
-        "GET repos/team/project/labels?limit=50&page=1": {"body": [{"name": "bug"}]},
+        "GET repos/team/project/labels?limit=50&page=1":
+            {"body": [{"name": "bug", "color": "e11d21"}]},
         "GET orgs/team/labels?limit=50&page=1":
-            {"body": [{"name": "priority/high", "exclusive": true}]},
+            {"body": [{"name": "priority/high", "color": "0052CC", "exclusive": true}]},
         organization: {"body": {"username": "team"}},
         teams: {"body": [{"name": "core"}]},
         "GET repos/team/project/reviewers": {"body": [
@@ -321,8 +322,10 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
     assert_eq!(
         labels,
         json!([
-            {"name": "bug", "description": "", "exclusive": false},
-            {"name": "priority/high", "description": "", "exclusive": true},
+            {"name": "bug", "description": "", "color": "#e11d21", "exclusive": false,
+                "source": "repository"},
+            {"name": "priority/high", "description": "", "color": "#0052cc", "exclusive": true,
+                "source": "inherited"},
         ])
     );
     let reviewers = fixture.ok(&["pr", "reviewers", "8", "--space", &fixture.id("topic")]);
@@ -362,7 +365,8 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
     let labels = fixture.ok_in_topic(&["repo", "labels", "--repo", "ann/tool"]);
     assert_eq!(
         labels,
-        json!([{"name": "type/bug", "description": "", "exclusive": false}])
+        json!([{"name": "type/bug", "description": "", "color": "", "exclusive": false,
+            "source": "repository"}])
     );
 }
 

@@ -144,3 +144,24 @@ fn commits_the_forge_cut_at_its_limit_say_the_pr_may_have_more() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn inherited_labels_say_so() {
+    let label = |name: &str, source| shoal_protocol::forge::conventions::labels::Label {
+        name: name.into(),
+        description: "Meaning".into(),
+        color: "#d73a4a".into(),
+        exclusive: false,
+        source,
+    };
+    let labels = Content::Label {
+        labels: vec![
+            label("bug", LabelSource::Repository),
+            label("area/cli", LabelSource::Inherited),
+        ],
+    };
+    assert_eq!(
+        lines(&labels, Palette::stdout(true)),
+        ["bug  Meaning", "area/cli (inherited)  Meaning"]
+    );
+}

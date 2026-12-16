@@ -20622,9 +20622,18 @@
   {
     "labels": [
       {
+        "color": "#e11d21",
         "description": "description 0",
         "exclusive": true,
-        "name": "fix-login"
+        "name": "fix-login",
+        "source": "inherited"
+      },
+      {
+        "color": "",
+        "description": "",
+        "exclusive": false,
+        "name": "bug",
+        "source": "repository"
       }
     ],
     "section": "label"

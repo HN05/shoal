@@ -3746,7 +3746,9 @@ class KindTime:
 class Label:
     name: str
     description: str
+    color: str
     exclusive: bool
+    source: LabelSource
 
 
 @dataclass(frozen=True)
@@ -9020,6 +9022,7 @@ Kind3 = Literal[
     "post",
     "review",
 ]
+LabelSource = Literal["repository", "inherited"]
 Last = Literal["seed_build"]
 LaunchBlocker = Union[ItemRef, LaunchBlockerVariant1]
 LaunchSource = Union[LaunchSourceManual, LaunchSourceTrigger]

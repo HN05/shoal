@@ -19,7 +19,9 @@ fn label(name: &str, description: &str) -> Label {
     Label {
         name: name.into(),
         description: description.into(),
+        color: String::new(),
         exclusive: false,
+        source: LabelSource::Repository,
     }
 }
 

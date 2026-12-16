@@ -1,5 +1,6 @@
 use shoal_protocol::forge::activity::view::ListedCommits;
 use shoal_protocol::forge::ci::run_view::RunJob;
+use shoal_protocol::forge::conventions::labels::LabelSource;
 use shoal_protocol::sections::{
     Cleanup, Content, DiffPage, Leases, MachineUsage, SpaceUsage, StepBlocker,
 };
@@ -86,7 +87,11 @@ pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
             .collect(),
         Content::Label { labels } => (labels.iter())
             .map(|label| {
-                format!("{}  {}", label.name, label.description)
+                let inherited = match label.source {
+                    LabelSource::Repository => "",
+                    LabelSource::Inherited => " (inherited)",
+                };
+                format!("{}{inherited}  {}", label.name, label.description)
                     .trim_end()
                     .to_owned()
             })

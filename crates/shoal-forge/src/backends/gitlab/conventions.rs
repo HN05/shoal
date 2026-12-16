@@ -5,12 +5,20 @@ use crate::{
     conventions::{Conventions, Lookup, Templates},
     transport::api::TransportRequests,
 };
-use shoal_forge_types::{ForgeRepo, items::link::ItemKind};
+use shoal_forge_types::{ForgeRepo, conventions::labels::LabelSource, items::link::ItemKind};
 
 impl Conventions for GitLab {
     /// GitLab's scoped labels are named `key::value`.
     fn exclusive_label(&self, name: &str, _label: &Value) -> bool {
         name.contains("::")
+    }
+
+    /// A project's label list includes its ancestor groups' labels.
+    fn label_source(&self, label: &Value) -> LabelSource {
+        match label["is_project_label"].as_bool() {
+            Some(false) => LabelSource::Inherited,
+            _ => LabelSource::Repository,
+        }
     }
 
     /// The project's milestones and those of the groups above it, which lists

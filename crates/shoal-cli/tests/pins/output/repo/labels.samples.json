@@ -1,9 +1,19 @@
 [
   [
     {
-      "description": "description 0",
+      "color": "#e11d21",
+      "description": "Something is broken",
       "exclusive": true,
-      "name": "fix-login"
+      "name": "type/bug",
+      "source": "repository"
+    },
+    {
+      "color": "#0052cc",
+      "description": "",
+      "exclusive": false,
+      "name": "area/cli",
+      "source": "inherited"
     }
-  ]
+  ],
+  []
 ]

@@ -7,19 +7,30 @@ use anyhow::{Result, bail};
 use serde_json::Value;
 
 use crate::transport::{account::Account, api::TransportRequests};
-use labels::LabelRequests;
+use labels::{LabelRequests, Listed};
 use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
-    conventions::labels::Label,
+    conventions::labels::{Label, LabelSource},
     items::{item::Item, link::ItemKind},
     numbers::{IssueNumber, PullNumber},
 };
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Conventions {
-    async fn labels(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Value>> {
-        repo.pages(account, &repo.repo_endpoint("labels")).await
+    async fn labels(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Listed>> {
+        let labels = repo.pages(account, &repo.repo_endpoint("labels")).await?;
+        Ok(labels
+            .into_iter()
+            .map(|label| Listed {
+                source: self.label_source(&label),
+                label,
+            })
+            .collect())
+    }
+
+    fn label_source(&self, _label: &Value) -> LabelSource {
+        LabelSource::Repository
     }
 
     fn exclusive_label(&self, _name: &str, _label: &Value) -> bool {

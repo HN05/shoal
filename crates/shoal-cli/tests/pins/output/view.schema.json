@@ -5566,6 +5566,9 @@
     },
     "Label": {
       "properties": {
+        "color": {
+          "type": "string"
+        },
         "description": {
           "type": "string"
         },
@@ -5574,14 +5577,26 @@
         },
         "name": {
           "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/LabelSource"
         }
       },
       "required": [
         "name",
         "description",
-        "exclusive"
+        "color",
+        "exclusive",
+        "source"
       ],
       "type": "object"
+    },
+    "LabelSource": {
+      "enum": [
+        "repository",
+        "inherited"
+      ],
+      "type": "string"
     },
     "Last": {
       "enum": [
