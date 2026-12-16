@@ -3813,7 +3813,7 @@ checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
 
 [[package]]
 name = "quay"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "clap",
  "mimalloc",
@@ -4786,7 +4786,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shoal"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4829,7 +4829,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-agents"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "backon",
@@ -4863,7 +4863,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-apps"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -4883,7 +4883,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-cli"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "agent-sessions",
  "anyhow",
@@ -4967,7 +4967,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-coordination"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -4996,7 +4996,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-core"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5048,7 +5048,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-daemon"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "agent-sessions",
  "anyhow",
@@ -5095,7 +5095,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-daemon-base"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "backon",
@@ -5131,7 +5131,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-demos"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5154,7 +5154,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-devices"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "hex",
@@ -5225,7 +5225,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-gate"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5253,7 +5253,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-gateway"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "backon",
@@ -5321,7 +5321,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-hub"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "backon",
@@ -5385,7 +5385,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-leases"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5418,7 +5418,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-links"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5447,7 +5447,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-power"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5531,7 +5531,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-repositories"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5561,7 +5561,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-resolver"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5585,7 +5585,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-reviews"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5611,7 +5611,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-runner"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "form_urlencoded",
@@ -5683,7 +5683,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-skills"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "hex",
@@ -5703,7 +5703,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-spaces"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "agent-sessions",
  "anyhow",
@@ -5752,7 +5752,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-store"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -5831,7 +5831,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-usage"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "agent-sessions",
  "anyhow",
@@ -5854,7 +5854,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-workers"
-version = "0.28.3"
+version = "0.28.4"
 dependencies = [
  "anyhow",
  "backon",
