@@ -1,4 +1,3 @@
-//! Reading and clearing alerts.
 use crate::{Coordination, daemon::Daemon};
 use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_daemon_base::notifications::{chosen, merged};
@@ -18,16 +17,11 @@ use shoal_store::{Read, State};
 use super::Alert;
 use crate::{config::permissions::PermissionKey, scope::Caller};
 
-/// What reading the user's alerts takes from a scoped caller.
 pub fn users_alerts() -> Action {
     Action::new(PermissionKey::Notifications, "the user's alerts")
 }
 
 impl Coordination {
-    /// The alerts for `to`, oldest first: the oldest unread ones when
-    /// `unread_only`, otherwise the newest `limit`. Every recipient's are
-    /// those of the spaces `caller`'s scope reaches, with the user's when
-    /// it may read them.
     pub async fn alerts_for(
         &self,
         daemon: &dyn Daemon,
@@ -40,9 +34,6 @@ impl Coordination {
         (self.listed_alerts(daemon, caller, (to, unread_only, limit), None, kept)).await
     }
 
-    /// [`Self::alerts_for`], of `kept`, this machine's alerts in the order
-    /// it recorded them, each with the space it is for, none for the
-    /// user's.
     pub async fn listed_alerts(
         &self,
         daemon: &dyn Daemon,
@@ -90,21 +81,14 @@ impl Coordination {
         Ok(chosen(merged(here, elsewhere), unread_only, limit))
     }
 
-    /// Whether `caller` may read the user's alerts, as its `notifications`
-    /// permission allows. A check, which takes no approval, so a listing
-    /// that repeats it changes nothing.
+    /// A check, which takes no approval, so a listing that repeats it changes
+    /// nothing.
     pub async fn reads_users_alerts(&self, daemon: &dyn Daemon, caller: &Caller) -> bool {
         (self.check_action(daemon, caller, users_alerts()).await).is_ok()
     }
 
-    /// Mark exactly the alerts read that `alerts` name, on the machine
-    /// `on` names, which keeps them: of this machine's, the user's, as
-    /// `caller` may read them, and those for the agents of the spaces its
-    /// scope reaches, whose agents then do not receive them again; and
-    /// those to the user that `elsewhere` numbers for each other machine
-    /// that keeps them, which the hub passes on to it. Alerts routed by
-    /// their space, or listed here, are marked only while their space is
-    /// here.
+    /// Alerts routed by their space, or listed here, are marked only while
+    /// their space is here.
     pub async fn mark_alerts_read(
         &self,
         daemon: &dyn Daemon,
@@ -137,9 +121,6 @@ impl Coordination {
         }
     }
 
-    /// Mark exactly the alerts read that `alerts` name of this machine's,
-    /// and those to the user that `elsewhere` numbers for each other
-    /// machine, as [`Self::mark_alerts_read`] says.
     async fn mark_here(
         &self,
         daemon: &dyn Daemon,
@@ -186,10 +167,8 @@ impl Coordination {
         Ok(())
     }
 
-    /// Delete every alert to the user this machine knows of, read or not:
-    /// its own, and the other machines' as the hub last sent them, which
-    /// those machines delete too, now or once they connect, leaving any
-    /// they recorded since.
+    /// The other machines delete theirs too, now or once they connect,
+    /// leaving any they recorded since.
     pub async fn clear_users_alerts(&self, daemon: &dyn Daemon) -> Result<Cleared> {
         let mut cleared = self.notifications.clear().await?;
         let mut elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>> = BTreeMap::new();
@@ -213,8 +192,6 @@ impl Coordination {
         Ok(cleared)
     }
 
-    /// Mark the alerts `read` read that the machine `machine` keeps, as a
-    /// follow that delivered them names them.
     pub async fn mark_copies_read(
         &self,
         daemon: &dyn Daemon,
@@ -228,8 +205,6 @@ impl Coordination {
         self.mark_elsewhere(daemon, machine, marks).await
     }
 
-    /// Take `marks` of `machine`'s alerts into this machine's copies at
-    /// once, and send them to the hub.
     async fn mark_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -241,8 +216,6 @@ impl Coordination {
     }
 }
 
-/// Mark `alerts`, which the machine `machine` listed of the space `space`'s
-/// alerts, read as `caller` on that machine, where they are its own.
 async fn mark_listed_elsewhere(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -267,8 +240,7 @@ async fn mark_listed_elsewhere(
     )
 }
 
-/// Every alert `db` keeps, in the order this machine recorded them, each
-/// with the space it is for, none for the user's.
+/// Each alert with the space it is for, none for the user's.
 fn kept_alerts(db: &Read<'_>) -> Result<Vec<(Option<SpaceId>, Alert)>> {
     let every = shoal_daemon_base::alerts::every(db.state());
     let recipients = every.iter().map(|kept| kept.recipient().cloned());
@@ -277,8 +249,8 @@ fn kept_alerts(db: &Read<'_>) -> Result<Vec<(Option<SpaceId>, Alert)>> {
     Ok(recipients.into_iter().zip(shown).collect())
 }
 
-/// The space each of `alerts` is for, none for the user; an alert that is
-/// gone, or whose number a newer alert took since, is left out.
+/// The space each alert is for, none for the user. An alert that is gone,
+/// or whose number a newer alert took since, is left out.
 fn recipients(state: &State, alerts: &[MarkedAlert]) -> Vec<(MarkedAlert, Option<SpaceId>)> {
     let found = alerts.iter().filter_map(|marked| {
         let kept = shoal_daemon_base::alerts::get(state, marked.id)?;

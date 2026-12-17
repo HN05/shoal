@@ -72,7 +72,6 @@ async fn repeated_conflicts_collapse_until_read_and_completed_events_never_do() 
         ]
     );
     assert_eq!(fixture.notifications.unread().await.unwrap(), 6);
-    // A limited unread listing is the oldest part of the backlog.
     assert_eq!(
         fixture.notifications.list(true, 2).await.unwrap()[1].id,
         unread[1].id
@@ -99,7 +98,6 @@ async fn repeated_conflicts_collapse_until_read_and_completed_events_never_do() 
         fixture.notifications.list(false, 1).await.unwrap()[0].id,
         last
     );
-    // Once read, the same conflict is news again.
     coordination
         .notify(
             daemon,
@@ -119,7 +117,6 @@ async fn repeated_conflicts_collapse_until_read_and_completed_events_never_do() 
         .unwrap();
     assert_eq!(after.len(), 1);
     assert!(after[0].id > last && !after[0].read);
-    // Clearing deletes read and unread ones; later ids keep increasing.
     assert_eq!(fixture.notifications.clear().await.unwrap().cleared, 7);
     assert!(
         fixture
@@ -168,7 +165,6 @@ async fn an_event_named_alone_takes_no_workspace_that_shares_its_name() {
     let fixture = &Fixture::new().await;
     fixture.workspace("fix", None).await;
 
-    // A launch that opened no workspace is named alone.
     (fixture.coordination.notify(
         &**fixture,
         Some(&"fix".into()),
@@ -184,7 +180,6 @@ async fn an_event_named_alone_takes_no_workspace_that_shares_its_name() {
     assert_eq!(notification.space_id, None);
 }
 
-/// The alerts each entry of the log of `space` names as sent.
 async fn logged_alerts(fixture: &Fixture, space: &SpaceId) -> Vec<Vec<i64>> {
     let id = space.clone();
     let logged =
@@ -217,15 +212,12 @@ async fn a_space_s_log_names_each_alert_it_sent_up_or_down() {
         space: SpaceSelector::id(&child.id),
     };
     let down = send(Some(&parent.id), to_child(), "Stop the dev server").await;
-    // The user's alert is no space's to log.
     send(None, to_child(), "Rebase onto main").await;
     let up = send(Some(&child.id), AlertTarget::Up, "Done").await;
     assert_eq!(logged_alerts(&fixture, &parent.id).await, [down]);
     assert_eq!(logged_alerts(&fixture, &child.id).await, [up]);
 }
 
-/// The agents' messages of a machine that each space leaves after a
-/// request checked it was there, before its alerts are marked delivered.
 struct LeftMeanwhile(Box<dyn crate::daemon::Messages>);
 
 impl crate::daemon::Messages for LeftMeanwhile {
@@ -290,8 +282,6 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
         coordination.mark_alerts_read(daemon, Caller::root(), marks, Default::default(), Some(on));
     let refused = marked.await.unwrap_err();
 
-    // A refusal that named it would send the mark on to the machine it
-    // moved to, whose alerts are not those listed.
     assert_eq!(crate::refusal::Refusal::absent_space(&refused), None);
     let message = format!("{refused:#}");
     assert!(
