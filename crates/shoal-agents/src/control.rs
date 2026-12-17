@@ -1099,8 +1099,9 @@ impl Agents {
     /// Record that `protection` stops the agent of `id`, chosen `between`
     /// turns when given, and deliver the stop with its `handoff`, forgetting
     /// the record when it cannot be delivered. Only the stop recorded saves
-    /// a handoff, so one that loses leaves the winner's. Whether the handoff
-    /// was saved.
+    /// a handoff, so one that loses leaves the winner's. The runs of its
+    /// space outlive the clients it ran to follow them, and a delivered
+    /// stop sends it the results it missed. Whether the handoff was saved.
     async fn decide_stop(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -1113,9 +1114,15 @@ impl Agents {
             self.record_agent_stop(id, protection, between).await?,
             "it is stopped already or no longer idle in the turn it was chosen in"
         );
+        // Keep the runs before the stop ends the clients that follow them.
+        let kept = self.keep_runs_for_stop(id).await;
         let delivered = self.deliver_stop(daemon, id, handoff).await;
-        if delivered.is_err() {
-            self.forget_agent_stop(id).await;
+        match delivered {
+            Ok(_) => self.send_missed_results(daemon, id).await,
+            Err(_) => {
+                self.release_runs(kept).await;
+                self.forget_agent_stop(id).await;
+            }
         }
         delivered
     }

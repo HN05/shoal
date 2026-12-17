@@ -263,6 +263,8 @@ response_bodies! {
     PlaceClose(crate::sessions::PlaceClose),
     PlaceOwnership(crate::sessions::PlaceOwnership),
     QueueEntry(crate::model::QueueEntry),
+    Handing(crate::handed_runs::Handing),
+    RunResult(crate::handed_runs::RunResult),
     StartedLaunch(Option<shoal_ids::space_ids::SpaceId>),
     BlockerDone(super::BlockerDone),
     QueuedPlan(crate::model::QueuedPlan),

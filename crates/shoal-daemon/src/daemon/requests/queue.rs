@@ -1,5 +1,6 @@
 //! The daemon's answers to [`QueueMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+mod handed_runs;
 mod listing;
 
 use shoal_daemon_base::callers::reach::Reading;
@@ -21,6 +22,7 @@ use crate::protocol::{Body, Operation, QueueMethod};
 use crate::refusal::{Reason, Refusal};
 use crate::state::QueueKind;
 use shoal_agents::queue::commands::{CommandRequest, admit_command};
+use shoal_protocol::handed_runs::Handing;
 use shoal_protocol::protocol::{BlockerDone, RetryStart};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -59,6 +61,27 @@ pub(super) async fn handle(
                 let agents = manager.agents.clone();
                 admit_command(stream, request_id, agents, manager, request, guard)
             }));
+        }
+        QueueMethod::HandRun { space, run } => {
+            let handed = (&space, *run);
+            let Some((started, exit)) = manager.agents.hand_run(&**manager, caller, handed).await?
+            else {
+                return Ok(Answer::Body(Body::Handing(Handing::Attached)));
+            };
+            manager.watch_runner(started.run.clone(), exit);
+            Body::Handing(Handing::Started(started))
+        }
+        QueueMethod::FollowRun { run } => {
+            let manager = manager.clone();
+            return Ok(Answer::connection(move |stream, request_id, guard| {
+                handed_runs::follow(stream, request_id, manager, run, guard)
+            }));
+        }
+        QueueMethod::EndRun { run, result } => {
+            (manager.agents)
+                .end_run(&**manager, caller, run, result)
+                .await?;
+            Body::Ok
         }
         QueueMethod::QueueAgent {
             workspace,
@@ -199,6 +222,23 @@ pub(super) async fn checked_before_routing(
         .await
 }
 
+/// Refuse `caller` running `command` in `space` at once, whatever the
+/// limits, unless its permissions allow it or an approval does.
+async fn authorize_run_now(
+    manager: &Manager,
+    caller: &Caller,
+    space: &mut SpaceSelector,
+    command: &shoal_protocol::runs::CommandKey,
+) -> Result<()> {
+    // An out-of-reach space must ask for no approval.
+    confine_target(manager, caller, space, Need::Control).await?;
+    let repository = manager.spaces.space(space).await?.repository_id().cloned();
+    let start = format!("run {command} now");
+    (manager.coordination)
+        .authorize_ahead_of_queue(manager, caller, start, repository)
+        .await
+}
+
 /// The other joined machine whose queue holds the entry `method` names.
 async fn entry_elsewhere(manager: &Manager, method: &QueueMethod) -> Result<Option<Member>> {
     let machine = method.entry_machine().map(MemberId::as_str);
@@ -231,7 +271,9 @@ impl Checked for QueueMethod {
             Self::CancelPooled { .. } | Self::GrantPooled { .. } | Self::BlockerDone { .. } => {
                 Some(TargetCheck::Space)
             }
-            Self::QueueAgent { .. } | Self::AdmitCommand { .. } => Some(TargetCheck::Workspace),
+            Self::QueueAgent { .. } | Self::AdmitCommand { .. } | Self::HandRun { .. } => {
+                Some(TargetCheck::Workspace)
+            }
             Self::ListQueue
             | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
@@ -245,7 +287,9 @@ impl Checked for QueueMethod {
             | Self::QueueHold { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
-            | Self::QueueRetry { .. } => None,
+            | Self::QueueRetry { .. }
+            | Self::FollowRun { .. }
+            | Self::EndRun { .. } => None,
         }
     }
 }
@@ -283,16 +327,23 @@ impl Scoped for QueueMethod {
                 ..
             } => {
                 if *now {
-                    // An out-of-reach space must ask for no approval.
-                    confine_target(manager, caller, space, Need::Control).await?;
-                    let repository = manager.spaces.space(space).await?.repository_id().cloned();
-                    let start = format!("run {command} now");
-                    (manager
-                        .coordination
-                        .authorize_ahead_of_queue(manager, caller, start, repository))
-                    .await?;
+                    authorize_run_now(manager, caller, space, command).await?;
                 }
                 Some(space)
+            }
+            QueueMethod::HandRun { space, run } => {
+                if run.now {
+                    authorize_run_now(manager, caller, space, &run.key).await?;
+                }
+                Some(space)
+            }
+            // A run belongs to its space: its clients and its runner act
+            // there.
+            QueueMethod::FollowRun { run } | QueueMethod::EndRun { run, .. } => {
+                let space = manager.agents.handed_run_space(run)?;
+                let mut space = SpaceSelector::id(&space);
+                confine_target(manager, caller, &mut space, Need::Control).await?;
+                None
             }
             QueueMethod::QueueAgent {
                 workspace, launch, ..
@@ -391,7 +442,10 @@ impl Scoped for QueueMethod {
             | QueueMethod::QueueRetry { .. }
             | QueueMethod::CancelPooled { .. }
             | QueueMethod::GrantPooled { .. }
-            | QueueMethod::AdmitCommand { .. } => Need::Control,
+            | QueueMethod::AdmitCommand { .. }
+            | QueueMethod::HandRun { .. }
+            | QueueMethod::FollowRun { .. }
+            | QueueMethod::EndRun { .. } => Need::Control,
         }
     }
 }

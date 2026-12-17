@@ -103,7 +103,18 @@ pub trait Daemon: Send + Sync {
     fn pool(&self) -> &dyn Pool;
     fn skills(&self) -> &dyn Skills;
     fn attestations(&self) -> &dyn Attestations;
+    fn runners(&self) -> &dyn Runners;
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations>;
+}
+
+/// The runners that run `shoal run` commands their callers handed over.
+#[interface]
+pub trait Runners: Send + Sync {
+    /// Start the runner `start` describes, detached from the daemon.
+    fn start_runner(
+        &self,
+        start: crate::handed_runs::RunnerStart<'_>,
+    ) -> Result<crate::handed_runs::Runner>;
 }
 
 /// The CI checks that runs of configured commands attest.
@@ -1118,6 +1129,21 @@ pub trait ScopeRecords: Send + Sync {
         state: &State,
         id: &SpaceId,
     ) -> Option<shoal_protocol::scope_tokens::ScopeToken>;
+
+    /// Issue a token that acts for the space `id` until revoked.
+    fn issue(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+    ) -> Result<shoal_protocol::scope_tokens::ScopeToken>;
+
+    /// Revoke `token`, which the space `id` issued.
+    fn revoke(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        token: &shoal_protocol::scope_tokens::ScopeToken,
+    ) -> Result<()>;
 }
 
 /// The approval requests spaces make and decide.

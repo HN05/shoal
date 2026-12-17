@@ -12,6 +12,7 @@ use crate::control::stops::StopKind;
 use crate::engagement::{EngagementKind, ReplyKind};
 use crate::executions::registrations::RegistrationKind;
 use crate::executions::stop_requests::StopRequestKind;
+use crate::handed_runs::RunKind;
 use crate::idle_wakes::sleep::SleepKind;
 use crate::oom_kills::KillKind;
 use crate::outside_memory::OriginKind;
@@ -79,6 +80,7 @@ pub static SCHEMA: Schema = Schema {
         SessionKind::INFO,
         OriginKind::INFO,
         OverrunKind::INFO,
+        RunKind::INFO,
     ],
 };
 

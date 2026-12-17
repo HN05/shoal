@@ -2,4 +2,5 @@
 //! decisions their actions stand for, as `docs/design/states.md#replay`
 //! says.
 mod executions;
+mod handed_runs;
 mod removals;

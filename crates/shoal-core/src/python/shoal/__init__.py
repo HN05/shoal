@@ -800,6 +800,7 @@ def run(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     now: bool = False,
+    attached: bool = False,
     args: Optional[List[Text]] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Union[List[CommandDefinition], Passed]:
@@ -810,6 +811,7 @@ def run(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
             _runtime.switch("--now", now),
+            _runtime.switch("--attached", attached),
         ],
         [name],
         trailing=args,

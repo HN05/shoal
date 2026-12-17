@@ -116,6 +116,25 @@ pub enum QueueMethod {
         #[serde(default)]
         admit_as: crate::runs::AdmitAs,
     },
+    /// Start a runner that runs `run` in `space` as `AdmitCommand`
+    /// admits it, apart from the caller's process tree, where the caller is
+    /// a process of an agent. Answers with
+    /// [`Handing`](crate::handed_runs::Handing).
+    HandRun {
+        space: SpaceSelector,
+        run: Box<crate::handed_runs::HandedRun>,
+    },
+    /// Long-lived: follow `run` until it ends, answering then with its
+    /// [`RunResult`](crate::handed_runs::RunResult). Closing the connection
+    /// first cancels the run, unless Shoal stopped the caller's agent.
+    FollowRun {
+        run: shoal_ids::run_ids::RunId,
+    },
+    /// From the runner of `run`: the run ended with `result`.
+    EndRun {
+        run: shoal_ids::run_ids::RunId,
+        result: crate::handed_runs::RunResult,
+    },
     /// Take the start of `space` out of the hub's pool while it still
     /// waits there; refused once a machine claimed it.
     CancelPooled {
@@ -186,8 +205,10 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
+            | Self::HandRun { .. }
+            | Self::EndRun { .. }
             | Self::BlockerDone { .. } => Lifetime::Reply,
-            Self::AdmitCommand { .. } => Lifetime::Open,
+            Self::AdmitCommand { .. } | Self::FollowRun { .. } => Lifetime::Open,
         }
     }
 }
@@ -213,6 +234,9 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
+            | Self::HandRun { .. }
+            | Self::FollowRun { .. }
+            | Self::EndRun { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -237,6 +261,9 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
+            | Self::HandRun { .. }
+            | Self::FollowRun { .. }
+            | Self::EndRun { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -262,6 +289,9 @@ impl QueueMethod {
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::AdmitCommand { .. }
+            | Self::HandRun { .. }
+            | Self::FollowRun { .. }
+            | Self::EndRun { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
             | Self::BlockerDone { .. } => None,
@@ -302,6 +332,9 @@ impl QueueMethod {
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
+            | Self::HandRun { .. }
+            | Self::FollowRun { .. }
+            | Self::EndRun { .. }
             | Self::AdmitCommand { .. } => Forwarding::Never,
         }
     }
@@ -312,7 +345,8 @@ impl QueueMethod {
             Self::CancelPooled { space }
             | Self::GrantPooled { space, .. }
             | Self::BlockerDone { space }
-            | Self::AdmitCommand { space, .. } => Some(Target::Space(space)),
+            | Self::AdmitCommand { space, .. }
+            | Self::HandRun { space, .. } => Some(Target::Space(space)),
             // It names the space its entry's start opened.
             Self::QueueAttach { .. }
             | Self::ListQueue
@@ -327,7 +361,9 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::QueueFail { .. }
-            | Self::QueueRetry { .. } => None,
+            | Self::QueueRetry { .. }
+            | Self::FollowRun { .. }
+            | Self::EndRun { .. } => None,
         }
     }
 }

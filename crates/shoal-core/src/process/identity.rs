@@ -183,6 +183,14 @@ pub fn alive(identity: &Identity) -> Result<bool> {
     Ok(capture(identity.pid)?.as_ref() == Some(identity))
 }
 
+/// Wait until `identity` no longer runs, checking every `interval`, for a
+/// process this one did not start and so cannot reap.
+pub async fn exited(identity: &Identity, interval: Duration) {
+    while alive(identity).unwrap_or(true) {
+        tokio::time::sleep(interval).await;
+    }
+}
+
 pub fn parent_of(identity: &Identity) -> Option<u32> {
     if !alive(identity).unwrap_or(false) {
         return None;

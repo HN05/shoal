@@ -36,6 +36,7 @@ pub mod execution_connection;
 pub mod execution_recovery;
 pub mod executions;
 pub mod follow_ups;
+pub mod handed_runs;
 pub mod idle_wakes;
 pub mod keep_awake;
 mod kind_references;
@@ -144,6 +145,8 @@ pub struct Agents {
     free_space: capacity::FreeSpace,
     /// The processes that hold this daemon run's claims on saved work.
     claimants: saved_agents::claims::Claimants,
+    /// The clients that follow the runs callers handed to runners.
+    handed_runs: handed_runs::Followers,
 }
 
 impl Agents {
@@ -201,6 +204,7 @@ impl Agents {
             shared_limits,
             free_space: Default::default(),
             claimants: Default::default(),
+            handed_runs: Default::default(),
         }
     }
 

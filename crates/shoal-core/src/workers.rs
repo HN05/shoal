@@ -1,5 +1,6 @@
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::run_ids::RunId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
@@ -20,6 +21,8 @@ pub const PLACE_WATCH: &str = "place-watch";
 pub const MERGE: &str = "merge";
 pub const UNMERGE: &str = "unmerge";
 pub const DETACHED: &str = "detached";
+pub const RUNNER: &str = "runner";
+pub const FOLLOW_RUN: &str = "follow-run";
 pub const SESSION: &str = "session";
 pub const DEMO: &str = "demo";
 pub const PLACE_DEMO: &str = "place-demo";
@@ -80,6 +83,25 @@ pub enum Worker<'a> {
         /// agent it serves as ACP client, for an agent that speaks ACP.
         acp: Option<&'a Path>,
         command: &'a [OsString],
+    },
+    /// Runs a `shoal run` command its caller handed over, with the caller's
+    /// environment, writing to the run's output file.
+    Runner {
+        run: &'a RunId,
+        workspace: &'a SpaceId,
+        /// The JSON of the run's [`CommandKey`](shoal_protocol::runs::CommandKey).
+        key: &'a str,
+        /// The JSON of what a configured command runs as.
+        configured: Option<&'a str>,
+        now: bool,
+        directory: Option<&'a Path>,
+        command: &'a [OsString],
+    },
+    /// The `shoal run` client that follows a run it handed over, printing
+    /// the run's output from the files `output` names.
+    FollowRun {
+        run: &'a RunId,
+        output: &'a shoal_protocol::handed_runs::RunOutput,
     },
     /// The launcher appends the tool's arguments.
     SecretTool {
@@ -350,6 +372,44 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             }
             args.push("--".into());
             args.extend_from_slice(command);
+        }
+        Worker::Runner {
+            run,
+            workspace,
+            key,
+            configured,
+            now,
+            directory,
+            command,
+        } => {
+            args.extend([
+                RUNNER.into(),
+                run.as_str().into(),
+                workspace.as_str().into(),
+                "--key".into(),
+                key.into(),
+            ]);
+            if let Some(configured) = configured {
+                args.extend(["--configured".into(), configured.into()]);
+            }
+            if now {
+                args.push("--now".into());
+            }
+            if let Some(directory) = directory {
+                args.extend(["--directory".into(), directory.as_os_str().to_owned()]);
+            }
+            args.push("--".into());
+            args.extend_from_slice(command);
+        }
+        Worker::FollowRun { run, output } => {
+            args.extend([
+                FOLLOW_RUN.into(),
+                run.as_str().into(),
+                "--stdout".into(),
+                output.stdout.as_os_str().to_owned(),
+                "--stderr".into(),
+                output.stderr.as_os_str().to_owned(),
+            ]);
         }
         Worker::SecretTool { launchers, tool } => {
             args.extend([

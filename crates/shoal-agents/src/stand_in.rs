@@ -296,6 +296,7 @@ pub(crate) struct Supplied {
     pool: Box<dyn Pool>,
     skills: Box<dyn Skills>,
     attestations: Box<dyn Attestations>,
+    runners: Box<dyn Runners>,
     preparations: Arc<dyn Preparations>,
 }
 
@@ -337,6 +338,7 @@ impl Supplied {
             pool: Box::new(recorded.clone()),
             skills: Box::new(recorded.clone()),
             attestations: Box::new(recorded.clone()),
+            runners: Box::new(Absent),
             preparations: Arc::new(Absent),
         }
     }
@@ -473,6 +475,10 @@ impl Daemon for Supplied {
 
     fn attestations(&self) -> &dyn Attestations {
         &*self.attestations
+    }
+
+    fn runners(&self) -> &dyn Runners {
+        &*self.runners
     }
 
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations> {
