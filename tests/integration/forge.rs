@@ -1285,13 +1285,15 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
         responses
     };
     fixture.respond(discussion(json!({"body": threads(json!([{"databaseId": 5}]))})));
-    let pr = ["--space", &fixture.id("topic"), "8"];
+    let space = fixture.id("topic");
+    let pr = ["--space", &space, "8"];
 
-    let unanswered = fixture.run(&[&["pr", "resolve", "2"][..], &pr].concat());
+    let unanswered = fixture.run(&["resolve", "pr8/post2", "--space", &space]);
     assert!(!unanswered.status.success(), "{}", printed(&unanswered));
     assert!(writes(&fixture).is_empty());
 
-    fixture.ok(&[&["pr", "resolve", "2", "--body", "Fixed"][..], &pr].concat());
+    fixture.ok(&[&["pr", "reply", "2", "--body", "Fixed"][..], &pr].concat());
+    fixture.ok(&["resolve", "pr8/post2", "--space", &space, "--yes"]);
     let sent = writes(&fixture);
     assert_eq!(
         sent[0],
@@ -1302,7 +1304,7 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
 
     let replied = json!({"body": threads(json!([{"databaseId": 5}, {"databaseId": 6}]))});
     fixture.respond(discussion(replied));
-    fixture.ok(&[&["pr", "resolve", "3"][..], &pr].concat());
+    fixture.ok(&["resolve", "pr8/post3", "--space", &space]);
     fixture.requests();
 
     let first_page = threads(json!([{"databaseId": 5}]));
@@ -1314,7 +1316,7 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
     // The post's lookup and its thread's each read both pages.
     let pages = [json!({"body": first_page_more}), next_page];
     fixture.respond(discussion(json!([pages.clone(), pages].concat())));
-    fixture.ok(&[&["pr", "resolve", "3", "--yes"][..], &pr].concat());
+    fixture.ok(&["resolve", "pr8/post3", "--space", &space, "--yes"]);
     let sent: Vec<_> = (fixture.requests().into_iter())
         .filter(|request| request[0] == "POST graphql")
         .collect();
@@ -1352,7 +1354,7 @@ fn forgejo_threads_take_replies_but_cannot_be_resolved() {
         ])),
         "{requests:?}"
     );
-    let refused = fixture.run(&[&["pr", "resolve", "2", "--body", "Kept"][..], &pr].concat());
+    let refused = fixture.run(&["resolve", "pr8/post2", "--space", &fixture.id("topic")]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(
         fixture
@@ -6327,7 +6329,7 @@ fn item_commands_act_from_a_registered_checkout() {
     let reviewers = in_checkout(&["--json", "pr", "reviewers", "8"]);
     let reviewers: Value = serde_json::from_slice(&reviewers.stdout).unwrap();
     assert_eq!(reviewers[0]["name"], "kim", "{reviewers}");
-    let resolved = in_checkout(&["--json", "pr", "resolve", "3", "8"]);
+    let resolved = in_checkout(&["--json", "resolve", "pr8/post3"]);
     assert!(resolved.status.success(), "{}", printed(&resolved));
     fixture.respond(json!({
         "GET repos/team/tool/labels?per_page=100&page=1": {"body": [{"name": "bug"}]},

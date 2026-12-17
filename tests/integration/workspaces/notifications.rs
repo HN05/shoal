@@ -1348,7 +1348,7 @@ fn agents_withdraw_threads_they_no_longer_need_answered() {
         ],
     );
     let id = asked["selector"].as_str().unwrap().to_owned();
-    let output = scoped_command(&fixture, "asker", &["thread", "resolve", &id, "withdrawn"]);
+    let output = scoped_command(&fixture, "asker", &["resolve", &id, "withdrawn"]);
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(
         fixture.ok(&["thread", "list"]),
@@ -1401,10 +1401,10 @@ fn a_chats_agent_asks_the_user_and_reads_the_answer_in_its_inbox() {
             .is_some_and(|message| message.contains("Postgres")),
         "{messages}"
     );
-    in_chat(&["thread", "resolve", &id, "answered"]);
+    in_chat(&["resolve", &id, "answered"]);
     let other = in_chat(&["thread", "open", "Which cache?"]);
     let other = other["selector"].as_str().unwrap().to_owned();
-    in_chat(&["thread", "resolve", &other, "withdrawn"]);
+    in_chat(&["resolve", &other, "withdrawn"]);
     assert_eq!(
         fixture.ok(&["thread", "list"]),
         serde_json::json!({"threads": [], "omitted": 0})
@@ -1445,7 +1445,7 @@ fn a_request_about_code_shows_it_where_it_went_and_ends_done() {
         serde_json::json!({"start": 2, "end": 5})
     );
     assert_eq!(code["state"], "changed", "{viewed}");
-    let done = fixture.ok(&["thread", "resolve", &id, "done"]);
+    let done = fixture.ok(&["resolve", &id, "done"]);
     assert_eq!(done["resolution"]["outcome"], "done", "{done}");
 }
 

@@ -236,7 +236,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
     match (id, parent, name) {
         ("number" | "duplicate_of_approval", _, "approvals")
         | ("number", "approvals", "withdraw") => Some(Target::ApprovalRequests),
-        ("thread", _, _) | ("of", "thread", "resolve") => Some(Target::Threads),
+        ("thread", _, _) | ("of", "", "resolve") => Some(Target::Threads),
         ("action", "", "send") => Some(Target::SurfaceActions),
         ("name", "", "run") => Some(Target::Commands),
         ("repository" | "repository_override" | "repo", _, _) => Some(Target::Repositories),
@@ -357,6 +357,7 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
             bare(&[Issue, Pr])
         }
         ("id", "alert", "withdraw") => one(&[Alert]),
+        ("conversation", "", _) => one(&[Thread, Post, Issue, Pr]),
         // A space starts work on an issue it links, which completes by its
         // bare number instead.
         ("issue", "", "start" | "create") | ("issue", "convert", "workspace") => return None,

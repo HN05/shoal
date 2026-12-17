@@ -15,7 +15,13 @@ pub enum CoordinationCommand {
     /// To reply in a thread, give the thread number first. With --in-chat, Shoal sends your
     /// final message when the turn ends.
     Send(SendArgs),
-    /// Open, forward, resolve or list conversations.
+    /// Settle a thread with an outcome, or resolve a PR's review thread.
+    ///
+    /// A thread's opener resolves it, or its holder one Shoal opened, such
+    /// as a review's finding. A review comment's post, such as pr42/post5,
+    /// resolves its review thread. --undo reopens either.
+    Resolve(crate::cli::args::conversations::ResolveArgs),
+    /// Open, forward or list conversations.
     Thread {
         #[command(subcommand)]
         command: crate::cli::args::threads::ThreadCommand,

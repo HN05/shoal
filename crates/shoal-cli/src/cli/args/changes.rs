@@ -423,10 +423,6 @@ pub enum PrCommand {
     React(PrReactArgs),
     /// Reply in the thread of a review comment.
     Reply(PrReplyArgs),
-    /// Resolve the thread of a review comment, after replying with the body given.
-    Resolve(PrResolveArgs),
-    /// Unresolve the thread of a review comment.
-    Unresolve(PrUnresolveArgs),
     /// Close a PR without merging it.
     Close(PrCloseArgs),
     /// Reopen a closed PR.
@@ -510,28 +506,6 @@ pub struct PrReplyArgs {
     pub item: ItemSelector,
     #[command(flatten)]
     pub body: BodyArgs,
-}
-
-#[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
-pub struct PrResolveArgs {
-    /// Post number of any comment in the thread, as `shoal view` shows it.
-    pub post: u32,
-    #[command(flatten)]
-    pub item: ItemSelector,
-    #[command(flatten)]
-    pub body: BodyArgs,
-    #[command(flatten)]
-    pub confirmation: ConfirmationArgs,
-}
-
-#[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
-pub struct PrUnresolveArgs {
-    /// Post number of any comment in the thread, as `shoal view` shows it.
-    pub post: u32,
-    #[command(flatten)]
-    pub item: ItemSelector,
 }
 
 #[derive(Debug, Args)]

@@ -570,7 +570,7 @@ fn a_remote_switch_assigns_coordinator_edits_and_preserves_the_worker_selection(
     let explicit = parent(&["thread", "switch", "--space", &space, &asked]);
     assert_eq!(explicit["selector"], asked, "{explicit}");
     parent(&["send", &asked, "SQLite"]);
-    worker(&["thread", "resolve", &asked, "answered"]);
+    worker(&["resolve", &asked, "answered"]);
     let after = record_file(&hub, &coordinator, "unrelated.txt");
     assert!(after.get("thread").is_none(), "{after}");
     assert_eq!(parent(&["thread", "switch"]), Value::Null);
@@ -628,7 +628,7 @@ fn a_thread_resolves_as_a_duplicate_of_one_on_another_machine() {
     let unknown = format!("s{}/t9", listed_number(&hub, &child));
     let mut command = hub.command();
     command.args(["run", "--workspace", &coordinator, "--", shoal_binary()]);
-    let refused = ["thread", "resolve", &own, "duplicate", "--of", &unknown];
+    let refused = ["resolve", &own, "duplicate", "--of", &unknown];
     let output = hub.output(command.args(["--json"]).args(refused));
     let text = printed(&output).to_string();
     assert!(!output.status.success(), "{text}");
@@ -637,7 +637,7 @@ fn a_thread_resolves_as_a_duplicate_of_one_on_another_machine() {
         "{text}"
     );
     assert!(!text.contains(&format!("unknown thread {own}")), "{text}");
-    let resolve = ["thread", "resolve", &own, "duplicate", "--of", &asked];
+    let resolve = ["resolve", &own, "duplicate", "--of", &asked];
     let resolved = ok_in(&hub, &coordinator, &resolve);
     assert_eq!(resolved["resolution"]["outcome"], "duplicate", "{resolved}");
 }
@@ -676,7 +676,7 @@ fn a_coordinator_reviews_its_child_on_another_machine() {
     message_with(&laptop, &child, "Call it retries");
     ok_in(&laptop, &child, &["send", &number, "Renamed"]);
     message_with(&hub, &coordinator, "Renamed");
-    let resolved = ok_in(&hub, &coordinator, &["thread", "resolve", &number, "fixed"]);
+    let resolved = ok_in(&hub, &coordinator, &["resolve", &number, "fixed"]);
     assert_eq!(resolved["resolution"]["outcome"], "fixed", "{resolved}");
 }
 

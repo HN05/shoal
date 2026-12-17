@@ -1,7 +1,5 @@
 use crate::cli::args::space_arg::SpaceArg;
-use crate::cli::args::threads::{
-    ThreadForwardArgs, ThreadInviteArgs, ThreadOpenArgs, ThreadResolveArgs,
-};
+use crate::cli::args::threads::{ThreadForwardArgs, ThreadInviteArgs, ThreadOpenArgs};
 use crate::cli::ui::Acting;
 use crate::cli::{
     context::CommandContext,
@@ -92,12 +90,6 @@ impl LeafCommand for ThreadForwardArgs {
 
 impl LeafCommand for ThreadInviteArgs {
     const PATH: &'static [&'static str] = &["thread", "invite"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Thread;
-}
-
-impl LeafCommand for ThreadResolveArgs {
-    const PATH: &'static [&'static str] = &["thread", "resolve"];
     const EFFECT: Effect = Effect::Action;
     type Output = Thread;
 }
@@ -201,8 +193,8 @@ pub(super) async fn invite(
     Ok(0)
 }
 
-pub(super) async fn resolve(
-    ctx: &CommandContext<ThreadResolveArgs>,
+pub(super) async fn resolve<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
     number: ThreadNumber,
     resolving: Resolving,
 ) -> Result<i32> {

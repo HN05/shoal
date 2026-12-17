@@ -137,29 +137,6 @@ def remove(
     )
 
 
-def resolve(
-    thread: Text,
-    outcome: Optional[Literal["answered", "done", "fixed", "false-positive", "wont-fix", "deferred", "duplicate", "withdrawn", "closed", "dismissed"]] = None,
-    *,
-    of: Optional[Text] = None,
-    reason: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    undo: bool = False,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Thread:
-    return _runtime.call(
-        "thread resolve",
-        [
-            _runtime.value("--of", of),
-            _runtime.value("--reason", reason),
-            _runtime.value("--issue", issue),
-            _runtime.switch("--undo", undo),
-        ],
-        [thread, outcome],
-        stdin=stdin,
-    )
-
-
 def switch(
     thread: Optional[Text] = None,
     *,

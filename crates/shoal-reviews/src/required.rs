@@ -251,9 +251,7 @@ fn influence(review: &Review) -> String {
 
 fn unresolved(review: &Review, head: &CommitId) -> String {
     let resolves = match review.author {
-        Author::Reviewer { .. } => {
-            "has unresolved findings; resolve each with shoal thread resolve"
-        }
+        Author::Reviewer { .. } => "has unresolved findings; resolve each with shoal resolve",
         Author::User | Author::Space { .. } => "has unresolved comments, which its writer resolves",
         Author::Forge { .. } => {
             "has unresolved comments from the forge, which settle as their forge threads do or \

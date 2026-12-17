@@ -22,6 +22,9 @@
       ],
       "type": "object"
     },
+    "BranchName": {
+      "type": "string"
+    },
     "CloseCause": {
       "enum": [
         "completion",
@@ -393,6 +396,75 @@
         }
       ]
     },
+    "Item": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ItemState"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "kind",
+        "number",
+        "url",
+        "title",
+        "state",
+        "labels",
+        "assignees",
+        "milestone"
+      ],
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
     "ItemNumber": {
       "properties": {
         "item": {
@@ -413,6 +485,17 @@
         "number"
       ],
       "type": "object"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "ItemState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
     },
     "Lines": {
       "properties": {
@@ -614,6 +697,35 @@
         "created_at",
         "sender",
         "text"
+      ],
+      "type": "object"
+    },
+    "PrSummary": {
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "head_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "head",
+        "base",
+        "draft"
       ],
       "type": "object"
     },
@@ -959,6 +1071,130 @@
       "type": "integer"
     },
     "Surface": {},
+    "Thread": {
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/EditEntry"
+          },
+          "type": "array"
+        },
+        "finding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Finding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "holder": {
+          "$ref": "#/$defs/Holder"
+        },
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/ThreadHold"
+          },
+          "type": "array"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ThreadKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "numbers": {
+          "items": {
+            "$ref": "#/$defs/PartyNumber"
+          },
+          "type": "array"
+        },
+        "opener": {
+          "$ref": "#/$defs/Sender"
+        },
+        "opener_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "posts": {
+          "items": {
+            "$ref": "#/$defs/Post"
+          },
+          "type": "array"
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resolution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selector": {
+          "type": "string"
+        },
+        "settling": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Settling"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "working": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "space_number",
+        "item",
+        "selector",
+        "space_id",
+        "space",
+        "kind",
+        "name",
+        "opener",
+        "holder",
+        "created_at"
+      ],
+      "type": "object"
+    },
     "ThreadHold": {
       "oneOf": [
         {
@@ -1072,127 +1308,13 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "created_at": {
-      "$ref": "#/$defs/UnixTime"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Thread"
     },
-    "edits": {
-      "items": {
-        "$ref": "#/$defs/EditEntry"
-      },
-      "type": "array"
-    },
-    "finding": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Finding"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "held": {
-      "type": "boolean"
-    },
-    "holder": {
-      "$ref": "#/$defs/Holder"
-    },
-    "holds": {
-      "items": {
-        "$ref": "#/$defs/ThreadHold"
-      },
-      "type": "array"
-    },
-    "id": {
-      "format": "int64",
-      "type": "integer"
-    },
-    "item": {
-      "format": "uint32",
-      "minimum": 0,
-      "type": "integer"
-    },
-    "kind": {
-      "$ref": "#/$defs/ThreadKind"
-    },
-    "name": {
-      "type": "string"
-    },
-    "numbers": {
-      "items": {
-        "$ref": "#/$defs/PartyNumber"
-      },
-      "type": "array"
-    },
-    "opener": {
-      "$ref": "#/$defs/Sender"
-    },
-    "opener_space": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ThreadSpace"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "posts": {
-      "items": {
-        "$ref": "#/$defs/Post"
-      },
-      "type": "array"
-    },
-    "resolution": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Resolution"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "selector": {
-      "type": "string"
-    },
-    "settling": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Settling"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "space": {
-      "$ref": "#/$defs/SpaceName"
-    },
-    "space_id": {
-      "$ref": "#/$defs/SpaceId"
-    },
-    "space_number": {
-      "$ref": "#/$defs/SpaceNumber"
-    },
-    "working": {
-      "type": "boolean"
+    {
+      "$ref": "#/$defs/Item"
     }
-  },
-  "required": [
-    "id",
-    "space_number",
-    "item",
-    "selector",
-    "space_id",
-    "space",
-    "kind",
-    "name",
-    "opener",
-    "holder",
-    "created_at"
   ],
-  "title": "Thread",
-  "type": "object"
+  "title": "Conversed"
 }

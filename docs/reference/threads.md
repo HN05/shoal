@@ -12,8 +12,8 @@ shoal send <thread> --action ID [--value KEY=VALUE]...  # Answer the other side'
 shoal send <thread> --in-chat        # The turn's final message in the chat is the post
 shoal thread forward <thread> [--space S] [--note "<text>"] [--unlink]
 shoal thread invite <thread> <space>... [--note "<text>"]
-shoal thread resolve <thread> <outcome> [--of <thread> | --reason R]
-shoal thread resolve <thread> --undo
+shoal resolve <thread> <outcome> [--of <thread> | --reason R]
+shoal resolve <thread> --undo
 shoal thread list [--space S] [--state open|resolved|all] [-p]
 shoal thread switch [<thread> | --none] [--space S]
 shoal thread add <thread> <edit>... [--space S]
@@ -317,7 +317,7 @@ another machine, are refused.
 
 ## Resolve
 
-`shoal thread resolve` settles a thread with an outcome its kind takes:
+`shoal resolve` settles a thread with an outcome its kind takes:
 
 - `answered`, for a question.
 - `done`, for a request whose work its opener accepted.

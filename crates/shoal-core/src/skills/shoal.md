@@ -560,7 +560,7 @@ shoal pr open [--title T] [--body-file F] [--label L] [--draft]
 shoal pr edit --title T --add-label L --no-draft
 shoal pr comment --body-file F [--attach FILE]
 shoal pr reply <post> --body-file F
-shoal pr resolve <post> --body-file F
+shoal resolve pr<N>/post<M>             # The review thread of that comment; --undo reopens it
 shoal pr react +1 [--post <post>] [--remove]
 shoal pr review [<number>] --comment --body-file F --line PATH:LINE 'text'
 shoal issue open --title T --body-file F [--link] [--repo OWNER/NAME] [--blocker ITEM]
@@ -593,7 +593,7 @@ PR's diff as its forge serves it, which `git apply` accepts, in a workspace or a
 chat.
 
 `shoal view` numbers each comment as a post. `reply` answers in the thread
-of a review comment's post, and `resolve` replies and then resolves the
+of a review comment's post, and `shoal resolve pr<N>/post<M>` resolves that
 thread.
 `view --json` lists reactions.
 
@@ -876,11 +876,11 @@ shoal review cancel [<review>]
 shoal review publish [<review>]     # Post a finished review on its PR
 shoal thread switch s3/t1           # Your edits from now on fix finding s3/t1
 shoal send s3/t6 "Only on empty input?"  # The reviewer answers in the thread
-shoal thread resolve s3/t1 fixed
-shoal thread resolve s3/t2 false-positive --reason "The caller checks the length"
-shoal thread resolve s3/t3 wont-fix --reason "..."
-shoal thread resolve s3/t4 deferred --issue 1240
-shoal thread resolve s3/t5 duplicate --of s3/t2
+shoal resolve s3/t1 fixed
+shoal resolve s3/t2 false-positive --reason "The caller checks the length"
+shoal resolve s3/t3 wont-fix --reason "..."
+shoal resolve s3/t4 deferred --issue 1240
+shoal resolve s3/t5 duplicate --of s3/t2
 ```
 
 `review request` asks a reviewer for a review of the committed HEAD.
@@ -899,7 +899,7 @@ workspace and numbered in its space. Its opening post points at the reviewed
 lines. Once the review is submitted, its summary and all its threads reach
 the workspace's agent in one message, and its coordinator as one line.
 
-The holder resolves a finding's thread with `thread resolve` and an outcome,
+The holder resolves a finding's thread with `resolve` and an outcome,
 or posts in it with `send`, which wakes the reviewer to answer there. A
 blocker resolved as `false-positive`, `wont-fix`, `deferred` or
 `withdrawn` stays open
@@ -1005,8 +1005,8 @@ shoal send <thread> --action <ID> [--value KEY=VALUE]  # Answer the other side's
 shoal send <thread> --in-chat        # Your turn's final message is the post
 shoal thread forward <thread> [--space <space>] [--note "<text>"] [--unlink]
 shoal thread invite <thread> <space>... [--note "<text>"]  # 0 for the user
-shoal thread resolve <thread> answered   # A request: done; any: duplicate --of, withdrawn --reason
-shoal thread resolve <thread> --undo
+shoal resolve <thread> answered   # A request: done; any: duplicate --of, withdrawn --reason
+shoal resolve <thread> --undo
 shoal thread list [--space <space>] [--state open|resolved|all]
 shoal view <thread>
 shoal link s3/t2 related

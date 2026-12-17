@@ -78,6 +78,12 @@ Shoal refuses a request only for one of these reasons:
 - it would lose or damage work,
 - it cannot be done at all.
 
+For example, `shoal resolve` refuses an issue or a PR itself. No forge
+resolves an item, only a review thread on a PR's lines, and closing the item
+is a different change with its own command. It refuses an option only a
+Shoal thread has, such as an outcome, on a forge's thread, which has
+nowhere to keep it.
+
 A limit of how Shoal is built is no such reason, such as a code path that one
 kind of caller does not take. Neither is a view of where a setting or action
 belongs, or of what the user ought to want. Shoal supports such a request

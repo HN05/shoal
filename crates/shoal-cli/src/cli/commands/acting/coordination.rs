@@ -45,8 +45,10 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
         CoordinationCommand::Sleep(_) => sleep::sleeping(),
         CoordinationCommand::Done(DoneArgs { undo: true, .. }) => spaces::undoing(),
         CoordinationCommand::Done(_) => spaces::marking(),
-        // Edits and alerts are the caller's own or picked by number.
-        CoordinationCommand::Edits(EditsArgs {
+        // Edits and alerts are the caller's own or picked by number, and a
+        // conversation by its selector.
+        CoordinationCommand::Resolve(_)
+        | CoordinationCommand::Edits(EditsArgs {
             command: None | Some(EditCommand::Claim(_) | EditCommand::Unclaim(_)),
             ..
         })
@@ -62,7 +64,6 @@ fn thread(command: &ThreadCommand) -> Option<Acting> {
         ThreadCommand::Open(ThreadOpenArgs { kind, .. }) => Some(threads::opening(*kind)),
         ThreadCommand::Forward(_)
         | ThreadCommand::Invite(_)
-        | ThreadCommand::Resolve(_)
         | ThreadCommand::Switch(_)
         | ThreadCommand::Add(_)
         | ThreadCommand::Remove(_)

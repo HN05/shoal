@@ -20,6 +20,7 @@ from .types import (
     Checkpoint,
     CommandDefinition,
     ConflictCheck,
+    Conversed,
     Created,
     Delivered,
     Directory,
@@ -663,6 +664,33 @@ def reparent(
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Reparented:
     return _runtime.call("reparent", [], [space, parent], stdin=stdin)
+
+
+def resolve(
+    conversation: Text,
+    outcome: Optional[Literal["answered", "done", "fixed", "false-positive", "wont-fix", "deferred", "duplicate", "withdrawn", "closed", "dismissed"]] = None,
+    *,
+    space: Optional[Text] = None,
+    of: Optional[Text] = None,
+    reason: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    undo: bool = False,
+    yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Conversed:
+    return _runtime.call(
+        "resolve",
+        [
+            _runtime.value("--space", space),
+            _runtime.value("--of", of),
+            _runtime.value("--reason", reason),
+            _runtime.value("--issue", issue),
+            _runtime.switch("--undo", undo),
+            _runtime.switch("--yes", yes),
+        ],
+        [conversation, outcome],
+        stdin=stdin,
+    )
 
 
 def restart(

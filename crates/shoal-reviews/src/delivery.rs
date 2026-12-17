@@ -131,7 +131,7 @@ fn findings_message(review: &Review) -> String {
     let message = format!("{id} finished: {counts}. {summary}");
     let ending = format!(
         "\n\nEach finding is a thread you hold. Before fixing one, run shoal thread switch \
-         <thread> so the edits you make are its; then resolve it with shoal thread resolve \
+         <thread> so the edits you make are its; then resolve it with shoal resolve \
          <thread> fixed, false-positive or wont-fix with --reason, or deferred with --issue. \
          Discuss one with the reviewer with shoal send <thread>; leave one that needs the \
          user's decision unresolved and ask in a thread with shoal thread open.\n\n\
@@ -188,7 +188,7 @@ fn series_message(series: &[Review]) -> String {
         "\n\nEach finding is a thread you hold, on the commit it names. Before fixing one, run \
          shoal thread switch <thread> so the edits you make are its; fix it in that commit, with \
          git commit --fixup <commit> and then git rebase --autosquash, so the next review checks \
-         that commit's new version. Resolve it with shoal thread resolve <thread> fixed, \
+         that commit's new version. Resolve it with shoal resolve <thread> fixed, \
          false-positive or wont-fix with --reason, or deferred with --issue. Discuss one with the \
          reviewer with shoal send <thread>; leave one that needs the user's decision unresolved \
          and ask in a thread with shoal thread open.\n\n{AUTOMATED_NOTE}"

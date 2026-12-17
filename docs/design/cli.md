@@ -45,6 +45,11 @@ space's agents through `resume`'s operation, in the same run, so the space comes
 back in one command. `restore` refuses a space that is not removed and names
 `resume`.
 
+`shoal resolve` takes a conversation: a Shoal thread, or a PR's post that
+belongs to a review thread. A Shoal thread resolves with an outcome, and a
+review thread resolves without one. An issue or PR closes instead, as
+[refusals](overview.md#when-shoal-refuses-a-request) say.
+
 A workspace's and a chat's overview and sections come through one path. Both
 thus show their links, completion, sessions and what waits for the user alike.
 The daemon reads a status line's PRs on each request and keeps a failed lookup

@@ -157,8 +157,8 @@ shoal pr edit --title "Fix login" --add-label bug --draft
 shoal pr comment --body-file notes.md
 shoal pr comment --body-file notes.md --attach shot.png --attach 'demo.mp4#Login flow'
 shoal pr comment --edit 3 --body-file fixed.md  # replace the body of post 3
-shoal pr reply 4 --body-file why.md     # in the thread of review comment post4
-shoal pr resolve 4 --body-file why.md   # reply, then resolve; unresolve reopens
+shoal pr reply 5 --body-file why.md     # in the thread of review comment post5
+shoal resolve pr12/post5                # resolve that thread; --undo reopens it
 shoal pr react +1 --post 3
 shoal pr close 12                   # reopen works the same way
 shoal pr reviewers 12               # users and teams who can review PR 12
@@ -427,15 +427,15 @@ that the comment belongs to the item and that the login Shoal acts as wrote it.
 A comment that already has the new body stays unchanged. Watches do not report a
 workspace process's edit back.
 
-`pr reply`, `pr resolve` and `pr unresolve` take the ID of any comment in a
-review thread, as `shoal view` shows it, before the PR's number or URL:
+`shoal view` numbers an issue's or PR's posts: its body is post 1, and its
+comments and review comments follow in the order they were made. `pr reply`
+takes the post number of any comment in a review thread, before the PR's
+number or URL, and answers in the thread from `--body` or `--body-file`.
 
-- `reply` answers in the thread, from `--body` or `--body-file`.
-- `resolve` resolves the thread. Given a body, it first posts the body as a
-  reply.
-- `unresolve` reopens the thread.
-
-Resolving a thread that has no reply asks for confirmation. `--yes` skips it.
+`shoal resolve pr12/post5` resolves the review thread of that post, and
+`--undo` reopens it. Resolving a thread that has no reply asks for
+confirmation. `--yes` skips it. An issue or PR itself resolves no thread:
+close it with `pr close` or `issue close`.
 
 ### Reactions
 

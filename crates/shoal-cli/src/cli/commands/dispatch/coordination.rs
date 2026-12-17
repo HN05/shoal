@@ -8,7 +8,7 @@ use crate::cli::{
         },
         threads::ThreadCommand,
     },
-    commands::{alerts, edits, files, progress, send, sleep, spaces, threads},
+    commands::{alerts, conversations, edits, files, progress, send, sleep, spaces, threads},
     context::Context,
     ui,
 };
@@ -19,6 +19,7 @@ pub(in crate::cli::commands) async fn run(
 ) -> Result<i32> {
     match command {
         CoordinationCommand::Send(args) => send_args(ctx, args).await,
+        CoordinationCommand::Resolve(args) => conversations::resolve(ctx, args).await,
         CoordinationCommand::Thread { command } => thread(ctx, command).await,
         CoordinationCommand::Edits(args) => edits_args(ctx, args).await,
         CoordinationCommand::Alert { command } => match command {
@@ -200,11 +201,6 @@ async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
             let ctx = ctx.typed(&args);
             let spaces = ui::given_spaces(&ctx, args.spaces, Default::default()).await?;
             threads::invite(&ctx, args.thread, spaces, args.note).await
-        }
-        ThreadCommand::Resolve(args) => {
-            let ctx = ctx.typed(&args);
-            let resolving = threads::resolving(args.outcome, args.data, args.undo)?;
-            threads::resolve(&ctx, args.thread, resolving).await
         }
         ThreadCommand::List(args) => {
             let ctx = ctx.typed(&args);
