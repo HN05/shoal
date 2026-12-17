@@ -1,8 +1,12 @@
 use std::io::SeekFrom;
 
-use anyhow::Context as _;
-use http_body_util::BodyExt as _;
-use hyper::{Request, Response, StatusCode, body::Incoming, header::CONTENT_RANGE};
+use anyhow::{Context as _, anyhow};
+use http_body_util::{BodyExt as _, LengthLimitError, Limited};
+use hyper::{
+    Request, Response, StatusCode,
+    body::{Body as HttpBody, Incoming},
+    header::CONTENT_RANGE,
+};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::io::{AsyncSeekExt as _, AsyncWriteExt as _};
@@ -17,7 +21,11 @@ use super::{
 };
 use crate::time::UnixTime;
 
-#[derive(Deserialize)]
+/// The most a reservation's body holds, far above its key and version, so
+/// a job cannot make the daemon buffer more.
+const RESERVATION_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Deserialize)]
 struct Reservation {
     key: String,
     version: String,
@@ -32,9 +40,7 @@ pub(super) async fn reserve(job: &Job, body: Incoming) -> Result<Response<Body>,
             "a run on no ref saves no entry",
         ));
     };
-    let body = body.collect().await?.to_bytes();
-    let reservation: Reservation = serde_json::from_slice(&body)
-        .map_err(|error| Refusal(StatusCode::BAD_REQUEST, error.into()))?;
+    let reservation = read_reservation(body).await?;
     let now = UnixTime::now();
     let entry = Entry {
         key: reservation.key.to_lowercase(),
@@ -47,6 +53,25 @@ pub(super) async fn reserve(job: &Job, body: Incoming) -> Result<Response<Body>,
     let entries = job.entries.clone();
     let id = blocking(move || entries.reserve(&entry)).await?;
     Ok(json_response(StatusCode::OK, &json!({"cacheId": id.get()})))
+}
+
+/// The reservation `body` holds, refused past [`RESERVATION_BYTES`].
+async fn read_reservation<B>(body: B) -> Result<Reservation, Refusal>
+where
+    B: HttpBody,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let body = match Limited::new(body, RESERVATION_BYTES).collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(error) if error.is::<LengthLimitError>() => {
+            return Err(refuse(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "the reservation is too large",
+            ));
+        }
+        Err(error) => return Err(anyhow!("read the reservation: {error}").into()),
+    };
+    serde_json::from_slice(&body).map_err(|error| Refusal(StatusCode::BAD_REQUEST, error.into()))
 }
 
 /// Write a chunk of entry `id`'s archive at the offset its Content-Range
@@ -101,3 +126,6 @@ async fn uploading(job: &Job, id: EntryId) -> Result<Entry, Refusal> {
     }
     Ok(entry)
 }
+
+#[cfg(test)]
+mod tests;
