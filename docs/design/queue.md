@@ -176,18 +176,17 @@ rather than the sum of the margins. A build the pass leaves out, as a stopped
 run before healthy readings recover, does not join the pool. A booking counts
 the booked build, and a build passing it, at its whole margin, since the
 builds that end by the booking leave a smaller pool, beside which a margin
-adds more.
+adds more. Its pool holds the margins of the builds the pass started before
+it too, as running builds whose ends nothing predicts yet, so a running
+build's end releases only what it frees beside them.
 
 A running CI job takes no rank in the stop order, since it stops last. Its
 claim keeps the band admission let it start in, so its jobs' grants weigh
 it against a booking after a daemon restart as before.
 
 Pooling lets a machine partly busy with long builds start more beside them,
-and grants their jobservers more tokens. A replay of a day on a 24 GiB
-machine cut the time work waited for memory or behind a booking by 7% and
-39%, and pauses for higher-ranked work from 23 to 14, with no more
-protection stops. Builds of one repository that change together miss
-together, which pooling does not see. Protection stays the backstop for
+and grants their jobservers more tokens. Builds of one repository that
+change together miss together, which pooling does not see. Protection stays the backstop for
 that, and a stop past a build's estimate raises it.
 
 ### Memory outside Shoal
@@ -939,12 +938,14 @@ any command:
   and the job it lets start fits what the pass leaves free beside the
   running work without displacing any. Below a booking, it fits beside the
   booked build or its command is predicted to end first, as a build that
-  passes a booking does. A build of the booked build's band or above needs
-  only the free memory: running work goes before waiting work of its band,
-  so its jobs take memory the booked build waits for, as its own memory
-  does. The booked build then waits at most until those builds end, since
-  no build starts past its booking. Behind a build without an estimate,
-  none grows.
+  passes a booking does. A build of the booked build's band or above passes
+  the booking whatever its end: running work goes before waiting work of its
+  band, so its jobs take memory the booked build waits for, as its own
+  memory does. Unless it is predicted to end before the booking, its job
+  leaves the booked build that much less beside it, so a lower-ranked build
+  cannot take the same spare. The booked build then waits at most until
+  those builds end, since no build starts past its booking. Behind a build
+  without an estimate, none grows.
 - A command gets at most a token for each core beside its own job.
 - Where the running work's reservations pass what is free, the
   lowest-ranked commands lose tokens until they no longer do.

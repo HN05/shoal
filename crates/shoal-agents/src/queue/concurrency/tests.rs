@@ -681,3 +681,45 @@ fn a_higher_ranked_build_s_growth_leaves_less_beside_the_booking() {
     };
     assert_eq!(jobs.grants(room, &[]).tokens, [(high.0, 2)]);
 }
+
+/// Growth of a higher-ranked build predicted to end before the booking has
+/// given its jobs back by then, so the booked build keeps its whole spare,
+/// and a lower-ranked build's job still fits beside it.
+#[test]
+fn growth_that_ends_before_the_booking_leaves_its_spare_whole() {
+    use shoal_protocol::priority::Priority;
+    let costing = |name: &str, job_cost, ends_in| {
+        let (_, controlled) = build(name, 1);
+        let controlled = Controlled {
+            per_job: PerJob {
+                job_cost,
+                ..controlled.per_job
+            },
+            ends_in,
+            ..controlled
+        };
+        (Build::Run(id(name)), controlled)
+    };
+    let high = costing("high", 3 * GIB, Some(Duration::from_secs(60)));
+    let low = costing("low", 2 * GIB, None);
+    let jobs = JobsOfBuilds {
+        bands: HashMap::from([
+            (high.0.clone(), ranked(Priority::URGENT)),
+            (low.0.clone(), ranked(Priority::LOW)),
+        ]),
+        token_cap: 15,
+        ..JobsOfBuilds::new(
+            vec![high.clone(), low.clone()],
+            (Memory::Healthy, Vec::new()),
+        )
+    };
+    let room = Room {
+        booking: Some(Booking::At {
+            after: Duration::from_secs(600),
+            spare: 4 * GIB - 1,
+        }),
+        booked_band: Some(ranked(Priority::NORMAL)),
+        ..room(6 * GIB + 1)
+    };
+    assert_eq!(jobs.grants(room, &[]).tokens, [(high.0, 2), (low.0, 2)]);
+}
