@@ -56,8 +56,6 @@ impl Fixture {
     }
 }
 
-/// Fail unless `value` is what the published schema of `method`'s result
-/// describes.
 impl Client {
     /// The next notification, keeping responses that come first.
     async fn notification(&mut self) -> Value {

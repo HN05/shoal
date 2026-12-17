@@ -66,7 +66,6 @@ fn without_null_sizes(mut entry: Value) -> Value {
     entry
 }
 
-/// Fail unless `public` is `entry` in the public representation.
 fn assert_public(entry: &Value, public: &Value) {
     assert_eq!(public["id"], json!(entry["id"].to_string()), "{public}");
     match &entry["size"] {

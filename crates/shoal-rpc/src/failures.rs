@@ -70,7 +70,6 @@ impl Failure {
         }
     }
 
-    /// What `error`, a call's failure, reports.
     pub fn of(error: &anyhow::Error) -> Self {
         if let Some(refused) = error.downcast_ref::<Refused>() {
             return Self::new(refused.code, None);

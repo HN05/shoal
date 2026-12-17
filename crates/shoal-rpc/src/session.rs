@@ -93,7 +93,6 @@ impl Connection {
         Outgoing::notification(name, params)
     }
 
-    /// The error that answers a call that failed with `error`.
     pub(crate) fn failure(&self, error: &anyhow::Error) -> ErrorObject {
         self.error(Failure::of(error), format!("{error:#}"))
     }
