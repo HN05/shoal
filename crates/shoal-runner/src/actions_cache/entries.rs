@@ -17,7 +17,6 @@ const UPLOAD: &str = "upload";
 const ARCHIVE: &str = "archive";
 
 /// The entries in one repository's directory.
-/// The entries a directory holds.
 #[derive(Debug, Default)]
 pub struct Listing {
     pub entries: Vec<(EntryId, Entry)>,
