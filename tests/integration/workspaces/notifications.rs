@@ -1054,7 +1054,7 @@ fn a_turns_end_shows_when_the_agents_prompt_cache_expires() {
         ])
         .arg(concat!(
             r#""$0" internal agent-state idle --ends-turn claude >/dev/null && "#,
-            r#""$0" status --json"#
+            r#""$0" list --json"#
         ))
         .arg(support::shoal_binary())
         .env("CLAUDE_CODE_PROMPT_CACHE_TTL", "5m")
@@ -1062,7 +1062,10 @@ fn a_turns_end_shows_when_the_agents_prompt_cache_expires() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
     let status: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let state = &status["workspace"]["agent_state"];
+    let id = fixture.id("cached");
+    let mut listed = status.as_array().into_iter().flatten();
+    let cached = listed.find(|space| space["id"] == id.as_str());
+    let state = &cached.unwrap_or_else(|| panic!("{status}"))["agent_state"];
     assert_eq!(
         state["prompt_cache_expires_at"].as_i64(),
         state["since"].as_i64().map(|since| since + 300),

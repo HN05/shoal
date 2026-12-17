@@ -508,8 +508,7 @@ fn a_chat_can_answer_a_remote_worker_without_switching_edits() {
 }
 
 fn record_file(machine: &Base, space: &str, file: &str) -> Value {
-    let status = machine.ok(&["status", space]);
-    let root = PathBuf::from(status["workspace"]["path"].as_str().unwrap());
+    let root = PathBuf::from(machine.space(space)["path"].as_str().unwrap());
     let scope = scope_of(machine, space);
     let report = |kind: &str| {
         let edit = json!({"kind": kind, "call": file});
