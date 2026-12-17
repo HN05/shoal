@@ -194,3 +194,5 @@ fn round_trips_the_limits_of_64_bit_integers() {
         assert_eq!(value["id"], id);
     }
 }
+
+mod properties;

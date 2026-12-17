@@ -5585,6 +5585,7 @@ dependencies = [
  "anyhow",
  "futures-util",
  "jsonschema",
+ "proptest",
  "schemars 1.2.3",
  "serde",
  "serde_json",
