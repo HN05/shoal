@@ -1056,8 +1056,8 @@ fn ids_of_space(state: &State, id: &SpaceId) -> Vec<i64> {
         .collect()
 }
 
-/// Drop the numbers the space `id` gives threads, once this machine keeps
-/// no record of the space, and delete each thread it took part in that its
+/// Drop the numbers the space `id` gives threads and the holds it placed,
+/// once this machine keeps no record of the space, and delete each thread it took part in that its
 /// removal left one holder or none, with its posts and the edits made for
 /// it.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -1065,6 +1065,7 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let mut touched = ids_of_space(&state, id);
     touched.extend(party_numbers::threads_of(&state, id));
     party_numbers::forget_space(tx, id);
+    holds::forget_space(tx, id);
     let state = tx.state();
     let ended: Vec<i64> = (touched.into_iter())
         .filter(|thread| lifetime::ends(&state, *thread, id))

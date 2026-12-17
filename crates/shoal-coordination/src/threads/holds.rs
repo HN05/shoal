@@ -13,8 +13,8 @@ use crate::ids;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A hold on a thread. It goes with the thread, and with the space
-    /// that placed it or whose review it is.
+    /// A hold on a thread. It goes with the thread, and with the review
+    /// that holds it, which goes with its workspace's record.
     pub(crate) ThreadHoldKind(StoredThreadHold) kind thread_holds {
         const REFERENCES: &'static [Reference<StoredThreadHold>] = &[
             Reference::kind::<ThreadStateKind>(
@@ -24,7 +24,7 @@ shoal_store::stored_record! {
             ),
             Reference::kind::<shoal_store::space_records::SpaceKind>(
                 "space",
-                |hold| hold.keeper.space().map(|space| Key::new(space.as_str())),
+                |hold| hold.keeper.reviewed().map(|space| Key::new(space.as_str())),
                 OnRemove::Cascade,
             ),
         ];
@@ -94,13 +94,11 @@ impl Keeper {
         }
     }
 
-    /// The space the hold goes with: the one that placed it, or the
-    /// workspace of the review that holds it.
-    fn space(&self) -> Option<&SpaceId> {
+    /// The workspace of the review that holds the thread.
+    fn reviewed(&self) -> Option<&SpaceId> {
         match self {
-            Self::User | Self::Elsewhere { .. } => None,
-            Self::Space { space_id } => Some(space_id),
             Self::Review { workspace_id, .. } => Some(workspace_id),
+            Self::User | Self::Space { .. } | Self::Elsewhere { .. } => None,
         }
     }
 }
@@ -140,6 +138,21 @@ pub(crate) fn of_thread(state: &State, thread: i64) -> Vec<&StoredThreadHold> {
         .collect();
     holds.sort_by_key(|hold| hold.created_at);
     holds
+}
+
+/// Release the holds the space `id` placed, once this machine forgets the
+/// space. A removal keeps them, so a restore brings them back.
+pub(crate) fn forget_space(tx: &Write<'_>, id: &SpaceId) {
+    let placed = Keeper::Space {
+        space_id: id.clone(),
+    };
+    let held: Vec<i64> = (tx.state().all::<ThreadHoldKind>())
+        .filter(|hold| hold.keeper == placed)
+        .map(|hold| hold.thread_id)
+        .collect();
+    for thread in held {
+        release(tx, thread, &placed);
+    }
 }
 
 #[cfg(test)]

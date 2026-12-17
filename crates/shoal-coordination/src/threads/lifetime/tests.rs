@@ -3,7 +3,7 @@ use shoal_protocol::threads::Thread;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::threads::holds::{self, Keeper};
-use crate::threads::tests::{caller, kept, open, send, tree};
+use crate::threads::tests::{caller, full, kept, open, send, tree};
 
 #[tokio::test]
 async fn a_thread_goes_once_a_removal_leaves_it_one_holder() {
@@ -72,4 +72,46 @@ async fn a_held_thread_goes_once_no_space_numbers_it() {
     fixture.forget(&tree.parent.id).await;
     fixture.forget(&tree.child.id).await;
     assert!(!kept(fixture, &thread).await);
+}
+
+#[tokio::test]
+async fn a_forget_releases_the_holds_of_the_space_it_forgets() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    (fixture.coordination)
+        .hold_thread(&**fixture, &caller(&tree.sibling), full(&thread), None)
+        .await
+        .unwrap();
+    fixture.forget(&tree.parent.id).await;
+    assert!(kept(fixture, &thread).await);
+    fixture.forget(&tree.sibling.id).await;
+    assert!(!kept(fixture, &thread).await);
+}
+
+#[tokio::test]
+async fn a_removed_space_keeps_its_hold_for_a_restore() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    (fixture.coordination)
+        .hold_thread(&**fixture, &caller(&tree.sibling), full(&thread), None)
+        .await
+        .unwrap();
+    let (sibling, id) = (tree.sibling.id.clone(), thread.id);
+    let keepers = (fixture.store())
+        .write(move |tx| {
+            shoal_store::test_support::seeds::removal_record(tx, &sibling, None);
+            shoal_store::test_support::seeds::forget_space(tx, &sibling)?;
+            let state = tx.state();
+            Ok((holds::of_thread(&state, id).into_iter())
+                .map(|hold| hold.keeper.clone())
+                .collect::<Vec<_>>())
+        })
+        .await
+        .unwrap();
+    let placed = Keeper::Space {
+        space_id: tree.sibling.id.clone(),
+    };
+    assert_eq!(keepers, [placed]);
 }

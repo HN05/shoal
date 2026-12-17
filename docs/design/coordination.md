@@ -487,7 +487,8 @@ the thread from then on and so becomes one of its holders. A release deletes
 nothing: the thread stays until a removal of a space that numbers it leaves it
 one holder or none. Only a removal decides: this machine does not count the
 parties on other machines, so a release cannot tell whether they remain.
-A space's hold goes with the space's record. A review holds the threads of its
+A space's hold stays while the space is removed but restorable, so a restore
+brings it back, and goes when Shoal forgets the space. A review holds the threads of its
 findings while it exists. The review goes with its workspace, so the findings
 outlast a reviewer that was removed before the work it reviewed. `shoal view`
 lists a thread's holds.
