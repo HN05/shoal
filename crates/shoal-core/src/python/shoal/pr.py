@@ -218,31 +218,6 @@ def reply(
     )
 
 
-def resolve(
-    post: int,
-    item: Optional[Text] = None,
-    *,
-    space: Optional[Text] = None,
-    repo: Optional[Text] = None,
-    body: Optional[Text] = None,
-    body_file: Optional[PathArg] = None,
-    yes: bool = False,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
-    return _runtime.call(
-        "pr resolve",
-        [
-            _runtime.value("--space", space),
-            _runtime.value("--repo", repo),
-            _runtime.value("--body", body),
-            _runtime.value("--body-file", body_file),
-            _runtime.switch("--yes", yes),
-        ],
-        [post, item],
-        stdin=stdin,
-    )
-
-
 def revert(
     item: Optional[Text] = None,
     *,
@@ -320,22 +295,6 @@ def reviewers(
         "pr reviewers",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
         [item],
-        stdin=stdin,
-    )
-
-
-def unresolve(
-    post: int,
-    item: Optional[Text] = None,
-    *,
-    space: Optional[Text] = None,
-    repo: Optional[Text] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
-    return _runtime.call(
-        "pr unresolve",
-        [_runtime.value("--space", space), _runtime.value("--repo", repo)],
-        [post, item],
         stdin=stdin,
     )
 

@@ -239,10 +239,10 @@ fn built_in_modes_carry_the_work_rule_until_a_mode_leaves_it_out() {
             .system
     };
     let extended = system("[rules.work]\ntext = 'Push often.'\n");
-    assert!(extended.contains("`shoal thread resolve`"), "{extended}");
+    assert!(extended.contains("`shoal resolve`"), "{extended}");
     assert!(extended.ends_with("Push often."), "{extended}");
     let left_out = system("[modes.worker]\nrules = ['worker']\n");
-    assert!(!left_out.contains("`shoal thread resolve`"), "{left_out}");
+    assert!(!left_out.contains("`shoal resolve`"), "{left_out}");
 }
 
 #[test]

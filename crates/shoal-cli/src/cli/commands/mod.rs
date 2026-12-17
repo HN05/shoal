@@ -25,6 +25,7 @@ pub(crate) mod configured;
 mod conflicts;
 mod containers;
 mod contribute;
+mod conversations;
 mod convert;
 mod copies;
 mod demo;

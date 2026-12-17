@@ -110,7 +110,7 @@ fn settle(
 ) -> Option<Settle> {
     match (open, resolved, recorded) {
         (true, true, false) => match resolver {
-            // Shoal's own resolve, through `pr resolve`, dismisses nothing.
+            // Shoal's own resolve, through `shoal resolve`, dismisses nothing.
             Some(login) if same_user(login, agent) => None,
             resolver => Some(Settle::Dismiss {
                 by: resolver.unwrap_or("someone").to_owned(),

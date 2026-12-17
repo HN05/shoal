@@ -162,11 +162,11 @@ writes a pending review; wait for it, or cancel it.
 ```sh
 shoal thread switch s3/t4         # Edits from now on are for the finding
 shoal send s3/t4 'It only happens on empty input'  # The reviewer answers in the thread
-shoal thread resolve s3/t4 false-positive --reason 'The caller checks the length'
-shoal thread resolve s3/t4 --undo
+shoal resolve s3/t4 false-positive --reason 'The caller checks the length'
+shoal resolve s3/t4 --undo
 ```
 
-The workspace's agent, or you, resolves a finding's thread with `shoal thread
+The workspace's agent, or you, resolves a finding's thread with `shoal
 resolve` and one outcome with its data:
 
 | Outcome | Meaning | Takes |

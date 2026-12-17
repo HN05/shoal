@@ -29,10 +29,6 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["thread", "open"], &["shoal/threads/open"]),
     (&["thread", "remove"], &["shoal/threads/remove_edits"]),
     (
-        &["thread", "resolve"],
-        &["shoal/threads/resolve", "shoal/threads/reopen"],
-    ),
-    (
         &["thread", "switch"],
         &["shoal/threads/switch", "shoal/threads/current"],
     ),

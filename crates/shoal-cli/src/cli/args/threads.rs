@@ -8,7 +8,7 @@ use crate::cli::args::space_arg::SpaceArg;
 use shoal_protocol::code::Lines;
 use shoal_protocol::edits::EditNumber;
 use shoal_protocol::reviews::Severity;
-use shoal_protocol::threads::{OutcomeKind, ThreadKind, ThreadNumber, ThreadState};
+use shoal_protocol::threads::{ThreadKind, ThreadNumber, ThreadState};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -29,10 +29,6 @@ pub enum ThreadCommand {
     /// each numbers the thread, is woken with --note, and receives its
     /// posts from then on.
     Invite(ThreadInviteArgs),
-    /// Settle a thread with an outcome, or reopen it with --undo; its
-    /// opener resolves it, or its holder one Shoal opened, such as a
-    /// review's finding.
-    Resolve(ThreadResolveArgs),
     /// Say which thread your edits from now on are for, until the next
     /// switch or the thread is resolved; without a thread, show the one
     /// they are for, or pick one on a terminal.
@@ -103,22 +99,6 @@ pub struct ThreadInviteArgs {
     /// on; it is the invite's post, which their alert quotes.
     #[arg(long)]
     pub note: Option<String>,
-}
-
-#[derive(Debug, Args)]
-pub struct ThreadResolveArgs {
-    /// Thread, such as s3/t2, or t2 for one of your own space.
-    pub thread: ThreadNumber,
-    /// answered (a question), done (a request), fixed, false-positive,
-    /// wont-fix or deferred (a review's finding), duplicate or
-    /// withdrawn.
-    #[arg(required_unless_present = "undo")]
-    pub outcome: Option<OutcomeKind>,
-    #[command(flatten)]
-    pub data: OutcomeData,
-    /// Reopen a resolved thread.
-    #[arg(long, conflicts_with_all = ["outcome", "of", "reason", "issue"])]
-    pub undo: bool,
 }
 
 #[derive(Debug, Args)]

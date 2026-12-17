@@ -240,7 +240,7 @@ shoal alert list              # Conflicts, finished agents and removals you miss
 shoal send "Stop the dev server" --space 3      # Alert space 3's agent
 shoal thread open "Which port?" --space 3       # Ask it a question; prints the thread's number
 shoal send s3/t2 "Use 8080"   # Post in thread s3/t2
-shoal thread resolve s3/t2 answered
+shoal resolve s3/t2 answered
 shoal files 3                 # The files its agent handed back
 shoal demo open               # Open a demo an agent started for you to try
 ```

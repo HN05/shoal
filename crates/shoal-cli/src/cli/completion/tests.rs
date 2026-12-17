@@ -558,7 +558,7 @@ fn record_arguments_complete_their_records() {
         (&["edits", "claim"], "thread", Target::Threads),
         (&["diff"], "thread", Target::Threads),
         (&["diff"], "target", Target::Workspaces),
-        (&["thread", "resolve"], "of", Target::Threads),
+        (&["resolve"], "of", Target::Threads),
         (&["create"], "parent", Target::Spaces),
         (&["restore"], "parent", Target::Spaces),
         (&["absorb"], "into", Target::Spaces),
@@ -1647,6 +1647,7 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
         (&["ci", "ls"], "pr"),
         (&["start"], "ci"),
         (&["alert", "withdraw"], "id"),
+        (&["resolve"], "conversation"),
     ] {
         let parser = argument(path, flag).get_value_parser().clone();
         let command = clap::Command::new("shoal").arg(clap::Arg::new("value").value_parser(parser));

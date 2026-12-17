@@ -3,13 +3,15 @@ use anyhow::{Context as _, Result, ensure};
 use super::{content::read_body, item_target};
 use crate::{
     cli::{
-        args::{BodyArgs, changes::PrResolveArgs},
+        args::{BodyArgs, changes::ItemSelector},
         client,
         context::{CommandContext, Context},
+        leaf::Prints,
         ui,
     },
     forge::items::{
         action::{Action, ThreadChange, ThreadTarget},
+        item::Item,
         link::ItemKind,
         reference::ItemInput,
     },
@@ -20,21 +22,26 @@ pub(super) fn reply(post: u32, body: BodyArgs) -> Result<Action> {
     Ok(thread(post, Some(reply), None))
 }
 
-pub(super) async fn resolve(
-    ctx: &CommandContext<PrResolveArgs>,
-    args: PrResolveArgs,
+/// Resolve the review thread of the post `post` of the PR `selector`
+/// names, or unresolve it, asking first where nobody replied unless `yes`.
+pub(in crate::cli::commands) async fn resolve<C: Prints<Item>>(
+    ctx: &CommandContext<C>,
+    selector: ItemSelector,
+    post: u32,
+    resolved: bool,
+    yes: bool,
 ) -> Result<i32> {
-    let reply = read_body(args.body)?;
-    let ask = reply.is_none() && !args.confirmation.yes;
-    let post = args.post;
-    let action = thread(post, reply, Some(true));
+    let action = thread(post, None, Some(resolved));
     let kind = ItemKind::Pr;
-    let outcome = "Thread resolved";
-    if !ask {
-        return super::act(ctx, args.item, kind, action, outcome).await;
+    let outcome = match resolved {
+        true => "Thread resolved",
+        false => "Thread unresolved",
+    };
+    if !resolved || yes {
+        return super::act(ctx, selector, kind, action, outcome).await;
     }
     action.validate(kind)?;
-    let (target, item) = item_target(ctx, args.item, move |target, item| {
+    let (target, item) = item_target(ctx, selector, move |target, item| {
         client::review_thread(target, item, post)
     })
     .await?;
@@ -42,7 +49,7 @@ pub(super) async fn resolve(
     super::act_in(ctx, target, item, kind, action, outcome).await
 }
 
-pub(super) fn thread(post: u32, reply: Option<String>, resolve: Option<bool>) -> Action {
+fn thread(post: u32, reply: Option<String>, resolve: Option<bool>) -> Action {
     Action::Thread(ThreadChange {
         thread: ThreadTarget::Post(post),
         reply,
@@ -64,8 +71,8 @@ async fn confirm_unanswered(
         ensure!(
             ui::confirm(
                 ctx,
-                &format!("Thread {} has no reply.", thread.first),
-                "--body-file with the reason, or --yes"
+                &format!("The thread of post{post} has no reply."),
+                "a reply with shoal pr reply, or --yes"
             )?,
             "thread resolution canceled"
         );

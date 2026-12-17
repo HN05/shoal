@@ -8938,6 +8938,7 @@ Content = Union[
 ]
 ContentKind = Literal["skills"]
 ContinuedFrom = Union[ContinuedFromPackage, ContinuedFromUnchecked, ContinuedFromPushedBranch]
+Conversed = Union[Thread, Item2]
 Converted = Union[ConvertedBranch, ConvertedAt]
 DaemonExit = Union[Kept2, Running]
 DaemonInstall = Union[Installed, Definition2]

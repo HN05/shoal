@@ -57,8 +57,6 @@ fn pr(command: &PrCommand) -> Option<Acting> {
         | PrCommand::Review(_)
         | PrCommand::React(_)
         | PrCommand::Reply(_)
-        | PrCommand::Resolve(_)
-        | PrCommand::Unresolve(_)
         | PrCommand::Close(_)
         | PrCommand::Reopen(_)
         | PrCommand::Update(_) => None,

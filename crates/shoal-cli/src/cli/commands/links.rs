@@ -52,7 +52,10 @@ pub(super) async fn selection(ctx: &Context, items: &ItemArgs) -> Result<Selecti
 
 /// What names `item` in a request: its number in the repository the
 /// command acts in, else the URL the daemon resolves its selector to.
-pub(super) async fn item_input(ctx: &Context, item: &NamedItem) -> Result<ItemInput> {
+pub(in crate::cli::commands) async fn item_input(
+    ctx: &Context,
+    item: &NamedItem,
+) -> Result<ItemInput> {
     let (Some(_), Some(selector)) = (item.repository, item.selector()) else {
         return Ok(item.input.clone());
     };

@@ -309,11 +309,11 @@ fn hint(thread: &Thread, side: Side) -> String {
             number = number.thread()
         ),
         (Side::Holder, ThreadKind::Review) => format!(
-            "Settle it with `shoal thread resolve {number} fixed`, or `false-positive` or `wont-fix` with `--reason`, or `deferred` with `--issue`; discuss it with the reviewer with `shoal send {number} \"<text>\"`.",
+            "Settle it with `shoal resolve {number} fixed`, or `false-positive` or `wont-fix` with `--reason`, or `deferred` with `--issue`; discuss it with the reviewer with `shoal send {number} \"<text>\"`.",
             number = number.thread()
         ),
         (Side::Opener, kind) => format!(
-            "Reply with `shoal send {number} \"<text>\"`, or settle it with `shoal thread resolve {number} {}`.",
+            "Reply with `shoal send {number} \"<text>\"`, or settle it with `shoal resolve {number} {}`.",
             kind.settled(),
             number = number.thread()
         ),

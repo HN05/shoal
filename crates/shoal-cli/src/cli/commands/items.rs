@@ -6,9 +6,8 @@ use crate::{
         args::changes::{
             IssueCloseArgs, IssueCommand, IssueCommentArgs, IssueEditArgs, IssueLsArgs,
             IssueOpenArgs, IssueReactArgs, IssueReopenArgs, PrCloseArgs, PrCommand, PrCommentArgs,
-            PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs, PrReplyArgs,
-            PrResolveArgs, PrRevertArgs, PrReviewArgs, PrReviewersArgs, PrUnresolveArgs,
-            PrUpdateArgs,
+            PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs, PrReplyArgs, PrRevertArgs,
+            PrReviewArgs, PrReviewersArgs, PrUpdateArgs,
         },
         context::Context,
         leaf::{Effect, LeafCommand},
@@ -29,7 +28,7 @@ mod react;
 mod revert;
 mod review;
 mod reviewers;
-mod thread;
+pub(super) mod thread;
 
 use self::{
     actions::{IssueChanges, act, edit_issue, item_target},
@@ -37,7 +36,7 @@ use self::{
     list::list,
     open::{open_issue, open_pr, pull_options},
     react::react,
-    thread::{reply, resolve, thread},
+    thread::reply,
 };
 pub(super) use actions::{act_in, report};
 pub(crate) use content::read_body;
@@ -97,18 +96,6 @@ impl LeafCommand for PrReactArgs {
 
 impl LeafCommand for PrReplyArgs {
     const PATH: &'static [&'static str] = &["pr", "reply"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Item;
-}
-
-impl LeafCommand for PrResolveArgs {
-    const PATH: &'static [&'static str] = &["pr", "resolve"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Item;
-}
-
-impl LeafCommand for PrUnresolveArgs {
-    const PATH: &'static [&'static str] = &["pr", "unresolve"];
     const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
@@ -216,15 +203,6 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
             let ctx = ctx.typed(&args);
             let action = reply(args.post, args.body)?;
             act(&ctx, args.item, pr, action, "Replied in thread").await
-        }
-        PrCommand::Resolve(args) => {
-            let ctx = ctx.typed(&args);
-            resolve(&ctx, args).await
-        }
-        PrCommand::Unresolve(args) => {
-            let ctx = ctx.typed(&args);
-            let action = thread(args.post, None, Some(false));
-            act(&ctx, args.item, pr, action, "Thread unresolved").await
         }
         PrCommand::Close(args) => {
             act(&ctx.typed(&args), args.item, pr, Action::Close, "PR closed").await

@@ -28,6 +28,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "worktree",
             "restore",
             "send",
+            "resolve",
             "files",
             "thread",
             "edits",
