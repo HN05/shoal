@@ -36,6 +36,5 @@ async fn the_user_s_reply_in_a_chat_changes_the_thread_it_answers_and_only_that(
         })
         .await
         .unwrap();
-    // The reply takes back the unread alert of the post it answers.
     assert_eq!(replied, FollowUps::wake(Wake::Threads));
 }

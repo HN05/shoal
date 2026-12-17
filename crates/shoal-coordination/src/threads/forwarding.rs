@@ -1,4 +1,3 @@
-//! Forwarding a thread's role to another party.
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
@@ -18,15 +17,10 @@ use super::{
 };
 use crate::{daemon::Records, notifications::Source, scope::Caller};
 
-/// Whom a forward gives the forwarder's role to: a space, which numbers
-/// the thread from then on, none for the user.
 struct Successor {
     party: Option<ThreadSpace>,
 }
 
-/// A forward to record: who gives which side's role to whom, with what
-/// note, whether the forwarder unlinks, and who took each side when the
-/// forwarder's side was checked.
 struct Forward {
     poster: Poster,
     side: Side,
@@ -37,9 +31,8 @@ struct Forward {
 }
 
 impl Forward {
-    /// Record the forward in the thread `id`, which must still be open with
-    /// the forwarder's side as it was checked, give the role over, and tell
-    /// whom it concerns; the thread as it is now.
+    /// Refuses a thread that closed or whose forwarder's side changed since
+    /// the check.
     fn record(
         &self,
         tx: &Write<'_>,
@@ -75,8 +68,6 @@ impl Forward {
         Ok((thread, follow_ups))
     }
 
-    /// Give the forwarder's role in the thread, as it was `before`, to the
-    /// successor.
     fn pass_role(&self, tx: &Write<'_>, before: &Thread) -> Result<()> {
         let party = self.successor.party.as_ref();
         match self.side {
@@ -85,7 +76,6 @@ impl Forward {
         }
     }
 
-    /// Keep the thread `id` linked for the forwarder's space, or unlink it.
     fn link_forwarder(&self, tx: &Write<'_>, id: i64) -> Result<()> {
         let Some(forwarder) = &self.poster.space else {
             return Ok(());
@@ -97,9 +87,6 @@ impl Forward {
         }
     }
 
-    /// Tell the new party what `thread` says so far, and for a new opener
-    /// the others who follow it where it went from `before`; nobody of a
-    /// thread nobody heard of yet.
     fn tell(
         &self,
         tx: &Write<'_>,
@@ -125,9 +112,6 @@ impl Forward {
     }
 }
 
-/// Tell the holder of `thread` and the spaces that linked it, but those
-/// `reached` already, that `forward` gave its opener's role away, which
-/// made `before` what it is now.
 fn tell_reopened(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -150,8 +134,6 @@ fn tell_reopened(
     Ok(())
 }
 
-/// What the holder and the linkers of `before` hear once `forward` gave its
-/// opener's role away, which made it `after`.
 fn reopened_text(before: &Thread, after: &Thread, forward: &Post) -> String {
     let mut text = format!("Thread {} ({})", before.number.thread(), before.one_line());
     text.push_str(&format!(
@@ -163,11 +145,6 @@ fn reopened_text(before: &Thread, after: &Thread, forward: &Post) -> String {
 }
 
 impl Coordination {
-    /// Give the role in the thread `number` of the side whose current party
-    /// `caller` acts for to the space `to` names, else to that party's
-    /// coordinator or the user, with `note` as a post; the new party
-    /// receives the thread's posts from then on, and so does the caller's
-    /// space unless `unlink`.
     pub async fn forward_thread(
         &self,
         daemon: &dyn Daemon,
@@ -204,9 +181,6 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// Whom `thread` goes to next: the space `to` names, here or on another
-    /// machine, else its holder's coordinator or the user; never its
-    /// holder, nor the space that opened it.
     async fn next_holder(
         &self,
         daemon: &dyn Daemon,
@@ -249,10 +223,8 @@ impl Coordination {
         Ok(Successor { party: holder })
     }
 
-    /// Who opens `thread` next: the space `to` names, else its opener's
-    /// coordinator or the user; never its opener, nor its holder. A new
-    /// opener must be this machine's, since a thread does not move between
-    /// machines.
+    /// A new opener must be this machine's, since a thread does not move
+    /// between machines.
     async fn next_opener(
         &self,
         daemon: &dyn Daemon,
@@ -290,8 +262,6 @@ impl Coordination {
     }
 }
 
-/// The space `located` as a thread names it, refusing one on another
-/// machine, to which Shoal moves no thread yet.
 fn here(located: Located) -> Result<ThreadSpace> {
     match located {
         Located::Here(space) => Ok(ThreadSpace::of(&space)),

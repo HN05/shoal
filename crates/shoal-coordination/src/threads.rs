@@ -1,5 +1,3 @@
-//! Threads: conversations between whoever opened one and whoever holds it
-//! now, as `docs/design/coordination.md` describes them.
 use crate::{
     Coordination,
     daemon::{Daemon, Records},
@@ -76,14 +74,9 @@ pub use target::ThreadTarget;
 pub use user_turns::user_turn_interests;
 
 impl Coordination {
-    /// Open a thread of `kind` named `name` from `caller`, or from the
-    /// user without one, with the space `to` names, else with the caller's
-    /// coordinator or the user. Without a kind, it is a `review` thread of
-    /// the opener's pending review of its holder, which holds its posts and
-    /// which a severity towards a space below starts, else a question; a review of a workspace on another machine is kept
-    /// there, which numbers its comments. An empty one notifies no one
-    /// until its first post; one with a body or code gets its opening post
-    /// at once, which carries the code.
+    /// An empty thread notifies no one until its first post. The machine that
+    /// runs a reviewed workspace keeps its pending review and numbers its
+    /// comments.
     pub async fn open_thread(
         &self,
         daemon: &dyn Daemon,
@@ -100,16 +93,11 @@ impl Coordination {
         );
         // Space 0, the root, numbers no threads of its own.
         let opened = match (caller.space_id.clone().unless_root(), to) {
-            // Numbered in the space it is opened with, on that space's
-            // machine, which takes a request for a space this one lacks.
             (None, Some(to)) => {
                 let target = ThreadSpace::of(&daemon.spaces().space(to).await?);
                 Opened::by(caller, target.id.clone(), Some(target))
             }
             (None, None) => bail!("the user opens a thread with a space; name it with --space"),
-            // Numbered in the opener's space here, and held by a space here
-            // or on another machine, unless it comments the opener's review
-            // kept there.
             (Some(own), Some(to)) => {
                 let located = daemon.spaces().space_anywhere(to).await?;
                 ensure!(
@@ -122,8 +110,6 @@ impl Coordination {
                 {
                     return Ok(thread);
                 }
-                // A severity starts a review only of a space the caller's
-                // scope reaches, whose work it may review.
                 let reached = self
                     .reaches(daemon, caller, located.id(), Question::Control)
                     .await?;
@@ -146,11 +132,6 @@ impl Coordination {
         thread.context("a thread that joins no review is a question")
     }
 
-    /// Open a comment of the pending review `caller`, a space of another
-    /// machine, writes of the workspace `workspace` names, which this
-    /// machine keeps, numbered in that workspace, with `opening`; none
-    /// without such a review, for the caller's machine to open as a
-    /// question.
     pub async fn open_comment(
         &self,
         daemon: &dyn Daemon,
@@ -168,8 +149,6 @@ impl Coordination {
         self.record_opened(daemon, caller, opened, opening).await
     }
 
-    /// Record `opened`, which `caller` opens with `opening`; none for a
-    /// comment that joins no review.
     async fn record_opened(
         &self,
         daemon: &dyn Daemon,
@@ -216,10 +195,8 @@ impl Coordination {
         Ok(Some(thread))
     }
 
-    /// The opening post of a thread `caller` opens with `opening`: who
-    /// makes it, its text and the references it makes; none for an empty
-    /// thread, which has no post. The thread's transaction records the
-    /// post, so a refused one leaves no thread behind.
+    /// The thread's transaction records the post, so a refused post leaves no
+    /// thread behind.
     async fn opening_post(
         &self,
         daemon: &dyn Daemon,
@@ -230,16 +207,12 @@ impl Coordination {
             return Ok(None);
         };
         let code = self.new_code(daemon, caller, opening.code).await?;
-        // The opener's side is checked against no holder.
         let poster = self
             .poster(daemon, caller, Some(Side::Opener), &Holder::User)
             .await?;
         Ok(Some(Opening { poster, text, code }))
     }
 
-    /// The party that takes what `source` passes up from the space `id`,
-    /// here or on another machine, as a thread names it: none for space 0,
-    /// the user.
     pub(crate) async fn coordinator_of(
         &self,
         daemon: &dyn Daemon,
@@ -257,12 +230,8 @@ impl Coordination {
     }
 }
 
-/// The comment `opening` opens of `caller`'s pending review of the
-/// workspace `located`,
-/// which the machine that runs that workspace keeps and opens; none for
-/// a space here, a chat, which no review is of, or without such a review.
-/// Only that machine knows whether it keeps one, so failing to ask it
-/// refuses the thread.
+/// Only the machine that runs the workspace knows whether it keeps such a
+/// review, so failing to ask it refuses the thread.
 async fn comment_elsewhere(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -286,9 +255,6 @@ async fn comment_elsewhere(
     })
 }
 
-/// Ask `machine` to open the comment `opening` opens of `caller`'s
-/// pending review of its workspace `workspace`; none without such a
-/// review.
 async fn ask_comment(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -311,25 +277,18 @@ async fn ask_comment(
     }
 }
 
-/// A thread to open: its kind, the space that opens it, none for the
-/// user, the space it is numbered in and its holder, none for the user.
 struct Opened {
-    /// Without one, it comments the opener's pending review of its holder
-    /// where it has one, and is a question otherwise.
+    /// None comments the opener's pending review of its holder where it has
+    /// one, else opens a question.
     kind: Option<ThreadKind>,
     opener: Option<ThreadSpace>,
     space_id: SpaceId,
     holder: Option<ThreadSpace>,
-    /// Whether it opens only as such a comment.
     only_comment: bool,
-    /// Whether it goes to a space outside the opener's scope, such as its
-    /// coordinator, which no review of the opener's is of.
     upward: bool,
 }
 
 impl Opened {
-    /// A question `caller` opens, numbered in the space `space_id` and held
-    /// by `holder`.
     fn by(caller: &Caller, space_id: SpaceId, holder: Option<ThreadSpace>) -> Self {
         Self {
             kind: None,
@@ -341,9 +300,6 @@ impl Opened {
         }
     }
 
-    /// The pending review its opener writes of its holder, which a thread
-    /// without a kind joins; a comment of `severity` towards a space below
-    /// starts one.
     fn joined_review(
         &self,
         tx: &Write<'_>,
@@ -363,7 +319,6 @@ impl Opened {
     }
 }
 
-/// Refuse an opening whose name or opening post a thread does not take.
 fn validate(opening: &ThreadOpening) -> Result<()> {
     crate::validate::message(&opening.name).context("invalid thread name")?;
     if let Some(body) = &opening.body {
@@ -372,9 +327,6 @@ fn validate(opening: &ThreadOpening) -> Result<()> {
     Ok(())
 }
 
-/// The kind and finding of a thread of `kind`, or without one of a
-/// question, or a comment of `severity` of the pending review `review` it
-/// joins; a severity marks only such a comment.
 fn joining(
     kind: Option<ThreadKind>,
     review: Option<ReviewId>,
@@ -400,7 +352,6 @@ fn joining(
     })
 }
 
-/// Refuse a resolved thread, naming how to reopen it.
 fn ensure_open(thread: &Thread) -> Result<()> {
     match &thread.resolution {
         None => Ok(()),

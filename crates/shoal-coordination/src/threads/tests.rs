@@ -16,8 +16,6 @@ use crate::{
     stand_in::{Fixture, Supplied},
 };
 
-/// A workspace `parent` whose agent runs, two workspaces below it whose
-/// agents run, and a workspace beside it without one.
 pub(crate) struct Tree {
     pub(crate) fixture: Fixture,
     pub(crate) parent: Workspace,
@@ -26,13 +24,10 @@ pub(crate) struct Tree {
     pub(crate) beside: Workspace,
 }
 
-/// The tree, each workspace in a Git repository, where the code a thread
-/// points at is followed, all on a machine in no hub.
 pub(crate) async fn tree() -> Tree {
     tree_supplying(|_| {}).await
 }
 
-/// [`tree`] over the stand-ins `supply` puts in place of the fixture's own.
 pub(crate) async fn tree_supplying(supply: impl FnOnce(&mut Supplied)) -> Tree {
     let fixture = Fixture::in_no_hub(supply).await;
     for name in ["parent", "child", "sibling", "beside"] {
@@ -42,8 +37,6 @@ pub(crate) async fn tree_supplying(supply: impl FnOnce(&mut Supplied)) -> Tree {
     let child = fixture.workspace("child", Some(&parent.id)).await;
     let sibling = fixture.workspace("sibling", Some(&parent.id)).await;
     let beside = fixture.workspace("beside", None).await;
-    // A space's agent asks its coordinator; without one, whoever acted
-    // there asks the user.
     for agent in [&parent, &child, &sibling] {
         fixture.run_agent(&agent.id);
     }
@@ -60,7 +53,6 @@ pub(crate) fn caller(workspace: &Workspace) -> Caller {
     Caller::of_space(workspace.id.clone())
 }
 
-/// The caller of a top-level chat whose `read_any_space` is `value`.
 pub(crate) async fn reading(fixture: &Fixture, value: &str) -> Caller {
     let chat = fixture.chat("reader", "chat", None, None).await;
     fixture.give(&chat.id, &[&format!("read_any_space={value}")]);
@@ -109,7 +101,6 @@ pub(crate) async fn send(fixture: &Fixture, from: &Caller, thread: &Thread, text
         .unwrap()
 }
 
-/// Whether this machine still keeps the thread `thread`.
 pub(crate) async fn kept(fixture: &Fixture, thread: &Thread) -> bool {
     let id = thread.id;
     (fixture.store())
@@ -118,14 +109,12 @@ pub(crate) async fn kept(fixture: &Fixture, thread: &Thread) -> bool {
         .unwrap()
 }
 
-/// The alerts about threads queued for `workspace`'s agent.
 pub(crate) async fn alerts(fixture: &Fixture, workspace: &Workspace) -> Vec<String> {
     (fixture.queued(&workspace.id).await.into_iter())
         .filter(|message| message.contains("hread"))
         .collect()
 }
 
-/// The user's unread alerts of `kind`.
 pub(crate) async fn users(fixture: &Fixture, kind: AlertKind) -> Vec<String> {
     let unread = fixture.notifications.list(true, 50).await.unwrap();
     (unread.into_iter())
@@ -158,8 +147,6 @@ async fn an_empty_thread_reaches_its_holder_with_its_first_post() {
     let tree = tree().await;
     let (fixture, child) = (&tree.fixture, caller(&tree.child));
     let thread = open(fixture, &child, None).await;
-    // Its coordinator holds it; until a post nobody hears of it, and it
-    // keeps nothing.
     assert_eq!(
         thread.holder.space().map(|holder| &holder.id),
         Some(&tree.parent.id)
@@ -178,7 +165,6 @@ async fn an_empty_thread_reaches_its_holder_with_its_first_post() {
     send(fixture, &child, &thread, "Postgres or SQLite?").await;
     let received = alerts(fixture, &tree.parent).await;
     assert_eq!(received.len(), 1, "{received:?}");
-    // The holder reads the thread by its own number.
     let own = thread.number_of(&tree.parent.id).unwrap();
     assert!(
         received[0].contains(&own.thread().to_string()),
@@ -228,8 +214,6 @@ async fn the_user_asks_a_space_and_hears_its_reply() {
         told.iter().any(|alert| alert.contains("Halfway")),
         "{told:?}"
     );
-    // A space outside the thread that reads only its subtree neither reads
-    // it nor posts in it.
     let outsider = reading(fixture, "deny").await;
     assert!(
         fixture
@@ -294,7 +278,6 @@ async fn a_holder_forwards_its_thread_up_and_down() {
     send(fixture, Caller::root(), &thread, "Which port?").await;
     let child = caller(&tree.child);
 
-    // Up, to its coordinator, which reads what came before.
     let forwarded = fixture
         .coordination
         .forward_thread(
@@ -318,7 +301,6 @@ async fn a_holder_forwards_its_thread_up_and_down() {
             .any(|alert| alert.contains("Which port?") && alert.contains("You chose it")),
         "{received:?}"
     );
-    // The earlier holder reads it but no longer holds it.
     assert!(
         fixture
             .coordination
@@ -332,9 +314,6 @@ async fn a_holder_forwards_its_thread_up_and_down() {
             .forward_thread(&**fixture, &child, full(&thread), None, None, false);
     assert!(again.await.is_err());
 
-    // Down, to a space below the new holder, which receives the posts
-    // from then on, as the child that forwarded it up still does, while
-    // the parent that unlinked does not.
     let sibling = SpaceSelector::id(&tree.sibling.id);
     let parent = caller(&tree.parent);
     fixture
@@ -394,14 +373,12 @@ async fn an_opener_passes_its_role_on_and_the_new_opener_numbers_the_thread() {
     let child = caller(&tree.child);
     let thread = open(fixture, &child, Some(&below)).await;
     send(fixture, &child, &thread, "Which port?").await;
-    // Never to the holder, which cannot open it too.
     assert!(
         forward(fixture, &child, &thread, Some(&below))
             .await
             .is_err()
     );
 
-    // Up, to the child's coordinator, which numbers it too.
     let moved = forward(fixture, &child, &thread, None).await.unwrap();
     assert_eq!(moved.opener_id(), Some(&tree.parent.id));
     assert!(moved.number_of(&tree.parent.id).is_some());
@@ -420,8 +397,6 @@ async fn an_opener_passes_its_role_on_and_the_new_opener_numbers_the_thread() {
         "{heard:?}"
     );
 
-    // The earlier opener still posts on the opener's side, though its scope
-    // reaches the holder, but only the opener now resolves it.
     let earlier = (fixture.coordination)
         .post_to_thread(
             &**fixture,
@@ -460,8 +435,6 @@ async fn a_wait_follows_its_thread_past_a_new_opener() {
     assert_eq!(replied.id, thread.id);
     assert_eq!(replied.number, moved.number);
 
-    // A caller that means the moved thread neither posts in nor resolves
-    // the one another number names.
     let meant = |number| super::ThreadTarget {
         number,
         expected: Some(thread.id),
@@ -501,7 +474,6 @@ async fn the_user_passes_the_opener_s_role_of_its_thread_to_a_space() {
     let fixture = &tree.fixture;
     let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
     send(fixture, Caller::root(), &thread, "Which port?").await;
-    // The user has no coordinator to pass it up to.
     assert!(
         forward(fixture, Caller::root(), &thread, None)
             .await
@@ -514,7 +486,6 @@ async fn the_user_passes_the_opener_s_role_of_its_thread_to_a_space() {
     assert_eq!(moved.opener, Sender::Space);
     assert!(moved.number_of(&tree.sibling.id).is_some());
     assert_eq!(moved.canonical(), thread.canonical());
-    // The user posts on the side it opened.
     let earlier = send(fixture, Caller::root(), &moved, "Any news?").await;
     assert_eq!(earlier.last_post().unwrap().side, Some(Side::Opener));
     let news = alerts(fixture, &tree.child).await;
@@ -533,8 +504,6 @@ async fn an_earlier_opener_that_holds_the_thread_now_answers_as_its_holder() {
     let moved = forward(fixture, Caller::root(), &thread, Some(&tree.sibling))
         .await
         .unwrap();
-    // The thread goes up from the child to the parent, then to the user,
-    // which opened it before.
     forward(fixture, &caller(&tree.child), &moved, None)
         .await
         .unwrap();
@@ -554,8 +523,6 @@ async fn a_thread_the_user_opened_never_goes_back_to_the_user() {
     let fixture = &tree.fixture;
     let thread = open(fixture, Caller::root(), Some(&tree.beside)).await;
     send(fixture, Caller::root(), &thread, "Which port?").await;
-    // The space has no coordinator, so passing the thread up would hand it
-    // to the user who asked.
     let beside = caller(&tree.beside);
     let up =
         fixture
@@ -596,7 +563,6 @@ async fn a_post_that_would_outgrow_one_response_is_refused_whole() {
         }
     };
     assert!(format!("{refused:#}").contains("new thread"), "{refused:#}");
-    // The refused post left nothing behind, and the thread still fits.
     let kept = fixture
         .coordination
         .thread(&**fixture, Caller::root(), full(&thread))
@@ -686,8 +652,6 @@ async fn a_resolution_by_an_opener_whose_role_went_up_meanwhile_is_refused() {
     let child = caller(&tree.child);
     let seen = open(fixture, &child, Some(&below)).await;
     send(fixture, &child, &seen, "Which port?").await;
-    // The child checked it opens the thread, and passed the role up
-    // before its resolution was recorded.
     forward(fixture, &child, &seen, None).await.unwrap();
     let resolution = Resolution {
         outcome: Outcome::Withdrawn { reason: None },
@@ -731,7 +695,6 @@ async fn an_undo_that_finds_its_thread_reopened_meanwhile_tells_no_one_again() {
     assert_eq!(alerts(fixture, &tree.parent).await, told);
 }
 
-/// A post asking `text` with the surface `--choice` builds for `choices`.
 fn asking(text: &str, choices: &[&str], recommended: Option<&str>) -> NewPost {
     let choices: Vec<String> = choices.iter().map(|choice| (*choice).to_owned()).collect();
     NewPost {
@@ -740,7 +703,6 @@ fn asking(text: &str, choices: &[&str], recommended: Option<&str>) -> NewPost {
     }
 }
 
-/// Post `post` in `thread` as `caller`.
 async fn post_as(
     fixture: &Fixture,
     thread: &Thread,
@@ -759,8 +721,6 @@ async fn post_as(
     .await
 }
 
-/// A post answering the action `action` of the post `on`, or else the
-/// latest surface of the other side.
 fn answering(action: &str, on: Option<i64>) -> NewPost {
     NewPost {
         answer: Some(Answer {
@@ -825,7 +785,6 @@ async fn an_answer_s_own_text_fits_a_post_whatever_its_label() {
     )
     .await
     .unwrap();
-    // A blank label leaves the action's id as the answer's text.
     let blank = post_as(fixture, &thread, &parent, answering("1", None))
         .await
         .unwrap();
@@ -855,8 +814,6 @@ async fn an_answer_checked_before_a_newer_surface_arrived_is_refused() {
     let asked = asking("Which?", &["Postgres", "SQLite"], None);
     let first = post_as(fixture, &thread, &child, asked).await.unwrap();
     let first = first.last_post().unwrap().id;
-    // The parent checked its answer against the first surface, and the
-    // child posted a newer one before the answer was recorded.
     let asked = asking("Which cache?", &["Redis", "None"], None);
     let newer = post_as(fixture, &thread, &child, asked).await.unwrap();
     let poster = super::posting::Poster {
@@ -901,7 +858,6 @@ async fn an_answer_takes_an_action_of_the_other_side_s_latest_surface() {
         .await
         .unwrap_err();
     assert!(unknown.to_string().contains("it has 1, 2"), "{unknown:#}");
-    // The opener answers no surface of its own.
     let own = post_as(fixture, &thread, &child, answering("1", None))
         .await
         .unwrap_err();
@@ -945,7 +901,6 @@ async fn the_offer_a_caller_answers_is_the_other_side_s_latest_surface() {
         async { offer.await.unwrap().map(|post| post.id) }
     };
     assert_eq!(offer(&parent).await, Some(asked));
-    // The opener's own surface is no offer to it.
     assert_eq!(offer(&child).await, None);
 }
 
@@ -972,8 +927,6 @@ async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     let fixture = &tree.fixture;
     let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
     let watcher = SpaceSelector::id(&tree.beside.id);
-    // A space links the threads it reads, which one that reads only its
-    // subtree does not.
     let narrow = reading(fixture, "deny").await;
     let own = SpaceSelector::id(&narrow.space_id);
     let outside =
@@ -1033,7 +986,6 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
     ))
     .await
     .unwrap();
-    // The parent has no coordinator, so the thread goes up to the user.
     (fixture
         .coordination
         .forward_thread(&**fixture, &parent, full(&thread), None, None, false))
@@ -1060,7 +1012,6 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
     assert_eq!(answered.awaits(), Some(Side::Opener));
     let replies = alerts(fixture, &tree.child).await;
     assert_eq!(replies.len(), before + 1, "{replies:?}");
-    // The user, who holds it, hears that the parent answered for it.
     let told = users(fixture, AlertKind::ThreadPosted).await;
     assert!(
         told.iter().any(|alert| alert.contains("Postgres")),
@@ -1072,8 +1023,6 @@ async fn a_space_that_forwarded_a_question_still_answers_it_for_the_holder() {
 async fn a_participant_posts_to_both_sides_without_taking_a_turn() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    // The space beside has no agent, so a thread of the space below it goes
-    // to the user, and the space beside takes neither side.
     let below = fixture.workspace("below", Some(&tree.beside.id)).await;
     fixture.run_agent(&below.id);
     let thread = open(fixture, &caller(&below), None).await;
@@ -1105,7 +1054,6 @@ async fn a_participant_posts_to_both_sides_without_taking_a_turn() {
         told.iter().any(|alert| alert.contains("8080 is free here")),
         "{told:?}"
     );
-    // Posting linked the thread, so the participant hears the reply.
     send(fixture, Caller::root(), &thread, "Take 8080").await;
     let replies = alerts(fixture, &tree.beside).await;
     assert!(
@@ -1139,8 +1087,6 @@ async fn a_bare_number_names_a_thread_of_the_callers_own_space() {
     );
 }
 
-/// The thread of a finding of a review that the reviewer in `reviewer`
-/// submitted of `workspace`, which holds it.
 pub(crate) async fn finding(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -1149,7 +1095,6 @@ pub(crate) async fn finding(
     finding_of(fixture, workspace, reviewer, Severity::ShouldFix).await
 }
 
-/// [`finding`] of `severity`.
 pub(crate) async fn finding_of(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -1216,7 +1161,6 @@ async fn the_user_s_threads_list_past_larger_newer_threads() {
     let fixture = &tree.fixture;
     let asked = open(fixture, Caller::root(), Some(&tree.beside)).await;
     send(fixture, &caller(&tree.beside), &asked, "Which port?").await;
-    // Newer threads that wait for spaces fill a response on their own.
     let long = "x".repeat(shoal_protocol::threads::MAX_POST_LEN);
     for space in [&tree.child, &tree.sibling] {
         let thread = open(fixture, Caller::root(), Some(space)).await;

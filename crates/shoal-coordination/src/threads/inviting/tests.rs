@@ -6,7 +6,6 @@ use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::threads::tests::{alerts, caller, full, open, send, tree, users};
 
-/// `caller` invites `spaces` into `thread` with `note`.
 async fn invite(
     fixture: &Fixture,
     caller: &Caller,

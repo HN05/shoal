@@ -13,8 +13,6 @@ use crate::ids;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A hold on a thread. It goes with the thread, and with the review
-    /// that holds it, which goes with its workspace's record.
     pub(crate) ThreadHoldKind(StoredThreadHold) kind thread_holds {
         const REFERENCES: &'static [Reference<StoredThreadHold>] = &[
             Reference::kind::<ThreadStateKind>(
@@ -48,7 +46,6 @@ const HOLDS_BY_THREAD: Index<StoredThreadHold> = Index {
     key: |hold| Some(ids::key(hold.thread_id)),
 };
 
-/// The key of the hold `keeper` places on the thread `thread`.
 fn hold_key(thread: i64, keeper: &Keeper) -> Key {
     let keeper = match keeper {
         Keeper::User => "user".to_owned(),
@@ -60,9 +57,6 @@ fn hold_key(thread: i64, keeper: &Keeper) -> Key {
     Key::of(&[&thread.to_string(), &keeper])
 }
 
-/// What holds a thread: the user, a space of this machine or another, or
-/// a review of a workspace, which holds the threads of its findings while
-/// it exists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "by", rename_all = "snake_case")]
 pub(crate) enum Keeper {
@@ -70,8 +64,8 @@ pub(crate) enum Keeper {
     Space {
         space_id: SpaceId,
     },
-    /// A space of another machine, which keeps the space's record, so the
-    /// hold stays until it is released or the thread goes.
+    /// Another machine keeps this space's record, so the hold stays until it
+    /// is released or the thread goes.
     Elsewhere {
         space_id: SpaceId,
     },
@@ -82,7 +76,6 @@ pub(crate) enum Keeper {
 }
 
 impl Keeper {
-    /// The party `party` stands for, space 0 for the user.
     pub(crate) fn party(state: &State, party: &SpaceId) -> Self {
         let space_id = party.clone();
         if party.is_root() {
@@ -94,7 +87,6 @@ impl Keeper {
         }
     }
 
-    /// The workspace of the review that holds the thread.
     fn reviewed(&self) -> Option<&SpaceId> {
         match self {
             Self::Review { workspace_id, .. } => Some(workspace_id),
@@ -112,8 +104,6 @@ pub(crate) struct StoredThreadHold {
     pub(crate) created_at: UnixTime,
 }
 
-/// Place `keeper`'s hold on the thread `thread`, or give the one it has
-/// the reason `reason`.
 pub(crate) fn place(tx: &Write<'_>, thread: i64, keeper: Keeper, reason: Option<String>) {
     let created_at = (tx.state().get::<ThreadHoldKind>(&hold_key(thread, &keeper)))
         .map_or_else(UnixTime::now, |placed| placed.created_at);
@@ -126,12 +116,11 @@ pub(crate) fn place(tx: &Write<'_>, thread: i64, keeper: Keeper, reason: Option<
     tx.put(&ThreadHoldWriter::new(), hold);
 }
 
-/// Release `keeper`'s hold on the thread `thread`; whether it had one.
+/// Whether `keeper` had a hold on the thread.
 pub(crate) fn release(tx: &Write<'_>, thread: i64, keeper: &Keeper) -> bool {
     tx.remove(&ThreadHoldWriter::new(), &hold_key(thread, keeper))
 }
 
-/// The holds on the thread `thread`, oldest first.
 pub(crate) fn of_thread(state: &State, thread: i64) -> Vec<&StoredThreadHold> {
     let mut holds: Vec<&StoredThreadHold> = state
         .find::<ThreadHoldKind>(&HOLDS_BY_THREAD, &ids::key(thread))
@@ -140,8 +129,7 @@ pub(crate) fn of_thread(state: &State, thread: i64) -> Vec<&StoredThreadHold> {
     holds
 }
 
-/// Release the holds the space `id` placed, once this machine forgets the
-/// space. A removal keeps them, so a restore brings them back.
+/// A removal keeps the space's holds, so a restore brings them back.
 pub(crate) fn forget_space(tx: &Write<'_>, id: &SpaceId) {
     let placed = Keeper::Space {
         space_id: id.clone(),

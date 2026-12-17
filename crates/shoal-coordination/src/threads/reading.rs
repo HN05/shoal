@@ -1,5 +1,3 @@
-//! Reading threads: listing and showing them, waiting for a reply,
-//! linking one to receive its new posts, and which threads wait.
 use crate::{Coordination, daemon::Daemon};
 use shoal_selectors::Selector;
 use std::collections::HashSet;
@@ -18,17 +16,14 @@ use super::records;
 use super::stored::{self, StoredThread};
 use crate::{item_numbers::ItemNumber, scope::Caller};
 
-/// Bytes of threads one listing returns, leaving room for the response
-/// around them.
 const LISTING_BUDGET: usize = crate::protocol::MAX_FRAME - 1024;
 /// Rechecks a waited-for thread when no post wakes the wait, so removal of
 /// its space ends it.
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
-/// The newest of `threads` that fit one protocol response, oldest first.
-/// A thread larger than a post may make one, as rewriting its choices
-/// into surfaces can, counts as that large, so it keeps no more threads out
-/// than a full one would; the response takes pieces to carry it.
+/// A thread larger than a post may make one, as rewriting its choices into
+/// surfaces can, counts as that large, so it keeps no more threads out than
+/// a full one would. The response takes pieces to carry it.
 pub(super) fn newest_that_fit(mut threads: Vec<Thread>) -> Result<Listing> {
     let mut used = 0;
     let mut start = threads.len();
@@ -48,11 +43,6 @@ pub(super) fn newest_that_fit(mut threads: Vec<Thread>) -> Result<Listing> {
 }
 
 impl Coordination {
-    /// The threads the space `selector` names takes part in, else every
-    /// thread, in `state`, only those whose turn is the user's with
-    /// `for_user`, the newest that fit one response, with their code
-    /// followed to where it is now; a pending review's comments only for
-    /// `caller` on their writer's side.
     pub async fn threads(
         &self,
         daemon: &dyn Daemon,
@@ -77,10 +67,6 @@ impl Coordination {
         self.listed(daemon, caller, threads, for_user).await
     }
 
-    /// `threads`, oldest first, as a listing shows them to `caller`: those
-    /// that wait for the user alone when `for_user`, without a pending
-    /// review's comments it does not read, the newest that fit one
-    /// response, with their code followed.
     pub async fn listed(
         &self,
         daemon: &dyn Daemon,
@@ -107,8 +93,6 @@ impl Coordination {
         Ok(followed)
     }
 
-    /// The thread `number` names, for `caller` to read, with its code
-    /// followed to where it is now.
     pub async fn thread(
         &self,
         daemon: &dyn Daemon,
@@ -121,9 +105,6 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// The post whose surface `caller`'s answer in the thread `number`
-    /// takes; none for a participant, or while the other side posted no
-    /// surface.
     pub async fn answered_offer(
         &self,
         daemon: &dyn Daemon,
@@ -135,38 +116,30 @@ impl Coordination {
         Ok(side.and_then(|side| thread.offer_to(side)).cloned())
     }
 
-    /// The thread whose record's ID is `id`, while it exists.
     pub async fn thread_by_id(&self, id: i64) -> Result<Option<Thread>> {
         (self.store)
             .read_log(move |read| records::by_id(read, id))
             .await
     }
 
-    /// Every open thread with a post, oldest first, which subscription
-    /// snapshots page and the hub lists. Neither follows code: both run
-    /// on their own, a snapshot after each store change, where following
-    /// would make a background pass over the worktrees.
+    /// Neither subscription snapshots nor the hub follow code: both run on
+    /// their own, a snapshot after each store change, where following would
+    /// make a background pass over the worktrees.
     pub async fn open_threads(&self) -> Result<Vec<Thread>> {
         self.store.read_log(records::open_with_posts).await
     }
 
-    /// The spaces a new post in the thread `id` reaches: its opener, its
-    /// holder and the spaces that linked it.
     pub async fn recipients(&self, id: i64) -> Result<Vec<SpaceId>> {
         (self.store)
             .read(move |read| Ok(records::recipients(read.state(), id)))
             .await
     }
 
-    /// How many threads the space `id` opened here wait for their holder.
     pub async fn waiting_here(&self, id: &SpaceId) -> Result<usize> {
         let id = id.clone();
         self.store.read(move |read| waiting_count(read, &id)).await
     }
 
-    /// Deliver the new posts of the thread `number` to the space
-    /// `selector` names, which `caller` reads, or to the user for space 0,
-    /// or stop delivering them: the thread as the change leaves it.
     pub async fn link_thread(
         &self,
         daemon: &dyn Daemon,
@@ -197,11 +170,8 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// The thread `item` of the space `selector` names, which `caller`
-    /// reads, once a post answers the post `after`, as
-    /// [`Thread::replies_to`] counts them, or it is resolved. The space's
-    /// ID finds it, since the hub may give the space another number
-    /// meanwhile.
+    /// The space's ID finds it, since the hub may give the space another
+    /// number meanwhile.
     pub async fn await_post(
         &self,
         daemon: &dyn Daemon,
@@ -229,10 +199,6 @@ impl Coordination {
         self.await_reply(thread.id, after).await
     }
 
-    /// The thread whose key is `key`, which `caller` reads, once a post
-    /// answers the post `after`, or it is resolved, wherever a new opener
-    /// numbered it since: a wait that names its thread's key, as one that
-    /// reconnects after a restart does.
     pub async fn await_post_of(
         &self,
         daemon: &dyn Daemon,
@@ -250,9 +216,8 @@ impl Coordination {
         self.await_reply(key, after).await
     }
 
-    /// The thread whose key is `key` once a post answers the post `after`,
-    /// or it is resolved. The key follows the thread wherever a new opener
-    /// numbers it, and the number it leaves another thread may take.
+    /// The key follows the thread wherever a new opener numbers it, and the
+    /// number it leaves another thread may take.
     pub(crate) async fn await_reply(&self, key: i64, after: i64) -> Result<Thread> {
         // Subscribe before reading, so a post in between still wakes.
         let mut changed = self.signals.watch_threads();
@@ -277,7 +242,6 @@ impl Coordination {
     }
 }
 
-/// How many threads the space `id` opened wait for their holder.
 pub fn waiting_count(read: &Read<'_>, id: &SpaceId) -> Result<usize> {
     let opened = stored::find(read.state(), &stored::BY_OPENER, &records::space_key(id))
         .filter(|thread| thread.is_open());
@@ -285,8 +249,6 @@ pub fn waiting_count(read: &Read<'_>, id: &SpaceId) -> Result<usize> {
     Ok(opened.iter().filter(|thread| thread.is_waiting()).count())
 }
 
-/// The spaces `among` covers that opened a thread that waits for its
-/// holder.
 pub fn waiting_openers(read: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
     let opened = (among.ids().iter())
         .flat_map(|id| stored::find(read.state(), &stored::BY_OPENER, &records::space_key(id)))
@@ -298,8 +260,6 @@ pub fn waiting_openers(read: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId
         .collect())
 }
 
-/// The newest open thread numbered in the space `id` whose turn is the
-/// user's.
 pub fn newest_waiting_for_user(read: &Read<'_>, id: &SpaceId) -> Result<Option<Thread>> {
     let state = read.state();
     let numbered_here = stored::find(state, &stored::THREADS_BY_SPACE, &records::space_key(id))
@@ -308,8 +268,6 @@ pub fn newest_waiting_for_user(read: &Read<'_>, id: &SpaceId) -> Result<Option<T
     Ok(threads.into_iter().rev().find(Thread::waits_for_user))
 }
 
-/// Each space with a thread it opened that waits for a space that holds it,
-/// with that holder.
 pub fn waiting_on_spaces(read: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
     let opened = stored::all(read.state()).filter(|thread| {
         thread.opener == Sender::Space && !thread.holder_id.is_root() && thread.is_open()

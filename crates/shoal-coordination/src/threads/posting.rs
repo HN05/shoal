@@ -1,4 +1,3 @@
-//! Posting in a thread.
 use crate::{Coordination, daemon::Daemon};
 use shoal_store::Write;
 
@@ -26,7 +25,6 @@ use crate::{
 };
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 
-/// Refuse a post's text that is empty or too long.
 pub(super) fn validate_text(text: &str) -> Result<()> {
     ensure!(
         !text.trim().is_empty()
@@ -37,11 +35,6 @@ pub(super) fn validate_text(text: &str) -> Result<()> {
     Ok(())
 }
 
-/// `post` as it is recorded from `side` of `thread`: its surface checked,
-/// its images naming files of `attached`, and its answer resolved against
-/// the latest surface the other side posted, with that action's label as
-/// its text when it has none. A participant's post, on neither side,
-/// offers no surface and answers none.
 fn interacting(
     thread: &Thread,
     side: Option<Side>,
@@ -68,8 +61,6 @@ fn interacting(
     Ok(post)
 }
 
-/// The text an answer without its own takes: the action's label, or its
-/// id where the label is blank, cut to what a post holds.
 fn answer_text(label: &str, action: &str) -> String {
     let text = [label, action]
         .into_iter()
@@ -85,9 +76,6 @@ fn answer_text(label: &str, action: &str) -> String {
     format!("{}…", &text[..end])
 }
 
-/// `answer` from `side` of `thread` as it is recorded: on the latest
-/// surface the other side posted, the only one that takes actions, with
-/// the action's whole context; and the action's label.
 fn answered(thread: &Thread, side: Side, answer: Answer) -> Result<(Answer, String)> {
     let offer = current_offer(thread, side, answer.post)?;
     let surface = (offer.post.ui.as_ref()).context("the offer has a surface")?;
@@ -101,9 +89,6 @@ fn answered(thread: &Thread, side: Side, answer: Answer) -> Result<(Answer, Stri
     Ok((answer, label))
 }
 
-/// The latest surface the side across from `side` posted in `thread`, the
-/// only one that takes actions, refused unless it is the post `answered`
-/// names, when it names one.
 fn current_offer(thread: &Thread, side: Side, answered: Option<i64>) -> Result<&Post> {
     let other = thread.party(side.other());
     let offer = (thread.offer_to(side)).with_context(|| {
@@ -120,8 +105,6 @@ fn current_offer(thread: &Thread, side: Side, answered: Option<i64>) -> Result<&
     Ok(offer)
 }
 
-/// The refusal of an answer from `side` of `thread` to the post `answered`,
-/// whose surface the post `latest` replaced.
 fn replaced(thread: &Thread, side: Side, answered: i64, latest: i64) -> anyhow::Error {
     let named = |id: i64| {
         (thread.post_number(id)).map_or_else(|| id.to_string(), |number| format!("#{number}"))
@@ -136,11 +119,11 @@ fn replaced(thread: &Thread, side: Side, answered: i64, latest: i64) -> anyhow::
     )
 }
 
-/// Who posts: the side it takes, none for a participant, who sends it, and
-/// the space it posts from, none for the user or Shoal.
 pub struct Poster {
+    /// None for a participant.
     pub side: Option<Side>,
     pub sender: Sender,
+    /// None for the user or Shoal.
     pub space: Option<ThreadSpace>,
     /// Who held the thread when the poster's side was checked.
     pub seen: Holder,
@@ -156,8 +139,6 @@ impl Poster {
     }
 }
 
-/// What a post carries besides its text: copies of files, places in code
-/// and edits, by their space and number.
 #[derive(Clone, Copy, Default)]
 pub struct Attached<'a> {
     pub(super) files: &'a [SentFile],
@@ -165,8 +146,6 @@ pub struct Attached<'a> {
     pub(super) edits: &'a [(SpaceId, u32)],
 }
 
-/// The opening post of a thread: who posts it, its text, and the places in
-/// code it carries.
 pub(super) struct Opening {
     pub(super) poster: Poster,
     pub(super) text: String,
@@ -174,9 +153,6 @@ pub(super) struct Opening {
 }
 
 impl Opening {
-    /// Record the post in the thread `id`, in the transaction that records
-    /// the thread, and deliver it; the thread as it is now, and what
-    /// follows.
     pub(super) fn record(
         &self,
         tx: &Write<'_>,
@@ -195,13 +171,8 @@ impl Opening {
     }
 }
 
-/// Record `post` with what it has `attached` from `poster` in the thread
-/// `id`, which must still be open, and deliver it; the thread as it is
-/// now, and what follows: the versions of the code it points at are kept,
-/// and a post the reviewer answers wakes it. A post from the side of a space that opened the thread makes the
-/// thread wait, which keeps that space, so a space a removal reserved
-/// takes none. A participant's post links the thread for its space, which
-/// hears the replies.
+/// A post from the side of a space that opened the thread makes the thread
+/// wait, which keeps that space, so a space a removal reserved takes none.
 pub fn record_post(
     tx: &Write<'_>,
     id: i64,
@@ -259,10 +230,6 @@ pub fn record_post(
 }
 
 impl Coordination {
-    /// Add `post` with copies of the files `attachments`, the places in
-    /// code `code` and the edits `edits` to the thread `target` names from
-    /// the side `caller` posts on, or the user's without a caller, and
-    /// deliver it.
     #[expect(
         clippy::too_many_arguments,
         reason = "what the post says, beside the daemon"
@@ -324,10 +291,6 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// The space whose attached files keep the files `poster` sends in
-    /// `thread`: the poster's own, or for the user or a poster on another
-    /// machine the first space here that takes part in the thread, the one
-    /// it was opened in first.
     async fn files_space(
         &self,
         daemon: &dyn Daemon,
@@ -354,9 +317,6 @@ impl Coordination {
             .await
     }
 
-    /// Who posts for `caller` on `side`, none for a participant, checked
-    /// while `seen` held the thread: its space, here or on another machine,
-    /// or the user.
     pub(super) async fn poster(
         &self,
         daemon: &dyn Daemon,

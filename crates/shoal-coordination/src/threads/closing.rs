@@ -1,5 +1,3 @@
-//! Closing a space's threads when it finishes or goes, and reopening them
-//! when that is undone.
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
@@ -18,9 +16,6 @@ use super::{
 };
 use crate::item_numbers::ItemNumber;
 
-/// Close the open threads the space `space_id` is numbered in, opened or
-/// holds, for `cause`, telling their openers, but the space itself, that it
-/// finished or went; their numbers and what follows.
 pub fn close(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -61,9 +56,6 @@ pub fn close(
     ))
 }
 
-/// How Shoal's post about `thread` names the space `space_id` that closed
-/// or reopened it: by its record here, else as the thread names it, as for
-/// a space of another machine.
 fn party_label(tx: &Read<'_>, thread: &Thread, space_id: &SpaceId) -> Result<String> {
     if let Some(label) = records::named(tx, space_id)? {
         return Ok(label);
@@ -74,8 +66,6 @@ fn party_label(tx: &Read<'_>, thread: &Thread, space_id: &SpaceId) -> Result<Str
     Ok(named.map_or_else(|| space_id.to_string(), ThreadSpace::label))
 }
 
-/// Record Shoal's post `text` on the holder's side of `thread` and
-/// deliver it to the opener.
 fn tell_opener(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -108,12 +98,6 @@ fn tell_opener(
     delivery::deliver_post(tx, outside, &thread, follow_ups)
 }
 
-/// Reopen the threads closed for `cause` by the space `space_id`, without
-/// Shoal's posts that told their openers, and tell those openers; their
-/// numbers and what follows. A thread a removal closed reopens once
-/// every space it involves is back: the space it was opened in, its
-/// opener, its holder and the space whose removal closed it, whichever of
-/// them `space_id` restores last.
 pub fn reopen(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -161,8 +145,6 @@ pub fn reopen(
 }
 
 impl Coordination {
-    /// Reopen the threads closed for `cause` by the space `id`, as
-    /// [`reopen`] does, telling their openers.
     pub async fn reopen_threads(
         &self,
         daemon: &dyn Daemon,
@@ -178,10 +160,6 @@ impl Coordination {
     }
 }
 
-/// Whether the closed `thread` reopens as the space `space_id` comes back
-/// from what closed it for `cause`: the space closed it, or a removal
-/// closed it and the space is one it involves. It waits while a space it
-/// awaits for `cause` is still `gone`.
 fn reopens(
     thread: &Thread,
     space_id: &SpaceId,
@@ -198,10 +176,8 @@ fn reopens(
     resolution.outcome == (Outcome::Closed { cause }) && involved && !waits
 }
 
-/// The spaces a reopen of `thread` for `cause` waits for. A restore
-/// retries only a removal's closure, so an undone completion that waited
-/// for a removed opener would stay closed: it waits only for the space
-/// that closed the thread and its holder.
+/// A restore retries only a removal's closure, so an undone completion that
+/// waited for a removed opener would stay closed.
 fn awaited_spaces(thread: &Thread, cause: CloseCause) -> Vec<&SpaceId> {
     match cause {
         CloseCause::Removal => involved_spaces(thread).collect(),
@@ -213,8 +189,6 @@ fn awaited_spaces(thread: &Thread, cause: CloseCause) -> Vec<&SpaceId> {
     }
 }
 
-/// The spaces a closed `thread` involves: the space that closed it, its
-/// holder, its opener and the space it was opened in.
 fn involved_spaces(thread: &Thread) -> impl Iterator<Item = &SpaceId> {
     let resolver = (thread.resolution.as_ref()).and_then(|resolution| resolution.by_space.as_ref());
     let holder = thread.holder.space().map(|holder| &holder.id);
@@ -223,9 +197,7 @@ fn involved_spaces(thread: &Thread) -> impl Iterator<Item = &SpaceId> {
         .flatten()
 }
 
-/// The spaces `threads` involve that were removed and not restored: each
-/// has a removal record and no live record. A space on another machine
-/// has neither here.
+/// A space on another machine has neither record here.
 fn gone_parties(state: &State, threads: &[Thread]) -> HashSet<SpaceId> {
     let mut gone = HashSet::new();
     for party in threads.iter().flat_map(involved_spaces) {
@@ -236,7 +208,6 @@ fn gone_parties(state: &State, threads: &[Thread]) -> HashSet<SpaceId> {
     gone
 }
 
-/// Whether the space `id` was removed and not restored.
 fn removed(state: &State, id: &SpaceId) -> bool {
     shoal_store::removed_spaces::is_removed(state, id) && !shoal_store::spaces::exists(state, id)
 }

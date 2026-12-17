@@ -32,7 +32,6 @@ async fn a_resolution_tells_the_other_side_and_reopening_an_open_thread_changes_
     assert_eq!(resolved.await.unwrap().1, told);
 }
 
-/// Resolving `thread` of `from` as a duplicate of `of`.
 async fn resolve_duplicate(
     fixture: &Fixture,
     from: &Caller,
@@ -83,8 +82,6 @@ async fn a_duplicate_of_a_thread_no_machine_has_is_refused_by_that_thread() {
     let names = format!("--of names thread {}", missing.thread());
     assert!(message.contains(&names), "{message}");
     assert_eq!(Reason::of(&error), Some(Reason::NotFound), "{message}");
-    // A refusal naming an absent space would send the request to the
-    // machine of space 99, which has no thread of the child's.
     assert!(Refusal::absent_space(&error).is_none(), "{message}");
 }
 

@@ -42,7 +42,6 @@ async fn a_thread_waits_for_a_space_a_restore_may_bring_back() {
     assert!(kept(fixture, &thread).await);
 }
 
-/// Place the user's hold on `thread`.
 async fn hold(fixture: &Fixture, thread: &Thread) {
     let id = thread.id;
     (fixture.store())

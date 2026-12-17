@@ -4,8 +4,6 @@ use super::{forget_space, number_space};
 use crate::stand_in::Fixture;
 use crate::threads::tests::{caller, open, tree};
 
-/// The number of the space the thread `id` is numbered in, `Some(None)`
-/// while it is unnumbered, or `None` once it is gone.
 async fn space_number(fixture: &Fixture, id: i64) -> Option<Option<u32>> {
     let state = fixture.store().state();
     let thread = shoal_store::thread_numbers::get(&state, id)?;
@@ -30,8 +28,6 @@ async fn a_space_s_threads_follow_its_number_and_lose_it_with_none() {
 #[tokio::test]
 async fn forgetting_a_space_deletes_the_threads_only_it_numbers() {
     let tree = tree().await;
-    // The space beside the tree has no coordinator, so it asks the user,
-    // who numbers no thread.
     let forgotten = open(&tree.fixture, &caller(&tree.beside), None).await;
     let kept = open(&tree.fixture, &caller(&tree.sibling), None).await;
     let space = tree.beside.id.clone();
@@ -77,8 +73,6 @@ async fn a_thread_waits_for_a_restore_of_the_space_it_was_opened_in() {
         .link_thread(&**fixture, root, &beside, thread.number, true)
         .await
         .unwrap();
-    // The space it was opened in goes with a removal record, which a
-    // restore takes back; the last other party goes without one.
     let (child, other) = (tree.child.id.clone(), tree.beside.id.clone());
     (fixture.store())
         .write(move |tx| {

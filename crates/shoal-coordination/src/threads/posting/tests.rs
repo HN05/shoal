@@ -19,8 +19,6 @@ use crate::{
     },
 };
 
-/// What follows recording a post that `poster` makes in the thread `id`,
-/// pointing at `code`.
 async fn record(fixture: &Fixture, id: i64, poster: Poster, code: Vec<NewCode>) -> FollowUps {
     let records = fixture.daemon.clone();
     (fixture.store())
@@ -37,7 +35,6 @@ async fn record(fixture: &Fixture, id: i64, poster: Poster, code: Vec<NewCode>) 
         .unwrap()
 }
 
-/// `workspace` posting on `side` of a thread `seen` holds.
 fn poster(workspace: &Workspace, side: Side, seen: &Holder) -> Poster {
     Poster {
         side: Some(side),
@@ -62,7 +59,6 @@ async fn a_post_to_a_space_s_agent_wakes_the_waits_for_its_messages() {
 async fn a_post_to_the_user_wakes_whoever_follows_the_user_s_alerts() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    // Without an agent above it, the space asks the user.
     let thread = open(fixture, &caller(&tree.beside), None).await;
     let poster = poster(&tree.beside, Side::Opener, &thread.holder);
     let follow_ups = record(fixture, thread.id, poster, Vec::new()).await;

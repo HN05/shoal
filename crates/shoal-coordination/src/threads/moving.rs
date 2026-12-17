@@ -1,4 +1,3 @@
-//! Handing a space's open threads to the space that absorbs its work.
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
@@ -16,10 +15,6 @@ use super::{
 };
 use crate::item_numbers::ItemNumber;
 
-/// Give the open threads of the space `from` to the space `to`, as the
-/// module says, pointing the posts `from` sent at the copies of their
-/// files, which `copies` maps each file's record ID to; the moved threads'
-/// numbers, as they are now, and what follows telling their other side.
 fn move_open(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -58,7 +53,6 @@ fn move_open(
         }
         repoint_files(tx, before.id, from, to, copies)?;
         let after = records::reread(tx, before.id)?;
-        // The side that stays hears where the thread went.
         let stays = if opened_by_from {
             Side::Holder
         } else {
@@ -76,10 +70,6 @@ fn move_open(
     Ok((moved, follow_ups))
 }
 
-/// Have `to` take part in each open thread `from` took part in: link the
-/// ones `from` linked and number the ones `from` numbers, keeping any
-/// number `to` gives them already, and point `from`'s posts there at the
-/// copies of their files.
 fn join_threads_taken_part_in(
     tx: &Write<'_>,
     from: &SpaceId,
@@ -109,8 +99,6 @@ fn join_threads_taken_part_in(
     Ok(())
 }
 
-/// The posts `from` sent in the thread `id` name the copies of their files,
-/// and `to` as their sender.
 fn repoint_files(
     tx: &Write<'_>,
     id: i64,
@@ -135,8 +123,6 @@ fn repoint_files(
     Ok(())
 }
 
-/// What the side that stays is told of `before`, which is `after` now that
-/// `absorber` took over the work of `absorbed`.
 fn moved_text(before: &Thread, after: &Thread, absorber: &str, absorbed: &str) -> String {
     let mut text = format!("Thread {} ({})", before.number.thread(), before.one_line());
     if before.number != after.number {
@@ -154,9 +140,7 @@ fn moved_text(before: &Thread, after: &Thread, absorber: &str, absorbed: &str) -
     text
 }
 
-/// Whether the space `to` takes the thread `thread` over from the space
-/// `from`: `from` has a role in it or numbers it there, and `to` does not
-/// hold the role across from `from`'s, which one space cannot hold both of.
+/// One space cannot hold both roles of a thread.
 fn moves(thread: &stored::StoredThread, from: &SpaceId, to: &SpaceId) -> bool {
     let opener = thread.opener_id.as_ref();
     let holder = &thread.holder_id;
@@ -166,8 +150,6 @@ fn moves(thread: &stored::StoredThread, from: &SpaceId, to: &SpaceId) -> bool {
 }
 
 impl Coordination {
-    /// Give the open threads of the space `from` to the space `to`, as
-    /// [`move_open`] does, and return their numbers as they are now.
     pub async fn move_open_threads(
         &self,
         daemon: &dyn Daemon,

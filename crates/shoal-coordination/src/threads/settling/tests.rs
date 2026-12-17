@@ -5,7 +5,6 @@ use super::*;
 use crate::stand_in::Fixture;
 use crate::threads::tests::{Tree, caller, finding_of, full, tree};
 
-/// Proposals as their records keep them.
 pub(super) fn settlings() -> Vec<StoredSettling> {
     let settlings = serde_json::json!([
         {
@@ -32,8 +31,6 @@ pub(super) fn settlings() -> Vec<StoredSettling> {
     serde_json::from_value(settlings).unwrap()
 }
 
-/// A finding of `severity` that the reviewer in `tree.sibling` raised on
-/// `tree.child`'s work, which `tree.child` holds.
 async fn blocker(tree: &Tree, severity: Severity) -> Thread {
     finding_of(&tree.fixture, &tree.child, &tree.sibling, severity).await
 }
@@ -53,7 +50,6 @@ async fn resolve(fixture: &Fixture, by: &Caller, thread: &Thread, resolving: Res
     resolved.await.unwrap()
 }
 
-/// Answer the proposal of `thread` with `action`, as `by`.
 async fn answer(fixture: &Fixture, by: &Caller, thread: ThreadNumber, action: &str) -> Thread {
     let post = NewPost {
         answer: Some(Answering {
@@ -142,7 +138,6 @@ async fn a_disputed_blocker_stays_open_until_its_reviewer_agrees() {
     let outcome = agreed.resolution.map(|resolution| resolution.outcome);
     assert_eq!(outcome, Some(settling.outcome.outcome()));
     assert_eq!(agreed.settling, None);
-    // The reviewer agreed with what it was told, which its review records.
     assert_eq!(fixture.agreements(), [ReviewId(1)]);
 }
 

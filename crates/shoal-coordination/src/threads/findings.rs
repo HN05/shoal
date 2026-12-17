@@ -1,6 +1,6 @@
-//! The `review` threads of reviews. Each operation runs in the review's own
-//! transaction and tells no one, since the review's one alert names its
-//! threads; the review runs what [`changed`] says follows.
+//! Each operation runs in the review's own transaction and tells no one,
+//! since the review's one alert names its threads. The review runs what
+//! [`changed`] says follows.
 use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result};
@@ -26,19 +26,12 @@ use crate::{
     model::Workspace,
 };
 
-/// What follows a change of the threads of a review of `workspace`: the
-/// waits for a post wake, and the versions of the code they point at are
-/// kept.
 pub fn changed(workspace: &Workspace) -> FollowUps {
     let spaces = BTreeSet::from([workspace.id.clone()]);
     let kept = FollowUp::KeepCodeVersions(workspace.repository_id().clone(), spaces);
     FollowUps::wake(Wake::Threads).then(kept)
 }
 
-/// A finding of a reviewer's review, whose thread the reviewer in the space
-/// `reviewer` opens in the reviewed workspace, `workspace`, held by that
-/// workspace, or by the user when it is the reviewer's own, as for a PR
-/// reviewed without a workspace.
 pub struct FindingThread<'a> {
     pub review: ReviewId,
     pub reviewer: &'a SpaceId,
@@ -46,22 +39,15 @@ pub struct FindingThread<'a> {
     pub severity: Severity,
     pub title: &'a str,
     pub body: &'a str,
-    /// Where the finding is in the reviewed commit.
     pub code: Vec<FindingCode<'a>>,
 }
 
-/// Where a finding is in the reviewed commit `commit`: its file, lines and
-/// the blob of the file there, and the snippet of its lines.
 pub struct FindingCode<'a> {
     pub commit: &'a CommitId,
     pub at: &'a CodeAt,
     pub snippet: Option<&'a str>,
 }
 
-/// Open the `review` thread of `finding` from its reviewer, numbered in the
-/// reviewed workspace, its title the thread's name and its body the opening
-/// post, pointing at its code, holding its posts until its review is
-/// submitted; the thread's record ID.
 pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
     let name = shoal_text::cut_bytes(one_line(finding.title), MAX_MESSAGE_LEN);
     let reviewer = records::thread_space(&tx.read(), finding.reviewer)?;
@@ -92,23 +78,16 @@ pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
     Ok(id)
 }
 
-/// A comment of someone's review on the forge, whose thread the user opens
-/// for its author in the reviewed workspace, which holds it.
 pub struct ForgeComment<'a> {
     pub review: ReviewId,
     pub workspace: &'a SpaceId,
-    /// Who wrote it on the forge.
     pub author: &'a str,
     pub body: &'a str,
-    /// The opening post, which names its author.
     pub post: &'a str,
-    /// Where it is in the reviewed commit.
     pub code: Vec<FindingCode<'a>>,
 }
 
-/// Open the `review` thread of `comment` for the user, numbered in the
-/// reviewed workspace, named for the body's first line and opened with its
-/// post; the thread's record ID.
+/// Returns the thread's record ID.
 pub fn open_forge_comment(tx: &Write<'_>, comment: &ForgeComment<'_>) -> Result<i64> {
     let first = comment.body.lines().find(|line| !line.trim().is_empty());
     let name = shoal_text::cut_bytes(one_line(first.unwrap_or(comment.author)), MAX_MESSAGE_LEN);
@@ -152,8 +131,6 @@ pub fn open_forge_comment(tx: &Write<'_>, comment: &ForgeComment<'_>) -> Result<
     Ok(id)
 }
 
-/// The reference to `code` the opening post of a finding's thread makes, in
-/// the worktree of the workspace `workspace` that holds it.
 fn finding_code(db: &Read<'_>, workspace: &SpaceId, code: &FindingCode<'_>) -> Result<NewCode> {
     let named = (shoal_store::spaces::named(db.state(), workspace))
         .with_context(|| format!("no space {workspace}"))?;
@@ -168,8 +145,6 @@ fn finding_code(db: &Read<'_>, workspace: &SpaceId, code: &FindingCode<'_>) -> R
     })
 }
 
-/// The record ID of the thread `number` when it is a finding the workspace
-/// `workspace` holds resolved `fixed`, which a later review may reopen.
 pub fn fixed_finding(
     read: &Read<'_>,
     workspace: &SpaceId,
@@ -181,9 +156,7 @@ pub fn fixed_finding(
         .map(|thread| thread.id))
 }
 
-/// Reopen the thread `id` with a post from the reviewer in the space
-/// `reviewer` saying `why`, while it is a finding of the workspace
-/// `workspace` resolved `fixed`; whether it did.
+/// Returns whether it reopened the thread.
 pub fn reopen(
     tx: &Write<'_>,
     (workspace, reviewer): (&SpaceId, &SpaceId),
@@ -203,23 +176,17 @@ pub fn reopen(
     Ok(true)
 }
 
-/// Whether `thread` is a finding of the workspace `workspace`, numbered in
-/// it, resolved `fixed`.
 fn is_fixed_finding(thread: &Thread, workspace: &SpaceId) -> bool {
     let fixed = (thread.resolution.as_ref())
         .is_some_and(|resolution| resolution.outcome.kind() == OutcomeKind::Fixed);
     is_finding(thread) && fixed && thread.space_id == *workspace
 }
 
-/// Whether `thread` is a finding of a reviewer, whose holder settles it: a
-/// `review` thread a reviewer agent raised, or Shoal's earlier reviewer.
 pub fn is_finding(thread: &Thread) -> bool {
     let reviewer = thread.finding.is_some_and(|finding| finding.reviewer);
     thread.kind == ThreadKind::Review && (reviewer || thread.opener == Sender::Shoal)
 }
 
-/// Delete the threads of review `review`, which its writer cancelled while
-/// it was pending.
 pub fn drop_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
     let state = tx.state();
     let ids: Vec<i64> = (of_review_stored(&state, review))
@@ -228,13 +195,10 @@ pub fn drop_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
     records::delete(tx, &ids)
 }
 
-/// The records of the threads review `review` opened, oldest first.
 fn of_review_stored(state: &State, review: ReviewId) -> impl Iterator<Item = &StoredThread> {
     stored::find(state, &stored::BY_REVIEW, &Key::new(review.0.to_string()))
 }
 
-/// Let the threads of review `review`, which its writer submitted, post as
-/// any thread does.
 pub fn release_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
     let read = tx.read();
     let held = of_review_stored(read.state(), review).filter(|thread| thread.held);
@@ -242,12 +206,10 @@ pub fn release_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
     records::release(tx, &held)
 }
 
-/// The threads review `review` opened, oldest first.
 pub fn of_review(read: &Read<'_>, review: ReviewId) -> Result<Vec<Thread>> {
     records::query(read, of_review_stored(read.state(), review))
 }
 
-/// The threads whose records are `ids`, in that order.
 pub fn by_ids(read: &Read<'_>, ids: &[i64]) -> Result<Vec<Thread>> {
     let selected = ids.iter().filter_map(|id| stored::get(read.state(), *id));
     let mut threads = records::query(read, selected)?;
@@ -255,8 +217,6 @@ pub fn by_ids(read: &Read<'_>, ids: &[i64]) -> Result<Vec<Thread>> {
     Ok(threads)
 }
 
-/// Record a post from `reviewer`, on the opener's side, in the thread `id`
-/// with `text` pointing at `code`, without delivering it.
 fn record_reviewer_post(
     tx: &Write<'_>,
     id: i64,
@@ -286,7 +246,6 @@ fn record_reviewer_post(
     Ok(())
 }
 
-/// `text` on one line, as a thread's name takes it.
 fn one_line(text: &str) -> String {
     let text: String = (text.chars())
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -294,8 +253,6 @@ fn one_line(text: &str) -> String {
     text.trim().to_owned()
 }
 
-/// `text` as a post takes it: lines without other control characters, as
-/// long as a post may be.
 fn post_text(text: &str) -> String {
     let text: String = (text.chars())
         .map(|c| match c {

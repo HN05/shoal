@@ -1,5 +1,3 @@
-//! Reading and writing threads and their posts: their records, with the
-//! number core's record of each thread keeps.
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
@@ -25,8 +23,6 @@ use crate::time::UnixTime;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::files::SentFile;
 
-/// The number core keeps for each of the threads `ids`, space 0 for one
-/// of a space without a number.
 fn numbers(state: &State, ids: &[i64]) -> HashMap<i64, ItemNumber> {
     (ids.iter())
         .filter_map(|id| thread_numbers::get(state, *id))
@@ -34,7 +30,7 @@ fn numbers(state: &State, ids: &[i64]) -> HashMap<i64, ItemNumber> {
         .collect()
 }
 
-/// The number `thread` keeps, space 0 for one of a space without a number.
+/// Space 0 for a thread of a space without a number.
 fn item_number(thread: &ThreadNumber) -> ItemNumber {
     ItemNumber {
         space: thread.space_number.unwrap_or(SpaceNumber::new(0)),
@@ -42,14 +38,10 @@ fn item_number(thread: &ThreadNumber) -> ItemNumber {
     }
 }
 
-/// Whether `thread` has a number: whether the space it is numbered in has
-/// one.
 pub(super) fn is_numbered(thread: &Thread) -> bool {
     thread.number.space != SpaceNumber::new(0)
 }
 
-/// The spaces threads and posts name, each as this machine names it now,
-/// read once.
 struct Spaces<'a> {
     db: &'a Read<'a>,
     named: HashMap<SpaceId, ThreadSpace>,
@@ -72,8 +64,6 @@ impl<'a> Spaces<'a> {
         Ok(named)
     }
 
-    /// The space `id`, named as this machine names it, else by `name` and
-    /// `number`, those it had when the record named it.
     fn party(
         &mut self,
         id: &SpaceId,
@@ -89,7 +79,6 @@ impl<'a> Spaces<'a> {
     }
 }
 
-/// `stored`, numbered `number`, without its posts and edits.
 fn thread(
     state: &State,
     spaces: &mut Spaces<'_>,
@@ -147,7 +136,6 @@ fn thread(
     })
 }
 
-/// The holds on the thread `id`, oldest first.
 fn thread_holds(state: &State, spaces: &mut Spaces<'_>, id: i64) -> Result<Vec<ThreadHold>> {
     let mut shown = Vec::new();
     for hold in holds::of_thread(state, id) {
@@ -173,9 +161,6 @@ fn thread_holds(state: &State, spaces: &mut Spaces<'_>, id: i64) -> Result<Vec<T
     Ok(shown)
 }
 
-/// The number each space that numbers `stored` gives it, the space it was
-/// opened in first, numbered `number` there; none of a space without a
-/// number now.
 fn party_numbers(
     state: &State,
     spaces: &mut Spaces<'_>,
@@ -196,8 +181,6 @@ fn party_numbers(
     Ok(numbers)
 }
 
-/// The ID a party field records for `sender` from `space`: the space's,
-/// space 0's for the user, and none for Shoal.
 fn party_id(sender: Sender, space: Option<&SpaceId>) -> Option<SpaceId> {
     match sender {
         Sender::User => Some(SpaceId::root()),
@@ -206,8 +189,6 @@ fn party_id(sender: Sender, space: Option<&SpaceId>) -> Option<SpaceId> {
     }
 }
 
-/// `stored`, without the files, code and edits it names, the space a
-/// forward passed its thread to named as this machine names it now.
 fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
     let space = match stored.sender_id.clone().and_then(SpaceId::unless_root) {
         None => None,
@@ -258,8 +239,6 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
     })
 }
 
-/// `selected`, oldest first, each with its posts and the files, code and
-/// edits they point at, and its own edits.
 pub(super) fn query<'a>(
     read: &Read<'_>,
     selected: impl IntoIterator<Item = &'a StoredThread>,
@@ -267,7 +246,6 @@ pub(super) fn query<'a>(
     query_with(read, selected, &mut crate::edits::records::FromLog)
 }
 
-/// [`query`], with the bodies of the edits from `bodies`.
 fn query_with<'a>(
     read: &Read<'_>,
     selected: impl IntoIterator<Item = &'a StoredThread>,
@@ -294,9 +272,6 @@ fn query_with<'a>(
     Ok(threads)
 }
 
-/// `selected`, oldest first, each with its posts but none of the files,
-/// code or edits they point at, nor its own edits: what a decision over
-/// whose turn it is reads, which so reads no edit history.
 pub(super) fn turns<'a>(
     read: &Read<'_>,
     selected: impl IntoIterator<Item = &'a StoredThread>,
@@ -322,8 +297,6 @@ pub(super) fn turns<'a>(
     Ok(threads)
 }
 
-/// When each thread's posts that speak were made, by thread, which its
-/// edit entries fall between.
 fn speaking_times(threads: &[Thread]) -> HashMap<i64, Vec<UnixTime>> {
     (threads.iter())
         .map(|thread| {
@@ -333,13 +306,11 @@ fn speaking_times(threads: &[Thread]) -> HashMap<i64, Vec<UnixTime>> {
         .collect()
 }
 
-/// The number of the thread `id`.
 pub(super) fn number(state: &State, id: i64) -> Result<ItemNumber> {
     let thread = thread_numbers::get(state, id).context("the thread was deleted meanwhile")?;
     Ok(item_number(thread))
 }
 
-/// The open threads in which the space `space` posted in its chat.
 pub(super) fn open_with_chat_posts<'a>(state: &'a State, space: &SpaceId) -> Vec<&'a StoredThread> {
     let posted = stored::find_posts(state, &stored::BY_SENDER, &space_key(space));
     let threads = posted
@@ -348,9 +319,6 @@ pub(super) fn open_with_chat_posts<'a>(state: &'a State, space: &SpaceId) -> Vec
     threads.filter(|thread| thread.is_open()).collect()
 }
 
-/// The thread the space numbered `number.space` numbers `number.item`,
-/// as the space it was opened in or a space that takes part in it, named
-/// by that number.
 pub(super) fn by_number(read: &Read<'_>, number: ItemNumber) -> Result<Option<Thread>> {
     let opened = thread_numbers::numbered(read.state(), number.space, number.item);
     let id = opened.map(|thread| thread.id).or_else(|| {
@@ -363,12 +331,10 @@ pub(super) fn by_number(read: &Read<'_>, number: ItemNumber) -> Result<Option<Th
     Ok(by_id(read, id)?.map(|thread| Thread { number, ..thread }))
 }
 
-/// The thread whose record is `id`.
 pub(super) fn by_id(read: &Read<'_>, id: i64) -> Result<Option<Thread>> {
     Ok(query(read, stored::get(read.state(), id))?.pop())
 }
 
-/// The threads a post of which sent the attached file `file`.
 pub(super) fn posting_file(read: &Read<'_>, file: i64) -> Result<Vec<Thread>> {
     let state = read.state();
     let posts = post_files::posts_sending(state, file);
@@ -378,7 +344,6 @@ pub(super) fn posting_file(read: &Read<'_>, file: i64) -> Result<Vec<Thread>> {
     query(read, threads)
 }
 
-/// The thread the space `space_id` numbers `item`, named by that number.
 pub(super) fn by_item(read: &Read<'_>, space_id: &SpaceId, item: u32) -> Result<Option<Thread>> {
     let numbers = numbers(read.state(), &ids_of_space(read.state(), space_id));
     let opened = (numbers.into_iter())
@@ -390,8 +355,6 @@ pub(super) fn by_item(read: &Read<'_>, space_id: &SpaceId, item: u32) -> Result<
     Ok(by_id(read, id)?.map(|thread| thread.read_by(Some(space_id))))
 }
 
-/// The thread `number`, refusing a number that names none, or that names
-/// an approval request.
 pub(super) fn known(read: &Read<'_>, number: ItemNumber) -> Result<Thread> {
     match by_number(read, number)? {
         Some(thread) => Ok(thread),
@@ -399,20 +362,14 @@ pub(super) fn known(read: &Read<'_>, number: ItemNumber) -> Result<Thread> {
     }
 }
 
-/// The key an index of threads gives the space `id`.
 pub(super) fn space_key(id: &SpaceId) -> Key {
     Key::new(id.as_str())
 }
 
-/// Whether `post` forwards the opener's role: its sender opened the thread
-/// before.
 fn forwards_opener(post: &StoredPost) -> bool {
     post.forwards && post.side == Some(Side::Opener)
 }
 
-/// The numbered threads `space` takes part in, as the space it is numbered
-/// in, its holder, an earlier holder or opener or a space that linked it, or
-/// every numbered thread without one, as `kept` keeps them.
 pub(super) fn of_space(
     read: &Read<'_>,
     space: Option<&SpaceId>,
@@ -427,9 +384,6 @@ pub(super) fn of_space(
     Ok(read_by.filter(is_numbered).collect())
 }
 
-/// Whether the space `space` takes part in the thread `stored`: as the
-/// space it was opened in, its opener or holder, an earlier holder or
-/// opener, a space that linked it, or one that still numbers it.
 fn takes_part(state: &State, stored: &StoredThread, space: &SpaceId) -> bool {
     stored.space_id == *space
         || stored.opener_id.as_ref() == Some(space)
@@ -441,7 +395,6 @@ fn takes_part(state: &State, stored: &StoredThread, space: &SpaceId) -> bool {
         || (party_numbers::of_thread(state, stored.id).iter()).any(|(party, _)| party == space)
 }
 
-/// Every open thread with a post, oldest first.
 pub(super) fn open_with_posts(read: &Read<'_>) -> Result<Vec<Thread>> {
     let state = read.state();
     let selected = stored::all(state)
@@ -450,14 +403,10 @@ pub(super) fn open_with_posts(read: &Read<'_>) -> Result<Vec<Thread>> {
     Ok(threads.into_iter().filter(is_numbered).collect())
 }
 
-/// The record IDs of the threads subscriptions and listings may show.
 pub fn shown_ids(state: &State) -> Vec<i64> {
     stored::all(state).map(|stored| stored.id).collect()
 }
 
-/// The thread `id` as subscriptions and listings show it, with the bodies
-/// of its edits from `bodies`, and the spaces that take part in it: while
-/// it is numbered.
 pub fn shown(
     read: &Read<'_>,
     id: i64,
@@ -476,8 +425,6 @@ pub fn shown(
     Ok(Some((thread, parties(state, stored))))
 }
 
-/// The spaces a new post in the thread `id` reaches: its opener, its holder
-/// and the spaces that linked it, none for the user.
 pub(super) fn recipients(state: &State, id: i64) -> Vec<SpaceId> {
     let Some(stored) = stored::get(state, id) else {
         return Vec::new();
@@ -492,14 +439,10 @@ pub(super) fn recipients(state: &State, id: i64) -> Vec<SpaceId> {
     recipients
 }
 
-/// The spaces that take part in the thread `id`, numbered or not: those
-/// whose number would show it.
 pub fn shown_parties(state: &State, id: i64) -> Vec<SpaceId> {
     stored::get(state, id).map_or_else(Vec::new, |stored| parties(state, stored))
 }
 
-/// The spaces that take part in the thread `stored`, as [`takes_part`]
-/// tells them, the space it was opened in first.
 fn parties(state: &State, stored: &StoredThread) -> Vec<SpaceId> {
     let mut parties = vec![stored.space_id.clone(), stored.holder_id.clone()];
     parties.extend(stored.opener_id.clone());
@@ -516,8 +459,6 @@ fn parties(state: &State, stored: &StoredThread) -> Vec<SpaceId> {
     parties
 }
 
-/// The spaces that took part in the thread `id` before: every holder it
-/// has had, and every space that passed its opener's role on.
 pub(super) fn earlier_parties(state: &State, id: i64) -> Vec<SpaceId> {
     let mut parties = stored::holders(state, id);
     let forwarders = (stored::posts(state, id).into_iter())
@@ -532,10 +473,6 @@ pub(super) fn earlier_parties(state: &State, id: i64) -> Vec<SpaceId> {
     parties
 }
 
-/// The side of the thread `id` the space `space`, or the user without
-/// one, took part on before, which it posts on still: the opener's for one
-/// that passed the opener's role on, else the holder's for a space that
-/// held it.
 pub(super) fn earlier_side(state: &State, id: i64, space: Option<&SpaceId>) -> Option<Side> {
     let sender = SpaceId::or_root(space);
     let opened = (stored::posts(state, id).into_iter())
@@ -548,8 +485,6 @@ pub(super) fn earlier_side(state: &State, id: i64, space: Option<&SpaceId>) -> O
     }
 }
 
-/// Link the thread `id` for the space `space` while this machine has it,
-/// as a participant's post does.
 pub(super) fn link_here(tx: &Write<'_>, space: &SpaceId, id: i64) -> Result<()> {
     if shoal_store::spaces::exists(&tx.state(), space) {
         set_link(tx, space, id, true)?;
@@ -557,16 +492,12 @@ pub(super) fn link_here(tx: &Write<'_>, space: &SpaceId, id: i64) -> Result<()> 
     Ok(())
 }
 
-/// The spaces that linked the thread `id`.
 pub(super) fn linkers(state: &State, id: i64) -> Vec<SpaceId> {
     stored::linkers(state, id)
 }
 
-/// What a new thread is: its kind and name, who opened it, the space it is
-/// numbered in and who holds it, none
-/// for the user, a `review` thread's finding, and whether it holds its
-/// posts, as a pending review's does. A space it names keeps the number and
-/// name it has now, which name it while this machine has no record of it.
+/// A space it names keeps the number and name it has now, which name it
+/// while this machine has no record of it.
 pub struct NewThread<'a> {
     pub(super) kind: ThreadKind,
     pub(super) finding: Option<Finding>,
@@ -577,8 +508,6 @@ pub struct NewThread<'a> {
     pub(super) holder: Option<&'a ThreadSpace>,
 }
 
-/// Who opens a new thread: the user, or a space, the one it is numbered in
-/// or, for a comment of its review or a reviewer's finding, another one.
 #[derive(Clone, Copy)]
 pub enum Opener<'a> {
     User,
@@ -601,7 +530,6 @@ impl<'a> Opener<'a> {
     }
 }
 
-/// Record `new` under its space's next number; the thread's record ID.
 pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> {
     let number = item_numbers::next(&tx.read(), new.space_id)?;
     let id = insert_thread_records(tx, new, number)?;
@@ -623,8 +551,6 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
     Ok(id)
 }
 
-/// Record `new` as thread `number`: its number in core and its record
-/// beside it; the thread's record ID.
 fn insert_thread_records(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber) -> Result<i64> {
     let opener = new.opener.space();
     let id = put_number(tx, number);
@@ -655,8 +581,6 @@ fn insert_thread_records(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber
     Ok(id)
 }
 
-/// The thread `id` as its events name it, and whether it holds its posts;
-/// none once it is gone.
 fn subject(read: &Read<'_>, id: i64) -> Result<Option<(Subject, bool)>> {
     let Some(stored) = stored::get(read.state(), id) else {
         return Ok(None);
@@ -670,18 +594,13 @@ fn subject(read: &Read<'_>, id: i64) -> Result<Option<(Subject, bool)>> {
     Ok(Some((subject, stored.held)))
 }
 
-/// Who sends a post, from which side, none for a participant, and the
-/// space it sends from.
 pub(super) struct Author<'a> {
     pub(super) side: Option<Side>,
     pub(super) sender: Sender,
     pub(super) space: Option<&'a ThreadSpace>,
 }
 
-/// A post to record in the thread `thread`: `post` with the files `files`
-/// and the places in code `code`, in the chat when `in_chat`, forwarding
-/// the thread to `forwards`, `Some(None)` for the user, or inviting the
-/// parties `invited` into it.
+/// `forwards` is `Some(None)` for a forward to the user.
 pub(super) struct NewRecord<'a> {
     pub(super) thread: i64,
     pub(super) author: Author<'a>,
@@ -693,8 +612,6 @@ pub(super) struct NewRecord<'a> {
     pub(super) invited: &'a [Holder],
 }
 
-/// Record `new` with the files it sent and the code it points at; the
-/// post's ID.
 pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
     let post = insert_post_record(tx, new);
     if let Some((subject, false)) = subject(&tx.read(), new.thread)? {
@@ -714,7 +631,6 @@ pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
     Ok(post)
 }
 
-/// Record `new`, without the files and code it names; the post's ID.
 fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
     let id = stored::next_post_id(tx);
     let number = stored::next_post_number(&tx.state(), new.thread);
@@ -758,7 +674,6 @@ fn stored_party(party: &Holder) -> StoredParty {
     }
 }
 
-/// Replace the text of the post `post` with `text`.
 pub(super) fn replace_text(tx: &Write<'_>, post: i64, text: &str) -> Result<()> {
     let stored = stored::post(&tx.state(), post)?;
     stored::put_post(
@@ -771,8 +686,7 @@ pub(super) fn replace_text(tx: &Write<'_>, post: i64, text: &str) -> Result<()> 
     Ok(())
 }
 
-/// Delete Shoal's posts in the thread `id` made at `since` or later, as the
-/// ones that told its opener a closing did; how many there were.
+/// Returns how many it deleted.
 pub(super) fn drop_shoal_posts_since(
     tx: &Write<'_>,
     id: i64,
@@ -791,7 +705,6 @@ pub(super) fn drop_shoal_posts_since(
     Ok(dropped)
 }
 
-/// Record that the alert `alert` carried the post `post`.
 pub(super) fn set_alert(tx: &Write<'_>, post: i64, alert: MarkedAlert) -> Result<()> {
     let stored = stored::post(&tx.state(), post)?;
     stored::put_post(
@@ -805,7 +718,6 @@ pub(super) fn set_alert(tx: &Write<'_>, post: i64, alert: MarkedAlert) -> Result
     Ok(())
 }
 
-/// Have the posts the alert `from` carried name its new number `to`.
 pub fn renumber_alert(tx: &Write<'_>, from: i64, to: i64) -> Result<()> {
     let state = tx.state();
     let carried = stored::find_posts(&state, &stored::BY_ALERT, &Key::new(from.to_string()));
@@ -819,7 +731,7 @@ pub fn renumber_alert(tx: &Write<'_>, from: i64, to: i64) -> Result<()> {
     Ok(())
 }
 
-/// Give the thread `id` to `holder`, none for the user.
+/// A holder of none is the user.
 pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) -> Result<()> {
     let thread = stored::read(&tx.state(), id)?;
     stored::put(
@@ -838,8 +750,6 @@ pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) 
     crate::edits::records::drop_stale_switches(tx, id)
 }
 
-/// Give the opener's role in the thread `id` to `opener`, none for the
-/// user, which numbers the thread from then on.
 pub(super) fn set_opener(tx: &Write<'_>, id: i64, opener: Option<&ThreadSpace>) -> Result<()> {
     let sender = match opener {
         Some(_) => Sender::Space,
@@ -862,9 +772,6 @@ pub(super) fn set_opener(tx: &Write<'_>, id: i64, opener: Option<&ThreadSpace>) 
     }
 }
 
-/// The ID a thread's record keeps as its resolver for `resolution`: the
-/// space it names, as for a closing of Shoal's, else space 0's for the
-/// user.
 fn resolver_id(resolution: &Resolution) -> Option<SpaceId> {
     match &resolution.by_space {
         Some(space) => Some(space.clone()),
@@ -872,7 +779,6 @@ fn resolver_id(resolution: &Resolution) -> Option<SpaceId> {
     }
 }
 
-/// Record `resolution` on the thread `id`, or reopen it without one.
 pub(super) fn set_resolution(
     tx: &Write<'_>,
     id: i64,
@@ -900,8 +806,6 @@ pub(super) fn set_resolution(
     Ok(())
 }
 
-/// Let the threads `held`, which held their posts, post as any thread
-/// does, recording that each opened with the posts it held.
 pub(super) fn release(tx: &Write<'_>, held: &[Thread]) -> Result<()> {
     for thread in held {
         let stored = stored::read(&tx.state(), thread.id)?;
@@ -920,8 +824,7 @@ pub(super) fn release(tx: &Write<'_>, held: &[Thread]) -> Result<()> {
     Ok(())
 }
 
-/// Link the thread `id` for the space `space`, which numbers it from then
-/// on, or unlink it; whether that changed anything.
+/// Returns whether that changed anything.
 pub(super) fn set_link(tx: &Write<'_>, space: &SpaceId, id: i64, linked: bool) -> Result<bool> {
     if linked {
         party_numbers::join(tx, id, space)?;
@@ -929,11 +832,11 @@ pub(super) fn set_link(tx: &Write<'_>, space: &SpaceId, id: i64, linked: bool) -
     Ok(stored::set_link(tx, space, id, linked))
 }
 
-/// Refuse `thread` once it takes more than one response carries, which
-/// rolls back the post that made it so. It is measured with every space it
-/// names at its longest name and number, since a rename or a renumbering
-/// of a space it names later changes what it takes, and with its edit
-/// entries at their budget, since edits keep coming without a post.
+/// Refusing rolls back the post that made the thread too large. It is
+/// measured with every space it names at its longest name and number, since
+/// a rename or a renumbering of a space it names later changes what it
+/// takes, and with its edit entries at their budget, since edits keep
+/// coming without a post.
 pub(super) fn ensure_fits(thread: &Thread) -> Result<()> {
     let posts = serde_json::to_vec(&at_longest(thread))?.len();
     anyhow::ensure!(
@@ -944,8 +847,6 @@ pub(super) fn ensure_fits(thread: &Thread) -> Result<()> {
     Ok(())
 }
 
-/// `thread` with the names and numbers of the spaces it names, and the
-/// alerts of its posts, as long as they get.
 fn at_longest(thread: &Thread) -> Thread {
     let name = SpaceName::longest();
     let number = Some(SpaceNumber::new(u32::MAX));
@@ -976,9 +877,6 @@ fn at_longest(thread: &Thread) -> Thread {
     thread
 }
 
-/// Refuse `thread` once it went to another holder than `seen`, the one
-/// whose side a caller was checked to post or forward from, which it may
-/// have lost meanwhile.
 pub(super) fn ensure_held_by(thread: &Thread, seen: &Holder) -> Result<()> {
     let id = |holder: &Holder| holder.space().map(|space| space.id.clone());
     anyhow::ensure!(
@@ -990,14 +888,10 @@ pub(super) fn ensure_held_by(thread: &Thread, seen: &Holder) -> Result<()> {
     Ok(())
 }
 
-/// The thread `id` as recorded now, which the caller just changed.
 pub(super) fn reread(tx: &Write<'_>, id: i64) -> Result<Thread> {
     by_id(&tx.read(), id)?.context("the thread was deleted meanwhile")
 }
 
-/// Number the thread `id` in the space `to` from now on, which opened it
-/// if the space it was numbered in did: with the number `to` gives it
-/// already, else as the space's next item.
 pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumber> {
     let number = match party_numbers::take(tx, id, to) {
         Some(item) => ItemNumber {
@@ -1031,8 +925,7 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
     Ok(number)
 }
 
-/// Number the threads of the space `id` by `number`, the space's number
-/// from now on; 0, a space without one, leaves them unnumbered.
+/// 0, a space without a number, leaves them unnumbered.
 pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
     let state = tx.state();
     for thread in ids_of_space(&state, id) {
@@ -1049,17 +942,12 @@ pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result
     Ok(())
 }
 
-/// The threads numbered in the space `id`.
 fn ids_of_space(state: &State, id: &SpaceId) -> Vec<i64> {
     (stored::find(state, &stored::THREADS_BY_SPACE, &space_key(id)))
         .map(|thread| thread.id)
         .collect()
 }
 
-/// Drop the numbers the space `id` gives threads and the holds it placed,
-/// once this machine keeps no record of the space, and delete each thread it took part in that its
-/// removal left one holder or none, with its posts and the edits made for
-/// it.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let state = tx.state();
     let mut touched = ids_of_space(&state, id);
@@ -1073,14 +961,12 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     delete(tx, &ended)
 }
 
-/// The space of this machine that opened `thread`, none for the user or a
-/// space of another machine, whose machine guards its removal.
+/// A space of another machine is left out, since its machine guards its
+/// removal.
 pub(super) fn opener_here<'a>(state: &State, thread: &'a Thread) -> Option<&'a SpaceId> {
     (thread.opener_id()).filter(|opener| shoal_store::spaces::exists(state, opener))
 }
 
-/// Delete the threads `ids`, with what goes with each. An edit for one is
-/// for no thread from then on.
 pub(crate) fn delete(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
         tx.remove(&ThreadNumberWriter::new(), &thread_numbers::key(*id));
@@ -1088,7 +974,6 @@ pub(crate) fn delete(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     Ok(())
 }
 
-/// Number a new thread `number`; the thread's record ID.
 fn put_number(tx: &Write<'_>, number: ItemNumber) -> i64 {
     let writer = ThreadNumberWriter::new();
     let id = kind_ids::next(tx, &writer);
@@ -1101,8 +986,6 @@ fn put_number(tx: &Write<'_>, number: ItemNumber) -> i64 {
     id
 }
 
-/// Record an open question numbered `number` that the space `space`
-/// opened, held by `holder`; its record ID.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn seed(
     tx: &Write<'_>,
@@ -1137,8 +1020,6 @@ pub(crate) fn seed(
     Ok(id)
 }
 
-/// The number each thread numbered in the space `id` has, none for an
-/// unnumbered one, by the thread's record ID.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn numbers_of_space(read: &Read<'_>, id: &SpaceId) -> Result<Vec<Option<u32>>> {
     let ids = ids_of_space(read.state(), id);
@@ -1153,8 +1034,6 @@ pub(crate) fn numbers_of_space(read: &Read<'_>, id: &SpaceId) -> Result<Vec<Opti
         .collect())
 }
 
-/// Have the user open and hold the thread `id`, numbered in space 0, as a
-/// test of who takes part in it needs.
 #[cfg(test)]
 pub(crate) fn give_to_user(tx: &Write<'_>, id: i64) -> Result<()> {
     let thread = stored::read(&tx.state(), id)?;
@@ -1170,8 +1049,6 @@ pub(crate) fn give_to_user(tx: &Write<'_>, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Make the thread numbered `number` the space `space`'s, numbered and
-/// opened there.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn give_to(tx: &Write<'_>, number: ItemNumber, space: &SpaceId) -> Result<()> {
     let state = tx.state();
@@ -1190,8 +1067,6 @@ pub(crate) fn give_to(tx: &Write<'_>, number: ItemNumber, space: &SpaceId) -> Re
     Ok(())
 }
 
-/// Record a post of the space `space` in the thread `thread`; its record
-/// ID.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn seed_post(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Result<i64> {
     let post = NewPost {
@@ -1215,7 +1090,6 @@ pub(crate) fn seed_post(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Result<
     insert_post(tx, &new)
 }
 
-/// The space `id` by its number and name while this machine has it.
 pub fn thread_space(db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
     Ok(match shoal_store::spaces::named(db.state(), id) {
         Some(named) => ThreadSpace {
@@ -1227,14 +1101,10 @@ pub fn thread_space(db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
     })
 }
 
-/// The space `id` as text names it: by its number and name while it has
-/// them, else by its ID.
 pub(super) fn label(db: &Read<'_>, id: &SpaceId) -> Result<String> {
     Ok(named(db, id)?.unwrap_or_else(|| id.to_string()))
 }
 
-/// The space `id` as text names it, by its number and name while it has
-/// them, while this machine has its record.
 pub(super) fn named(db: &Read<'_>, id: &SpaceId) -> Result<Option<String>> {
     let named = shoal_store::spaces::named(db.state(), id);
     Ok(named.map(|named| match named.number {

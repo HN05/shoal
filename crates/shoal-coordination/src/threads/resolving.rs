@@ -1,5 +1,3 @@
-//! Resolving a thread with a typed outcome, or reopening it, and telling
-//! the other side.
 use super::{ThreadLocation, ThreadTarget};
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
@@ -20,8 +18,6 @@ use crate::item_numbers::ItemNumber;
 use crate::scope::{Caller, Requester as _};
 
 impl Coordination {
-    /// Resolve the thread `target` names for `caller` as `resolving` says,
-    /// or reopen it without an outcome, telling the other side.
     pub async fn resolve_thread(
         &self,
         daemon: &dyn Daemon,
@@ -68,9 +64,6 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// Settle the finding `thread` as dismissed by `by`, who resolved its
-    /// conversation on the forge, for the user, whose resolve needs
-    /// nobody's agreement.
     pub async fn dismiss_finding(
         &self,
         daemon: &dyn Daemon,
@@ -90,10 +83,8 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// Record `resolution` on `thread`, or reopen it without one, and tell
-    /// the side across from `side`, which `by` resolved it for. The side
-    /// must still be the party it was in `thread`; a thread reopened
-    /// meanwhile stays as it is.
+    /// The side must still be the party it was in `thread`, and a thread
+    /// reopened meanwhile stays as it is.
     pub(super) async fn record_resolution(
         &self,
         thread: &Thread,
@@ -123,8 +114,6 @@ impl Coordination {
             .await
     }
 
-    /// The resolution `kind` with the data `resolving` names that `caller`
-    /// gives `thread`.
     async fn resolution(
         &self,
         daemon: &dyn Daemon,
@@ -154,11 +143,8 @@ impl Coordination {
         })
     }
 
-    /// The thread `of`, which `caller` reads, that `thread` duplicates:
-    /// one here other than `thread` by any of its numbers, else one on the
-    /// machine that has its space. Its refusal names no absent space, so
-    /// the daemon sends the request to no other machine, where `thread` is
-    /// unknown.
+    /// Its refusal names no absent space, so the daemon sends the request to
+    /// no other machine, where `thread` is unknown.
     async fn duplicated(
         &self,
         daemon: &dyn Daemon,
@@ -179,18 +165,12 @@ impl Coordination {
     }
 }
 
-/// The refusal of `of` as the thread another duplicates, for `error`: one
-/// that names `--of` and keeps the reason, but names no absent space.
 fn refused_duplicate(of: ItemNumber, error: anyhow::Error) -> anyhow::Error {
     let reason = Reason::of(&error).unwrap_or(Reason::NotFound);
     let error = error.context(format!("--of names thread {}", of.thread()));
     Refusal::wrap(reason, error)
 }
 
-/// Tell the side of `thread` across from `side`, which resolved or
-/// reopened it as `by`, unless it heard nothing of it yet. A withdrawal
-/// takes back that side's unread alerts instead, and tells it only when
-/// it read one already. Returns what follows the resolution.
 fn tell_resolution(
     tx: &Write<'_>,
     outside: &dyn Records,
