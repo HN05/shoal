@@ -1,21 +1,24 @@
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::threads::{OutcomeKind, Resolving, ThreadNumber};
 
 use crate::{
     cli::{
         args::{
-            ItemArg,
-            changes::{ItemSelector, TargetRepo},
+            BodyArgs, ItemArg,
+            changes::{AttachArgs, ItemSelector, TargetRepo},
             conversations::{ConversationArg, ResolveArgs},
             items::NamedItem,
             space_arg::SpaceArg,
             threads::OutcomeData,
         },
-        context::Context,
-        leaf::{Effect, LeafCommand},
+        context::{CommandContext, Context},
+        leaf::{Effect, LeafCommand, Prints},
     },
     client::output::conversations::Conversed,
-    forge::items::link::LinkKind,
+    forge::items::{
+        item::Item,
+        link::{ItemKind, LinkKind},
+    },
 };
 
 impl LeafCommand for ResolveArgs {
@@ -109,6 +112,44 @@ fn resolution(
             named(&item),
             item.kind
         ),
+    }
+}
+
+/// Comment on the issue or PR `to` names, or reply in the review thread
+/// of the PR's post it names.
+pub(super) async fn comment<C: Prints<Item>>(
+    ctx: &CommandContext<C>,
+    to: ConversationArg,
+    body: BodyArgs,
+    files: AttachArgs,
+) -> Result<i32> {
+    match to {
+        ConversationArg::Item(item) => {
+            let kind = item
+                .kind
+                .item()
+                .context("only an issue or PR takes comments")?;
+            let commented = match kind {
+                ItemKind::Issue => "Commented on issue",
+                ItemKind::Pr => "Commented on PR",
+            };
+            let (action, outcome) = super::items::content::comment(body, files, None, commented)?;
+            let selector = item_selector(ctx, &item, None).await?;
+            super::items::act(ctx, selector, kind, action, outcome).await
+        }
+        ConversationArg::ItemPost { item, post } if item.kind == LinkKind::Pr => {
+            let action = super::items::thread::reply(post, body)?;
+            let selector = item_selector(ctx, &item, None).await?;
+            super::items::act(ctx, selector, ItemKind::Pr, action, "Replied in thread").await
+        }
+        ConversationArg::ItemPost { item, post } => bail!(
+            "{}/post{post} is an issue's comment, which no thread holds; comment on the issue with shoal send {}",
+            named(&item),
+            named(&item)
+        ),
+        ConversationArg::Thread(_) | ConversationArg::ThreadPost { .. } => {
+            bail!("a Shoal thread takes posts, not comments")
+        }
     }
 }
 

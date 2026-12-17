@@ -109,7 +109,7 @@ repository's registered checkout.
 A command changes the item that its selector, number or URL names.
 Without one, it changes the space's only assigned issue or PR.
 Use `pr.` to name the [current space's PR](../design/cli.md#current-entities),
-as in `shoal pr comment pr. --body-file notes.md` or `shoal review request --pr pr.`.
+as in `shoal pr edit pr. --add-label bug` or `shoal review request --pr pr.`.
 
 Workspace processes act only from their own workspace. `pr open` needs a
 workspace, and `pr revert` a space.
@@ -154,17 +154,17 @@ logins: a scoped process's change there is refused.
 ```sh
 shoal pr open --label area/cli      # push, then link the branch's open PR or open one
 shoal pr edit --title "Fix login" --add-label bug --draft
-shoal pr comment --body-file notes.md
-shoal pr comment --body-file notes.md --attach shot.png --attach 'demo.mp4#Login flow'
+shoal send pr12 "Rebased on main"       # comment on PR 12; i12 for an issue
+shoal send pr12 --body-file notes.md --attach shot.png --attach 'demo.mp4#Login flow'
 shoal pr comment --edit 3 --body-file fixed.md  # replace the body of post 3
-shoal pr reply 5 --body-file why.md     # in the thread of review comment post5
+shoal send pr12/post5 --body-file why.md  # reply in the thread of review comment post5
 shoal resolve pr12/post5                # resolve that thread; --undo reopens it
 shoal pr react +1 --post 3
 shoal pr close 12                   # reopen works the same way
 shoal pr reviewers 12               # users and teams who can review PR 12
 shoal pr update --method rebase     # take in the base's commits on the forge
-shoal pr comment 12 --repo shoal --body-file notes.md  # in a registered repository, without a workspace
-shoal issue edit --add-label bug    # comment, close and reopen work too
+shoal pr edit 12 --repo shoal --add-label bug  # in a registered repository, without a workspace
+shoal issue edit --add-label bug    # close and reopen work too
 shoal issue edit 12 --add-assignee kim --milestone v2  # --clear-milestone removes it
 shoal issue edit 14 --add-blocker i12 --remove-blocker i9  # issue 12 blocks 14, issue 9 no longer
 shoal issue edit 14 --add-sub-issue i15 --remove-sub-issue i9  # issue 15 is a sub-issue of 14, issue 9 no longer
@@ -451,9 +451,14 @@ A comment that already has the new body stays unchanged. Watches do not report a
 workspace process's edit back.
 
 `shoal view` numbers an issue's or PR's posts: its body is post 1, and its
-comments and review comments follow in the order they were made. `pr reply`
-takes the post number of any comment in a review thread, before the PR's
-number or URL, and answers in the thread from `--body` or `--body-file`.
+comments and review comments follow in the order they were posted, a review's
+comments when the review was submitted.
+`shoal send` comments on an issue or PR its selector names, with text,
+`--body-file` and `--attach`. With `--attach` and no text, a lone selector
+sends only the files. Sent to a review comment's post, such as
+`pr12/post5`, it replies in that comment's review thread, which takes no
+files. Options only a Shoal thread has, such as `--choice`, are refused, and
+so are `--space`, `--all` and `--repo`, which name an alert's recipients.
 
 `shoal resolve pr12/post5` resolves the review thread of that post, and
 `--undo` reopens it. Resolving a thread that has no reply asks for

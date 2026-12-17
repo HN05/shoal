@@ -48,7 +48,9 @@ back in one command. `restore` refuses a space that is not removed and names
 `shoal resolve` takes a conversation: a Shoal thread, or a PR's post that
 belongs to a review thread. A Shoal thread resolves with an outcome, and a
 review thread resolves without one. An issue or PR closes instead, as
-[refusals](overview.md#when-shoal-refuses-a-request) say.
+[refusals](overview.md#when-shoal-refuses-a-request) say. `shoal send` takes
+the same conversations. It posts in a Shoal thread, comments on an issue or
+PR, or replies in the review thread of a PR's post.
 
 A workspace's and a chat's overview and sections come through one path. Both
 thus show their links, completion, sessions and what waits for the user alike.

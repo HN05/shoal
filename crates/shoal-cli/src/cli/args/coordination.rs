@@ -7,13 +7,14 @@ use crate::cli::args::space_arg::SpaceArg;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum CoordinationCommand {
-    /// Send an alert or post a message in a thread.
+    /// Send an alert, post in a thread, or comment on an issue or PR.
     ///
     /// Agents alert their coordinator by default. In a terminal, choose a space. Use --space
     /// for one agent or --all or --repo to reach agents below you.
     ///
-    /// To reply in a thread, give the thread number first. With --in-chat, Shoal sends your
-    /// final message when the turn ends.
+    /// To reply in a thread, give the thread's selector first, such as t2. With --in-chat, Shoal
+    /// sends your final message when the turn ends. An issue or PR first, such as pr42, comments
+    /// on it, and a PR's review comment, such as pr42/post5, replies in its review thread.
     Send(SendArgs),
     /// Settle a thread with an outcome, or resolve a PR's review thread.
     ///
@@ -60,9 +61,10 @@ pub enum CoordinationCommand {
 pub struct SendArgs {
     /// The text, such as "Stop the dev server before running tests",
     /// after a thread to post there, such as s3/t2 or t2 for one
-    /// of your own space. A single argument without --body-file, or an
-    /// option only posts take, is an alert's text.
-    #[arg(value_name = "[THREAD] TEXT", num_args = 0..=2)]
+    /// of your own space, or an issue, PR or review comment to comment
+    /// on, such as i42, pr42 or pr42/post5. A single argument without
+    /// --body-file, or an option only posts take, is an alert's text.
+    #[arg(value_name = "[CONVERSATION] TEXT", num_args = 0..=2)]
     pub args: Vec<String>,
     /// Read the text from a file, such as multi-line instructions.
     #[arg(long, value_name = "PATH")]

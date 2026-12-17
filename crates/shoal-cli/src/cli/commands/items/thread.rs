@@ -17,7 +17,7 @@ use crate::{
     },
 };
 
-pub(super) fn reply(post: u32, body: BodyArgs) -> Result<Action> {
+pub(in crate::cli::commands) fn reply(post: u32, body: BodyArgs) -> Result<Action> {
     let reply = read_body(body)?.context("a reply needs --body or --body-file")?;
     Ok(thread(post, Some(reply), None))
 }
@@ -72,7 +72,7 @@ async fn confirm_unanswered(
             ui::confirm(
                 ctx,
                 &format!("The thread of post{post} has no reply."),
-                "a reply with shoal pr reply, or --yes"
+                "a reply with shoal send, or --yes"
             )?,
             "thread resolution canceled"
         );

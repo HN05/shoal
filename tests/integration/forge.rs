@@ -1288,13 +1288,12 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
         json!({"body": threads(json!([{"databaseId": 5}]))}),
     ));
     let space = fixture.id("topic");
-    let pr = ["--space", &space, "8"];
 
     let unanswered = fixture.run(&["resolve", "pr8/post2", "--space", &space]);
     assert!(!unanswered.status.success(), "{}", printed(&unanswered));
     assert!(writes(&fixture).is_empty());
 
-    fixture.ok(&[&["pr", "reply", "2", "--body", "Fixed"][..], &pr].concat());
+    fixture.ok_in_topic(&["send", "pr8/post2", "Fixed"]);
     fixture.ok(&["resolve", "pr8/post2", "--space", &space, "--yes"]);
     let sent = writes(&fixture);
     assert_eq!(
@@ -1326,8 +1325,10 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
     let query = sent[4][1]["query"].as_str().unwrap();
     assert!(query.contains("resolveReviewThread"), "{query}");
 
-    let nothing = fixture.run(&[&["pr", "reply", "3"][..], &pr].concat());
-    assert!(!nothing.status.success(), "{}", printed(&nothing));
+    let offered = fixture.run_in_topic(&["send", "pr8/post3", "Why?", "--choice", "Yes"]);
+    let shown = printed(&offered).to_string();
+    assert!(!offered.status.success(), "{shown}");
+    assert!(shown.contains("only a Shoal thread"), "{shown}");
 }
 
 #[test]
@@ -1345,8 +1346,7 @@ fn forgejo_threads_take_replies_but_cannot_be_resolved() {
         "GET repos/team/project/issues/8/comments": {"body": []},
         "GET repos/team/project/issues/8/timeline?limit=50&page=1": {"body": []},
     }));
-    let pr = ["--space", &fixture.id("topic"), "8"];
-    fixture.ok(&[&["pr", "reply", "2", "--body", "Kept"][..], &pr].concat());
+    fixture.ok_in_topic(&["send", "pr8/post2", "Kept"]);
     let requests = fixture.requests();
     assert!(
         requests.contains(&json!([

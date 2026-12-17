@@ -421,8 +421,6 @@ pub enum PrCommand {
     Review(PrReviewArgs),
     /// Add a reaction to a PR or one of its comments, or remove it.
     React(PrReactArgs),
-    /// Reply in the thread of a review comment.
-    Reply(PrReplyArgs),
     /// Close a PR without merging it.
     Close(PrCloseArgs),
     /// Reopen a closed PR.
@@ -495,17 +493,6 @@ pub struct PrReactArgs {
     pub reaction: ReactArgs,
     #[command(flatten)]
     pub item: ItemSelector,
-}
-
-#[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
-pub struct PrReplyArgs {
-    /// Post number of any comment in the thread, as `shoal view` shows it.
-    pub post: u32,
-    #[command(flatten)]
-    pub item: ItemSelector,
-    #[command(flatten)]
-    pub body: BodyArgs,
 }
 
 #[derive(Debug, Args)]

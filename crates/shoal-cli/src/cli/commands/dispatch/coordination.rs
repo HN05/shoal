@@ -2,6 +2,8 @@ use anyhow::{Context as _, Result};
 
 use crate::cli::{
     args::{
+        BodyArgs,
+        changes::AttachArgs,
         coordination::{
             AlertCommand, CoordinationCommand, DoneArgs, EditCommand, EditsArgs, FilesArgs,
             FilesCommand, SendArgs,
@@ -80,6 +82,13 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
         }
         send::Sending::AlertInChat => send::send_in_chat(&ctx, recipients, attach).await,
         send::Sending::PostInChat(thread) => threads::post_in_chat(&ctx, thread).await,
+        send::Sending::Comment { to, text } => {
+            let body = BodyArgs {
+                body: text,
+                body_file,
+            };
+            conversations::comment(&ctx, to, body, AttachArgs { attach }).await
+        }
         send::Sending::Post { thread, text } => {
             let posting = threads::Posting {
                 thread,

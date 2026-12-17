@@ -6,7 +6,7 @@ use crate::{
         args::changes::{
             IssueCloseArgs, IssueCommand, IssueCommentArgs, IssueEditArgs, IssueLsArgs,
             IssueOpenArgs, IssueReactArgs, IssueReopenArgs, PrCloseArgs, PrCommand, PrCommentArgs,
-            PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs, PrReplyArgs, PrRevertArgs,
+            PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs, PrRevertArgs,
             PrReviewArgs, PrReviewersArgs, PrUpdateArgs,
         },
         context::Context,
@@ -31,14 +31,13 @@ mod reviewers;
 pub(super) mod thread;
 
 use self::{
-    actions::{IssueChanges, act, edit_issue, item_target},
+    actions::{IssueChanges, edit_issue, item_target},
     content::{comment, edit_fields, pr_edit, read_content},
     list::list,
     open::{open_issue, open_pr, pull_options},
     react::react,
-    thread::reply,
 };
-pub(super) use actions::{act_in, report};
+pub(super) use actions::{act, act_in, report};
 pub(crate) use content::read_body;
 pub(super) use context::{
     current_context, in_context, named_repository, select_item_target, select_repo_context,
@@ -90,12 +89,6 @@ impl LeafCommand for PrReviewArgs {
 
 impl LeafCommand for PrReactArgs {
     const PATH: &'static [&'static str] = &["pr", "react"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Item;
-}
-
-impl LeafCommand for PrReplyArgs {
-    const PATH: &'static [&'static str] = &["pr", "reply"];
     const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
@@ -198,11 +191,6 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
             let ctx = ctx.typed(&args);
             let (action, outcome) = react(args.reaction);
             act(&ctx, args.item, pr, action, outcome).await
-        }
-        PrCommand::Reply(args) => {
-            let ctx = ctx.typed(&args);
-            let action = reply(args.post, args.body)?;
-            act(&ctx, args.item, pr, action, "Replied in thread").await
         }
         PrCommand::Close(args) => {
             act(&ctx.typed(&args), args.item, pr, Action::Close, "PR closed").await

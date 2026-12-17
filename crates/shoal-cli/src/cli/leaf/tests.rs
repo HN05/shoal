@@ -171,7 +171,6 @@ pins! {
     pr_open: changes::PrOpenArgs,
     pr_react: changes::PrReactArgs,
     pr_reopen: changes::PrReopenArgs,
-    pr_reply: changes::PrReplyArgs,
     pr_revert: changes::PrRevertArgs,
     pr_review: changes::PrReviewArgs,
     pr_reviewers: changes::PrReviewersArgs,
