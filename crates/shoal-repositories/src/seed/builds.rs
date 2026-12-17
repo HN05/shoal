@@ -423,7 +423,8 @@ impl Repositories {
         let snapshots = self.snapshots(layout).await?;
         let keep = kept::retained_beside(&worktree, snapshots, tip, &settings.build).await?;
         let built = (tip.to_owned().into(), settings.to_owned(), toolchains);
-        staged.install(layout, built, files, &keep)
+        let layout = layout.clone();
+        off_runtime::run(move || staged.install(&layout, built, files, &keep)).await
     }
 
     /// Give each repository's current snapshot a spare clone of its outputs,

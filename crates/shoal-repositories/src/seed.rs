@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use shoal_core::{
     fsutil::{
         copy::clone_tree,
+        off_runtime,
         subvolume::{self, Btrfs, Subvolumes},
     },
     shoal_dirs::{Contents, ShoalDir, remove_file},
@@ -145,6 +146,17 @@ impl Layout {
         self.root().join("subvolume.probe")
     }
 
+    /// Empty the staging directory of a new snapshot's outputs among
+    /// `paths`, delete the retired snapshots, and return the directory.
+    fn empty_staging(&self, paths: &[String]) -> Result<PathBuf> {
+        self.ensure_owned()?;
+        let staging = self.staging();
+        remove_snapshot_dir(&staging, paths)?;
+        self.remove_retired()?;
+        fs::create_dir_all(staging.join(OUTPUTS))?;
+        Ok(staging)
+    }
+
     /// Delete the snapshots a new one retired, and the output directories
     /// subvolumes replaced.
     pub fn remove_retired(&self) -> Result<()> {
@@ -238,11 +250,10 @@ impl Snapshot {
         layout: &Layout,
         paths: &[String],
     ) -> Result<Staged> {
-        layout.ensure_owned()?;
-        let staging = layout.staging();
-        remove_snapshot_dir(&staging, paths)?;
-        layout.remove_retired()?;
-        fs::create_dir_all(staging.join(OUTPUTS))?;
+        let staging = {
+            let (layout, paths) = (layout.clone(), paths.to_vec());
+            off_runtime::run(move || layout.empty_staging(&paths)).await?
+        };
         let worktree = layout.worktree();
         let mut conversion = Conversion {
             volumes,
