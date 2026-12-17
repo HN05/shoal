@@ -611,8 +611,10 @@ failing syncs. After clearing its scope token it gets none.
 ## Status
 
 `shoal status [SPACE]` prints the [status line](#status-lines) of one space
-the caller reads, a workspace, a [chat](chats.md) or a task's space, running
-or stopped, on any machine of the hub: the one named, else the current one.
+the caller reads, a workspace or a [chat](chats.md), running or stopped, on
+any machine of the hub: the one named, else the current one. A task's space,
+such as a waiting CI job's, has no status line; `status` refuses it, naming
+its task.
 Outside any space, it shows the [daemon](daemon.md#daemon-status).
 
 `shoal status <selector>` with a [set](../design/cli.md#sets) of any kind, or

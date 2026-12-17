@@ -8,8 +8,8 @@ use crate::cli::{
     ui,
 };
 
-/// A row per field the space records, each with its name, in the order a
-/// status showed them.
+/// A row per field the space records, each with its name: the worktree's
+/// first, then the space's own.
 pub(super) fn rows(fields: &SpaceFields, palette: Palette, now: UnixTime) -> Vec<(String, String)> {
     let mut rows = Vec::new();
     let mut row = |name: &str, text: String| rows.push((name.to_owned(), text));
