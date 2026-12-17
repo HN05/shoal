@@ -3,6 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use shoal_core::test_support::{commit, git};
 use shoal_daemon_base::{
     callers::Caller,
+    claims::{ClaimKind, Wanted},
     operations::{
         WorkerRequest,
         fake::{self, Fake},
@@ -17,7 +18,7 @@ use shoal_protocol::{
     },
     protocol::{
         Body,
-        operations::{Ended, Failure, OperationSpec, StartedWorkspace},
+        operations::{Ended, Failure, StartedWorkspace},
     },
 };
 use shoal_store::operations::OperationId;
@@ -111,21 +112,18 @@ impl Running {
 
     async fn prepare(&self) -> (Fake, Body) {
         let workspace = self.daemon.workspaces[1].clone();
-        let spec = OperationSpec::Prepare {
-            workspace: shoal_protocol::space_names::SpaceSelector::id(&workspace.id),
-            steps: Default::default(),
-        };
-        let id = self
-            .links
-            .operations
-            .spawn(
-                workspace.id.clone(),
-                spec.try_into().unwrap(),
-                None,
-                Caller::root(),
-            )
-            .await
-            .unwrap();
+        let subject = "preparation:of-the-revert".to_owned();
+        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [subject]);
+        let claimed = (self.links.claims).try_take_recorded(wanted, |_, _| Ok(Some(())));
+        let (claim, ()) = claimed.await.unwrap().unwrap();
+        let recording = self.links.operations.record_preparation(
+            workspace.id.clone(),
+            Default::default(),
+            OperationId::from(1),
+            claim,
+            Caller::root(),
+        );
+        let (id, _claim) = recording.await.unwrap().start(None).await.unwrap();
         let worker = fake::take(&id);
         let body = Body::WorkspaceStarted(StartedWorkspace {
             operation: Some(id),

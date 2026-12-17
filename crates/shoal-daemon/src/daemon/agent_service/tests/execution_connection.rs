@@ -650,7 +650,7 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, Caller::root())
+        .start_operation(&manager.daemon(), spec, None, Caller::root())
         .await
         .unwrap();
     let (body, _client, executing) = register_unattachable(&manager, &workspace).await;

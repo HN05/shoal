@@ -184,7 +184,10 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
         )
         .await
         .unwrap();
-    let _reopened = crate::daemon::operations::fake::take(reopened.operation.as_deref().unwrap());
+    assert_eq!(
+        reopened.operation, child.operation,
+        "the preparation under way covers the reopening"
+    );
     assert_eq!(reopened.workspace.id, child.workspace.id);
     let id = child.workspace.id.clone();
     let stored = current(&manager.store.state(), &id);

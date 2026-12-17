@@ -1,5 +1,5 @@
 //! Preparing a workspace.
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use shoal_selectors::Selector;
 
 use super::Reporter;
@@ -11,111 +11,137 @@ use crate::{
     forge::items::reference::ItemInput,
     hooks::{self, Hook, HookKind},
     model::{QueueEntry, Workspace},
-    protocol::operations::{Failure, Preparation, Prepared, QueuedLaunch, Step},
+    protocol::operations::preparation::{PreparationAction, PreparationEvent},
+    protocol::operations::{Failure, QueuedLaunch, Step},
     queued_launches,
     state::WorkspaceState,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Run `steps` in `workspace`, returning it ready with the agent queued.
+/// Carry out the preparation of `workspace` a step at a time, as the
+/// daemon answers, until the daemon ends it.
 pub(super) async fn prepare(
     caller: Caller<'_>,
     workspace: SpaceSelector,
-    steps: Preparation,
     reporter: &Reporter<'_>,
-) -> Result<Prepared> {
-    let paths = caller.paths;
-    let mut workspace = crate::client::workspaces::inspect(workspace)
-        .send(paths)
-        .await?
-        .workspace;
-    let for_agent = steps.agent.is_some() || steps.waiting.is_some();
-    let readied = ready(
+) -> Result<()> {
+    let worker = Worker {
         caller,
-        workspace.clone(),
-        (steps.setup, for_agent),
         reporter,
-    );
-    workspace = match readied.await {
-        Ok(readied) => readied,
-        Err(error) => {
-            // The workspace stays for a retried preparation, with the agent
-            // that waits for it and links its PR once it starts.
-            if let Some(launch) = steps.agent.or(steps.waiting) {
-                leave_waiting(paths, &workspace, *launch, steps.pr).await;
-            }
-            return Err(error);
-        }
+        workspace,
     };
-    if let Some(pr) = steps.pr {
-        workspace = link_pr(paths, workspace, &pr, reporter).await?;
+    let mut event = PreparationEvent::Begun;
+    loop {
+        let worker_id = reporter.id.to_owned();
+        let action =
+            crate::client::operations::step_preparation(caller.paths, worker_id, event).await?;
+        let Some(step) = action.step() else {
+            return Ok(());
+        };
+        event = match worker.take(action).await {
+            Ok(agent) => PreparationEvent::Done {
+                step,
+                agent: agent.map(Box::new),
+            },
+            Err(error) => PreparationEvent::Failed {
+                step,
+                failure: crate::following::failure(error),
+            },
+        };
     }
-    // A workspace created without setup runs none of its hooks.
-    if steps.post_setup && !workspace.setup_skipped {
-        reporter.step(Step::PostSetupStarted).await?;
-        run_post_setup_hook(caller, &workspace, reporter)
-            .await
-            .map_err(|error| {
+}
+
+struct Worker<'a> {
+    caller: Caller<'a>,
+    reporter: &'a Reporter<'a>,
+    workspace: SpaceSelector,
+}
+
+impl Worker<'_> {
+    /// Take `action`, a step the daemon recorded, and return the queue
+    /// entry of the agent the queuing step queued.
+    async fn take(&self, action: PreparationAction) -> Result<Option<QueueEntry>> {
+        match action {
+            PreparationAction::Create => self.create().await?,
+            PreparationAction::SetUp { for_agent } => self.set_up(for_agent).await?,
+            PreparationAction::Link { pr } => self.link(&pr).await?,
+            PreparationAction::RunHook => self.run_hook().await?,
+            PreparationAction::Queue { launch } => return self.queue(*launch).await.map(Some),
+            PreparationAction::Defer { launch, pr } => {
+                let workspace = self.inspect().await?;
+                leave_waiting(self.caller.paths, &workspace, *launch, pr).await;
+            }
+            PreparationAction::End => bail!("a preparation that ended takes no step"),
+        }
+        Ok(None)
+    }
+
+    async fn inspect(&self) -> Result<Workspace> {
+        let inspecting = crate::client::workspaces::inspect(self.workspace.clone());
+        Ok(inspecting.send(self.caller.paths).await?.workspace)
+    }
+
+    /// Create the worktree, unless a worker before this one created it.
+    async fn create(&self) -> Result<()> {
+        self.reporter.step(Step::WorktreeStarted).await?;
+        let workspace = self.inspect().await?;
+        if workspace.checkout.is_pending() {
+            create_worktree(self.caller.paths, &workspace).await?;
+        }
+        Ok(())
+    }
+
+    async fn set_up(&self, for_agent: bool) -> Result<()> {
+        self.reporter.step(Step::SetupStarted).await?;
+        let workspace = self.inspect().await?;
+        set_up(self.caller, &workspace, for_agent).await?;
+        self.reporter.step(Step::Ready).await
+    }
+
+    async fn link(&self, pr: &ItemInput) -> Result<()> {
+        self.reporter.ensure_running()?;
+        let workspace = self.inspect().await?;
+        if crate::opened_pull::link_or_warn(self.caller.paths, &workspace.id, pr, None).await {
+            self.reporter.reached(Step::PrLinked).await?;
+        }
+        Ok(())
+    }
+
+    /// Run the post-setup hook, which a workspace created without setup
+    /// has none of, then let the agents that wait for the workspace's setup
+    /// start.
+    async fn run_hook(&self) -> Result<()> {
+        let workspace = self.inspect().await?;
+        if !workspace.setup_skipped {
+            self.reporter.step(Step::PostSetupStarted).await?;
+            let ran = run_post_setup_hook(self.caller, &workspace, self.reporter).await;
+            ran.map_err(|error| {
                 Failed(Failure::HookFailed {
                     message: format!("{error:#}"),
                 })
             })?;
-    }
-    // The agents waiting for the workspace's setup may start now, once this
-    // preparation got past its post-setup hook.
-    if steps.post_setup && workspace.state == WorkspaceState::Ready {
-        reporter.reached(Step::PostSetupEnded).await?;
-    }
-    let agent = match steps.agent {
-        Some(launch) => {
-            let entry = queue_agent(paths, &workspace, *launch, reporter).await?;
-            reporter.reached(Step::AgentQueued).await?;
-            Some(entry)
         }
-        None => None,
-    };
-    let workspace = Box::new(workspace);
-    Ok(Prepared { workspace, agent })
-}
+        if workspace.state == WorkspaceState::Ready {
+            self.reporter.reached(Step::PostSetupEnded).await?;
+        }
+        Ok(())
+    }
 
-/// Create the worktree `workspace` has yet to get. When `setup`, run its
-/// setup, for the agent that starts there when `for_agent`, unless the new
-/// worktree needs none. Returns the workspace as it leaves it.
-async fn ready(
-    caller: Caller<'_>,
-    workspace: Workspace,
-    (setup, for_agent): (bool, bool),
-    reporter: &Reporter<'_>,
-) -> Result<Workspace> {
-    let paths = caller.paths;
-    let pending = workspace.checkout.is_pending();
-    let workspace = match pending {
-        true => create_worktree(paths, &workspace, reporter).await?,
-        false => workspace,
-    };
-    if !setup {
-        return Ok(workspace);
+    /// Queue `launch` in the ready workspace, which the agent queue starts
+    /// detached in the default host, and return its queue entry.
+    async fn queue(&self, launch: QueuedLaunch) -> Result<QueueEntry> {
+        let workspace = self.inspect().await?;
+        let entry =
+            queued_launches::queue_in_workspace(self.caller.paths, &workspace, launch, None)
+                .await?;
+        self.reporter.reached(Step::AgentQueued).await?;
+        Ok(entry)
     }
-    // A new worktree without setup to run is ready already.
-    let workspace = match pending && workspace.state == WorkspaceState::Ready {
-        true => workspace,
-        false => {
-            reporter.step(Step::SetupStarted).await?;
-            set_up(caller, &workspace, for_agent).await?
-        }
-    };
-    reporter.step(Step::Ready).await?;
-    Ok(workspace)
 }
 
 /// Create the worktree `workspace` has yet to get, failing as the operation
 /// reports it.
-async fn create_worktree(
-    paths: &CommandPaths,
-    workspace: &Workspace,
-    reporter: &Reporter<'_>,
-) -> Result<Workspace> {
-    reporter.step(Step::WorktreeStarted).await?;
+async fn create_worktree(paths: &CommandPaths, workspace: &Workspace) -> Result<Workspace> {
     let selector = SpaceSelector::id(&workspace.id);
     (crate::client::workspaces::create_pending_worktree(paths, selector).await).map_err(|error| {
         let message = format!("{error:#}");
@@ -194,42 +220,6 @@ async fn run_post_setup_hook(
         .await?;
     }
     Ok(())
-}
-
-/// Link `pr`, a number or URL, as the PR the ready workspace works on,
-/// unless the operation was cancelled, and return the workspace with it. The
-/// workspace is kept either way, so a refused link only warns.
-async fn link_pr(
-    paths: &CommandPaths,
-    workspace: Workspace,
-    pr: &ItemInput,
-    reporter: &Reporter<'_>,
-) -> Result<Workspace> {
-    reporter.ensure_running()?;
-    if !crate::opened_pull::link_or_warn(paths, &workspace.id, pr, None).await {
-        return Ok(workspace);
-    }
-    reporter.reached(Step::PrLinked).await?;
-    Ok(
-        crate::client::workspaces::inspect(SpaceSelector::id(&workspace.id))
-            .send(paths)
-            .await?
-            .workspace,
-    )
-}
-
-/// Queue `launch` in the ready workspace, which the agent queue starts
-/// detached in the default host. A cancel that arrives first queues
-/// nothing; the queue may start the agent as it admits it, so once queued
-/// it stays.
-async fn queue_agent(
-    paths: &CommandPaths,
-    workspace: &Workspace,
-    launch: QueuedLaunch,
-    reporter: &Reporter<'_>,
-) -> Result<QueueEntry> {
-    reporter.ensure_running()?;
-    queued_launches::queue_in_workspace(paths, workspace, launch, None).await
 }
 
 /// Leave `launch` waiting in the queue of `workspace`, whose setup failed,

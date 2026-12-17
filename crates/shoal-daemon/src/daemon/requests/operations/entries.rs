@@ -86,22 +86,18 @@ pub(in crate::daemon) async fn report(
 ) -> Result<()> {
     let (id, attempt) = worker_id(id)?;
     let entry = operation(manager, id, caller).await?;
-    if entry.worker_report(attempt, &report)? {
+    let supervised = entry.worker_report(attempt, &report)?;
+    if matches!(report, Report::Step(Step::PostSetupEnded)) {
+        (manager.agents)
+            .release_setup_waits(manager, &entry.workspace)
+            .await?;
+    }
+    if supervised {
         return Ok(());
     }
     match report {
-        Report::Step(step) => {
-            if step == Step::PostSetupEnded {
-                (manager.agents)
-                    .release_setup_waits(manager, &entry.workspace)
-                    .await?;
-            }
-            entry.report_step(step);
-        }
+        Report::Step(step) => entry.report_step(step),
         Report::Ended(ended) => {
-            (manager.spaces)
-                .keep_preparation_end(&entry.workspace, id, &ended)
-                .await;
             // Kept first, so what reads the end while it is told finds it.
             entry.report_end(ended.clone());
             match entry.kind {

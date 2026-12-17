@@ -4,7 +4,8 @@ use anyhow::Result;
 use shoal_daemon_base::{
     claims::ClaimId,
     operations::{
-        MoveRecords, MoveWorker, PullOpeningRecords, PushRecords, Records, RevertRecords,
+        MoveRecords, MoveWorker, PreparationRecords, PullOpeningRecords, PushRecords, Records,
+        RevertRecords,
     },
 };
 use shoal_ids::space_ids::SpaceId;
@@ -16,6 +17,7 @@ struct WorkerRecords;
 pub(super) fn records() -> Records {
     Records {
         moves: Arc::new(WorkerRecords),
+        preparations: Arc::new(WorkerRecords),
         pushes: Arc::new(WorkerRecords),
         reverts: Arc::new(WorkerRecords),
         pull_openings: Arc::new(WorkerRecords),
@@ -49,6 +51,18 @@ impl PullOpeningRecords for WorkerRecords {
         worker: &str,
     ) -> Result<()> {
         shoal_links::operations::assign_pull_opening(tx, id, claim, worker)
+    }
+}
+
+impl PreparationRecords for WorkerRecords {
+    fn assign_preparation(
+        &self,
+        tx: &Write<'_>,
+        id: OperationId,
+        claim: ClaimId,
+        worker: &str,
+    ) -> Result<()> {
+        shoal_spaces::preparations::assign(tx, id, claim, worker)
     }
 }
 

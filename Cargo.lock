@@ -5727,6 +5727,7 @@ dependencies = [
  "shoal-text",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

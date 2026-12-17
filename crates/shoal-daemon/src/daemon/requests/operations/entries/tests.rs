@@ -12,7 +12,9 @@ use crate::{
         test_support::{manager, repository},
     },
     model::{Repository, Workspace},
-    protocol::operations::{OperationRef, OperationSpec, Preparation, Progress, Report, Step},
+    protocol::operations::{
+        Failure, OperationRef, OperationSpec, Preparation, Progress, Report, Step,
+    },
     refusal::{Reason, Refusal},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -34,6 +36,13 @@ async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
         .register(path.to_str().unwrap().into(), None, None)
         .await
         .unwrap()
+}
+
+/// An operation the registry starts without a record.
+fn unmerge(workspace: &Workspace) -> OperationSpec {
+    OperationSpec::Unmerge {
+        workspace: SpaceSelector::id(&workspace.id),
+    }
 }
 
 fn setup(workspace: &Workspace) -> OperationSpec {
@@ -83,7 +92,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
         .unwrap();
     let id = manager
         .spaces
-        .start_operation(setup(&own), None, &caller)
+        .start_operation(&manager.daemon(), setup(&own), None, &caller)
         .await
         .unwrap();
     // The worker gets a token of its own for the caller's workspace, which
@@ -104,6 +113,10 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
         .unwrap();
     assert_eq!(acting.space_id, own.id);
     let entry = operation(&manager, &id, &caller).await.unwrap();
+    let failure = Failure::SetupFailed {
+        message: "setup command exited with status 2".into(),
+    };
+    crate::daemon::test_daemon::fail_preparation(&manager, &id, failure).await;
     worker.exit(0);
     until(&entry, |_, ended| ended).await;
     assert!(
@@ -130,7 +143,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
     };
     let from_execution = manager
         .spaces
-        .start_operation(setup(&own), None, &ended)
+        .start_operation(&manager.daemon(), setup(&own), None, &ended)
         .await
         .unwrap();
     let worker = fake::take(&from_execution);
@@ -147,7 +160,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
     worker.exit(0);
     let theirs = manager
         .spaces
-        .start_operation(setup(&other), None, Caller::root())
+        .start_operation(&manager.daemon(), setup(&other), None, Caller::root())
         .await
         .unwrap();
     fake::take(&theirs);
@@ -173,7 +186,7 @@ async fn an_operation_named_with_its_space_is_found_here_after_its_space_left() 
     let other = workspace(&manager, &repository, "api").await;
     // A move's operation outlives the space it moved away.
     let gone = SpaceId::generate();
-    let spec = setup(&other);
+    let spec = unmerge(&other);
     let id =
         (manager
             .operations
@@ -227,7 +240,7 @@ async fn a_scoped_caller_follows_and_reports_its_own_operation_in_a_space_no_lon
     let gone = SpaceId::generate();
     let id = manager
         .operations
-        .spawn(gone, setup(&own).try_into().unwrap(), None, &starter)
+        .spawn(gone, unmerge(&own).try_into().unwrap(), None, &starter)
         .await
         .unwrap();
     let worker = fake::take(&id);

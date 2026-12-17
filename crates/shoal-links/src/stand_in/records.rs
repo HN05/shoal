@@ -86,6 +86,20 @@ impl SpaceRecords for StandInRecords {
 
 pub(super) struct WorkerRecords;
 
+/// Takes any worker as a preparation's, since the spaces keep a
+/// preparation's record.
+impl shoal_daemon_base::operations::PreparationRecords for WorkerRecords {
+    fn assign_preparation(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: shoal_store::operations::OperationId,
+        _: shoal_daemon_base::claims::ClaimId,
+        _: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
+}
+
 impl shoal_daemon_base::operations::RevertRecords for WorkerRecords {
     fn assign_revert(
         &self,

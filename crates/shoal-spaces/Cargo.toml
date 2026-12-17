@@ -44,6 +44,7 @@ shoal-terminal.workspace = true
 shoal-text.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
+uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 rustix = { workspace = true, features = ["fs", "process"] }

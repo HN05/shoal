@@ -5,7 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     paths::Paths,
     protocol::operations::{
-        Ended, Failure, OperationSpec, Outcome, Preparation, Prepared, Progress, Step, Stream,
+        Ended, Failure, OperationSpec, Outcome, Prepared, Progress, Step, Stream,
     },
     space_names::SpaceSelector,
 };
@@ -26,13 +26,9 @@ async fn operations(root: &tempfile::TempDir) -> Arc<Operations> {
     Arc::new(operations)
 }
 
-fn setup(workspace: &SpaceId) -> OperationSpec {
-    OperationSpec::Prepare {
+fn unmerge(workspace: &SpaceId) -> OperationSpec {
+    OperationSpec::Unmerge {
         workspace: SpaceSelector::id(workspace),
-        steps: Preparation {
-            setup: true,
-            ..Default::default()
-        },
     }
 }
 
@@ -40,7 +36,7 @@ fn setup(workspace: &SpaceId) -> OperationSpec {
 /// operation's ID and its entry.
 async fn started(operations: &Arc<Operations>) -> (SpaceId, String, Arc<Entry>) {
     let workspace = SpaceId::generate();
-    let spec = setup(&workspace);
+    let spec = unmerge(&workspace);
     let id = operations
         .spawn(
             workspace.clone(),
@@ -85,12 +81,11 @@ async fn the_reported_end_takes_effect_once_the_worker_exits_after_its_output() 
     let operations = operations(&root).await;
     let (workspace, id, entry) = started(&operations).await;
     let mut worker = fake::take(&id);
-    let OperationSpec::Prepare {
+    let OperationSpec::Unmerge {
         workspace: id_in_order,
-        ..
     } = &worker.order.spec
     else {
-        panic!("expected the setup order: {:?}", worker.order);
+        panic!("expected the unmerge order: {:?}", worker.order);
     };
     assert_eq!(*id_in_order, SpaceSelector::id(&workspace));
     assert_eq!(worker.token, None);
@@ -203,7 +198,7 @@ async fn a_reservation_counts_as_running_until_dropped() {
     let root = tempfile::tempdir().unwrap();
     let operations = operations(&root).await;
     let space = SpaceId::generate();
-    let reserved = operations.reserve(space.clone(), setup(&space).kind(), Caller::root());
+    let reserved = operations.reserve(space.clone(), unmerge(&space).kind(), Caller::root());
     let id = reserved.id().to_owned();
     assert!(operations.runs(&id));
     assert!(operations.runs_in(&space));
@@ -217,7 +212,7 @@ async fn the_worker_receives_the_reserved_id() {
     let root = tempfile::tempdir().unwrap();
     let operations = operations(&root).await;
     let space = SpaceId::generate();
-    let spec = setup(&space);
+    let spec = unmerge(&space);
     let reserved = operations.reserve(space, spec.kind(), Caller::root());
     let id = reserved.id().to_owned();
     assert_eq!(reserved.start(spec, None).await.unwrap(), id);
@@ -230,7 +225,7 @@ async fn abandoning_a_reservation_notifies_existing_followers_of_failure() {
     let root = tempfile::tempdir().unwrap();
     let operations = operations(&root).await;
     let space = SpaceId::generate();
-    let reserved = operations.reserve(space.clone(), setup(&space).kind(), Caller::root());
+    let reserved = operations.reserve(space.clone(), unmerge(&space).kind(), Caller::root());
     let entry = operations.get(reserved.id()).unwrap();
     let changed = entry.watch();
     drop(reserved);

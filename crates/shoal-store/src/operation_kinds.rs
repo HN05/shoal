@@ -76,6 +76,11 @@ impl<S, K, R> StoredOperation<S, K, R> {
         })
     }
 
+    /// The claim that carries out its current step.
+    pub fn claim(&self) -> Option<crate::claims::ClaimId> {
+        self.claim.map(crate::claims::ClaimId::new)
+    }
+
     /// The key of the claim that carries out its current step, which its
     /// kind's reference to the claim reads.
     pub fn claim_key(&self) -> Option<Key> {

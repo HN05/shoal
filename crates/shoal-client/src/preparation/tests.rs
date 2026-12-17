@@ -1,7 +1,7 @@
 use crate::preparation::{self, NewChild, NewWorkspace};
 use crate::test_daemon::Connect as _;
 use shoal_daemon::test_daemon::{HANG, TestDaemon, fake};
-use shoal_protocol::protocol::operations::{Ended, Failure, Progress, Report, WorkspaceStart};
+use shoal_protocol::protocol::operations::{Failure, Progress, WorkspaceStart};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::WorkspaceState;
 
@@ -10,8 +10,7 @@ async fn an_app_creates_a_workspace_and_follows_its_setup_to_a_typed_failure() {
     let daemon = TestDaemon::start().await;
     let app = daemon.connector();
     let fail = async |operation: &str, failure| {
-        let report = Report::Ended(Ended::Failed(failure));
-        daemon.report_operation(operation, report).await;
+        daemon.fail_preparation(operation, failure).await;
     };
     let repository = daemon.repository.id.clone().into();
     let new = NewWorkspace {

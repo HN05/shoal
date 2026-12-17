@@ -740,7 +740,7 @@ async fn exit_before_reporting(
 /// Start the preparation of `workspace` as a conversion's, with a worker the
 /// test drives, and record it with the conversion.
 async fn record_preparation(
-    manager: &Manager,
+    manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
 ) -> (String, crate::daemon::operations::fake::Fake) {
     use crate::protocol::operations::{OperationSpec, Preparation};
@@ -753,7 +753,7 @@ async fn record_preparation(
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, Caller::root())
+        .start_operation(&manager.daemon(), spec, None, Caller::root())
         .await
         .unwrap();
     let (id, recorded) = (workspace.id.clone(), operation.clone());
@@ -799,21 +799,14 @@ async fn the_agent_waits_for_its_workspaces_post_setup_hook() {
 
 #[tokio::test]
 async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
-    use crate::protocol::operations::{Ended, Failure, Report};
+    use crate::protocol::operations::Failure;
     let (root, manager) = manager().await;
     let (workspace, mut process, token, _issued) = converted(root.path(), &manager).await;
     let (operation, worker) = record_preparation(&manager, &workspace).await;
-    let failed = Ended::Failed(Failure::HookFailed {
+    let failed = Failure::HookFailed {
         message: "hook exited 1".into(),
-    });
-    crate::daemon::requests::operations::entries::report(
-        &manager,
-        &operation,
-        Report::Ended(failed),
-        Caller::root(),
-    )
-    .await
-    .unwrap();
+    };
+    crate::daemon::test_daemon::fail_preparation(&manager, &operation, failed).await;
     worker.exit(1);
     let entry = crate::daemon::requests::operations::entries::operation(
         &manager,

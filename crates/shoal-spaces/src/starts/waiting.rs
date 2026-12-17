@@ -198,7 +198,7 @@ impl Spaces {
             };
             let workspace = SpaceSelector::id(id);
             let spec = OperationSpec::Prepare { workspace, steps };
-            self.start_operation(spec, env, &caller).await.map(Some)
+            (self.start_operation(daemon, spec, env, &caller).await).map(Some)
         };
         match released.await {
             Ok(Some(operation)) => self.report_preparation_failure(daemon, id, &operation),

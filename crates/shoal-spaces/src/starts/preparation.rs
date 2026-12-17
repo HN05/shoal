@@ -93,7 +93,8 @@ impl Spaces {
             workspace: SpaceSelector::id(&workspace.id),
             steps: start.steps,
         };
-        let operation = self.start_operation(spec, start.env, caller).await?;
+        let starting = self.start_operation(daemon, spec, start.env, caller);
+        let operation = starting.await?;
         Ok((recorded, Some(operation)))
     }
 }

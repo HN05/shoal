@@ -4,9 +4,7 @@ use crate::test_daemon::{Connect as _, start_workspace};
 use shoal_daemon::test_daemon::{HANG, TestDaemon, fake};
 use shoal_protocol::protocol::{
     ErrorCode, OperationMethod, RemoteError,
-    operations::{
-        Ended, Failure, OperationRef, OperationSpec, Report, StartedWorkspace, WorkspaceStart,
-    },
+    operations::{Ended, Failure, OperationRef, OperationSpec, StartedWorkspace, WorkspaceStart},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -42,8 +40,7 @@ async fn a_created_workspace_is_prepared_in_an_operation_the_app_follows() {
     let failure = Failure::SetupFailed {
         message: "setup command exited with status 2".into(),
     };
-    let report = Report::Ended(Ended::Failed(failure));
-    (daemon.report_operation(started.operation.as_deref().unwrap(), report)).await;
+    (daemon.fail_preparation(started.operation.as_deref().unwrap(), failure)).await;
     worker.exit(0);
     let Ended::Failed(failure) = follow(&app, started.operation.as_deref().unwrap()).await else {
         panic!("expected the failure");

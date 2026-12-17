@@ -7,7 +7,7 @@ use anyhow::Result;
 
 use crate::daemon::agent_queue::Grant;
 use crate::daemon::agents::ProtectionExt;
-use crate::protocol::operations::{Ended, Failure, OperationSpec, Preparation, Report, Step};
+use crate::protocol::operations::{Failure, OperationSpec, Preparation, Report, Step};
 use crate::{
     daemon::{
         Manager,
@@ -924,7 +924,7 @@ async fn launch_waiting_for_setup() -> (tempfile::TempDir, Arc<Manager>, Workspa
 
 /// Start a preparation of `workspace` that sets it up and runs its
 /// post-setup hook, as a retried setup does, readying it.
-async fn retry_setup(manager: &Manager, workspace: &Workspace) -> String {
+async fn retry_setup(manager: &Arc<Manager>, workspace: &Workspace) -> String {
     manager
         .spaces
         .set_state(&workspace.id, WorkspaceState::Ready, None)
@@ -940,7 +940,7 @@ async fn retry_setup(manager: &Manager, workspace: &Workspace) -> String {
     };
     manager
         .spaces
-        .start_operation(spec, None, Caller::root())
+        .start_operation(&manager.daemon(), spec, None, Caller::root())
         .await
         .unwrap()
 }
@@ -949,7 +949,7 @@ async fn retry_setup(manager: &Manager, workspace: &Workspace) -> String {
 async fn a_launch_in_a_workspace_whose_setup_failed_waits_until_its_hook_ran() {
     let (_temp, manager, child, entry) = launch_waiting_for_setup().await;
     let operation = retry_setup(&manager, &child).await;
-    let _worker = crate::daemon::operations::fake::take(&operation);
+    let worker = crate::daemon::operations::fake::take(&operation);
     // A ready workspace whose post-setup hook has yet to run holds it back.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(!started(&entry.id));
@@ -957,7 +957,7 @@ async fn a_launch_in_a_workspace_whose_setup_failed_waits_until_its_hook_ran() {
     let ended = Report::Step(Step::PostSetupEnded);
     crate::daemon::requests::operations::entries::report(
         &manager,
-        &operation,
+        &worker.order.id,
         ended,
         Caller::root(),
     )
@@ -973,18 +973,10 @@ async fn a_launch_keeps_waiting_when_its_workspaces_post_setup_hook_fails() {
     let (_temp, manager, child, entry) = launch_waiting_for_setup().await;
     let operation = retry_setup(&manager, &child).await;
     let worker = crate::daemon::operations::fake::take(&operation);
-    let failed = Ended::Failed(Failure::HookFailed {
+    let failed = Failure::HookFailed {
         message: "hook failed".into(),
-    });
-    let report = Report::Ended(failed);
-    crate::daemon::requests::operations::entries::report(
-        &manager,
-        &operation,
-        report,
-        Caller::root(),
-    )
-    .await
-    .unwrap();
+    };
+    crate::daemon::test_daemon::fail_preparation(&manager, &operation, failed).await;
     worker.exit(0);
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(!started(&entry.id));

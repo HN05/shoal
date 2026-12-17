@@ -248,7 +248,7 @@ async fn a_general_operation_request_cannot_start_a_push() {
     };
     let error = manager
         .spaces
-        .start_operation(spec, None, &caller)
+        .start_operation(&manager.daemon(), spec, None, &caller)
         .await
         .unwrap_err();
     assert!(

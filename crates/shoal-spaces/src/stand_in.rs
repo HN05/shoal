@@ -75,7 +75,6 @@ pub(crate) mod links;
 pub(crate) mod machines;
 pub(crate) mod merges;
 pub(crate) mod messages;
-mod move_records;
 pub(crate) mod number_records;
 pub(crate) mod places;
 pub(crate) mod pool_records;
@@ -100,6 +99,7 @@ pub(crate) mod turn_records;
 pub(crate) mod usage;
 pub(crate) mod wake_records;
 pub(crate) mod watches;
+mod worker_records;
 
 pub(crate) use recorded::Recorded;
 use recorded::{RunningAgents, State};
@@ -246,7 +246,8 @@ impl StandIn {
             gates.clone(),
             store.clone(),
             shoal_daemon_base::operations::Records {
-                moves: Arc::new(move_records::WorkerRecords),
+                moves: Arc::new(worker_records::WorkerRecords),
+                preparations: Arc::new(worker_records::WorkerRecords),
                 ..Default::default()
             },
         );

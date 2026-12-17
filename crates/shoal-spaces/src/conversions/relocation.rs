@@ -296,7 +296,7 @@ impl Spaces {
                 // A stop's hand-over may have come before the preparation
                 // ended, so it waits for that end.
                 let prepared = *state == ToWorkspaceState::Prepared;
-                let prepared = prepared || self.preparation_over(preparation.as_deref()).await;
+                let prepared = prepared || self.preparation_over(id, preparation.as_deref());
                 Ok(hand_over(self.hand_over_due(daemon, id, prepared).await?))
             }
             (_, Pending::Chat(ToChat { chat, .. })) => {
@@ -338,12 +338,14 @@ impl Spaces {
             .await
     }
 
-    /// Post-setup hook included. One no longer followed ended long before.
-    async fn preparation_over(&self, operation: Option<&str>) -> bool {
+    /// Post-setup hook included. One no longer followed ended long before,
+    /// unless a restart cut it off, which keeps its record until the
+    /// daemon that resumes it ends it.
+    fn preparation_over(&self, id: &SpaceId, operation: Option<&str>) -> bool {
         let Some(operation) = operation else {
             return true;
         };
-        self.operations.over(operation)
+        self.operations.over(operation) && !self.preparation_recorded(id)
     }
 
     /// Kept beyond the operation's own record, which goes some time after it

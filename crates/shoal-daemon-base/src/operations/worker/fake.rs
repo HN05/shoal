@@ -62,8 +62,19 @@ pub fn take(id: &str) -> Fake {
     try_take(id).expect("the operation started a worker")
 }
 
+/// The fake worker started under the ID `id`, or else the one an operation
+/// `id` that replaces its workers runs.
 pub fn try_take(id: &str) -> Option<Fake> {
-    STARTED.lock().unwrap().remove(id)
+    let mut started = STARTED.lock().unwrap();
+    let replacement = |worker: &&String| {
+        crate::operations::supervision::worker_id(worker)
+            .is_ok_and(|(operation, _)| operation == id)
+    };
+    let worker = match started.contains_key(id) {
+        true => id.to_owned(),
+        false => started.keys().find(replacement)?.clone(),
+    };
+    started.remove(&worker)
 }
 
 /// The fake worker of the operation that works in the workspace

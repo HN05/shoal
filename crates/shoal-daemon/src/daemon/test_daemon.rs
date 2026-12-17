@@ -18,11 +18,33 @@ use crate::{
     model::{Repository, Workspace},
 };
 use shoal_protocol::demos::Launch;
-use shoal_protocol::protocol::operations::Report;
+use shoal_protocol::protocol::operations::preparation::PreparationEvent;
+use shoal_protocol::protocol::operations::{Failure, Report};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A generous guard against a hang; no test waits this long when it passes.
 pub const HANG: Duration = Duration::from_secs(60);
+
+/// Fail the first step of the preparation that the operation `operation`
+/// carries out with `failure`, as the reports of its first worker do, and
+/// take the steps the daemon then answers with until it ends the
+/// preparation. The operation ends once that worker exits.
+pub async fn fail_preparation(manager: &Manager, operation: &str, failure: Failure) {
+    let worker = format!("{operation}/1");
+    let mut failure = Some(failure);
+    let mut event = PreparationEvent::Begun;
+    loop {
+        let stepping = manager.spaces.step_preparation(worker.clone(), event);
+        let Some(step) = stepping.await.unwrap().step() else {
+            break;
+        };
+        event = match failure.take() {
+            Some(failure) => PreparationEvent::Failed { step, failure },
+            None => PreparationEvent::Done { step, agent: None },
+        };
+    }
+    assert!(failure.is_none(), "the preparation took no step to fail");
+}
 
 /// A daemon with a registered repository whose origin no test reaches.
 pub struct TestDaemon {
@@ -104,6 +126,11 @@ impl TestDaemon {
         super::requests::operations::entries::report(&self.manager, id, report, Caller::root())
             .await
             .unwrap();
+    }
+
+    /// See [`fail_preparation`].
+    pub async fn fail_preparation(&self, operation: &str, failure: Failure) {
+        fail_preparation(&self.manager, operation, failure).await;
     }
 
     /// Record `launch` as a demo running in `workspace`, as its wrapper

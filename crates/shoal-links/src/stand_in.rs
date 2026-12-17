@@ -90,6 +90,7 @@ pub fn service_over(
             shoal_daemon_base::operations::Records {
                 reverts: Arc::new(records::WorkerRecords),
                 pull_openings: Arc::new(records::WorkerRecords),
+                preparations: Arc::new(records::WorkerRecords),
                 ..Default::default()
             },
         )),

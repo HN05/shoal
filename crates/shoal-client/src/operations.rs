@@ -11,6 +11,7 @@ use shoal_protocol::links::pull_opening::{PullOpeningAction, PullOpeningEvent};
 use shoal_protocol::links::revert::{RevertAction, RevertEvent};
 use shoal_protocol::protocol::{
     Body, OperationMethod, Responses,
+    operations::preparation::{PreparationAction, PreparationEvent},
     operations::{Ended, OperationEvent, OperationRef, OperationSpec, Report, Started},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -168,6 +169,17 @@ pub async fn step_pull_opening(
         worker,
         event,
     };
+    connection::request(daemon, method).await
+}
+
+/// From the worker `worker` of a workspace's preparation: report `event`,
+/// how its last step went, and return the step it takes next.
+pub async fn step_preparation(
+    daemon: &impl Daemon,
+    worker: String,
+    event: PreparationEvent,
+) -> Result<PreparationAction> {
+    let method = OperationMethod::StepPreparation { worker, event };
     connection::request(daemon, method).await
 }
 

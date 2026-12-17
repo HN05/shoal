@@ -180,6 +180,13 @@ pub enum OperationMethod {
         worker: String,
         event: crate::links::pull_opening::PullOpeningEvent,
     },
+    /// From the worker `worker` of a workspace's preparation: record how
+    /// its last step went, and answer with the step to take next as
+    /// [`super::Body::PreparationAction`].
+    StepPreparation {
+        worker: String,
+        event: preparation::PreparationEvent,
+    },
 }
 
 impl OperationMethod {
@@ -191,6 +198,7 @@ impl OperationMethod {
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepPreparation { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
@@ -749,7 +757,8 @@ impl OperationMethod {
             | Self::StartRevert { .. }
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
-            | Self::StepPullOpening { .. } => false,
+            | Self::StepPullOpening { .. }
+            | Self::StepPreparation { .. } => false,
         }
     }
 
@@ -766,7 +775,8 @@ impl OperationMethod {
             | Self::StartRevert { .. }
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
-            | Self::StepPullOpening { .. } => false,
+            | Self::StepPullOpening { .. }
+            | Self::StepPreparation { .. } => false,
         }
     }
 }
@@ -789,7 +799,8 @@ impl OperationMethod {
             | Self::ReportProgress { .. }
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
-            | Self::StepPullOpening { .. } => Forwarding::Never,
+            | Self::StepPullOpening { .. }
+            | Self::StepPreparation { .. } => Forwarding::Never,
             Self::StartRevert { .. } => Forwarding::Online,
         }
     }
@@ -809,7 +820,8 @@ impl OperationMethod {
             | Self::StartRevert { .. }
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
-            | Self::StepPullOpening { .. } => None,
+            | Self::StepPullOpening { .. }
+            | Self::StepPreparation { .. } => None,
         }
     }
 
@@ -828,7 +840,8 @@ impl OperationMethod {
             | Self::ReportProgress { .. }
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
-            | Self::StepPullOpening { .. } => None,
+            | Self::StepPullOpening { .. }
+            | Self::StepPreparation { .. } => None,
         }
     }
 }

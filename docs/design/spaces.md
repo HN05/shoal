@@ -823,6 +823,39 @@ and its release signal; waiting never acquires a Git gate as a barrier.
 `Preparing` alone does not mean a creation is active: a blocked or interrupted
 workspace without a claim remains removable.
 
+### Recorded steps
+
+The daemon records a running preparation as an
+[operation in the store](daemon.md#operations-recorded-in-the-store) on its
+workspace. A worker carries it out one step at a time. The worker reports how
+a step went, and the daemon records the state of the next step before it
+answers with that step. The steps are the worktree's creation, setup, the
+PR's link, the post-setup hook and the agent's queuing. A preparation leaves
+out the steps its request did not ask for, and setup for a new worktree that
+is ready at once.
+
+A worktree or setup that fails, with an agent to start there, moves the
+preparation to a last step, which leaves the agent waiting in the queue for a
+retried setup. Any other failure ends the preparation. The workspace keeps
+what the finished steps left, in the state its lifecycle records, and
+`shoal setup` goes on from there.
+
+A cancel is recorded and interrupts the step under way. The preparation's
+point of no return is the agent's queuing, since the queue may start the agent
+as it admits it. Before that point, the worker's next report stops the
+preparation as a failure of the interrupted step would. From that point on,
+and while the preparation leaves its agent waiting, the preparation finishes.
+
+A request follows a preparation under way that still takes every step the
+request asks for, as a revert's repeated request after a restart does. A step
+the preparation finished is no longer the request's, and an agent's launch is
+always its request's own. A setup command's own request never follows, since
+it would wait for the step it runs in. Any other request gets a preparation
+of its own, with its own worker and record. A request that a cut-off
+preparation covers resumes it rather than wait for the daemon to. A
+preparation whose space is no longer a workspace, as after a conversion to a
+chat, ends as failed.
+
 ### Preparations that wait
 
 A preparation that creates a new worktree first waits for the blockers of the

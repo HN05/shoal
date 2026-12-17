@@ -16,7 +16,7 @@ use crate::{
     model::{Repository, Workspace},
     protocol::{
         CopySource, CreationOptions, PullHead,
-        operations::{Ended, Failure, LaunchRequest, Report, StartedWorkspace, WorkspaceStart},
+        operations::{Failure, LaunchRequest, StartedWorkspace, WorkspaceStart},
     },
 };
 use shoal_ids::space_ids::SpaceNumber;
@@ -162,15 +162,8 @@ async fn reported_for(
     failure: Failure,
 ) -> (Alert, SpaceNumber) {
     let worker = fake::take(started.operation.as_deref().unwrap());
-    let failed = Report::Ended(Ended::Failed(failure));
-    crate::daemon::requests::operations::entries::report(
-        manager,
-        started.operation.as_deref().unwrap(),
-        failed,
-        Caller::root(),
-    )
-    .await
-    .unwrap();
+    let operation = started.operation.as_deref().unwrap();
+    crate::daemon::test_daemon::fail_preparation(manager, operation, failure).await;
     worker.exit(0);
     let notification = tokio::time::timeout(HANG, async {
         loop {
