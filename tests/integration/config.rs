@@ -150,6 +150,8 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
         ("send s1/t1 yes", "only with their scope token"),
         ("start . --branch child", "only with their scope token"),
         ("create . --branch child", "only with their scope token"),
+        ("queue start s1", "only with their scope token"),
+        ("queue cancel s1", "only with their scope token"),
     ] {
         let output = run(args, None);
         assert!(!output.status.success());

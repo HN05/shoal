@@ -55,6 +55,7 @@ pub(super) async fn start_target<C: Prints<QueueEntry> + Prints<Granted>>(
     target: QueueTarget,
     starting: Starting,
 ) -> Result<i32> {
+    require_scope_token(ctx)?;
     let listed = match target {
         QueueTarget::Pooled(pooled) => {
             ensure!(
