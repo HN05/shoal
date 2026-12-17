@@ -1,4 +1,3 @@
-//! Reverting a merged PR through the forge where it reverts PRs.
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
@@ -19,10 +18,8 @@ use shoal_protocol::{
 use crate::{Links, actions::OpenOutcomeExt, daemon::Daemon, forges};
 
 impl Links {
-    /// Have the forge open the revert of the merged PR `input` names, or of
-    /// the space's linked PR, as its agent account, and record it as opened
-    /// by the space. Its branch is the forge's, not a workspace's, so it is
-    /// not assigned.
+    /// The revert's branch is the forge's, not a workspace's, so it is not
+    /// assigned.
     pub async fn revert_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,

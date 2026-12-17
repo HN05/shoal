@@ -22,10 +22,6 @@ use super::record::{GitRevert, RevertRecord};
 use crate::{Links, daemon::Daemon, forges};
 
 impl Links {
-    /// Start reverting the merged PR `input` names, or the space's linked
-    /// PR, from the space `selector` names, as `caller`: through the forge
-    /// where it reverts PRs, and else with Git in a new workspace below the
-    /// space. Callers follow the same operation across worker replacements.
     pub async fn start_revert(
         self: &Arc<Self>,
         daemon: Arc<dyn Daemon>,
@@ -58,9 +54,6 @@ impl Links {
         started
     }
 
-    /// Record the revert of `record` in `repository`, claimed, and start
-    /// its worker, as `caller` in `env`, forgetting the revert when the
-    /// worker does not start.
     pub(super) async fn record_revert(
         self: &Arc<Self>,
         daemon: Arc<dyn Daemon>,
@@ -103,8 +96,6 @@ impl Links {
         recorded.start_supervised(env, owner).await
     }
 
-    /// What a revert of `pr` with Git in `repository` takes, with the
-    /// options its PR opens with, where `forge` does not revert PRs itself.
     /// The workspace's branch is chosen now, while no other takes it, so a
     /// creation that runs again after a crash finds the workspace by it.
     async fn git_revert_unless_forge(
@@ -129,10 +120,7 @@ impl Links {
         Ok((Some(git), options))
     }
 
-    /// Copy the files `options` attach into a directory the revert keeps
-    /// until it ends, since the caller's may be gone by the time its PR
-    /// opens, and point the body at the copies; that directory, where the
-    /// revert attaches files.
+    /// The caller's files may be gone by the time the revert's PR opens.
     async fn keep_revert_files(
         &self,
         owner: &SpaceId,
@@ -161,9 +149,6 @@ impl Links {
     }
 }
 
-/// The record of a new revert of `pr`, opened from the space `from` by a
-/// caller of `scope`, with its options and the directory of the copies of
-/// their files, and what a revert with Git takes.
 fn begun(
     pr: ItemRef,
     (from, scope): (&SpaceId, &SpaceId),
@@ -187,8 +172,6 @@ fn begun(
     }
 }
 
-/// What a revert of `merged`, the PR `pr`, with Git on `branch` takes,
-/// with the options its PR opens with.
 fn git_revert(
     merged: &MergedPull,
     (pr, branch): (&ItemRef, BranchName),

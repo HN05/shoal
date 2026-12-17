@@ -1,6 +1,3 @@
-//! A cancel ends a PR opening until its PR starts to open; from then on,
-//! the opening finishes. A failure of either step ends it, and what its
-//! push sent stays on the remote.
 use anyhow::{Result, bail};
 use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::links::pull_opening::{PullOpeningAction, PullOpeningEvent, PullOpeningStep};
@@ -10,12 +7,9 @@ use super::record::{PullOpeningRecord, PullOpeningState};
 
 #[derive(Debug, Clone, Copy)]
 pub enum Event<'a> {
-    /// Its worker reported what a step did, or that it began.
     Worker(&'a PullOpeningEvent),
     Cancel,
-    /// The daemon restarted, and a new worker resumes the opening.
     Restarted,
-    /// Its worker exited without ending it, and another takes its place.
     /// `opened` is what the daemon answered that worker's request to open
     /// the PR, which the worker may never have reported.
     Lost {
@@ -27,8 +21,6 @@ pub enum Event<'a> {
 pub struct Decision {
     pub next: Next,
     pub record: Option<PullOpeningRecord>,
-    /// Whether the worker is interrupted, as a cancel that ends the
-    /// opening stops the step under way.
     pub interrupt: bool,
 }
 
@@ -36,7 +28,6 @@ pub struct Decision {
 pub enum Next {
     Stay,
     Move(PullOpeningState),
-    /// It ended, and its operation is forgotten.
     End(Ending),
 }
 
@@ -44,7 +35,6 @@ pub enum Next {
 pub enum Ending {
     Opened(OpenOutcome),
     Failed(Failure),
-    /// A cancel ended it before its PR started to open.
     Cancelled,
 }
 
@@ -75,7 +65,6 @@ impl Decision {
 
 pub const FIRST: PullOpeningState = PullOpeningState::Pushing;
 
-/// How `event` changes the PR opening of `record` that stands at `state`.
 pub fn decide(
     state: PullOpeningState,
     record: &PullOpeningRecord,
@@ -96,12 +85,11 @@ pub fn decide(
     }
 }
 
-/// A new worker takes again the step that its worker's loss or the
-/// daemon's restart cut off. The push step asks the daemon again whether
-/// the PR may open and whether the push is held, a push of what the remote
-/// has changes nothing, and the opening finds the PR a cut-off opening
-/// made. A cancel that the cut-off worker never answered ends the opening,
-/// and so does the answer `opened` that it never reported.
+/// The push step asks the daemon again whether the PR may open and whether
+/// the push is held, a push of what the remote has changes nothing, and the
+/// opening finds the PR a cut-off opening made. A cancel that the cut-off
+/// worker never answered ends the opening, and so does the answer `opened`
+/// that it never reported.
 fn recover(
     state: PullOpeningState,
     record: PullOpeningRecord,
@@ -118,8 +106,6 @@ fn recover(
     }
 }
 
-/// Before the PR starts to open, a cancel stops the push, and the worker's
-/// next report ends the opening; from then on, the opening finishes.
 fn cancelled(state: PullOpeningState, record: &PullOpeningRecord) -> Decision {
     match state {
         PullOpeningState::Pushing => Decision {
@@ -133,15 +119,10 @@ fn cancelled(state: PullOpeningState, record: &PullOpeningRecord) -> Decision {
     }
 }
 
-/// Whether the opening ends as cancelled with its worker's next word, or
-/// without its worker: a cancel is recorded only before the PR starts to
-/// open.
 fn ends_cancelled(state: PullOpeningState, record: &PullOpeningRecord) -> bool {
     state == PullOpeningState::Pushing && record.cancelled
 }
 
-/// How the worker's report changes the opening. A worker that only began
-/// takes the step the opening waits for.
 fn reported(
     state: PullOpeningState,
     record: &PullOpeningRecord,
@@ -172,7 +153,6 @@ fn reported(
     })
 }
 
-/// The step the worker takes while the opening stands at `state`.
 pub fn step_of(state: PullOpeningState) -> PullOpeningStep {
     match state {
         PullOpeningState::Pushing => PullOpeningStep::Push,
@@ -180,8 +160,6 @@ pub fn step_of(state: PullOpeningState) -> PullOpeningStep {
     }
 }
 
-/// The step the worker takes while the opening of `record` stands at
-/// `state`.
 pub fn action(state: PullOpeningState, record: &PullOpeningRecord) -> PullOpeningAction {
     let workspace = record.workspace.clone();
     match state {
@@ -197,7 +175,6 @@ pub fn action(state: PullOpeningState, record: &PullOpeningRecord) -> PullOpenin
     }
 }
 
-/// What the operation of the opening that `ending` ended ends with.
 pub fn end(ending: Ending) -> Ended {
     match ending {
         Ending::Opened(outcome) => Ended::Succeeded(Box::new(Outcome::Opened(outcome))),

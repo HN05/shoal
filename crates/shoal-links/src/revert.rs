@@ -1,5 +1,3 @@
-//! The daemon records each revert step before the worker takes it.
-//! See `docs/design/forge.md` for recovery after worker loss or restart.
 pub(crate) mod decide;
 mod finish;
 mod forge;

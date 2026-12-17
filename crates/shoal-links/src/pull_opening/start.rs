@@ -13,10 +13,6 @@ use super::record::PullOpeningRecord;
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Start pushing the branch of the workspace `selector` names and
-    /// opening its PR with `options`, as `caller`. Its workers run in
-    /// `env`. Returns the ID of the operation, which callers follow across
-    /// worker replacements.
     pub async fn start_pull_opening(
         self: &Arc<Self>,
         daemon: Arc<dyn Daemon>,
@@ -40,9 +36,6 @@ impl Links {
         (self.record_pull_opening(daemon, repository, record, (env, caller))).await
     }
 
-    /// Record the PR opening of `record` in `repository`, claimed, and
-    /// start its worker, as `caller` in `env`, forgetting the opening when
-    /// the worker does not start.
     pub(super) async fn record_pull_opening(
         self: &Arc<Self>,
         daemon: Arc<dyn Daemon>,
@@ -68,9 +61,6 @@ impl Links {
         started
     }
 
-    /// Start a worker for the PR opening `id` of the workspace `workspace`,
-    /// which this run holds `claim` for, that acts as `caller` in `env`.
-    /// The registry replaces a worker that exits before the opening ends.
     pub(super) async fn start_pull_opening_worker(
         self: &Arc<Self>,
         daemon: Arc<dyn Daemon>,

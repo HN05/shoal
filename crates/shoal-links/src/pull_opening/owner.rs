@@ -16,8 +16,6 @@ use super::{
 };
 use crate::{Links, daemon::Daemon};
 
-/// What the registry asks of a PR opening as it replaces the opening's
-/// lost workers.
 pub(super) struct PullOpeningOwner {
     links: Arc<Links>,
     daemon: Arc<dyn Daemon>,

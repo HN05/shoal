@@ -14,8 +14,6 @@ use super::{
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Record what `event`, from the worker attempt `worker`, says of the
-    /// PR opening `id`'s last step, and return the step it takes next.
     pub async fn step_pull_opening(
         &self,
         daemon: &dyn Daemon,
@@ -50,9 +48,8 @@ impl Links {
         }
     }
 
-    /// Cancel the PR opening that the operation `operation` carries out,
-    /// which ends it until its PR starts to open; `None` when it carries
-    /// out no opening. Whether the worker's step is interrupted otherwise.
+    /// `None` when the operation carries out no opening, else whether the
+    /// worker's step is interrupted.
     pub async fn cancel_pull_opening(&self, operation: &str) -> Result<Option<bool>> {
         let operation = operation.to_owned();
         (self.store)
@@ -66,7 +63,6 @@ impl Links {
             .await
     }
 
-    /// Forget the PR opening `id`, whose worker never started.
     pub(super) async fn forget_pull_opening(&self, id: OperationId) {
         let forgotten = (self.store)
             .write(move |tx| {
