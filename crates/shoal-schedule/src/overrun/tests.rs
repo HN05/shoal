@@ -1,3 +1,5 @@
+use proptest::prelude::*;
+
 use super::*;
 
 const GIB: u64 = 1 << 30;
@@ -219,4 +221,111 @@ fn a_share_clamps_to_whole_and_none() {
     assert_eq!(Share::new(1.5).get(), 1.0);
     assert_eq!(Share::new(-0.5).get(), 0.0);
     assert_eq!(Share::new(f64::NAN), Share::NONE);
+}
+
+/// Runs with ids `0` up, each predicted to end within 20 minutes or not,
+/// that ran up to an hour, freeing up to 8 GiB by a stop and maybe a pause.
+fn any_runs() -> impl Strategy<Value = Vec<Run>> {
+    let run = (
+        prop::option::of(0..20u64),
+        0..60u64,
+        0..8u64,
+        prop::option::of(0..8u64),
+        (0.0..=1.0f64, 0.0..=1.0f64),
+    );
+    prop::collection::vec(run, 0..5).prop_map(|runs| {
+        (runs.into_iter().enumerate())
+            .map(|(id, (ends_in, active, frees, pause, (kept, risk)))| Run {
+                id: id.to_string().into(),
+                ends_in: ends_in.map(minutes),
+                active: minutes(active),
+                stop_frees: frees * GIB,
+                pause_frees: pause.map(|gib| gib * GIB),
+                kept: Share::new(kept),
+                pause_risk: Share::new(risk),
+            })
+            .collect()
+    })
+}
+
+fn any_overrun() -> impl Strategy<Value = Overrun> {
+    let others = prop::collection::vec((0..20u64, 0..8u64), 0..3);
+    (
+        1..10u64,
+        (0..8u64, 0..15u64),
+        any::<bool>(),
+        any_runs(),
+        others,
+    )
+        .prop_map(
+            |(gib, (margin_gib, lasts), shedding, runs, others)| Overrun {
+                bytes: gib * GIB,
+                margin: margin(margin_gib, lasts),
+                shedding,
+                runs,
+                others: (others.into_iter())
+                    .map(|(ends_in, frees)| Ending {
+                        ends_in: minutes(ends_in),
+                        frees: frees * GIB,
+                    })
+                    .collect(),
+            },
+        )
+}
+
+/// What `response` frees of `overrun`, none for a ride-out or nothing.
+fn freed_by(overrun: &Overrun, response: &Response) -> u64 {
+    let run = |id: &QueueEntryId| overrun.runs.iter().find(|run| run.id == *id).unwrap();
+    match response {
+        Response::Stop(id) => run(id).stop_frees,
+        Response::Pause(id) => run(id).pause_frees.unwrap(),
+        Response::RideOut | Response::Nothing => 0,
+    }
+}
+
+proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A ride-out stays within the margin's amount, and the work it waits
+    /// on frees enough within the margin's time, or a build sheds tokens.
+    #[test]
+    fn a_ride_out_stays_within_the_margin(overrun in any_overrun()) {
+        if decide(&overrun) != Response::RideOut {
+            return Ok(());
+        }
+        prop_assert!(!overrun.margin.is_none());
+        prop_assert!(overrun.bytes <= overrun.margin.bytes);
+        let ends = (overrun.runs.iter())
+            .filter_map(|run| Some((run.ends_in?, run.stop_frees)))
+            .chain(overrun.others.iter().map(|ending| (ending.ends_in, ending.frees)));
+        let freed: u64 = (ends.filter(|(ends_in, _)| *ends_in <= overrun.margin.lasts))
+            .map(|(_, frees)| frees)
+            .sum();
+        prop_assert!(overrun.shedding || freed >= overrun.bytes, "{overrun:?}");
+    }
+
+    /// A pause or stop never takes a spared run, a pause only a run that
+    /// can pause, and whenever some choice frees enough, the one taken
+    /// does.
+    #[test]
+    fn a_pause_or_stop_frees_enough_where_any_choice_does(overrun in any_overrun()) {
+        let response = decide(&overrun);
+        if response == Response::RideOut {
+            return Ok(());
+        }
+        let open: Vec<&Run> = (overrun.runs.iter()).filter(|run| !spared(&overrun, run)).collect();
+        if let Response::Stop(id) | Response::Pause(id) = &response {
+            prop_assert!(open.iter().any(|run| run.id == *id), "{response:?} was spared");
+        }
+        if let Response::Pause(id) = &response {
+            let run = open.iter().find(|run| run.id == *id).unwrap();
+            prop_assert!(run.pause_frees.is_some_and(|frees| frees > 0));
+        }
+        prop_assert_eq!(response == Response::Nothing, open.is_empty());
+        let enough = (open.iter())
+            .any(|run| run.stop_frees.max(run.pause_frees.unwrap_or(0)) >= overrun.bytes);
+        if enough {
+            prop_assert!(freed_by(&overrun, &response) >= overrun.bytes, "{overrun:?}");
+        }
+    }
 }
