@@ -2,7 +2,7 @@ use rustix::process::{Pid, Signal};
 
 use serde_json::{Value, json};
 
-use super::directory::{give_origin, join};
+use super::directory::{give_origin, hub_machine, join, listed};
 use super::pool::pooled;
 use super::support::{
     fixture::{Base, home},
@@ -202,4 +202,54 @@ fn batch_restore_checks_an_offline_space_against_the_local_repository() {
     for opened in reopened {
         assert_eq!(opened["space"]["parent"]["id"], parent, "{opened}");
     }
+}
+
+fn keeps_removed(machine: &Base, id: &str) -> bool {
+    let removed = machine.ok(&["restore"])["removed"].clone();
+    (removed.as_array().unwrap().iter()).any(|record| record["workspace_id"] == id)
+}
+
+/// A chat that the hub took over while the laptop was offline, and whose
+/// copy the laptop then retired, keeping its removal record.
+fn chat_taken_over() -> (Base, Base, String) {
+    let laptop = format!("{LAPTOP}machine.takeover_after_minutes = 0\n");
+    let (hub, mut laptop) = machines_with(&laptop);
+    let repo = laptop.repo.to_str().unwrap().to_owned();
+    let chat = running(&laptop, &["start", &repo, "--mode", "chat"], "plan");
+    shut_down(&mut laptop);
+    wait_for_laptop_offline(&hub);
+    alert(&hub, &chat);
+    wait_for("the hub to take the chat over", || {
+        own(&hub, &chat).is_some().then_some(())
+    });
+    laptop.restart();
+    wait_for("the laptop's copy retired", || {
+        (own(&laptop, &chat).is_none() && keeps_removed(&laptop, &chat)).then_some(())
+    });
+    listed(&laptop, &chat, &hub_machine(&hub));
+    (hub, laptop, chat)
+}
+
+fn moves_back_to_the_laptop(destination: &[&str]) {
+    let (hub, laptop, chat) = chat_taken_over();
+
+    let moved = laptop.ok(&[&["move", &chat, "--yes"], destination].concat());
+
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    assert!(own(&laptop, &chat).is_some(), "{moved}");
+    assert!(own(&hub, &chat).is_none(), "{moved}");
+    let again = laptop.run(&[&["move", &chat, "--yes", "--json"], destination].concat());
+    let refusal = printed(&again).to_string();
+    assert!(!again.status.success(), "{refusal}");
+    assert!(refusal.contains("name another machine"), "{refusal}");
+}
+
+#[test]
+fn a_bare_machine_moves_a_chat_taken_over_back_past_the_laptop_s_removal_record() {
+    moves_back_to_the_laptop(&["--machine"]);
+}
+
+#[test]
+fn a_move_names_the_laptop_to_take_back_a_chat_the_hub_took_over() {
+    moves_back_to_the_laptop(&["--machine", "laptop"]);
 }

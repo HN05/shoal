@@ -436,7 +436,9 @@ trust setup and guidance, told the space moved.
 ## Who moves spaces
 
 A move of another joined machine's space goes through the hub to that machine.
-That machine runs it as it runs its own.
+That machine runs it as it runs its own. A space that another machine runs goes
+there even when this machine keeps a removal record with the same ID, as it
+does after retiring its copy of a space taken over while it was offline.
 
 A move to a joined machine stays within the hub, so it takes no permission
 key. A space's agent moves every space its scope reaches there, from any

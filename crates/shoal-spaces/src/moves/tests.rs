@@ -3,10 +3,11 @@ use shoal_daemon_base::operations::fake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
+use super::{Sightings, moves_here};
 use crate::refusal::Reason;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use crate::transfer::{MoveDestination, MoveOrder};
+use crate::transfer::{MachineDestination, MoveDestination, MoveOrder, SshDestination};
 
 #[tokio::test]
 async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim() {
@@ -268,4 +269,64 @@ async fn a_replaced_move_cannot_assign_a_worker_or_forget_the_new_order() {
         }
     );
     assert!(!manager.spaces.operations.runs_in(&chat.id));
+}
+
+fn sightings(running_elsewhere: bool, removed_here: bool, kept_elsewhere: bool) -> Sightings {
+    Sightings {
+        running_elsewhere,
+        removed_here,
+        kept_elsewhere,
+    }
+}
+
+fn destinations_moved_from_the_space_s_machine() -> [MoveDestination; 3] {
+    let machine = MoveDestination::Machine(MachineDestination {
+        machine: "laptop".into(),
+        member: None,
+        resume: true,
+    });
+    let ssh = MoveDestination::Ssh(SshDestination {
+        host: "server".into(),
+        shoal: None,
+        resume: true,
+    });
+    [machine, ssh, MoveDestination::Held]
+}
+
+fn file() -> MoveDestination {
+    MoveDestination::File {
+        path: "/work/moved".into(),
+    }
+}
+
+#[test]
+fn a_move_of_a_space_another_machine_runs_goes_there_past_a_record_here() {
+    let taken_over = sightings(true, true, false);
+    for destination in destinations_moved_from_the_space_s_machine() {
+        assert!(!moves_here(&taken_over, &destination), "{destination:?}");
+    }
+}
+
+#[test]
+fn a_record_here_moves_from_here_before_a_record_elsewhere() {
+    for kept_elsewhere in [false, true] {
+        let removed = sightings(false, true, kept_elsewhere);
+        for destination in destinations_moved_from_the_space_s_machine()
+            .into_iter()
+            .chain([file()])
+        {
+            assert!(moves_here(&removed, &destination), "{destination:?}");
+        }
+    }
+}
+
+#[test]
+fn a_move_to_a_file_reads_a_space_another_machine_runs_or_keeps() {
+    for elsewhere in [sightings(true, false, false), sightings(false, false, true)] {
+        assert!(moves_here(&elsewhere, &file()));
+        for destination in destinations_moved_from_the_space_s_machine() {
+            assert!(!moves_here(&elsewhere, &destination), "{destination:?}");
+        }
+    }
+    assert!(!moves_here(&sightings(false, false, false), &file()));
 }

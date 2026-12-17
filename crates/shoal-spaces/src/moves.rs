@@ -13,7 +13,7 @@ use super::{hub_moves::moves_without_permission, log, notifications::AlertKind, 
 use crate::protocol::operations::{Ended, Outcome};
 use crate::refusal::{Reason, Refusal};
 use crate::transfer::{Carrying, DeferredMove, MoveDestination, MoveOrder, MoveRecord, MoveReport};
-use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
+use shoal_protocol::{model::Located, space_names::SpaceSelector};
 use shoal_store::State;
 
 mod steps;
@@ -163,10 +163,8 @@ impl Spaces {
         Ok(MoveStep::Claimed(self.claims.take(wanted).await?))
     }
 
-    /// A move to a file takes a space another joined machine runs or keeps
-    /// the record of: this machine's worker reads its package from there. A
-    /// move to another machine, or one holding its package for this
-    /// machine's, goes to the machine that has the space or its record.
+    /// Refuses a space this machine does not run as absent, which the hub
+    /// forwards to the machine that has the space, unless [`moves_here`].
     async fn ensure_movable(
         &self,
         daemon: &dyn Daemon,
@@ -178,23 +176,25 @@ impl Spaces {
             Ok(_) => return Ok(()),
             Err(absent) => absent,
         };
-        if self.removed_space(&selector).await.is_ok() {
-            return Ok(());
+        let sightings = self.sightings(daemon, &selector).await;
+        match moves_here(&sightings, destination) {
+            true => Ok(()),
+            false => Err(absent),
         }
-        if *destination == MoveDestination::Held || destination.machine().is_some() {
-            return Err(absent);
-        }
-        let Some((machine, space)) = self.other_machine_with(daemon, &selector).await else {
-            return Err(absent);
-        };
-        match destination {
-            MoveDestination::File { .. }
-            | MoveDestination::Directory { .. }
-            | MoveDestination::Client { .. } => Ok(()),
-            _ => anyhow::bail!(
-                "space {space} is on machine {}; move it to a file, or from that machine",
-                machine.name
-            ),
+    }
+
+    /// The hub's answers are false when it cannot be asked.
+    async fn sightings(&self, daemon: &dyn Daemon, selector: &SpaceSelector) -> Sightings {
+        let running_elsewhere = matches!(
+            self.space_anywhere(daemon, selector).await,
+            Ok(Located::Elsewhere { .. })
+        );
+        let removed_here = self.removed_space(selector).await.is_ok();
+        let kept_elsewhere = matches!(daemon.hub().record_keeper(selector).await, Ok(Some(_)));
+        Sightings {
+            running_elsewhere,
+            removed_here,
+            kept_elsewhere,
         }
     }
 
@@ -258,23 +258,6 @@ impl Spaces {
         Ok((spaces.into_iter())
             .map(|space| (space.id, space.name.to_string()))
             .collect())
-    }
-
-    /// None when the hub lists neither or cannot be asked. The space comes
-    /// with what a message selects it by: its number while it runs there,
-    /// else its ID.
-    async fn other_machine_with(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-    ) -> Option<(Member, SpaceSelector)> {
-        if let Ok(Located::Elsewhere { machine, space }) =
-            self.space_anywhere(daemon, selector).await
-        {
-            return Some((*machine, SpaceSelector::Number(space.space.number)));
-        }
-        let keeper = daemon.hub().record_keeper(selector).await.ok().flatten()?;
-        Some((keeper, selector.clone()))
     }
 
     /// Finishes each move under way that no claim carries, as one whose
@@ -395,6 +378,34 @@ fn finished_moves(report: &MoveReport) -> Vec<String> {
         )
     });
     moved.chain(failed).collect()
+}
+
+/// Where a move finds a space that this machine does not run.
+struct Sightings {
+    running_elsewhere: bool,
+    removed_here: bool,
+    /// Another machine keeps the space's removal record.
+    kept_elsewhere: bool,
+}
+
+/// A machine that runs the space comes before a removal record here, which
+/// this machine keeps once another one took the space over. A move to a
+/// file also takes a space another joined machine runs or keeps the record
+/// of: this machine's worker reads its package from there.
+fn moves_here(sightings: &Sightings, destination: &MoveDestination) -> bool {
+    if sightings.running_elsewhere || (sightings.kept_elsewhere && !sightings.removed_here) {
+        return destination_reads_from_elsewhere(destination);
+    }
+    sightings.removed_here
+}
+
+fn destination_reads_from_elsewhere(destination: &MoveDestination) -> bool {
+    match destination {
+        MoveDestination::File { .. }
+        | MoveDestination::Directory { .. }
+        | MoveDestination::Client { .. } => true,
+        MoveDestination::Held | MoveDestination::Machine(_) | MoveDestination::Ssh(_) => false,
+    }
 }
 
 #[cfg(test)]
