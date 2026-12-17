@@ -29,13 +29,15 @@
           "author": "author 0",
           "body": "body 0",
           "created_at": "created_at 0",
-          "id": 3
+          "id": 3,
+          "post": 2
         },
         {
           "author": "author 1",
           "body": "body 1",
           "created_at": "created_at 1",
           "id": 4,
+          "post": 3,
           "reactions": [
             {
               "content": "content 1",
@@ -140,6 +142,7 @@
               "id": 3,
               "line": 3,
               "path": "/home/user/src/repo-0/path",
+              "post": 4,
               "resolved": true,
               "thread": 3
             },
@@ -150,6 +153,7 @@
               "id": 4,
               "line": 4,
               "path": "/home/user/src/repo-1/path",
+              "post": 5,
               "reactions": [
                 {
                   "content": "content 1",

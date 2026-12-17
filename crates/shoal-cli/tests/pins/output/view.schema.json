@@ -1765,6 +1765,14 @@
           "minimum": 0,
           "type": "integer"
         },
+        "post": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "reactions": {
           "items": {
             "$ref": "#/$defs/Reaction"
@@ -9017,6 +9025,14 @@
         },
         "path": {
           "type": "string"
+        },
+        "post": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "reactions": {
           "items": {

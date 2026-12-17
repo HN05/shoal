@@ -54,6 +54,7 @@ pub(crate) fn review_comment(
     let positive = |value: &Value| value.as_u64().filter(|line| *line > 0);
     ReviewComment {
         id: CommentId::new(comment["id"].as_u64().unwrap_or_default()),
+        post: None,
         thread,
         author: login(&comment["user"]),
         created_at: text_field(&comment["created_at"]),

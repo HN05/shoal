@@ -28,6 +28,7 @@ shoal-refs.workspace = true
 shoal-selectors.workspace = true
 shoal-states.workspace = true
 shoal-text.workspace = true
+shoal-time.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]

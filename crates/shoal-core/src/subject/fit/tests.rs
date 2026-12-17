@@ -15,6 +15,7 @@ fn issue(body: &str, comments: Vec<String>) -> ItemView {
     let comments = (comments.into_iter().enumerate())
         .map(|(index, body)| Comment {
             id: CommentId::new(index as u64 + 1),
+            post: None,
             author: "ada".into(),
             created_at: "2026-12-01T10:00:00Z".into(),
             body,

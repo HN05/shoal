@@ -45,6 +45,7 @@ fn view(url: &str, kind: ItemKind, details: Details) -> ItemView {
 fn comment(id: u64, author: &str, body: &str) -> Comment {
     Comment {
         id: CommentId::new(id),
+        post: None,
         author: author.into(),
         created_at: format!("2026-12-0{id}T10:00:00Z"),
         body: body.into(),
@@ -105,6 +106,42 @@ fn comments_follow_oldest_first_with_author_time_and_whole_body() {
     assert!(text.contains("Comments: 2\n"), "{text}");
     assert!(text.contains("    It fails on Linux.\n"), "{text}");
     assert!(text.contains(&format!("    {}\n", long.trim())), "{text}");
+}
+
+#[test]
+fn numbered_comments_name_their_posts() {
+    let mut pull = pull();
+    pull.comments = Some(vec![comment(1, "ada", "Looks right.")]);
+    pull.reviews = Some(vec![Review {
+        author: "grace".into(),
+        state: SubmittedReviewState::Commented,
+        submitted_at: "2026-12-03T10:00:00Z".into(),
+        commit: None,
+        body: String::new(),
+        comments: vec![ReviewComment {
+            id: CommentId::new(7),
+            post: None,
+            thread: CommentId::new(7),
+            author: "grace".into(),
+            created_at: "2026-12-03T10:00:00Z".into(),
+            path: "src/main.rs".into(),
+            line: Some(42),
+            body: "Rename this.".into(),
+            resolved: None,
+            resolver: None,
+            reactions: Vec::new(),
+        }],
+    }]);
+    pull.number_posts();
+    let text = plain(&view(PR, ItemKind::Pr, pull));
+    assert!(
+        text.contains("  ada · 2026-12-01T10:00:00Z · post2 · comment 1\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    src/main.rs:42 · grace · 2026-12-03T10:00:00Z · post3 · comment 7\n"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -248,6 +285,7 @@ fn a_review_shows_its_inline_comments_at_file_and_line() {
     let mut pull = pull();
     let inline = |id, thread, line| ReviewComment {
         id: CommentId::new(id),
+        post: None,
         thread: CommentId::new(thread),
         author: "grace".into(),
         created_at: "2026-12-03T10:00:00Z".into(),

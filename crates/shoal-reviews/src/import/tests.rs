@@ -9,6 +9,7 @@ const AGENT: &str = "shoal-bot";
 fn comment(id: u64, thread: u64) -> ReviewComment {
     ReviewComment {
         id: CommentId::new(id),
+        post: None,
         thread: CommentId::new(thread),
         author: "ann".into(),
         created_at: String::new(),

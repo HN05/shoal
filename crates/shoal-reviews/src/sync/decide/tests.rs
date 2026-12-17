@@ -29,6 +29,7 @@ fn finding() -> Thread {
 fn comment(id: u64, author: &str, resolver: Option<&str>) -> ReviewComment {
     ReviewComment {
         id: CommentId::new(id),
+        post: None,
         thread: CommentId::new(10),
         author: author.into(),
         created_at: String::new(),

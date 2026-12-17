@@ -42,6 +42,7 @@ fn reactions_count_by_content_in_first_use_order_and_mark_the_login() {
 fn reactions_go_to_the_item_its_comments_and_its_inline_comments() {
     let comment = |id| Comment {
         id,
+        post: None,
         author: String::new(),
         created_at: String::new(),
         body: String::new(),
@@ -49,6 +50,7 @@ fn reactions_go_to_the_item_its_comments_and_its_inline_comments() {
     };
     let review_comment = |id| ReviewComment {
         id,
+        post: None,
         thread: id,
         author: String::new(),
         created_at: String::new(),

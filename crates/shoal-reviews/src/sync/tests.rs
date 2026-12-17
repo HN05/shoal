@@ -23,6 +23,7 @@ fn forge_threads(
 ) -> ForgeThreads {
     let comment = |id: u64, author: &str, body: &str| ReviewComment {
         id: CommentId::new(id),
+        post: None,
         thread: CommentId::new(10),
         author: author.into(),
         created_at: String::new(),
