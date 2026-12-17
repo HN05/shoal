@@ -1,4 +1,3 @@
-//! Sending alerts and withdrawing unread ones.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Need;
@@ -20,7 +19,6 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// An alert to another machine's space `space`, which `machine` runs.
 struct AlertElsewhere<'a> {
     space: &'a SpaceId,
     machine: &'a Member,
@@ -29,8 +27,6 @@ struct AlertElsewhere<'a> {
 }
 
 impl Coordination {
-    /// Send `message` with `attachments` from `caller`, or from the user
-    /// without one, to `to`; where it went.
     pub async fn send_alert(
         &self,
         daemon: &dyn Daemon,
@@ -63,11 +59,8 @@ impl Coordination {
         }
     }
 
-    /// Send `message` from `caller`'s space up to its coordinator, or else
-    /// the user, with copies of the files `attachments`, which the space's
-    /// attached files keep for as long as its results; it may be empty
-    /// when the files are the message. A message to the user is one line,
-    /// since it may show as a terminal notification.
+    /// A message to the user is one line, since it may show as a terminal
+    /// notification.
     async fn send_up(
         &self,
         daemon: &dyn Daemon,
@@ -102,9 +95,6 @@ impl Coordination {
         Ok(sent)
     }
 
-    /// Send `message` from `caller` to the agent of the space `selector`
-    /// names, which receives it now, once its agent next runs, or once one
-    /// starts there.
     pub async fn send_space_message(
         &self,
         daemon: &dyn Daemon,
@@ -131,9 +121,6 @@ impl Coordination {
             .await
     }
 
-    /// Send `alert` from `caller` to its space, which another machine runs,
-    /// as a request to send it there would: through the hub, which holds it
-    /// while that machine is offline, when it reached no one yet.
     async fn send_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -154,14 +141,8 @@ impl Coordination {
         Sent::try_from(answer.await?)
     }
 
-    /// Send `message` from `caller` to every workspace and chat with an
-    /// agent, running, reattaching, stopped, queued or waiting for its
-    /// restore, that its scope reaches but its own space, of `repository`
-    /// when it names one. An agent that does not run reads the message
-    /// once it next runs, which the message does not cause, except for a
-    /// restore waiting for an update. A space that refuses the message,
-    /// such as one whose unread alerts are full or that removal took
-    /// meanwhile, is listed with why, and the others still receive it.
+    /// An agent that does not run reads the message once it next runs, which
+    /// the message does not cause, except for a restore waiting for an update.
     /// Identical unread alerts collapse, so sending again does not repeat it
     /// to recipients that have not read it yet.
     pub async fn send_all_message(
@@ -177,10 +158,6 @@ impl Coordination {
             .await
     }
 
-    /// Send `message` from `caller` to each space `route` reaches, which
-    /// the log of the caller's space records; a refusal fails the whole
-    /// send when `refusals_fail`, and otherwise lists the space that
-    /// refused it.
     async fn send_down(
         &self,
         daemon: &dyn Daemon,
@@ -218,10 +195,6 @@ impl Coordination {
         Ok(sent)
     }
 
-    /// Queue `message` from `sender` for the agent of `space`, with copies
-    /// of the files `attachments`, attached by `caller`; without text,
-    /// the files are the message. An identical unread alert is not
-    /// repeated. Returns the alert's ID.
     async fn send_to(
         &self,
         daemon: &dyn Daemon,
@@ -248,9 +221,6 @@ impl Coordination {
         .await
     }
 
-    /// Narrow `to`, where the scoped `caller` sends an alert, to what its
-    /// scope reaches: a space below its own, here or on another machine,
-    /// by its ID, or the agents below it of its own repository.
     pub async fn scope_alert_target(
         &self,
         daemon: &dyn Daemon,
@@ -275,9 +245,8 @@ impl Coordination {
         Ok(())
     }
 
-    /// Who an alert from `caller` comes from: its space, which it names,
-    /// else the user. A caller another machine vouches for names its space
-    /// by its ID alone, since this machine does not keep that space.
+    /// A caller another machine vouches for names its space by its ID alone,
+    /// since this machine does not keep that space.
     pub async fn sender(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<(Sender, About)> {
         let Some(id) = caller.space_id.clone().unless_root() else {
             return Ok((Sender::User, About::default()));
@@ -292,10 +261,7 @@ impl Coordination {
         Ok((Sender::Space, about))
     }
 
-    /// Delete the unread alert `id` that `caller`, the root at space 0,
-    /// sent: the one a list `shown` it as when it names one, else the one
-    /// to the space `recipient` names when it names one. A read alert
-    /// stays; a correction follows it.
+    /// A read alert stays; a correction follows it.
     pub async fn withdraw_alert(
         &self,
         daemon: &dyn Daemon,
@@ -310,9 +276,6 @@ impl Coordination {
         }
     }
 
-    /// Delete the unread alert `id` that `caller` sent where a list showed
-    /// it as `shown`: on the machine that keeps it, and for a space's alert
-    /// only while that space is there.
     async fn withdraw_shown(
         &self,
         daemon: &dyn Daemon,
@@ -321,7 +284,6 @@ impl Coordination {
         shown: ShownAlert,
     ) -> Result<Alert> {
         if let Some(machine) = shown.machine.clone() {
-            // The alert is that machine's own there.
             let shown = ShownAlert {
                 machine: None,
                 ..shown
@@ -340,10 +302,8 @@ impl Coordination {
         self.store.write(move |tx| withdrawn.delete(tx)).await
     }
 
-    /// Delete the unread alert `id` that `caller` sent, to the space
-    /// `recipient` names when it names one. A recipient another machine
-    /// has refuses it here, which sends the request on to that machine,
-    /// where the alert is.
+    /// A recipient another machine has refuses it here, which sends the
+    /// request on to that machine, where the alert is.
     async fn withdraw_numbered(
         &self,
         daemon: &dyn Daemon,
@@ -370,9 +330,6 @@ impl Coordination {
     }
 }
 
-/// Withdraw the alert `id` that the machine `machine` keeps, the one a
-/// list `shown` it as there when it names one, as `caller`, on that
-/// machine.
 async fn withdraw_elsewhere(
     daemon: &dyn Daemon,
     machine: &MemberId,
@@ -395,8 +352,6 @@ async fn withdraw_elsewhere(
     )
 }
 
-/// The message `message` the space `about` sends with Shoal's copies
-/// `files`.
 pub fn sent_alert(about: About, message: String, files: &[SentFile]) -> NewAlert {
     let alert = NewAlert {
         sender: Sender::Space,
@@ -406,10 +361,6 @@ pub fn sent_alert(about: About, message: String, files: &[SentFile]) -> NewAlert
 }
 
 impl Coordination {
-    /// Withdraw the alert `id` to the user, which `caller` sent, on the
-    /// other machine that keeps it, as a sender that moved here since
-    /// does; none when this machine keeps it unread or knows no other that
-    /// keeps it.
     async fn withdraw_kept_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -440,18 +391,16 @@ impl Coordination {
     }
 }
 
-/// The alert `id` that the space `sender` sent, or the user without one,
-/// to the space `recipient` when there is one; the one at the place `seq`
-/// when it names one.
 struct Withdrawn {
     id: i64,
     seq: Option<i64>,
+    /// None for the user.
     sender: Option<SpaceId>,
+    /// None for the user.
     recipient: Option<SpaceId>,
 }
 
 impl Withdrawn {
-    /// Delete the alert while it is unread.
     fn delete(self, tx: &Write<'_>) -> Result<Alert> {
         let Self {
             id,
@@ -489,8 +438,6 @@ impl Withdrawn {
     }
 }
 
-/// Where a space goes in `reached` once an alert to it was `sent`: among
-/// those that refused it, or else by its `reader`.
 fn outcome(reached: &mut Reached, reader: Reader, sent: Result<()>) -> Outcome<'_> {
     match (sent, reader) {
         (Err(error), _) => Outcome::Refused(&mut reached.refused, format!("{error:#}")),
@@ -500,14 +447,12 @@ fn outcome(reached: &mut Reached, reader: Reader, sent: Result<()>) -> Outcome<'
     }
 }
 
-/// The list of a [`Reached`] that a space joins.
 enum Outcome<'a> {
     Reached(&'a mut Vec<ReachedSpace>),
     Refused(&'a mut Vec<RefusedSpace>, String),
 }
 
 impl Outcome<'_> {
-    /// Add `space` to the list, with whether it has a worktree.
     fn space(self, space: &Space) {
         let reached = ReachedSpace {
             space: recipient(space),
@@ -520,7 +465,6 @@ impl Outcome<'_> {
     }
 }
 
-/// `space` as an alert's result names it.
 pub fn recipient(space: &Space) -> Recipient {
     Recipient {
         number: space.number,
@@ -529,7 +473,6 @@ pub fn recipient(space: &Space) -> Recipient {
     }
 }
 
-/// `space` refusing an alert for `error`, which the daemon logs.
 fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
     crate::log!(
         "alert to every agent refused by {}: {error}",
@@ -538,10 +481,7 @@ fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
     RefusedSpace { space, error }
 }
 
-/// Hand `message`, such as an alert or a post, from `space` to `send`,
-/// passing it copies of the files `files` recorded as coming from `source`
-/// and attached by `caller`. When `send` refuses the message, the copies
-/// made for it go.
+/// When `send` refuses the message, the copies made for it go.
 pub async fn send_with_files<T, Send, Sending>(
     daemon: &dyn Daemon,
     space: &Space,

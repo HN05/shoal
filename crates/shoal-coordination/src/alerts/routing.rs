@@ -1,4 +1,3 @@
-//! Whom an alert reaches. Every alert takes this decision.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_daemon_base::callers::reach::Need;
@@ -17,52 +16,32 @@ use crate::{
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Where an alert sent down goes.
 pub enum Route<'a> {
-    /// To the space `selector` names.
     Space(&'a SpaceSelector),
-    /// To every space with an agent that `caller`'s scope reaches but
-    /// its own, of `repository` when it names one.
     All {
         caller: &'a Caller,
         repository: Option<&'a Selector>,
     },
 }
 
-/// Whom an alert reaches.
 pub enum Recipients {
-    /// The coordinator on this machine: a space's agent, or space 0, which
-    /// stands for the user.
     Coordinator(SpaceId),
-    /// The first space above on another machine, which passes it on to the
-    /// coordinator there.
     Above(SpaceId),
-    /// The agents of these spaces, each with who reads it.
     Spaces(Vec<(Space, Reader)>),
 }
 
-/// Who reads an alert queued for a space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reader {
-    /// Its running agent, now.
     Now,
-    /// Its agent, once it next runs.
     OnStart,
-    /// No agent, until one starts there.
     Nobody,
 }
 
 impl Coordination {
-    /// Queue `alert` about the space it names for its coordinator: the
-    /// nearest party above it with an agent, which receives what arrived
-    /// once a queued restore starts it, or space 0, which ends every walk
-    /// up; or, once the tree goes on above this machine, the nearest on the
-    /// machines above, which the event passes up to. An alert that names no
-    /// space goes to space 0. `for_user` says space 0 takes it, which it then
-    /// also does if the coordinator's space goes before its agent reads it.
-    /// Space 0 takes what its coordinator could not, as when that
-    /// coordinator's alerts are full. Returns where it went; fails only
-    /// when space 0 could not take it either.
+    /// `for_user` says space 0 takes it, which it then also does if the
+    /// coordinator's space goes before its agent reads it. Space 0 takes what
+    /// its coordinator could not, as when that coordinator's alerts are full.
+    /// Fails only when space 0 could not take it either.
     pub async fn send_up_alert(
         &self,
         daemon: &dyn Daemon,
@@ -83,8 +62,7 @@ impl Coordination {
         }
     }
 
-    /// Queue Shoal's `alert` as [`Self::send_up_alert`] does, for an
-    /// operation it must not fail: a failure is logged.
+    /// A failure is logged, for an operation the alert must not fail.
     pub async fn tell_coordinator(
         &self,
         daemon: &dyn Daemon,
@@ -101,9 +79,6 @@ impl Coordination {
         }
     }
 
-    /// Where what goes to the nearest party from the space `from` up goes,
-    /// counting `from` itself: to a party here, or to the machine that runs
-    /// `from` or the first space above it this machine has not.
     pub async fn party_from(&self, daemon: &dyn Daemon, from: &SpaceId) -> Result<Receiver> {
         let (id, agents) = (from.clone(), daemon.agents().tracked_agents().await);
         (self.store)
@@ -116,8 +91,6 @@ impl Coordination {
             .await
     }
 
-    /// Queue Shoal's `alert` for `receiver`, which [`Self::party_from`]
-    /// found; space 0 takes it as the user's.
     pub async fn alert_receiver(
         &self,
         daemon: &dyn Daemon,
@@ -139,8 +112,6 @@ impl Coordination {
         }
     }
 
-    /// Queue `alert` for the coordinator of the space `id`, as
-    /// [`Self::tell_coordinator`] does.
     async fn tell_above(
         &self,
         daemon: &dyn Daemon,
@@ -164,8 +135,6 @@ impl Coordination {
         }
     }
 
-    /// Queue `alert` for the party `party` here, as
-    /// [`crate::daemon::Messages::alert_party`] does; where it went.
     async fn alert_party(
         &self,
         daemon: &dyn Daemon,
@@ -184,8 +153,6 @@ impl Coordination {
         })
     }
 
-    /// Pass `alert`, about the space it names, up to the space `above`,
-    /// which another machine runs, with the records of its files.
     async fn pass_up_alert(
         &self,
         daemon: &dyn Daemon,
@@ -212,7 +179,6 @@ impl Coordination {
         Box::pin(daemon.relay().pass_up(above, event)).await
     }
 
-    /// Whom an alert sent down along `route` reaches.
     pub async fn route(&self, daemon: &dyn Daemon, route: Route<'_>) -> Result<Recipients> {
         match route {
             Route::Space(selector) => {
@@ -235,12 +201,9 @@ impl Coordination {
         }
     }
 
-    /// Whom an alert sent up from the space `from`, about an event from
-    /// `source`, reaches: the nearest party above it with an agent, here or
-    /// on another machine, or else space 0, which stands for the user. An
-    /// agent's event in a space without an agent of its own comes from the
-    /// party that acts there, its coordinator, and goes on to the party
-    /// above that one.
+    /// An agent's event in a space without an agent of its own comes from the
+    /// party that acts there, its coordinator, and goes on to the party above
+    /// that one.
     pub async fn route_up(
         &self,
         daemon: &dyn Daemon,
@@ -266,9 +229,6 @@ impl Coordination {
         })
     }
 
-    /// The spaces with an agent, each with its [`Reader`], by name: those
-    /// [`Self::spaces_within`] `below` lists, but `sender` and the spaces
-    /// being removed, of `repository` when it names one.
     async fn agents_within(
         &self,
         daemon: &dyn Daemon,
@@ -299,9 +259,6 @@ impl Coordination {
             .collect())
     }
 
-    /// Whether an alert to every agent from `sender`, of `repository` when
-    /// it names one, goes to `space`: one of that repository, but the
-    /// sender's own, that no removal is taking.
     fn addressed(
         &self,
         daemon: &dyn Daemon,
@@ -314,9 +271,6 @@ impl Coordination {
             && !daemon.spaces().being_removed(space)
     }
 
-    /// Who reads an alert queued for the space `id`, given the spaces with
-    /// `agents` of their own: its agent runs connected, or is reattaching,
-    /// stopped, queued or waiting for its restore, or the space has none.
     fn reader(agents: &OwnAgents, id: &SpaceId) -> Reader {
         if agents.runs(id) {
             Reader::Now
@@ -328,16 +282,11 @@ impl Coordination {
     }
 }
 
-/// Where an event sent up from a space goes, as the store finds it.
 enum Found {
-    /// To this receiver.
     Receiver(Receiver),
-    /// Past the party that acts in the space, which runs on another machine.
     PastElsewhere,
 }
 
-/// The coordinator of the space `id` for an event from `source`, as
-/// [`Coordination::route_up`] finds it.
 fn receiver(
     db: &shoal_store::Read<'_>,
     id: &SpaceId,

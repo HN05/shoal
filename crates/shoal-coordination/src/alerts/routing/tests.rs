@@ -2,7 +2,6 @@ use super::*;
 use crate::alerts::{About, AlertKind};
 use crate::stand_in::Fixture;
 
-/// The party `route_up` finds above `id` for an event from `source`.
 async fn party_above(fixture: &Fixture, id: &SpaceId, source: Source) -> SpaceId {
     let route = fixture.coordination.route_up(&*fixture.daemon, id, source);
     match route.await.unwrap() {
@@ -32,13 +31,10 @@ async fn an_agents_event_in_a_space_without_one_goes_past_its_coordinator() {
     let child = fixture.workspace("child", Some(&middle.id)).await;
     fixture.run_agent(&top.id);
     fixture.run_agent(&middle.id);
-    // The middle space's agent acts in the child, so the party above it
-    // hears what it does there; the daemon's own events reach it.
     let up = party_above(&fixture, &child.id, Source::Agent).await;
     assert_eq!(up, top.id);
     let up = party_above(&fixture, &child.id, Source::Daemon).await;
     assert_eq!(up, middle.id);
-    // The user acts in a top-level space without one.
     let up = party_above(&fixture, &top.id, Source::Agent).await;
     assert_eq!(up, SpaceId::root());
 }
@@ -64,8 +60,6 @@ async fn space_0_takes_only_what_is_for_the_user() {
     assert_eq!(kinds, [AlertKind::SpaceDone]);
 }
 
-/// The agents' messages of a machine whose store refuses every alert, as
-/// when its disk is full.
 struct Refusing;
 
 impl crate::daemon::Messages for Refusing {
