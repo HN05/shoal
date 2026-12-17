@@ -43,7 +43,7 @@ impl Following {
         self.seconds += after;
         let now = self.start + Duration::from_secs(self.seconds);
         let at = UnixTime::from_seconds(1_797_000_000 + self.seconds as i64);
-        (self.overruns).follow((now, at), &sample, || margin, |_, _| rides)
+        (self.overruns).follow((now, at), &sample, || (8 << 30, margin), |_, _| rides)
     }
 }
 
@@ -108,6 +108,23 @@ fn the_margins_time_ends_the_ride_out() {
             .riding
     );
     assert!(!following.follow(1, past(2, 1), margin(4, 120), true).riding);
+}
+
+#[test]
+fn reloaded_settings_tighten_the_margin_underway_but_never_widen_it() {
+    let mut following = Following::new();
+    following.follow(0, past(2, 1), margin(4, 120), true);
+
+    following.overruns.reload(|swap_free| {
+        assert_eq!(swap_free, 8 << 30);
+        margin(16, 600)
+    });
+    let kept = following.follow(2, past(2, 1), margin(4, 120), true);
+    following.overruns.reload(|_| Margin::NONE);
+    let disabled = following.follow(2, past(2, 1), margin(4, 120), true);
+
+    assert_eq!(kept.left, margin(4, 118));
+    assert!(!disabled.riding, "{disabled:?}");
 }
 
 #[test]

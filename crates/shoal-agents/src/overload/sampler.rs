@@ -195,6 +195,8 @@ impl Sampler {
         let current = self.agents.config.current();
         let changed = protection_changed(&self.config, &current);
         self.config = current;
+        let config = &self.config;
+        (self.overruns).reload(|swap_free| overrun_margin(config, swap_free));
         if changed {
             self.monitor = Monitor::default();
             self.pressing.send_replace(None);
@@ -267,8 +269,11 @@ impl Sampler {
         let config = self.config.clone();
         let agents = self.agents.clone();
         let margin = || match native {
-            true => Margin::NONE,
-            false => overrun_margin(&config),
+            true => (0, Margin::NONE),
+            false => {
+                let swap_free = overrun_swap_free();
+                (swap_free, overrun_margin(&config, swap_free))
+            }
         };
         let rides = |left: Margin, over: u64| rides_out(&agents, now, left, over);
         let followed = self.overruns.follow((now, at), &sample, margin, rides);
@@ -356,12 +361,17 @@ impl Sampler {
     }
 }
 
-/// The margin an overrun beginning now has under `config`, from the swap on
-/// disk free now; none where that cannot be read.
-fn overrun_margin(config: &Config) -> Margin {
-    let swap_free = load::overrun_swap_free()
+/// The swap on disk free now, for an overrun's margin; none where that
+/// cannot be read.
+fn overrun_swap_free() -> u64 {
+    load::overrun_swap_free()
         .inspect_err(|error| log!("swap for an overrun's margin: {error:#}"))
-        .unwrap_or(0);
+        .unwrap_or(0)
+}
+
+/// The margin an overrun has under `config`, where `swap_free` bytes of swap
+/// on disk were free as it began.
+fn overrun_margin(config: &Config, swap_free: u64) -> Margin {
     let margin = config.machine.overrun_margin(swap_free);
     Margin {
         bytes: margin.bytes,

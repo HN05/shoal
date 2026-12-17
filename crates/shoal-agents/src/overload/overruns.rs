@@ -181,6 +181,8 @@ struct Overrun {
     began: Instant,
     began_at: UnixTime,
     margin: Margin,
+    /// The swap on disk free as it began, which its margin comes from.
+    swap_free: u64,
     swap_at_start: Option<u64>,
     peak_over: u64,
     swap_filled: u64,
@@ -209,14 +211,15 @@ pub(super) struct Overruns {
 
 impl Overruns {
     /// Follow `sample`, taken at `now`, or `at` on the wall clock. A new
-    /// overrun takes the margin `margin` gives. While it rides out, `rides`
+    /// overrun takes the margin `margin` gives, with the swap on disk free
+    /// that margin comes from. While it rides out, `rides`
     /// says whether the running work frees what it runs past the plan
     /// within the margin left.
     pub(super) fn follow(
         &mut self,
         (now, at): (Instant, UnixTime),
         sample: &Sample,
-        margin: impl FnOnce() -> Margin,
+        margin: impl FnOnce() -> (u64, Margin),
         rides: impl FnOnce(Margin, u64) -> bool,
     ) -> Followed {
         if !sample.past_stop {
@@ -239,14 +242,32 @@ impl Overruns {
             ended: None,
         }
     }
+
+    /// Tighten the overrun underway to the margin `margin` gives for the
+    /// swap on disk free as it began, as reloaded settings set it. A reload
+    /// never widens a margin the overrun began with.
+    pub(super) fn reload(&mut self, margin: impl FnOnce(u64) -> Margin) {
+        if let Some(overrun) = &mut self.current {
+            let reloaded = margin(overrun.swap_free);
+            overrun.margin = Margin {
+                bytes: overrun.margin.bytes.min(reloaded.bytes),
+                lasts: overrun.margin.lasts.min(reloaded.lasts),
+            };
+        }
+    }
 }
 
 impl Overrun {
-    fn new((now, at): (Instant, UnixTime), margin: Margin, sample: &Sample) -> Self {
+    fn new(
+        (now, at): (Instant, UnixTime),
+        (swap_free, margin): (u64, Margin),
+        sample: &Sample,
+    ) -> Self {
         Self {
             began: now,
             began_at: at,
             margin,
+            swap_free,
             swap_at_start: sample.swap_used,
             peak_over: 0,
             swap_filled: 0,

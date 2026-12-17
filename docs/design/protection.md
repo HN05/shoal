@@ -179,6 +179,11 @@ such as an idle browser's, never count against it, and a small swap gives a
 small margin. Stall stays the hard limit on every machine: its stop stops work
 whatever margin is left.
 
+A config reload recomputes the margin of the overrun underway from the swap
+free as it began, and keeps whichever of the old and new amount and time is
+smaller. Turning the margin off ends the ride-out at the next sample, and no
+reload lengthens one.
+
 ### Pause or stop
 
 Once an overrun no longer rides out, protection walks the [stop
