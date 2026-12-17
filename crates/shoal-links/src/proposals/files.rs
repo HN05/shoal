@@ -1,5 +1,3 @@
-//! Copies of the files a proposal attaches, kept until it is decided, since
-//! the agent's own may be gone by then.
 use std::{
     collections::BTreeSet,
     ffi::OsString,
@@ -20,8 +18,6 @@ use shoal_protocol::{
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Copy the files a proposal for the repository `repository` attaches
-    /// into its directory of proposal files and point `body` at the copies.
     /// The directory is named by the proposal's content, files included, so
     /// proposing it again reuses the copies and finds the same request, and
     /// copies never change. The caller holds the `proposal_files` gate until
@@ -50,16 +46,12 @@ impl Links {
         Ok(())
     }
 
-    /// Delete the repository's copies with its registration.
     pub async fn delete_proposal_files(&self, repository: &Repository) -> Result<()> {
         let _files = self.gates.lock_proposal_files().await;
         let dir = ShoalDir::of(repository, Contents::ProposalFiles);
         tokio::task::spawn_blocking(move || dir.remove()).await?
     }
 
-    /// [`Self::prune_proposal_files`] for the cleanup sweep, over every
-    /// repository's copies, which also catches proposals removed with their
-    /// workspace or repository.
     pub async fn sweep_proposal_files(&self, daemon: &dyn Daemon) -> Result<()> {
         let _files = self.gates.lock_proposal_files().await;
         let dirs = (daemon.repositories().repositories().await?.iter())
@@ -68,8 +60,6 @@ impl Links {
         self.remove_unattached_files(dirs).await
     }
 
-    /// Delete the copies no pending proposal attaches any more, among those
-    /// of the repository `request` is for. Failure only logs.
     pub async fn prune_proposal_files(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let _files = self.gates.lock_proposal_files().await;
         let pruned = async {
@@ -87,8 +77,6 @@ impl Links {
         }
     }
 
-    /// The repository `request` is for: an issue proposal's own, or the
-    /// proposing workspace's while it exists.
     async fn proposal_repository(
         &self,
         daemon: &dyn Daemon,
@@ -105,7 +93,6 @@ impl Links {
         }
     }
 
-    /// Delete the copies in `dirs` that no pending proposal attaches.
     async fn remove_unattached_files(&self, dirs: Vec<ShoalDir>) -> Result<()> {
         let attached: Vec<PathBuf> = (self.approval_requests(None).await?.iter())
             .filter(|request| request.status == DecisionStatus::Pending)
@@ -122,8 +109,6 @@ impl Links {
     }
 }
 
-/// Remove the directories of copies below `root` that hold none of the
-/// files `attached`.
 fn remove_unattached(root: &Path, attached: &[PathBuf]) -> Result<()> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Ok(());

@@ -1,5 +1,3 @@
-//! The issue and PR changes the daemon makes for a space or a registered
-//! checkout.
 mod accounts;
 mod created;
 pub(crate) mod issue_blockers;
@@ -51,7 +49,6 @@ use crate::{
     wait::changes::OwnChange,
 };
 
-/// Building the outcome of opening an item.
 pub trait OpenOutcomeExt {
     fn opened(opened: Opened) -> Self;
 }
@@ -68,15 +65,11 @@ pub struct IssueOptions<'a> {
     pub blockers: &'a [ItemInput],
 }
 
-/// A caller, which proposes what its permissions keep it from opening
-/// directly.
 #[derive(Debug, Clone, Default)]
 pub struct Proposer {
-    /// The agent running the command, when Shoal tracks one.
     pub agent: Option<Agent>,
 }
 
-/// `caller` as a proposer, naming the agent it runs for.
 pub async fn proposer(daemon: &dyn Daemon, caller: &Caller) -> Proposer {
     let agent = match caller.execution_id() {
         Some(execution) => daemon.agents().agent_of(execution).await,
@@ -86,8 +79,6 @@ pub async fn proposer(daemon: &dyn Daemon, caller: &Caller) -> Proposer {
 }
 
 impl Links {
-    /// Apply `action` to the item `input` names in the `target` repository,
-    /// or to the workspace's linked item of `kind`.
     pub async fn item_action(
         &self,
         daemon: &dyn Daemon,
@@ -105,8 +96,6 @@ impl Links {
         (self.targeted_item_action(daemon, &target, kind, &item, action, caller)).await
     }
 
-    /// Apply `action` to `item` of `target`'s forge: as the space's own
-    /// change in its own repository, and with the user's logins elsewhere.
     async fn targeted_item_action(
         &self,
         daemon: &dyn Daemon,
@@ -121,11 +110,8 @@ impl Links {
         (self.apply_item_action(daemon, target, kind, item, action, caller)).await
     }
 
-    /// The claims an action on `item` of `target`'s forge holds while it
-    /// applies: the space's items in its own repository, and the item's
-    /// body where the action rewrites it, which Shoal's own sections of the
-    /// body also do. A caller that reads the body to rewrite it holds them
-    /// from before that read.
+    /// Shoal's own sections of the body rewrite it too. A caller that reads
+    /// the body to rewrite it holds the claims from before that read.
     pub(crate) async fn claim_item_action(
         &self,
         target: &ForgeTarget,
@@ -145,8 +131,7 @@ impl Links {
         Ok(claims)
     }
 
-    /// [`Self::targeted_item_action`], while the caller holds the claims
-    /// [`Self::claim_item_action`] takes.
+    /// The caller holds the claims [`Self::claim_item_action`] takes.
     pub(crate) async fn apply_item_action(
         &self,
         daemon: &dyn Daemon,
@@ -170,11 +155,6 @@ impl Links {
         }
     }
 
-    /// Apply `action` to `item` of the workspace's or chat's repository,
-    /// `forge`, and record it as the space's own change: the user's
-    /// decisions with the user's login, unless a scoped `caller` takes one
-    /// as its permissions allow, as the review account for a review's
-    /// verdict and the agent account otherwise.
     #[expect(
         clippy::too_many_arguments,
         reason = "the action and the item it acts on, beside the daemon and its caller"
@@ -203,10 +183,6 @@ impl Links {
         Ok(item)
     }
 
-    /// Apply `action` to `item` with the user's own logins, from the
-    /// registered checkout of `repository`, which no workspace watches, or
-    /// in another repository than the request's own: only the user acts
-    /// there.
     async fn user_item_action(
         &self,
         daemon: &dyn Daemon,
@@ -228,12 +204,8 @@ impl Links {
         Ok(changed)
     }
 
-    /// Claim the items of the space `id`, of every space below it and of
-    /// `others`. A change the space makes through Shoal is recorded on its
-    /// cursor and on those of the spaces below it whose activity it receives
-    /// when the change is recorded, so holding them all from before the
-    /// change keeps a poll from recording it first, whichever agents start
-    /// or stop meanwhile.
+    /// Holding them all from before the change keeps a poll from recording
+    /// it first, whichever agents start or stop meanwhile.
     pub async fn claim_change_items(&self, id: &SpaceId, others: &[&SpaceId]) -> Result<Claim> {
         let owned = id.to_owned();
         let subtree = shoal_store::tree::subtree(&self.store.state(), &owned);
@@ -241,9 +213,7 @@ impl Links {
         self.claims.space_items(ids).await
     }
 
-    /// Move the space's open PRs at `urls` into or out of draft as its
-    /// agent account, leaving those already in that state unchanged. The
-    /// caller holds the claim [`Self::claim_change_items`] takes for the
+    /// The caller holds the claim [`Self::claim_change_items`] takes for the
     /// space.
     pub async fn set_draft(
         &self,
@@ -288,9 +258,8 @@ impl Links {
         Ok(())
     }
 
-    /// Add to each mark what its item leaves out of the repository's
-    /// conventions, read as the workspace's agent account. Its description
-    /// was checked when Shoal opened it, so only its labels are.
+    /// Its description was checked when Shoal opened it, so only its labels
+    /// are.
     pub async fn check_conventions(
         &self,
         space: &LinkSpace,
@@ -312,11 +281,8 @@ impl Links {
         }
     }
 
-    /// Apply `action` and record it as the workspace's own change, as well as
-    /// a comment it posted before failing; `caller` takes it, `None` for the
-    /// user and for Shoal's own changes. A PR it moves into or out of draft
-    /// has its progress section published again. The caller holds the claim
-    /// [`Self::claim_change_items`] takes for the workspace.
+    /// The caller holds the claim [`Self::claim_change_items`] takes for the
+    /// workspace.
     #[expect(
         clippy::too_many_arguments,
         reason = "the action, its item and its account, beside the daemon and its caller"
@@ -351,16 +317,12 @@ impl Links {
         self.record_own_action(daemon, id, target, action.name(), own)
             .await
             .map_err(|error| shoal_forge::items::action::after_send(error, true))?;
-        // A PR's progress section follows its draft state.
         if changed_draft {
             daemon.progress().request_publication(id);
         }
         Ok(acted.item)
     }
 
-    /// Record `edited`, a change of the issue or PR `item` that Shoal made
-    /// for the space `id` while it held the claim on the change, as the
-    /// space's own, so only other spaces' watches report it.
     pub async fn record_space_edit(
         &self,
         daemon: &dyn Daemon,
@@ -384,8 +346,6 @@ impl Links {
         (self.record_own_action(daemon, id, target, ItemChange::Edit, own)).await
     }
 
-    /// Record the comment or reply a failed action posted as the workspace's
-    /// own, so polling does not report it back, and return the failure.
     async fn record_failed_post(
         &self,
         daemon: &dyn Daemon,
@@ -415,9 +375,6 @@ impl Links {
         }
     }
 
-    /// Journal an applied action and advance the cursors of the workspace
-    /// and of the spaces below it whose activity it receives past it, so
-    /// polling does not report the change back as someone else's.
     async fn record_own_action(
         &self,
         daemon: &dyn Daemon,
@@ -449,9 +406,6 @@ impl Links {
     }
 }
 
-/// Have `action`, when it is a merge that names no method, merge by the
-/// `[merge] method` of `place`, the place it acts in as its own repository,
-/// or of the global config elsewhere.
 pub async fn configure_merge(
     daemon: &dyn Daemon,
     place: Option<&Place>,
@@ -476,9 +430,6 @@ pub async fn configure_merge(
     Ok(())
 }
 
-/// Have the daemon sync the repository a merge just changed, without
-/// waiting for it, so conflict checks of its other workspaces see the
-/// merge.
 fn sync_after_merge(
     daemon: &dyn Daemon,
     repository_id: &RepositoryId,
@@ -490,7 +441,6 @@ fn sync_after_merge(
     }
 }
 
-/// The item an action changes.
 #[derive(Clone)]
 pub struct Target {
     pub kind: ItemKind,
@@ -498,21 +448,17 @@ pub struct Target {
     pub url: String,
 }
 
-/// What an applied action changed that is the agent's own.
 struct Own {
     state: Option<ItemState>,
     authored: Vec<String>,
     edited: Edited,
 }
 
-/// Whether the state an action leaves is the agent's own change. Merging is
-/// the user's decision, which the agent still hears about.
+/// Merging is the user's decision, which the agent still hears about.
 fn own_state(action: &Action) -> bool {
     matches!(action, Action::Close | Action::Reopen)
 }
 
-/// Whether `action` is the user's decision, made as their account: merging
-/// and a review's verdict. Every other change is the agent's.
 fn users_decision(action: &Action) -> bool {
     match action {
         Action::Merge { .. } | Action::AutoMerge { .. } | Action::CancelAutoMerge => true,
@@ -520,15 +466,10 @@ fn users_decision(action: &Action) -> bool {
     }
 }
 
-/// Whether `action` is a review that approves or requests changes.
 fn has_verdict(action: &Action) -> bool {
     matches!(action, Action::Review(review) if review.has_verdict())
 }
 
-/// The activity keys of what `action`, which `caller` took, posted that are
-/// the agent's own, so its watches do not report them back: none of the
-/// user's decisions, which the agent still hears about, but a scoped
-/// caller's verdict.
 fn own_posts(action: &Action, caller: &Caller, authored: Vec<String>) -> Vec<String> {
     if !caller.decides_as_agent() && users_decision(action) {
         Vec::new()
@@ -537,9 +478,7 @@ fn own_posts(action: &Action, caller: &Caller, authored: Vec<String>) -> Vec<Str
     }
 }
 
-/// What `action` changed of the item's details that is the agent's own:
-/// only an edit's, since what another action's reads show changed is
-/// someone else's change.
+/// What another action's reads show changed is someone else's change.
 fn own_edits(action: &Action, edited: Edited) -> Edited {
     if matches!(action, Action::Edit(_)) {
         edited
@@ -548,8 +487,6 @@ fn own_edits(action: &Action, edited: Edited) -> Edited {
     }
 }
 
-/// The item a mark names as the forge reports it; none for a workspace mark
-/// or a failed read.
 async fn marked_item(forge: &ForgeRepo, account: &Account, mark: &ReviewMark) -> Option<Item> {
     let (kind, url) = (mark.kind?, mark.url.as_ref()?);
     url.belongs_to(forge).ok()?;
@@ -557,7 +494,6 @@ async fn marked_item(forge: &ForgeRepo, account: &Account, mark: &ReviewMark) ->
     Some(forge.read(account, kind, number).await.ok()?.item)
 }
 
-/// The labels `[pr]` or `[issue]` requires of an item of `kind`.
 pub fn required_labels(settings: &Effective, kind: ItemKind) -> &[String] {
     match kind {
         ItemKind::Issue => &settings.issue.required_labels,

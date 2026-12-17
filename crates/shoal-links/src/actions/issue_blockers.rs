@@ -1,4 +1,3 @@
-//! Which issue a change of blockers edits, and which items it names.
 use anyhow::Result;
 use shoal_daemon_base::{blockers::IssueBlockerEdit, callers::Caller};
 use shoal_forge::{items::item::ItemRequests, transport::account::Account};
@@ -19,9 +18,6 @@ use crate::{
 };
 
 impl Links {
-    /// The issue `input` names in the `target` repository, or the space's
-    /// linked issue, with the items `changes` names there and the account
-    /// that edits the issue, as an edit of it does.
     pub async fn issue_blocker_edit(
         &self,
         daemon: &dyn Daemon,
@@ -52,8 +48,6 @@ impl Links {
     }
 }
 
-/// The items `inputs` name, a number by the kind the forge gives it in
-/// `forge`.
 pub(crate) async fn named_items(
     forge: &ForgeRepo,
     account: &Account,

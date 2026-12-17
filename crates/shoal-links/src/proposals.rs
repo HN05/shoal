@@ -1,5 +1,3 @@
-//! Issues and PRs that scoped callers propose instead of opening, and their
-//! decision.
 mod files;
 mod issue;
 mod store;
@@ -53,8 +51,6 @@ use crate::{
     space::LinkSpace,
 };
 
-/// The workspace branch was renamed or moved past the commit a PR proposal
-/// was made for, or its pushed commit differs.
 #[derive(Debug)]
 pub struct Moved(Box<ApprovalRequest>);
 
@@ -71,9 +67,6 @@ impl std::fmt::Display for Moved {
 impl std::error::Error for Moved {}
 
 impl Links {
-    /// Record `pull` at the branch's `commit` for the user's approval instead
-    /// of opening it, with the `push` of the branch that approval runs first
-    /// when one is held back.
     pub async fn propose_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -106,9 +99,8 @@ impl Links {
             .await
     }
 
-    /// Store the proposal `request` as one of `kind` and tell whoever decides
-    /// it about a new one. `files`, held since its files were copied, is
-    /// released once it is stored.
+    /// `files`, held since its files were copied, is released once the
+    /// proposal is stored.
     pub(super) async fn record_proposal(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -128,12 +120,6 @@ impl Links {
         })
     }
 
-    /// Open, deny or merge as a duplicate the proposal the user or a
-    /// coordinator chose, then forget it and tell the proposing space's
-    /// agent. Approving a push starts it in `env`, or without it in the
-    /// daemon's environment, instead, and its end decides the request. With
-    /// `routed_to`, the space deciding it, the proposal must still be routed
-    /// there once its gate is held.
     pub async fn decide_proposal(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -186,8 +172,6 @@ impl Links {
         Ok(request)
     }
 
-    /// Forget the decided proposal and tell the proposing space's agent
-    /// `message`, while the space exists.
     pub(super) async fn conclude_proposal(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -206,8 +190,6 @@ impl Links {
         Ok(())
     }
 
-    /// The proposal `decision` names as the one it duplicates, as stored
-    /// before the decision takes its gate.
     pub async fn duplicated_proposal(
         self: &Arc<Self>,
         decision: &ProposalDecision,
@@ -218,7 +200,6 @@ impl Links {
         }
     }
 
-    /// The stored request the user chose, still undecided.
     pub async fn pending_proposal(
         self: &Arc<Self>,
         chosen: ApprovalRequest,
@@ -249,7 +230,6 @@ impl Links {
         Ok(request)
     }
 
-    /// Open the proposal with the user's edits, which are kept when opening fails.
     pub(super) async fn approve_proposal(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -299,11 +279,8 @@ impl Links {
         Ok((request, message))
     }
 
-    /// What the opened item leaves out of the repository's conventions, as
-    /// `issue open` and `pr open` warn once the item exists. The labels the
-    /// conventions require were checked when the item was proposed; refusing
-    /// now would leave the user no way to add them. A failed lookup leaves
-    /// its warnings out.
+    /// The labels the conventions require were checked when the item was
+    /// proposed; refusing now would leave the user no way to add them.
     async fn convention_warnings(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -311,8 +288,6 @@ impl Links {
         space: Option<&LinkSpace>,
         item: &Item,
     ) -> Vec<String> {
-        // The space's conventions do not apply to another repository, and
-        // its item commands cannot change an issue there.
         if request
             .proposed_issue()
             .is_some_and(|issue| issue.repository.is_some())
@@ -334,8 +309,6 @@ impl Links {
         conventions::warnings(&forge, &account, &path, item, body, required).await
     }
 
-    /// The settings a proposal opens under and the checkout whose templates
-    /// apply: its space's while it exists, otherwise its repository's.
     async fn proposal_settings(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -357,8 +330,7 @@ impl Links {
         ))
     }
 
-    /// Keep the posted item's URL and the edit that finishes it on the
-    /// request, so approving again finishes it instead of posting another.
+    /// Approving again finishes the posted item instead of posting another.
     async fn keep_posted(
         self: &Arc<Self>,
         request: &mut ApprovalRequest,
@@ -372,8 +344,6 @@ impl Links {
             .with_context(|| format!("{url} was opened, but recording it failed"))
     }
 
-    /// Apply what posting the item left, such as its labels, and read it as
-    /// the forge then reports it.
     pub async fn finish_proposed(
         self: &Arc<Self>,
         request: &mut ApprovalRequest,
@@ -399,10 +369,6 @@ impl Links {
         Ok(item)
     }
 
-    /// Open the proposed PR, or link the branch's open PR, as the agent
-    /// account. A branch that changed since the proposal outdates the request
-    /// instead. The request keeps the PR once it is posted and the edit that
-    /// finishes it, so approving again after a failure finishes that edit.
     async fn open_proposed_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -453,7 +419,6 @@ impl Links {
         Ok((item, linked))
     }
 
-    /// Link the branch's PR, which someone opened since the proposal.
     async fn link_opened_since(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -467,7 +432,6 @@ impl Links {
         Ok((item, true))
     }
 
-    /// Keep the request as outdated and tell the agent to propose again.
     pub async fn outdate_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -486,8 +450,6 @@ impl Links {
         Ok(Moved(Box::new(request.clone())))
     }
 
-    /// Deny the proposal, adding an issue's finding to what it duplicates:
-    /// an issue, or the `duplicated` proposal whose gate the caller holds.
     async fn deny_proposal(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -531,8 +493,6 @@ impl Links {
         Ok((request, message))
     }
 
-    /// Comment the proposal's finding on the existing issue `input` names,
-    /// returning its URL.
     async fn add_to_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -554,9 +514,8 @@ impl Links {
         Ok((url, unfinished))
     }
 
-    /// Keep the proposal's finding with the pending issue proposal `number`,
-    /// which posts it once it is opened. `locked` is that proposal as read
-    /// before taking its gate; a number since reused fails the decision.
+    /// `locked` is the proposal as read before taking its gate; a number
+    /// since reused fails the decision.
     pub async fn add_to_proposal(
         self: &Arc<Self>,
         request: &ApprovalRequest,
@@ -597,10 +556,9 @@ impl Links {
         self.save_proposal(original).await
     }
 
-    /// Post `comment` as the agent account, recorded as the space's own
-    /// change while it exists. A failure after the comment reached the forge,
-    /// such as attaching its files, is returned as a warning for the user
-    /// instead, since posting the comment again would repeat it.
+    /// A failure after the comment reached the forge, such as attaching its
+    /// files, is returned as a warning, since posting the comment again would
+    /// repeat it.
     async fn comment_as_proposer(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -637,8 +595,6 @@ impl Links {
         }
     }
 
-    /// The forge a proposal opens its item in, and the agent account it acts
-    /// as: an issue's other repository, or the proposer's.
     async fn proposal_forge_account(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -655,8 +611,6 @@ impl Links {
         }
     }
 
-    /// The forge and agent account of the proposer: its space's while it
-    /// exists, otherwise its repository's.
     pub(crate) async fn proposer_forge_account(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -699,8 +653,6 @@ fn approval_message(
     message
 }
 
-/// Refuse to finish a PR an earlier approval posted once the workspace's
-/// branch is no longer its head, as after a rename: linking requires it.
 async fn ensure_pull_head(
     forge: &ForgeRepo,
     account: &Account,
@@ -717,10 +669,8 @@ async fn ensure_pull_head(
     ensure_branch_head(workspace, &item).await
 }
 
-/// Whether the workspace still has the proposed branch at the proposed
-/// commit, both locally and in the repository the PR comes from, and still
-/// pushes there, so approval opens only what the user saw. A fork's branch is
-/// read from the forge, which opens the PR from it whatever the push URL is.
+/// A fork's branch is read from the forge, which opens the PR from it
+/// whatever the push URL is.
 async fn pull_current(
     workspace: &Workspace,
     forge: &ForgeRepo,
@@ -743,14 +693,12 @@ async fn pull_current(
     Ok(commit.as_ref().map(CommitId::as_str) == Some(proposed.commit.as_str()))
 }
 
-/// Whether `proposed` comes from `branch`, the workspace's branch now: a
-/// renamed branch keeps where it pushes, so the PR's head alone cannot tell.
+/// A renamed branch keeps where it pushes, so the PR's head alone cannot
+/// tell.
 fn from_branch(proposed: &PullSpecification, branch: &BranchName) -> bool {
     proposed.branch == *branch
 }
 
-/// The commit `head` has in the repository a PR from it comes from: the
-/// fork as its forge reports it, else where the branch pushes.
 async fn head_commit(
     workspace: &Workspace,
     forge: &ForgeRepo,
@@ -770,8 +718,6 @@ async fn head_commit(
     }
 }
 
-/// A pending request for the space `id` to open what `specification`
-/// describes.
 pub fn proposal(
     id: &SpaceId,
     target: Target,
@@ -781,8 +727,6 @@ pub fn proposal(
     ApprovalRequest::new(id, target, name, specification, Lifetime::Lease, None)
 }
 
-/// A duplicate proposal's title, description and attachments, for what it
-/// duplicates.
 fn finding(request: &ApprovalRequest) -> Result<Finding> {
     let proposed = request
         .proposed_issue()
@@ -803,7 +747,6 @@ fn finding(request: &ApprovalRequest) -> Result<Finding> {
     })
 }
 
-/// The comment that adds `finding` to what it duplicates.
 fn comment(finding: Finding) -> Action {
     Action::Comment {
         body: finding.body,
