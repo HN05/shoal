@@ -116,6 +116,14 @@ fn the_spaces_below_and_the_holds_are_named() {
 }
 
 #[test]
+fn a_pooled_start_s_removal_confirms_no_space_below_it() {
+    let removal = Removal::of_pooled("w1".into());
+
+    assert!(removal.pooled);
+    assert_eq!(removal.unsaved, UnsavedWork::taking(Vec::new()));
+}
+
+#[test]
 fn a_disposable_space_names_only_what_counts() {
     let rest = json!({
         "children": [{"id": "w3", "name": "review"}],

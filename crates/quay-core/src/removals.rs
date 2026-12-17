@@ -1,7 +1,7 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::SpaceRef,
-    removal::{NOTHING, RemovalCheck, SpaceRemovalCheck, UnsavedWork},
+    removal::{RemovalCheck, SpaceRemovalCheck, UnsavedWork},
 };
 
 /// What removing a space takes, as the daemon's check showed it. A removal
@@ -33,12 +33,15 @@ impl Removal {
         }
     }
 
+    /// The removal of a start that waits in the hub's pool. It takes no
+    /// space below: one the start creates once the hub admits it was never
+    /// shown, so the daemon refuses the removal instead.
     pub fn of_pooled(space: SpaceId) -> Self {
         Self {
             space,
             losses: vec!["Takes its start out of the hub's pool.".to_owned()],
             changed_files: Vec::new(),
-            unsaved: NOTHING.clone(),
+            unsaved: UnsavedWork::taking(Vec::new()),
             pooled: true,
         }
     }
