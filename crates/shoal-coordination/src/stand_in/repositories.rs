@@ -1,4 +1,3 @@
-//! The repositories the fixture registers.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_protocol::model::Repository;

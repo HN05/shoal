@@ -71,7 +71,6 @@ fn this_machine_s_entries_come_first_and_others_name_their_repository_by_origin(
             Err("machine mac is offline".to_owned()),
         ),
     ];
-    // Each machine numbers its repositories itself, so two give one ID.
     let repositories = [
         registered("mac", "repo", "example.com/other"),
         registered("fedora", "repo", "example.com/shoal"),
@@ -116,14 +115,12 @@ fn a_machine_in_no_hub_lists_its_own_entries_without_a_machine() {
 
 #[tokio::test]
 async fn an_offline_machine_is_unreachable_without_being_asked() {
-    // `Absent` fails the test should the hub be asked.
     let fixture = Fixture::new().await;
     let answer = other_queue(&*fixture.daemon, &member("mac", false), Caller::root()).await;
     let error = answer.unwrap_err();
     assert!(error.contains("machine mac is offline"), "{error}");
 }
 
-/// Another machine that never answers.
 struct Silent;
 
 impl Relay for Silent {
@@ -196,7 +193,6 @@ async fn a_machine_that_does_not_answer_in_time_is_unreachable() {
     assert!(error.contains("fedora did not answer within 5"), "{error}");
 }
 
-/// A hub that never names its machines.
 struct SilentHub;
 
 impl crate::daemon::Hub for SilentHub {
@@ -302,7 +298,6 @@ fn a_stopped_pooled_start_waits_out_of_the_queue() {
     assert_eq!(ids, ["waiting"]);
 }
 
-/// A queue that runs one build and holds no entry.
 struct OneBuild;
 
 impl crate::daemon::Queue for OneBuild {

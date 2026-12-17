@@ -4,9 +4,6 @@ use shoal_store::test_support::schemas::SourceRecords;
 
 use super::derive;
 
-/// The party numbers derived from thread 1, opened in the live space
-/// `work` and held by `holder`, beside thread 2, which the removed space
-/// `gone` opened as its number 1.
 fn derived_for(holder: &str) -> Result<Vec<Value>> {
     let records = SourceRecords::new(&[
         ("spaces", vec![json!({ "id": "work", "number": 3 })]),

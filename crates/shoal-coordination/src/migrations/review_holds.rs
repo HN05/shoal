@@ -5,10 +5,9 @@ use serde_json::{Value, json};
 use shoal_store::Key;
 use shoal_store::schema::Sources;
 
-/// The hold each review places on the threads of its findings, on behalf
-/// of the workspace it reviews, while that workspace exists. A forward
-/// moves a finding to another holder but leaves its review, so the
-/// review's record names the workspace.
+/// A forward moves a finding to another holder but leaves its review, so
+/// the review's record, not the thread's holder, names the reviewed
+/// workspace.
 pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
     let spaces: BTreeSet<String> = (sources.records("spaces")?.into_iter())
         .filter_map(|space| Some(space["id"].as_str()?.to_owned()))

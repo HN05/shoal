@@ -1,5 +1,3 @@
-//! The settings of spaces under the fixture's global config and each
-//! repository's local config.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
@@ -12,7 +10,6 @@ use crate::{
 };
 
 impl Recorded {
-    /// The layers over the global config of `repository`.
     fn layers(&self, repository: Option<&RepositoryId>) -> ConfigLayers {
         let local = self.0.local.lock().unwrap();
         ConfigLayers {
@@ -39,7 +36,6 @@ impl Settings for Recorded {
         space: &'a Space,
         repository: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Effective>> {
-        // A space's own repository, unless the action is in another.
         let repository = repository.or(space.repository_id());
         let settings = config.resolve(&self.layers(repository));
         Box::pin(async { settings })

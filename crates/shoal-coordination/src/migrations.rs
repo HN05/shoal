@@ -1,7 +1,4 @@
-//! The coordination schema: the record kinds and tables of
-//! `shoal-coordination` that only it, `shoal-spaces` and the daemon use,
-//! with the migrations that bring an older database to this build's
-//! version. They live apart from the rest of the subsystem so that two
+//! The migrations live apart from the rest of the subsystem so that two
 //! changes that each add a migration conflict here.
 use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 
@@ -19,7 +16,6 @@ mod party_numbers;
 mod post_numbers;
 mod review_holds;
 
-/// The coordination schema.
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
@@ -51,12 +47,9 @@ pub static SCHEMA: Schema = Schema {
     ],
 };
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
 
-// Append schema changes in version order, each in
-// `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
     (
         16,

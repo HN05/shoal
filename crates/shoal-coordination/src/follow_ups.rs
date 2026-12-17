@@ -1,6 +1,3 @@
-//! What follows a committed change of coordination's records, as values the
-//! change's writer returns and [`Coordination::follow_up`] runs after the
-//! commit. See `docs/design/daemon.md#transactions`.
 use std::collections::BTreeSet;
 
 use shoal_daemon_base::signals::{Wake, Wakes};
@@ -9,34 +6,21 @@ use shoal_protocol::approvals::ApprovalRequest;
 
 use crate::{Coordination, daemon::Daemon, threads::Elsewhere};
 
-/// The follow-ups of one or more changes: the wakes, then the calls in the
-/// order they were added.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
     wakes: Wakes,
-    /// Whether an alert to the user was recorded, which wakes those who
-    /// follow the user's alerts.
     user_alerted: bool,
     calls: Vec<FollowUp>,
 }
 
-/// A call into another subsystem, or into coordination's own work outside
-/// the store, that a change causes.
 #[derive(Debug, PartialEq)]
 pub enum FollowUp {
-    /// Pass a thread's alert up to its space on another machine.
     PassUp(Elsewhere),
-    /// Keep the versions of the code that posts of the spaces of a
-    /// repository point at.
     KeepCodeVersions(RepositoryId, BTreeSet<SpaceId>),
-    /// Tell the decider of a routed request about it, or else the user.
     AnnounceApproval(Box<ApprovalRequest>),
-    /// Tell the space that made a request of its decision.
     TellRequester(Box<ApprovalRequest>),
-    /// Delete the files a withdrawn proposal kept.
     PruneProposalFiles(Box<ApprovalRequest>),
-    /// Tell the decider of a withdrawn request that it needs no decision.
     AnnounceWithdrawal(Box<ApprovalRequest>),
 }
 
@@ -57,7 +41,6 @@ impl FollowUps {
         self
     }
 
-    /// `self`'s follow-ups, then `later`'s.
     pub fn and(mut self, later: Self) -> Self {
         self.wakes = self.wakes | later.wakes;
         self.user_alerted |= later.user_alerted;
@@ -65,17 +48,14 @@ impl FollowUps {
         self
     }
 
-    /// Add the follow-ups of an alert recorded for the user.
     pub(crate) fn alert_user(&mut self) {
         self.user_alerted = true;
     }
 
-    /// Add `wake`.
     pub(crate) fn add_wake(&mut self, wake: Wake) {
         self.wakes = self.wakes | wake;
     }
 
-    /// Add `call`, after those added before.
     pub(crate) fn add(&mut self, call: FollowUp) {
         self.calls.push(call);
     }
@@ -83,17 +63,14 @@ impl FollowUps {
 
 #[cfg(test)]
 impl FollowUps {
-    /// The calls, which tests read where they cannot build one whole.
     pub(crate) fn calls(&self) -> &[FollowUp] {
         &self.calls
     }
 }
 
 impl Coordination {
-    /// Runs `follow_ups` after the commit of the change that returned them.
     /// The wakes go first, so a slow call, such as one to another machine,
-    /// delays no wait here. A failed call is logged, and the change it
-    /// follows stands.
+    /// delays no wait here.
     pub async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) {
         if follow_ups.user_alerted {
             self.notifications.recorded();

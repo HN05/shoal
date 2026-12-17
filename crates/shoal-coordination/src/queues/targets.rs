@@ -14,11 +14,8 @@ use crate::{
 };
 
 impl Coordination {
-    /// What `selector` names among the waiting work `caller` reaches on
-    /// every joined machine: a start in the hub's pool by its space, an
-    /// entry by its ID, else the entry of the space it names. Another
-    /// machine's entries are those it lists, and it checks the caller's
-    /// scope again when the caller acts on one.
+    /// Another machine checks the caller's scope again when the caller acts
+    /// on one of its entries.
     pub async fn queue_target(
         &self,
         daemon: &dyn Daemon,
@@ -40,8 +37,6 @@ impl Coordination {
     }
 }
 
-/// The start in the hub's pool whose space `selector` names, else the entry
-/// with the ID `selector`.
 fn listed_target(queues: &Queues, selector: &str) -> Option<QueueTarget> {
     if let Some(space) = queues.find_pooled(selector) {
         return Some(QueueTarget::Pooled(space.clone()));
@@ -50,8 +45,6 @@ fn listed_target(queues: &Queues, selector: &str) -> Option<QueueTarget> {
     Some(QueueTarget::Entry(Box::new(entry.clone())))
 }
 
-/// The space `selector` names on any joined machine, a task's included,
-/// none for a selector that names no space.
 async fn named_space(daemon: &dyn Daemon, selector: &str) -> Result<Option<Located>> {
     let Ok(space) = SpaceSelector::parse(selector) else {
         return Ok(None);
@@ -63,9 +56,6 @@ async fn named_space(daemon: &dyn Daemon, selector: &str) -> Result<Option<Locat
     }
 }
 
-/// The entry of the space `space`, numbered `number`, among `queues`: its
-/// agent's launch or restore, else its only entry. Several entries without
-/// an agent's, such as commands, are ambiguous.
 fn space_entry<'a>(
     queues: &'a Queues,
     space: &SpaceId,

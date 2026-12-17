@@ -1,4 +1,3 @@
-//! The agent queue, which holds no entries in these tests.
 use std::collections::HashMap;
 
 use anyhow::Result;

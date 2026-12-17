@@ -1,5 +1,3 @@
-//! Every joined machine's agent queue as one listing, which reads each
-//! other machine's through the hub.
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
@@ -15,12 +13,9 @@ use shoal_protocol::protocol::{Body, Operation, QueueMethod};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller, time::UnixTime};
 
-/// How long the hub has to name the other machines, and each of them to
-/// answer for its queue, before the listing goes on without them, so one
-/// slow machine holds up no listing.
+/// One slow machine holds up no listing.
 const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 
-/// What another machine answered for its queue, or why it did not.
 type Answer = Result<Vec<QueueEntry>, String>;
 
 mod targets;
@@ -66,9 +61,6 @@ impl Coordination {
         Ok(queues)
     }
 
-    /// The entries `caller` sees in every joined machine's queue: this
-    /// machine's first, then each other machine's, which that machine
-    /// lists for `caller`.
     pub async fn queues_everywhere(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
         let running = daemon.queue().running_builds().await?;
         let here = self.visible_queue(daemon).await?;
@@ -77,8 +69,6 @@ impl Coordination {
     }
 }
 
-/// This machine's entries `here`, then each other machine's, which that
-/// machine lists for `caller`, and the starts in the hub's pool.
 async fn with_others(daemon: &dyn Daemon, caller: &Caller, here: Vec<QueueEntry>) -> Queues {
     let view = match hub_view(daemon).await {
         Ok(view) => view,
@@ -99,9 +89,6 @@ async fn with_others(daemon: &dyn Daemon, caller: &Caller, here: Vec<QueueEntry>
     queues
 }
 
-/// The hub's machines with the repositories each registers, none on a
-/// machine in no hub, or why the hub does not name them within
-/// [`ANSWER_WITHIN`].
 async fn hub_view(daemon: &dyn Daemon) -> Result<Option<HubView>, String> {
     match tokio::time::timeout(ANSWER_WITHIN, daemon.hub().repositories_view()).await {
         Ok(view) => view.map_err(|error| format!("{error:#}")),
@@ -112,8 +99,6 @@ async fn hub_view(daemon: &dyn Daemon) -> Result<Option<HubView>, String> {
     }
 }
 
-/// The queue `member` lists for `caller`, asked through the hub, or why it
-/// does not answer within [`ANSWER_WITHIN`].
 async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: &Caller) -> Answer {
     ask_queue(daemon, member, caller, QueueMethod::ListQueue).await
 }
@@ -141,8 +126,6 @@ async fn ask_queue<T: TryFrom<Body, Error = anyhow::Error>>(
     }
 }
 
-/// The starts of `pooled` that wait for a machine, as the queue lists them:
-/// a stopped one waits for a resume, as a stopped agent does.
 fn pooled_entries(pooled: Vec<Listed>) -> Vec<PooledEntry> {
     (pooled.into_iter())
         .filter(|listed| listed.space.status != ListStatus::Stopped)
@@ -161,15 +144,12 @@ fn pooled_entries(pooled: Vec<Listed>) -> Vec<PooledEntry> {
         .collect()
 }
 
-/// This machine, as the hub lists it in `view`.
 fn own_machine(view: &HubView) -> Option<Machine> {
     (view.directory.machines.iter())
         .find(|member| member.id == view.machine)
         .map(Machine::from)
 }
 
-/// This machine's entries `here`, `error` saying why the hub could not
-/// name the other machines.
 fn without_hub(here: Vec<QueueEntry>, error: String) -> Queues {
     Queues {
         hub_unreachable: Some(error),
@@ -177,9 +157,6 @@ fn without_hub(here: Vec<QueueEntry>, error: String) -> Queues {
     }
 }
 
-/// This machine's entries `here`, on the machine `own` when it is in a hub,
-/// then each other machine's answer, naming each entry's repository by
-/// what that machine registers in `repositories`.
 fn listing(
     here: Vec<QueueEntry>,
     own: Option<Machine>,
@@ -210,8 +187,6 @@ fn listing(
     queues
 }
 
-/// `entry` of the queue of `member`, with its repository as `member`
-/// registers it among `repositories`.
 fn elsewhere(
     member: &Member,
     entry: QueueEntry,
@@ -226,7 +201,6 @@ fn elsewhere(
     }
 }
 
-/// The repository `member` registers as `id`, as every machine tells it.
 fn origin(
     member: &Member,
     id: &RepositoryId,

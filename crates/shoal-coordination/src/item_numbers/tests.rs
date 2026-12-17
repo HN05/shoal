@@ -52,7 +52,6 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
             );
             request(tx, "web", second)?;
             assert_eq!(next("first")?.item, 3);
-            // Another space counts from 1 on its own.
             assert_eq!(
                 next("chat")?,
                 ItemNumber {
@@ -60,7 +59,6 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
                     item: 1
                 }
             );
-            // A deleted item frees its number for the next.
             crate::threads::delete_threads(tx, &[opened])?;
             assert_eq!(next("first")?.item, 1);
             Ok(())

@@ -1,4 +1,3 @@
-//! The hub, for the tests whose spaces are all on this machine.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -11,8 +10,6 @@ use shoal_protocol::scope_tokens::ScopeToken;
 use crate::daemon::{Hub, Reported};
 use crate::scope::Caller;
 
-/// A machine in no hub: no other machine runs a space, or reports one
-/// above this machine's, a decider there or their permissions.
 pub(crate) struct Alone;
 
 impl Hub for Alone {
@@ -78,8 +75,6 @@ impl Hub for Alone {
     }
 }
 
-/// A hub that lists `0` as its repositories' view, and is otherwise
-/// [`Alone`].
 pub(crate) struct Viewing(pub(crate) HubView);
 
 impl Hub for Viewing {
@@ -146,8 +141,6 @@ impl Hub for Viewing {
     }
 }
 
-/// A hub whose only space elsewhere is `far`, which its machine reports
-/// with `permissions`.
 pub(crate) struct Far {
     pub(crate) far: SpaceId,
     pub(crate) permissions: Permissions,

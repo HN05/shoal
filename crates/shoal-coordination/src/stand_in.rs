@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which
-//! coordination's tests build. Each interface is `Absent` unless the
-//! fixture's records stand in for it or a test supplies it.
 use shoal_daemon_base::operations::Operations;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -47,7 +44,6 @@ mod space_records;
 mod spaces;
 pub(crate) mod turns;
 
-/// The service over the stand-ins a test supplies.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) coordination: Arc<Coordination>,
@@ -61,8 +57,6 @@ impl Fixture {
         Self::supplying(|_| {}).await
     }
 
-    /// The service over the stand-ins `supply` puts in place of the
-    /// fixture's own.
     pub(crate) async fn supplying(supply: impl FnOnce(&mut Supplied)) -> Self {
         let root = tempfile::tempdir().unwrap();
         let paths = Paths::for_test(std::fs::canonicalize(root.path()).unwrap());
@@ -114,8 +108,6 @@ impl Fixture {
         }
     }
 
-    /// The service on a machine in no hub, over the stand-ins `supply` puts
-    /// in place of the fixture's own.
     pub(crate) async fn in_no_hub(supply: impl FnOnce(&mut Supplied)) -> Self {
         Self::supplying(|daemon| {
             daemon.hub = Box::new(hub::Alone);
@@ -124,13 +116,10 @@ impl Fixture {
         .await
     }
 
-    /// Record a ready workspace `name` of the fixture's repository, below
-    /// `parent` when it names one.
     pub(crate) async fn workspace(&self, name: &str, parent: Option<&SpaceId>) -> Workspace {
         self.workspace_in("repo", name, parent, None).await
     }
 
-    /// Register the repository `id`.
     pub(crate) async fn repository(&self, id: &str) -> RepositoryId {
         let path = std::path::Path::new("/").join(id);
         let registered = shoal_protocol::test_support::repository(id, &path);
@@ -142,15 +131,11 @@ impl Fixture {
         id
     }
 
-    /// Give the repository `id` the local config `toml`, which the
-    /// settings of its spaces take over the global config.
     pub(crate) fn set_local_config(&self, id: &RepositoryId, toml: &str) {
         let config = toml::from_str(toml).unwrap();
         (self.recorded.0.local.lock().unwrap()).insert(id.clone(), config);
     }
 
-    /// Record a ready workspace `name` of `repository` in `mode`, below
-    /// `parent` when it names one.
     pub(crate) async fn workspace_in(
         &self,
         repository: &str,
@@ -181,19 +166,15 @@ impl Fixture {
         workspace
     }
 
-    /// Publish `text` as the global config.
     pub(crate) fn configure(&self, text: &str) {
         let config = shoal_core::test_support::global_config(text);
         self.recorded.0.config.publish(config);
     }
 
-    /// The store the service and the stand-ins share.
     pub(crate) fn store(&self) -> &Store {
         &self.recorded.0.store
     }
 
-    /// Record a chat `name` in `mode`, of `repository` when it names one,
-    /// below `parent` when it names one.
     pub(crate) async fn chat(
         &self,
         name: &str,
@@ -229,8 +210,6 @@ impl Fixture {
         chat
     }
 
-    /// Record `assignments` as the `--permission` given to the agent of the
-    /// space `id`.
     pub(crate) fn give(&self, id: &SpaceId, assignments: &[&str]) {
         let assignments: Vec<String> = assignments.iter().map(|a| (*a).to_owned()).collect();
         let narrowing = crate::config::permissions::PermissionsConfig::assigned(&assignments);
@@ -239,8 +218,6 @@ impl Fixture {
         space.narrowing = narrowing.unwrap();
     }
 
-    /// Record that the space `reader` reads the worktree at `path` that the
-    /// space `writer` writes, which may be gone.
     pub(crate) fn reads(&self, reader: &SpaceId, writer: &SpaceId, path: &std::path::Path) {
         let read: shoal_protocol::model::WorktreeAccess =
             serde_json::from_value(serde_json::json!({
@@ -254,8 +231,6 @@ impl Fixture {
         space.accesses.push(read);
     }
 
-    /// Record that the space `id` has `access` to the worktree `worktree`,
-    /// holding it when `hold`.
     pub(crate) fn accesses(
         &self,
         id: &SpaceId,
@@ -274,18 +249,14 @@ impl Fixture {
         space.accesses.push(given);
     }
 
-    /// The reviews whose reviewer agreed to settle a finding, in order.
     pub(crate) fn agreements(&self) -> Vec<ReviewId> {
         self.recorded.0.agreements.lock().unwrap().clone()
     }
 
-    /// The space `id`, as the daemon reads it.
     pub(crate) fn space_of(&self, id: &SpaceId) -> Space {
         self.recorded.find(id).unwrap()
     }
 
-    /// Forget the space `id`, as a removal that keeps no removal record
-    /// does, with what coordination keeps of it.
     pub(crate) async fn forget(&self, id: &SpaceId) {
         (self.recorded.0.spaces.lock().unwrap()).retain(|space| space.id != *id);
         let id = id.clone();
@@ -298,19 +269,15 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Have the machine `machine` of the hub run the space `id`.
     pub(crate) fn run_elsewhere(&self, id: &SpaceId, machine: &str) {
         let mut elsewhere = self.recorded.0.elsewhere.lock().unwrap();
         elsewhere.insert(id.clone(), machine.to_owned());
     }
 
-    /// Say that the agent of the space `id` runs.
     pub(crate) fn run_agent(&self, id: &SpaceId) {
         self.recorded.0.agents.lock().unwrap().insert(id.clone());
     }
 
-    /// The messages of the unread alerts queued for the agents of the
-    /// space `id`, oldest first.
     pub(crate) async fn queued(&self, id: &SpaceId) -> Vec<String> {
         let id = id.clone();
         let state = self.store().state();
@@ -323,29 +290,21 @@ impl Fixture {
 impl std::ops::Deref for Fixture {
     type Target = Supplied;
 
-    /// The daemon of stand-ins, which the service's operations take.
     fn deref(&self) -> &Supplied {
         &self.daemon
     }
 }
 
-/// What the fixture records of the rest of the daemon, which its own
-/// stand-ins read.
 #[derive(Clone)]
 pub(crate) struct Recorded(Arc<State>);
 
 struct State {
     store: Store,
-    /// The global config, which the service shares.
     config: Arc<ConfigState>,
     spaces: Mutex<Vec<Space>>,
-    /// The spaces another machine runs, each with that machine.
     elsewhere: Mutex<HashMap<SpaceId, String>>,
-    /// The spaces whose agent runs.
     agents: Mutex<HashSet<SpaceId>>,
-    /// Each repository's local config.
     local: Mutex<HashMap<RepositoryId, RepoConfig>>,
-    /// The reviews whose reviewer agreed to settle a finding, in order.
     agreements: Mutex<Vec<ReviewId>>,
 }
 
@@ -356,8 +315,6 @@ impl Recorded {
     }
 }
 
-/// One stand-in per interface coordination takes of the rest of the
-/// daemon and of its records.
 pub(crate) struct Supplied {
     pub(crate) spaces: Box<dyn Spaces>,
     pub(crate) holds: Box<dyn Holds>,
@@ -377,15 +334,10 @@ pub(crate) struct Supplied {
     pub(crate) review_records: Box<dyn ReviewRecords>,
     pub(crate) turn_records: Box<dyn TurnRecords>,
     pub(crate) alert_records: Box<dyn AlertRecords>,
-    /// The service, which routes the alerts that the base's notifications
-    /// pass to a coordinator, as the daemon does.
     coordination: OnceLock<Arc<Coordination>>,
 }
 
 impl Supplied {
-    /// The fixture's records for the spaces, the repositories, the agents,
-    /// their alerts, the reviewers' agreements and the settings, an empty
-    /// agent queue, and `Absent` for the rest.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),

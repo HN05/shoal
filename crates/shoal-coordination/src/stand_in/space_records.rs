@@ -1,4 +1,3 @@
-//! The spaces' records in the fixture's store.
 use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;

@@ -1,4 +1,3 @@
-//! The reviews' records, which keep only the reviewers' agreements.
 use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
