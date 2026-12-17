@@ -55,6 +55,19 @@ fn a_session_zmx_cannot_reach_is_refused_rather_than_taken_for_another_owners() 
 }
 
 #[test]
+fn a_session_that_did_not_answer_in_time_is_not_blamed_on_another_zmx() {
+    let refusal = |error: &str| {
+        let sessions = parse_list(&format!("  name=busy\terr={error}\tstatus=unreachable\n"));
+        find(&sessions, "busy").map(drop).unwrap_err().to_string()
+    };
+    let busy = refusal("Timeout");
+    assert!(busy.contains("retry"), "{busy}");
+    assert!(!busy.contains("end its processes"), "{busy}");
+    let foreign = refusal("Unexpected");
+    assert!(foreign.contains("end its processes"), "{foreign}");
+}
+
+#[test]
 fn session_cleanup_is_scoped_to_sessions_this_state_created() -> Result<()> {
     let root = tempfile::tempdir()?;
     let state = root.path().join("state with spaces");

@@ -149,14 +149,33 @@ fn ensure_reachable(sessions: &[(String, Fields)]) -> Result<()> {
 /// version started, by name and error alone. Without its labels nothing tells
 /// whose it is, so it is refused rather than taken for another owner's.
 fn reachable<'a>(name: &str, fields: &'a Fields) -> Result<&'a Fields> {
-    if field(fields, "status") == Some("unreachable") {
+    if field(fields, "status") != Some("unreachable") {
+        return Ok(fields);
+    }
+    let error = field(fields, "err").unwrap_or("no error reported");
+    if timed_out(error) {
         bail!(
-            "zmx cannot reach session {name} ({}), which a zmx of another version may have \
-             started; end its processes and restart the agents that ran there",
-            field(fields, "err").unwrap_or("no error reported")
+            "zmx session {name} did not answer in time ({error}). A busy session, such as \
+             one whose agent is recovering, can answer late; retry in a moment"
         );
     }
-    Ok(fields)
+    bail!(
+        "zmx cannot reach session {name} ({error}), which a zmx of another version may have \
+         started; end its processes and restart the agents that ran there"
+    );
+}
+
+/// Whether zmx's `error` for a session says only that it did not answer in
+/// time, as its listing reports a session too busy to answer.
+fn timed_out(error: &str) -> bool {
+    matches!(
+        error,
+        "Timeout"
+            | "ConnectionTimedOut"
+            | "SessionUnresponsive"
+            | "DaemonUnresponsive"
+            | "WouldBlock"
+    )
 }
 
 pub(crate) fn field<'a>(fields: &'a Fields, key: &str) -> Option<&'a str> {

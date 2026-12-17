@@ -388,7 +388,9 @@ places. So `attach` finds a session whose launch failed and left its shell.
 A session zmx lists as unreachable, such as one a zmx of another version
 started, shows neither labels nor instance. Every lookup of it, and every sweep
 while one exists, fails naming it instead of taking it for another owner's or
-for gone.
+for gone. When zmx's error says only that the session did not answer in time,
+the failure asks for a retry instead of blaming another zmx version: a busy
+session, such as one whose agent is recovering, answers again later.
 
 zmx has no conditional kill. So ownership checks, relabelling and closes hold a
 lock beside zmx's socket directory, which every state directory using that
