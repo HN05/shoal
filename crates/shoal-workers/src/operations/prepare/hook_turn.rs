@@ -23,11 +23,13 @@ pub(super) struct HookTurn {
 }
 
 /// Wait for the turn to run the post-setup hook of the worktree whose Git
-/// directory is `git_dir`, and return none once `stop` completes first. A
+/// directory is `git_dir`, and return none once `stop` completes first.
+/// `held` runs once, before the wait, when another worker holds the turn. A
 /// worker that outlived its daemon holds the turn while its hook runs, so
 /// the worker that repeats the step never runs the hook beside it.
 pub(super) async fn take(
     git_dir: &Path,
+    held: impl Future<Output = Result<()>>,
     stop: impl Future<Output = ()>,
 ) -> Result<Option<HookTurn>> {
     let path = git_dir.join(LOCK);
@@ -38,6 +40,7 @@ pub(super) async fn take(
         .open(&path)
         .with_context(|| format!("open {}", path.display()))?;
     let mut delays = Delays::new(turn_retries());
+    let mut held = Some(held);
     tokio::pin!(stop);
     loop {
         match lock.try_lock() {
@@ -46,6 +49,9 @@ pub(super) async fn take(
             Err(TryLockError::Error(error)) => {
                 return Err(error).with_context(|| format!("lock {}", path.display()));
             }
+        }
+        if let Some(held) = held.take() {
+            held.await?;
         }
         tokio::select! {
             biased;

@@ -68,6 +68,7 @@ fn doing(step: Option<Step>) -> &'static str {
         Some(Step::SetupStarted) => "Running setup",
         Some(Step::Ready | Step::PrLinked | Step::PostSetupEnded) => "Preparing workspace",
         Some(Step::PostSetupStarted) => "Running post-setup hook",
+        Some(Step::PostSetupWaiting) => "Waiting for an earlier post-setup hook",
         Some(Step::PushStarted) => "Pushing",
         Some(Step::MergeStarted) => "Merging",
         Some(Step::UnmergeStarted) => "Undoing merge",

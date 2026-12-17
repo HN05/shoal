@@ -373,6 +373,41 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
     }
 }
 
+/// Join the preparation of `workspace` under way with a request for its
+/// hook alone, and follow it until its worker reports that it waits for an
+/// earlier run of the hook.
+fn follow_until_the_hook_waits(fixture: &Fixture, workspace: &str) {
+    use shoal_client::operations::{self, Followed, Following};
+    use shoal_protocol::protocol::operations::{
+        OperationEvent, OperationRef, OperationSpec, Preparation, Progress, Step,
+    };
+    use shoal_protocol::space_names::SpaceSelector;
+    let app = fixture.connector();
+    let hook_only = OperationSpec::Prepare {
+        workspace: SpaceSelector::id(&workspace.into()),
+        steps: Preparation {
+            post_setup: true,
+            ..Default::default()
+        },
+    };
+    let waiting = Progress::Step {
+        step: Step::PostSetupWaiting,
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let operation = operations::start(&app, hook_only, None).await.unwrap();
+        let operation = OperationRef::here(operation);
+        let mut following = Following::open(&app, operation, 0).await.unwrap();
+        loop {
+            match following.next().await.unwrap() {
+                Followed::Event(OperationEvent { progress, .. }) if progress == waiting => break,
+                Followed::Event(_) => {}
+                Followed::Ended(ended) => panic!("ended before its hook waited: {ended:?}"),
+            }
+        }
+    });
+}
+
 /// The daemon is killed while a preparation's worker runs the post-setup
 /// hook. That worker outlives it, and the next daemon's worker repeats the
 /// hook only once the first run ended.
@@ -383,7 +418,7 @@ fn a_restarted_daemon_resumes_a_preparation_at_the_step_it_recorded() {
     install_test_script(
         fixture.repo.join("post-setup.sh"),
         r#"#!/bin/sh
-mkdir "$HOME/hook-running" 2>/dev/null || echo overlap >> "$HOME/hook-overlaps"
+mkdir "$HOME/hook-running" 2>/dev/null || { echo overlap >> "$HOME/hook-overlaps"; exit 1; }
 echo started >> "$HOME/hook-runs"
 waited=0
 while [ ! -f "$HOME/release" ] && [ "$waited" -lt 3000 ]; do
@@ -414,6 +449,7 @@ echo ended >> "$HOME/hook-ends"
         .unwrap();
     wait_until("the hook to start", || written("hook-runs") == 1);
     fixture.restart();
+    follow_until_the_hook_waits(&fixture, &fixture.id("resumed"));
     fs::write(home.join("release"), "").unwrap();
     wait_until("the next daemon's worker to repeat the hook", || {
         written("hook-ends") == 2

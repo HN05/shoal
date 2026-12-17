@@ -865,8 +865,8 @@ runs, though the next daemon refuses its reports. The repeated step never runs
 beside it. A setup is refused while the workspace still runs the earlier setup
 command, as `shoal setup` is, and fails on its own path. A worker holds a lock
 in the worktree's Git directory while it runs the post-setup hook, so the
-repeated hook waits for the earlier run to end. A stop that waits for the
-daemon's own work cuts no worker off.
+repeated hook waits for the earlier run to end and reports that it waits. A
+stop that waits for the daemon's own work cuts no worker off.
 
 The daemon [replaces a lost worker](daemon.md#replacing-a-lost-worker) under
 the same operation, so callers keep following, cancelling and receiving the

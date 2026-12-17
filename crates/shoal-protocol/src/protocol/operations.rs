@@ -556,6 +556,7 @@ shoal_states::states!(Step {
     WorktreeStarted => "worktree_started",
     SetupStarted => "setup_started",
     PostSetupStarted => "post_setup_started",
+    PostSetupWaiting => "post_setup_waiting",
     PostSetupEnded => "post_setup_ended",
     Ready => "ready",
     PrLinked => "pr_linked",

@@ -212,7 +212,9 @@ async fn run_post_setup_hook(
         let space = crate::model::Space::from(workspace.clone());
         let configured_env = crate::settings::configured_environment(paths, &space).await?;
         let git_dir = crate::git::git_dir(&workspace.path).await?;
-        let Some(_turn) = hook_turn::take(&git_dir, reporter.cancelled()).await? else {
+        let waiting = reporter.step(Step::PostSetupWaiting);
+        let turn = hook_turn::take(&git_dir, waiting, reporter.cancelled());
+        let Some(_turn) = turn.await? else {
             bail!("the operation was cancelled");
         };
         hooks::run_until(
