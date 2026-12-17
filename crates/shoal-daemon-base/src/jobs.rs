@@ -58,26 +58,29 @@ impl JobCost {
         let (Some(prediction), Some(estimate)) = (prediction, self.estimate) else {
             return self;
         };
-        if let Some(jobs) = self.jobs {
-            return Self {
-                jobs: Some(jobs.predicted(prediction)),
-                predicted_floor: Some(crate::run_usage::predicted_memory(&estimate, &prediction)),
-                ..self
-            };
-        }
-        let memory = crate::run_usage::predicted_memory(&estimate, &prediction);
-        let margin = (estimate.margin).map(|margin| shoal_protocol::runs::Margin {
-            memory: prediction.margin(margin.memory),
-            ..margin
-        });
+        let whole_run = crate::run_usage::predicted(&estimate, &prediction);
+        let Some(jobs) = self.jobs else {
+            return self.recounted(whole_run.memory, whole_run.margin);
+        };
         Self {
-            estimate: Some(shoal_protocol::runs::Estimate {
-                memory,
-                margin,
-                ..estimate
-            }),
+            jobs: Some(jobs.predicted(prediction)),
+            predicted_floor: Some(whole_run.memory),
             ..self
         }
+    }
+
+    /// The cost counted at `memory` bytes, `margin` of them for how far
+    /// its predictions miss, the rest of its estimate kept.
+    fn recounted(self, memory: u64, margin: u64) -> Self {
+        let estimate = (self.estimate).map(|estimate| shoal_protocol::runs::Estimate {
+            memory,
+            margin: (estimate.margin).map(|kept| shoal_protocol::runs::Margin {
+                memory: margin,
+                ..kept
+            }),
+            ..estimate
+        });
+        Self { estimate, ..self }
     }
 
     /// The bytes admission counts the job at, none while its estimate is

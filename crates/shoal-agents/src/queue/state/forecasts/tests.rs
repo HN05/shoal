@@ -97,6 +97,18 @@ fn a_command_whose_key_predictions_missed_little_counts_with_that_margin() {
 }
 
 #[test]
+fn a_command_capped_at_its_estimate_counts_only_the_rest_as_margin() {
+    let queue = AgentQueue::default();
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured(None), false, |_| {});
+    admission.forecasts_with(forecast_missed_by(7, None, &[12 * GIB; 10]));
+    admission.admit_now();
+    let [running] = queue.running_measured().try_into().ok().unwrap();
+    assert_eq!(running.expected, 10 * GIB);
+    assert_eq!(running.margin, 9 * GIB);
+}
+
+#[test]
 fn a_command_without_a_prediction_counts_at_its_estimate() {
     let queue = AgentQueue::default();
     let repository: RepositoryId = "repo".into();

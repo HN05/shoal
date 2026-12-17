@@ -41,9 +41,22 @@ pub fn earlier_shortfalls(state: &State, repository: &RepositoryId, key: &RunKey
 /// What a run estimated at `estimate` counts at once `prediction` predicts
 /// it: the prediction at one job with its margin, never above the
 /// estimate, so a prediction only lowers a reservation.
-pub fn predicted_memory(estimate: &Estimate, prediction: &Prediction) -> u64 {
+pub fn predicted(estimate: &Estimate, prediction: &Prediction) -> Predicted {
     let margin = estimate.margin.map_or(0, |margin| margin.memory);
-    prediction.memory(1, margin).min(estimate.memory)
+    let memory = prediction.memory(1, margin).min(estimate.memory);
+    Predicted {
+        memory,
+        margin: memory.saturating_sub(prediction.per_unit),
+    }
+}
+
+/// What a predicted run counts at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Predicted {
+    pub memory: u64,
+    /// The part of `memory` for how far its key's predictions miss, which
+    /// a cap at the estimate lowers.
+    pub margin: u64,
 }
 
 #[cfg(test)]

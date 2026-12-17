@@ -1755,6 +1755,14 @@ compares it as it fills. Once 10 of a key's latest 40 runs were predicted,
 a prediction's margin is the largest of their shortfalls, in place of the
 key's margin. Until then it is the key's margin.
 
+A build counted by its jobs takes that margin once for the whole build,
+in place of its fit's margin per job, and a waiting build keeps its fit's
+margin at one job. A run that its estimate caps counts as margin only what
+the cap leaves above its prediction. The [pooled reserve](#the-reserve)
+and bookings so read the margin of what the run counts at. That margin
+covers every miss of its key's latest predicted runs, more than the nine in
+ten the pool assumes of a margin, so the pool errs high for it.
+
 The largest shortfall, rather than a share of them, guards against a
 prediction's misses, which cluster in a few runs: a run that peaks again
 after its neighbours ended is short for many steps. Pooling the steps of

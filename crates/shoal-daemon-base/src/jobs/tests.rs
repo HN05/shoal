@@ -99,12 +99,17 @@ const MISSED_BY_HALF_A_GIB: shoal_curves::Prediction = shoal_curves::Prediction 
     ..PREDICTION
 };
 
+fn margin(cost: JobCost) -> Option<u64> {
+    (cost.estimate)
+        .and_then(|estimate| estimate.margin)
+        .map(|margin| margin.memory)
+}
+
 #[test]
 fn a_job_whose_key_predictions_missed_little_counts_with_that_margin() {
     let predicted = estimated(false).predicted(Some(MISSED_BY_HALF_A_GIB));
     assert_eq!(predicted.memory(), Some(GIB + GIB / 2));
-    let margin = predicted.estimate.and_then(|estimate| estimate.margin);
-    assert_eq!(margin.map(|margin| margin.memory), Some(GIB / 2));
+    assert_eq!(margin(predicted), Some(GIB / 2));
 }
 
 #[test]
@@ -116,4 +121,16 @@ fn a_job_under_a_jobserver_whose_key_predictions_missed_little_adds_that_margin(
         prediction.map(|prediction| prediction.margin(2 * GIB)),
         Some(GIB / 2)
     );
+}
+
+const MISSED_BY_MORE_THAN_THE_ESTIMATE: shoal_curves::Prediction = shoal_curves::Prediction {
+    missed_by: Some(12 * GIB),
+    ..PREDICTION
+};
+
+#[test]
+fn a_job_capped_at_its_estimate_counts_only_the_rest_as_margin() {
+    let predicted = estimated(false).predicted(Some(MISSED_BY_MORE_THAN_THE_ESTIMATE));
+    assert_eq!(predicted.memory(), Some(10 * GIB));
+    assert_eq!(margin(predicted), Some(9 * GIB));
 }

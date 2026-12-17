@@ -182,3 +182,34 @@ fn a_reported_job_whose_runs_ran_one_job_counts_at_its_prediction() {
     assert_eq!(predicted.memory(), Some(20 * GIB), "until its jobs report");
     assert_eq!(PerJob::of_job(&predicted, 16).unwrap().at_least, 2 * GIB);
 }
+
+#[test]
+fn a_reported_job_counts_with_its_prediction_margin() {
+    let prediction = shoal_curves::Prediction {
+        per_unit: GIB,
+        neighbours: 3,
+        missed_by: Some(GIB / 4),
+    };
+    let predicted = cost(true).predicted(Some(prediction));
+    let controlled = Controlled {
+        per_job: PerJob::of_job(&predicted, 16).unwrap(),
+        jobserver: true,
+        granted: 3,
+        reported: Tokens {
+            granted: 3,
+            circulating: 3,
+            idle: 0,
+        },
+        at_start: 0,
+        young_jobs: 0,
+        using: GIB,
+        ends_in: None,
+    };
+    let running = job(Duration::from_secs(90), predicted);
+    let Activity::Job { cost, .. } = counted(running, Some(&controlled)) else {
+        panic!("a job counts as a job");
+    };
+    assert_eq!(cost.memory(), Some(4 * GIB + GIB / 4));
+    let margin = cost.estimate.and_then(|estimate| estimate.margin);
+    assert_eq!(margin.map(|margin| margin.memory), Some(GIB / 4));
+}

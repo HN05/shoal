@@ -2,7 +2,7 @@
 //! a command's tools took as it started, as the daemon keeps them.
 use std::time::{Duration, Instant};
 
-use shoal_daemon_base::run_usage::predicted_memory;
+use shoal_daemon_base::run_usage::predicted;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 use shoal_ids::space_ids::SpaceId;
@@ -170,7 +170,7 @@ impl OneShot {
         }
         match (measured.per_job, measured.estimate, self.prediction()) {
             (Some(per_job), ..) if self.waits() => Some(per_job.expected(1, 0, 0)),
-            (_, Some(estimate), Some(prediction)) => Some(predicted_memory(&estimate, &prediction)),
+            (_, Some(estimate), Some(prediction)) => Some(predicted(&estimate, &prediction).memory),
             _ => measured.expected(),
         }
     }
@@ -183,9 +183,9 @@ impl OneShot {
         if let Some(held) = self.jobs_held() {
             return held.margin();
         }
-        match (measured.per_job, self.prediction()) {
-            (Some(per_job), _) if self.waits() => per_job.margin(1),
-            (_, Some(prediction)) => prediction.margin(measured.margin()),
+        match (measured.per_job, measured.estimate, self.prediction()) {
+            (Some(per_job), ..) if self.waits() => per_job.margin(1),
+            (_, Some(estimate), Some(prediction)) => predicted(&estimate, &prediction).margin,
             _ => measured.margin(),
         }
     }

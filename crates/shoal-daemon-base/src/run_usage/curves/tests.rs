@@ -72,7 +72,7 @@ fn replay_run(mut forecast: Forecast, estimate: Estimate, run: &RecordedRun) -> 
         let rest = steps[at..].iter().map(|(_, step)| per_unit(step)).max();
         replayed.steps.push(ReplayedStep {
             per_unit: prediction.per_unit,
-            counted: predicted_memory(&estimate, &prediction),
+            counted: predicted(&estimate, &prediction).memory,
             rest: rest.unwrap_or(0),
         });
     }
