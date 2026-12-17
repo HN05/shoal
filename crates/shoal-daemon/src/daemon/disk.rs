@@ -213,10 +213,8 @@ impl Monitor {
         let recovered = match (healthy, self.reserve.clone()) {
             (true, Some(reserve)) => {
                 let config = config.clone();
-                tokio::task::spawn_blocking(move || {
-                    reserve.ready(&config.machine.overload.disk, now)
-                })
-                .await?
+                tokio::task::spawn_blocking(move || reserve.ready(&config.machine.overload.disk))
+                    .await?
             }
             _ => healthy,
         };

@@ -53,8 +53,8 @@ impl Manager {
         paths.prepare()?;
         let config = Config::load(&paths)?;
         let disk_reserve = super::disk::Reserve::new(&paths.state);
-        let disk_ready = workers != Workers::Real
-            || disk_reserve.ready(&config.machine.overload.disk, tokio::time::Instant::now());
+        let disk_ready =
+            workers != Workers::Real || disk_reserve.ready(&config.machine.overload.disk);
         let store = Store::open(paths.database(), super::schemas::SCHEMAS).await?;
         let config_state = Arc::new(super::config_state::ConfigState::new(config, inherited));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
