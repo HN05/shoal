@@ -11,6 +11,7 @@ use shoal_protocol::model::Repository;
 use entries::Entries;
 use scopes::Scopes;
 
+mod access;
 mod endpoint;
 mod entries;
 mod routes;

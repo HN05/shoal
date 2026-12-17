@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
 
 use super::{
+    access::Denial,
     endpoint::{self, Endpoint},
     routes::{Route, route},
     signed::signed,
@@ -93,6 +94,16 @@ fn refuse(status: StatusCode, message: &str) -> Refusal {
     Refusal(status, anyhow!("{message}"))
 }
 
+fn denied(denial: Denial) -> Refusal {
+    match denial {
+        Denial::NoEntry => refuse(StatusCode::NOT_FOUND, "no such entry"),
+        Denial::NoSaveScope => refuse(StatusCode::FORBIDDEN, "a run on no ref saves no entry"),
+        Denial::AnotherScope => refuse(StatusCode::FORBIDDEN, "the entry is another ref's"),
+        Denial::Committed => refuse(StatusCode::CONFLICT, "the entry is committed"),
+        Denial::Uploading => refuse(StatusCode::NOT_FOUND, "the entry is still uploading"),
+    }
+}
+
 async fn respond(
     runner: &Runner,
     daemon: &dyn Daemon,
@@ -162,3 +173,6 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T> {
     tokio::task::spawn_blocking(work).await?
 }
+
+#[cfg(test)]
+mod tests;
