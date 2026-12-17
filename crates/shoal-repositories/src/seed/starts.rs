@@ -114,6 +114,7 @@ impl Repositories {
     /// tracked file stays, so Git still finds a clean worktree clean, and
     /// settings or files it cannot read leave every output to that delete.
     pub async fn destroy_seed_outputs(&self, daemon: &dyn Daemon, workspace: &Workspace) {
+        self.seeds.forget_preparing(&workspace.id);
         let Ok(settings) = self.workspace_settings(daemon, workspace).await else {
             return;
         };

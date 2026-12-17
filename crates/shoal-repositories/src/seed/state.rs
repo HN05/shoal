@@ -179,19 +179,15 @@ impl Seeds {
     }
 
     /// Count the preparation of `space` as checking its seed's pending
-    /// build until the returned guard drops.
+    /// build until the returned guard drops. A stop asked for before then
+    /// keeps the guard stopped.
     pub(crate) fn preparing(&self, space: &SpaceId) -> Preparing<'_> {
-        let stop = Arc::new(tokio::sync::Notify::new());
-        let preparation = Preparation {
-            waiting: false,
-            stop: stop.clone(),
-        };
         let mut preparing = self.preparing.lock().expect("seed preparations lock");
-        preparing.insert(space.clone(), preparation);
+        let preparation = preparing.entry(space.clone()).or_default();
         Preparing {
             seeds: self,
             space: space.clone(),
-            stop,
+            stop: preparation.stop.clone(),
         }
     }
 
@@ -205,12 +201,20 @@ impl Seeds {
     }
 
     /// Have the preparation of `space` stop checking or waiting for its
-    /// seed's pending build.
+    /// seed's pending build, now or once it starts to.
     pub(crate) fn stop_preparing(&self, space: &SpaceId) {
-        let preparing = self.preparing.lock().expect("seed preparations lock");
-        if let Some(preparation) = preparing.get(space) {
-            preparation.stop.notify_one();
-        }
+        let mut preparing = self.preparing.lock().expect("seed preparations lock");
+        preparing
+            .entry(space.clone())
+            .or_default()
+            .stop
+            .notify_one();
+    }
+
+    /// Forget a stop that no preparation of `space` took.
+    pub(crate) fn forget_preparing(&self, space: &SpaceId) {
+        let mut preparing = self.preparing.lock().expect("seed preparations lock");
+        preparing.remove(space);
     }
 
     /// The repository's build that last failed.
@@ -394,6 +398,7 @@ impl Repositories {
 }
 
 /// A preparation that checks or waits for its seed's pending build.
+#[derive(Default)]
 struct Preparation {
     waiting: bool,
     stop: Arc<tokio::sync::Notify>,
