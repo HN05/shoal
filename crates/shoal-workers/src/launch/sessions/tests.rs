@@ -105,3 +105,22 @@ fn a_fork_finds_a_session_placed_where_its_tool_keeps_them_by_default() {
     assert!(copy_session(store, directories, (name, session)).is_err());
     assert_eq!(fs::read_to_string(&copied).unwrap(), "here\n");
 }
+
+#[test]
+fn an_acp_agent_keeps_its_session_files_in_its_space_s_directory() {
+    let text = "[agents.profiles.mock]\ncommand = ['mock-acp']\ntransport = 'acp'\n";
+    let config = crate::config::Config::from_toml(text).unwrap();
+    let settings = config
+        .resolve(&crate::config::repo::ConfigLayers::default())
+        .unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let space = home.path().join("acp-sessions/space");
+    let under = (home.path(), &crate::env::Environment::default());
+    let name = &"mock".into();
+
+    let placed = session_dir(&settings, (&BTreeMap::new(), Some(&space)), under, name);
+    let unplaced = session_dir(&settings, (&BTreeMap::new(), None), under, name);
+
+    assert_eq!(placed.unwrap(), Some(space));
+    assert!(unplaced.is_err());
+}

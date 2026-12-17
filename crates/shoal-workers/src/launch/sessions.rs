@@ -57,19 +57,33 @@ pub async fn install_session_files(
         return true;
     }
     let space_environment = environment::agent_environment(paths, space).await;
-    let target = ConfigTarget::space(space);
-    place_session_files(caller, (target, &space_environment), files, existing).await
+    let places = SessionPlaces {
+        target: ConfigTarget::space(space),
+        environment: &space_environment,
+        acp_sessions: Some(paths.acp_sessions(&space.id)),
+    };
+    place_session_files(caller, places, files, existing).await
 }
 
-/// Put `files` where the agents look for them under the settings of
-/// `target` with its space's `[env]`, `space_environment`, as
-/// [`place`] does with the files there as `existing` says. A development
-/// build leaves them to the installed Shoal. Failures only warn; that
-/// agent's start from the session then fails to find it. Returns whether
-/// every file is in place.
-pub async fn place_session_files(
+/// Where the agents of a space look for their sessions' files.
+struct SessionPlaces<'a> {
+    /// Whose settings describe the agents.
+    target: ConfigTarget,
+    /// The space's `[env]`.
+    environment: &'a BTreeMap<String, OsString>,
+    /// Where Shoal keeps the space's sessions served over ACP; none for
+    /// a fork's files, which name no space.
+    acp_sessions: Option<PathBuf>,
+}
+
+/// Put `files` where the agents look for them in `places`, as [`place`]
+/// does with the files there as `existing` says. A development build
+/// leaves them to the installed Shoal. Failures only warn; that agent's
+/// start from the session then fails to find it. Returns whether every
+/// file is in place.
+async fn place_session_files(
     caller: Caller<'_>,
-    (target, space_environment): (ConfigTarget, &BTreeMap<String, OsString>),
+    places: SessionPlaces<'_>,
     files: &[CarriedSessionFile],
     existing: Existing,
 ) -> bool {
@@ -77,7 +91,7 @@ pub async fn place_session_files(
     if !shoal_core::build::changes_user_files() {
         return false;
     }
-    let settings = match crate::settings::of(paths, target).await {
+    let settings = match crate::settings::of(paths, places.target).await {
         Ok(settings) => settings,
         Err(error) => {
             eprintln!("warning: cannot place the agents' session files: {error:#}");
@@ -91,7 +105,7 @@ pub async fn place_session_files(
         let directory = directories.entry(agent.clone()).or_insert_with(|| {
             session_dir(
                 &settings,
-                space_environment,
+                (places.environment, places.acp_sessions.as_deref()),
                 (&paths.home, caller.env),
                 agent,
             )
@@ -134,9 +148,13 @@ pub async fn place_forked_sessions(
         Some(repository) => ConfigTarget::Repository(repository.into()),
         None => ConfigTarget::Global,
     };
-    let under = (target, &BTreeMap::new());
+    let places = SessionPlaces {
+        target,
+        environment: &BTreeMap::new(),
+        acp_sessions: None,
+    };
     Ok(
-        match place_session_files(caller, under, &files, Existing::Continued).await {
+        match place_session_files(caller, places, &files, Existing::Continued).await {
             true => 0,
             false => 1,
         },
@@ -195,8 +213,13 @@ pub async fn find_forked_session(
     };
     let home = &paths.home;
     let directories = (
-        session_dir(settings, &space_environment, (home, caller.env), name),
-        session_dir(settings, &BTreeMap::new(), (home, caller.env), name),
+        session_dir(
+            settings,
+            (&space_environment, None),
+            (home, caller.env),
+            name,
+        ),
+        session_dir(settings, (&BTreeMap::new(), None), (home, caller.env), name),
     );
     let (Ok(Some(directory)), Ok(Some(default))) = directories else {
         return;
@@ -238,10 +261,10 @@ fn copy_session(
 /// The directory agent `name`, as `settings` describes it, keeps its
 /// sessions' files in when it runs with its space's `[env]`,
 /// `space_environment`, under `home`, from a process that inherited
-/// `inherited`.
+/// `inherited`. An agent served over ACP keeps them in `acp_sessions`.
 fn session_dir(
     settings: &Effective,
-    space_environment: &BTreeMap<String, OsString>,
+    (space_environment, acp_sessions): (&BTreeMap<String, OsString>, Option<&Path>),
     (home, inherited): (&Path, &crate::env::Environment),
     name: &Agent,
 ) -> Result<Option<PathBuf>> {
@@ -250,7 +273,10 @@ fn session_dir(
         .launch(name)
         .environment
         .layer(&mut configured, home);
-    let environment = AgentEnvironment::new(home, &configured, inherited);
+    let environment = AgentEnvironment {
+        acp_sessions,
+        ..AgentEnvironment::new(home, &configured, inherited)
+    };
     transcripts::store(settings.integration(name))
         .map(|store| store.session_dir(&environment))
         .transpose()

@@ -353,7 +353,8 @@ The wrapper writes the conversation to a session file under Shoal's state,
 named by the session's ID in a directory per space, which goes with the space.
 A lookup finds it only in the directory of the space that reported the
 session, so a space never reads another's conversation through an ID they
-share. A lookup that names no space, as an export does, finds none.
+share. A move or an export carries the file of each space it carries, which
+goes to that space's directory on the other machine.
 Shoal stores no conversation otherwise. The file is the session's transcript,
 which `agent-sessions` reads as it reads Claude Code's and Codex's, so apps,
 usage and other machines follow it through the same paths. The wrapper joins
