@@ -281,11 +281,13 @@ pub fn free_number(state: &State) -> SpaceNumber {
     SpaceNumber::smallest_free(held)
 }
 
-/// The smallest number that no worktree here holds.
-pub fn free_worktree_number(state: &State) -> WorktreeNumber {
-    WorktreeNumber::smallest_free(
-        (state.all::<WorkspaceKind>()).map(|workspace| workspace.worktree_number),
-    )
+/// The smallest number that no worktree here holds, nor one of `held`.
+pub fn free_worktree_number(
+    state: &State,
+    held: impl IntoIterator<Item = WorktreeNumber>,
+) -> WorktreeNumber {
+    let worktrees = (state.all::<WorkspaceKind>()).map(|workspace| workspace.worktree_number);
+    WorktreeNumber::smallest_free(worktrees.chain(held))
 }
 
 /// The number of the worktree `id`, while it exists.

@@ -124,6 +124,12 @@ pub(crate) fn forget(tx: &Write<'_>, id: &WorktreeId) {
     tx.remove(&RemovedWorktreeWriter::new(), &Key::new(id.as_str()));
 }
 
+/// The numbers of the removed worktrees, which no other worktree takes
+/// while their records last.
+pub(crate) fn numbers(state: &State) -> impl Iterator<Item = WorktreeNumber> + '_ {
+    (state.all::<RemovedWorktreeKind>()).map(|removed| removed.number)
+}
+
 /// Whether a record keeps the checkpoint of the worktree `id`.
 pub(crate) fn keeps(state: &State, id: &WorktreeId) -> bool {
     read(state, id).is_some()

@@ -1,7 +1,7 @@
-//! Recording a new workspace's worktree: its row, under the next free
-//! number, and its space's write access to it, which the space holds.
+//! Recording a new workspace's worktree: its row, under its number, and its
+//! space's write access to it, which the space holds.
 use anyhow::{Result, ensure};
-use shoal_ids::worktree_ids::WorktreeId;
+use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 use shoal_store::Write;
 use shoal_store::workspace_records::{
     StoredCheckout, StoredHead, StoredWorkspace, WorkspaceRow, WorkspaceWriter,
@@ -22,7 +22,8 @@ fn ensure_worktree_absent(state: &shoal_store::State, id: &WorktreeId) -> Result
     Ok(())
 }
 
-/// Record the worktree of `record`, giving it the next free number, with
+/// Record the worktree of `record`, giving it the number its removal record
+/// keeps when it is restored, else the next free number, with
 /// `base` the worktree whose branch its own builds on and `pending` the
 /// plan of its creation, and give its space write access to it, which the
 /// space holds.
@@ -34,7 +35,7 @@ pub(super) fn record_worktree(
 ) -> Result<()> {
     let id = record.repository.worktree.id.clone();
     ensure_worktree_absent(&tx.state(), &id)?;
-    let number = store::spaces::free_worktree_number(&tx.state());
+    let number = worktree_number(&tx.state(), &id);
     record.identify_worktree(id, number);
     // The worktree starts on its branch, which it has observed.
     let observed = StoredWorkspace {
@@ -62,6 +63,16 @@ pub(super) fn record_worktree(
     let worktree = &record.repository.worktree.id;
     crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
     Ok(())
+}
+
+/// The number of the removed worktree `id` that its restore brings back,
+/// else the smallest that neither a worktree nor a removal record holds.
+fn worktree_number(state: &shoal_store::State, id: &WorktreeId) -> WorktreeNumber {
+    use crate::worktree_removals::records;
+    match records::read(state, id) {
+        Some(removed) => removed.number,
+        None => store::spaces::free_worktree_number(state, records::numbers(state)),
+    }
 }
 
 #[cfg(test)]

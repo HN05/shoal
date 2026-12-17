@@ -81,7 +81,7 @@ pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
         id: workspace.repository.worktree.id.clone(),
         repository_id: workspace.repository_id().clone(),
         path: workspace.path.clone(),
-        worktree_number: crate::spaces::free_worktree_number(&db.state()),
+        worktree_number: crate::spaces::free_worktree_number(&db.state(), []),
         state: workspace.state,
         head: StoredHead::from(workspace.head.clone()),
         checkout: StoredCheckout::Created {

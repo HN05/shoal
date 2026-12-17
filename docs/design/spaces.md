@@ -1433,11 +1433,13 @@ Either way the removal record is keyed by the worktree, not a space: it keeps
 the checkpoint number, branch and base, each access and hold the removal
 ended, and the worker. The worker stays, so a record keyed by the space would
 collide with it. Each other space with access hears that its access ended, and
-the worker's coordinator hears that the worktree went. The record is written once a
-checkpoint keeps the worktree's files, before Git deletes it. A removal that
-fails while the worktree's directory is still there forgets the record, so no
-restore takes a worktree that is here; one that deleted the directory keeps it
-for the retry, since its checkpoint keeps the files.
+the worker's coordinator hears that the worktree went. The record is written
+once a checkpoint keeps the worktree's files, before Git deletes it. A removal
+that fails while the worktree's directory is still there forgets the record, so
+no restore takes a worktree that is here; one that deleted the directory keeps
+it for the retry, since its checkpoint keeps the files. The record also keeps
+the worktree's number, which no new worktree takes while the record lasts, so
+`w12` names one removed worktree and its restore brings the number back.
 
 ## Readers
 
