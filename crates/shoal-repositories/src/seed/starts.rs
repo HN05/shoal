@@ -39,7 +39,7 @@ impl Repositories {
             };
             let slot = self.seeds.slot(&repo.id);
             let _snapshot = slot.snapshot().read().await;
-            let snapshots = layout.snapshots()?;
+            let snapshots = self.snapshots(&layout).await?;
             if snapshots.is_empty() {
                 return Ok(());
             }

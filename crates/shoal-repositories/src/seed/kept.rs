@@ -47,18 +47,18 @@ pub(super) fn retained(older: &[Older]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The older snapshots a new snapshot of the seed worktree, built at `tip`
-/// by `build`, keeps, as [`retained`] picks them. The caller holds the
-/// build slot.
+/// Which of the seed's `snapshots` a new snapshot of the seed `worktree`,
+/// built at `tip` by `build`, keeps, as [`retained`] picks them. The
+/// caller holds the build slot.
 pub(super) async fn retained_beside(
-    layout: &Layout,
+    worktree: &Path,
+    snapshots: Vec<Snapshot>,
     tip: &CommitId,
     build: &Build,
 ) -> Result<Vec<PathBuf>> {
-    let worktree = layout.worktree();
     let mut older = Vec::new();
-    for snapshot in layout.snapshots()? {
-        let changed = git::seed::changed_between(&worktree, snapshot.commit.as_str(), tip.as_str());
+    for snapshot in snapshots {
+        let changed = git::seed::changed_between(worktree, snapshot.commit.as_str(), tip.as_str());
         let same_inputs =
             (changed.await.ok()).map(|changed| !changed.iter().any(|file| build.reads_input(file)));
         older.push(Older {
@@ -70,6 +70,16 @@ pub(super) async fn retained_beside(
 }
 
 impl Repositories {
+    /// Every snapshot of the seed at `layout`, as [`Layout::snapshots`]
+    /// lists them, read on the blocking pool under the stall check of the
+    /// seed directory.
+    pub(super) async fn snapshots(&self, layout: &Layout) -> Result<Vec<Snapshot>> {
+        let path = layout.root().to_owned();
+        let layout = layout.clone();
+        let read = off_runtime::run(move || layout.snapshots());
+        (self.file_access.checked(&self.notifications, &path, read)).await
+    }
+
     /// Delete the kept snapshots of `repo` on the filesystem `device` to
     /// free disk space, unless a worktree clones from a snapshot now.
     /// Returns whether it deleted any.

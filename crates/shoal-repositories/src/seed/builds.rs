@@ -420,7 +420,8 @@ impl Repositories {
             "the seed worktree moved during its build"
         );
         let files = git::seed::unmodified_files(&worktree).await?;
-        let keep = kept::retained_beside(layout, tip, &settings.build).await?;
+        let snapshots = self.snapshots(layout).await?;
+        let keep = kept::retained_beside(&worktree, snapshots, tip, &settings.build).await?;
         let built = (tip.to_owned().into(), settings.to_owned(), toolchains);
         staged.install(layout, built, files, &keep)
     }
