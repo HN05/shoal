@@ -280,7 +280,7 @@ fn memory_outside(mode: &Mode) -> tree_memory::Outside {
 async fn stop_for_pauses(mut pausing: admission::Pausing) {
     loop {
         if let Some(asked) = pausing.changed().await {
-            pausing.stop_instead(asked);
+            pausing.stop_instead(asked, None);
         }
     }
 }

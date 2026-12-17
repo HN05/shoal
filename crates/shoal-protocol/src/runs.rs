@@ -216,6 +216,12 @@ pub enum RunReport {
         memory: ByteCount,
         swapped: ByteCount,
     },
+    /// A pause of the command freed `freed` of the `held` bytes it held in
+    /// RAM, whether or not that was enough for it to stay paused.
+    PauseFreed {
+        held: ByteCount,
+        freed: ByteCount,
+    },
     /// `succeeded` says it exited with status 0, and `curve` holds its
     /// memory and CPU over time. `report` names this report, which the
     /// daemon records once however often the wrapper sends it.

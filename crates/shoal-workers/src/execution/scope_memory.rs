@@ -12,7 +12,7 @@ use shoal_core::process::{control_group, oom, programs::programs};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::{sync::watch, time::Instant};
 
-use super::admission::{PauseRequest, Pausing};
+use super::admission::{Freed, PauseRequest, Pausing};
 use super::curve_reads::{CurveReads, Measured};
 
 /// How often a running command's scope is read.
@@ -160,6 +160,8 @@ impl Reclaim {
     /// the writes. A reclaim that fails, or frees less than half of what
     /// the scope held, as locked pages or full swap leave it, frees too
     /// little, so the holder thaws the scope and stops its command instead.
+    /// One that read the scope after it reports what it freed either way,
+    /// which tells the daemon whether this machine's pauses free memory.
     /// A reclaim whose pause a thaw or a later pause outdated changes
     /// nothing, and the holder drops one a reconnect outdated.
     async fn run(self, reading: Arc<Mutex<Read>>, pausing: Pausing) {
@@ -171,9 +173,7 @@ impl Reclaim {
             anyhow::Ok(resident.map(|resident| (resident, swapped.unwrap_or(0))))
         });
         let left = match reclaimed.await {
-            Ok(Ok(Some((resident, swapped)))) if freed_enough(bytes, resident) => {
-                Some((resident, swapped))
-            }
+            Ok(Ok(Some(left))) => Some(left),
             _ => None,
         };
         let read = reading.lock().expect("scope reads do not panic");
@@ -181,16 +181,15 @@ impl Reclaim {
             return;
         }
         match left {
-            Some((resident, swapped)) => pausing.reclaimed(resident, swapped, self.asked.pause),
-            None => pausing.stop_instead(self.asked),
+            Some((resident, swapped)) if Freed::of(bytes, resident).is_enough() => {
+                pausing.reclaimed(bytes, (resident, swapped), self.asked.pause);
+            }
+            Some((resident, _)) => {
+                pausing.stop_instead(self.asked, Some(Freed::of(bytes, resident)));
+            }
+            None => pausing.stop_instead(self.asked, None),
         }
     }
-}
-
-/// Whether a reclaim of a scope that held `held` bytes, which leaves
-/// `resident` in RAM, freed at least half of it.
-fn freed_enough(held: u64, resident: u64) -> bool {
-    resident <= held / 2
 }
 
 /// Resolves once `pausing` asks the command to pause, with the pause, or
@@ -289,7 +288,7 @@ impl Read {
             .filter(|_| !pausing.stops())
             .filter(|scope| control_group::freeze(scope, true).unwrap_or(false));
         let Some(scope) = frozen.cloned() else {
-            pausing.stop_instead(asked);
+            pausing.stop_instead(asked, None);
             return None;
         };
         self.paused = true;

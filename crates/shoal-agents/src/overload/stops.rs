@@ -170,7 +170,7 @@ impl Agents {
         pressed: Pressed,
     ) -> bool {
         let pause_swap = match pauses(pressure, pressed) {
-            true => daemon.memory().disk_swap_free(),
+            true => (self.agent_queue).pause_room(daemon.memory().disk_swap_free()),
             false => 0,
         };
         while !runs.is_empty() {

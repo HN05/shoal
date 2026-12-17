@@ -420,12 +420,16 @@ impl Pausing {
 
     /// Have the holder stop the command where it cannot carry out the
     /// pause `asked` for, as protection stops it, unless a reconnect
-    /// outdated that pause.
-    pub(super) fn stop_instead(&self, asked: PauseRequest) {
+    /// outdated that pause, with what the pause `freed` where it was
+    /// measured.
+    pub(super) fn stop_instead(&self, asked: PauseRequest, freed: Option<Freed>) {
         let PauseRequest { reason, pause } = asked;
         let outcome = PauseOutcome::Stops { reason };
-        self.reports
-            .send_replace(Some(PauseReport { pause, outcome }));
+        self.reports.send_replace(Some(PauseReport {
+            pause,
+            outcome,
+            freed,
+        }));
     }
 
     /// Report that the paused command holds `bytes` in swap.
@@ -444,23 +448,53 @@ impl Pausing {
     }
 
     /// Report that the reclaim of `pause` pushed the command's memory to
-    /// swap, leaving it `memory` bytes in RAM and `swapped` in swap. The
-    /// readings change first, so no usage report after the reclaim's
-    /// carries older ones.
-    pub(super) fn reclaimed(&self, memory: u64, swapped: u64, pause: u64) {
+    /// swap, leaving it `memory` bytes in RAM of the `held` it held before,
+    /// and `swapped` in swap. The readings change first, so no usage report
+    /// after the reclaim's carries older ones.
+    pub(super) fn reclaimed(&self, held: u64, (memory, swapped): (u64, u64), pause: u64) {
         self.using.send_replace(memory);
         self.swapped.send_replace(swapped);
         let outcome = PauseOutcome::Reclaimed { memory, swapped };
-        self.reports
-            .send_replace(Some(PauseReport { pause, outcome }));
+        let freed = Freed::of(held, memory);
+        self.reports.send_replace(Some(PauseReport {
+            pause,
+            outcome,
+            freed: Some(freed),
+        }));
     }
 }
 
-/// How the scope carried out a pause, and which pause it served.
+/// What a pause freed: `freed` of the `held` bytes the command held in RAM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Freed {
+    held: u64,
+    freed: u64,
+}
+
+impl Freed {
+    /// What a pause freed of the `held` bytes, which leaves `resident` in
+    /// RAM.
+    pub(super) fn of(held: u64, resident: u64) -> Self {
+        Self {
+            held,
+            freed: held.saturating_sub(resident),
+        }
+    }
+
+    /// Whether the pause freed enough to stand: at least half of what the
+    /// command held. Locked pages or full swap leave less.
+    pub(super) fn is_enough(self) -> bool {
+        self.held.saturating_sub(self.freed) <= self.held / 2
+    }
+}
+
+/// How the scope carried out a pause, which pause it served, and what the
+/// pause freed where that was measured.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct PauseReport {
     pause: u64,
     outcome: PauseOutcome,
+    freed: Option<Freed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -477,9 +511,8 @@ enum PauseOutcome {
 /// `current`: nothing for a pause a thaw, a later pause or a reconnect
 /// outdated. The holder reads it in the task that takes reconnects, so
 /// none outdates the pause between this check and what follows.
-fn current_outcome(report: Option<PauseReport>, current: Option<u64>) -> Option<PauseOutcome> {
-    let report = report.filter(|report| Some(report.pause) == current)?;
-    Some(report.outcome)
+fn current_report(report: Option<PauseReport>, current: Option<u64>) -> Option<PauseReport> {
+    report.filter(|report| Some(report.pause) == current)
 }
 
 /// What a run's holder reports to the daemon or acts on as it changes:
@@ -769,16 +802,21 @@ impl Holding {
                 }
                 Ok(()) = reads.reported.changed() => {
                     let report = reads.reported.borrow_and_update().clone();
-                    match current_outcome(report, self.current_pause()) {
-                        Some(PauseOutcome::Reclaimed { memory, swapped }) => {
-                            let reclaimed = RunReport::Reclaimed {
-                                memory: ByteCount(memory),
-                                swapped: ByteCount(swapped),
-                            };
-                            let _ = link.report(reclaimed).await;
+                    if let Some(report) = current_report(report, self.current_pause()) {
+                        if let Some(Freed { held, freed }) = report.freed {
+                            let freed = RunReport::PauseFreed { held: ByteCount(held), freed: ByteCount(freed) };
+                            let _ = link.report(freed).await;
                         }
-                        Some(PauseOutcome::Stops { reason }) => self.stop(reason),
-                        None => {}
+                        match report.outcome {
+                            PauseOutcome::Reclaimed { memory, swapped } => {
+                                let reclaimed = RunReport::Reclaimed {
+                                    memory: ByteCount(memory),
+                                    swapped: ByteCount(swapped),
+                                };
+                                let _ = link.report(reclaimed).await;
+                            }
+                            PauseOutcome::Stops { reason } => self.stop(reason),
+                        }
                     }
                 }
                 tokens = tokens_changed(&mut reads.tokens) => {

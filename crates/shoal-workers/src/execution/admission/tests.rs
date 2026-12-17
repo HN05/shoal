@@ -243,7 +243,7 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
         pauses: Arc::new(AtomicU64::new(3)),
         stops: false,
     };
-    pausing.reclaimed(1 << 30, 5 << 30, pausing.pause());
+    pausing.reclaimed(6 << 30, (1 << 30, 5 << 30), pausing.pause());
     // A usage report the holder sends from now on carries the reclaim's
     // readings, and the report names the pause it served.
     assert_eq!(*using_now.borrow(), 1 << 30);
@@ -254,6 +254,10 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
             memory: 1 << 30,
             swapped: 5 << 30,
         },
+        freed: Some(Freed {
+            held: 6 << 30,
+            freed: 5 << 30,
+        }),
     };
     assert_eq!(*reported.borrow(), Some(expected));
 }
@@ -265,14 +269,16 @@ fn a_pause_report_counts_only_for_the_pause_the_run_is_in() {
     };
     let report = PauseReport {
         pause: 4,
-        outcome: stops.clone(),
+        outcome: stops,
+        freed: None,
     };
-    assert_eq!(current_outcome(Some(report.clone()), Some(4)), Some(stops));
+    let current = current_report(Some(report.clone()), Some(4));
+    assert_eq!(current.as_ref(), Some(&report));
     // A reconnect counted a pause after it before the holder read it, so
     // the failed reclaim stops nothing the new daemon admitted.
-    assert_eq!(current_outcome(Some(report.clone()), Some(5)), None);
-    assert_eq!(current_outcome(Some(report), None), None, "the run ended");
-    assert_eq!(current_outcome(None, Some(4)), None);
+    assert_eq!(current_report(Some(report.clone()), Some(5)), None);
+    assert_eq!(current_report(Some(report), None), None, "the run ended");
+    assert_eq!(current_report(None, Some(4)), None);
 }
 
 #[test]
@@ -299,4 +305,12 @@ async fn a_signal_after_listening_ends_the_wait_before_it_is_polled() {
     rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
         .unwrap();
     assert_eq!(bounded(interrupts.received()).await, "terminated");
+}
+
+#[test]
+fn a_pause_needs_to_free_at_least_half_of_what_the_command_held() {
+    let left = |resident| Freed::of(8 << 30, resident).is_enough();
+    assert!(left(1 << 30));
+    assert!(left(4 << 30));
+    assert!(!left(5 << 30), "locked pages or full swap");
 }

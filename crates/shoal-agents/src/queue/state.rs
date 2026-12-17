@@ -93,6 +93,8 @@ pub struct AgentQueue {
     /// What the latest admission pass found of the running work that is no
     /// command or seed build, which protection's thread weighs.
     passed: StdMutex<overruns::Passed>,
+    /// What this machine's pauses freed, by which it offers pauses.
+    pause_yields: StdMutex<pause_yields::PauseYields>,
 }
 
 /// A forge blocker of the pooled start that the hub offers as an entry.
@@ -1588,6 +1590,7 @@ mod arrivals;
 mod forecasts;
 mod jobs;
 mod overruns;
+mod pause_yields;
 mod running;
 pub use arrivals::Place;
 pub use jobs::{JobRun, JobserverKnown};

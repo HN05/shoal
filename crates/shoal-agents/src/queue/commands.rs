@@ -315,6 +315,9 @@ impl Link {
                     Some(Ok(RunReport::Reclaimed { memory, swapped })) => {
                         admission.reclaimed(memory.0, swapped.0);
                     }
+                    Some(Ok(RunReport::PauseFreed { held, freed })) => {
+                        agents.agent_queue.count_pause(held.0, freed.0);
+                    }
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }

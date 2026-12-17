@@ -529,6 +529,14 @@ only a scope freezes, one whose reclaim frees less than half of what it held,
 which thaws first, and one in a terminal's foreground, since a frozen
 foreground job takes no interrupt the terminal sends.
 
+A machine whose pauses free too little stops commands instead. Each pause
+the wrapper measures reports what it freed of what the command held in RAM.
+The daemon keeps a running share of these, each new pause weighing a
+quarter. Once three pauses have counted and the share falls below half,
+displacement and protection stop commands rather than pause them. The share
+lasts a day past its latest pause, so a machine that stopped pausing tries
+pauses again then. A daemon restart forgets it.
+
 Until its wrapper reports that the reclaim ended, a paused command neither
 resumes nor gives more back, so no pass undoes or stops a pause before it has
 freed anything. Once the reclaim ends, it gives what stays in RAM back by a
