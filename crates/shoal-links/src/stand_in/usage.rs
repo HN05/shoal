@@ -1,4 +1,3 @@
-//! The memory spaces' processes use, which never rises during a call.
 use shoal_ids::space_ids::SpaceId;
 
 use super::StandIn;

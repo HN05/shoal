@@ -1,4 +1,3 @@
-//! The workspaces the test records.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -27,13 +26,11 @@ impl Spaces for StandIn {
         Box::pin(async { Ok(space) })
     }
 
-    /// Every recorded worktree is the workspace's own, unless it moved.
     fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
         let verified = self.ensure_in_place(&space.id);
         Box::pin(async { verified })
     }
 
-    /// A selection takes none of a space's items.
     fn select_items<'a>(
         &'a self,
         space: &'a LinkSpace,
@@ -73,7 +70,6 @@ impl Spaces for StandIn {
         Absent.workspaces_within(root)
     }
 
-    /// Every recorded worktree is the workspace's own, unless it moved.
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
         let verified = self.ensure_in_place(&workspace.id);
         Box::pin(async { verified })
@@ -99,7 +95,6 @@ impl Spaces for StandIn {
         Absent.available_branch(id, name, reserved)
     }
 
-    /// No recorded workspace is at a commit of a fork's PR.
     fn pull_workspace<'a>(
         &'a self,
         _: &'a RepositoryId,

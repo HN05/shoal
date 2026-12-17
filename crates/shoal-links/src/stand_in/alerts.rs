@@ -1,4 +1,3 @@
-//! The alerts the test's requests sent.
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::About;
 use shoal_ids::space_ids::SpaceId;
@@ -7,8 +6,6 @@ use shoal_protocol::alerts::AlertKind;
 use super::StandIn;
 use crate::daemon::Alerts;
 
-/// An alert the stand-in took. `agent` names the space whose agent heard
-/// it; without one, the user or a coordinator heard it about `about`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told {
     pub agent: Option<SpaceId>,

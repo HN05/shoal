@@ -1,4 +1,3 @@
-//! The settings under the config the test gives.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::Effective;

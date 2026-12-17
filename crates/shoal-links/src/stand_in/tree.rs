@@ -1,4 +1,3 @@
-//! The tree of spaces, for the tests whose spaces are all at its top.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::SpaceRef;
@@ -7,8 +6,6 @@ use shoal_store::tree::OwnAgents;
 
 use crate::daemon::TreeRecords;
 
-/// Spaces none of which is below another, so each receives only its own
-/// activity and none receives another's on its behalf.
 pub struct Apart;
 
 impl TreeRecords for Apart {

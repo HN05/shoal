@@ -1,5 +1,3 @@
-//! No reviews: no head the test polls carries a review status, and no
-//! PR has published findings.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::Effective;

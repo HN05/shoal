@@ -1,6 +1,3 @@
-//! The records of other subsystems that the links' tests stand in for:
-//! every space takes link changes but a workspace whose recorded state
-//! refuses them.
 use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
@@ -12,14 +9,11 @@ use crate::daemon::{
     SpaceRecords, TreeRecords,
 };
 
-/// One stand-in per role of the records the tests reach, `Absent` unless
-/// a test supplies it.
 pub struct StandInRecords {
     pub ready_marks: Box<dyn ReadyMarkRecords>,
     pub bases: Box<dyn BaseRecords>,
     pub tree: Box<dyn TreeRecords>,
     pub alerts: Box<dyn AlertRecords>,
-    /// The spaces whose work is done.
     pub done: HashSet<SpaceId>,
 }
 
