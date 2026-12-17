@@ -390,7 +390,7 @@ impl Runner {
         // took another job, may find that runner still registered.
         let claim_id: String = claim.entry.id.as_str().chars().take(8).collect();
         let name = format!("shoal-{}-{claim_id}", hostname());
-        let cache = self.actions_cache.job_cache();
+        let cache = self.actions_cache.job_cache(&claim.entry.id);
         let launch = JobLaunch {
             runner: claim.registration.runner.as_ref(),
             program: &program,

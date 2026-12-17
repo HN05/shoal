@@ -17,7 +17,7 @@ use tokio::net::{TcpListener, TcpStream};
 use super::{
     endpoint::{self, Endpoint},
     routes::{Route, route},
-    signed::signer,
+    signed::signed,
 };
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
@@ -119,15 +119,18 @@ async fn answer(
     let uri = request.uri();
     let route = route(request.method(), uri.path(), uri.query())
         .ok_or_else(|| refuse(StatusCode::NOT_FOUND, "no such route"))?;
-    let secret = endpoint.secret.expose().as_bytes();
-    let signer = signer(request.headers(), secret, UnixTime::now())
+    let signed_request = signed(request.headers(), UnixTime::now())
         .ok_or_else(|| refuse(StatusCode::FORBIDDEN, "the request is not signed"))?;
-    let job = (runner.signed_job(daemon, &signer).await?).ok_or_else(|| {
-        refuse(
-            StatusCode::FORBIDDEN,
-            "no job of this machine runs that run",
-        )
-    })?;
+    let job = (runner
+        .signed_job(daemon, &signed_request, &endpoint.secret)
+        .await?)
+        .ok_or_else(|| {
+            refuse(
+                StatusCode::FORBIDDEN,
+                "no job of this machine signed the request",
+            )
+        })?;
+    let signer = signed_request.signer;
     match route {
         Route::Find { keys, version } => restore::find(&job, &signer, &keys, &version).await,
         Route::Download(id) => restore::download(&job, id).await,

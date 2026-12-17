@@ -3,21 +3,22 @@ use shoal_core::caches::Layout;
 use shoal_git::default_branch::{self, DefaultBranchLookup};
 
 use super::{
-    super::{Job, entries::Entries, scopes::scopes, signed::Signer},
+    super::{Job, endpoint::Secret, entries::Entries, scopes::scopes, signed::Signed},
     blocking,
 };
 use crate::{Runner, daemon::Daemon, jobs::claimed::ClaimedJob};
 
 impl Runner {
-    /// The job of this machine whose run `signer` names, with its
+    /// The job of this machine that signed `request`, with its
     /// repository's entries and its scopes.
     pub(super) async fn signed_job(
         &self,
         daemon: &dyn Daemon,
-        signer: &Signer,
+        request: &Signed,
+        secret: &Secret,
     ) -> Result<Option<Job>> {
         let claims = self.claimed_jobs().await?;
-        let Some(claim) = signed_claim(&claims, signer) else {
+        let Some(claim) = signed_claim(&claims, request, secret) else {
             return Ok(None);
         };
         let repository = daemon
@@ -37,11 +38,17 @@ impl Runner {
     }
 }
 
-/// The claim among `claims` of the run `signer` names in its repository.
-fn signed_claim<'a>(claims: &'a [ClaimedJob], signer: &Signer) -> Option<&'a ClaimedJob> {
+/// The claim among `claims` whose job signed `request` with its own
+/// secret, derived from the server's `secret`.
+fn signed_claim<'a>(
+    claims: &'a [ClaimedJob],
+    request: &Signed,
+    secret: &Secret,
+) -> Option<&'a ClaimedJob> {
     claims.iter().find(|claim| {
-        claim.job.job.run.get().to_string() == signer.run
-            && claim.job.run.url.repository().path == signer.repository
+        claim.job.job.run.get().to_string() == request.signer.run
+            && claim.job.run.url.repository().path == request.signer.repository
+            && request.is_signed_with(secret.for_job(&claim.id).expose().as_bytes())
     })
 }
 

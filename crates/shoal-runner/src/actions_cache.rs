@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 use shoal_core::caches::{ACTIONS_CACHE, Layout};
 use shoal_forge::ci::runner::JobCache;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::model::Repository;
 
 use entries::Entries;
@@ -36,16 +37,17 @@ impl ActionsCache {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(endpoint);
     }
 
-    /// The server a job's runner forwards its cache requests to, with the
-    /// secret it signs them with; none until the server listens.
-    pub fn job_cache(&self) -> Option<JobCache> {
+    /// The server the runner of `claim`'s job forwards its cache requests
+    /// to, with the job's secret it signs them with; none until the server
+    /// listens.
+    pub fn job_cache(&self, claim: &QueueEntryId) -> Option<JobCache> {
         let endpoint = self
             .endpoint
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         endpoint.as_ref().map(|endpoint| JobCache {
             server: endpoint.url(),
-            secret: endpoint.secret.expose().to_owned(),
+            secret: endpoint.secret.for_job(claim).expose().to_owned(),
         })
     }
 }
