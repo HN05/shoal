@@ -1816,3 +1816,21 @@ fn a_set_names_a_space_only_the_daemon_resolves() {
     let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
     assert!(typed.daemon_resolves_target);
 }
+
+#[test]
+fn a_launchs_items_complete_from_the_repository_it_goes_in() {
+    let words: Vec<OsString> = "shoal start --parent s2 --ci ci"
+        .split(' ')
+        .map(OsString::from)
+        .collect();
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+    let path = std::path::Path::new("/work/parent");
+    let workspace = shoal_protocol::test_support::workspace("parent", "other", "parent", path);
+    let mut parent = shoal_protocol::test_support::space(&workspace);
+    parent.number = SpaceNumber::from(2);
+    let repository = typed.items_repository(&Spaces(vec![parent])).unwrap();
+    assert!(
+        matches!(&repository, Some(shoal_protocol::repository::Selector::Id(id)) if id.as_str() == "other"),
+        "{repository:?}"
+    );
+}

@@ -7,6 +7,8 @@ use shoal_selectors::{Accepts, Kind, Names, Selector, Typing, Word};
 
 use super::super::typed::Typed;
 use crate::client::connection::CommandPaths;
+use crate::model::Spaces;
+use shoal_protocol::repository::Selector as RepositorySelector;
 
 /// The kinds whose items, typed without their owner, take it from the
 /// space the command acts in: its repository or the space itself.
@@ -83,28 +85,38 @@ impl Typed {
         if kinds.is_empty() {
             return Ok(Vec::new());
         }
-        let context = match alone && kinds.iter().any(|kind| IN_CONTEXT.contains(kind)) {
-            true => self.context_space(paths).await?,
+        let spaces = match alone && kinds.iter().any(|kind| IN_CONTEXT.contains(kind)) {
+            true => Some(crate::client::spaces::list(paths, Question::Read).await?),
             false => None,
         };
-        let repository = match self.repository.clone().filter(|_| alone) {
-            Some(name) => Some(crate::repository::named_in(
-                name,
-                self.directory.as_deref(),
-            )?),
-            None => None,
+        let (context, repository) = match &spaces {
+            Some(spaces) => {
+                let acting = self.acting_space(self.workspace.as_ref(), spaces);
+                let context = acting.map(|space| SpaceSelector::id(&space.id));
+                (context, self.items_repository(spaces)?)
+            }
+            None => (None, None),
         };
         let named =
             crate::client::spaces::selector_candidates(paths, kinds, owner, context, repository);
         Ok(named.await?.iter().map(entity_candidate).collect())
     }
 
-    /// The space a selector without its owner takes its owner from: the
-    /// one the command acts in.
-    async fn context_space(&self, paths: &CommandPaths) -> Result<Option<SpaceSelector>> {
-        let spaces = crate::client::spaces::list(paths, Question::Read).await?;
-        let acting = self.acting_space(self.workspace.as_ref(), &spaces);
-        Ok(acting.map(|space| SpaceSelector::id(&space.id)))
+    /// The repository whose issues, PRs and CI runs complete without an
+    /// owner where the line decides it, among the `spaces` listed: the one
+    /// `--repo` names, else that of the space a launch goes in, such as
+    /// `--parent`'s; none leaves it to the space the command acts in.
+    pub(in crate::cli::completion) fn items_repository(
+        &self,
+        spaces: &Spaces,
+    ) -> Result<Option<RepositorySelector>> {
+        if let Some(name) = self.repository.clone() {
+            let named = crate::repository::named_in(name, self.directory.as_deref())?;
+            return Ok(Some(named));
+        }
+        let launch = [&self.in_workspace, &self.parent, &self.copy].map(Option::as_ref);
+        let launched = super::launch_repository(None, launch, spaces)?;
+        Ok(launched.map(RepositorySelector::from))
     }
 }
 
