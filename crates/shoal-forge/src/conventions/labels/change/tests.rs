@@ -306,7 +306,7 @@ fn forgejo_serving(version: &str, created_exclusive: bool) -> Server {
 }
 
 #[tokio::test]
-async fn forgejo_sets_exclusivity_only_where_the_server_serves_it() {
+async fn forgejo_plans_and_sets_exclusivity_only_where_the_server_serves_it() {
     let new = NewLabel {
         exclusive: Some(true),
         ..NewLabel::named("kind/bug")
@@ -318,12 +318,15 @@ async fn forgejo_sets_exclusivity_only_where_the_server_serves_it() {
     assert_eq!(sent(&current, "POST")[0].1["exclusive"], true);
     let old = forgejo_serving("1.18.5", false);
     let repo = repo_on(&old, ForgeKind::Forgejo, "team/repo");
-    let refused = repo.create_label(&agent_on(&old, "agent"), &new).await;
-    let refused = refused.unwrap_err();
-    assert!(
-        refused.downcast_ref::<Unsupported>().is_some(),
-        "{refused:#}"
-    );
+    let agent = agent_on(&old, "agent");
+    let planned = repo.planned_label(&agent, &new).await.unwrap_err();
+    let refused = repo.create_label(&agent, &new).await.unwrap_err();
+    for refusal in [planned, refused] {
+        assert!(
+            refusal.downcast_ref::<Unsupported>().is_some(),
+            "{refusal:#}"
+        );
+    }
     assert_eq!(writes(&old), 0);
 }
 
@@ -378,4 +381,49 @@ async fn bitbucket_refuses_label_changes_without_asking() {
     let message = format!("{:#}", refused.unwrap_err());
     assert!(message.contains("Bitbucket has no labels"), "{message}");
     assert!(server.received().is_empty());
+}
+
+fn named_repo(kind: ForgeKind, host: &str) -> ForgeRepo {
+    let mut repo = ForgeRepo::host(host, "https", kind);
+    repo.path = "team/repo".into();
+    repo
+}
+
+#[test]
+fn a_created_label_on_gitlab_takes_the_exclusivity_its_name_gives() {
+    let repo = named_repo(ForgeKind::GitLab, "gitlab.com");
+    let scoped = repo.created_label(&NewLabel::named("priority::high"));
+    assert!(scoped.unwrap().exclusive);
+    let plain = NewLabel {
+        exclusive: Some(true),
+        ..NewLabel::named("priority/high")
+    };
+    let refused = repo.created_label(&plain).unwrap_err();
+    assert!(
+        refused.downcast_ref::<Unsupported>().is_some(),
+        "{refused:#}"
+    );
+}
+
+#[test]
+fn an_edited_label_keeps_what_the_edit_leaves_out() {
+    let repo = named_repo(ForgeKind::Forgejo, "codeberg.org");
+    let current = Label {
+        exclusive: true,
+        ..identified(1, "type/bug", "#d73a4a", "Something is broken").label
+    };
+    let edit = LabelEdit {
+        name: Some("type/defect".into()),
+        description: Some(String::new()),
+        ..LabelEdit::default()
+    };
+    let edited = repo.edited_label(&current, &edit).unwrap();
+    assert_eq!(
+        edited,
+        Label {
+            name: "type/defect".into(),
+            description: String::new(),
+            ..current
+        }
+    );
 }

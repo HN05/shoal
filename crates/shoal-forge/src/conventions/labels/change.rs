@@ -17,7 +17,7 @@ use shoal_forge_types::{
     conventions::labels::{
         Identified, Label, LabelSource,
         change::{LabelColor, LabelEdit, NewLabel},
-        check_free, check_unchanged,
+        check_free, check_unchanged, target,
     },
     raw::HttpMethod,
 };
@@ -87,6 +87,93 @@ impl ForgeRepo {
         self.write_label(account, &request, exclusive).await
     }
 
+    /// The label creating `new` would make, refusing what creating it now
+    /// would refuse. Changes nothing.
+    pub async fn planned_label(&self, account: &Account, new: &NewLabel) -> Result<Label> {
+        let label = self.created_label(new)?;
+        let labels = self.identified_labels(account).await?;
+        check_free(
+            &labels,
+            &new.name,
+            self.kind().label_names_fold_case(),
+            None,
+        )?;
+        (self.exclusive_field(account, new.exclusive, &new.name, false)).await?;
+        Ok(label)
+    }
+
+    /// The repository's own label `name` names, and the label `edit` would
+    /// make of it, refusing what editing it now would refuse. Changes
+    /// nothing.
+    pub async fn planned_edit(
+        &self,
+        account: &Account,
+        name: &str,
+        edit: &LabelEdit,
+    ) -> Result<(Identified, Label)> {
+        let labels = self.identified_labels(account).await?;
+        let fold_case = self.kind().label_names_fold_case();
+        let current = target(&labels, name, fold_case)?;
+        let edited = self.edited_label(&current.label, edit)?;
+        if edited.name != current.label.name {
+            check_free(&labels, &edited.name, fold_case, Some(current.id))?;
+        }
+        let current_exclusive = current.label.exclusive;
+        (self.exclusive_field(account, edit.exclusive, &edited.name, current_exclusive)).await?;
+        Ok((current, edited))
+    }
+
+    /// The label `new` makes, refusing what creating it would refuse
+    /// before the forge reads its labels.
+    fn created_label(&self, new: &NewLabel) -> Result<Label> {
+        new.check()?;
+        Ok(Label {
+            name: new.name.clone(),
+            description: new.description.clone(),
+            color: new.color.hash_prefixed(),
+            exclusive: self.resulting_exclusivity(new.exclusive, &new.name, false)?,
+            source: LabelSource::Repository,
+        })
+    }
+
+    /// The label `edit` makes of `current`, refusing what editing it would
+    /// refuse before the forge reads its labels.
+    fn edited_label(&self, current: &Label, edit: &LabelEdit) -> Result<Label> {
+        edit.check(&current.name)?;
+        let name = edit.name.clone().unwrap_or_else(|| current.name.clone());
+        let exclusive = self.resulting_exclusivity(edit.exclusive, &name, current.exclusive)?;
+        Ok(Label {
+            description: (edit.description.clone()).unwrap_or_else(|| current.description.clone()),
+            color: (edit.color.as_ref())
+                .map_or_else(|| current.color.clone(), LabelColor::hash_prefixed),
+            name,
+            exclusive,
+            source: current.source,
+        })
+    }
+
+    /// Whether a label named `name` is exclusive once `requested` applies
+    /// to it, from `current`: a forge without the setting derives it from
+    /// the name and refuses a request against that.
+    fn resulting_exclusivity(
+        &self,
+        requested: Option<bool>,
+        name: &str,
+        current: bool,
+    ) -> Result<bool> {
+        if self.supports(Capability::ExclusiveLabels) {
+            return Ok(requested.unwrap_or(current));
+        }
+        let derived = self.kind().exclusive_label(name, &Value::Null);
+        match requested {
+            Some(requested) if requested != derived => Err(capability::unsupported(
+                &self.kind(),
+                Capability::ExclusiveLabels,
+            )),
+            _ => Ok(derived),
+        }
+    }
+
     /// The exclusivity to send: none when the label already has the setting
     /// asked for, or when the forge derives it from the name as asked.
     async fn exclusive_field(
@@ -100,13 +187,7 @@ impl ForgeRepo {
             return Ok(None);
         };
         if !self.supports(Capability::ExclusiveLabels) {
-            let derived = self.kind().exclusive_label(name, &Value::Null);
-            if requested != derived {
-                return Err(capability::unsupported(
-                    &self.kind(),
-                    Capability::ExclusiveLabels,
-                ));
-            }
+            self.resulting_exclusivity(Some(requested), name, current)?;
             return Ok(None);
         }
         if requested == current {
