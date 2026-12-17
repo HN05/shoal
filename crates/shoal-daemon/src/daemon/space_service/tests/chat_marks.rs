@@ -464,3 +464,25 @@ async fn a_marked_alert_to_another_machine_takes_no_files() {
     let error = marked.await.unwrap_err().to_string();
     assert!(error.contains("machine desk"), "{error}");
 }
+
+#[tokio::test]
+async fn a_marked_post_keeps_what_its_text_references_outside_code() {
+    let tree = tree().await;
+    let thread = tree.thread("Which cache?").await;
+    tree.mark_post(&thread).await;
+    (tree.parent)
+        .end_turn(&tree.manager, "\n    [[s99]]\nSee [[.]]")
+        .await;
+    let number = ThreadNumber::Full(thread.number);
+    let read = (tree.manager.coordination).thread(&*tree.manager, Caller::root(), number);
+    let read = read.await.unwrap();
+    let post = read.posts.iter().find(|post| post.in_chat).unwrap();
+    let written: Vec<&str> = post
+        .mentions()
+        .map(|mention| mention.written.as_str())
+        .collect();
+    assert_eq!(
+        (post.post.text.as_str(), written),
+        ("    [[s99]]\nSee [[.]]", vec!["."])
+    );
+}

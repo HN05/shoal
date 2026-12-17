@@ -58,7 +58,7 @@ fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
             crate::validate::MAX_MESSAGE_LEN,
         ),
         AlertTarget::Space { .. } | AlertTarget::All { .. } => (
-            blank_lines_trimmed(&text).to_owned(),
+            shoal_text::blank_lines_trimmed(&text).to_owned(),
             crate::validate::MAX_AGENT_MESSAGE_LEN,
         ),
     };
@@ -66,15 +66,6 @@ fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
         "" => super::WROTE_IN_CHAT.to_owned(),
         _ => shoal_text::cut_bytes(text, max),
     }
-}
-
-/// `text` without its leading blank lines and trailing whitespace. Its
-/// first line keeps its indentation, which can make it Markdown code.
-fn blank_lines_trimmed(text: &str) -> &str {
-    let text = text.trim_end();
-    let first = text.len() - text.trim_start().len();
-    let line = text[..first].rfind('\n').map_or(0, |newline| newline + 1);
-    &text[line..]
 }
 
 /// The text of the alert the final message `message` of `caller`'s turn
@@ -276,7 +267,7 @@ fn recorded_here(recipients: &MarkedRecipients, sent: Option<Sent>) -> Vec<i64> 
 }
 
 /// The caller the marked turn sends as.
-fn agent_caller(space_id: SpaceId, turn: ExecutionId) -> Caller {
+pub(super) fn agent_caller(space_id: SpaceId, turn: ExecutionId) -> Caller {
     Caller {
         execution: Some(ScopedExecution {
             id: turn,

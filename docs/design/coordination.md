@@ -543,24 +543,30 @@ two alerts.
 `shoal-protocol` renders a text with its references as plain text, which the
 CLI, Quay and the hooks that deliver alerts to agents share: each `[[selector]]`
 becomes the selector the reader reads, with what it named, such as
-`pr42 (Fix login, open)`, and an escaped one drops its backslash. A post, note, comment or alert sent to another
-machine's space, or an alert passed up to a coordinator there, goes there
-rendered with whole selectors, since that machine cannot read the writer's
-context. The request says it was written in plain text, so that machine
-parses no reference in it, even one an entity's name holds. The user's one-line notice of a post renders its references before
-joining the post's lines, since joining them can change what Markdown reads
-as code, and so carries no references to render again. A quoted post of
-several lines starts a block of its own after its author, and one whose
-backtick pairs with none ends its paragraph, so the alert's own text cannot
-make its references code. A reference to a post or review of an issue or PR
-is refused when that issue or PR cannot be read. A chat's final message sent
-up as one line has its references written out before its lines are joined,
-for the same reason. One sent down keeps its first line's indentation, which
-can make that line code.
+`pr42 (Fix login, open)`, and an escaped one drops its backslash. A reference
+to a post or review of an issue or PR is refused when that issue or PR cannot
+be read.
 
-The forge's comments keep plain text. So do a reviewer's findings and a post
-made from a turn's final message: Shoal records them without resolving their
-references. Text that Shoal relays
+A post, note, comment or alert sent to another machine's space, or an alert
+passed up to a coordinator there, goes there rendered with whole selectors,
+since that machine cannot read the writer's context. The request says it was
+written in plain text, so that machine parses no reference in it, even one an
+entity's name holds.
+
+Joining and quoting keep each text's code where its writer put it. A text
+joined into one line, such as the user's notice of a post or a chat's final
+message sent up, has its references rendered first, since joining its lines
+can change what Markdown reads as code. A quoted post of several lines starts
+a block of its own after its author, and one whose backtick pairs with none
+ends its paragraph, so the alert's own text cannot make its references code.
+
+A chat's final message sent down, or posted in a thread, keeps its first
+line's indentation, which can make that line code. A post made from a turn's
+final message resolves its references as the turn, when the turn ends. One
+that names nothing leaves the post unsent, which Shoal tells the agent.
+
+The forge's comments keep plain text. So do a reviewer's findings, which
+Shoal records without resolving their references. Text that Shoal relays
 from an agent it runs through ACP, such as a question for the user, is
 plain text too, since that agent was never told of references.
 

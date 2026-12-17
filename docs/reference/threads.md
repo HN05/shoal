@@ -295,8 +295,10 @@ agent. Shoal refuses it for other agents.
 
 The command marks the agent's current turn, and a daemon restart keeps the
 mark. When the turn ends, the `Stop` hook passes the turn's final message,
-which becomes the post. A turn without a final message, as from a hook that
-does not pass one, posts that the agent wrote in its chat.
+which becomes the post. Shoal resolves its references then, in the agent's
+space, and tells the agent when one names nothing and the post goes unsent.
+A turn without a final message, as from a hook that does not pass one, posts
+that the agent wrote in its chat.
 
 A turn has one mark, a post's or an [alert's](alerts.md). Another `--in-chat`
 in the same turn replaces the earlier mark, and the command names it.

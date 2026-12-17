@@ -1,5 +1,5 @@
 //! Cutting text to a length in bytes or terminal columns, keeping whole
-//! grapheme clusters.
+//! grapheme clusters, and trimming it.
 use std::borrow::Cow;
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -37,6 +37,15 @@ pub fn cut_middle(text: &str, max: usize) -> Cow<'_, str> {
     let start = prefix_bytes(text, kept);
     let end = suffix_bytes(text, kept).trim_start_matches([' ', '\t']);
     format!("{}{end}", marked(start)).into()
+}
+
+/// `text` without its leading blank lines and trailing whitespace. Its
+/// first line keeps its indentation, which can make it Markdown code.
+pub fn blank_lines_trimmed(text: &str) -> &str {
+    let text = text.trim_end();
+    let first = text.len() - text.trim_start().len();
+    let line = text[..first].rfind('\n').map_or(0, |newline| newline + 1);
+    &text[line..]
 }
 
 pub fn width(text: &str) -> usize {

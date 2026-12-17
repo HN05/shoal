@@ -212,10 +212,16 @@ impl Spaces {
         };
         let sent = match mark {
             Mark::Post(thread) => {
-                daemon
-                    .coordination()
-                    .post_marked(daemon.coordination_daemon(), &space, thread, message)
-                    .await
+                let caller = alerts::agent_caller(space.id.clone(), turn);
+                let coordination = daemon.coordination();
+                (coordination.post_marked(
+                    daemon.coordination_daemon(),
+                    &caller,
+                    &space,
+                    thread,
+                    message,
+                ))
+                .await
             }
             Mark::Alert(alert) => {
                 (self.send_marked_alert(daemon, &space, turn, alert, message)).await
