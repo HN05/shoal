@@ -1,5 +1,3 @@
-//! Making a code reference from a path in a worktree, which the caller's
-//! scope must reach.
 use crate::{Coordination, daemon::Daemon};
 use shoal_daemon_base::callers::reach::Question;
 use std::path::{Path, PathBuf};
@@ -14,8 +12,6 @@ use shoal_refs::CommitId;
 
 use crate::{git, model::Workspace, scope::Caller};
 
-/// A reference to record: the space whose worktree it is in, with its name
-/// and repository, HEAD then, where it points and the snippet of its lines.
 #[derive(Debug, Clone)]
 pub(crate) struct NewCode {
     pub(crate) space_id: SpaceId,
@@ -26,16 +22,12 @@ pub(crate) struct NewCode {
     pub(crate) snippet: Option<String>,
 }
 
-/// The version of a file a reference keeps, and the snippet of its lines.
 struct Version {
     blob: Option<String>,
     snippet: Option<String>,
 }
 
 impl Coordination {
-    /// The references `code` names for `caller`, the root at space 0 too,
-    /// each in the worktree of a space its scope reaches, with the version
-    /// of its file written into the repository.
     pub(crate) async fn new_code(
         &self,
         daemon: &dyn Daemon,
@@ -53,9 +45,8 @@ impl Coordination {
         Ok(made)
     }
 
-    /// Whether `caller` points at code in the worktree of the workspace
-    /// `id`: one its scope reaches, or one its space reads, which a
-    /// reference reads and changes nothing of.
+    /// A space the caller reads counts, since a reference reads and changes
+    /// nothing of the worktree.
     async fn references_into(
         &self,
         daemon: &dyn Daemon,
@@ -72,7 +63,6 @@ impl Coordination {
             .contains(id))
     }
 
-    /// The reference `new` names among `workspaces` for `caller`.
     async fn code_ref(
         &self,
         daemon: &dyn Daemon,
@@ -110,9 +100,8 @@ impl Coordination {
     }
 }
 
-/// `path` with symlinks resolved, as workspace records hold their paths;
-/// a file not yet on disk, such as an editor's new buffer, through its
-/// directory's.
+/// Workspace records hold their paths with symlinks resolved. A file not yet
+/// on disk, such as an editor's new buffer, resolves through its directory.
 pub fn canonical(path: &Path) -> PathBuf {
     if let Ok(path) = std::fs::canonicalize(path) {
         return path;
@@ -125,7 +114,6 @@ pub fn canonical(path: &Path) -> PathBuf {
     }
 }
 
-/// `path` relative to the worktree `root`, as Git names it.
 pub fn relative(root: &Path, path: &Path) -> Result<String> {
     let relative = (path.strip_prefix(root))
         .with_context(|| format!("{} is outside {}", path.display(), root.display()))?;
@@ -140,9 +128,6 @@ pub fn relative(root: &Path, path: &Path) -> Result<String> {
     })
 }
 
-/// The version of the file at `path` in the worktree `root`, or `contents`
-/// for it, that a reference to `lines` keeps; none for a directory, a
-/// binary file or a large one.
 async fn version(
     root: &Path,
     path: &Path,
@@ -176,7 +161,6 @@ async fn version(
     })
 }
 
-/// `contents`, an editor's buffer, else the file at `path` on disk.
 async fn file_contents(path: &Path, contents: Option<String>) -> Result<Vec<u8>> {
     if let Some(contents) = contents {
         return Ok(contents.into_bytes());
@@ -186,8 +170,6 @@ async fn file_contents(path: &Path, contents: Option<String>) -> Result<Vec<u8>>
         .with_context(|| format!("read {}", path.display()))
 }
 
-/// Refuse `lines` that end before they start, or past the end of the file
-/// at `path`, which holds `bytes`.
 fn ensure_has(path: &Path, bytes: &[u8], lines: Lines) -> Result<()> {
     ensure!(
         lines.start < lines.end,
@@ -204,7 +186,6 @@ fn ensure_has(path: &Path, bytes: &[u8], lines: Lines) -> Result<()> {
     Ok(())
 }
 
-/// How many lines `bytes` has, a last one without a newline included.
 fn line_count(bytes: &[u8]) -> u32 {
     let newlines = bytes.iter().filter(|byte| **byte == b'\n').count();
     let unterminated = !bytes.is_empty() && !bytes.ends_with(b"\n");

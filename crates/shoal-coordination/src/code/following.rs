@@ -1,9 +1,5 @@
-//! Following references, and the lines of edits, as their code changes.
-//! A read that finds a file differs from the version a reference or edit
-//! was last followed to maps its lines through a diff of that version
-//! against the file now, and records where they went, so each step stays
-//! small and exact. A file renamed whole is found where it went; code gone
-//! from its file leaves it outdated.
+//! Each read maps lines through a diff of the version they were last
+//! followed to against the file now, so each step stays small and exact.
 use crate::{Coordination, daemon::Daemon};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -24,26 +20,20 @@ use super::{kept_text, records};
 use crate::edits::records::EditStep;
 use crate::{git, model::Workspace, state::WorkspaceState};
 
-/// Where a reference or edit went, and what became of its code.
 struct Step {
     latest: CodeAt,
     state: CodeState,
 }
 
-/// What follows code: a reference a post makes, or an edit's lines.
 pub trait Followed: Send + Sync {
-    /// The space whose worktree it is in.
     fn space(&self) -> &SpaceId;
-    /// HEAD when it was made, from which a rename is found.
     fn commit(&self) -> Option<&CommitId>;
     fn latest(&self) -> &CodeAt;
     fn state(&self) -> CodeState;
-    /// Its record, which a step moves.
     fn row(&self) -> Row;
     fn moved(&mut self, latest: CodeAt, state: CodeState);
 }
 
-/// The record of something that follows code.
 #[derive(Debug, Clone)]
 pub enum Row {
     Reference(i64),
@@ -106,8 +96,6 @@ impl Followed for Edit {
 }
 
 impl Coordination {
-    /// `threads` with the references and edits their posts point at in
-    /// each ready worktree followed to their code now.
     pub(crate) async fn follow_code(&self, daemon: &dyn Daemon, threads: &mut [Thread]) {
         let posts = threads
             .iter_mut()
@@ -121,8 +109,6 @@ impl Coordination {
         self.follow(daemon, followed).await;
     }
 
-    /// `followed` in each ready worktree followed to its code now; one that
-    /// cannot be followed stays where it was, and the others go on.
     pub async fn follow(&self, daemon: &dyn Daemon, followed: Vec<&mut dyn Followed>) {
         let mut by_space: BTreeMap<SpaceId, Vec<&mut dyn Followed>> = BTreeMap::new();
         for code in followed {
@@ -135,8 +121,6 @@ impl Coordination {
         }
     }
 
-    /// Follow `references` into the worktree of the space `space`, while it
-    /// is a ready workspace, keeping the versions they reach.
     async fn follow_in(
         &self,
         daemon: &dyn Daemon,
@@ -161,9 +145,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Move each of `references` that `steps` names by its index to where
-    /// its step took it, unless another read moved it meanwhile, in one
-    /// write; whether any moved.
     async fn record_steps(
         &self,
         references: &mut [&mut dyn Followed],
@@ -190,15 +171,12 @@ impl Coordination {
         Ok(moved)
     }
 
-    /// Keep the versions the references in `workspace`'s worktree reach.
     async fn keep_versions_of_workspace(&self, daemon: &dyn Daemon, workspace: &Workspace) {
         let repository = workspace.repository_id();
         (self.keep_code_versions(daemon, repository, [workspace.id.clone()])).await;
     }
 }
 
-/// The version of each file of `references` in the worktree `root` that
-/// is still there, by path, read in one Git call.
 async fn current_versions(
     root: &Path,
     references: &[&mut dyn Followed],
@@ -214,8 +192,6 @@ async fn current_versions(
     Ok(paths.into_iter().map(str::to_owned).zip(blobs).collect())
 }
 
-/// Where following takes something: its record, from where it was last
-/// followed to where a step took it.
 struct Move {
     row: Row,
     from: CodeAt,
@@ -223,8 +199,6 @@ struct Move {
     state: CodeState,
 }
 
-/// Record each of `moves`, unless another read moved its code meanwhile;
-/// whether each moved, in order.
 fn record_moves(tx: &Write<'_>, moves: &[Move]) -> Result<Vec<bool>> {
     let mut recorded = vec![false; moves.len()];
     let (mut edits, mut at) = (Vec::new(), Vec::new());
@@ -255,9 +229,6 @@ fn record_moves(tx: &Write<'_>, moves: &[Move]) -> Result<Vec<bool>> {
     Ok(recorded)
 }
 
-/// Where each of `references` went in the worktree `root`, by its index,
-/// for each that moved. One that cannot be followed stays where it was,
-/// and the others go on.
 async fn steps(root: &Path, references: &[&mut dyn Followed]) -> Result<Vec<(usize, Step)>> {
     let current = current_versions(root, references).await?;
     let mut steps = Vec::new();
@@ -272,8 +243,6 @@ async fn steps(root: &Path, references: &[&mut dyn Followed]) -> Result<Vec<(usi
     Ok(steps)
 }
 
-/// Where `code` went in the worktree `root`, whose file at its path is
-/// version `now` while it is there; none while nothing changed.
 async fn step(root: &Path, code: &dyn Followed, now: Option<&str>) -> Result<Option<Step>> {
     let Some(blob) = &code.latest().blob else {
         let gone = !root.join(&code.latest().path).exists();
@@ -312,8 +281,6 @@ async fn step(root: &Path, code: &dyn Followed, now: Option<&str>) -> Result<Opt
     }))
 }
 
-/// Where `lines` of `before` are in `after`, and what became of them; a
-/// whole file changed.
 fn mapped(lines: Option<Lines>, before: &str, after: &str) -> (Option<Lines>, CodeState) {
     match lines {
         Some(lines) => {
@@ -324,7 +291,6 @@ fn mapped(lines: Option<Lines>, before: &str, after: &str) -> (Option<Lines>, Co
     }
 }
 
-/// `code` where it was, outdated, unless it is already.
 fn outdated(code: &dyn Followed) -> Option<Step> {
     (code.state() != CodeState::Outdated).then(|| Step {
         latest: code.latest().clone(),
@@ -332,8 +298,6 @@ fn outdated(code: &dyn Followed) -> Option<Step> {
     })
 }
 
-/// Where the file of `code`, last at version `blob`, went if it was
-/// renamed whole since the commit the reference was made at.
 async fn renamed(root: &Path, code: &dyn Followed, blob: &str) -> Result<Option<String>> {
     let Some(commit) = code.commit() else {
         return Ok(None);

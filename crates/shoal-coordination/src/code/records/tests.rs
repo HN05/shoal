@@ -1,7 +1,5 @@
 use super::*;
 
-/// A reference's record with each optional field present, and one
-/// without.
 pub(super) fn records() -> Vec<StoredCode> {
     vec![
         StoredCode {
