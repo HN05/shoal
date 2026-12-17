@@ -155,8 +155,11 @@ impl<P: Paint> Text<'_, P> {
             self.line(&format!("Comments: {}", comments.len()));
             for comment in comments {
                 self.line(&format!(
-                    "  {} · {} · comment {}",
-                    comment.author, comment.created_at, comment.id
+                    "  {} · {}{} · comment {}",
+                    comment.author,
+                    comment.created_at,
+                    post_label(comment.post),
+                    comment.id
                 ));
                 self.indented(&comment.body, 4);
                 self.reactions(&comment.reactions, 4);
@@ -269,8 +272,12 @@ impl<P: Paint> Text<'_, P> {
                 None => "",
             };
             self.line(&format!(
-                "    {}{line} · {} · {} · comment {}{thread}{resolved}",
-                comment.path, comment.author, comment.created_at, comment.id
+                "    {}{line} · {} · {}{} · comment {}{thread}{resolved}",
+                comment.path,
+                comment.author,
+                comment.created_at,
+                post_label(comment.post),
+                comment.id
             ));
             self.indented(&comment.body, 6);
             self.reactions(&comment.reactions, 6);
@@ -297,6 +304,10 @@ impl<P: Paint> Text<'_, P> {
             }
         }
     }
+}
+
+fn post_label(post: Option<u32>) -> String {
+    post.map_or_else(String::new, |post| format!(" · post{post}"))
 }
 
 fn reactions_text(reactions: &[Reaction], emoji: bool) -> String {

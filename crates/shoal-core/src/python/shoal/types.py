@@ -1131,6 +1131,7 @@ class CommandStopProtection:
 @dataclass(frozen=True)
 class Comment:
     id: int
+    post: Optional[int] = _runtime.field(absent=None)
     author: str
     created_at: str
     body: str
@@ -6689,6 +6690,7 @@ class Review2:
 @dataclass(frozen=True)
 class ReviewComment:
     id: int
+    post: Optional[int] = _runtime.field(absent=None)
     thread: int
     author: str
     created_at: str

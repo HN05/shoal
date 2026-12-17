@@ -7,6 +7,7 @@ use shoal_forge_types::items::item::ItemState;
 fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies() {
     let comment = |id, author: &str| Comment {
         id,
+        post: None,
         author: author.into(),
         created_at: String::new(),
         body: format!("comment {id}"),
@@ -14,6 +15,7 @@ fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies()
     };
     let review_comment = |id, author: &str| ReviewComment {
         id,
+        post: None,
         thread: id,
         author: author.into(),
         created_at: String::new(),

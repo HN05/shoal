@@ -135,6 +135,7 @@ impl ForgeRepo {
             read.record(pr, errors);
         }
         if comments {
+            let unread = errors.len();
             let discussion = self
                 .kind()
                 .view_discussion(self, account, kind, number, &mut details, errors)
@@ -143,6 +144,10 @@ impl ForgeRepo {
                 Ok(Some(reviews)) => details.reviews = Some(reviews),
                 Ok(None) => {}
                 Err(error) => errors.push(format!("comments lookup failed: {error:#}")),
+            }
+            // Numbers from a partial discussion would name other posts.
+            if errors.len() == unread {
+                details.number_posts();
             }
             if self.supports(Capability::Reactions)
                 && let Err(error) = self.view_reactions(account, kind, &mut details).await

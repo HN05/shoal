@@ -111,6 +111,10 @@ pub struct AutoMerge {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Comment {
     pub id: CommentId,
+    /// Its number among the posts of its issue or PR, as `pr42/post3`
+    /// selects it; none until the item's comments are numbered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<u32>,
     pub author: String,
     pub created_at: String,
     pub body: String,
@@ -140,6 +144,9 @@ pub struct Review {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewComment {
     pub id: CommentId,
+    /// Its number among the posts of its PR, as for a [`Comment`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<u32>,
     pub thread: CommentId,
     pub author: String,
     pub created_at: String,

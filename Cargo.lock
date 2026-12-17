@@ -5196,6 +5196,7 @@ dependencies = [
  "shoal-selectors",
  "shoal-states",
  "shoal-text",
+ "shoal-time",
  "tempfile",
  "tokio",
 ]

@@ -209,6 +209,7 @@ fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {
         if !start.is_some_and(|start| start["inline"].is_object()) {
             general.push(Comment {
                 id: CommentId::new(id),
+                post: None,
                 author: nickname(&comment["user"]),
                 created_at: text(&comment["created_on"]).unwrap_or_default(),
                 body: text(&comment["content"]["raw"]).unwrap_or_default(),
@@ -246,6 +247,7 @@ fn review_comment(comment: &Value, thread: CommentId, resolution: Option<&Value>
     let inline = &comment["inline"];
     ReviewComment {
         id: CommentId::new(comment["id"].as_u64().unwrap_or_default()),
+        post: None,
         thread,
         author: nickname(&comment["user"]),
         created_at: text(&comment["created_on"]).unwrap_or_default(),

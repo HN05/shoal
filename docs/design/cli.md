@@ -77,9 +77,11 @@ and `t2` a thread of that space.
 
 A post or review follows the whole selector of what it belongs to:
 `s12/t5/post3`, `r12/i42/post1`, `pr42/review1`, `s3/review2`. An issue's or
-PR's body is its first post and its comments the posts after it. A review
-alone, `review2`, is one of the reader's own space. A post names its thread,
-issue or PR, since a space numbers several conversations.
+PR's body is its first post. Its comments and review comments follow in the
+order their writers posted them, a review's comments once it was submitted, so
+a newly submitted review never renumbers earlier posts. A review alone,
+`review2`, is one of the reader's own space. A post names its thread, issue or
+PR, since a space numbers several conversations.
 
 A position that takes one kind takes a bare number as that kind's, flags
 included: `shoal attach 12`, `--repo 12`, `--issue 42`. A position that

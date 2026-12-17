@@ -411,6 +411,7 @@ pub(crate) fn comments(comments: &[Value]) -> Vec<Comment> {
         .iter()
         .map(|comment| Comment {
             id: CommentId::new(comment["id"].as_u64().unwrap_or_default()),
+            post: None,
             author: login(&comment["user"]),
             created_at: text_field(&comment["created_at"]),
             body: text_field(&comment["body"]),
