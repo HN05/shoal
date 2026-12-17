@@ -1,5 +1,4 @@
-//! Approval requests and their decisions. A decision authorizes a
-//! cooperative allocation and never reserves capacity.
+//! A decision authorizes a cooperative allocation and never reserves capacity.
 mod delivery;
 pub mod gated;
 mod grants;

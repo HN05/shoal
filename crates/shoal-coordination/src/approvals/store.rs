@@ -1,4 +1,3 @@
-//! The store of approval requests.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -24,13 +23,10 @@ pub fn by_key(read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
     row::by_key(read, key)
 }
 
-/// The requests routed to the space `id`, in the order they were made.
 pub(super) fn list_decided(read: &Read<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
     Selected::decided_by(read.state(), id).requests(read)
 }
 
-/// How many requests of the space `id` wait for a decision: those it
-/// made or proposed, and those routed to it to decide.
 pub fn pending_count(read: &Read<'_>, id: &SpaceId) -> Result<usize> {
     let pending = |request: &&ApprovalRequest| request.status == DecisionStatus::Pending;
     Ok(list_of_space(read, Some(id))?
@@ -39,19 +35,14 @@ pub fn pending_count(read: &Read<'_>, id: &SpaceId) -> Result<usize> {
         .count())
 }
 
-/// Whether a request the space `id` made or proposed waits for a decision,
-/// which reaches it once made.
 pub fn waits_for_decision(read: &Read<'_>, id: &SpaceId) -> Result<bool> {
     let waiting =
         |request: &ApprovalRequest| request.active && request.status == DecisionStatus::Pending;
     Ok(list(read, Some(id))?.iter().any(waiting))
 }
 
-/// Give the pending requests the space `id` decides to space 0, which
-/// holds them until they pass on, as it ends, is saved or is removed, in
-/// the caller's transaction, before the removal takes the space above it
-/// from the tree; the requests as they were, which name it as their
-/// decider.
+/// Runs in the transaction that ends, saves or removes the space, before a
+/// removal takes the space above it from the tree.
 pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
     let mut requests = list_decided(&tx.read(), id)?;
     requests.retain(|request| request.status == DecisionStatus::Pending);
@@ -66,9 +57,6 @@ pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
     Ok(Released { above, requests })
 }
 
-/// Delete the requests of the space `id` that bind its worktree, its branch
-/// or its leases, which go with them as it becomes a chat; its requests to
-/// take actions stay.
 pub fn drop_worktree_requests(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let binding = Selected::of_space(&tx.state(), id)
         .filter(|request| !matches!(request.target(), Target::Action(_)))
@@ -79,8 +67,6 @@ pub fn drop_worktree_requests(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Give the request stored under `key` back to the user while it is pending
-/// and still `decider`'s, in the caller's transaction.
 pub(super) fn give_back(tx: &Write<'_>, key: &str, decider: Option<&SpaceId>) -> Result<()> {
     let Some(mut stored) = by_key(&tx.read(), key)? else {
         return Ok(());
@@ -96,8 +82,6 @@ pub fn by_number(read: &Read<'_>, number: ItemNumber) -> Result<Option<ApprovalR
     row::by_number(read, number)
 }
 
-/// The request `number`, refusing a number that names none, or that names
-/// a thread.
 pub fn known(read: &Read<'_>, number: ItemNumber) -> Result<ApprovalRequest> {
     match by_number(read, number)? {
         Some(request) => Ok(request),
@@ -105,9 +89,6 @@ pub fn known(read: &Read<'_>, number: ItemNumber) -> Result<ApprovalRequest> {
     }
 }
 
-/// Number the requests of the space `id` after its new number `to`,
-/// instead of `from`: its own, and the issues it proposed for its
-/// repository.
 pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber) -> Result<()> {
     let state = tx.state();
     let made = Selected::of_space(&state, id).and(Selected::proposed_by(&state, id));
@@ -120,9 +101,8 @@ pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber
     Ok(())
 }
 
-/// Give the issue proposals of a removed space that hold the number
-/// `from` the number `to`; whether any did. A live space's proposals keep
-/// its number, which may be `from` once the removed space's were decided.
+/// Returns whether any moved. A live space's proposals keep its number,
+/// which may be `from` once the removed space's were decided.
 pub fn renumber_reserved(tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber) -> Result<bool> {
     let mut renumbered = false;
     let reserved = Selected::every(&tx.state())
@@ -140,8 +120,6 @@ pub fn renumber_reserved(tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber) -> 
     Ok(renumbered)
 }
 
-/// Every request, or those `owner` made, including the issues it proposed
-/// for its repository.
 pub fn list(read: &Read<'_>, owner: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
     let state = read.state();
     let selected = match owner {
@@ -151,9 +129,6 @@ pub fn list(read: &Read<'_>, owner: Option<&SpaceId>) -> Result<Vec<ApprovalRequ
     selected.requests(read)
 }
 
-/// The oldest request the space `id` made or proposed that waits for the
-/// user's decision: no push the user approved runs for it, as `pushing`
-/// tells of an operation.
 pub fn oldest_for_user(
     read: &Read<'_>,
     id: &SpaceId,
@@ -168,8 +143,6 @@ pub fn oldest_for_user(
     }))
 }
 
-/// Every request, or those the space `space` made, proposed or decides, in
-/// the order they were made: what the space lists.
 pub fn list_of_space(read: &Read<'_>, space: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
     let state = read.state();
     let selected = match space {
@@ -222,8 +195,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
     Ok(Some(request))
 }
 
-/// Refuse a request of the space `id` below the system space: the
-/// machine's own work runs with no permissions and asks no one for any.
+/// The machine's own work runs with no permissions and asks no one for any.
 pub(super) fn ensure_asks(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
     let above = shoal_store::tree::ancestors(db.state(), id);
     ensure!(
@@ -247,10 +219,6 @@ fn reusable_grant(read: &Read<'_>, request: &ApprovalRequest) -> Result<bool> {
     }))
 }
 
-/// Keep the request stored under `key`, bound to a commit that no longer
-/// applies because it was replaced, cancelled or found stale, as outdated
-/// until its workspace is removed: its number is never reused for a newer
-/// request, and deciding it is refused.
 pub fn retire(tx: &Write<'_>, key: &str) -> Result<()> {
     let Some(request) = by_key(&tx.read(), key)? else {
         return Ok(());
@@ -267,9 +235,6 @@ pub fn retire(tx: &Write<'_>, key: &str) -> Result<()> {
     }
 }
 
-/// Move `request`, as read in this transaction, from one of `from` to
-/// `status`, keeping it undecidable until its workspace is removed; what the
-/// move found.
 pub(super) fn close(
     tx: &Write<'_>,
     mut request: ApprovalRequest,
@@ -285,7 +250,6 @@ pub(super) fn close(
     Ok(moved)
 }
 
-/// The space's request `number`, as the agent names it to withdraw.
 fn own_request(read: &Read<'_>, space: &Space, number: ItemNumber) -> Result<ApprovalRequest> {
     by_number(read, number)?
         .filter(|request| request.space_id == space.id)
@@ -298,9 +262,6 @@ fn own_request(read: &Read<'_>, space: &Space, number: ItemNumber) -> Result<App
         })
 }
 
-/// [`withdraw`] the request `selected`, taking back its unread notification;
-/// the request, with what follows: a proposal's files go, and a decider
-/// who saw the request hears it needs no decision.
 pub(super) fn record_withdrawal(
     tx: &Write<'_>,
     selected: &ApprovalRequest,
@@ -317,9 +278,6 @@ pub(super) fn record_withdrawal(
     Ok((request, follow_ups))
 }
 
-/// Close the pending request `selected`, which its agent no longer needs. A
-/// proposed issue goes as a decided one does, since it would outlive the
-/// workspace; any other request stays as withdrawn, like an outdated one.
 /// The stored request is found by its key, so a later request that took the
 /// number since it was selected is never withdrawn in its place.
 pub fn withdraw(tx: &Write<'_>, selected: &ApprovalRequest) -> Result<ApprovalRequest> {
@@ -372,9 +330,8 @@ pub fn release(tx: &Write<'_>, owner: &SpaceId, target: &Target, name: &str) -> 
     Ok(true)
 }
 
-/// Record `request` for a merge or unmerge, as [`merge_run`] decides.
-/// Returns the request still awaiting or refused a decision, or none when
-/// an approval lets the merge proceed.
+/// Returns the request still awaiting or refused a decision, or none when an
+/// approval lets the merge proceed.
 pub fn request_merge(
     tx: &Write<'_>,
     mut request: ApprovalRequest,
@@ -392,23 +349,14 @@ pub fn request_merge(
     check(tx, request)
 }
 
-/// What a run of a merge does with the request its target holds.
 #[derive(Debug)]
 pub(super) enum MergeRun {
-    /// No request holds it, so the run asks.
     Asks,
-    /// The held request names another commit, push or warning, so this
-    /// request replaces it.
     Replaces(ApprovalRequest),
-    /// The held request approved this merge, which proceeds and uses it up.
     Proceeds(ApprovalRequest),
-    /// The held request awaits or refused a decision on this merge, which
-    /// asks again with the reason it was decided on.
     AsksAgain(ApprovalRequest),
 }
 
-/// Decide what the merge run that asks with `request` does with `held`, the
-/// current request of its target.
 pub(super) fn merge_run(held: Option<ApprovalRequest>, request: &ApprovalRequest) -> MergeRun {
     match held {
         None => MergeRun::Asks,
@@ -418,9 +366,6 @@ pub(super) fn merge_run(held: Option<ApprovalRequest>, request: &ApprovalRequest
     }
 }
 
-/// Keep the approved `request`, which the command it lets has used, as no
-/// longer current: the next run of the command asks again, and its number
-/// is never reused.
 fn use_up(tx: &Write<'_>, request: ApprovalRequest) -> Result<()> {
     row::write(
         tx,
@@ -431,10 +376,8 @@ fn use_up(tx: &Write<'_>, request: ApprovalRequest) -> Result<()> {
     )
 }
 
-/// Record `request` for an action a permission held back, or find the one
-/// recorded for the same action. Returns the request still awaiting or
-/// refused a decision; an approval lets the action proceed once, so one
-/// that `takes` it releases the request.
+/// Returns the request still awaiting or refused a decision. An approval
+/// lets the action proceed once, so one that `takes` it releases the request.
 pub fn request_action(
     tx: &Write<'_>,
     request: ApprovalRequest,
@@ -457,8 +400,6 @@ pub fn request_action(
 }
 
 impl Coordination {
-    /// Log each stored request that lists leave out because its record does
-    /// not decode. A record decodes again only once someone repairs it.
     pub async fn report_undecodable_requests(&self) -> Result<()> {
         for (key, error) in row::undecodable(&self.store.state()) {
             log!("approvals: request {key} is left out of lists: {error:#}");
@@ -466,13 +407,11 @@ impl Coordination {
         Ok(())
     }
 
-    /// Forget the pushes an earlier daemon ran for pending requests, before
-    /// the gate or anyone decides them: see [`proposals::forget_pushes`].
+    /// Runs before the gate or anyone decides the pending requests.
     pub async fn forget_earlier_pushes(&self) -> Result<()> {
         self.store.write(proposals::forget_pushes).await
     }
 
-    /// [`check`] in its own transaction, for allocations that claim nothing else.
     pub async fn request_approval(
         &self,
         request: ApprovalRequest,
@@ -480,7 +419,6 @@ impl Coordination {
         self.store.write(move |tx| check(tx, request)).await
     }
 
-    /// [`request_merge`] in its own transaction.
     pub async fn request_merge_approval(
         &self,
         request: ApprovalRequest,
@@ -488,7 +426,6 @@ impl Coordination {
         self.store.write(move |tx| request_merge(tx, request)).await
     }
 
-    /// Whether a push request of the workspace waits for the user's decision.
     pub async fn has_pending_push(&self, workspace_id: &SpaceId) -> Result<bool> {
         let id = workspace_id.to_owned();
         self.store
@@ -496,9 +433,6 @@ impl Coordination {
             .await
     }
 
-    /// Withdraw the pending request `number` of the space `selector`
-    /// names, which its agent no longer needs, and take back its
-    /// notification while unread; once shown, its decider is told instead.
     pub async fn withdraw_approval(
         &self,
         daemon: &dyn Daemon,
@@ -528,13 +462,10 @@ impl Coordination {
         Ok(request)
     }
 
-    /// [`retire`] in its own transaction, such as for a stale request.
     pub async fn retire_approval(&self, key: String) -> Result<()> {
         self.store.write(move |tx| retire(tx, &key)).await
     }
 
-    /// Every request, or those the space `selector` names made, proposed or
-    /// decides.
     pub async fn approval_requests(
         &self,
         daemon: &dyn Daemon,
@@ -549,19 +480,15 @@ impl Coordination {
             .await
     }
 
-    /// The request stored under `key`, whatever number it has.
     pub async fn approval_by_key(&self, key: &str) -> Result<Option<ApprovalRequest>> {
         let key = key.to_owned();
         self.store.read(move |read| by_key(read, &key)).await
     }
 
-    /// The request `number`, refusing a number that names none, or that
-    /// names a question.
     pub async fn show_approval(&self, number: ItemNumber) -> Result<ApprovalRequest> {
         self.store.read(move |read| known(read, number)).await
     }
 
-    /// The approval request numbered `number`, if any, which tests read.
     pub async fn approval_request(&self, number: ItemNumber) -> Result<Option<ApprovalRequest>> {
         self.store.read(move |read| by_number(read, number)).await
     }

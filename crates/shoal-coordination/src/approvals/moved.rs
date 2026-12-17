@@ -1,5 +1,3 @@
-//! The pending requests of spaces that moved to another place in the tree,
-//! which go up the tree they are in now. See `docs/design/spaces.md`.
 use std::collections::{BTreeSet, HashMap};
 
 use crate::{Coordination, daemon::Daemon};
@@ -9,15 +7,10 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::{ApprovalRequest, DecisionStatus, routing::PassedFrom};
 
-/// The spaces above each space, nearest first, across the machines of the
-/// hub.
+/// Nearest first, across the machines of the hub.
 type Above = HashMap<SpaceId, Vec<SpaceId>>;
 
 impl Coordination {
-    /// Pass the pending requests of this machine's spaces at or below the
-    /// space `moved`, which may run on another machine, on to the parties
-    /// above them now, where their decider is no longer above them, as once
-    /// `moved` took another parent.
     pub async fn pass_on_moved(&self, daemon: &dyn Daemon, moved: &SpaceId) -> Result<()> {
         let requests = (self.store).read(|db| super::store::list(db, None)).await?;
         let requesters: BTreeSet<SpaceId> = (requests.iter())
@@ -33,8 +26,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// The spaces above each of `spaces` now: those here, then those the
-    /// hub lists on other machines.
     async fn above_now(&self, daemon: &dyn Daemon, spaces: BTreeSet<SpaceId>) -> Result<Above> {
         let among: Vec<SpaceId> = spaces.iter().cloned().collect();
         let mut here = shoal_store::tree::ancestors_among(&self.store.state(), &among);
@@ -54,17 +45,11 @@ impl Coordination {
     }
 }
 
-/// The space that decides `request` while it waits: none once it is
-/// decided, or while it waits on the user, whom space 0 stands for above
-/// every space.
 fn awaited_decider(request: &ApprovalRequest) -> Option<&SpaceId> {
     let decider = request.decider.as_ref()?;
     (request.status == DecisionStatus::Pending && !decider.is_root()).then_some(decider)
 }
 
-/// The pending `requests` of the space `moved` and the spaces below it
-/// whose decider is no longer among the spaces `above` the space that made
-/// each.
 fn left_behind(
     requests: Vec<ApprovalRequest>,
     moved: &SpaceId,

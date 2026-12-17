@@ -8,8 +8,6 @@ use shoal_store::Read;
 use super::{ApprovalRequest, DecisionStatus, row::Selected};
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 
-/// Whether a coordinator approves `request` only while it holds a grant for
-/// it: no permission governs it, and its target is one a space can hold.
 fn decided_by_grant(request: &ApprovalRequest) -> bool {
     request.target.needs_grant() && request.governing().is_empty()
 }
@@ -21,10 +19,6 @@ fn covers(grant: &ApprovalRequest, request: &ApprovalRequest) -> bool {
         && grant.lifetime == request.lifetime
 }
 
-/// Whether the coordinating agent of `space` may approve `request` as far
-/// as grants go: one no grant decides, or one that a grant of `space`
-/// covers, here or among `elsewhere`, the requests `space` made on the
-/// machine that runs it.
 pub(super) fn may_decide(
     read: &Read<'_>,
     space: &SpaceId,
@@ -41,9 +35,6 @@ pub(super) fn may_decide(
 }
 
 impl Coordination {
-    /// The requests the space `coordinator` made, as the machine that runs
-    /// it lists them, where another machine runs it and approving `request`
-    /// needs a grant; none otherwise.
     pub(super) async fn grants_elsewhere(
         &self,
         daemon: &dyn Daemon,

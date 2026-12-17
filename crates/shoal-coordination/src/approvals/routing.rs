@@ -1,5 +1,3 @@
-//! Routing a request to the party that decides it, passing it on, and
-//! recording that party's decision.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Question;
@@ -25,10 +23,8 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The permissions a coordinator needs as `direct` to decide `request` so:
-/// to approve it, those that govern it; to deny an issue proposal for
-/// another repository as a duplicate of an issue there, which comments on
-/// that issue, `issue_other_repositories`.
+/// Denying an issue proposal as a duplicate of an issue in another
+/// repository comments on that issue, so it needs `issue_other_repositories`.
 fn needed(
     request: &ApprovalRequest,
     approve: bool,
@@ -46,9 +42,6 @@ fn needed(
     }
 }
 
-/// Give the pending request stored under `key` to `decider`, the party a
-/// routing found. Without `from` this is its first routing, which a routed
-/// request keeps; with `from`, the party that holds it passes it on.
 pub(super) fn route(
     tx: &Write<'_>,
     key: &str,
@@ -76,13 +69,11 @@ pub(super) fn route(
     Ok(announced(request))
 }
 
-/// `request`, routed, with what follows: its decider hears of it.
 fn announced(request: ApprovalRequest) -> (ApprovalRequest, FollowUps) {
     let follow_ups = FollowUps::call(FollowUp::AnnounceApproval(Box::new(request.clone())));
     (request, follow_ups)
 }
 
-/// The pending requests the spaces `leaving` decide for spaces that stay.
 fn decided_for_staying(db: &Read<'_>, leaving: &[SpaceId]) -> Result<Vec<ApprovalRequest>> {
     let mut staying = Vec::new();
     for decider in leaving {
@@ -95,29 +86,18 @@ fn decided_for_staying(db: &Read<'_>, leaving: &[SpaceId]) -> Result<Vec<Approva
     Ok(staying)
 }
 
-/// Where a routing walks for the parties that may decide a request, from
-/// `start` up, then on to `elsewhere`, the parties on the machines above,
-/// and space 0.
 struct Walk {
     start: Start,
     elsewhere: Vec<SpaceId>,
 }
 
-/// Where a walk for a request's decider starts.
 enum Start {
-    /// At the space that made it.
     Requester(SpaceId),
-    /// Above its decider, which passes it up.
     Above(SpaceId),
-    /// Above the space that made it, whose agent made it whatever became of
-    /// that agent since, past `leaving`, its decider, which leaves the tree
-    /// above that space.
     PastLeaving {
         requester: SpaceId,
         leaving: SpaceId,
     },
-    /// At the party that was above its decider as that decider ended,
-    /// counting that party.
     From(SpaceId),
 }
 
@@ -136,8 +116,7 @@ impl Walk {
         Self { start, elsewhere }
     }
 
-    /// The parties, nearest first, with the spaces here that have one of
-    /// `agents`. Space 0 ends them.
+    /// Nearest first, ending with space 0.
     fn parties(&self, db: &shoal_store::Read<'_>, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
         let elsewhere = self.elsewhere.clone();
         Ok(match &self.start {
@@ -153,25 +132,15 @@ impl Walk {
     }
 }
 
-/// Whom a routing passes a request on from, which decides where its walk
-/// for a decider starts.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum PassedFrom<'a> {
-    /// No one: its first routing, from the space that made it.
     Nobody,
-    /// Its decider, which passes it up, past itself.
     Decider(&'a SpaceId),
-    /// Its decider, which leaves the tree above the space that made it, so
-    /// the walk goes from that space up, past the decider.
     Leaving(&'a SpaceId),
-    /// Space 0, which holds it since its decider ended, so the walk goes on
-    /// from `above`, the party that was above that decider.
     Released { above: &'a SpaceId },
 }
 
 impl<'a> PassedFrom<'a> {
-    /// The party that holds the request as it passes on; none on its
-    /// first routing.
     fn holder(self) -> Option<SpaceId> {
         match self {
             Self::Nobody => None,
@@ -180,7 +149,6 @@ impl<'a> PassedFrom<'a> {
         }
     }
 
-    /// Where the walk for a decider of `request` starts.
     fn start(self, request: &'a ApprovalRequest) -> &'a SpaceId {
         match self {
             Self::Decider(decider) | Self::Released { above: decider } => decider,
@@ -189,8 +157,6 @@ impl<'a> PassedFrom<'a> {
     }
 }
 
-/// The ID and name of the space `selector` names: one here, or `caller`'s
-/// own where another machine vouches for it, by its ID.
 async fn acting_space(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -203,16 +169,13 @@ async fn acting_space(
     Ok((space.id, space.name.to_string()))
 }
 
-/// A decided request; `new` is false when the decision repeats the recorded one.
+/// `new` is false when the decision repeats the recorded one.
 pub struct Decision {
     pub request: ApprovalRequest,
     pub new: bool,
-    /// A new decision reaches the space that made the request.
     pub follow_ups: FollowUps,
 }
 
-/// Record a decision on the pending request stored under `key`; repeating the
-/// same decision is a no-op.
 pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
     let gone = "the approval request no longer exists";
     let mut request = by_key(&tx.read(), key)?.context(gone)?;
@@ -255,9 +218,6 @@ pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
     }
 }
 
-/// [`decide`], placing the hold an approved hold request asks for in the
-/// same transaction unless a removal reserves its space; the request, with
-/// what follows.
 fn decide_and_place(
     tx: &Write<'_>,
     key: &str,
@@ -276,10 +236,8 @@ fn decide_and_place(
     Ok((decision.request, decision.follow_ups))
 }
 
-/// Check what carrying out the approval of `request` needs before the
-/// decision is recorded, and hold it until then: a merge's branch must not
-/// have moved on, and approving a hold guards its space as placing the hold
-/// does. A denial carries nothing out.
+/// Holds what carrying out the approval needs until the decision is
+/// recorded.
 async fn prepare_carrying_out(
     daemon: &dyn Daemon,
     request: &ApprovalRequest,
@@ -296,12 +254,6 @@ async fn prepare_carrying_out(
 }
 
 impl Coordination {
-    /// Decide request `number` as `caller`: a scoped process whose `decide`
-    /// permission is `direct` decides a request of a space below its own as
-    /// the user does, in the daemon's environment, though one a permission
-    /// governs only where it holds that permission at `direct` too; any
-    /// other decides only what was routed to its space, as
-    /// [`Self::decide_routed_approval`] allows.
     #[expect(
         clippy::too_many_arguments,
         reason = "what the request decides, beside the daemon"
@@ -331,9 +283,6 @@ impl Coordination {
         }
     }
 
-    /// Whether `caller` decides `request` as the user does: a request of a
-    /// space its scope reaches below its own, where its `decide` permission,
-    /// resolved in the repository of the request's action, is `direct`.
     pub async fn decides_as_user(
         &self,
         daemon: &dyn Daemon,
@@ -353,10 +302,6 @@ impl Coordination {
         Ok(permissions.acting(PermissionKey::Decide) == crate::config::permissions::Acting::Direct)
     }
 
-    /// Whether `caller` may approve or deny `request`, as the daemon checks
-    /// a decision: none where it changes nothing, else any request where it
-    /// decides every one, or one routed to its space or one it decides as
-    /// the user does. Approving one may still need a permission or a grant.
     pub async fn decides_approval(
         &self,
         daemon: &dyn Daemon,
@@ -371,7 +316,6 @@ impl Coordination {
             || self.decides_as_user(daemon, caller, request).await?)
     }
 
-    /// Mark each pending request of `requests` that `caller` decides.
     pub async fn mark_decidable(
         &self,
         daemon: &dyn Daemon,
@@ -385,10 +329,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Record the decision and tell the requesting workspace's agents about a
-    /// new one. With `shown`, the request the user was shown, a later request
-    /// reusing its number is refused. Only proposals take `details`; an
-    /// approved push runs in `env`.
     pub async fn decide_approval(
         &self,
         daemon: &dyn Daemon,
@@ -418,13 +358,6 @@ impl Coordination {
         Ok(request)
     }
 
-    /// Record the decision of `coordinator`, the coordinating agent's
-    /// process, on a request routed to its space, rechecking with the
-    /// decision that the request is still its to decide. It approves what a
-    /// permission governs where its own permission is `direct`, with a
-    /// proposal's edits, and anything else only while it holds a grant for
-    /// it; otherwise it denies the request, with a reason or as a duplicate,
-    /// or passes it up.
     pub async fn decide_routed_approval(
         &self,
         daemon: &dyn Daemon,
@@ -463,9 +396,6 @@ impl Coordination {
         Ok(request)
     }
 
-    /// Refuse `coordinator`'s decision on `request` unless its effective
-    /// permission is `direct` for each of `keys`, resolved in the repository
-    /// of the request's action.
     async fn ensure_permitted(
         &self,
         daemon: &dyn Daemon,
@@ -490,8 +420,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// The repository `request`'s action is in: a proposed issue's, the
-    /// one an action names, else that of the space that made it.
     async fn request_repository(
         &self,
         daemon: &dyn Daemon,
@@ -511,9 +439,6 @@ impl Coordination {
         })
     }
 
-    /// Refuse `coordinator`'s marking a proposal a duplicate of proposal
-    /// `number` unless its scope reaches the space that made it, since the
-    /// finding changes that proposal.
     async fn ensure_reaches_proposal(
         &self,
         daemon: &dyn Daemon,
@@ -530,9 +455,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Decide `request` for `coordinator` in one transaction with the checks
-    /// that it decides it and, to approve one a grant governs, holds a grant
-    /// for it, here or on the machine that runs it.
     async fn record_routed_decision(
         &self,
         daemon: &dyn Daemon,
@@ -570,8 +492,6 @@ impl Coordination {
             .await
     }
 
-    /// Decide the stored `request` the user chose; later requests reusing its
-    /// number are not affected.
     async fn record_decision(
         &self,
         daemon: &dyn Daemon,
@@ -589,11 +509,6 @@ impl Coordination {
             .await
     }
 
-    /// Tell whoever decides a pending request about it: the gate, when the
-    /// requesting space's permissions give it the request, else the space
-    /// directly above its workspace, a parent workspace with an agent or the
-    /// chat that opened it, or else the user. A request is routed once;
-    /// repeating it tells its decider again.
     pub async fn notify_approval(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let _claim = match self.claim_announcement(&request.key).await {
             Ok(claim) => claim,
@@ -642,9 +557,6 @@ impl Coordination {
         }
     }
 
-    /// Pass the request the space `space` decides on to the next party above
-    /// it that may decide it, for `caller`. With `shown`, a later request reusing
-    /// its number is refused.
     pub async fn escalate_approval(
         &self,
         daemon: &dyn Daemon,
@@ -673,9 +585,6 @@ impl Coordination {
         Ok(self.approval_by_key(&routed.key).await?.unwrap_or(routed))
     }
 
-    /// Pass the pending requests the spaces `leaving` decide for spaces
-    /// that stay on to the nearest party now above each requester that may
-    /// decide it, as those spaces leave the tree above them.
     pub async fn pass_on_from(&self, daemon: &dyn Daemon, leaving: &[SpaceId]) -> Result<()> {
         let owned = leaving.to_vec();
         let staying = self
@@ -690,10 +599,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Pass `request` past its decider on another machine, which went
-    /// offline for too long, lost its agent or is gone, to the next party
-    /// above with an agent on a connected machine that may decide it, and
-    /// tell whoever decides it now.
     pub async fn pass_past_decider(
         &self,
         daemon: &dyn Daemon,
@@ -709,9 +614,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Route `request` to the nearest party that may decide it as `from`
-    /// passes it on, on this machine or the machines above it, only those
-    /// connected when `online`; the routed request, and what follows.
     pub(super) async fn route_among(
         &self,
         daemon: &dyn Daemon,
@@ -743,10 +645,6 @@ impl Coordination {
             .await
     }
 
-    /// The parties with an agent on other machines that may decide `request`
-    /// as `from` passes it on, nearest first, only those connected when
-    /// `online`: above where its walk starts, or from there for a released
-    /// request whose walk starts at a party another machine runs.
     async fn parties_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -763,9 +661,6 @@ impl Coordination {
         }
     }
 
-    /// The nearest of `parties` that may decide `request`, by the
-    /// permissions each holds. Space 0, which ends them, holds every key at
-    /// `direct`.
     async fn nearest_holder(
         &self,
         daemon: &dyn Daemon,
@@ -785,8 +680,6 @@ impl Coordination {
         })
     }
 
-    /// Each of `parties` with the permissions it holds for `request`'s
-    /// action.
     async fn parties_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -802,9 +695,6 @@ impl Coordination {
         Ok(holding)
     }
 
-    /// The permissions of the party `id` for an action in `repository`:
-    /// its own here, or those its machine reports when another machine runs
-    /// it, none where that machine reports none.
     async fn party_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -822,9 +712,6 @@ impl Coordination {
     }
 }
 
-/// The first of `parties`, nearest first with the permissions each holds,
-/// that may decide a request `keys` govern: one that holds each of them at
-/// `direct`, or the first when no key governs it.
 fn first_holder(
     parties: Vec<(SpaceId, Option<Permissions>)>,
     keys: &[PermissionKey],

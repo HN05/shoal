@@ -15,8 +15,6 @@ use crate::approvals::{ApprovalRequestExt, Specification, Target};
 use crate::daemon::Relay;
 use crate::stand_in::{Fixture, gate::Ungated, hub::Far};
 
-/// The other machines, which answer a listing of the space `far`'s
-/// approval requests with `listed`.
 struct Listing {
     far: SpaceId,
     listed: Arc<Mutex<Vec<ApprovalRequest>>>,
@@ -91,8 +89,6 @@ impl Relay for Listing {
     }
 }
 
-/// The space `space`'s request for the secret `name`, kept for the
-/// workspace's lifetime.
 fn secret(space: &SpaceId, name: &str) -> ApprovalRequest {
     ApprovalRequest::new(
         space,
@@ -160,8 +156,6 @@ async fn a_coordinator_elsewhere_approves_under_a_grant_its_machine_lists() {
             Default::default(),
         )
     };
-    // Neither a grant of another secret nor one that a space below `far`
-    // holds lets `far` approve it.
     let other_space = approved(secret(&SpaceId::from("sibling"), "token"));
     for listing in [
         Vec::new(),

@@ -10,7 +10,6 @@ use crate::daemon::Relay;
 use crate::stand_in::{Fixture, gate::Ungated, hub::Far};
 use shoal_daemon_base::{Absent, permitted_actions::Action};
 
-/// The other machines, which take each message sent to them.
 struct Taking;
 
 impl Relay for Taking {
@@ -74,8 +73,6 @@ impl Relay for Taking {
     }
 }
 
-/// The party of `far` and space 0 that decides a request to restart the
-/// daemon from a chat, where `far`'s machine reports `permissions`.
 async fn decider_of_restart(permissions: PermissionsConfig) -> SpaceId {
     let far = SpaceId::from("far");
     let permissions = Permissions::of_mode(permissions);
@@ -128,14 +125,11 @@ fn the_first_party_that_holds_every_key_at_direct_decides() {
     };
     let keys = [PermissionKey::Merge, PermissionKey::Push];
     assert_eq!(first_holder(parties(Some(all)), &keys), Some(near.clone()));
-    // Defaults propose merges, and a machine that reports nothing holds
-    // nothing.
     assert_eq!(
         first_holder(parties(Some(defaults)), &keys),
         Some(far.clone())
     );
     assert_eq!(first_holder(parties(None), &keys), Some(far.clone()));
-    // A request no key governs goes to the nearest party.
     assert_eq!(first_holder(parties(None), &[]), Some(near));
     assert_eq!(first_holder(Vec::new(), &keys), None);
 }
@@ -167,8 +161,6 @@ async fn a_released_request_passes_on_to_a_party_above_on_another_machine() {
         .downcast::<crate::approvals::Undecided>()
         .unwrap()
         .0;
-    // Released by a decider whose parent runs on the other machine, as
-    // its release recorded it.
     let released = Released {
         above: far.clone(),
         requests: vec![*request.clone()],
@@ -193,7 +185,6 @@ fn a_request_past_a_leaving_decider_keeps_the_parties_above_a_stopped_requester(
         seeds::parent(tx, &leaving, &top)?;
         seeds::parent(tx, &requester, &leaving)
     })?;
-    // The requester's agent stopped since it made the request.
     let agents = TrackedAgents::of(&[top.clone(), leaving.clone()]);
     let walk = Walk {
         start: Start::PastLeaving { requester, leaving },

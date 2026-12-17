@@ -26,7 +26,6 @@ fn hold(owner: &SpaceId) -> ApprovalRequest {
     request
 }
 
-/// `request` as its record gives it back.
 fn stored(tx: &Write<'_>, request: &ApprovalRequest) -> Result<serde_json::Value> {
     let read = by_key(&tx.read(), &request.key)?.expect("the request is stored");
     Ok(serde_json::to_value(read)?)
@@ -115,8 +114,6 @@ fn details_the_gate_s_state_does_not_take_are_refused() {
     assert!(escalated.step().is_err());
 }
 
-/// Requests as their records keep them, which take every part of their
-/// shape: one of each specification, made in that order.
 pub(super) fn records() -> Vec<StoredRequest> {
     (specifications().into_iter().enumerate())
         .map(|(index, specification)| {
@@ -140,13 +137,11 @@ pub(super) fn records() -> Vec<StoredRequest> {
                 "space": "worker", "specification": specification, "lifetime": "workspace",
                 "reason": "keep it for review", "created_at": 1,
             });
-            // Decided and retired requests, which are no longer current.
             let decided = ["approved", "denied", "outdated", "withdrawn"];
             if let Some(status) = (6..10).position(|at| at == index).map(|at| decided[at]) {
                 record["status"] = status.into();
                 record.as_object_mut().unwrap().remove("active");
             }
-            // A proposed issue its repository owns.
             if index == 16 {
                 let fields = record.as_object_mut().unwrap();
                 fields.remove("space_id");
@@ -191,7 +186,6 @@ pub(super) fn records() -> Vec<StoredRequest> {
         .collect()
 }
 
-/// Specifications of every kind, which take every part of their shape.
 fn specifications() -> Vec<serde_json::Value> {
     let commit = "0123456789abcdef0123456789abcdef01234567";
     let resource = |kind: &str, repo: Option<&str>| {
