@@ -210,8 +210,7 @@ A pause frees memory only for memory in use, where swap on disk takes what
 the run holds in RAM, as [Paused commands](queue.md#paused-commands) says.
 Under stall the disk a pause writes to thrashes already, so while full stall
 passes its stop level, protection only stops, whatever memory in use reads.
-Where memory in use is not past the plan, as under stall alone, the stop
-order decides alone.
+Where memory in use is not past the plan, the stop order decides alone.
 
 A run's end, stop or pause frees only what it holds in RAM, less its active
 page cache, which outlasts it. A CI job a bid only reserves room for frees

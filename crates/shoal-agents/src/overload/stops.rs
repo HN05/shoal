@@ -85,8 +85,7 @@ impl Agents {
             }
             let stopped = match &stop.work {
                 Work::Job => self.stop_job_for(daemon, stop, pressure).await,
-                // Without memory past the plan, as under stall alone, the
-                // order decides alone.
+                // Without memory past the plan, the order decides alone.
                 Work::Run(id) if pressed.over == 0 => self.stop_run_for(id, pressure),
                 Work::Run(_) => {
                     let runs = runs_in_turn(&freeing[next - 1..]);
