@@ -127,6 +127,9 @@ fn snapshot(
     for (id, space) in pooled.iter().filter_map(PooledOffer::carried_space) {
         ranked.entry(id).or_insert(space);
     }
+    for (id, space) in &mut ranked {
+        space.awaits_seed |= repositories.prepares_for_seed_build(id);
+    }
     Ok(Snapshot {
         entries,
         spaces: ranked,
@@ -159,6 +162,9 @@ fn awaits_seed_build(
 ) -> Result<bool> {
     let revision = match consumer {
         SeedConsumer::Job(run) => Some(run.commit.to_string()),
+        SeedConsumer::Launch(space) if repositories.prepares_for_seed_build(space) => {
+            return Ok(true);
+        }
         SeedConsumer::Launch(space) => match seeded_revision(state, space)? {
             None => return Ok(false),
             Some(SeededRevision::DefaultBranch) => None,

@@ -1,10 +1,10 @@
 //! What the daemon keeps in memory about each repository's seed builds,
 //! and the guards that keep them out of a repository.
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock, watch};
@@ -50,6 +50,19 @@ pub struct Seeds {
     waits: Mutex<SeedWaits>,
     /// Woken when a lookup found a consumer to decide.
     waits_due: tokio::sync::Notify,
+    /// Told whenever a seed's snapshots or pending build may have changed.
+    moved: Moved,
+    /// The workspaces whose preparation waits for their seed's pending
+    /// build.
+    preparing: Mutex<HashSet<SpaceId>>,
+}
+
+struct Moved(watch::Sender<()>);
+
+impl Default for Moved {
+    fn default() -> Self {
+        Self(watch::Sender::new(()))
+    }
 }
 
 impl Seeds {
@@ -146,6 +159,39 @@ impl Seeds {
     fn forget_waits(&self, repository_id: &RepositoryId) {
         let mut waits = self.waits.lock().expect("seed waits lock");
         waits.forget(repository_id);
+        drop(waits);
+        self.moved.0.send_replace(());
+    }
+
+    /// Changes each time a seed's snapshots or pending build may have
+    /// changed.
+    pub(crate) fn moves(&self) -> watch::Receiver<()> {
+        self.moved.0.subscribe()
+    }
+
+    /// Whether a build of the repository's seed waits for admission or
+    /// runs.
+    pub(crate) fn pending(&self, repository_id: &RepositoryId) -> bool {
+        matches!(
+            self.progress(repository_id),
+            Some(Progress::Behind | Progress::Building { .. })
+        )
+    }
+
+    /// Count the preparation of `space` as waiting for its seed's pending
+    /// build until the returned guard drops.
+    pub(crate) fn preparing(&self, space: &SpaceId) -> Preparing<'_> {
+        let mut preparing = self.preparing.lock().expect("seed preparations lock");
+        preparing.insert(space.clone());
+        Preparing {
+            seeds: self,
+            space: space.clone(),
+        }
+    }
+
+    pub(crate) fn is_preparing(&self, space: &SpaceId) -> bool {
+        let preparing = self.preparing.lock().expect("seed preparations lock");
+        preparing.contains(space)
     }
 
     /// The repository's build that last failed.
@@ -325,5 +371,19 @@ impl Repositories {
             .clone()
             .try_lock_owned()
             .ok()
+    }
+}
+
+/// Counts a workspace's preparation as waiting for its seed's pending build
+/// while it lives.
+pub(crate) struct Preparing<'a> {
+    seeds: &'a Seeds,
+    space: SpaceId,
+}
+
+impl Drop for Preparing<'_> {
+    fn drop(&mut self) {
+        let mut preparing = self.seeds.preparing.lock().expect("seed preparations lock");
+        preparing.remove(&self.space);
     }
 }

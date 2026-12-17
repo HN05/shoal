@@ -4,6 +4,7 @@
 //! waits only for a build that brings it build inputs no snapshot has.
 use std::{
     collections::{HashMap, HashSet},
+    path::Path,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -11,8 +12,8 @@ use std::{
 use anyhow::Result;
 use shoal_daemon_base::log;
 use shoal_git as git;
-use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::model::Repository;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::model::{Repository, Workspace};
 use shoal_refs::CommitId;
 
 use super::{Layout, build::Build, builds::Plan, starts::decide, state::Progress};
@@ -138,11 +139,51 @@ impl Repositories {
     /// that waits or runs. Without such a build nothing waits. A consumer
     /// not yet decided waits until [`run`] decides it, which this asks for.
     pub fn awaits_seed_build(&self, repository: &RepositoryId, revision: Option<&str>) -> bool {
-        let pending = matches!(
-            self.seeds.progress(repository),
-            Some(Progress::Behind | Progress::Building { .. })
-        );
-        pending && (self.seeds).lookup_wait((repository.clone(), revision.map(str::to_owned)))
+        self.seeds.pending(repository)
+            && (self.seeds).lookup_wait((repository.clone(), revision.map(str::to_owned)))
+    }
+
+    /// Whether the preparation of the workspace `space` waits for its
+    /// seed's pending build.
+    pub fn prepares_for_seed_build(&self, space: &SpaceId) -> bool {
+        self.seeds.is_preparing(space)
+    }
+
+    /// Wait while the seed's pending build brings the new worktree of
+    /// `workspace` build inputs that no snapshot has, so the worktree
+    /// starts from that build's snapshot. A failed check starts it at once.
+    pub(super) async fn await_seed_build(&self, repo: &Repository, workspace: &Workspace) {
+        let mut moves = self.seeds.moves();
+        let mut preparing = None;
+        loop {
+            match self.preparation_awaits(repo, &workspace.path).await {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(error) => {
+                    let name = &workspace.name;
+                    log!("{name} starts without waiting for its seed build: {error:#}");
+                    return;
+                }
+            }
+            if preparing.is_none() {
+                let name = &workspace.name;
+                log!("{name} waits for the seed build that brings its build inputs");
+                preparing = Some(self.seeds.preparing(&workspace.id));
+            }
+            if moves.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    /// Whether the worktree at `worktree` waits for the seed's pending
+    /// build, as [`awaits_build`] decides for its HEAD.
+    async fn preparation_awaits(&self, repo: &Repository, worktree: &Path) -> Result<bool> {
+        if !self.seeds.pending(&repo.id) {
+            return Ok(false);
+        }
+        let head = git::seed::head(worktree).await?;
+        self.seed_wait(&repo.id, Some(head.as_str())).await
     }
 
     /// Decide each consumer due. Returns whether a decision changed.

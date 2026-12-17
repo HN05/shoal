@@ -1215,11 +1215,16 @@ Admission leaves the waiting work out, held by `SeedBuild`, which
 `shoal queue` shows. It books no memory, so other work fills the machine
 while the seed builds. Ranking keeps its place and the seed build goes
 ahead of it, so it starts first once the seed publishes its snapshot,
-before work ranked below it. A launch started with `--now` passes the build
-as it passes other builds.
+before work ranked below it.
 
 `shoal queue start` of such work starts its seed build at once, unless the
 build runs already, and leaves the work waiting for it.
+
+A new workspace prepares its worktree before its launch reaches admission.
+So its preparation waits instead, once the worktree is made and before it
+takes a snapshot. Ranking counts its launch as waiting for the build, which
+goes ahead of it. `--now` skips the queue's limits, not this wait, as it
+skips no setup.
 
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon

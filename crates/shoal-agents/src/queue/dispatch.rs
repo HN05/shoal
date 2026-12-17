@@ -1192,11 +1192,8 @@ async fn pooled_work(
 
 /// Hold the entries of `work` that wait for their seed build out of
 /// admission, so other work fills the machine until the seed is published.
-/// A launch started at once passes the seed build as it passes other builds.
 fn hold_back_for_seed(work: &mut WaitingWork) {
-    let awaits = |entry: &Waiting| {
-        work.awaiting_seed.contains(&entry.id) && entry.work != Work::Launch { at_once: true }
-    };
+    let awaits = |entry: &Waiting| work.awaiting_seed.contains(&entry.id);
     let (held, entries): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut work.entries)
         .into_iter()
         .partition(awaits);

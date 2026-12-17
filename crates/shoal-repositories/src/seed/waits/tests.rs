@@ -1,9 +1,14 @@
-use std::{collections::HashSet, fs, time::Instant};
+use std::{
+    collections::HashSet,
+    fs,
+    time::{Duration, Instant},
+};
 
 use shoal_core::{
     presets::Preset,
-    test_support::{commit, install_test_script, repository},
+    test_support::{commit, install_test_script, native_cloning, repository},
 };
+use shoal_protocol::model::Repository;
 
 use super::{DECISION_LIFETIME, SeedWaits, awaits_build};
 use crate::{seed::build::Build, stand_in::Fixture};
@@ -96,9 +101,9 @@ fn a_consumer_nobody_looked_up_for_a_generation_is_forgotten() {
     assert_eq!(waits.lookup(consumer("old"), now), None);
 }
 
-#[tokio::test]
-async fn work_waits_for_the_first_seed_build_until_it_ends() {
-    let fixture = Fixture::new().await;
+/// A repository whose seed command, which names no build inputs, makes
+/// `out`.
+async fn script_seeded(fixture: &Fixture) -> Repository {
     let checkout = repository(fixture.root.path(), "repo");
     install_test_script(checkout.join("seed.sh"), "#!/bin/sh\nmkdir -p out\n");
     let config = "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n";
@@ -106,7 +111,13 @@ async fn work_waits_for_the_first_seed_build_until_it_ends() {
     for file in ["seed.sh", ".shoal.toml"] {
         commit(&checkout, file);
     }
-    let repo = fixture.register(checkout.display()).await;
+    fixture.register(checkout.display()).await
+}
+
+#[tokio::test]
+async fn work_waits_for_the_first_seed_build_until_it_ends() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
     let repositories = &fixture.repositories;
     assert!(
         !repositories.awaits_seed_build(&repo.id, None),
@@ -129,4 +140,42 @@ async fn work_waits_for_the_first_seed_build_until_it_ends() {
     // Built, or failed where the filesystem cannot clone: either way no
     // build is pending.
     assert!(!repositories.awaits_seed_build(&repo.id, None));
+}
+
+#[tokio::test]
+async fn a_new_worktree_waits_for_the_first_seed_build_before_it_takes_a_snapshot() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let workspace = fixture.record_workspace(&repo, "new", None).await;
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    let settings = settings.unwrap();
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let preparing = async {
+        builds.asked_for(1).await;
+        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings);
+        tokio::pin!(applying);
+        let waiting = async {
+            while !repositories.prepares_for_seed_build(&workspace.id) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::select! {
+            () = &mut applying => panic!("the worktree did not wait for the seed build"),
+            () = waiting => {}
+        }
+        builds.release(&repo.id);
+        applying.await;
+    };
+    tokio::join!(repositories.refresh_seeds(daemon), preparing);
+
+    assert!(!repositories.prepares_for_seed_build(&workspace.id));
+    if native_cloning(fixture.root.path()) {
+        assert!(
+            workspace.path.join("out").is_dir(),
+            "it took the new snapshot"
+        );
+    }
 }

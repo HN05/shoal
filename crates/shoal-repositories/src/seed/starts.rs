@@ -23,8 +23,10 @@ pub(super) mod decide;
 
 impl Repositories {
     /// Start a new worktree from its repository's seed snapshot when the
-    /// worktree's own settings may use the build that made it. The caller
-    /// holds the workspace's creation claim and not the repository's Git gate.
+    /// worktree's own settings may use the build that made it, once the
+    /// seed build that brings it build inputs no snapshot has ends. The
+    /// caller holds the workspace's creation claim and not the repository's
+    /// Git gate.
     pub async fn apply_seed(
         &self,
         daemon: &dyn Daemon,
@@ -37,6 +39,7 @@ impl Repositories {
             let Some(plan) = Plan::new(repo, &layout, settings).await? else {
                 return Ok(());
             };
+            self.await_seed_build(repo, workspace).await;
             let slot = self.seeds.slot(&repo.id);
             let _snapshot = slot.snapshot().read().await;
             let snapshots = self.snapshots(&layout).await?;
