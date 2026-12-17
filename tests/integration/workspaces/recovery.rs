@@ -374,7 +374,8 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
 }
 
 /// The daemon is killed while a preparation's worker runs the post-setup
-/// hook. That worker outlives it, and the next daemon refuses its reports.
+/// hook. That worker outlives it, and the next daemon's worker repeats the
+/// hook only once the first run ended.
 #[test]
 fn a_restarted_daemon_resumes_a_preparation_at_the_step_it_recorded() {
     let mut fixture = Fixture::new();
@@ -382,12 +383,14 @@ fn a_restarted_daemon_resumes_a_preparation_at_the_step_it_recorded() {
     install_test_script(
         fixture.repo.join("post-setup.sh"),
         r#"#!/bin/sh
+mkdir "$HOME/hook-running" 2>/dev/null || echo overlap >> "$HOME/hook-overlaps"
 echo started >> "$HOME/hook-runs"
 waited=0
 while [ ! -f "$HOME/release" ] && [ "$waited" -lt 3000 ]; do
     sleep 0.1
     waited=$((waited + 1))
 done
+rmdir "$HOME/hook-running"
 echo ended >> "$HOME/hook-ends"
 "#,
     );
@@ -411,12 +414,11 @@ echo ended >> "$HOME/hook-ends"
         .unwrap();
     wait_until("the hook to start", || written("hook-runs") == 1);
     fixture.restart();
-    wait_until("the next daemon to run the hook again", || {
-        written("hook-runs") == 2
-    });
-    assert_eq!(written("hook-ends"), 0, "no hook ended before its release");
     fs::write(home.join("release"), "").unwrap();
-    wait_until("both hooks to end", || written("hook-ends") == 2);
+    wait_until("the next daemon's worker to repeat the hook", || {
+        written("hook-ends") == 2
+    });
+    assert_eq!(written("hook-overlaps"), 0, "the hook ran beside itself");
     let _ = creating.kill();
     creating.wait().unwrap();
     let resumed = fixture.space(&fixture.id("resumed"));
