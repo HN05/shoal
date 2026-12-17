@@ -109,6 +109,15 @@ pub(crate) async fn send(fixture: &Fixture, from: &Caller, thread: &Thread, text
         .unwrap()
 }
 
+/// Whether this machine still keeps the thread `thread`.
+pub(crate) async fn kept(fixture: &Fixture, thread: &Thread) -> bool {
+    let id = thread.id;
+    (fixture.store())
+        .read(move |db| Ok(super::stored::get(db.state(), id).is_some()))
+        .await
+        .unwrap()
+}
+
 /// The alerts about threads queued for `workspace`'s agent.
 pub(crate) async fn alerts(fixture: &Fixture, workspace: &Workspace) -> Vec<String> {
     (fixture.queued(&workspace.id).await.into_iter())

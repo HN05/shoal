@@ -200,10 +200,7 @@ pub(super) async fn handle(
         }
         ThreadMethod::ReleaseThread { thread: number } => {
             let released = (manager.coordination).release_thread(&**manager, caller, number);
-            match released.await? {
-                Some(kept) => thread(caller, kept),
-                None => Body::Ok,
-            }
+            thread(caller, released.await?)
         }
         ThreadMethod::ShowThread { thread: number } => thread(
             caller,

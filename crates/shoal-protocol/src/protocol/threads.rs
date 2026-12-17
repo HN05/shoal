@@ -121,8 +121,7 @@ pub enum ThreadMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
-    /// Release the caller's hold on the thread. Answered with the thread,
-    /// or `ok` once nothing keeps it and it goes.
+    /// Release the caller's hold on the thread. Answered with the thread.
     ReleaseThread {
         thread: ThreadNumber,
     },

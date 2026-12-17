@@ -2,7 +2,7 @@ use anyhow::{Result, ensure};
 use shoal_protocol::threads::{Thread, ThreadNumber};
 
 use super::holds::{self, Keeper};
-use super::{lifetime, party_numbers, records};
+use super::{party_numbers, records};
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 
 impl Coordination {
@@ -31,14 +31,14 @@ impl Coordination {
     }
 
     /// Release the hold of `caller`'s party on the thread `number`, which
-    /// it reads: the thread as the release leaves it, or none once nothing
-    /// keeps it and it goes.
+    /// it reads: the thread as the release leaves it. The thread stays
+    /// until the removal of a space that numbers it ends it.
     pub async fn release_thread(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         number: ThreadNumber,
-    ) -> Result<Option<Thread>> {
+    ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let (id, space) = (thread.id, caller.space_id.clone());
         let selector = thread.number.thread();
@@ -50,11 +50,7 @@ impl Coordination {
                     "{selector} has no hold of yours to release; `shoal view {selector}` lists \
                      its holds"
                 );
-                if lifetime::ends(&tx.state(), id, None) {
-                    records::delete(tx, &[id])?;
-                    return Ok(None);
-                }
-                records::reread(tx, id).map(Some)
+                records::reread(tx, id)
             })
             .await
     }

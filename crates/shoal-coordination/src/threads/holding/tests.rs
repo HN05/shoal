@@ -2,7 +2,7 @@ use shoal_protocol::threads::{Thread, ThreadKeeper, ThreadNumber};
 
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use crate::threads::tests::{caller, full, open, tree};
+use crate::threads::tests::{caller, full, kept, open, tree};
 
 async fn hold(fixture: &Fixture, caller: &Caller, thread: &Thread, reason: &str) -> Thread {
     (fixture.coordination)
@@ -30,7 +30,7 @@ async fn a_thread_shows_its_holds_and_each_party_releases_only_its_own() {
 }
 
 #[tokio::test]
-async fn releasing_the_hold_that_kept_a_thread_of_one_holder_ends_it() {
+async fn a_released_thread_stays_until_a_removal_ends_it() {
     let tree = tree().await;
     let fixture = &tree.fixture;
     let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
@@ -41,7 +41,10 @@ async fn releasing_the_hold_that_kept_a_thread_of_one_holder_ends_it() {
         .release_thread(&**fixture, Caller::root(), child_s)
         .await
         .unwrap();
-    assert_eq!(released, None);
+    assert!(released.holds.is_empty(), "{released:?}");
+    assert!(kept(fixture, &thread).await);
+    fixture.forget(&tree.child.id).await;
+    assert!(!kept(fixture, &thread).await);
 }
 
 #[tokio::test]
@@ -61,5 +64,5 @@ async fn a_space_that_holds_a_thread_numbers_it_once_the_others_are_gone() {
         )
         .await
         .unwrap();
-    assert_eq!(released, None);
+    assert_eq!(released.number_of(&tree.sibling.id), Some(number));
 }

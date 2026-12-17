@@ -483,8 +483,10 @@ A hold keeps a thread whatever its holders, while a space still numbers it. A
 thread that no space numbers can no longer be selected, so it goes once the
 last restore window ends. `shoal acquire hold s3/t2` places the caller's hold,
 and `shoal release hold s3/t2` releases it. A space that places a hold numbers
-the thread from then on and so becomes one of its holders. A thread that
-would have gone without the hold goes at that release.
+the thread from then on and so becomes one of its holders. A release deletes
+nothing: the thread stays until a removal of a space that numbers it leaves it
+one holder or none. Only a removal decides: this machine does not count the
+parties on other machines, so a release cannot tell whether they remain.
 A space's hold goes with the space's record. A review holds the threads of its
 findings while it exists. The review goes with its workspace, so the findings
 outlast a reviewer that was removed before the work it reviewed. `shoal view`

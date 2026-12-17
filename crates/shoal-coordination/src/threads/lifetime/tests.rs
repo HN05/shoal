@@ -3,17 +3,7 @@ use shoal_protocol::threads::Thread;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::threads::holds::{self, Keeper};
-use crate::threads::stored;
-use crate::threads::tests::{caller, open, send, tree};
-
-/// Whether this machine still keeps the thread `thread`.
-async fn kept(fixture: &Fixture, thread: &Thread) -> bool {
-    let id = thread.id;
-    (fixture.store())
-        .read(move |db| Ok(stored::get(db.state(), id).is_some()))
-        .await
-        .unwrap()
-}
+use crate::threads::tests::{caller, kept, open, send, tree};
 
 #[tokio::test]
 async fn a_thread_goes_once_a_removal_leaves_it_one_holder() {

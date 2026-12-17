@@ -7,7 +7,7 @@ use super::{holds, party_numbers, stored};
 /// restored, and either no space numbers it, which leaves nothing to
 /// select it by, or one holder or none is left and nothing holds it. The
 /// space `forgotten`, which this machine forgets now, counts as gone.
-pub(super) fn ends(state: &State, id: i64, forgotten: Option<&SpaceId>) -> bool {
+pub(super) fn ends(state: &State, id: i64, forgotten: &SpaceId) -> bool {
     let Some(thread) = stored::get(state, id) else {
         return false;
     };
@@ -17,7 +17,7 @@ pub(super) fn ends(state: &State, id: i64, forgotten: Option<&SpaceId>) -> bool 
                 .into_iter()
                 .map(|(space, _)| space),
         )
-        .filter(|space| Some(space) != forgotten);
+        .filter(|space| space != forgotten);
     let mut live = 0;
     for space in numbering {
         if shoal_store::removed_spaces::is_removed(state, &space) {

@@ -76,17 +76,13 @@ pub(super) async fn hold_thread(
     Ok(0)
 }
 
-/// Release the caller's hold on `thread`, which deletes the thread when
-/// nothing else keeps it.
+/// Release the caller's hold on `thread`.
 pub(super) async fn release_thread(
     ctx: &CommandContext<ReleaseHoldArgs>,
     thread: ThreadNumber,
 ) -> Result<i32> {
-    let selector = thread.to_string();
-    let text = match crate::client::threads::release(&ctx.paths, thread).await? {
-        Some(kept) => format!("Hold released; {} stays", kept.number.thread()),
-        None => format!("Hold released; {selector} is deleted, since nothing keeps it"),
-    };
+    let released = crate::client::threads::release(&ctx.paths, thread).await?;
+    let text = format!("Released your hold on {}", released.number.thread());
     ctx.emit_styled(Style::Success, &text, Released { released: true })?;
     Ok(0)
 }

@@ -1067,7 +1067,7 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     party_numbers::forget_space(tx, id);
     let state = tx.state();
     let ended: Vec<i64> = (touched.into_iter())
-        .filter(|thread| lifetime::ends(&state, *thread, Some(id)))
+        .filter(|thread| lifetime::ends(&state, *thread, id))
         .collect();
     delete(tx, &ended)
 }
