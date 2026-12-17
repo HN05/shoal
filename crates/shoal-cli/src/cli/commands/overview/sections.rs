@@ -2,6 +2,7 @@ use shoal_protocol::forge::activity::view::ListedCommits;
 use shoal_protocol::forge::ci::run_view::RunJob;
 use shoal_protocol::forge::conventions::labels::LabelSource;
 use shoal_protocol::links::pr::{Registration, RegistrationKind};
+use shoal_protocol::model::Completion;
 use shoal_protocol::sections::{
     Cleanup, Content, DiffPage, Leases, MachineUsage, SpaceUsage, StepBlocker,
 };
@@ -328,8 +329,8 @@ fn cleanup_lines(cleanup: &Cleanup, palette: Palette) -> Vec<String> {
     if let Some(at) = cleanup.at {
         lines.push(format!("grace period ends at {}", at.local_minutes()));
     }
-    if cleanup.completion.is_some() {
-        lines.push("done".to_owned());
+    if let Some(completion) = &cleanup.completion {
+        lines.extend(completion_lines(completion, palette));
     }
     if let Some(watch) = &cleanup.pr_watch {
         lines.extend(pr_watch_lines(watch, palette));
@@ -337,6 +338,32 @@ fn cleanup_lines(cleanup: &Cleanup, palette: Palette) -> Vec<String> {
     if let Some(error) = &cleanup.error {
         lines.push(palette.paint(Style::Error, format!("cleanup failed: {error}")));
     }
+    lines
+}
+
+/// What `shoal done` recorded: whether it asked for cleanup, its summary,
+/// the files it handed back and why its cleanup failed.
+fn completion_lines(completion: &Completion, palette: Palette) -> Vec<String> {
+    let choice = match completion.cleanup {
+        true => "cleanup requested",
+        false => "no cleanup requested",
+    };
+    let integrated = match completion.integrated {
+        true => ", integrated elsewhere",
+        false => "",
+    };
+    let mut lines = vec![format!("done ({choice}{integrated})")];
+    lines.extend((completion.summary.iter()).map(|summary| format!("summary: {summary}")));
+    if !completion.results.is_empty() {
+        let names: Vec<&str> = (completion.results.iter())
+            .map(|result| result.name.as_str())
+            .collect();
+        lines.push(format!("results: {}", names.join(", ")));
+    }
+    lines.extend(
+        (completion.error.iter())
+            .map(|error| palette.paint(Style::Warning, format!("completion failed: {error}"))),
+    );
     lines
 }
 

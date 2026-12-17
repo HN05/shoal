@@ -252,3 +252,29 @@ fn usage_shows_the_latest_turn_its_tokens_and_context() {
         ]
     );
 }
+
+#[test]
+fn cleanup_shows_the_completion_s_choice_summary_results_and_error() {
+    let completion = serde_json::from_value(serde_json::json!({
+        "head": "a".repeat(40), "cleanup": false, "integrated": true,
+        "summary": "Found the leak", "error": "the worktree is busy",
+        "results": [{"id": 8, "name": "report.md"}],
+    }))
+    .unwrap();
+    let cleanup = Cleanup {
+        reason: CleanupReason::Held,
+        at: None,
+        completion: Some(completion),
+        pr_watch: None,
+        error: None,
+    };
+    assert_eq!(
+        cleanup_lines(&cleanup, Palette::stdout(true))[1..],
+        [
+            "done (no cleanup requested, integrated elsewhere)",
+            "summary: Found the leak",
+            "results: report.md",
+            "completion failed: the worktree is busy",
+        ]
+    );
+}
