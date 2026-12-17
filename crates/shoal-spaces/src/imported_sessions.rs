@@ -135,6 +135,7 @@ impl Spaces {
             .kept(&removed.space_id, &removed.session_files)
             .into_iter()
             .map(|kept| SessionSource {
+                space: removed.space_id.clone(),
                 agent: kept.file.agent,
                 session: kept.file.session,
                 path: kept.file.path,

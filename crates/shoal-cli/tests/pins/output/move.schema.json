@@ -2802,7 +2802,7 @@
         },
         "session_files": {
           "items": {
-            "$ref": "#/$defs/SessionFile"
+            "$ref": "#/$defs/PackagedSessionFile"
           },
           "type": "array"
         },
@@ -3085,6 +3085,35 @@
         "direct"
       ],
       "type": "string"
+    },
+    "PackagedSessionFile": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "path": {
+          "type": "string"
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "space",
+        "agent",
+        "session",
+        "path",
+        "size"
+      ],
+      "type": "object"
     },
     "Percent": {
       "format": "double",

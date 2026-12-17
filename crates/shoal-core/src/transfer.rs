@@ -20,8 +20,8 @@ pub use shoal_protocol::transfer::{
     Arrived, CarriedRecord, CarriedSpace, Carrying, Claim, Consent, DeferredMove, ExportedSpace,
     ImportedMove, ImportedPackage, MachineDestination, Manifest, MoveDestination, MoveFailure,
     MoveOrder, MovePhase, MoveRecord, MoveReport, MoveSettled, PackageImport, PackageSource,
-    PackagedSpace, RecordArrival, RemovedDelivery, Sessions, SpaceMoved, SshDestination,
-    StoppedExecutions, held_copies, package_name,
+    PackagedSessionFile, PackagedSpace, RecordArrival, RemovedDelivery, Sessions, SpaceMoved,
+    SshDestination, StoppedExecutions, held_copies, package_name,
 };
 
 mod carried;
@@ -52,18 +52,22 @@ fn other_version(version: &str) -> String {
     }
 }
 
+/// A session file of the packaged space `space` at `source`, which goes to
+/// `path` in its agent's session directory.
 #[derive(Debug, Clone)]
 pub struct SessionSource {
+    pub space: SpaceId,
     pub agent: crate::agent::Agent,
     pub session: AgentSessionId,
     pub path: PathBuf,
     pub source: PathBuf,
 }
 
+/// Those of `sessions`, which the agents of `space` reported.
 pub fn session_sources(
     settings: &Effective,
     environments: &Environments,
-    sessions: &Sessions,
+    (space, sessions): (&SpaceId, &Sessions),
 ) -> (Vec<SessionSource>, Vec<String>) {
     let environments = environments.each();
     let mut seen = BTreeSet::new();
@@ -84,6 +88,7 @@ pub fn session_sources(
                     .files
                     .into_iter()
                     .map(move |path| SessionSource {
+                        space: space.clone(),
                         agent: agent.to_owned(),
                         session: session.clone(),
                         source: directory.join(&path),
@@ -125,35 +130,39 @@ pub fn packaged_mut(manifest: &mut Manifest) -> impl Iterator<Item = &mut Packag
 }
 
 /// The agent has stopped, so the file no longer grows.
-type OpenedSessionFile = (SessionFile, std::fs::File);
+type OpenedSessionFile = (PackagedSessionFile, std::fs::File);
 
 /// A session with a file that cannot be opened starts over, rather than the
 /// export failing after its workspace's removal.
 fn open_sessions(sessions: Vec<SessionSource>) -> (Vec<OpenedSessionFile>, Vec<String>) {
     let mut opened: Vec<OpenedSessionFile> = Vec::new();
-    let mut failed: Vec<AgentSessionId> = Vec::new();
+    let mut failed: BTreeSet<(SpaceId, AgentSessionId)> = BTreeSet::new();
     let mut warnings = Vec::new();
     for source in sessions {
-        if failed.contains(&source.session) {
+        let key = (source.space.clone(), source.session.clone());
+        if failed.contains(&key) {
             continue;
         }
         match open_session_file(&source) {
             Ok(file) => opened.push((
-                SessionFile {
-                    agent: source.agent,
-                    session: source.session,
-                    path: source.path,
-                    size: file.1,
+                PackagedSessionFile {
+                    space: source.space,
+                    file: SessionFile {
+                        agent: source.agent,
+                        session: source.session,
+                        path: source.path,
+                        size: file.1,
+                    },
                 },
                 file.0,
             )),
             Err(error) => {
-                opened.retain(|(file, _)| file.session != source.session);
+                opened.retain(|(file, _)| (&file.space, &file.file.session) != (&key.0, &key.1));
                 warnings.push(format!(
                     "left out the files of {} session {}: {error:#}",
                     source.agent, source.session
                 ));
-                failed.push(source.session);
+                failed.insert(key);
             }
         }
     }
@@ -187,7 +196,7 @@ pub trait ManifestExt: Sized {
 
     fn checkpoints(&self) -> BTreeMap<SpaceId, CheckpointNumber>;
 
-    fn carries(&self, session: &AgentSessionId) -> bool;
+    fn carries(&self, space: &SpaceId, session: &AgentSessionId) -> bool;
 }
 
 impl ManifestExt for Manifest {
@@ -211,7 +220,8 @@ impl ManifestExt for Manifest {
         let Some(sessions) = &self.sessions else {
             return recorded_sessions(None, &self.space.record);
         };
-        continued_on(self, sessions, machine, keep_sessions)
+        let space = &self.space.record.space_id;
+        continued_on(self, (space, sessions), machine, keep_sessions)
     }
 
     fn carried_sessions_on(
@@ -220,7 +230,8 @@ impl ManifestExt for Manifest {
         machine: Option<&str>,
         keep_sessions: Option<bool>,
     ) -> Sessions {
-        continued_on(self, &carried.sessions, machine, keep_sessions)
+        let space = &carried.space.record.space_id;
+        continued_on(self, (space, &carried.sessions), machine, keep_sessions)
     }
 
     fn each_space_sessions(&self) -> impl Iterator<Item = Sessions> {
@@ -243,10 +254,9 @@ impl ManifestExt for Manifest {
             .collect()
     }
 
-    fn carries(&self, session: &AgentSessionId) -> bool {
-        self.session_files
-            .iter()
-            .any(|file| &file.session == session)
+    fn carries(&self, space: &SpaceId, session: &AgentSessionId) -> bool {
+        (self.session_files.iter())
+            .any(|packaged| &packaged.space == space && &packaged.file.session == session)
     }
 }
 
@@ -299,12 +309,13 @@ fn write_new(
     writeln!(out, "{FORMAT} {VERSION}")?;
     serde_json::to_writer(&mut out, manifest)?;
     writeln!(out)?;
-    for (session, input) in sessions {
-        let copied = std::io::copy(&mut input.take(session.size), &mut out)?;
+    for (packaged, input) in sessions {
+        let file = &packaged.file;
+        let copied = std::io::copy(&mut input.take(file.size), &mut out)?;
         ensure!(
-            copied == session.size,
+            copied == file.size,
             "{} shrank while it was exported",
-            session.path.display()
+            file.path.display()
         );
     }
     for bundle in bundles {
@@ -344,6 +355,7 @@ pub struct Parts {
 }
 
 pub struct ImportedSessionFile {
+    pub space: SpaceId,
     pub file: SessionFile,
     pub contents: tempfile::NamedTempFile,
 }
@@ -381,14 +393,22 @@ impl Parts {
 }
 
 impl ImportedSessionFile {
-    fn read(input: &mut impl BufRead, file: SessionFile, directory: &Path) -> Result<Self> {
+    fn read(
+        input: &mut impl BufRead,
+        PackagedSessionFile { space, file }: PackagedSessionFile,
+        directory: &Path,
+    ) -> Result<Self> {
         ensure!(
             file.stays_in_session_directory(),
             "the export names the session file {}, outside the agent's session directory",
             file.path.display()
         );
         let contents = read_part(input, file.size, "a session file", directory)?;
-        Ok(Self { file, contents })
+        Ok(Self {
+            space,
+            file,
+            contents,
+        })
     }
 }
 
@@ -405,13 +425,15 @@ fn read_part(
     Ok(contents)
 }
 
+/// `sessions`, those of the packaged space `space`, as they continue on
+/// `machine`.
 fn continued_on(
     manifest: &Manifest,
-    sessions: &Sessions,
+    (space, sessions): (&SpaceId, &Sessions),
     machine: Option<&str>,
     keep_sessions: Option<bool>,
 ) -> Sessions {
-    let sessions = kept_on(manifest, sessions, machine, keep_sessions);
+    let sessions = kept_on(manifest, (space, sessions), machine, keep_sessions);
     match manifest.copy {
         Some(copied) => copied_sessions(sessions, copied),
         None => sessions,
@@ -420,14 +442,14 @@ fn continued_on(
 
 fn kept_on(
     manifest: &Manifest,
-    sessions: &Sessions,
+    (space, sessions): (&SpaceId, &Sessions),
     machine: Option<&str>,
     keep_sessions: Option<bool>,
 ) -> Sessions {
     let exporting = machine.is_some() && sessions.machine.as_deref() == machine;
     let keeps = |session: &Option<AgentSessionId>| {
         session.as_ref().is_some_and(|session| {
-            keep_sessions.unwrap_or_else(|| exporting || manifest.carries(session))
+            keep_sessions.unwrap_or_else(|| exporting || manifest.carries(space, session))
         })
     };
     let agents = sessions.agents.iter().cloned().map(|agent| {

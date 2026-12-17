@@ -99,7 +99,7 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
             bundle: None,
             record: moved(record.clone()),
         },
-        session_files: vec![session_file("p/s1.jsonl", 3)],
+        session_files: vec![session_file("c1", "p/s1.jsonl", 3)],
         copy: None,
         carried: Vec::new(),
     };
@@ -134,19 +134,26 @@ fn export_bytes(header: &str, manifest: &Manifest, contents: &[&str]) -> Vec<u8>
     bytes.into_bytes()
 }
 
-fn session_file(path: &str, size: u64) -> SessionFile {
-    SessionFile {
-        agent: "claude".into(),
-        session: "s1".into(),
-        path: path.into(),
-        size,
+/// A file of session s1 of the packaged space `space`.
+fn session_file(space: &str, path: &str, size: u64) -> PackagedSessionFile {
+    PackagedSessionFile {
+        space: space.into(),
+        file: SessionFile {
+            agent: "claude".into(),
+            session: "s1".into(),
+            path: path.into(),
+            size,
+        },
     }
 }
 
 #[test]
 fn import_reads_session_files_and_refuses_paths_outside_their_directory() {
     let mut manifest = manifest_with_sessions();
-    manifest.session_files = vec![session_file("p/s1.jsonl", 3), session_file("p/s1/a", 2)];
+    manifest.session_files = vec![
+        session_file("w1", "p/s1.jsonl", 3),
+        session_file("w1", "p/s1/a", 2),
+    ];
     let bytes = export_bytes(&header(), &manifest, &["abc", "de"]);
     let import = read_package(&bytes).unwrap();
     let read: Vec<_> = import
@@ -168,7 +175,7 @@ fn import_reads_session_files_and_refuses_paths_outside_their_directory() {
     let short = export_bytes(&header(), &manifest, &["abc", "d"]);
     assert!(read_package(&short).is_err());
     for path in ["../escape", "/absolute"] {
-        manifest.session_files = vec![session_file(path, 1)];
+        manifest.session_files = vec![session_file("w1", path, 1)];
         let bytes = export_bytes(&header(), &manifest, &["x"]);
         assert!(read_package(&bytes).is_err(), "{path}");
     }
@@ -177,7 +184,7 @@ fn import_reads_session_files_and_refuses_paths_outside_their_directory() {
 #[test]
 fn import_reads_the_bundle_of_each_packaged_workspace_after_the_session_files() {
     let mut manifest = manifest_with_sessions();
-    manifest.session_files = vec![session_file("p/s1.jsonl", 3)];
+    manifest.session_files = vec![session_file("w1", "p/s1.jsonl", 3)];
     manifest.space.bundle = Some(2);
     let mut child = manifest.space.clone();
     child.record.space_id = "child".into();
@@ -333,13 +340,20 @@ fn an_import_keeps_sessions_on_the_exporting_machine_or_when_asked() {
     assert_eq!(kept.agents[0].record.session, Some("s1".into()));
     assert_eq!(kept.agents[0].record.origin, None);
 
-    manifest.session_files = vec![session_file("p/s1.jsonl", 1)];
+    manifest.session_files = vec![session_file("w1", "p/s1.jsonl", 1)];
     let carried = manifest.sessions_on(Some("m2"), None);
     assert_eq!(carried.agents[0].record.session, Some("s1".into()));
     assert_eq!(carried.agents[0].record.origin, None);
     assert!(carried.last_sessions[0].moved);
     let new = manifest.sessions_on(Some("m2"), Some(false));
     assert!(new.agents[0].record.moved);
+    // Another space's file of the same session ID carries nothing of this one.
+    manifest.session_files = vec![session_file("other", "p/s1.jsonl", 1)];
+    assert!(
+        manifest.sessions_on(Some("m2"), None).agents[0]
+            .record
+            .moved
+    );
     manifest.session_files.clear();
 
     let sessions = manifest.sessions.as_mut().unwrap();
@@ -374,6 +388,7 @@ fn a_session_with_an_unreadable_file_is_left_out_with_a_warning() {
         let path = directory.path().join(name);
         fs::write(&path, name).unwrap();
         SessionSource {
+            space: "w1".into(),
             agent: "claude".into(),
             session: session.into(),
             path: name.into(),
@@ -386,9 +401,11 @@ fn a_session_with_an_unreadable_file_is_left_out_with_a_warning() {
     let unreadable = source("s2", "unreadable.jsonl");
     fs::remove_file(&unreadable.source).unwrap();
     let (opened, warnings) = open_sessions(vec![kept, readable, unreadable]);
-    let paths: Vec<_> = opened.iter().map(|(file, _)| file.path.clone()).collect();
+    let paths: Vec<_> = (opened.iter())
+        .map(|(packaged, _)| packaged.file.path.clone())
+        .collect();
     assert_eq!(paths, [PathBuf::from("kept.jsonl")]);
-    assert_eq!(opened[0].0.size, "kept.jsonl".len() as u64);
+    assert_eq!(opened[0].0.file.size, "kept.jsonl".len() as u64);
     let [warning] = warnings.as_slice() else {
         panic!("one warning: {warnings:?}");
     };

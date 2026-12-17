@@ -31,11 +31,20 @@ pub struct Manifest {
     /// The agents' session files, whose contents follow the manifest in
     /// this order, so their sessions continue on any machine.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub session_files: Vec<SessionFile>,
+    pub session_files: Vec<PackagedSessionFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<Copied>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub carried: Vec<CarriedSpace>,
+}
+
+/// A session file of the packaged space `space`. Agents served over ACP
+/// choose their session IDs, so files of two spaces can share one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PackagedSessionFile {
+    pub space: SpaceId,
+    #[serde(flatten)]
+    pub file: SessionFile,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

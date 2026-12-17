@@ -5092,7 +5092,7 @@ class Manifest:
     bundle: Optional[int] = _runtime.field(absent=None)
     record: RemovedSpace
     sessions: Optional[Sessions] = _runtime.field(absent=None)
-    session_files: Optional[List[SessionFile]] = _runtime.field(absent=None)
+    session_files: Optional[List[PackagedSessionFile]] = _runtime.field(absent=None)
     copy: Optional[Copied] = _runtime.field(absent=None)
     carried: Optional[List[CarriedSpace]] = _runtime.field(absent=None)
 
@@ -5460,6 +5460,15 @@ class Overview3:
 class OwnedItem:
     url: ItemRef
     role: ItemRole
+
+
+@dataclass(frozen=True)
+class PackagedSessionFile:
+    space: SpaceId
+    agent: Agent
+    session: AgentSessionId
+    path: str
+    size: int
 
 
 @dataclass(frozen=True)

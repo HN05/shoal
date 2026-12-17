@@ -70,9 +70,10 @@ impl Spaces {
         let (recorded, _) = self.recorded_environments(daemon, &repos).await;
         let environments = self.space_environments(&space.id, &recorded);
         let settings = daemon.settings().space_settings(space).await?;
+        let id = space.id.clone();
         tokio::task::spawn_blocking(move || {
             let (sources, _) =
-                crate::transfer::session_sources(&settings, &environments, &sessions);
+                crate::transfer::session_sources(&settings, &environments, (&id, &sessions));
             file_states(&sources)
         })
         .await

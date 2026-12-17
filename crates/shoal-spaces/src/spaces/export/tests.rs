@@ -1027,18 +1027,22 @@ async fn a_package_carries_the_acp_session_file_of_its_own_space_only() {
         fs::write(sessions.join("ses_1.jsonl"), format!("{name}\n")).unwrap();
         copied.get_or_insert(chat.id);
     }
-    let copied = SpaceSelector::id(&copied.unwrap());
+    let copied = copied.unwrap();
     let file = manager.root.path().join("copied.shoal");
 
+    let selector = SpaceSelector::id(&copied);
     let exported = manager
         .spaces
-        .copy_space(&*manager, &copied, None, file.clone(), &Carrying::Subtree)
+        .copy_space(&*manager, &selector, None, file.clone(), &Carrying::Subtree)
         .await
         .unwrap();
 
     let files = &exported.manifest.session_files;
-    let paths: Vec<_> = files.iter().map(|file| file.path.as_path()).collect();
-    assert_eq!(paths, [Path::new("ses_1.jsonl")], "{:?}", exported.warnings);
+    let packaged: Vec<_> = (files.iter())
+        .map(|packaged| (&packaged.space, packaged.file.path.as_path()))
+        .collect();
+    let expected = [(&copied, Path::new("ses_1.jsonl"))];
+    assert_eq!(packaged, expected, "{:?}", exported.warnings);
     let mut input = &fs::read(&file).unwrap()[..];
     let import = Import::read(&mut input).unwrap();
     let carried = fs::read_to_string(import.sessions[0].contents.path()).unwrap();

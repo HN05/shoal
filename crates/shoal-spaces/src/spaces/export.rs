@@ -294,7 +294,10 @@ impl Spaces {
         let (mut sessions, mut warnings) = self
             .session_sources(daemon, repos, settings, &manifest)
             .await;
-        sessions.retain(|found| !kept.iter().any(|kept| kept.session == found.session));
+        let is_kept = |found: &SessionSource| {
+            (kept.iter()).any(|kept| kept.space == found.space && kept.session == found.session)
+        };
+        sessions.retain(|found| !is_kept(found));
         sessions.extend(kept);
         let mut manifest = manifest;
         let bundles = bundles::deliver_all(repos, &mut manifest).await?;
@@ -331,8 +334,9 @@ impl Spaces {
                 }
             };
             let environments = self.space_environments(space, &recorded);
+            let space = space.clone();
             let found = tokio::task::spawn_blocking(move || {
-                crate::transfer::session_sources(&settings, &environments, &sessions)
+                crate::transfer::session_sources(&settings, &environments, (&space, &sessions))
             })
             .await;
             match found {

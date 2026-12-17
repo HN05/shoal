@@ -304,6 +304,7 @@ fn session_files(parts: &Parts, space: &RemovedSpace) -> Vec<CarriedSessionFile>
     let last = space.last_sessions.iter().map(|last| &last.session);
     let kept: BTreeSet<&AgentSessionId> = stopped.chain(last).flatten().collect();
     (parts.sessions.iter())
+        .filter(|imported| imported.space == space.space_id)
         .filter(|imported| kept.contains(&imported.file.session))
         .map(|imported| imported.carried())
         .collect()

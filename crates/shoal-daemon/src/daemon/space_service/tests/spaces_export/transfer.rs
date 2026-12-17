@@ -395,10 +395,8 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
     .await
     .unwrap();
     let reread = Import::read(&mut &fs::read(again).unwrap()[..]).unwrap();
-    assert_eq!(
-        reread.manifest.session_files,
-        std::slice::from_ref(&session_file)
-    );
+    let packaged = (reread.manifest.session_files.iter()).map(|packaged| &packaged.file);
+    assert_eq!(packaged.collect::<Vec<_>>(), [&session_file]);
     assert!(
         packaged_workspace(&reread.manifest)
             .record

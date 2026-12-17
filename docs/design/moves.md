@@ -398,9 +398,11 @@ the client's environment or one the repository's agents ran with. An agent
 served over ACP keeps them in its space's directory of Shoal's state, which the
 lookup for that space alone reads.
 
-The export copies each reported session's files unread. The import puts them at
-the same path under the importing agent's session directory, which for an ACP
-agent is the directory of the space that opens there. It replaces a file
+The export copies each reported session's files unread, each with the space
+whose agent reported it, since ACP agents in two spaces can report one session
+ID. The import puts them at the same path under the importing agent's session
+directory, which for an ACP agent is the directory of the space that opens
+there. It replaces a file
 there only with one that continues it, as a session that went away and came
 back does. A development build leaves placing them to the installed Shoal.
 

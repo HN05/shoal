@@ -5331,7 +5331,8 @@
               "agent": "agent 2",
               "path": "/home/user/src/repo-2/path",
               "session": "session 2",
-              "size": 5
+              "size": 5,
+              "space": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
             }
           ]
         },
@@ -5427,7 +5428,8 @@
               "agent": "agent 2",
               "path": "/home/user/src/repo-2/path",
               "session": "session 2",
-              "size": 5
+              "size": 5,
+              "space": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
             }
           ]
         },
@@ -8845,7 +8847,8 @@
               "agent": "agent 2",
               "path": "/home/user/src/repo-2/path",
               "session": "session 2",
-              "size": 5
+              "size": 5,
+              "space": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
             }
           ]
         },
@@ -12326,7 +12329,8 @@
               "agent": "agent 2",
               "path": "/home/user/src/repo-2/path",
               "session": "session 2",
-              "size": 5
+              "size": 5,
+              "space": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
             }
           ]
         },
@@ -12422,7 +12426,8 @@
               "agent": "agent 2",
               "path": "/home/user/src/repo-2/path",
               "session": "session 2",
-              "size": 5
+              "size": 5,
+              "space": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
             }
           ]
         },
