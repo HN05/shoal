@@ -2,9 +2,6 @@ use shoal_protocol::time::UnixTime;
 
 use super::*;
 
-/// Each revert of [`crate::revert::tests::samples`] and each PR opening of
-/// [`crate::pull_opening::tests::samples`] on a repository of its own, in a
-/// state its record fits, the last revert claimed.
 pub(super) fn operations() -> Vec<LinkOperationRecord> {
     let states = ["asking", "creating", "finishing", "removing"];
     let reverts = crate::revert::tests::samples().into_iter().zip(states);

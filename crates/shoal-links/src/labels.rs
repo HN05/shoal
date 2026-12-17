@@ -1,5 +1,3 @@
-//! Creating and editing a repository's own labels, directly or through a
-//! proposal the `labels` permission asks for.
 mod proposals;
 
 use std::sync::Arc;
@@ -25,9 +23,6 @@ use crate::{
 };
 
 impl Links {
-    /// Make `change` to a label of the `target` repository as the account
-    /// the caller changes it as, or propose it where the caller's `labels`
-    /// permission asks approval.
     pub async fn change_label(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -53,7 +48,6 @@ impl Links {
     }
 }
 
-/// How `permissions` let a space change labels, refusing where they deny it.
 fn labels_acting(permissions: &Permissions) -> Result<Acting> {
     let labels = permissions.labels;
     if labels.value == Acting::Deny {
@@ -65,7 +59,6 @@ fn labels_acting(permissions: &Permissions) -> Result<Acting> {
     Ok(labels.value)
 }
 
-/// Make `change` in `forge`'s repository as `account`.
 async fn apply(forge: &ForgeRepo, account: &Account, change: &LabelChange) -> Result<Label> {
     let changed = match change {
         LabelChange::Create(new) => forge.create_label(account, new).await?,

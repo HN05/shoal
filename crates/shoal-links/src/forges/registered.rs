@@ -1,5 +1,3 @@
-//! The registered repository a name names, found by the forge of each
-//! registered checkout's origin.
 use anyhow::{Context, Result, bail};
 use shoal_git::origin_url;
 use shoal_protocol::model::Repository;
@@ -7,9 +5,6 @@ use shoal_protocol::model::Repository;
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// The registered repository `named` names, as OWNER/NAME on its forge
-    /// or by URL; none for another repository or without a name. A name two
-    /// registrations answer to is refused, naming both.
     pub async fn registered_named(
         &self,
         daemon: &dyn Daemon,
@@ -28,9 +23,6 @@ impl Links {
         Ok(found.pop())
     }
 
-    /// Whether the registered `repository` is the one `named` names: never
-    /// for a checkout without an origin, while any other failure to tell
-    /// refuses rather than passing for another repository.
     async fn answers_to(&self, repository: &Repository, named: &str) -> Result<bool> {
         let path = &repository.path;
         let remote = (self.file_access)
@@ -50,8 +42,6 @@ impl Links {
     }
 }
 
-/// Refuse a name `found` lists several registered repositories for,
-/// naming each.
 fn ensure_one(named: &str, found: &[Repository]) -> Result<()> {
     if found.len() > 1 {
         let names: Vec<String> = (found.iter())

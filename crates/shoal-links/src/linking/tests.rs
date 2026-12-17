@@ -12,8 +12,6 @@ use shoal_protocol::{
 
 use crate::stand_in::{StandInRecords, fixture, ready_marks::Unmarked};
 
-/// A workspace whose origin is `origin`, and the links' service over a
-/// stand-in daemon with it, under the global config `config`.
 struct Fixture {
     fixture: fixture::Fixture,
     id: SpaceId,
@@ -21,7 +19,6 @@ struct Fixture {
 
 impl Fixture {
     async fn new(origin: &str, config: &str) -> Self {
-        // Relinking a PR forgets the ready marks its space holds on it.
         let records = StandInRecords {
             ready_marks: Box::new(Unmarked),
             tree: Box::new(crate::stand_in::tree::Apart),
@@ -34,13 +31,10 @@ impl Fixture {
         Self { fixture, id }
     }
 
-    /// A workspace whose origin is GitHub's `team/repo`.
     async fn on_github() -> Self {
         Self::new("https://github.com/team/repo", "").await
     }
 
-    /// A workspace whose origin is the Forgejo repository `team/repo` at
-    /// `host`, which the user's token reads.
     async fn on_forgejo(host: &str) -> Self {
         let config =
             format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
@@ -93,7 +87,6 @@ impl Fixture {
         self.fixture.space_links(&self.id)
     }
 
-    /// The link changes of `kind` the journal records, oldest first.
     async fn link_events(&self, kind: EventKind) -> Vec<LinkEvent> {
         let events = self.fixture.events(&self.id).await;
         (events.into_iter())
@@ -235,9 +228,6 @@ async fn a_moved_worktree_takes_no_recorded_relations() {
     assert!(fixture.unlink(Relation::Related, None, None).await.is_err());
 }
 
-/// A server for the Forgejo repository `team/repo` that shows each issue and
-/// PR but number 9, titled by its kind and number, without comments or
-/// reviews, which a linked item's watch reads.
 fn titled_items() -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(|request| {
         let path = request.line.strip_prefix("GET /api/v1/repos/team/repo/");
@@ -273,7 +263,6 @@ async fn an_issue_linked_without_its_title_gets_the_forges() {
         let linked = fixture.link(LinkKind::Issue, input, relation, None);
         assert_eq!(linked.await.unwrap().title_error, None);
     }
-    // An issue the forge does not show is linked without a title.
     let unread = fixture.link(LinkKind::Issue, "9", Relation::Opened, None);
     let unread = unread.await.unwrap();
 
@@ -301,8 +290,6 @@ async fn an_assigned_pr_keeps_its_title_until_it_is_unlinked() {
     }
     let read = (vec![Some("PR 5".into())], vec![Some("PR 6".into())]);
     assert_eq!(titles(), read);
-    // A title the caller knows replaces the recorded one, and an assignment
-    // records the title the forge shows in place of the related link's.
     let renamed = Some("Renamed");
     fixture
         .link(LinkKind::Pr, "5", Relation::Assigned, renamed)
@@ -314,7 +301,6 @@ async fn an_assigned_pr_keeps_its_title_until_it_is_unlinked() {
         .unwrap();
     let assigned = vec![Some("Renamed".into()), Some("PR 6".into())];
     assert_eq!(titles(), (assigned, Vec::new()));
-    // An unlinked PR takes its title with it.
     let prs = Some(LinkKind::Pr);
     fixture.unlink(Relation::Assigned, prs, None).await.unwrap();
     let state = fixture.fixture.store.state();

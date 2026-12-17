@@ -1,8 +1,6 @@
 use anyhow::{Context, Result, bail};
 use rmpv::Value;
 
-/// Have the snapshot `record` keep, of each source's reported failure,
-/// only when the source last failed.
 pub(super) fn keep_failure_times(record: &mut Value) -> Result<()> {
     let Value::Map(fields) = record else {
         bail!("a snapshot is no map");

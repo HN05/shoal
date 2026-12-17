@@ -23,7 +23,6 @@ async fn a_branch_pushed_to_a_fork_on_the_same_forge_names_the_fork_as_its_head(
     assert_eq!(head().await.unwrap().as_deref(), Some("someone/repo"));
     let elsewhere = "/elsewhere/repo.git";
     git(&path, &["remote", "set-url", "--push", "fork", elsewhere]);
-    // A push URL elsewhere does not change which repository the remote is.
     assert_eq!(head().await.unwrap().as_deref(), Some("someone/repo"));
     let other_forge = "https://gitlab.com/someone/repo";
     git(&path, &["remote", "set-url", "fork", other_forge]);

@@ -1,4 +1,3 @@
-//! Approving the CI runs a forge holds for approval.
 use anyhow::{Context, Result};
 use shoal_daemon_base::{
     callers::{Caller, Requester},
@@ -25,10 +24,6 @@ use crate::{
 };
 
 impl Links {
-    /// Approve the run `run` names in the `target` repository, otherwise
-    /// every waiting run on the head of the PR `pr` names or the linked PR,
-    /// as the `ci_approve` permission of a scoped `caller` allows for the
-    /// runs it names in its own repository.
     pub async fn approve_ci_runs(
         &self,
         daemon: &dyn Daemon,
@@ -49,7 +44,6 @@ impl Links {
         let approved = match run {
             Some(input) => {
                 let run = ItemRef::in_repository(forge, LinkKind::Ci, &input)?;
-                // It asks once the forge would approve the run.
                 let waiting = forge.waiting_run(&account, &run).await?;
                 let approval = format!("approve CI run {}", waiting.url);
                 authorize_approval(daemon, caller, &target, approval).await?;
@@ -65,9 +59,6 @@ impl Links {
         Ok(RunsApproved { approved })
     }
 
-    /// Approve each waiting run on the PR's head, stopping at the first that
-    /// fails. A scoped `caller`'s approval names those runs, so a run that
-    /// starts waiting after it, such as for a later push, asks again.
     async fn approve_pr_runs(
         &self,
         daemon: &dyn Daemon,
@@ -102,8 +93,6 @@ impl Links {
         Ok(approved)
     }
 
-    /// Record the approval as a change of the workspace to the run or PR, as
-    /// rerunning and cancelling are; a registered checkout records none.
     async fn record_approval(
         &self,
         workspace: Option<&Workspace>,
@@ -120,9 +109,6 @@ impl Links {
     }
 }
 
-/// Let a scoped `caller` take `approval` of runs in its own repository,
-/// `target`, as its `ci_approve` permission allows; only the user approves
-/// runs of another.
 async fn authorize_approval(
     daemon: &dyn Daemon,
     caller: &Caller,

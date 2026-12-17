@@ -1,5 +1,3 @@
-//! A repository's branches on its forge, with what decides whether each can
-//! be deleted.
 mod deletion;
 
 use std::path::Path;
@@ -25,22 +23,16 @@ use shoal_refs::{BranchName, CommitId};
 
 use crate::{Links, daemon::Daemon, place::Access, target::ForgeTarget};
 
-/// How many branches the merged check reads at once.
 const CHECKS_AT_ONCE: usize = 8;
 
-/// A repository's branches on its forge as the daemon read them, with what
-/// a deletion needs beyond them.
 pub struct ReadBranches {
     pub forge: ForgeRepo,
     pub account: Account,
-    /// The registered repository they are the branches of; none for one
-    /// that is not registered.
     pub checkout: Option<Repository>,
     pub listed: Vec<ListedBranch>,
     pub pulls: Vec<OpenPull>,
 }
 
-/// What describing a branch reads besides the branch.
 struct Context<'a> {
     default: &'a BranchName,
     pulls: &'a [OpenPull],
@@ -49,8 +41,6 @@ struct Context<'a> {
 }
 
 impl Links {
-    /// The branches on the forge of the `target` repository, only those
-    /// whose merged state is known to be `merged` when it is given.
     pub async fn list_branches(
         &self,
         daemon: &dyn Daemon,
@@ -63,8 +53,6 @@ impl Links {
         Ok(read.listed.into_iter().filter(wanted).collect())
     }
 
-    /// The branches on the forge of the `target` repository, read for
-    /// `access` as the account `caller` acts as.
     pub async fn read_branches(
         &self,
         daemon: &dyn Daemon,
@@ -98,7 +86,6 @@ impl Links {
     }
 }
 
-/// The workspaces of `checkout`'s repository; none outside a registered one.
 async fn checkout_workspaces(
     daemon: &dyn Daemon,
     checkout: Option<&Repository>,
@@ -114,8 +101,6 @@ async fn checkout_workspaces(
     }
 }
 
-/// The registered repository a request acts in as its own; none for
-/// another one.
 async fn target_checkout(daemon: &dyn Daemon, target: &ForgeTarget) -> Result<Option<Repository>> {
     match target.own_place() {
         Some(place) => Ok(Some(
@@ -129,8 +114,6 @@ async fn target_checkout(daemon: &dyn Daemon, target: &ForgeTarget) -> Result<Op
 }
 
 impl Context<'_> {
-    /// Each of `branches` with what decides whether it can go, a few read
-    /// at once.
     async fn describe_all(&self, branches: Vec<ForgeBranch>) -> Result<Vec<ListedBranch>> {
         stream::iter(branches)
             .map(|branch| describe(branch, self))
@@ -140,7 +123,6 @@ impl Context<'_> {
     }
 }
 
-/// `branch` with what decides whether it can go.
 async fn describe(branch: ForgeBranch, context: &Context<'_>) -> Result<ListedBranch> {
     let merged = match context.checkout {
         Some(checkout) => default_has(&checkout.path, &branch.head, context.default).await?,
@@ -165,10 +147,6 @@ async fn describe(branch: ForgeBranch, context: &Context<'_>) -> Result<ListedBr
     })
 }
 
-/// Whether the local `default` branch of the checkout at `path` has the
-/// changes of `head`, as cleanup checks it, through squash and rebase
-/// merges; none while the checkout has not fetched `head` or has no such
-/// branch.
 async fn default_has(path: &Path, head: &CommitId, default: &BranchName) -> Result<Option<bool>> {
     let default = git::local_ref(default);
     if !git::ref_exists(path, &default).await? || !git::has_commit(path, head.as_str()).await? {
@@ -178,10 +156,6 @@ async fn default_has(path: &Path, head: &CommitId, default: &BranchName) -> Resu
     Ok(Some(merged))
 }
 
-/// `workspace`, whose branch `branch` is, with where its work stands:
-/// marked `done`, else merged where the default branch is known to have the
-/// changes of its local branch, which may hold commits the forge's lacks,
-/// else active.
 async fn branch_space(
     workspace: &Workspace,
     branch: &BranchName,
@@ -202,8 +176,6 @@ async fn branch_space(
     })
 }
 
-/// Whether the default branch has the changes of the checkout's local
-/// `branch`; none where Shoal cannot tell.
 async fn local_merged(branch: &BranchName, context: &Context<'_>) -> Result<Option<bool>> {
     let Some(checkout) = context.checkout else {
         return Ok(None);

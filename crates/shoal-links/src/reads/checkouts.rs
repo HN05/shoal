@@ -1,5 +1,3 @@
-//! Reads of the repository a registered checkout or worktree has as its
-//! origin, with the user's own logins.
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -15,7 +13,6 @@ use shoal_git::origin_url;
 
 use crate::Links;
 
-/// An open issue a new workspace is assigned.
 #[derive(Debug, Clone)]
 pub struct OpenIssue {
     pub url: ItemRef,
@@ -24,9 +21,6 @@ pub struct OpenIssue {
 }
 
 impl Links {
-    /// The canonical URL, title and labels of the open issue `input` names in the
-    /// repository whose origin `checkout` has, read with the user's logins,
-    /// as `shoal start` reads it. A closed or unknown issue is refused.
     pub async fn read_open_issue(&self, checkout: &Path, input: &ItemInput) -> Result<OpenIssue> {
         let (forge, url) = self.issue_forge(checkout, input).await?;
         let issue = forge
@@ -39,8 +33,6 @@ impl Links {
         })
     }
 
-    /// The title of the PR `input` names in the repository whose origin
-    /// `checkout` has.
     pub async fn read_pull_title(&self, checkout: &Path, input: &ItemInput) -> Result<String> {
         let remote = origin_url(checkout)
             .await?
@@ -53,8 +45,6 @@ impl Links {
             .title)
     }
 
-    /// The forge of the repository whose origin `checkout` has, with the
-    /// number and canonical URL of the issue `input` names there.
     pub async fn issue_forge(
         &self,
         checkout: &Path,

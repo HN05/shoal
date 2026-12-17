@@ -1,4 +1,3 @@
-//! A scoped caller's reviews that approve or request changes on a PR.
 use anyhow::Result;
 use serde::Serialize;
 use shoal_daemon_base::{callers::Caller, permitted_actions::Action};
@@ -13,7 +12,6 @@ use shoal_refs::CommitId;
 
 use crate::{Links, daemon::Daemon, place::Access};
 
-/// What approving a review with a verdict binds.
 #[derive(Serialize)]
 struct Verdict<'a> {
     verdict: ReviewVerdict,
@@ -24,12 +22,6 @@ struct Verdict<'a> {
 }
 
 impl Links {
-    /// The `pr_review` action of a scoped `caller`'s `review` of the PR
-    /// `input` names in the `target` repository, or the space's linked PR,
-    /// in `repository`: the PR, the head it covers, to which the review is
-    /// pinned, and its text. A host without a `review_token`, a PR its
-    /// account opened and another repository than the caller's refuse it
-    /// before anything is sent or asked.
     pub async fn verdict_action(
         &self,
         daemon: &dyn Daemon,
@@ -59,8 +51,6 @@ impl Links {
     }
 }
 
-/// `error`, saying for a review account that opened the PR which setting
-/// names another.
 fn naming_review_token(error: anyhow::Error, host: &str) -> anyhow::Error {
     match error.is::<OwnPull>() {
         true => anyhow::anyhow!(

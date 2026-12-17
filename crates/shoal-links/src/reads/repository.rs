@@ -1,4 +1,3 @@
-//! What a repository's forge offers.
 use anyhow::Result;
 use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
@@ -14,8 +13,6 @@ use shoal_protocol::protocol::RepoTarget;
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// What the forge of the `target` repository supports, asking its
-    /// server where the forge's versions differ.
     pub async fn capabilities(
         &self,
         daemon: &dyn Daemon,
@@ -28,7 +25,6 @@ impl Links {
             .await
     }
 
-    /// The reactions the forge of the `target` repository allows.
     pub async fn reactions(
         &self,
         daemon: &dyn Daemon,

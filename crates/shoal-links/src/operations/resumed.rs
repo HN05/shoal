@@ -1,13 +1,9 @@
-//! What the caller of an operation hears once a restarted daemon, whose
-//! worker no caller follows, ended it.
 use shoal_daemon_base::alerts::About;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
 
 use crate::daemon::Daemon;
 
-/// Tell the agent of the space `scope`, which asked for the operation, or
-/// else its coordinator or the user.
 pub(crate) async fn tell_caller(
     daemon: &dyn Daemon,
     scope: &SpaceId,

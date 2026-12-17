@@ -1,5 +1,3 @@
-//! Reads of single issues and PRs, and of what a selection or a bare number
-//! names.
 use anyhow::{Context, Result};
 use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
@@ -45,11 +43,6 @@ use crate::{
 };
 
 impl Links {
-    /// The items `selection` names in the `target` repository: in a space's
-    /// own, where it may name linked ones, or elsewhere, where only a number
-    /// or URL selects one and a number without a kind takes the one the
-    /// forge reports for it. With `elsewhere`, an issue, PR or CI run URL of
-    /// another repository selects that item.
     pub async fn select_context_items(
         &self,
         daemon: &dyn Daemon,
@@ -66,8 +59,6 @@ impl Links {
         Ok(Selected { path, items })
     }
 
-    /// The repository `target` names for reading what `selection` names,
-    /// which with `elsewhere` may be another repository by its URL.
     pub async fn selection_target(
         &self,
         daemon: &dyn Daemon,
@@ -83,9 +74,6 @@ impl Links {
         (self.forge_target(daemon, target, named, Access::Read, caller)).await
     }
 
-    /// The items `selection` names in `target`: in a space's own
-    /// repository, where it may name linked ones, otherwise the one its
-    /// number or URL names.
     pub async fn target_selection(
         &self,
         daemon: &dyn Daemon,
@@ -106,9 +94,6 @@ impl Links {
         }
     }
 
-    /// The kind of the item numbered `number` in the `target` repository:
-    /// in a space's own, that of the linked item with that number,
-    /// otherwise the kind the forge reports for it.
     pub async fn number_kind(
         &self,
         daemon: &dyn Daemon,
@@ -124,8 +109,6 @@ impl Links {
         }
     }
 
-    /// The kind of the item numbered `number` linked to `space` under any
-    /// relation, otherwise the kind the forge reports for it.
     pub async fn space_number_kind(
         &self,
         space: &LinkSpace,
@@ -141,8 +124,6 @@ impl Links {
         }
     }
 
-    /// The open issue `item` names in the repository of `context`, by
-    /// number or URL, or with `closed` one in any state.
     pub async fn issue_details(
         &self,
         daemon: &dyn Daemon,
@@ -158,8 +139,6 @@ impl Links {
             .await
     }
 
-    /// The open items the forge records as blocking the issue `item` names
-    /// in the repository of `context`, by number or URL.
     pub async fn issue_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -174,8 +153,6 @@ impl Links {
         Ok(blockers.into_iter().map(Blocker::from).collect())
     }
 
-    /// The PR `item` names in the repository of `context`, with where its
-    /// head is.
     pub async fn pull_request(
         &self,
         daemon: &dyn Daemon,
@@ -187,9 +164,6 @@ impl Links {
         Ok(read.await?.1)
     }
 
-    /// The state, checks and review of the PR `item` names in the
-    /// repository of `context`, as `caller` reads them. A lookup that fails
-    /// stays on the status.
     pub async fn pr_status(
         &self,
         daemon: &dyn Daemon,
@@ -204,8 +178,6 @@ impl Links {
         Ok(forge.pr_status(&account, &pull).await)
     }
 
-    /// The PR `item` names in the repository of `context`, as `caller`
-    /// reads it, with that repository.
     pub async fn context_pull_request(
         &self,
         daemon: &dyn Daemon,
@@ -221,8 +193,6 @@ impl Links {
         Ok((place.repository_id().clone(), read))
     }
 
-    /// Who the PR `item` names in the `target` repository, or the space's
-    /// linked PR, can ask for a review.
     pub async fn reviewers(
         &self,
         daemon: &dyn Daemon,
@@ -238,9 +208,6 @@ impl Links {
             .await
     }
 
-    /// The diff of the PR `item` names in the `target` repository, or of
-    /// the space's linked PR, as the forge serves it, read with the
-    /// space's account.
     pub async fn pull_diff(
         &self,
         daemon: &dyn Daemon,
@@ -254,8 +221,6 @@ impl Links {
         target.forge()?.pull_diff(&account, &pull).await
     }
 
-    /// The commits of the PR `item` names in the `target` repository, oldest
-    /// first.
     pub async fn pull_commits(
         &self,
         daemon: &dyn Daemon,
@@ -272,9 +237,6 @@ impl Links {
             .await
     }
 
-    /// The review thread of `comment` on the PR `item` names in the
-    /// `target` repository, or on the space's linked PR, refused where the
-    /// forge cannot resolve threads.
     pub async fn review_thread(
         &self,
         daemon: &dyn Daemon,
@@ -293,9 +255,6 @@ impl Links {
     }
 }
 
-/// The item `selection` names by number or URL in `forge`, where nothing
-/// is linked. A number without a kind takes the one the forge reports
-/// for it.
 async fn unlinked_item(
     forge: &ForgeRepo,
     selection: &Selection,
@@ -313,8 +272,6 @@ async fn unlinked_item(
     })
 }
 
-/// The kind of the item numbered `number` linked to `space` under any
-/// relation.
 async fn linked_kind(space: &LinkSpace, number: u64) -> Result<Option<LinkKind>> {
     let linked = Selected {
         path: Some(space.origin_path().to_owned()),

@@ -9,8 +9,6 @@ use shoal_forge_types::items::link::LinkKind;
 use super::*;
 use crate::stand_in::{record, service};
 
-/// The links' service over a workspace whose assigned issues are `urls`,
-/// and the workspace's ID.
 async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, SpaceId) {
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -44,8 +42,6 @@ async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, Space
     (links, workspace.id)
 }
 
-/// The number of the issue `named` names on `forge`, else of the one
-/// assigned to `id`.
 async fn linked(links: &Links, id: &SpaceId, forge: &str, named: Option<&str>) -> Result<u64> {
     let forge = ForgeRepo::parse(forge).unwrap();
     let named = named.map(|named| named.parse().unwrap());
@@ -59,7 +55,6 @@ async fn a_linked_item_of_an_earlier_origin_is_not_taken_for_the_current_ones() 
     let (links, id) = assigned(&root, &["https://forge.example/team/old/issues/7"]).await;
     let old = linked(&links, &id, "https://forge.example/team/old", None);
     assert_eq!(old.await.unwrap(), 7);
-    // After its origin moved to another repository, issue 7 there is another issue.
     let new = linked(&links, &id, "https://forge.example/team/new", None);
     assert!(new.await.is_err());
 }

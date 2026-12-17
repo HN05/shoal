@@ -13,20 +13,13 @@ use crate::stand_in::{StandIn, service};
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
 
-/// Where a view comes from.
 #[derive(Clone, Copy)]
 enum From {
-    /// A request naming the space `viewer` as its context.
     Context,
-    /// A process of `viewer` that reads in a registered checkout, as a chat
-    /// without a repository of its own does.
     Caller,
-    /// The user, outside any space.
     User,
 }
 
-/// The other workers of issue 7 that a view sees `from` where, where
-/// `child`, below `viewer`, works the issue.
 async fn seen_from(from: From) -> Vec<String> {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(

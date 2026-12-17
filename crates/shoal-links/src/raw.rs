@@ -1,4 +1,3 @@
-//! The requests of `shoal forge api` and `shoal forge download`.
 use anyhow::Result;
 use serde_json::Value;
 use shoal_daemon_base::{
@@ -16,7 +15,6 @@ use shoal_protocol::{config::permissions::PermissionKey, protocol::RepoTarget};
 use crate::{Links, daemon::Daemon, place::Access};
 
 impl Links {
-    /// The forge's response to `request` in the `target` repository.
     pub async fn forge_api(
         &self,
         daemon: &dyn Daemon,
@@ -29,7 +27,6 @@ impl Links {
         forge.raw(&account, request).await
     }
 
-    /// The file at `url` on the forge of the `target` repository.
     pub async fn forge_download(
         &self,
         daemon: &dyn Daemon,
@@ -41,10 +38,6 @@ impl Links {
         forge.download(&account, url).await
     }
 
-    /// The `target` repository and the account that sends a request there,
-    /// `write` when it is not a read: the agent account for a scoped
-    /// `caller`, which writes only to its own repository as its
-    /// `api_writes` permission allows, and the user's own logins otherwise.
     async fn api_forge(
         &self,
         daemon: &dyn Daemon,

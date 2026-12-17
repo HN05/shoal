@@ -1,5 +1,3 @@
-//! The local review a PR merge waits for under `[review]
-//! require_for_merge`, by the workspace that owns the PR's head.
 use anyhow::{Context, Result};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::forge_access::ForgeAccess;
@@ -20,9 +18,6 @@ use shoal_refs::{BranchName, CommitId};
 use crate::{Links, daemon::Daemon, place::Access, target::ForgeTarget};
 
 impl Links {
-    /// Hold a merge in `action` of the PR `input` names, or of `target`'s
-    /// linked PR, to its review gate, binding it to the head the review
-    /// covers so the forge merges nothing else; other actions pass.
     pub async fn gate_pull_merge(
         &self,
         daemon: &dyn Daemon,
@@ -43,14 +38,6 @@ impl Links {
         Ok(())
     }
 
-    /// Refuse merging the PR `input` names, or `target`'s linked PR, at
-    /// `head` or else its current head, while `[review] require_for_merge`
-    /// holds `caller` and no finished review of the PR's workspace covers
-    /// that head with every finding resolved. An unregistered repository
-    /// takes the setting from the global config. The forge must have
-    /// `binding`, which keeps the merge at that head. Returns the head
-    /// checked, which the merge must name, or none where the gate does not
-    /// hold `caller`.
     pub async fn require_pull_review(
         &self,
         daemon: &dyn Daemon,
@@ -88,9 +75,6 @@ impl Links {
     }
 }
 
-/// The registered repository `target` acts in, if any; a checkout whose
-/// `origin` cannot be read is taken for another repository's, so it never
-/// keeps a merge elsewhere from going ahead.
 async fn target_repository(
     daemon: &dyn Daemon,
     forges: &ForgeAccess,
@@ -108,10 +92,6 @@ async fn target_repository(
     Ok(None)
 }
 
-/// The workspace of the registered `repository` whose reviews are `pull`'s,
-/// the one `shoal review request` reviews it in: the one that owns its head
-/// branch, or for a fork's, which is in no repository here, the one at a
-/// commit made for or linked to it.
 pub(crate) async fn pull_owner(
     daemon: &dyn Daemon,
     repository: Option<&RepositoryId>,
@@ -133,11 +113,8 @@ pub(crate) async fn pull_owner(
     }
 }
 
-/// Why a merge the gate holds needs the forge to keep it at its head.
 const UNBOUND: &str = "[review] require_for_merge merges only the reviewed head, which this forge cannot hold the merge to";
 
-/// The refusal of a merge of `pull`, which has no workspace, so no review
-/// covers it; only a PR of a `registered` repository can have one.
 fn unreviewable(pull: &PullRequest, registered: bool) -> String {
     let url = &pull.url;
     let missing = match (registered, pull.fork) {
@@ -154,7 +131,6 @@ fn unreviewable(pull: &PullRequest, registered: bool) -> String {
     )
 }
 
-/// The capability that keeps `action`, a merge, at the head it names.
 fn binding(action: &Action) -> Capability {
     match action {
         Action::AutoMerge { .. } => Capability::AutoMergeAtHead,

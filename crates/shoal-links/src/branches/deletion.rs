@@ -1,5 +1,3 @@
-//! Deleting branches on the forge, each only at the commit it was read at.
-//! `docs/design/forge.md` says which branches go.
 mod merged;
 mod remote_branches;
 
@@ -172,9 +170,6 @@ async fn refusal(
     })
 }
 
-/// Let `caller` delete `doomed` as its `push` permission allows:
-/// at once, once an approval of each at the commit it points to lets it, or
-/// not at all.
 async fn authorize_deletions(
     daemon: &dyn Daemon,
     read: &ReadBranches,
@@ -195,8 +190,6 @@ async fn authorize_deletions(
         .await
 }
 
-/// Refuse every one of `doomed` before any is deleted, or any approval used,
-/// once one of them no longer points to the commit `read` read it at.
 async fn ensure_unmoved(read: &ReadBranches, doomed: &[&ListedBranch]) -> Result<()> {
     for branch in doomed {
         let (name, head) = (&branch.branch.name, &branch.branch.head);
@@ -206,9 +199,6 @@ async fn ensure_unmoved(read: &ReadBranches, doomed: &[&ListedBranch]) -> Result
     Ok(())
 }
 
-/// Delete each of `doomed` in turn, as `read`'s account, only at the
-/// commit `read` read it at, stopping at the first that fails. The daemon,
-/// which inherited `inherited`, runs Git.
 async fn delete_checked(
     read: &ReadBranches,
     doomed: &[&ListedBranch],
@@ -228,8 +218,6 @@ async fn delete_checked(
     Ok(deleted)
 }
 
-/// Deleting `branch` of `read` at the commit it points to, as the `push`
-/// permission governs it.
 fn deletion(read: &ReadBranches, branch: &ListedBranch) -> Action {
     let (name, head) = (&branch.branch.name, &branch.branch.head);
     let path = &read.forge.path;

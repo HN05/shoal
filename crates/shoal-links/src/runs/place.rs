@@ -1,4 +1,3 @@
-//! The repository, account and branch a CI run request acts with.
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge::{
@@ -23,11 +22,8 @@ use crate::{
     target::ForgeTarget,
 };
 
-/// The refusal of a workspace process's watch of a run of another
-/// repository.
 pub const ELSEWHERE: &str = "workspace processes watch only CI runs of their own repository";
 
-/// The repository a CI run request acts in and the account it acts as.
 pub(crate) struct RunPlace {
     pub target: ForgeTarget,
     forge: ForgeRepo,
@@ -39,26 +35,18 @@ impl RunPlace {
         &self.forge
     }
 
-    /// The workspace whose own repository the request acts in.
     pub fn own_workspace(&self) -> Option<Workspace> {
         self.target.own_place().and_then(Place::workspace)
     }
 
-    /// The repository the request acts in when it is the one the request
-    /// came from.
     pub fn repository_id(&self) -> Option<&RepositoryId> {
         self.target.own_place().map(Place::repository_id)
     }
 
-    /// The workspace or chat the request came from, which links the runs
-    /// it starts.
     pub fn space_id(&self) -> Option<&SpaceId> {
         self.target.origin.as_ref().and_then(Place::space_id)
     }
 
-    /// The branch a run starts on or is listed on: the `named` one,
-    /// otherwise the workspace's in its own repository, or else the
-    /// repository's default branch.
     pub async fn run_branch(&self, named: Option<String>) -> Result<String> {
         if let Some(branch) = named {
             return Ok(branch);
@@ -79,10 +67,6 @@ impl RunPlace {
 }
 
 impl Links {
-    /// Where a request from `target` acts with `access` on the run or
-    /// workflow of `named`, the repository its URL names, if any: as the
-    /// account of the place it comes from in its own repository, and
-    /// elsewhere as the caller to read and the user to change.
     pub(crate) async fn run_place(
         &self,
         daemon: &dyn Daemon,
@@ -101,8 +85,6 @@ impl Links {
         })
     }
 
-    /// Where a request acts with `access` on the run `input`, its web URL
-    /// or the number in it, names, and the run.
     pub(crate) async fn named_run(
         &self,
         daemon: &dyn Daemon,
@@ -117,8 +99,6 @@ impl Links {
         Ok((place, run))
     }
 
-    /// Where a request starts the workflow `input` names, by its file or ID
-    /// or by its web URL, with the workflow and the branch the URL names.
     pub(crate) async fn workflow_place(
         &self,
         daemon: &dyn Daemon,
@@ -135,10 +115,6 @@ impl Links {
         Ok((place.await?, Some(link.workflow), link.branch))
     }
 
-    /// Refuse a workspace process the explicitly selected run of another
-    /// repository than its space's, which a watch would read with the user's
-    /// own logins. A chat without a repository counts every registered
-    /// repository as its own, and its watch reads no other.
     pub async fn ensure_own_repository_run(
         &self,
         daemon: &dyn Daemon,

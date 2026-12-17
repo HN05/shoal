@@ -1,5 +1,3 @@
-//! The records of the items a space links as opened or related, each with
-//! its relation, its kind and its details.
 use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -10,8 +8,6 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// An item a space records as opened or related, which goes with the
-    /// space.
     pub(crate) RecordedKind(StoredItem) kind space_items {
         const REFERENCES: &'static [Reference<StoredItem>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |item| Some(Key::new(item.space_id.as_str())),
@@ -32,28 +28,22 @@ shoal_store::stored_record! {
     samples = tests::items();
 }
 
-/// The items each space records.
 const BY_SPACE: Index<StoredItem> = Index {
     name: "by_space",
     key: |item| Some(Key::new(item.space_id.as_str())),
 };
 
-/// An item a space records, with its relation.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredItem {
     space_id: SpaceId,
     relation: StoredRelation,
     kind: LinkKind,
     url: String,
-    /// Where it stands among the space's items, in the order they were
-    /// recorded, which orders those recorded at the same time.
     position: u64,
     #[serde(flatten)]
     details: Details,
 }
 
-/// The relation of a recorded item: an assigned item's is its issue's or
-/// PR's watch instead.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum StoredRelation {
@@ -84,17 +74,13 @@ impl From<StoredRelation> for Relation {
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct Details {
     title: Option<String>,
-    /// When the space recorded it, which orders the space's items.
     created_at: UnixTime,
 }
 
-/// The key of the record of `relation` of the item at `url` the space `id`
-/// records.
 fn key(id: &SpaceId, relation: Relation, url: &str) -> Key {
     Key::of(&[id.as_str(), relation.as_str(), url])
 }
 
-/// An item the space records, with its relation.
 pub struct Recorded {
     pub relation: Relation,
     pub kind: LinkKind,
@@ -102,7 +88,6 @@ pub struct Recorded {
     pub title: Option<String>,
 }
 
-/// The space `id`'s recorded items, in the order it recorded them.
 pub fn of_space(state: &State, id: &SpaceId) -> Result<Vec<Recorded>> {
     (in_order(stored_of(state, id)).into_iter())
         .map(|item| {
@@ -144,22 +129,18 @@ pub(crate) fn mark_subject(tx: &Write<'_>, id: &SpaceId, url: &str) {
     }
 }
 
-/// The records of the space `id`'s items, in no order.
 fn stored_of<'s>(state: &'s State, id: &SpaceId) -> impl Iterator<Item = &'s StoredItem> {
     state.find::<RecordedKind>(&BY_SPACE, &Key::new(id.as_str()))
 }
 
-/// The spaces that record an item.
 pub fn spaces(state: &State) -> impl Iterator<Item = SpaceId> {
     (state.all::<RecordedKind>()).map(|item| item.space_id.clone())
 }
 
-/// Whether the space `id` records the item at `url` in any relation.
 pub fn records_url(state: &State, id: &SpaceId, url: &str) -> bool {
     stored_of(state, id).any(|item| item.url == url)
 }
 
-/// The relations `items` record of the item at `url`.
 fn relations_of(items: &[Recorded], url: &str) -> Vec<Relation> {
     (items.iter())
         .filter(|item| item.url.url() == url)
@@ -167,16 +148,12 @@ fn relations_of(items: &[Recorded], url: &str) -> Vec<Relation> {
         .collect()
 }
 
-/// `items` by their creation, then by the order they were recorded in.
 fn in_order<'s>(items: impl Iterator<Item = &'s StoredItem>) -> Vec<&'s StoredItem> {
     let mut items: Vec<_> = items.collect();
     items.sort_by_key(|item| (item.details.created_at, item.position));
     items
 }
 
-/// Record `relation` of the `kind` item at `url` at `now`, keeping a first
-/// record and filling in a newly known `title`. Returns whether the record
-/// is new.
 pub fn record(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -206,8 +183,6 @@ pub fn record(
     Ok(kept.is_none())
 }
 
-/// The details of an item recorded at `now` with `title`, where known:
-/// what an earlier record `kept`, with a newly known title, else new ones.
 fn recorded(kept: Option<Details>, title: Option<&str>, now: UnixTime) -> Details {
     let title = title.map(str::to_owned);
     match kept {
@@ -222,8 +197,6 @@ fn recorded(kept: Option<Details>, title: Option<&str>, now: UnixTime) -> Detail
     }
 }
 
-/// Take `title` as the title of each relation the space `id` records of
-/// the item at `url`.
 pub fn retitle(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> Result<()> {
     let state = tx.state();
     for relation in relations_of(&of_space(&state, id)?, url) {
@@ -236,8 +209,6 @@ pub fn retitle(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> Result<(
     Ok(())
 }
 
-/// Remove the space `id`'s records of items that `matches` selects by
-/// their relation, kind and URL, and return what each held of those.
 pub fn remove(
     tx: &Write<'_>,
     id: &SpaceId,

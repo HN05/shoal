@@ -12,8 +12,6 @@ fn commands() -> CommandEntries {
     )])
 }
 
-/// A run of the configured `test`, as `definition`, with `forwarded`
-/// arguments after it.
 fn configured(definition: &[&str], forwarded: bool) -> Configured {
     Configured {
         definition: definition.iter().map(|&word| word.to_owned()).collect(),
@@ -21,8 +19,6 @@ fn configured(definition: &[&str], forwarded: bool) -> Configured {
     }
 }
 
-/// The check a run of `command`, as `configured`, attests for a caller
-/// whose push permission is `push`.
 fn check(command: &CommandKey, configured: Option<&Configured>, push: Pushes) -> Option<String> {
     let (checks, commands) = (checks(), commands());
     let run = AttestedRun {
@@ -49,7 +45,6 @@ fn only_a_configured_command_run_in_full_attests_its_check() {
 
 #[test]
 fn a_run_of_another_definition_than_the_config_s_attests_nothing() {
-    // The run read `test` before a commit redefined it.
     let test = CommandKey::Named("test".into());
     let earlier = configured(&["cargo", "test", "--lib"], false);
     assert_eq!(check(&test, Some(&earlier), Pushes::Direct), None);
@@ -62,7 +57,6 @@ fn only_a_caller_that_may_push_attests() {
     let attests = |push| check(&test, Some(&full), push).is_some();
     assert!(attests(Pushes::Direct));
     assert!(attests(Pushes::Propose));
-    // The machine's own work, such as a CI job's step, may not push.
     assert!(!attests(Pushes::Deny));
 }
 

@@ -33,8 +33,6 @@ async fn a_scoped_chat_lists_items_as_the_agent_account() {
             (fixture.links).list_items(&fixture.daemon, &context, ItemKind::Issue, &search, caller);
         listed.await.unwrap();
     }
-    // The chat's agent reads as its account; the user's own command in the
-    // chat with the user's login.
     let accounts: Vec<_> = (server.received().into_iter())
         .map(|request| request.header("Authorization").map(str::to_owned))
         .collect();

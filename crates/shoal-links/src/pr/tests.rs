@@ -12,8 +12,6 @@ use super::*;
 use crate::follow_ups::FollowUp;
 use crate::stand_in::{StandInRecords, ready_marks::Unmarked, service_over};
 
-/// The links' service over a temporary store, with records that take every
-/// link change.
 async fn service(root: &std::path::Path) -> Arc<Links> {
     let store = shoal_store::test_support::unsynced_store_with(
         root.join("state.db"),
@@ -21,7 +19,6 @@ async fn service(root: &std::path::Path) -> Arc<Links> {
     )
     .await
     .unwrap();
-    // Relinking a PR forgets the ready marks its space holds on it.
     let records = StandInRecords {
         ready_marks: Box::new(Unmarked),
         tree: Box::new(crate::stand_in::tree::Apart),
@@ -164,7 +161,6 @@ async fn a_chat_removed_before_its_pr_link_is_written_keeps_none() {
         error: None,
     };
     let change = RegistrationChange::new(Origin::Existing, None, Some(watch), None);
-    // The chat's removal, which deletes its registration, ran first.
     let removed = SpaceId::from("removed-chat");
     let (service, id) = (links.clone(), removed.clone());
     let refused = (links.store)
