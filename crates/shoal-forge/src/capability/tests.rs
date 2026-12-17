@@ -14,14 +14,15 @@ fn a_refusal_names_the_capability() -> Result<()> {
 }
 
 #[tokio::test]
-async fn forgejo_reruns_jobs_from_release_17_and_runs_them_from_release_15() -> Result<()> {
+async fn forgejo_capabilities_follow_the_server_release() -> Result<()> {
     use crate::test_support::{Server, agent_on, repo_on};
     use shoal_forge_types::backends::ForgeKind;
-    for (version, reruns, runs) in [
-        ("17.0.1+gitea-1.22.0", true, true),
-        ("15.0.0+gitea-1.22.0", false, true),
-        ("14.0.0+gitea-1.22.0", false, false),
-        ("1.25.0", false, false),
+    for (version, reruns, runs, exclusive) in [
+        ("17.0.1+gitea-1.22.0", true, true, true),
+        ("15.0.0+gitea-1.22.0", false, true, true),
+        ("14.0.0+gitea-1.22.0", false, false, true),
+        ("1.25.0", false, false, true),
+        ("1.18.5", false, false, false),
     ] {
         let body = format!(r#"{{"version":"{version}"}}"#);
         let server = Server::start(move |_| (200, Vec::new(), body.clone().into()));
@@ -37,12 +38,17 @@ async fn forgejo_reruns_jobs_from_release_17_and_runs_them_from_release_15() -> 
         };
         assert_eq!(supported(Capability::RerunJobs), Some(reruns), "{version}");
         assert_eq!(supported(Capability::RunJobs), Some(runs), "{version}");
+        assert_eq!(
+            supported(Capability::ExclusiveLabels),
+            Some(exclusive),
+            "{version}"
+        );
         let required = forgejo
             .require_on_server(&account, Capability::RerunJobs)
             .await;
         assert_eq!(required.is_ok(), reruns, "{version}");
         let lines: Vec<_> = server.received().into_iter().map(|r| r.line).collect();
-        assert_eq!(lines, ["GET /api/v1/version"; 3]);
+        assert_eq!(lines, ["GET /api/v1/version"; 4]);
     }
     Ok(())
 }

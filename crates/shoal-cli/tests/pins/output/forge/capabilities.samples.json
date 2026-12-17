@@ -47,6 +47,11 @@
         "supported": false
       },
       {
+        "capability": "exclusive_labels",
+        "hint": "hint 1",
+        "supported": true
+      },
+      {
         "capability": "issue_assignees",
         "hint": "hint 2",
         "supported": true

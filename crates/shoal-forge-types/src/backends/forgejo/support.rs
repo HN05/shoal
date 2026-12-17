@@ -25,6 +25,7 @@ impl Supports for Forgejo {
             | Capability::ReadJobLogs
             | Capability::ReopenPrs
             | Capability::Labels
+            | Capability::ExclusiveLabels
             | Capability::IssueAssignees
             | Capability::PrAssignees
             | Capability::IssueMilestones

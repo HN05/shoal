@@ -8578,6 +8578,7 @@ Capability = Literal[
     "approve_runs",
     "reopen_prs",
     "labels",
+    "exclusive_labels",
     "issue_assignees",
     "pr_assignees",
     "issue_milestones",

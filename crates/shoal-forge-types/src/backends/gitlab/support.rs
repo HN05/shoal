@@ -19,6 +19,9 @@ impl Supports for GitLab {
             Capability::UpdateByMerge => Support::Unsupported(Some(
                 "GitLab only rebases a merge request's branch, so use rebase",
             )),
+            Capability::ExclusiveLabels => Support::Unsupported(Some(
+                "GitLab makes a label exclusive when its name has the form key::value",
+            )),
             // GitLab holds no pipeline for approval.
             Capability::ApproveRuns => Support::Unsupported(None),
             Capability::ResolveThreads

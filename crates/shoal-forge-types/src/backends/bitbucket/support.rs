@@ -10,7 +10,9 @@ impl Supports for Bitbucket {
                 "Bitbucket cannot reopen a declined pull request; open a new one",
             )),
             Capability::RevertPrs => Support::Unsupported(Some(capability::GIT_REVERT)),
-            Capability::Labels => Support::Unsupported(Some("Bitbucket has no labels")),
+            Capability::Labels | Capability::ExclusiveLabels => {
+                Support::Unsupported(Some("Bitbucket has no labels"))
+            }
             Capability::PrAssignees => {
                 Support::Unsupported(Some("Bitbucket pull requests have no assignees"))
             }
