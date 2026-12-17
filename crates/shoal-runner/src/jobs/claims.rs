@@ -261,8 +261,8 @@ impl Runner {
         }
     }
 
-    /// Forget the claim of the task space `id` and hide it again, where its
-    /// job waits under its entry.
+    /// Forget the claim of the task space `id` and hide it again without
+    /// the claim's permit, where its job waits under its entry.
     async fn return_task_space(&self, id: &SpaceId) -> Result<()> {
         let (records, id) = (self.records.clone(), id.clone());
         self.store

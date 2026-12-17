@@ -409,8 +409,8 @@ impl LeaseRecords for SpaceRecords {
         shoal_leases::held::held_among(state, among)
     }
 
-    fn release_with_worktree(&self, tx: &Write<'_>, id: &SpaceId) {
-        shoal_leases::released::release_with_worktree(tx, id);
+    fn release_ports_and_permits(&self, tx: &Write<'_>, id: &SpaceId) {
+        shoal_leases::released::release_ports_and_permits(tx, id);
     }
 
     fn workspace_ports(

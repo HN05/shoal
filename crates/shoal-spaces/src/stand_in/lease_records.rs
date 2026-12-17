@@ -27,7 +27,7 @@ impl LeaseRecords for Unleased {
         HashMap::new()
     }
 
-    fn release_with_worktree(&self, _: &Write<'_>, _: &SpaceId) {}
+    fn release_ports_and_permits(&self, _: &Write<'_>, _: &SpaceId) {}
 
     fn workspace_ports(
         &self,

@@ -186,7 +186,7 @@ pub fn return_to_task(
 /// it, and what built on it builds on its base. Returns what tells the
 /// spaces that read it.
 fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
-    records.leases().release_with_worktree(tx, id);
+    records.leases().release_ports_and_permits(tx, id);
     records.reviews().cancel_pending_reviews_of(tx, id)?;
     let taken = std::slice::from_ref(id);
     let own: Vec<_> = shoal_store::spaces::worktree_of(&tx.state(), id)

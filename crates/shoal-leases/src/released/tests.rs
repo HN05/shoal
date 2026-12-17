@@ -33,7 +33,7 @@ fn port(id: &SpaceId, port: u16) -> PortReservation {
 }
 
 #[test]
-fn a_space_releases_its_ports_and_permits_with_its_worktree() -> Result<()> {
+fn a_space_releases_only_its_own_ports_and_permits() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
     let [leaving, other] = ["leaving", "other"].map(SpaceId::from);
     let db = &write_with(&mut db, crate::migrations::TESTED)?;
@@ -47,7 +47,7 @@ fn a_space_releases_its_ports_and_permits_with_its_worktree() -> Result<()> {
         crate::resources::record_granted(db, &permit(id), &definition)?;
         ports::records::put(db, port(id, number));
     }
-    release_with_worktree(db, &leaving);
+    release_ports_and_permits(db, &leaving);
     let state = db.state();
     let permits = |id: &SpaceId| -> Vec<String> {
         (resources::leases(&state, Some(id)).into_iter())

@@ -1,16 +1,17 @@
 //! A CI job whose steps run in containers without `shoal`, which runs in
 //! its task space without a worktree.
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 
 use serde_json::json;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{resources::ResourceLease, space_names::SpaceSelector};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::{
-    Fixture, LAUNCHED, admit_and_claim, finish_ended_jobs, fixture_inheriting, logged_stops,
+    Fixture, LAUNCHED, admit_and_claim, admitted_jobs, claim_job, finish_ended_jobs,
+    fixture_inheriting, logged_stops, refresh_waiting_jobs,
 };
 use crate::{
-    daemon::{executions::ExecutionKind, runner_service::JobStop},
+    daemon::{Manager, executions::ExecutionKind, runner_service::JobStop},
     model::SpaceTask,
     protocol::QueuedLaunches,
 };
@@ -69,17 +70,18 @@ async fn answer(mut stream: tokio::net::UnixStream) {
     let _ = stream.write_all(response.as_bytes()).await;
 }
 
-/// Run 3's job 7, which asks for Docker alone.
-async fn docker_job(runtime: &Runtime) -> Fixture {
+/// Run 3's job 7, which asks for Docker alone, on a runner with the runner
+/// settings `runner`.
+async fn docker_job(runtime: &Runtime, runner: &str) -> Fixture {
     let job = json!({"handle": "h3", "id": 7, "run_id": 3, "name": "rust", "runs_on": ["docker"], "status": "waiting"});
-    let settings = "[machine.containers]\nruntime = \"docker\"\n";
-    fixture_inheriting(vec![job], settings, runtime.environment.clone()).await
+    let settings = format!("{runner}[machine.containers]\nruntime = \"docker\"\n");
+    fixture_inheriting(vec![job], &settings, runtime.environment.clone()).await
 }
 
 #[tokio::test]
 async fn a_docker_job_runs_in_its_task_space_through_a_restart_until_it_ends() {
     let runtime = Runtime::serve();
-    let fixture = docker_job(&runtime).await;
+    let fixture = docker_job(&runtime, "").await;
     let manager = &fixture.manager;
 
     admit_and_claim(manager).await;
@@ -137,7 +139,7 @@ async fn a_docker_job_runs_in_its_task_space_through_a_restart_until_it_ends() {
 #[tokio::test]
 async fn stopping_a_docker_jobs_task_space_cancels_its_run() {
     let runtime = Runtime::serve();
-    let fixture = docker_job(&runtime).await;
+    let fixture = docker_job(&runtime, "").await;
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
@@ -159,4 +161,46 @@ async fn stopping_a_docker_jobs_task_space_cancels_its_run() {
             .is_some_and(|run| run.ends_with("/team/repo/actions/runs/3"))
     );
     assert_eq!(logged_stops(manager), [JobStop::Stop]);
+}
+
+#[tokio::test]
+async fn a_docker_job_paused_after_taking_its_permit_waits_without_it() {
+    let runtime = Runtime::serve();
+    let fixture = docker_job(&runtime, "permit = \"builds\"\n[resources.builds]\n").await;
+    let manager = &fixture.manager;
+    refresh_waiting_jobs(manager).await;
+    manager.agents.dispatch_queue(&**manager).await.unwrap();
+    let admitted = admitted_jobs(manager).await;
+
+    // The claim takes its permit, then waits for the admission gate the
+    // pause wins.
+    let gate = manager.agents.claim_admission().await.unwrap();
+    let (claiming, entry) = (manager.clone(), admitted[0].clone());
+    let claim = tokio::spawn(async move { claim_job(&claiming, &entry).await });
+    let held = async {
+        while permits(manager).await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), held)
+        .await
+        .unwrap();
+    manager.agents.pause().await.unwrap();
+    drop(gate);
+    claim.await.unwrap();
+
+    assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
+    let space = admitted[0].space_id.clone().unwrap();
+    let waiting = (manager.spaces.space_with_task(&SpaceSelector::id(&space)))
+        .await
+        .unwrap();
+    assert!(waiting.hidden);
+    let permits = permits(manager).await;
+    assert!(permits.is_empty(), "{permits:?}");
+    manager.agents.unpause(&**manager).await.unwrap();
+}
+
+/// The resource leases every space holds.
+async fn permits(manager: &Manager) -> Vec<ResourceLease> {
+    manager.leases.list_resources(manager, None).await.unwrap()
 }

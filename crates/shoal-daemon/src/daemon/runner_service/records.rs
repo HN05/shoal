@@ -66,7 +66,7 @@ impl SpaceRecords for RunnerRecords {
     }
 
     fn hide_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
-        shoal_spaces::tasks::hide_waiting_job(db, id)
+        shoal_spaces::tasks::hide_waiting_job(db, &*self.0, id)
     }
 }
 

@@ -503,7 +503,8 @@ pub trait SpaceRecords: Send + Sync {
     fn show_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// Hide the task space `id` of a job whose claim gave way before the
-    /// job started, where the job waits again.
+    /// job started, where the job waits again, and release the permit the
+    /// claim took there.
     fn hide_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
 }
 

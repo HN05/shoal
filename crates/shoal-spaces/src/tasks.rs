@@ -201,8 +201,9 @@ pub fn show_running_job(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// Hide the CI job's task space `id` again, where the job waits once its
-/// claim gave way before the job started.
-pub fn hide_waiting_job(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+/// claim gave way before the job started, without the permit the claim took.
+pub fn hide_waiting_job(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<()> {
+    records.leases().release_ports_and_permits(tx, id);
     crate::spaces::record::update(tx, id, |stored| stored.hidden = true)?;
     Ok(())
 }
