@@ -104,6 +104,17 @@ fn a_run_predicted_to_end_within_the_margin_is_spared() {
 }
 
 #[test]
+fn past_the_margins_amount_a_run_near_its_end_may_stop() {
+    let runs = vec![
+        ending_in(1, run("near", 1, 6)),
+        ending_in(1, run("soon", 2, 6)),
+    ];
+    let overrun = overrun(6, margin(4, 2), runs);
+
+    assert_eq!(decide(&overrun), Response::Stop("near".into()));
+}
+
+#[test]
 fn without_a_margin_a_run_near_its_end_may_stop() {
     let runs = vec![ending_in(1, run("near", 1, 3)), run("old", 30, 3)];
     let overrun = overrun(2, Margin::NONE, runs);

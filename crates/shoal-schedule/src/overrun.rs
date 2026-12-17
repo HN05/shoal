@@ -128,7 +128,7 @@ pub fn decide(overrun: &Overrun) -> Response {
 /// stopped.
 pub fn choose(overrun: &Overrun) -> Response {
     let choices = (overrun.runs.iter())
-        .filter(|run| !spared(overrun.margin, run))
+        .filter(|run| !spared(overrun, run))
         .flat_map(|run| choices(overrun, run));
     let (enough, short): (Vec<Choice>, Vec<Choice>) =
         choices.partition(|choice| choice.frees >= overrun.bytes);
@@ -143,17 +143,22 @@ pub fn choose(overrun: &Overrun) -> Response {
 /// its margin's amount and time, or sheds concurrency within it. Without a
 /// margin nothing rides out.
 fn rides_out(overrun: &Overrun) -> bool {
-    let margin = overrun.margin;
-    if margin.is_none() || overrun.bytes > margin.bytes {
+    if !within_margin(overrun) {
         return false;
     }
-    overrun.shedding || freed_within(overrun, None).is_some_and(|within| within <= margin.lasts)
+    let lasts = overrun.margin.lasts;
+    overrun.shedding || freed_within(overrun, None).is_some_and(|within| within <= lasts)
 }
 
-/// Whether `run` is predicted to end before an overrun with `margin` hurts.
-/// Without a margin the overrun hurts at once.
-fn spared(margin: Margin, run: &Run) -> bool {
-    !margin.is_none() && run.ends_in.is_some_and(|ends_in| ends_in <= margin.lasts)
+/// Whether `run` is predicted to end before `overrun` hurts.
+fn spared(overrun: &Overrun, run: &Run) -> bool {
+    within_margin(overrun) && (run.ends_in).is_some_and(|ends_in| ends_in <= overrun.margin.lasts)
+}
+
+/// Whether `overrun` stays within its margin's amount. Without a margin, or
+/// past its amount, the overrun hurts at once.
+fn within_margin(overrun: &Overrun) -> bool {
+    !overrun.margin.is_none() && overrun.bytes <= overrun.margin.bytes
 }
 
 /// How long until the running work, but the run `without`, frees what

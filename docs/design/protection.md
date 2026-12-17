@@ -199,7 +199,7 @@ least work, or else the one that frees the most:
 
 A run predicted to end within the margin left is neither paused nor stopped:
 it frees its memory before the overrun hurts. Without a margin, as under
-stall, no run is spared.
+stall, or once memory runs past the margin's amount, no run is spared.
 
 A pause frees memory only for memory in use, where swap on disk takes what
 the run holds in RAM, as [Paused commands](queue.md#paused-commands) says.
