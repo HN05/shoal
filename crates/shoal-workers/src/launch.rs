@@ -16,8 +16,8 @@ use anyhow::{Context as _, Result};
 use crate::{
     agent::{Agent, ModelChoice},
     agents::{
-        AgentHome, HomeRecords, Integration, TypedPrompts, agent_integration, ensure_forks,
-        resolve_model, trust::TrustFile,
+        AgentHome, HomeRecords, Integration, LeadingWords, TypedPrompts, agent_integration,
+        ensure_forks, resolve_model, take_leading_words, trust::TrustFile,
     },
     caller::Caller,
     config::{Effective, modes, templates},
@@ -96,16 +96,28 @@ pub enum Opening {
 }
 
 impl Opening {
+    /// Move the task that leads `args` into a new session's first message,
+    /// unless `--prompt` gave the task or the agent's command takes the
+    /// words itself.
     fn include_task(&mut self, integration: &dyn Integration, args: &mut Vec<String>) {
-        if let Self::New {
-            subject: Some(subject),
-            ..
-        } = self
-            && subject.prompt.is_none()
-            && let Some(task) = integration.take_positional_prompt(args)
-        {
-            subject.text.push_str("\n\n");
-            subject.text.push_str(&task);
+        let Self::New { subject, .. } = self else {
+            return;
+        };
+        let without_prompt = |subject: &Subject| subject.prompt.is_none();
+        let takes = match integration.leading_words() {
+            LeadingWords::Arguments => false,
+            LeadingWords::Prompt => subject.as_ref().is_some_and(without_prompt),
+            LeadingWords::Unread => subject.as_ref().is_none_or(without_prompt),
+        };
+        let Some(task) = takes.then(|| take_leading_words(args)).flatten() else {
+            return;
+        };
+        match subject {
+            Some(subject) => {
+                subject.text.push_str("\n\n");
+                subject.text.push_str(&task);
+            }
+            None => *subject = Subject::for_start(None, Some(task)),
         }
     }
 

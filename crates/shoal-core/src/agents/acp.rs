@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ffi::OsStr, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Integration, Launch, Wake};
+use super::{Integration, Launch, LeadingWords, Wake};
 use crate::{config::Effective, fsutil::executables::find_executable};
 
 /// Every tool whose transport is the Agent Client Protocol, which runs
@@ -16,6 +16,10 @@ impl Integration for Acp {
 
     fn wakes(&self) -> Wake {
         Wake::Prompt
+    }
+
+    fn leading_words(&self) -> LeadingWords {
+        LeadingWords::Unread
     }
 }
 

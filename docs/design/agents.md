@@ -283,12 +283,16 @@ instructions. Happy's Codex gets them as a prefix of its first message instead,
 and an ACP agent as its session's system prompt or that prefix. A desktop app
 gets none.
 
-Codex CLI accepts one positional prompt. With an explicit prompt, the worker
-leaves all forwarded arguments alone. When a start has an item and no
-explicit prompt, the Codex integration takes the words before the first
-forwarded option as task text. The worker appends that text to the subject
-before rendering the mode's instructions. The queue keeps the original
-arguments so the profile that runs the agent decides how to interpret them.
+Each integration says what its command makes of the words before the first
+forwarded option. Most keep them as arguments. Codex CLI accepts them as its
+one positional prompt. An ACP agent reads no prompt from its command. With an
+explicit prompt, the worker leaves all forwarded arguments alone. Otherwise
+it takes those words as task text where the command would not receive them
+as its prompt: for Codex when the start has an item, for an ACP agent always.
+The worker appends that text to the subject, or makes it the subject of a
+start without an item, before rendering the mode's instructions. The queue
+keeps the original arguments so the profile that runs the agent decides how
+to interpret them.
 
 ## Agent Git profile
 

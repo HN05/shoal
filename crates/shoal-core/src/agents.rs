@@ -55,8 +55,8 @@ pub trait Integration: Sync {
         None
     }
 
-    fn take_positional_prompt(&self, _args: &mut Vec<String>) -> Option<String> {
-        None
+    fn leading_words(&self) -> LeadingWords {
+        LeadingWords::Arguments
     }
 
     /// Arguments that register Shoal's hooks for the session of `space`'s
@@ -244,6 +244,30 @@ impl<'a> Launch<'a> {
             Self::Terminal | Self::Acp => None,
         }
     }
+}
+
+/// What an agent's command makes of the words that lead the arguments a
+/// start gives it, before the first that starts with `-`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeadingWords {
+    /// Arguments like any other.
+    Arguments,
+    /// Its prompt, which a first message takes the place of.
+    Prompt,
+    /// Nothing, since the agent receives its prompts in its protocol.
+    Unread,
+}
+
+/// The words leading `args` as one task, which leave `args`; none when
+/// the first argument starts with `-`.
+pub fn take_leading_words(args: &mut Vec<String>) -> Option<String> {
+    let words = args.iter().take_while(|arg| !arg.starts_with('-')).count();
+    if words == 0 {
+        return None;
+    }
+    let task = args[..words].join(" ");
+    args.drain(..words);
+    Some(task)
 }
 
 /// How an idle agent wakes for an update, which decides whether updates are

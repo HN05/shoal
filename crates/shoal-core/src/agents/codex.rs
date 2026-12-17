@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde_json::Value;
 
 use super::{
-    AgentEnvironment, AgentSpace, Integration, Wake, hooks,
+    AgentEnvironment, AgentSpace, Integration, LeadingWords, Wake, hooks,
     trust::{CODEX, TrustFile},
 };
 use crate::{ai::IntegrationKind, state::AgentState};
@@ -21,14 +21,8 @@ impl Integration for Codex {
         provider::account::of(command, directory, environment)
     }
 
-    fn take_positional_prompt(&self, args: &mut Vec<String>) -> Option<String> {
-        let words = args.iter().take_while(|arg| !arg.starts_with('-')).count();
-        if words == 0 {
-            return None;
-        }
-        let prompt = args[..words].join(" ");
-        args.drain(..words);
-        Some(prompt)
+    fn leading_words(&self) -> LeadingWords {
+        LeadingWords::Prompt
     }
 
     fn hook_args(&self, space: AgentSpace, proxied: bool) -> std::io::Result<Vec<OsString>> {

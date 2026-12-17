@@ -43,3 +43,20 @@ fn an_agent_woken_by_prompts_gets_updates_pushed_where_shoal_types_them() {
         templates::Delivery::Pushed
     );
 }
+
+#[test]
+fn leading_words_stop_at_the_first_option_and_leave_its_value() {
+    let mut args = Vec::from(["Check", "the queue", "--model", "test-model"].map(String::from));
+    assert_eq!(
+        take_leading_words(&mut args).as_deref(),
+        Some("Check the queue")
+    );
+    assert_eq!(args, ["--model", "test-model"]);
+}
+
+#[test]
+fn arguments_that_start_with_an_option_lead_with_no_words() {
+    let mut args = vec!["-c".into(), "profile='work'".into()];
+    assert_eq!(take_leading_words(&mut args), None);
+    assert_eq!(args, ["-c", "profile='work'"]);
+}

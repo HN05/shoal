@@ -4,23 +4,6 @@ use super::*;
 use crate::agents::tests::WORKSPACE;
 
 #[test]
-fn codex_takes_task_words_up_to_the_first_option_and_leaves_its_value() {
-    let mut args = Vec::from(["Check", "the queue", "--model", "test-model"].map(String::from));
-    assert_eq!(
-        Codex.take_positional_prompt(&mut args).as_deref(),
-        Some("Check the queue")
-    );
-    assert_eq!(args, ["--model", "test-model"]);
-}
-
-#[test]
-fn codex_keeps_an_option_and_its_value_without_a_task() {
-    let mut args = vec!["-c".into(), "profile='work'".into()];
-    assert_eq!(Codex.take_positional_prompt(&mut args), None);
-    assert_eq!(args, ["-c", "profile='work'"]);
-}
-
-#[test]
 fn a_chat_agent_runs_a_workspace_agents_hooks_without_the_subagent_brief() {
     let mut chat = Codex.hook_args(AgentSpace::Chat, false).unwrap();
     let mut workspace = Codex.hook_args(WORKSPACE.into(), false).unwrap();

@@ -26,7 +26,7 @@ The [first message](modes.md#what-an-agent-is-told) includes your task
 after any issue, PR or CI run you name and before the mode's instructions.
 With `--prompt`, Shoal forwards every argument after `--` unchanged to the
 agent. Without a prompt, [Codex CLI](modes.md#how-each-tool-receives-it)
-can take task text from those arguments.
+and [ACP agents](#the-session) can take task text from those arguments.
 
 The agent starts once worktree creation, setup and the post-setup hook succeed.
 `--model` and `--effort` apply to
@@ -893,8 +893,10 @@ chat's directory, with:
 
 The wrapper sends the same [first message](modes.md#what-an-agent-is-told)
 as a terminal launch, including `--prompt`. System text leads the message
-when the agent takes no system prompt. Arguments after `--` go to the agent's
-command.
+when the agent takes no system prompt. Without `--prompt`, the words after
+`--` up to the first argument starting with `-` are the task, which the
+first message gives as `--prompt` would. The other arguments go to the
+agent's command.
 
 ### Updates
 

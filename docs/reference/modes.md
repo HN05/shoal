@@ -226,6 +226,8 @@ shoal start --agent codex --issue 42 --prompt "Check the migration first." -- --
 Without `--prompt` on an issue, PR or CI run, Shoal joins the leading words
 after `--` as the task for Codex CLI. The first argument starting with `-`
 and all subsequent arguments go to Codex unchanged.
+An [ACP agent](agents.md#the-session) takes its task from those words with or
+without an issue, PR or CI run, since its command reads no prompt.
 
 ### Text in files
 

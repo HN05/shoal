@@ -84,6 +84,43 @@ fn an_explicit_prompt_leaves_codex_positional_arguments_unchanged() {
     assert_eq!(args, ["resume", "--last"]);
 }
 
+#[test]
+fn an_acp_agent_takes_a_standalone_task_as_its_prompt() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let mut opening = Opening::New {
+        mode: modes::ModeName::DEFAULT,
+        subject: None,
+        note: None,
+    };
+    let mut args = vec!["Fix the failing date test".into(), "--verbose".into()];
+    opening.include_task(agent_integration(&settings, &"opencode".into()), &mut args);
+    assert_eq!(args, ["--verbose"]);
+    let Opening::New { subject, .. } = &opening else {
+        unreachable!("include_task keeps the opening's kind");
+    };
+    let prompt = subject
+        .as_ref()
+        .and_then(|subject| subject.prompt.as_deref());
+    assert_eq!(prompt, Some("Fix the failing date test"));
+}
+
+#[test]
+fn an_explicit_prompt_leaves_an_acp_agents_arguments_unchanged() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let mut opening = Opening::New {
+        mode: modes::ModeName::DEFAULT,
+        subject: Subject::for_start(None, Some("Check the queue".into())),
+        note: None,
+    };
+    let mut args = vec!["serve".into()];
+    opening.include_task(agent_integration(&settings, &"opencode".into()), &mut args);
+    assert_eq!(args, ["serve"]);
+}
+
 /// A chat's agent that takes its rules only in its first message gets
 /// them there ahead of what it is told, such as what its converted space
 /// is now, while one that takes them apart gets what it is told alone.
