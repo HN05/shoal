@@ -271,6 +271,22 @@ async fn a_marked_alert_goes_up_as_one_line_with_the_files_as_the_turn_ends() {
 }
 
 #[tokio::test]
+async fn a_marked_alert_up_keeps_a_code_example_of_a_reference_as_text() {
+    let tree = tree().await;
+    (tree.parent)
+        .mark_alert(&tree.manager, AlertTarget::Up, Vec::new())
+        .await;
+    (tree.parent)
+        .end_turn(&tree.manager, "Example:\n\n    [[selector]]")
+        .await;
+    let users = tree.users().await;
+    let [alert] = users.as_slice() else {
+        panic!("{users:?}");
+    };
+    assert_eq!(alert.message, "Example: [[selector]]");
+}
+
+#[tokio::test]
 async fn a_chat_s_marked_alert_reaches_its_coordinator() {
     let tree = tree().await;
     let helper = tree.chat_below().await;
@@ -447,4 +463,26 @@ async fn a_marked_alert_to_another_machine_takes_no_files() {
         .mark_chat_alert(&**manager, &caller, to, vec![file.into()]);
     let error = marked.await.unwrap_err().to_string();
     assert!(error.contains("machine desk"), "{error}");
+}
+
+#[tokio::test]
+async fn a_marked_post_keeps_what_its_text_references_outside_code() {
+    let tree = tree().await;
+    let thread = tree.thread("Which cache?").await;
+    tree.mark_post(&thread).await;
+    (tree.parent)
+        .end_turn(&tree.manager, "\n    [[s99]]\nSee [[.]]")
+        .await;
+    let number = ThreadNumber::Full(thread.number);
+    let read = (tree.manager.coordination).thread(&*tree.manager, Caller::root(), number);
+    let read = read.await.unwrap();
+    let post = read.posts.iter().find(|post| post.in_chat).unwrap();
+    let written: Vec<&str> = post
+        .mentions()
+        .map(|mention| mention.written.as_str())
+        .collect();
+    assert_eq!(
+        (post.post.text.as_str(), written),
+        ("    [[s99]]\nSee [[.]]", vec!["."])
+    );
 }

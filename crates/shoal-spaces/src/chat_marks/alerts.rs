@@ -58,7 +58,7 @@ fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
             crate::validate::MAX_MESSAGE_LEN,
         ),
         AlertTarget::Space { .. } | AlertTarget::All { .. } => (
-            text.trim().to_owned(),
+            shoal_text::blank_lines_trimmed(&text).to_owned(),
             crate::validate::MAX_AGENT_MESSAGE_LEN,
         ),
     };
@@ -66,6 +66,28 @@ fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
         "" => super::WROTE_IN_CHAT.to_owned(),
         _ => shoal_text::cut_bytes(text, max),
     }
+}
+
+/// The text of the alert the final message `message` of `caller`'s turn
+/// makes for `to`, and where it was written. One line up has its
+/// references written out before its lines are joined, since joining them
+/// can change what Markdown reads as code.
+async fn marked_text(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    to: &AlertTarget,
+    message: Option<&str>,
+) -> Result<(String, WrittenIn)> {
+    let AlertTarget::Up = to else {
+        return Ok((alert_text(to, message), WrittenIn::HERE));
+    };
+    let rendered = daemon.coordination().rendered_whole(
+        daemon.coordination_daemon(),
+        caller,
+        &WrittenIn::HERE,
+        message.unwrap_or_default(),
+    );
+    Ok((alert_text(to, Some(&rendered.await?)), WrittenIn::PlainText))
 }
 
 impl Spaces {
@@ -180,7 +202,7 @@ impl Spaces {
             .coordination()
             .scope_alert_target(daemon.coordination_daemon(), &caller, &mut to)
             .await?;
-        let text = alert_text(&to, message.as_deref());
+        let (text, written_in) = marked_text(daemon, &caller, &to, message.as_deref()).await?;
         let sent = held_as_sent(
             daemon
                 .coordination()
@@ -190,7 +212,7 @@ impl Spaces {
                     to,
                     text,
                     attachments,
-                    &WrittenIn::HERE,
+                    &written_in,
                 )
                 .await,
         )?;
@@ -245,7 +267,7 @@ fn recorded_here(recipients: &MarkedRecipients, sent: Option<Sent>) -> Vec<i64> 
 }
 
 /// The caller the marked turn sends as.
-fn agent_caller(space_id: SpaceId, turn: ExecutionId) -> Caller {
+pub(super) fn agent_caller(space_id: SpaceId, turn: ExecutionId) -> Caller {
     Caller {
         execution: Some(ScopedExecution {
             id: turn,
@@ -255,3 +277,6 @@ fn agent_caller(space_id: SpaceId, turn: ExecutionId) -> Caller {
         ..Caller::of_space(space_id)
     }
 }
+
+#[cfg(test)]
+mod tests;

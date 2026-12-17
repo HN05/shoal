@@ -5,6 +5,7 @@ use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     item_numbers::ItemNumber,
+    references::WrittenIn,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
 use shoal_store::{State, Write};
@@ -35,7 +36,7 @@ fn chat_text(message: Option<&str>, fallback: &str) -> String {
     let text: String = (message.unwrap_or_default().chars())
         .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
         .collect();
-    match text.trim() {
+    match shoal_text::blank_lines_trimmed(&text) {
         "" => fallback.to_owned(),
         text => shoal_text::cut_bytes(text.to_owned(), shoal_protocol::threads::MAX_POST_LEN),
     }
@@ -158,11 +159,13 @@ impl Coordination {
     pub async fn post_marked(
         &self,
         daemon: &dyn Daemon,
+        caller: &Caller,
         space: &Space,
         id: i64,
         message: Option<String>,
     ) -> Result<()> {
         let post = in_chat(message.as_deref());
+        let mentions = (self.mentions(daemon, caller, &WrittenIn::HERE, &post.text)).await?;
         let outside = self.records.clone();
         let space = space.clone();
         let follow_ups = self
@@ -185,8 +188,12 @@ impl Coordination {
                     space: Some(ThreadSpace::of(&space)),
                     seen: thread.holder.clone(),
                 };
+                let attached = Attached {
+                    mentions: &mentions,
+                    ..Attached::default()
+                };
                 let (_, follow_ups) =
-                    record_post(tx, id, &poster, &post, Attached::default(), true, &*outside)?;
+                    record_post(tx, id, &poster, &post, attached, true, &*outside)?;
                 Ok(follow_ups)
             })
             .await?;

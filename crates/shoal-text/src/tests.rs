@@ -81,3 +81,12 @@ fn pad_fills_the_columns_a_wide_text_leaves() {
 fn cut_width_keeps_text_that_fits() {
     assert_eq!(cut_width("漢字".to_owned(), 4), "漢字");
 }
+
+#[test]
+fn blank_lines_trimmed_keeps_the_first_lines_indentation() {
+    assert_eq!(
+        blank_lines_trimmed("\n \n    code\ntext \n\n"),
+        "    code\ntext"
+    );
+    assert_eq!(blank_lines_trimmed(" \n\t"), "");
+}
