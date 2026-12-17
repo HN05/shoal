@@ -94,3 +94,24 @@ async fn a_space_s_config_section_names_the_worktree_file_that_exists() {
     std::fs::write(&nested, "").unwrap();
     assert_eq!(worktree().await, Some(nested));
 }
+
+fn chat_status() -> SpaceStatus {
+    let path = std::path::Path::new("/work/chat");
+    let chat = shoal_protocol::test_support::chat("chat", None, "chat", path);
+    serde_json::from_value(json!({
+        "kind": "chat", "chat": chat, "issues": [], "unread_notifications": 0,
+        "cleanup_reason": {"reason": "held"},
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_failed_session_read_leaves_the_other_status_sections_readable() {
+    let unreadable = Err(anyhow::anyhow!("the config file is unreadable"));
+    let held = held_sections(chat_status(), Vec::new(), unreadable);
+    assert!(held.iter().any(|(section, _)| *section == Section::Session));
+    for (section, content) in &held {
+        let read = content.is_ok();
+        assert_eq!(read, *section != Section::Session, "{section}: {content:?}");
+    }
+}

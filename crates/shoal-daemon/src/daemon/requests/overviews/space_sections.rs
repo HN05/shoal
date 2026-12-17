@@ -2,11 +2,13 @@ use anyhow::{Result, bail};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::log::LogFilter;
-use shoal_protocol::model::Checkpoint;
+use shoal_protocol::model::{Checkpoint, Execution};
 use shoal_protocol::protocol::EditFilter;
 use shoal_protocol::protocol::{ConfigMethod, ConfigTarget, SpaceMethod};
 use shoal_protocol::sections::{Content, DiffPage, SpaceFields};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::status::SpaceStatus;
+use shoal_protocol::transcripts::SpaceSessions;
 use shoal_selectors::{Kind, Section};
 
 use super::super::super::{Manager, scope::Caller};
@@ -49,10 +51,10 @@ impl<'a> SpaceReads<'a> {
             | Section::Permission
             | Section::Cleanup => {
                 let (_, held) = self.status_sections().await?;
-                let held = held.into_iter();
-                let mut held = held.filter(|content| content.section() == section);
-                held.next()
-                    .ok_or_else(|| anyhow::anyhow!("no {section} in the status"))
+                let mut held = held.into_iter().filter(|(read, _)| *read == section);
+                let (_, content) =
+                    (held.next()).ok_or_else(|| anyhow::anyhow!("no {section} in the status"))?;
+                content
             }
             Section::Log => self.log(page.limit.unwrap_or(LOG_ENTRIES)).await,
             Section::Conflict => self.conflict().await,
@@ -99,10 +101,7 @@ impl<'a> SpaceReads<'a> {
         match self.status_sections().await {
             Ok((own, held)) => {
                 fields = Some(own);
-                sections.extend(
-                    held.into_iter()
-                        .map(|content| (content.section(), Ok(content))),
-                );
+                sections.extend(held);
             }
             Err(error) => sections.push((Section::Progress, Err(error))),
         }
@@ -146,7 +145,7 @@ impl<'a> SpaceReads<'a> {
     }
 
     /// The space's own fields and the sections its status holds.
-    async fn status_sections(&self) -> Result<(SpaceFields, Vec<Content>)> {
+    async fn status_sections(&self) -> Result<(SpaceFields, Vec<(Section, Result<Content>)>)> {
         let mut status = (self.manager.spaces)
             .space_status(self.manager, &self.space)
             .await?;
@@ -155,10 +154,7 @@ impl<'a> SpaceReads<'a> {
         let sessions = (self.manager.spaces).space_sessions(self.manager, &self.space);
         let executions = places.await?.executions;
         let fields = SpaceFields::of(&status);
-        Ok((
-            fields,
-            Content::of_status(status, executions, sessions.await?),
-        ))
+        Ok((fields, held_sections(status, executions, sessions.await)))
     }
 
     async fn log(&self, limit: u32) -> Result<Content> {
@@ -221,6 +217,28 @@ impl<'a> SpaceReads<'a> {
             checkpoints: every_checkpoint(read).await?,
         })
     }
+}
+
+/// The sections `status` holds, where a failed read of its agents'
+/// `sessions` leaves only the session section unread.
+fn held_sections(
+    status: SpaceStatus,
+    executions: Vec<Execution>,
+    sessions: Result<SpaceSessions>,
+) -> Vec<(Section, Result<Content>)> {
+    let (sessions, mut unread) = match sessions {
+        Ok(sessions) => (sessions, None),
+        Err(error) => (SpaceSessions::default(), Some(error)),
+    };
+    (Content::of_status(status, executions, sessions).into_iter())
+        .map(|content| {
+            let section = content.section();
+            match unread.take_if(|_| section == Section::Session) {
+                Some(error) => (section, Err(error)),
+                None => (section, Ok(content)),
+            }
+        })
+        .collect()
 }
 
 /// Every checkpoint `read` lists page by page, oldest first, each page
