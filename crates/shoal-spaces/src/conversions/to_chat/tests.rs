@@ -165,6 +165,100 @@ async fn a_workspace_whose_agent_waits_in_the_queue_keeps_its_worktree() {
 }
 
 #[tokio::test]
+async fn restoring_a_recorded_worktree_whose_creation_failed_creates_it_for_its_worker() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let repo = registered(root.path(), &manager).await;
+    // Recorded, with its creation left to come, as a restore whose
+    // creation failed leaves it.
+    let new = crate::workspace::NewWorkspace {
+        pending: true,
+        ..Default::default()
+    };
+    let workspace = (manager.spaces)
+        .create_workspace_with(&*manager, &repo.id, "worker".into(), None, new)
+        .await
+        .unwrap();
+    assert!(!workspace.path.exists());
+
+    let number = workspace.repository.worktree.number;
+    let selector = shoal_protocol::model::WorktreeSelector::Number(number);
+    let restored = (manager.spaces)
+        .restore_worktree(&*manager, &selector, None)
+        .await
+        .unwrap();
+
+    assert!(workspace.path.exists());
+    let worker = restored.worker.map(|worker| worker.id);
+    assert_eq!(worker.as_ref(), Some(&workspace.id));
+}
+
+#[tokio::test]
+async fn the_worktree_of_a_disposable_workspace_keeps_a_record_for_its_restore() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let repo = registered(root.path(), &manager).await;
+    let new = crate::workspace::NewWorkspace {
+        options: crate::protocol::CreationOptions {
+            disposable: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let workspace = (manager.spaces)
+        .create_workspace_with(&*manager, &repo.id, "scratch".into(), None, new)
+        .await
+        .unwrap();
+
+    (manager.spaces)
+        .remove_worked_worktree(&*manager, &workspace.id)
+        .await
+        .unwrap();
+
+    let state = manager.store.state();
+    let worktree = &workspace.repository.worktree.id;
+    assert!(crate::worktree_removals::records::read(&state, worktree).is_some());
+}
+
+#[tokio::test]
+async fn a_worker_whose_agent_never_ran_works_in_its_restored_worktree_again() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let repo = registered(root.path(), &manager).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "worker".into(), None, None, None)
+        .await
+        .unwrap();
+    let id = workspace.id.clone();
+    let mode = crate::config::modes::ModeName::from("review");
+    let recorded = mode.clone();
+    (manager.store)
+        .write(move |tx| crate::spaces::records::set_mode(tx, &id, Some(recorded)))
+        .await
+        .unwrap();
+    (manager.spaces)
+        .remove_worked_worktree(&*manager, &workspace.id)
+        .await
+        .unwrap();
+
+    let number = workspace.repository.worktree.number;
+    let selector = shoal_protocol::model::WorktreeSelector::Number(number);
+    (manager.spaces)
+        .restore_worktree(&*manager, &selector, None)
+        .await
+        .unwrap();
+
+    let state = manager.store.state();
+    let worktree = &workspace.repository.worktree.id;
+    assert_eq!(
+        shoal_store::spaces::worktree_of(&state, &workspace.id).as_ref(),
+        Some(worktree)
+    );
+    let space = shoal_store::spaces::space(&state, &workspace.id).unwrap();
+    assert_eq!(space.record.mode.as_ref(), Some(&mode));
+}
+
+#[tokio::test]
 async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
     let manager = Fixture::new().await;
     let root = &manager.root;

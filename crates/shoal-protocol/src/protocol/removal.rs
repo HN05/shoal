@@ -97,6 +97,12 @@ pub enum RemovalMethod {
     RemoveWorktree {
         worktree: crate::model::WorktreeSelector,
     },
+    /// Open the worktree removed for every space that `worktree` names
+    /// again from its record, giving each space left its access back.
+    /// Answers with [`super::Body::RestoredWorktree`].
+    RestoreWorktree {
+        worktree: crate::model::WorktreeSelector,
+    },
     Cleanup {
         dry_run: bool,
         #[serde(flatten)]
@@ -270,6 +276,7 @@ impl RemovalMethod {
             | Self::StartRemoval { .. }
             | Self::AbsorbSpace(_)
             | Self::RemoveWorktree { .. }
+            | Self::RestoreWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RestoreSpace { .. }
             | Self::DropRestoredSessions { .. }
@@ -306,6 +313,7 @@ impl RemovalMethod {
             | Self::StartRemoval { .. }
             | Self::AbsorbSpace(_)
             | Self::RemoveWorktree { .. }
+            | Self::RestoreWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RestoreSpace { .. }
             | Self::DropRestoredSessions { .. }
@@ -345,6 +353,7 @@ impl RemovalMethod {
             Self::StopTargets
             | Self::AbsorbSpace(_)
             | Self::RemoveWorktree { .. }
+            | Self::RestoreWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RemovedSpaces
             | Self::LocateRemovedSpace { .. }
@@ -399,7 +408,7 @@ impl RemovalMethod {
             | Self::RemovedSpaces
             | Self::ImportPackage(_) => None,
             // A worktree lies on this machine, outside every space.
-            Self::RemoveWorktree { .. } => None,
+            Self::RemoveWorktree { .. } | Self::RestoreWorktree { .. } => None,
         }
     }
 }

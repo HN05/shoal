@@ -98,8 +98,9 @@ impl Default for NewWorkspace<'_> {
 /// The chat a new workspace replaces, taking its ID, number, name and place
 /// in the tree, which conversions records.
 pub trait ReplacedChat: std::fmt::Debug + Send + Sync {
-    /// The mode the workspace's agent starts in.
-    fn mode(&self) -> &ModeName;
+    /// The mode the workspace's agent starts in, none for a workspace
+    /// without one.
+    fn mode(&self) -> Option<&ModeName>;
 
     /// `record` as the workspace that replaces the chat.
     fn workspace(&self, record: Workspace) -> Workspace;
@@ -303,7 +304,7 @@ impl Spaces {
         }
         let mode = converts
             .as_ref()
-            .map(|converting| converting.mode().clone());
+            .and_then(|converting| converting.mode().cloned());
         let placement = match (converts, held_by) {
             (Some(converting), _) => Placement::Replacing(converting),
             (None, Some(holder)) => {

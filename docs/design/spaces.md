@@ -1441,6 +1441,34 @@ it for the retry, since its checkpoint keeps the files. The record also keeps
 the worktree's number, which no new worktree takes while the record lasts, so
 `w12` names one removed worktree and its restore brings the number back.
 
+### Restoring a removed worktree
+
+`shoal restore w12` opens a worktree `shoal worktree rm` removed again from its
+record, at its removal checkpoint, with the same ID and number. Each space left
+that had access to it gets that access back with its hold; spaces removed since
+lose nothing. The caller must control one of those spaces, as the removal
+required control of each holder.
+
+The worker works there again only when it is a chat whose agent never ran: the
+worktree then opens as that chat's workspace, as a conversion opens one, and the
+space takes back the mode it had there; the command then runs its setup, as
+`shoal restore` runs a restored space's. A worker with a saved
+agent, stopped or running, gets write access with a hold and stays in the
+repository checkout, since its agent's session belongs there; its agent stays
+there. Proposed in #4377: a relocation moves such an agent into the restored
+worktree, a running one after its turn and a stopped one when it resumes.
+Without a returning worker, the caller's space opens the worktree when it held
+it, else the first space left that did, as a held worktree opens: without
+setup, since no agent works there. A restore that leaves the worktree neither a
+worker nor a holder is refused, since nothing would keep it.
+
+The transaction that records the worktree again gives each space left its access
+back and forgets the record, so no crash leaves a restore halfway. A failure
+before that leaves the record, which keeps the worktree's checkpoints, so the
+restore can run again. A worktree recorded before its creation failed has no
+record left, so `shoal restore w12` creates it again for its worker, else for a
+space with access to it. A disposable worker's worktree keeps a record too.
+
 ## Readers
 
 Read access to another space's worktree is a relation, not a kind of space.

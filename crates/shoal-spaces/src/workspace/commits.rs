@@ -57,10 +57,37 @@ impl RecordedJobWorkspace {
 pub struct NewRecord {
     pub id: Option<SpaceId>,
     pub worktree: Option<WorktreeId>,
-    pub parent: SpaceId,
-    /// The space that holds the worktree without working there, as
+    pub place: NewPlace,
+}
+
+/// The space the worktree is for.
+#[derive(Debug)]
+pub enum NewPlace {
+    /// A new space, below the space with this ID.
+    Below(SpaceId),
+    /// The space that holds it without working there, as
     /// [`super::NewWorkspace::held_by`] says.
-    pub held_by: Option<super::creation::Holder>,
+    HeldBy(super::creation::Holder),
+    /// The chat that becomes the workspace, as
+    /// [`super::NewWorkspace::converts`] says.
+    Replacing(Box<dyn super::creation::ReplacedChat>),
+}
+
+impl NewPlace {
+    /// The parent, holder and replaced chat a new workspace takes.
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        SpaceId,
+        Option<super::creation::Holder>,
+        Option<Box<dyn super::creation::ReplacedChat>>,
+    ) {
+        match self {
+            Self::Below(parent) => (parent, None, None),
+            Self::HeldBy(holder) => (SpaceId::root(), Some(holder), None),
+            Self::Replacing(chat) => (SpaceId::root(), None, Some(chat)),
+        }
+    }
 }
 
 impl Spaces {
@@ -193,8 +220,7 @@ impl Spaces {
         let new = NewRecord {
             id: None,
             worktree: None,
-            held_by: None,
-            parent,
+            place: NewPlace::Below(parent),
         };
         let workspace = self
             .record_commit_workspace(
@@ -482,7 +508,7 @@ impl Spaces {
         let diff_ref = surviving_ref(&repo, diff_ref).await?;
         // Its directory comes from where it started, never its name.
         let directory = at.directory_seed();
-        let held = new.held_by.is_some();
+        let held = matches!(new.place, NewPlace::HeldBy(_));
         let plan = PendingWorktree::restore(kept.worktree.checkpoint.number);
         let workspace = self
             .record_commit_workspace(
@@ -516,7 +542,10 @@ impl Spaces {
         let path = self
             .new_workspace_path(daemon, repo, directory, None)
             .await?;
-        let holder = (new.held_by.as_ref()).map(|holder| holder.space.clone());
+        let holder = match &new.place {
+            NewPlace::HeldBy(holder) => Some(holder.space.clone()),
+            NewPlace::Below(_) | NewPlace::Replacing(_) => None,
+        };
         let id = holder.or(new.id).unwrap_or_else(SpaceId::generate);
         let state = WorkspaceState::Preparing;
         let base = Base {
@@ -534,12 +563,14 @@ impl Spaces {
         };
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
-        if let Some(holder) = new.held_by {
-            return self.insert_held(workspace, plan, holder.access).await;
+        match new.place {
+            NewPlace::HeldBy(holder) => self.insert_held(workspace, plan, holder.access).await,
+            NewPlace::Replacing(chat) => self.insert_replacing(workspace, plan, chat).await,
+            NewPlace::Below(parent) => {
+                let parent = self.parent_link(daemon, parent).await?;
+                (self.insert_workspace(workspace, None, parent, plan, true)).await
+            }
         }
-        let parent = self.parent_link(daemon, new.parent).await?;
-        self.insert_workspace(workspace, None, parent, plan, true)
-            .await
     }
 
     /// Writes a restore's `files` into the worktree.

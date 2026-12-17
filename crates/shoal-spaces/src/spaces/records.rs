@@ -139,7 +139,6 @@ pub fn record_mode(
 }
 
 /// Give the space `id` the mode `mode`, or none, leaving its narrowing.
-#[cfg(any(test, feature = "test-support"))]
 pub fn set_mode(tx: &Write<'_>, id: &SpaceId, mode: Option<ModeName>) -> Result<()> {
     super::record::update(tx, id, |stored| stored.mode = mode)?;
     Ok(())

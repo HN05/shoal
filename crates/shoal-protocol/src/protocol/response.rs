@@ -422,6 +422,7 @@ response_bodies! {
     RemovalCheck(Box<SpaceRemovalCheck>),
     RemovalResult(RemovalResult),
     WorktreeGoes(crate::removal::WorktreeGoes),
+    RestoredWorktree(Box<crate::model::RestoredWorktree>),
     Worktree(Option<crate::model::WorktreeRef>),
     Absorbed(Box<crate::absorb::Absorbed>),
     AgentSwitch(Box<super::AgentSwitch>),

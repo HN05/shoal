@@ -26,7 +26,8 @@ fn ensure_worktree_absent(state: &shoal_store::State, id: &WorktreeId) -> Result
 /// keeps when it is restored, else the next free number, with
 /// `base` the worktree whose branch its own builds on and `pending` the
 /// plan of its creation, and give its space write access to it, which the
-/// space holds.
+/// space holds. A restored worktree's record gives the other spaces their
+/// accesses back and goes.
 pub(super) fn record_worktree(
     tx: &Write<'_>,
     record: &mut Workspace,
@@ -62,6 +63,7 @@ pub(super) fn record_worktree(
     }
     let worktree = &record.repository.worktree.id;
     crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
+    crate::worktree_removals::records::give_back(tx, worktree);
     Ok(())
 }
 

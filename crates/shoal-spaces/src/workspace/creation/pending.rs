@@ -205,6 +205,16 @@ impl Spaces {
         workspace: &SpaceSelector,
     ) -> Result<Workspace> {
         let workspace = self.workspace(workspace).await?;
+        self.create_pending_worktree_of(daemon, workspace).await
+    }
+
+    /// The pending worktree of `workspace`, which may be one its space
+    /// holds without working there.
+    pub(crate) async fn create_pending_worktree_of(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: Workspace,
+    ) -> Result<Workspace> {
         let base = self.settle_pending_base(daemon, &workspace).await;
         let (repo, git) = daemon
             .repositories()

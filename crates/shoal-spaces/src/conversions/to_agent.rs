@@ -174,7 +174,7 @@ impl Spaces {
         switched.map(|()| true)
     }
 
-    pub(super) async fn running_agent(
+    pub(crate) async fn running_agent(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,

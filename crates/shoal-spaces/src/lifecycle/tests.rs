@@ -2243,6 +2243,89 @@ async fn removing_a_worktree_for_every_space_refuses_one_a_space_the_user_holds_
 }
 
 #[tokio::test]
+async fn restoring_a_worktree_no_removal_took_is_refused() {
+    let (manager, workspace) = fixture().await;
+    let number = workspace.repository.worktree.number;
+
+    let selector = shoal_protocol::model::WorktreeSelector::Number(number);
+    let refused = (manager.spaces)
+        .restore_worktree(&*manager, &selector, Some(&workspace.id))
+        .await
+        .unwrap_err();
+
+    assert!(
+        format!("{refused:#}").contains("was not removed"),
+        "{refused:#}"
+    );
+}
+
+#[tokio::test]
+async fn restoring_a_worktree_still_here_is_refused() {
+    let (manager, workspace, keeper, _) = worker_gone_with_readers().await;
+    let cause = crate::model::CheckpointCause::Removal;
+    let checkpoint = (manager.spaces)
+        .checkpoint(&*manager, &workspace, cause, None)
+        .await
+        .unwrap();
+    let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
+    // A removal kept its record, then stopped partway, leaving the
+    // worktree here.
+    (manager.store)
+        .write(move |tx| {
+            crate::worktree_removals::records::keep(tx, &kept, None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let selector = shoal_protocol::model::WorktreeSelector::Id(workspace.repository.worktree.id);
+    let refused = (manager.spaces)
+        .restore_worktree(&*manager, &selector, Some(&keeper.id))
+        .await
+        .unwrap_err();
+
+    assert!(format!("{refused:#}").contains("still here"), "{refused:#}");
+}
+
+#[tokio::test]
+async fn restoring_a_removed_worktree_gives_each_space_its_access_back() {
+    let (manager, workspace, keeper, reader) = worker_gone_with_readers().await;
+    let worktree = workspace.repository.worktree.id.clone();
+    let number = workspace.repository.worktree.number;
+    (manager.spaces)
+        .remove_unworked_worktree(&*manager, &worktree, Some(&keeper.id))
+        .await
+        .unwrap();
+
+    let selector = shoal_protocol::model::WorktreeSelector::Number(number);
+    let restored = (manager.spaces)
+        .restore_worktree(&*manager, &selector, Some(&reader.id))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (&restored.worktree.id, restored.worktree.number),
+        (&worktree, number)
+    );
+    let unsaved = fs::read_to_string(restored.worktree.path.join("unsaved.txt")).unwrap();
+    assert_eq!(unsaved, "kept");
+    let state = manager.store.state();
+    let mut accesses: Vec<_> = (crate::accesses::records::accessors(&state, &worktree))
+        .into_iter()
+        .map(|access| (access.space, access.access, access.hold))
+        .collect();
+    accesses.sort_by(|a, b| a.0.cmp(&b.0));
+    let read = crate::model::Access::Read;
+    let mut expected = [
+        (keeper.id.clone(), read, true),
+        (reader.id.clone(), read, false),
+    ];
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(accesses, expected);
+    assert!(crate::worktree_removals::records::read(&state, &worktree).is_none());
+}
+
+#[tokio::test]
 async fn a_disposable_holder_keeps_the_work_of_a_worktree_it_takes() {
     let (manager, holder) = workspace_of_kind(true).await;
     let worker = manager

@@ -282,6 +282,30 @@ impl Coordination {
         }
     }
 
+    /// Refuse `caller`, saying `message`, unless it controls one of the
+    /// spaces `ids`: as one its command may ask to take for the first it
+    /// could ask for, where its permissions propose.
+    pub async fn ensure_controls_one(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        ids: &[SpaceId],
+        message: String,
+    ) -> Result<()> {
+        let mut asking = None;
+        for id in ids {
+            match self.answer(daemon, caller, id, Question::Control).await? {
+                Answer::Yes => return Ok(()),
+                Answer::Ask(_) if asking.is_none() => asking = Some(id),
+                Answer::Ask(_) | Answer::No => {}
+            }
+        }
+        match asking {
+            Some(id) => Err(OutsideReach::asking(Question::Control, id.clone(), &message).into()),
+            None => Err(anyhow::Error::msg(message)),
+        }
+    }
+
     /// Refuse `caller` giving the space `to` an `access` to `worktree`,
     /// holding it when `hold`, saying `message`, unless it controls that
     /// space and has what it gives: as one its command may ask to take

@@ -33,6 +33,7 @@ fn changes_lifecycle(method: &RemovalMethod) -> bool {
         | RemovalMethod::StartRemoval { .. }
         | RemovalMethod::AbsorbSpace(_)
         | RemovalMethod::RemoveWorktree { .. }
+        | RemovalMethod::RestoreWorktree { .. }
         | RemovalMethod::RestoreSpace { .. }
         | RemovalMethod::ExportMovingSpace { .. }
         | RemovalMethod::ImportPackage(_)
@@ -201,6 +202,13 @@ pub(super) async fn handle(
                 Some(&caller.space_id),
             );
             Body::WorktreeGoes(removing.await?)
+        }
+        // Boxed, so the worktree creation it runs does not grow the future
+        // every removal request shares, which overflowed a worker's stack.
+        RemovalMethod::RestoreWorktree { worktree } => {
+            let restoring =
+                (manager.spaces).restore_worktree(&**manager, &worktree, Some(&caller.space_id));
+            Body::RestoredWorktree(Box::new(Box::pin(restoring).await?))
         }
         RemovalMethod::AbsorbSpace(absorb) => Body::Absorbed(Box::new(
             manager
@@ -472,6 +480,7 @@ impl Checked for RemovalMethod {
             Self::StopProcesses { .. } => Some(TargetCheck::SettledSpace),
             Self::StopTargets
             | Self::RemoveWorktree { .. }
+            | Self::RestoreWorktree { .. }
             | Self::Cleanup { .. }
             | Self::RemovedSpaces
             | Self::RemovedSpace { .. }

@@ -32,8 +32,8 @@ pub struct Converting {
 }
 
 impl ReplacedChat for Converting {
-    fn mode(&self) -> &ModeName {
-        &self.mode
+    fn mode(&self) -> Option<&ModeName> {
+        Some(&self.mode)
     }
 
     /// Takes the chat's ID, number and name, and the mode and permissions the

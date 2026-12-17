@@ -263,18 +263,20 @@ module worktreeRemovals {
     w' = { ...w, tree: Present, treeKept: NO_TREE_KEPT },
   }
 
-  // `shoal restore` of the worktree's record gives it back with each access
-  // and hold for a space that is here, and its worker works there again. A
-  // restore that would give no space that is here a hold, nor a worker, is
-  // refused (`restore_worktree`).
-  action restoresTree = {
+  // `shoal restore` of the worktree's record gives each space that is here
+  // its access and hold back. The worker works there again when it is here
+  // and its agent never ran (`agentless`); one with a saved agent only gets
+  // its access back. Otherwise `opener`, a space here that held the
+  // worktree, opens it. A restore with neither is refused, since nothing
+  // would keep the worktree (`worktree_removals::restore::plan`).
+  action restoresTree(opener: int, agentless: bool): bool = {
     val k = w.treeKept
-    val worker = if (k.worker != 0 and w.life.get(k.worker) == Alive) k.worker else 0
     val here = SPACES.filter(s => w.life.get(s) == Alive)
+    val worker = if (agentless and here.contains(k.worker)) k.worker else 0
     all {
       k.tree,
       w.tree == Gone,
-      worker != 0 or here.exists(s => k.hold.get(s)),
+      worker != 0 or (here.contains(opener) and k.hold.get(opener)),
       w' = { ...w,
         tree: Present,
         worker: worker,
@@ -325,7 +327,9 @@ module worktreeRemovals {
     keepsForAll,
     removedForAll,
     removalForAllFails,
-    restoresTree,
+    nondet opener = SPACES.oneOf()
+    nondet agentless = Set(true, false).oneOf()
+    restoresTree(opener, agentless),
   }
 
   // ---- Invariants
@@ -486,7 +490,7 @@ module worktreeRemovals {
       .then(removedForAll)
       .expect(w.tree == Gone and w.worker == 0 and not(w.hold.get(1))
         and w.treeKept.worker == 3 and w.treeKept.hold.get(1))
-      .then(restoresTree)
+      .then(restoresTree(1, true))
       .expect(w.tree == Present and w.worker == 3 and w.hold.get(1) and w.hold.get(3))
 
   // Git's deletion fails after the record was kept: the worktree stays,
@@ -497,7 +501,32 @@ module worktreeRemovals {
       .then(keepsForAll)
       .then(removalForAllFails)
       .expect(w.tree == Present and not(w.treeKept.tree))
-      .then(restoresTree)
+      .then(restoresTree(1, true))
+      .fail()
+
+  // A worker with a saved agent gets its write access and hold back, but
+  // works elsewhere until its agent moves there.
+  run aWorkerWithASavedAgentHoldsItsRestoredWorktreeTest =
+    start(3, Set(1))
+      .then(removesForAll)
+      .then(keepsForAll)
+      .then(removedForAll)
+      .then(restoresTree(1, false))
+      .expect(w.tree == Present and w.worker == 0 and w.hold.get(3)
+        and w.access.get(3) == Write and w.hold.get(1))
+
+  // With only a reader left, nothing would keep the worktree, so its
+  // restore is refused.
+  run aRestoreWithOnlyAReaderLeftIsRefusedTest =
+    start(3, Set())
+      .then(grants(2, Read, false))
+      .then(removesForAll)
+      .then(keepsForAll)
+      .then(removedForAll)
+      .then(begins(3))
+      .then(stepBegins(3))
+      .then(stepEnds(3))
+      .then(restoresTree(2, true))
       .fail()
 
   // While `shoal worktree rm` holds the worktree, the last holder's removal

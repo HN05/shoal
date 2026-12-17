@@ -62,6 +62,19 @@ impl Scoped for RemovalMethod {
                     .await?;
                 Ok(None)
             }
+            // The caller controls a space the restore gives access back to.
+            // Without one left, the restore refuses itself.
+            RemovalMethod::RestoreWorktree { worktree } => {
+                let spaces = manager.spaces.restoring_spaces(worktree)?;
+                if spaces.is_empty() {
+                    return Ok(None);
+                }
+                let message = format!("removed worktree {worktree} had no space you control");
+                (manager.coordination)
+                    .ensure_controls_one(manager, caller, &spaces, message)
+                    .await?;
+                Ok(None)
+            }
             // Its answer confines the spaces to those below the caller's.
             RemovalMethod::StopTargets => Ok(None),
             RemovalMethod::StopSpace { space, .. } => Ok(Some(space)),
@@ -160,7 +173,9 @@ impl Scoped for RemovalMethod {
             | RemovalMethod::DeliverRemovedSpace { .. }
             | RemovalMethod::SettleRemovedMove { .. }
             | RemovalMethod::ReceiveMove { .. } => Need::Control,
-            RemovalMethod::RemoveWorktree { .. } => Need::Control,
+            RemovalMethod::RemoveWorktree { .. } | RemovalMethod::RestoreWorktree { .. } => {
+                Need::Control
+            }
             RemovalMethod::StopSpace { .. }
             | RemovalMethod::RemoveSpace { .. }
             | RemovalMethod::StartRemoval { .. }
@@ -232,6 +247,7 @@ async fn moves_to_joined_machine(
         | RemovalMethod::StartRemoval { .. }
         | RemovalMethod::AbsorbSpace(_)
         | RemovalMethod::RemoveWorktree { .. }
+        | RemovalMethod::RestoreWorktree { .. }
         | RemovalMethod::Cleanup { .. }
         | RemovalMethod::RemovedSpaces
         | RemovalMethod::RemovedSpace { .. }
@@ -271,6 +287,7 @@ async fn administer<'a>(
         | RemovalMethod::StartRemoval { .. }
         | RemovalMethod::AbsorbSpace(_)
         | RemovalMethod::RemoveWorktree { .. }
+        | RemovalMethod::RestoreWorktree { .. }
         | RemovalMethod::Cleanup { .. }
         | RemovalMethod::RemovedSpaces
         | RemovalMethod::RemovedSpace { .. }
@@ -347,6 +364,7 @@ fn administered(method: &mut RemovalMethod) -> Option<&mut SpaceSelector> {
         | RemovalMethod::StartRemoval { .. }
         | RemovalMethod::AbsorbSpace(_)
         | RemovalMethod::RemoveWorktree { .. }
+        | RemovalMethod::RestoreWorktree { .. }
         | RemovalMethod::Cleanup { .. }
         | RemovalMethod::RemovedSpaces
         | RemovalMethod::RemovedSpace { .. }

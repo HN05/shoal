@@ -103,3 +103,52 @@ async fn removing_a_worktree_the_caller_cannot_read_is_refused() {
         "{refused:#}"
     );
 }
+
+/// What `ensure_controls_one` answers a top-level chat whose `--permission`
+/// gives `assignments` for a space beside it, and for its own space too
+/// when `own`.
+async fn controls_one(assignments: &[&str], own: bool) -> Result<()> {
+    let fixture = crate::stand_in::Fixture::in_no_hub(|_| {}).await;
+    let other = fixture.chat("other", "chat", None, None).await;
+    let restorer = fixture.chat("restorer", "chat", None, None).await;
+    fixture.give(&restorer.id, assignments);
+    let caller = Caller::of_space(restorer.id.clone());
+    let mut ids = vec![other.id.clone()];
+    if own {
+        ids.push(restorer.id.clone());
+    }
+    let message = "no space you control".to_owned();
+    (fixture.coordination)
+        .ensure_controls_one(&*fixture, &caller, &ids, message)
+        .await
+}
+
+#[tokio::test]
+async fn a_caller_controlling_none_of_the_spaces_is_refused() {
+    let refused = controls_one(&["control_any_space=deny"], false)
+        .await
+        .unwrap_err();
+    assert!(
+        refused.downcast_ref::<OutsideReach>().is_none(),
+        "{refused:#}"
+    );
+    assert!(
+        format!("{refused:#}").contains("no space you control"),
+        "{refused:#}"
+    );
+}
+
+#[tokio::test]
+async fn a_caller_that_may_ask_to_control_a_space_asks() {
+    let asked = controls_one(&["control_any_space=propose"], false)
+        .await
+        .unwrap_err();
+    assert!(asked.downcast_ref::<OutsideReach>().is_some(), "{asked:#}");
+}
+
+#[tokio::test]
+async fn a_caller_controlling_one_of_the_spaces_passes() {
+    controls_one(&["control_any_space=deny"], true)
+        .await
+        .unwrap();
+}

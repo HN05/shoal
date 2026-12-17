@@ -7,7 +7,7 @@ use shoal_refs::BranchName;
 
 use anyhow::{Result, bail, ensure};
 
-use super::super::workspace::commits::NewRecord;
+use super::super::workspace::commits::{NewPlace, NewRecord};
 use super::super::workspace::creation::WorkspaceSource;
 use crate::{
     git,
@@ -30,8 +30,7 @@ impl Spaces {
         let new = NewRecord {
             id: Some(removed.space_id.clone()),
             worktree: Some(removed.kept_worktree()?.checkpoint.worktree_id.clone()),
-            parent,
-            held_by: None,
+            place: NewPlace::Below(parent),
         };
         let kept = Kept::of(removed, removed.kept_worktree()?)?;
         let opened = self.reopen_kept(daemon, kept, new, warnings).await;
@@ -48,7 +47,7 @@ impl Spaces {
 
     /// The worktree `kept` keeps, at its branch or its commit, as `new`
     /// records it.
-    async fn reopen_kept(
+    pub(crate) async fn reopen_kept(
         &self,
         daemon: &dyn Daemon,
         kept: Kept<'_>,
@@ -85,8 +84,7 @@ impl Spaces {
             let new = NewRecord {
                 id: Some(removed.space_id.clone()),
                 worktree: Some(worktree.clone()),
-                parent: SpaceId::root(),
-                held_by: Some(crate::workspace::Holder {
+                place: NewPlace::HeldBy(crate::workspace::Holder {
                     space: removed.space_id.clone(),
                     access: held.access,
                     builds_on: held.worktree.builds_on,
@@ -389,17 +387,19 @@ fn restored_workspace(
     kept: Kept<'_>,
     new: NewRecord,
 ) -> super::super::workspace::NewWorkspace<'static> {
+    let (parent, held_by, converts) = new.place.into_parts();
     super::super::workspace::NewWorkspace {
         options: crate::protocol::CreationOptions {
             name: Some(kept.name.clone()),
-            skip_setup: kept.worktree.setup_skipped || new.held_by.is_some(),
+            skip_setup: kept.worktree.setup_skipped || held_by.is_some(),
             disposable: kept.disposable,
             ..Default::default()
         },
         id: new.id,
         worktree: new.worktree,
-        parent: new.parent,
-        held_by: new.held_by,
+        parent,
+        held_by,
+        converts,
         ..Default::default()
     }
 }

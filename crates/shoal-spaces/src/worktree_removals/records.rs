@@ -130,6 +130,30 @@ pub(crate) fn numbers(state: &State) -> impl Iterator<Item = WorktreeNumber> + '
     (state.all::<RemovedWorktreeKind>()).map(|removed| removed.number)
 }
 
+/// The record of the removed worktree whose number was `number`.
+pub(crate) fn numbered(state: &State, number: WorktreeNumber) -> Option<RemovedWorktree> {
+    (state.all::<RemovedWorktreeKind>())
+        .find(|removed| removed.number == number)
+        .cloned()
+}
+
+/// Gives each space still here that had access to the removed worktree
+/// `id` that access back with its hold, and the worktree the fork PR it
+/// built on, and forgets its record, in the transaction that records the
+/// worktree again, so no crash leaves its restore halfway.
+pub(crate) fn give_back(tx: &Write<'_>, id: &WorktreeId) {
+    let Some(removed) = read(&tx.state(), id) else {
+        return;
+    };
+    crate::spaces::records::update_worktree(tx, id, |row| row.builds_on = removed.builds_on);
+    for kept in &removed.accesses {
+        if shoal_store::spaces::exists(&tx.state(), &kept.space_id) {
+            crate::accesses::records::grant(tx, &kept.space_id, id, kept.access, kept.hold);
+        }
+    }
+    forget(tx, id);
+}
+
 /// Whether a record keeps the checkpoint of the worktree `id`.
 pub(crate) fn keeps(state: &State, id: &WorktreeId) -> bool {
     read(state, id).is_some()

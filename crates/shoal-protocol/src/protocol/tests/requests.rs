@@ -124,6 +124,7 @@ const REQUESTS: &[&str] = &[
     r#"{"remove_space":{"space":"fix","unsaved":"all"}}"#,
     r#"{"start_removal":{"space":"fix","unsaved":"all"}}"#,
     r#"{"remove_worktree":{"worktree":{"number":12}}}"#,
+    r#"{"restore_worktree":{"worktree":{"number":12}}}"#,
     r#"{"absorb_space":{"space":"fix","into":"parent","method":"squash","force":true}}"#,
     r#"{"cleanup":{"dry_run":true,"spaces":"all","caches":"none","outputs":"all"}}"#,
     r#""removed_spaces""#,

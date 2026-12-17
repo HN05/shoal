@@ -26,6 +26,18 @@ impl WorktreeRef {
     }
 }
 
+/// A removed worktree its restore opened again, with what went wrong on the
+/// way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RestoredWorktree {
+    pub worktree: WorktreeRef,
+    /// The space that works there again, whose setup is still to run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<Box<super::Space>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
 /// A worktree a request names: by its number, which a command takes as
 /// `w12` or `12`, or by its ID.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

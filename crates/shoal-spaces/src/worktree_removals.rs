@@ -2,6 +2,7 @@
 //! worktree rm` asks, and the records that keep such worktrees for their
 //! restore. See `docs/design/spaces.md#removing-a-worktree`.
 pub(crate) mod records;
+mod restore;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;

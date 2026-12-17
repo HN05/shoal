@@ -41,6 +41,22 @@ impl Spaces {
         self.insert_workspace_as(record, None, inserted).await
     }
 
+    /// Records `record` as the workspace the chat `chat` becomes, which
+    /// works there.
+    pub(in crate::workspace) async fn insert_replacing(
+        &self,
+        record: Workspace,
+        worktree: WorktreePlan,
+        chat: Box<dyn ReplacedChat>,
+    ) -> Result<RecordedWorkspace> {
+        let inserted = Inserted {
+            placement: Placement::Replacing(chat),
+            chosen: true,
+            worktree,
+        };
+        self.insert_workspace_as(record, None, inserted).await
+    }
+
     pub(in crate::workspace) async fn insert_in_task(
         &self,
         record: Workspace,

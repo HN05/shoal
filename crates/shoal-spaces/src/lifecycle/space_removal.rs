@@ -456,9 +456,11 @@ impl Spaces {
 
     /// Records the space for `shoal restore` before its worktree's files go,
     /// with a checkpoint of the worktree where it has one. A conversion into
-    /// a chat records the worktree instead, since the space lives on. A
-    /// disposable space keeps none, nor does one whose worktree's directory
-    /// is gone, since its agents stopped without saving anything to restore.
+    /// a chat records the worktree instead, since the space lives on, also
+    /// for a disposable space, so `shoal restore w12` gives it back. A
+    /// disposable space keeps none of its own, nor does one whose worktree's
+    /// directory is gone, since its agents stopped without saving anything
+    /// to restore.
     pub(super) async fn keep_removal_record(
         &self,
         daemon: &dyn Daemon,
@@ -467,6 +469,9 @@ impl Spaces {
         cause: crate::model::EventCause,
         (worktree, held): (Option<&WorktreeStage>, &super::worktree::HeldStages),
     ) -> Result<KeptWorktrees> {
+        if removal.takes_worktree_for_all() {
+            return self.keep_worked_worktree(daemon, &space.id, worktree).await;
+        }
         if space.disposable {
             // A disposable space keeps nothing of its own, but the
             // worktrees it held keep their work.
@@ -477,9 +482,6 @@ impl Spaces {
             let saved = self.save_removal_record(daemon, &space.id, (None, held), cause);
             saved.await?;
             return self.drop_worked_in(&space.id).await.map(Into::into);
-        }
-        if removal.takes_worktree_for_all() {
-            return self.keep_worked_worktree(daemon, &space.id, worktree).await;
         }
         // A retry after an attempt that deleted the directory keeps the
         // record that attempt wrote, with the worktrees the space held.
