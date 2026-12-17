@@ -1,4 +1,3 @@
-//! The issues and PRs `shoal view` shows, with the logs of failed checks.
 use anyhow::Result;
 use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_daemon_base::forge_access::ForgeAccess;
@@ -26,9 +25,6 @@ use crate::{
 };
 
 impl Links {
-    /// The items `selection` names in the `target` repository, each issue
-    /// and PR among them read as the account of `caller`, a scoped caller's
-    /// agent account or the user's own logins, in selection order.
     pub async fn view_items(
         &self,
         daemon: &dyn Daemon,
@@ -42,7 +38,6 @@ impl Links {
         let target = (self.selection_target(daemon, target, selection, true, caller)).await?;
         let items = (self.view_selection(daemon, &target, selection, &account)).await?;
         let workers = (self.viewed_workers(daemon, viewer.as_ref(), &items)).await?;
-        // Nothing to read, so no forge is needed, as for a local repository.
         let views = if items.iter().any(|item| item.kind().item().is_some()) {
             let read = (target.forge()?, &account, caller);
             self.item_views(read, &items, comments).await
@@ -56,8 +51,6 @@ impl Links {
         })
     }
 
-    /// Each issue and PR among `items` as the forge of the request reports
-    /// it now, read as `account`, with the logs of its failed checks.
     async fn item_views(
         &self,
         (forge, account, caller): (&ForgeRepo, &Account, &Caller),
@@ -70,17 +63,12 @@ impl Links {
         views
     }
 
-    /// The account failed logs are read as in `forge` when it is not the
-    /// reading one: the agent account, whose token is the reading one's for
-    /// a scoped caller and the user's without one of its own.
     fn log_account(&self, forge: &ForgeRepo, caller: &Caller) -> Option<Account> {
         let forges = &self.config.current().machine.forges;
         let own_token = caller.actor() == Actor::User && forges.has_agent_token(&forge.host);
         own_token.then(|| self.forges.agent_account())
     }
 
-    /// The other spaces that work each issue among `items`, besides those on
-    /// the ancestor line of `viewer`, the space the view comes from.
     pub(crate) async fn viewed_workers(
         &self,
         daemon: &dyn Daemon,
@@ -103,10 +91,6 @@ impl Links {
         Ok(viewed)
     }
 
-    /// The items `selection` names in `target`: in a space's own
-    /// repository, where it may name linked ones and a number takes the
-    /// kind of the linked item with it, otherwise the one its number or URL
-    /// names.
     async fn view_selection(
         &self,
         daemon: &dyn Daemon,
@@ -121,9 +105,6 @@ impl Links {
         (self.target_selection(daemon, target, &selection, true, account)).await
     }
 
-    /// `selection` with the kind of a number selected without one: the kind
-    /// of the item with that number linked to the space under any relation,
-    /// otherwise the kind the forge reports for it.
     async fn classify_number(
         &self,
         space: &LinkSpace,
@@ -141,9 +122,6 @@ impl Links {
     }
 }
 
-/// The space a view comes from: the one `target` names, else `caller`'s,
-/// since a chat without a repository of its own reads another's in that
-/// repository's checkout; none for the user outside a space.
 async fn viewing_space(
     daemon: &dyn Daemon,
     target: &RepoTarget,
@@ -155,8 +133,6 @@ async fn viewing_space(
     }
 }
 
-/// Each issue and PR among `items` as the forge reports it now, in
-/// selection order; one that cannot be read records why.
 async fn read_views(
     forges: &ForgeAccess,
     own: &ForgeRepo,
@@ -182,8 +158,6 @@ async fn read_views(
     .await
 }
 
-/// The repository `item` is in: `own`, the one the view reads in, or the
-/// other one its URL names.
 async fn viewed_item_forge(
     forges: &ForgeAccess,
     own: &ForgeRepo,

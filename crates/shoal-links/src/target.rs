@@ -1,4 +1,3 @@
-//! The repository a request about issues, PRs or CI runs acts in.
 use anyhow::{Result, bail, ensure};
 use shoal_daemon_base::forge_access::ForgeAccess;
 
@@ -21,26 +20,16 @@ use crate::{
     place::{Access, Place},
 };
 
-/// The refusal of a scoped caller's change in another repository than its
-/// own.
 pub const ELSEWHERE: &str = "agents change issues, PRs and CI runs only in \
      their own repository; ask the user to change those of another repository";
 
-/// What a request names when nothing gives it a repository.
 const NO_REPOSITORY: &str = "name the repository with --repo, or the item by its URL";
 
-/// The refusal of a URL of another repository than the one `--repo` names.
 const CONFLICTING: &str = "the URL names another repository than --repo; leave out --repo";
 
-/// The repository a request acts in and where the request came from.
 pub struct ForgeTarget {
-    /// The space or registered checkout the request came from, if any.
     pub origin: Option<Place>,
-    /// An error in the request's own repository when its checkout or
-    /// worktree has no `origin` on a forge, which leaves it only what it
-    /// links.
     forge: Result<ForgeRepo>,
-    /// Whether the request acts in the repository of `origin`.
     pub own: bool,
 }
 
@@ -53,17 +42,12 @@ impl ForgeTarget {
         self.forge
     }
 
-    /// The place the request acts in as its own repository.
     pub fn own_place(&self) -> Option<&Place> {
         self.origin.as_ref().filter(|_| self.own)
     }
 }
 
 impl Links {
-    /// The repository a request from `target` acts in with `access`: the
-    /// one `target` names, else `named`, the one an item's, run's or
-    /// workflow's URL names, else the context's own. A scoped `caller`
-    /// changes only its own repository.
     pub async fn forge_target(
         &self,
         daemon: &dyn Daemon,
@@ -80,8 +64,6 @@ impl Links {
             Some(place) => self.forges.origin_forge(place.origin_path()).await,
             None => Err(anyhow::anyhow!(NO_REPOSITORY)),
         };
-        // The origin's forge is needed only where something else is named
-        // to compare it with, or where the request reaches the forge.
         let (forge, own) = match (target.repository.as_deref(), named) {
             (None, None) => {
                 ensure!(origin.is_some(), NO_REPOSITORY);
@@ -106,9 +88,6 @@ impl Links {
         Ok(ForgeTarget { origin, forge, own })
     }
 
-    /// The `kind` item `input` names in the `target` repository, by number
-    /// or URL, else the one item of `kind` assigned to the space the
-    /// request comes from in its own repository, with where it is.
     pub async fn target_item(
         &self,
         daemon: &dyn Daemon,
@@ -129,11 +108,6 @@ impl Links {
         Ok((target, item))
     }
 
-    /// The account a request acts as in `target`: that of the place it
-    /// comes from in its own repository, and the [`elsewhere_account`]
-    /// in another.
-    ///
-    /// [`elsewhere_account`]: Self::elsewhere_account
     pub fn target_account(&self, target: &ForgeTarget, access: Access, caller: &Caller) -> Account {
         match target.own_place() {
             Some(place) => self.place_account(place),
@@ -141,9 +115,6 @@ impl Links {
         }
     }
 
-    /// The account a request acts as in `target` when that is not its own
-    /// repository: the caller's to read, and the user's own logins for a
-    /// change, which only the user makes there.
     pub fn elsewhere_account(&self, access: Access, caller: &Caller) -> Account {
         match access {
             Access::Read => self.forges.account(caller.actor()),
@@ -151,8 +122,6 @@ impl Links {
         }
     }
 
-    /// Where `context` comes from, or nowhere for a chat without a
-    /// repository naming none it acts in.
     async fn origin(
         &self,
         daemon: &dyn Daemon,
@@ -176,8 +145,6 @@ impl Links {
     }
 }
 
-/// The repository `named` names: by URL on any forge, or as OWNER/NAME
-/// on the forge of `own`, the repository the request comes from.
 async fn target_named(
     forges: &ForgeAccess,
     own: Option<&ForgeRepo>,
@@ -194,8 +161,6 @@ async fn target_named(
 }
 
 impl Links {
-    /// The `kind` item `named` names in the repository of `forge`, else the
-    /// one item of `kind` assigned to the space `space`.
     pub async fn named_or_linked(
         &self,
         named: Option<ItemInput>,
@@ -216,11 +181,9 @@ impl Links {
     }
 }
 
-/// Why an action outside a space needs its item named.
 pub const NOTHING_LINKED: &str =
     "outside a workspace or chat, nothing is linked; pass a number or URL";
 
-/// The one assigned item of `kind` among `assigned`.
 fn only_assigned(kind: ItemKind, assigned: Vec<ItemRef>) -> Result<ItemRef> {
     let noun = kind.noun();
     match assigned.as_slice() {

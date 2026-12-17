@@ -37,9 +37,6 @@ fn several_open_prs_are_refused_naming_each() {
     assert!(refused.contains("/pulls/14"), "{refused}");
 }
 
-/// A workspace on `topic` whose repository's forge serves PR 1 in `state`,
-/// linked to it as assigned, and the links' service over a stand-in daemon
-/// with it.
 struct Fixture {
     fixture: crate::stand_in::fixture::Fixture,
     _server: shoal_forge::test_support::Server,

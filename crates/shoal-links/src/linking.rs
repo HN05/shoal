@@ -1,5 +1,3 @@
-//! Linking issues, PRs and CI runs to a space under a relation, and
-//! unlinking them.
 use std::sync::Arc;
 
 use anyhow::{Result, bail, ensure};
@@ -27,10 +25,6 @@ use crate::{
 };
 
 impl Links {
-    /// Link the item `input` names with `relation`; an issue or PR linked
-    /// without its title gets the one the forge shows, or else none, which
-    /// the answer says why. An issue assigned while other spaces work it is
-    /// refused unless `claim` shares it.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of the link request, beside the daemon and its caller"
@@ -65,8 +59,6 @@ impl Links {
         })
     }
 
-    /// Record the link [`Self::link_item`] makes, with `title`, returning
-    /// what assigning an issue on the forge warns of.
     async fn record_link(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -106,8 +98,6 @@ impl Links {
         Ok(Vec::new())
     }
 
-    /// The title of the issue or PR `input` names, which lists show for the
-    /// space, or else why the forge could not be read.
     async fn item_title(
         &self,
         daemon: &dyn Daemon,
@@ -130,8 +120,6 @@ impl Links {
         }
     }
 
-    /// Unlink the relation's items of `kind`, or only the one `input` names;
-    /// one must be linked.
     pub async fn unlink_items(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -158,9 +146,6 @@ impl Links {
         Ok(Unlinked::default())
     }
 
-    /// Record an opened or related run named by number or URL, once the
-    /// forge shows it, with its workflow as its title; workspace processes
-    /// link only runs of their own repository.
     async fn record_run(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -174,7 +159,6 @@ impl Links {
         self.record_items(&space.id, vec![(relation, item)]).await
     }
 
-    /// Record an opened or related item named by number or URL.
     async fn record_item(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -213,8 +197,6 @@ impl Links {
         Ok(())
     }
 
-    /// Forget a relation's recorded items of `kind`, or the one `input` names,
-    /// which must be recorded.
     async fn forget_items(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -268,8 +250,6 @@ impl Links {
             .await
     }
 
-    /// Remove a relation's recorded items in one transaction, returning how
-    /// many were removed.
     async fn remove_items(
         self: &Arc<Self>,
         id: &SpaceId,
@@ -283,8 +263,6 @@ impl Links {
             .await
     }
 
-    /// Unlink the assigned items of `kind`, or the one `input` names,
-    /// returning why an issue's assignee stays on the forge.
     async fn unassign(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -306,8 +284,6 @@ impl Links {
         Ok(warnings)
     }
 
-    /// Fail unless an item of `kind` is assigned: an issue, or a PR watch or
-    /// acknowledgement, which an unreadable registration counts as.
     async fn require_assigned(
         &self,
         daemon: &dyn Daemon,
@@ -332,8 +308,6 @@ impl Links {
         Ok(())
     }
 
-    /// The issue or PR of the space's repository, or the CI run of any,
-    /// that `input` names.
     async fn space_item(
         &self,
         space: &LinkSpace,
@@ -341,7 +315,6 @@ impl Links {
         input: &ItemInput,
     ) -> Result<ItemRef> {
         let forge = match kind {
-            // A run's URL may name another repository.
             LinkKind::Ci => match forges::of_input(&self.forges, input).await? {
                 Some(forge) => forge,
                 None => forges::of_space(&self.forges, space).await?,
@@ -355,7 +328,6 @@ impl Links {
     }
 }
 
-/// The subject of an error that no item of `kind` is linked.
 fn nothing(kind: Option<LinkKind>) -> String {
     match kind {
         Some(kind) => format!("no {kind} is"),

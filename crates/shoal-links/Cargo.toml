@@ -11,8 +11,6 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests of links read: whether a space's wait runs, and
-# the `Absent` stand-in of each interface.
 test-support = []
 
 [dependencies]

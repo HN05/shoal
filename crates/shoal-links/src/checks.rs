@@ -1,4 +1,3 @@
-//! The logs of a PR's failed checks.
 use anyhow::{Context as _, Result, bail};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge::ci::checks::{CheckRequests, failed_log_summary, validate_check_name};
@@ -26,18 +25,12 @@ use crate::{
 };
 
 impl Links {
-    /// Add a summary of each failed check's log to its update, with the
-    /// command that reads the log, while the updates still fit a frame. A
-    /// log's failure stays on its own update and hides no other activity; a
-    /// check without a CI job gets no pointer to a log it does not have.
     pub async fn summarize_failed_checks(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceSelector,
         updates: &mut [Update],
     ) {
-        // Logs are read in the space's own context: a chat reads them from
-        // its repository's checkout.
         let Ok(space) = self.link_space(daemon, space).await else {
             return;
         };
@@ -45,7 +38,6 @@ impl Links {
         for index in 0..updates.len() {
             let update = &updates[index];
             let Some(check) = &update.check else { continue };
-            // An update with a check is of the PR its URL names.
             let Ok(pull) = ItemRef::parse_kind(LinkKind::Pr, &update.url) else {
                 continue;
             };
@@ -80,10 +72,6 @@ impl Links {
         }
     }
 
-    /// The log of the failed check `name` of the PR `selection` names in
-    /// the `target` repository, or of the space's assigned PR, read as the
-    /// agent account in the request's own repository and as `caller`
-    /// elsewhere.
     pub async fn check_log(
         &self,
         daemon: &dyn Daemon,
@@ -104,8 +92,6 @@ impl Links {
         forge.failed_check_log(&account, &pull, name).await
     }
 
-    /// The URL of the one PR `selection` names on `forge`, which in a
-    /// space may be its assigned PR.
     async fn check_log_pr(
         &self,
         space: Option<&LinkSpace>,
@@ -135,7 +121,6 @@ impl Links {
     }
 }
 
-/// Why a check log needs a single PR selected.
 const ONE_PR: &str = "select one PR to read a check log; use shoal view pr<number> --check <name>";
 
 #[cfg(test)]

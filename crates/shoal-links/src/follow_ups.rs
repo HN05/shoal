@@ -1,6 +1,3 @@
-//! What follows a committed change of the links' records, as values the
-//! change's writer returns and [`Links::follow_up`] runs after the commit.
-//! See `docs/design/daemon.md#transactions`.
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::log;
 use shoal_daemon_base::signals::{Wake, Wakes};
@@ -16,8 +13,6 @@ use crate::{
     wait::{conflict_cancels::Conflict, pr_ends::PrEnded},
 };
 
-/// The follow-ups of one or more changes, run in the order they were added,
-/// then the wakes.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
@@ -25,39 +20,22 @@ pub struct FollowUps {
     calls: Vec<FollowUp>,
 }
 
-/// A call into another subsystem, or into the links' own memory, that a
-/// change causes.
 #[derive(Debug, PartialEq)]
 pub enum FollowUp {
-    /// Sync the repository's default branch, which a merge moved and other
-    /// workspaces' conflict checks read.
     SyncRepository(RepositoryId),
-    /// Publish the space's progress to its PRs, whose draft state it
-    /// follows.
     PublishProgress(SpaceId),
-    /// Settle the agent account on the space's issues again.
     SettleAgents(SpaceId),
-    /// Cancel the CI at the heads of the space's PRs that newly conflict.
     CancelConflictingRuns(SpaceId, Vec<Conflict>),
-    /// Start the watches of the items the space just linked, for a caller
-    /// that holds its item claim until the follow-ups ran.
     StartWatches(SpaceId, Vec<ItemRef>),
     DeliverAssignment(SpaceId, ItemRef),
-    /// Tell both sides that the space now works an issue others work.
     TellOverlaps(Overlap),
-    /// Tell the coordinator of a space with an agent of its own that one
-    /// of its assigned PRs ended.
     TellPrEnded(PrEnded),
-    /// Post the statuses the heads of the space's open PRs lack.
     PostHeadStatuses(SpaceId, Vec<PolledHead>),
-    /// Sync the reviews of the PRs of these heads, which the space
-    /// follows, with their forge threads, in the workspace whose reviews
-    /// each PR's are.
+    /// Each PR's reviews belong to its workspace, not to the space that
+    /// follows it.
     SyncReviews(SpaceId, Vec<PolledHead>),
 }
 
-/// A space that came to work the issue `url`, as `sharing` says, which
-/// `others` work too.
 #[derive(Debug, PartialEq)]
 pub struct Overlap {
     pub id: SpaceId,
@@ -74,7 +52,6 @@ impl FollowUps {
         }
     }
 
-    /// [`Self::wake`] when `woken`, else nothing.
     pub fn wake_if(woken: bool, wake: Wake) -> Self {
         match woken {
             true => Self::wake(wake),
@@ -91,7 +68,6 @@ impl FollowUps {
         self
     }
 
-    /// `self`'s calls, then `later`'s.
     pub fn and(mut self, later: Self) -> Self {
         self.wakes = self.wakes | later.wakes;
         self.calls.extend(later.calls);
@@ -100,9 +76,6 @@ impl FollowUps {
 }
 
 impl Links {
-    /// Runs `follow_ups` after the commit of the change that returned them.
-    /// A failed call is logged, and the change it follows stands. Boxed,
-    /// since starting a watch runs follow-ups of its own.
     pub fn follow_up<'a>(
         &'a self,
         daemon: &'a dyn Daemon,

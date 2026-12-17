@@ -1,7 +1,5 @@
 use super::StoredRegistration;
 
-/// Registrations as records keep them, which take every part of their
-/// shape.
 pub(super) fn registrations() -> Vec<StoredRegistration> {
     let head = "0123456789abcdef0123456789abcdef01234567";
     let registrations = serde_json::json!([

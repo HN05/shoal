@@ -21,8 +21,6 @@ fn a_started_run_is_linked_only_where_shoal_reads_runs() -> Result<()> {
         link.map(|item| item.url).as_ref().map(|url| url.url()),
         Some("https://codeberg.org/team/repo/actions/runs/2765")
     );
-    // Bitbucket reports a pipeline's URL but Shoal reads no pipelines, so
-    // the started pipeline goes unlinked rather than failing the start.
     let bitbucket = ForgeRepo::parse("https://bitbucket.org/team/repo")?;
     let pipeline = started("https://bitbucket.org/team/repo/pipelines/results/7");
     assert_eq!(started_link(&bitbucket, &pipeline), None);
@@ -101,7 +99,6 @@ async fn only_a_chat_without_a_repository_watches_runs_beyond_its_own_repository
 
     use crate::stand_in::fixture::Fixture;
 
-    // Settled in config, the forge's type needs no probe of the network.
     let mut fixture = Fixture::new("[machine.forges.\"codeberg.org\"]\ntype = \"forgejo\"\n").await;
     fixture.origin("https://codeberg.org/team/repo");
     let workspace = fixture.workspace("workspace", "fix").await;
@@ -121,6 +118,5 @@ async fn only_a_chat_without_a_repository_watches_runs_beyond_its_own_repository
     );
     let refused = watch(&workspace).await.unwrap_err();
     assert_eq!(refused.to_string(), place::ELSEWHERE);
-    // The chat's watch reads registered repositories alone, each its own.
     watch(&master).await.unwrap();
 }

@@ -1,7 +1,5 @@
-//! The links' schema: the record kinds of `shoal-links`, with the
-//! migrations that bring an older database to this build's version. They
-//! live apart from the rest of the subsystem so that two changes that each
-//! add a migration conflict here.
+//! The migrations live apart from the rest of the subsystem so that two
+//! changes that each add a migration conflict here.
 use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 
 use crate::issue::{
@@ -15,7 +13,6 @@ use crate::wait::records::{CursorKind, ObservedKind, PendingKind};
 
 mod failure_times;
 
-/// The links' schema.
 pub static SCHEMA: Schema = Schema {
     name: "links",
     package: "crates/shoal-links",
@@ -41,12 +38,9 @@ pub static SCHEMA: Schema = Schema {
     ],
 };
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
 
-// Append schema changes in version order, each in
-// `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[(
     6,
     include_str!("migrations/0006_failure_times.sql"),

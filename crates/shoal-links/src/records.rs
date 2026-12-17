@@ -1,4 +1,3 @@
-//! The stored links of a space beyond its assignments.
 use anyhow::{Result, bail, ensure};
 use shoal_daemon_base::events::{self, EventKind};
 use shoal_forge_types::items::{
@@ -14,7 +13,6 @@ pub use items::{Recorded, retitle};
 
 pub mod items;
 
-/// Refuse to record another relation of an item the space assigns.
 fn ensure_unassigned(state: &State, id: &SpaceId, kind: LinkKind, url: &str) -> Result<()> {
     let Some(kind) = kind.item() else {
         return Ok(());
@@ -28,9 +26,6 @@ fn ensure_unassigned(state: &State, id: &SpaceId, kind: LinkKind, url: &str) -> 
     Ok(())
 }
 
-/// Drop the recorded relations of `url` but `kept`, journaling each as
-/// unlinked. What they kept stays, so the relation that replaces them
-/// carries on from it.
 fn drop_recorded(db: &Write<'_>, id: &SpaceId, url: &str, kept: Option<Relation>) -> Result<()> {
     let dropped = items::remove(db, id, |relation, _, recorded| {
         recorded == url && Some(relation) != kept
@@ -41,8 +36,6 @@ fn drop_recorded(db: &Write<'_>, id: &SpaceId, url: &str, kept: Option<Relation>
     Ok(())
 }
 
-/// Record `relation` of `url` in place of its other recorded relation,
-/// keeping a first record and filling in a newly known title.
 pub(crate) fn insert_recorded(
     db: &Write<'_>,
     id: &SpaceId,
@@ -58,7 +51,6 @@ pub(crate) fn insert_recorded(
     Ok(())
 }
 
-/// Drop the replay cursors of items that are no longer linked.
 pub fn forget_activity(tx: &Write<'_>, id: &SpaceId, urls: &[String]) {
     for url in urls {
         crate::wait::cursor::forget_cursor(tx, id, url);
@@ -67,9 +59,6 @@ pub fn forget_activity(tx: &Write<'_>, id: &SpaceId, urls: &[String]) {
 }
 
 impl Links {
-    /// Record a relation that has no lifecycle effect, in place of the item's
-    /// other recorded relation; an assigned item keeps its assignment. Recording
-    /// it again keeps the first record and fills in a newly known title.
     pub fn record(
         &self,
         db: &Write<'_>,
@@ -88,8 +77,6 @@ impl Links {
         insert_recorded(db, id, relation, kind, url, title)
     }
 
-    /// Remove recorded items with what their links kept, returning how many
-    /// were removed.
     pub fn remove(
         &self,
         db: &Write<'_>,
@@ -112,8 +99,6 @@ impl Links {
         Ok(urls.len())
     }
 
-    /// Drop the recorded relations of `url`, which its assignment replaces,
-    /// journaling each as unlinked.
     pub fn drop_recorded_for_assignment(
         &self,
         db: &Write<'_>,
@@ -123,8 +108,6 @@ impl Links {
         drop_recorded(db, id, url, None)
     }
 
-    /// Drop what assigned items kept while linked, their replay cursors and review
-    /// marks, and journal each as unlinked.
     pub fn forget_assigned(
         &self,
         db: &Write<'_>,

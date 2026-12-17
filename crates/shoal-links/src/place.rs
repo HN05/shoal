@@ -1,5 +1,3 @@
-//! Where a request about issues, PRs and CI runs comes from: a space or a
-//! registered checkout.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::path::Path;
 
@@ -14,23 +12,18 @@ use shoal_protocol::{
 
 use crate::{Links, daemon::Daemon, space::LinkSpace};
 
-/// Whether a request only reads what it acts on or changes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     Read,
     Change,
 }
 
-/// Where a request about a repository's items runs: a space, acting in the
-/// repository whose checkout or worktree's `origin` gives its forge, or the
-/// registered checkout of a repository without one.
 pub enum Place {
     Space(Box<LinkSpace>),
     Checkout(Repository),
 }
 
 impl Place {
-    /// The workspace the place is, which records the changes it makes.
     pub fn workspace(&self) -> Option<Workspace> {
         match self {
             Self::Space(space) => space.to_workspace(),
@@ -38,7 +31,6 @@ impl Place {
         }
     }
 
-    /// The repository it acts in.
     pub fn repository_id(&self) -> &RepositoryId {
         match self {
             Self::Space(space) => space.repository_id(),
@@ -46,7 +38,6 @@ impl Place {
         }
     }
 
-    /// The directory whose `origin` names the place's repository.
     pub fn origin_path(&self) -> &Path {
         match self {
             Self::Space(space) => space.origin_path(),
@@ -54,7 +45,6 @@ impl Place {
         }
     }
 
-    /// The workspace or chat the place is.
     pub fn space(&self) -> Option<&LinkSpace> {
         match self {
             Self::Space(space) => Some(space),
@@ -62,7 +52,6 @@ impl Place {
         }
     }
 
-    /// The forge of the place's `origin`.
     pub async fn forge(&self, forges: &ForgeAccess) -> Result<ForgeRepo> {
         match self {
             Self::Space(space) => crate::forges::of_space(forges, space).await,
@@ -70,8 +59,6 @@ impl Place {
         }
     }
 
-    /// The workspace or chat, whose linked items a request may default to
-    /// and which records the changes it makes.
     pub fn space_id(&self) -> Option<&SpaceId> {
         match self {
             Self::Space(space) => Some(&space.id),
@@ -81,10 +68,6 @@ impl Place {
 }
 
 impl Links {
-    /// Where `context` runs, with a workspace's worktree verified. Only a
-    /// chat without a repository acts in another's checkout, and only while
-    /// it runs, though a stopped chat still reads its links in its
-    /// repository's checkout.
     pub async fn place(
         &self,
         daemon: &dyn Daemon,
@@ -110,7 +93,6 @@ impl Links {
 }
 
 impl Links {
-    /// The workspace or running chat `selector` names, by ID or name.
     pub async fn link_space(
         &self,
         daemon: &dyn Daemon,
@@ -120,8 +102,6 @@ impl Links {
             .await
     }
 
-    /// `space` acting in its own repository, reading its `origin` in the
-    /// registered checkout while its worktree is still to be created.
     pub async fn own_link_space(&self, daemon: &dyn Daemon, space: Space) -> Result<LinkSpace> {
         let pending = (space.worktree()).is_some_and(|worktree| worktree.checkout.is_pending());
         let linked = LinkSpace::own(space)?;
@@ -133,9 +113,6 @@ impl Links {
         Ok(linked.origin_in(checkout))
     }
 
-    /// The space `context` names, a workspace or a chat, acting in its own
-    /// repository or, for a chat without one, in the registered repository
-    /// it names; a registered checkout is none.
     pub async fn context_space(
         &self,
         daemon: &dyn Daemon,
@@ -157,8 +134,6 @@ impl Links {
         }
     }
 
-    /// The space `id`, while it exists, acting in the registered repository
-    /// `repository` when it is a chat without a repository.
     pub async fn find_link_space(
         &self,
         daemon: &dyn Daemon,
@@ -176,9 +151,6 @@ impl Links {
         found.map(Some)
     }
 
-    /// `space` acting in the registered repository `repository`: its own,
-    /// or for a space without one, a chat, any, which then counts as its
-    /// own. A space with a repository acts only in that one.
     async fn space_acting_in(
         &self,
         daemon: &dyn Daemon,

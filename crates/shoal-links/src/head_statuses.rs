@@ -19,11 +19,8 @@ use crate::{Links, daemon::Daemon};
 mod attested;
 mod review;
 
-/// How many statuses a [`CommitStatuses`] remembers.
 const REMEMBERED_STATUSES: usize = 1024;
 
-/// The head of an open PR a space follows, with the checks the poll read
-/// on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PolledHead {
     pub pr: ItemRef,
@@ -33,9 +30,6 @@ pub struct PolledHead {
 }
 
 impl PolledHead {
-    /// The head of the PR `pr` that `snapshot` shows open; none for another
-    /// kind of item, a PR that is not open, or one whose head the poll did
-    /// not read.
     pub fn of(pr: &ItemRef, snapshot: &Snapshot) -> Option<Self> {
         let open = pr.kind() == LinkKind::Pr && snapshot.state() == Some(SnapshotState::Open);
         let head = snapshot.head().filter(|_| open)?;
@@ -50,14 +44,11 @@ impl PolledHead {
     }
 }
 
-/// The latest status of each context on the commits a status was recorded
-/// on last, in memory. The forge's checks say only a status's state, so
-/// what this daemon posted is known only from here.
+/// The forge's checks say only a status's state, so what this daemon posted
+/// is known only from here.
 #[derive(Default)]
 pub struct CommitStatuses(Mutex<VecDeque<(PostedOn, CommitStatus)>>);
 
-/// A commit of a repository, which another repository may hold too, with
-/// statuses of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PostedOn {
     repository: String,
@@ -74,7 +65,6 @@ impl PostedOn {
 }
 
 impl CommitStatuses {
-    /// The status of `context` on `commit`, if one was recorded.
     fn of(&self, commit: &PostedOn, context: &str) -> Option<CommitStatus> {
         self.lock()
             .iter()
@@ -82,7 +72,6 @@ impl CommitStatuses {
             .map(|(_, status)| status.clone())
     }
 
-    /// Every status recorded on `commit`.
     fn all_of(&self, commit: &PostedOn) -> Vec<CommitStatus> {
         (self.lock().iter())
             .filter(|(posted, _)| posted == commit)
@@ -90,7 +79,6 @@ impl CommitStatuses {
             .collect()
     }
 
-    /// Record `status` on `commit` in place of the one of its context.
     fn record(&self, commit: PostedOn, status: CommitStatus) {
         let mut recorded = self.lock();
         recorded.retain(|(posted, kept)| *posted != commit || kept.context != status.context);
@@ -107,11 +95,6 @@ impl CommitStatuses {
     }
 }
 
-/// The status to post on a head that should carry `wanted`, whose
-/// `checks` the forge reports, and on which this daemon last posted
-/// `posted` under its context: `wanted` once it differs from what was
-/// posted, or the forge shows its context in another state, as after
-/// another machine posted there; none otherwise.
 pub fn status_to_post(
     wanted: Option<CommitStatus>,
     checks: &[(String, CheckState)],
@@ -124,10 +107,6 @@ pub fn status_to_post(
 }
 
 impl Links {
-    /// Post the statuses each of `heads`, PRs the space `id` follows,
-    /// should carry where the forge lacks them: the checks Shoal attested
-    /// there and the review status. A failure is logged, and the next poll
-    /// tries again.
     pub(crate) async fn post_polled_statuses(
         &self,
         daemon: &dyn Daemon,
@@ -145,8 +124,6 @@ impl Links {
         }
     }
 
-    /// Post the statuses of `head`, which Shoal just pushed from
-    /// `workspace`, before the next poll reads it.
     pub(crate) async fn post_pushed_statuses(
         &self,
         daemon: &dyn Daemon,
@@ -179,9 +156,6 @@ impl Links {
             .await
     }
 
-    /// Post `wanted` on `head` of `forge` as the agent account, where
-    /// [`status_to_post`] finds that the forge, whose `checks` there are
-    /// known, lacks it.
     async fn post_status_where_lacking(
         &self,
         forge: &ForgeRepo,

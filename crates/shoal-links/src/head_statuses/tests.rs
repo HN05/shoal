@@ -48,7 +48,6 @@ fn a_posted_status_is_posted_again_only_once_it_changes() {
         status_to_post(Some(posted.clone()), &shown, Some(&posted)),
         None
     );
-    // The forge has yet to list a status just posted.
     assert_eq!(
         status_to_post(Some(posted.clone()), &[], Some(&posted)),
         None
@@ -71,7 +70,6 @@ fn a_status_the_forge_shows_in_another_state_is_posted_again() {
         ),
         Some(wanted.clone())
     );
-    // Another check's state is no status of this one's.
     let other = vec![("ci".into(), CheckState::Failure)];
     assert_eq!(
         status_to_post(Some(wanted.clone()), &other, Some(&wanted)),
@@ -79,7 +77,6 @@ fn a_status_the_forge_shows_in_another_state_is_posted_again() {
     );
 }
 
-/// The commit `commit` of the repository `path` on a Forgejo host.
 fn on(path: &str, commit: &str) -> anyhow::Result<PostedOn> {
     let forge = ForgeRepo::parse(&format!("https://forge.example/{path}.git"))?;
     Ok(PostedOn::new(&forge, &CommitId::from(commit)))
@@ -135,8 +132,6 @@ fn a_status_posted_in_one_repository_leaves_another_with_the_commit_to_post() ->
 
 const HEAD: &str = "1111111111111111111111111111111111111111";
 
-/// A read of a PR in `state` at [`HEAD`], with a check on it and one kept
-/// from an earlier head.
 fn read(state: SnapshotState) -> anyhow::Result<Snapshot> {
     let read = serde_json::json!({
         "comments": {},
@@ -180,7 +175,6 @@ fn shown() -> impl Strategy<Value = Vec<(String, CheckState)>> {
     proptest::collection::vec((name.prop_map(str::to_owned), state), 0..3)
 }
 
-/// A check state the forge reports a status in `state` as.
 fn check_showing(state: StatusState) -> CheckState {
     match state {
         StatusState::Pending => CheckState::Pending,
@@ -192,8 +186,6 @@ fn check_showing(state: StatusState) -> CheckState {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// Whatever the forge shows and was posted, only the wanted status is
-    /// ever posted, and once it is and the forge shows it, nothing more.
     #[test]
     fn a_posted_status_settles_once_the_forge_shows_it(
         wanted in wanted(),

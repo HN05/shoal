@@ -1,4 +1,3 @@
-//! Whether `shoal merge` merges a space's work through its PR or locally.
 use anyhow::{Result, bail};
 use shoal_forge::items::item::ItemRequests;
 use shoal_forge_types::items::{item::ItemState, link::ItemKind, reference::ItemRef};
@@ -12,8 +11,6 @@ use shoal_store::State;
 use crate::{Links, daemon::Daemon, forges, space::LinkSpace};
 
 impl Links {
-    /// How the space `selector` names merges its work, from the state the
-    /// forge reports for each PR it links as assigned or opened.
     pub async fn merge_path(
         &self,
         daemon: &dyn Daemon,
@@ -27,18 +24,13 @@ impl Links {
                 let space = self.own_link_space(daemon, space).await?;
                 self.open_own_pulls(space).await?
             }
-            // A chat without a repository records no links.
             false => Vec::new(),
         };
         choose(workspace, &name, open)
     }
 
-    /// The PRs `space` links as assigned or opened that the forge reports
-    /// open; one outside its repository, as after its `origin` changed, is
-    /// refused, since its state there says nothing of the PR.
     async fn open_own_pulls(&self, space: LinkSpace) -> Result<Vec<ItemRef>> {
         let linked = own_pulls(&self.store.state(), &space.id)?;
-        // Without one, the space needs no forge.
         if linked.is_empty() {
             return Ok(linked);
         }
@@ -58,7 +50,6 @@ impl Links {
     }
 }
 
-/// The PRs the space `id` links as assigned or opened, each once.
 fn own_pulls(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let mut pulls = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
     let opened = (crate::linked::recorded_items(state, id, Relation::Opened)?.into_iter())
@@ -72,9 +63,6 @@ fn own_pulls(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
     Ok(pulls)
 }
 
-/// How the space `name`, a workspace when `workspace`, merges, given the
-/// open PRs it links: through its only one, else a workspace's branch
-/// locally; a chat without one, or a space with several, is refused.
 fn choose(workspace: bool, name: &str, open: Vec<ItemRef>) -> Result<MergePath> {
     match open.as_slice() {
         [pr] => Ok(MergePath::Pr { pr: pr.clone() }),

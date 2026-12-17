@@ -1,4 +1,3 @@
-//! The titles of a space's assigned PRs, which lists and pickers show.
 use std::collections::HashMap;
 
 use schemars::JsonSchema;
@@ -9,7 +8,6 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// An assigned PR's title, which goes with its space.
     pub(crate) TitleKind(StoredTitle) kind space_pr_titles {
         const REFERENCES: &'static [Reference<StoredTitle>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |title| Some(Key::new(title.space_id.as_str())),
@@ -30,7 +28,6 @@ shoal_store::stored_record! {
     samples = tests::titles();
 }
 
-/// The titles of each space.
 const BY_SPACE: Index<StoredTitle> = Index {
     name: "by_space",
     key: |title| Some(Key::new(title.space_id.as_str())),
@@ -43,12 +40,10 @@ pub(crate) struct StoredTitle {
     title: String,
 }
 
-/// The key of the title of the PR `url` the space `id` assigns.
 fn key(id: &SpaceId, url: &str) -> Key {
     Key::of(&[id.as_str(), url])
 }
 
-/// Record `title` as the assigned PR `url`'s.
 pub fn record(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) {
     let stored = StoredTitle {
         space_id: id.clone(),
@@ -58,8 +53,6 @@ pub fn record(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) {
     tx.put(&TitleWriter::new(), stored);
 }
 
-/// Record `title`, which the forge reports for `url`, as its title when the
-/// space assigns that PR.
 pub fn refresh(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) {
     if super::watched_prs(&tx.state(), id)
         .iter()
@@ -69,14 +62,12 @@ pub fn refresh(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) {
     }
 }
 
-/// Forget the titles of the PRs `urls`, which the space no longer assigns.
 pub fn forget(tx: &Write<'_>, id: &SpaceId, urls: &[ItemRef]) {
     for url in urls {
         tx.remove(&TitleWriter::new(), &key(id, url.url()));
     }
 }
 
-/// The titles of the space's assigned PRs by URL.
 pub fn of_space(state: &State, id: &SpaceId) -> HashMap<String, String> {
     (state.find::<TitleKind>(&BY_SPACE, &Key::new(id.as_str())))
         .map(|stored| (stored.url.clone(), stored.title.clone()))

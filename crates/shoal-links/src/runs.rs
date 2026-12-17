@@ -1,4 +1,3 @@
-//! Starting, reading, rerunning and cancelling CI workflow runs.
 pub mod place;
 pub mod reach;
 
@@ -46,11 +45,6 @@ use crate::{
 };
 
 impl Links {
-    /// Start `workflow`, named by its file or ID or by its web URL, on
-    /// `branch`, by default the one the URL names, and link the run as
-    /// opened in the workspace where the forge reports it, so watches follow
-    /// it. Scoped processes start runs only on the branches their scope
-    /// reaches.
     pub async fn start_ci_run(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -81,7 +75,6 @@ impl Links {
         Ok(started)
     }
 
-    /// Refuse a workspace that cannot record links, as one being removed.
     async fn ensure_links_accepted(&self, id: &SpaceId) -> Result<()> {
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
@@ -89,9 +82,8 @@ impl Links {
             .await
     }
 
-    /// Link the started run where Shoal reads it. The run has started
-    /// whatever happens here, so a failure to link it is a warning, which
-    /// keeps a retry from starting another run.
+    /// The run has started whatever happens here, so a failure to link it is
+    /// a warning, which keeps a retry from starting another run.
     async fn link_started(
         self: &Arc<Self>,
         id: &SpaceId,
@@ -110,9 +102,6 @@ impl Links {
         }
     }
 
-    /// Rerun or cancel the run `input` names in the `target` repository, or
-    /// that of its URL; scoped processes act only on the runs of the
-    /// branches their scope reaches and of PRs from them.
     pub async fn ci_run_action(
         &self,
         daemon: &dyn Daemon,
@@ -151,9 +140,6 @@ impl Links {
         (self.read_run(daemon, target, &input, Access::Read, caller)).await
     }
 
-    /// The run `input` names that a launch from `target` starts on, read as
-    /// `caller` may link it, so a scoped caller's run of another
-    /// repository is refused as its link would be.
     pub async fn launch_run(
         &self,
         daemon: &dyn Daemon,
@@ -164,8 +150,6 @@ impl Links {
         (self.read_run(daemon, target, input, Access::Change, caller)).await
     }
 
-    /// The run `input` names, read where a request with `access` acts on
-    /// it.
     async fn read_run(
         &self,
         daemon: &dyn Daemon,
@@ -216,7 +200,6 @@ impl Links {
             .with_context(|| format!("could not read a job log of CI run {run}"))
     }
 
-    /// The newest runs `filter` selects of what `of` names.
     pub async fn list_ci_runs(
         &self,
         daemon: &dyn Daemon,
@@ -235,7 +218,6 @@ impl Links {
             RunsOf::Branch | RunsOf::EveryBranch => None,
         };
         let place = (self.run_place(daemon, target, named, Access::Read, caller)).await?;
-        // Refuse a forge without runs before reading the PR.
         place.forge().require(Capability::ReadRuns)?;
         let pull = match of {
             RunsOf::EveryBranch => None,
@@ -250,10 +232,6 @@ impl Links {
             .context("could not list CI runs")
     }
 
-    /// Narrow `filter`, which may name a branch, to the runs `place` lists
-    /// of one: the named branch, else the workspace's or the default
-    /// branch; none in a chat without one named, whose checkout is not on
-    /// its linked PR's branch, which returns that PR to list instead.
     async fn narrow_to_branch(
         &self,
         place: &RunPlace,
@@ -271,7 +249,6 @@ impl Links {
         Ok(None)
     }
 
-    /// The one PR linked to the space `id`, if any, refusing several.
     async fn linked_pr(&self, id: &SpaceId) -> Result<Option<ItemRef>> {
         let prs = crate::linked::assigned_items(&self.store.state(), id, Some(ItemKind::Pr))?;
         match prs.as_slice() {
@@ -281,10 +258,6 @@ impl Links {
         }
     }
 
-    /// The CI run `input` names, by number in the repository `space` acts
-    /// in or by URL, as `caller` may link it, with its workflow as its
-    /// title. A watch reads the run as the user where it is not the
-    /// space's own, so linking it is a change there.
     pub(crate) async fn linked_run(
         &self,
         daemon: &dyn Daemon,
@@ -304,8 +277,6 @@ impl Links {
     }
 }
 
-/// Narrow `filter` to the runs on the head commit of the PR `pull` in the
-/// repository of `place`.
 async fn narrow_to_pull(place: &RunPlace, pull: &ItemRef, filter: &mut RunFilter) -> Result<()> {
     let head = (place.forge().pull_head(&place.account, pull).await)
         .with_context(|| format!("could not read the head of {pull}"))?;
@@ -313,9 +284,6 @@ async fn narrow_to_pull(place: &RunPlace, pull: &ItemRef, filter: &mut RunFilter
     Ok(())
 }
 
-/// The link a started run gets, where the forge reports its URL and Shoal
-/// reads its runs, so a watch can follow it; a run Shoal cannot read, such
-/// as a Bitbucket pipeline, started all the same.
 fn started_link(forge: &ForgeRepo, started: &StartedRun) -> Option<LinkedItem> {
     if !forge.supports(Capability::ReadRuns) {
         return None;

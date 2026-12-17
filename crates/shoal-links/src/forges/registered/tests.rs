@@ -3,7 +3,6 @@ use shoal_protocol::model::Repository;
 
 use crate::stand_in::{StandIn, service};
 
-/// A registered repository `name` under `root` whose origin is `origin`.
 fn registered(root: &std::path::Path, name: &str, origin: &str) -> Repository {
     let path = repository(root, name);
     git(&path, &["remote", "add", "origin", origin]);
@@ -38,13 +37,10 @@ async fn a_name_or_url_finds_the_registered_repository_it_names() {
         let registered = links.registered_named(&daemon, Some(named)).await.unwrap();
         assert_eq!(registered.as_ref().map(|repo| &repo.id), found, "{named}");
     }
-    // A name two registrations answer to names neither.
     let copy = registered(root.path(), "copy", "https://github.com/team/repo");
     daemon.repositories.push(copy);
     let twice = links.registered_named(&daemon, Some("team/repo")).await;
     assert!(twice.is_err(), "{twice:?}");
-    // A checkout whose origin names no forge fails the lookup rather than
-    // passing for a repository that is not registered.
     daemon.repositories.pop();
     let broken = registered(root.path(), "broken", "not a forge remote");
     daemon.repositories.push(broken);

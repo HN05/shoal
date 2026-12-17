@@ -1,4 +1,3 @@
-//! The items linked to a space, as lists and its status show them.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -12,8 +11,6 @@ use shoal_protocol::model::{IssueAssignee, LinkedItem, Relation, SpaceLinks};
 
 use crate::issue::details::{self, Linked};
 
-/// The space's links, as lists show them. An unreadable PR registration
-/// lists no PRs.
 pub fn space_links(state: &State, space_id: &SpaceId) -> Result<SpaceLinks> {
     let issues = (assigned_issues(state, space_id)?.into_iter())
         .map(|issue| LinkedItem {
@@ -40,9 +37,6 @@ pub fn space_links(state: &State, space_id: &SpaceId) -> Result<SpaceLinks> {
     })
 }
 
-/// The forge assignees the space `id`'s assigned issues stand for, in the
-/// order the issues were assigned: the user's login it stands for, and the
-/// agent account for each issue an agent assigned it.
 pub fn assignees_of(state: &State, id: &SpaceId) -> Result<Vec<IssueAssignee>> {
     let linked = details::of_space(state, id)?;
     let urls: Vec<_> = linked.iter().map(|linked| &linked.key).collect();
@@ -50,14 +44,12 @@ pub fn assignees_of(state: &State, id: &SpaceId) -> Result<Vec<IssueAssignee>> {
     Ok(crate::issue::decide::assignees(linked, &added))
 }
 
-/// An issue assigned to a space, as its row records it.
 pub struct AssignedIssue {
     pub url: ItemRef,
     pub title: Option<String>,
     pub error: Option<String>,
 }
 
-/// The space's assigned issues in the order they were assigned.
 pub fn assigned_issues(state: &State, space_id: &SpaceId) -> Result<Vec<AssignedIssue>> {
     Ok((details::of_space(state, space_id)?.into_iter())
         .map(|Linked { key, details }| AssignedIssue {
@@ -68,7 +60,6 @@ pub fn assigned_issues(state: &State, space_id: &SpaceId) -> Result<Vec<Assigned
         .collect())
 }
 
-/// The workspace's items with a recorded relation, oldest first.
 pub fn recorded_items(
     state: &State,
     workspace_id: &SpaceId,
@@ -83,9 +74,6 @@ pub fn recorded_items(
         .collect())
 }
 
-/// Take `title`, which the forge reports for the item at `url`, as each
-/// title the space records for it, so its links show the item's current
-/// title.
 pub fn refresh_titles(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> Result<()> {
     details::amend(tx, id, url, |details| {
         details.title = Some(title.to_owned())
@@ -95,7 +83,6 @@ pub fn refresh_titles(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> R
     Ok(())
 }
 
-/// Issues unfinished spaces implement or plan.
 pub fn issues_in_work(read: &Read, done: &HashSet<SpaceId>) -> Result<HashSet<ItemRef>> {
     let mut worked = HashSet::new();
     for (space, url) in
@@ -111,13 +98,11 @@ pub fn issues_in_work(read: &Read, done: &HashSet<SpaceId>) -> Result<HashSet<It
     worked.into_iter().map(|url| url.parse()).collect()
 }
 
-/// The URLs of the space's assigned issues in the order they were assigned.
 pub fn assigned_urls(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let issues = assigned_issues(state, id)?.into_iter();
     Ok(issues.map(|issue| issue.url).collect())
 }
 
-/// The spaces `among` covers that are assigned an issue.
 pub fn with_assigned_issues(state: &State, among: &Among) -> HashSet<SpaceId> {
     (among.ids().iter())
         .filter(|id| details::links_any(state, id))
@@ -125,7 +110,6 @@ pub fn with_assigned_issues(state: &State, among: &Among) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// The workspace's assigned issues and PRs, of `kind` or every kind.
 pub fn assigned_items(state: &State, id: &SpaceId, kind: Option<ItemKind>) -> Result<Vec<ItemRef>> {
     let mut items = Vec::new();
     if kind != Some(ItemKind::Issue) {

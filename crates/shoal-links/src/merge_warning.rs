@@ -1,6 +1,3 @@
-//! The sensitive files a merge warns about, as the last conflict check of
-//! the merged head found them. It reads that record and checks nothing
-//! again, so a merge takes no longer for the warning.
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge::{RepoRequests, items::item::ItemRequests};
@@ -23,9 +20,6 @@ use shoal_refs::CommitId;
 use crate::{Links, actions::configure_merge, daemon::Daemon, place::Access};
 
 impl Links {
-    /// The warning for merging the PR `input` names in the `target`
-    /// repository, or the space's linked PR, as the workspaces that link it
-    /// last checked its head against its base branch.
     pub async fn merge_warning(
         &self,
         daemon: &dyn Daemon,
@@ -54,10 +48,8 @@ impl Links {
         }))
     }
 
-    /// Carry out `action`, a merge of the PR `input` names or of the
-    /// space's linked one, unless its warning is no longer the one the user
-    /// `confirmed`. The PR is resolved once, so a link that changes while
-    /// the warning is read leaves the merge with the PR it checked.
+    /// The PR is resolved once, so a link that changes while the warning is
+    /// read leaves the merge with the PR it checked.
     pub async fn confirmed_merge(
         &self,
         daemon: &dyn Daemon,
@@ -79,11 +71,6 @@ impl Links {
         (self.item_action(daemon, target, ItemKind::Pr, input, action, caller)).await
     }
 
-    /// Bind a scoped `caller`'s merge in `action` of the PR `input` names,
-    /// or of `target`'s linked PR, to the PR's current head and to its
-    /// `[merge] method`, where the merge names neither. Returns what the
-    /// merge does as its approval names it, so that a later commit, another
-    /// method or another message needs another decision.
     pub async fn bind_merge(
         &self,
         daemon: &dyn Daemon,
@@ -111,9 +98,6 @@ impl Links {
         ))
     }
 
-    /// The forge and the PR `input` names in the `target` repository, or
-    /// the space's linked PR, refusing a scoped `caller` a change elsewhere
-    /// than in its own repository.
     pub async fn context_pull(
         &self,
         daemon: &dyn Daemon,
@@ -127,8 +111,6 @@ impl Links {
         Ok((target.into_forge()?, pull))
     }
 
-    /// The records of the workspaces that link the PR `url` which list
-    /// files changed on both sides.
     pub async fn recorded_for_pull(&self, url: ItemRef) -> Result<Vec<ChangedOnBothSides>> {
         let records = self.records.clone();
         (self.store)
@@ -145,9 +127,8 @@ impl Links {
     }
 }
 
-/// The method and squash message `action` merges by, as an approval of it
-/// names them, the whole message so another body needs another decision:
-/// ` by squash as "Fix login\n\nWhy"`; nothing for the forge's default.
+/// The merge method and the whole squash message an approval binds, so
+/// another body needs another decision.
 fn merge_terms(action: &Action) -> String {
     let (Action::Merge {
         method, message, ..
@@ -165,20 +146,16 @@ fn merge_terms(action: &Action) -> String {
     terms
 }
 
-/// Whether the workspace `id` links the PR `url`.
 fn links_pull(state: &shoal_store::State, id: &SpaceId, url: &ItemRef) -> Result<bool> {
     let links = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
     Ok(links.contains(url))
 }
 
-/// What a merge brings together: a head and the branch it merges into.
 pub struct Merged {
     pub head: CommitId,
     pub target: String,
 }
 
-/// The warning for merging `subject` as `merged`, from the first of
-/// `recorded` that checked that head against that branch.
 pub fn warning(
     subject: String,
     recorded: Vec<ChangedOnBothSides>,

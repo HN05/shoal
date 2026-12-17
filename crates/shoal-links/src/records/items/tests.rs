@@ -49,7 +49,6 @@ pub(super) fn items() -> Vec<StoredItem> {
     ]
 }
 
-/// A run's record at `position`, recorded at `created_at`.
 fn stored(run: u64, created_at: UnixTime, position: u64) -> StoredItem {
     StoredItem {
         space_id: SpaceId::from("work"),

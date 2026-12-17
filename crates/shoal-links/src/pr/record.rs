@@ -1,5 +1,3 @@
-//! A space's PR registration as its record keeps it: the watched URLs, or
-//! the acknowledged head.
 use anyhow::{Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -11,7 +9,6 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State};
 
 shoal_store::stored_record! {
-    /// A space's PR registration, which goes with the space.
     pub(crate) RegistrationsKind(StoredRegistration) kind pr_cleanup {
         const REFERENCES: &'static [Reference<StoredRegistration>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |stored| Some(Key::new(stored.space_id.as_str())),
@@ -31,7 +28,6 @@ shoal_store::stored_record! {
     samples = tests::registrations();
 }
 
-/// What a record keeps of a [`Registration`], with its space.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRegistration {
     space_id: SpaceId,
@@ -44,7 +40,6 @@ pub(crate) struct StoredRegistration {
 }
 
 impl StoredRegistration {
-    /// The record of the space `id`'s `registration`.
     pub(crate) fn of(id: &SpaceId, registration: &Registration) -> Self {
         let Registration { kind, error } = registration.clone();
         let (urls, merged_head, head) = match kind {
@@ -64,8 +59,6 @@ impl StoredRegistration {
         &self.space_id
     }
 
-    /// The registration the record holds; refuses one that holds both or
-    /// neither of the watched URLs and a head, or URLs that repeat.
     pub(crate) fn read(&self) -> Result<Registration> {
         let kind = match (&self.urls, &self.head, &self.merged_head) {
             (Some(urls), None, merged_head) => {
@@ -91,20 +84,14 @@ impl StoredRegistration {
     }
 }
 
-/// Every space's PR registration as stored.
 pub(crate) fn all(state: &State) -> impl Iterator<Item = &StoredRegistration> {
     state.all::<RegistrationsKind>()
 }
 
-/// The PR registration of the space `id` as stored, which each reader
-/// reads as it must take an unreadable one.
 pub(crate) fn stored<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredRegistration> {
     state.get::<RegistrationsKind>(&Key::new(id.as_str()))
 }
 
-/// Put `record`, a registration's JSON without its space, as the space
-/// `id`'s, for a test that records one no writer would, such as an
-/// unreadable one.
 #[cfg(any(test, feature = "test-support"))]
 pub fn put_json(
     tx: &shoal_store::Write<'_>,

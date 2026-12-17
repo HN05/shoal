@@ -1,4 +1,3 @@
-//! Rerunning and cancelling the CI jobs on a PR's current head.
 use anyhow::{Context, Result};
 use shoal_daemon_base::{callers::Caller, events};
 use shoal_forge::ci::{CiRequests, checks::validate_check_name};
@@ -16,8 +15,6 @@ use crate::{
 };
 
 impl Links {
-    /// Rerun the failed, or cancel the running, `checks` of a PR in the
-    /// `target` repository, or every such CI job when none is named.
     pub async fn ci_action(
         &self,
         daemon: &dyn Daemon,

@@ -1,4 +1,3 @@
-//! What the daemon reads from a forge for a space or a registered checkout.
 use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::ForgeRepo;
@@ -12,7 +11,6 @@ mod listing;
 mod repository;
 
 impl Links {
-    /// The forge of the repository `context` reads in.
     pub async fn context_forge(
         &self,
         daemon: &dyn Daemon,
@@ -22,7 +20,6 @@ impl Links {
         place.forge(&self.forges).await
     }
 
-    /// The forge of the `target` repository, which `caller` reads.
     pub async fn read_forge(
         &self,
         daemon: &dyn Daemon,

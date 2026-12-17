@@ -1,4 +1,3 @@
-//! The branches whose CI runs a scoped caller acts on.
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::reach::Need;
 use shoal_daemon_base::callers::{Caller, Requester};
@@ -10,10 +9,6 @@ use super::place::RunPlace;
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Refuse `caller` a run on `branch` in the repository of `place`,
-    /// unless it is the repository's default branch or the branch of a
-    /// workspace there that the caller's scope reaches; a run without a
-    /// branch, as on a tag, is the user's.
     pub(super) async fn ensure_run_branch_in_reach(
         &self,
         daemon: &dyn Daemon,
@@ -36,9 +31,6 @@ impl Links {
     }
 }
 
-/// Whether `branch` of `repository` is its default branch or the branch of
-/// a workspace there, on any machine, that `caller` controls, a space an
-/// approval of its command let it control among them.
 pub async fn branch_in_reach(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -60,8 +52,6 @@ async fn is_default_branch(checkout: &Repository, branch: &str) -> Result<bool> 
     Ok(default.await?.as_str() == branch)
 }
 
-/// Whether `branch` is the branch of a workspace of `repository` on this
-/// machine that `caller` controls.
 async fn local_branch_in_reach(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -84,8 +74,6 @@ async fn local_branch_in_reach(
     }))
 }
 
-/// Whether `branch` is the branch of a workspace on another machine, in a
-/// repository of the same origin as `checkout`, that `caller` controls.
 async fn branch_elsewhere_in_reach(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -113,8 +101,6 @@ async fn branch_elsewhere_in_reach(
     Ok(false)
 }
 
-/// The spaces `directory` lists as workspaces on `branch` of a repository
-/// whose origin's key is `origin`.
 fn workspaces_on_branch<'a>(
     directory: &'a Directory,
     origin: &'a str,

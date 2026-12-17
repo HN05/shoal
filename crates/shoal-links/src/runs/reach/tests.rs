@@ -3,8 +3,6 @@ use shoal_protocol::hub::directory::{Directory, Listed};
 
 use super::workspaces_on_branch;
 
-/// The space `id` on fedora, a workspace on `branch` of the repository
-/// whose origin's key is `origin`.
 fn workspace(id: &str, origin: &str, branch: &str) -> Listed {
     serde_json::from_value(serde_json::json!({
         "machine": "fedora", "id": id, "number": 27, "name": id, "status": "working",

@@ -1,5 +1,3 @@
-//! Linking again the links a restored workspace or a moved chat carries,
-//! besides its PRs, which the caller links.
 use std::sync::Arc;
 
 use shoal_daemon_base::callers::{Caller, Requester};
@@ -18,11 +16,6 @@ use crate::{
 };
 
 impl Links {
-    /// Link `links` to the space `id` again. For the user, each assigned
-    /// issue is assigned to the space as it was, by the user or an agent,
-    /// and Shoal takes on the user's assignments it had added; a scoped
-    /// `caller` assigns each as an agent and takes on none. Other spaces
-    /// that work an issue refuse none. Each failure becomes a warning.
     pub async fn relink_space(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -63,10 +56,6 @@ impl Links {
         warnings
     }
 
-    /// Record the opened and related items `links` carries for the space
-    /// `id`: as the user's, directly, and as a scoped `caller`'s, each
-    /// through the link it would make, under the checks of its scope.
-    /// Returns a warning for each failure.
     async fn relink_recorded(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -74,7 +63,6 @@ impl Links {
         links: &SpaceLinks,
         caller: &Caller,
     ) -> Vec<String> {
-        // A scope that reaches every space has no link to refuse.
         if caller.controls_every_space() {
             return match self.link_recorded(daemon, id, recorded(links)).await {
                 Ok(()) => Vec::new(),
@@ -102,8 +90,6 @@ impl Links {
     }
 }
 
-/// An agent where `carried` records the agent account for the issue `url`,
-/// as an agent's assignment carries it, else `actor`.
 fn assigned_as(carried: &[IssueAssignee], url: &ItemRef, actor: Actor) -> Actor {
     let agents =
         (carried.iter()).any(|assignee| assignee.url == *url && assignee.account == Actor::Agent);
@@ -113,9 +99,8 @@ fn assigned_as(carried: &[IssueAssignee], url: &ItemRef, actor: Actor) -> Actor 
     }
 }
 
-/// The opened and related items to record again from `links`, each under the
-/// first relation it lists. A record taken before an item had one relation
-/// can list it under several: the assignment wins, else opened.
+/// A record taken before an item had one relation can list it under several:
+/// the assignment wins, else opened.
 fn recorded(links: &SpaceLinks) -> Vec<(Relation, LinkedItem)> {
     (links.relations().into_iter())
         .filter(|(relation, item)| {

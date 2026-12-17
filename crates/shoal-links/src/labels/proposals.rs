@@ -1,4 +1,3 @@
-//! Label changes a space proposes, and making an approved one.
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, ensure};
@@ -26,8 +25,6 @@ use crate::{
 };
 
 impl Links {
-    /// Record `change` for approval instead of making it, once `forge`
-    /// shows that it could make it now.
     pub(super) async fn propose_label(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -60,10 +57,6 @@ impl Links {
             .await
     }
 
-    /// Make the approved change with the approver's `decision` as the agent
-    /// account, while the forge has the label as the proposal read it and
-    /// no other label holds the proposed name. Otherwise the request is
-    /// outdated and its agent told to propose the change again.
     pub(crate) async fn approve_label_proposal(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -97,11 +90,9 @@ impl Links {
         Ok((request, message))
     }
 
-    /// Edit `request` by the approver's `decision` and store it with the
-    /// label the edited change makes, once the forge shows that it could
-    /// make it now. Storing before the write lets a retry after a write
-    /// whose decision went unrecorded make the same change. An edit the
-    /// forge refuses leaves the stored request as it was.
+    /// Storing before the write lets a retry after a write whose decision
+    /// went unrecorded make the same change. An edit the forge refuses
+    /// leaves the stored request as it was.
     async fn store_edits(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -134,9 +125,6 @@ impl Links {
         self.save_proposal(request.clone()).await
     }
 
-    /// The error that refuses the approval of `request` for `error`, after
-    /// outdating the request and telling its agent when the forge's labels
-    /// changed since the agent `proposed` it.
     async fn refuse_label(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -170,9 +158,9 @@ impl Links {
     }
 }
 
-/// Make `change` as `account`. A refused write finds the change made when
-/// the forge already has the label as the change leaves it, since an
-/// earlier approval may have written it before its decision was stored.
+/// An earlier approval may have written the change before its decision was
+/// stored, so a refused write counts as made where the forge already has
+/// the label as the change leaves it.
 async fn make(forge: &ForgeRepo, account: &Account, change: &ProposedLabelChange) -> Result<Label> {
     let written = match change {
         ProposedLabelChange::Create(new) => forge.create_label(account, new).await,
@@ -189,7 +177,6 @@ async fn make(forge: &ForgeRepo, account: &Account, change: &ProposedLabelChange
     }
 }
 
-/// The label `change` makes, refusing what making it now would refuse.
 async fn planned(
     forge: &ForgeRepo,
     account: &Account,
@@ -203,7 +190,6 @@ async fn planned(
     }
 }
 
-/// The repository's label as `change` leaves it, where the forge has it so.
 async fn made_already(
     forge: &ForgeRepo,
     account: &Account,
@@ -221,9 +207,7 @@ fn is_refusal(error: &anyhow::Error) -> bool {
     error.downcast_ref::<LabelRefusal>().is_some()
 }
 
-/// Whether `refusal` shows the forge's labels changed since `proposed` was
-/// made: its label changed or went, or another label took the name it
-/// proposed. A name only the approver chose leaves the proposal current.
+/// A name only the approver chose leaves the proposal current.
 fn outdates(proposed: &ProposedLabelChange, refusal: &LabelRefusal) -> bool {
     match refusal {
         LabelRefusal::Changed { .. } => true,

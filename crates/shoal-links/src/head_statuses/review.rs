@@ -1,4 +1,3 @@
-//! The review status, `shoal/review`, which a head's reviews give it.
 use anyhow::Result;
 use shoal_forge_types::{ForgeRepo, ci::check_state::CheckState};
 use shoal_ids::space_ids::SpaceId;
@@ -9,8 +8,6 @@ use super::PolledHead;
 use crate::{Links, daemon::Daemon, merge_review::pull_owner};
 
 impl Links {
-    /// Post the review status of the polled `head` of `forge`, which the
-    /// space `id` follows, from the reviews of the PR's owner.
     pub(super) async fn post_polled_review_status(
         &self,
         daemon: &dyn Daemon,
@@ -24,8 +21,6 @@ impl Links {
         (self.post_review_status(daemon, &owner, forge, &head.head, &head.checks)).await
     }
 
-    /// Post on `head` the status the reviews of `owner` give it, where the
-    /// forge, whose `checks` there are known, lacks it.
     pub(super) async fn post_review_status(
         &self,
         daemon: &dyn Daemon,
@@ -38,8 +33,8 @@ impl Links {
         (self.post_status_where_lacking(forge, head, wanted, checks)).await
     }
 
-    /// Sync the reviews of the polled `head`'s PR, which the space `id`
-    /// follows, in the workspace whose reviews the PR's are.
+    /// The PR's reviews belong to its workspace, not to the space `id` that
+    /// follows it.
     pub(crate) async fn sync_polled_reviews(
         &self,
         daemon: &dyn Daemon,

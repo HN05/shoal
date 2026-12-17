@@ -58,8 +58,6 @@ use shoal_store::Store;
 pub struct Links {
     store: Store,
     gates: Arc<Gates>,
-    /// The slow units of work the daemon keeps, which this service's
-    /// units join.
     slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
@@ -71,16 +69,13 @@ pub struct Links {
     reverts: revert::Active,
     pull_openings: pull_opening::Active,
     records: Arc<dyn daemon::Records>,
-    /// This machine's side of the polls the hub's machines share.
     shared_polls: Arc<SharedPolls>,
     poll_history: wait::background::history::History,
     observed: Arc<wait::sharing::Observed>,
     waits: wait::ActiveWaits,
     watch_starts: Arc<wait::starts::WatchStarts>,
     agent_settles: issue::agent_settles::AgentSettles,
-    /// The statuses this daemon posted.
     posted_statuses: head_statuses::CommitStatuses,
-    /// The checks runs of configured commands attested.
     attested_statuses: head_statuses::CommitStatuses,
 }
 
@@ -128,7 +123,6 @@ impl Links {
         }
     }
 
-    /// The running wait of each space.
     pub fn waits(&self) -> &wait::ActiveWaits {
         &self.waits
     }

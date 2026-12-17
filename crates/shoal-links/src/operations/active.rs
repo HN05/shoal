@@ -5,8 +5,6 @@ use std::{
 
 use shoal_store::operations::OperationId;
 
-/// What the daemon keeps in memory, as `L`, of each operation of one kind
-/// that a worker of this run carries out.
 pub(crate) struct Active<L>(Mutex<HashMap<OperationId, Arc<L>>>);
 
 impl<L> Default for Active<L> {
