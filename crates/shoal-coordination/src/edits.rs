@@ -17,6 +17,8 @@ mod listing;
 pub mod records;
 mod switching;
 
+pub use switching::{current_local_thread, current_thread_number};
+
 impl Coordination {
     /// Record what `edit`, from a hook of the agent of `caller`'s space,
     /// says a tool call changed; the mixed edits it recorded, which the

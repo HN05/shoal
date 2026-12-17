@@ -101,13 +101,24 @@ fn a_space_without_a_running_turn_refuses_nothing() {
     refuse_any(&turns).unwrap();
 }
 
+fn thread(item: u32) -> ItemNumber {
+    ItemNumber {
+        space: shoal_ids::space_ids::SpaceNumber::new(3),
+        item,
+    }
+}
+
 #[test]
 fn an_expected_turn_holds_only_while_its_agent_runs_it_for_its_thread() {
-    let expected = ExpectedTurn { thread: 7, turn: 3 };
+    let (first, second) = (thread(7), thread(8));
+    let expected = ExpectedTurn {
+        thread: first,
+        turn: 3,
+    };
     let current = Current {
         state: Some(AgentState::Working),
         turn: Some(3),
-        thread: Some(7),
+        thread: Some(first),
     };
     let cases = [
         (current, true),
@@ -134,7 +145,7 @@ fn an_expected_turn_holds_only_while_its_agent_runs_it_for_its_thread() {
         ),
         (
             Current {
-                thread: Some(8),
+                thread: Some(second),
                 ..current
             },
             false,

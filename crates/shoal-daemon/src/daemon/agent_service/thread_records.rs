@@ -5,6 +5,7 @@ use super::AgentRecords;
 use crate::daemon::threads;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_store::{Read, State};
 
 impl ThreadRecords for AgentRecords {
@@ -12,7 +13,7 @@ impl ThreadRecords for AgentRecords {
         Ok(threads::waiting_count(read, id)? > 0)
     }
 
-    fn current_thread(&self, state: &State, id: &SpaceId) -> Option<i64> {
-        shoal_coordination::edits::records::current_thread(state, id)
+    fn current_thread(&self, state: &State, id: &SpaceId) -> Option<ItemNumber> {
+        shoal_coordination::edits::current_thread_number(state, id)
     }
 }

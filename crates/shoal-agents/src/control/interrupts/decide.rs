@@ -4,6 +4,7 @@ use anyhow::{Result, ensure};
 use shoal_core::config::Effective;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent::Agent;
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceName;
 
@@ -89,8 +90,8 @@ pub(super) struct Current {
     pub state: Option<AgentState>,
     /// The turn the agent is in, as its space counts them.
     pub turn: Option<i64>,
-    /// The record ID of the thread the agent works for.
-    pub thread: Option<i64>,
+    /// The canonical number of the thread the agent works for.
+    pub thread: Option<ItemNumber>,
 }
 
 /// Refuse an interrupt for `expected` unless the agent of the space

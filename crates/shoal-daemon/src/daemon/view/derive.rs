@@ -135,7 +135,7 @@ impl Deriving<'_> {
         derived.worktrees.extend(shown_worktrees(&space));
         derived.threads.extend(counted_findings(state, &space));
         // The record shows the number of the thread its agent works for.
-        let working_for = shoal_coordination::edits::records::current_thread(state, &id);
+        let working_for = shoal_coordination::edits::current_local_thread(state, &id);
         derived.threads.extend(working_for);
         let record = SpaceRecord { space, agent };
         derived.add(Record::Space(Box::new(record)), vec![id.clone()])?;

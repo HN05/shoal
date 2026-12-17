@@ -2,6 +2,7 @@
 //! and the thread it has each space's agent work for.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_store::{Read, State};
 
 use super::Recorded;
@@ -12,7 +13,7 @@ impl ThreadRecords for Recorded {
         Ok(self.waiting_threads.lock().unwrap().contains(id))
     }
 
-    fn current_thread(&self, _: &State, id: &SpaceId) -> Option<i64> {
+    fn current_thread(&self, _: &State, id: &SpaceId) -> Option<ItemNumber> {
         self.current_threads.lock().unwrap().get(id).copied()
     }
 }

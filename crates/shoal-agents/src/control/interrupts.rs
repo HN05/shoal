@@ -11,15 +11,16 @@ use crate::daemon::Daemon;
 use crate::model::{AgentStatus, InterruptedTurns, RunningAgent, Space, TurnInterruption};
 use crate::refusal::{Reason, Refusal};
 use decide::{Current, Interruption, Keystrokes, Turn};
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::space_names::SpaceSelector;
 
 mod decide;
 
 /// The turn an interrupt is for: the turn its agent was in, as the space
-/// counts them, and the record ID of the thread the agent worked for.
+/// counts them, and the canonical number of the thread the agent worked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExpectedTurn {
-    pub thread: i64,
+    pub thread: ItemNumber,
     pub turn: i64,
 }
 

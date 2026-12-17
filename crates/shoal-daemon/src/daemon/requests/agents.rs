@@ -17,7 +17,7 @@ use crate::{
     time::UnixTime,
 };
 use shoal_protocol::progress::ProgressChange;
-use shoal_protocol::{executions::FailedTurn, space_names::SpaceSelector};
+use shoal_protocol::{executions::FailedTurn, space_names::SpaceSelector, threads::ThreadNumber};
 
 pub(super) async fn handle(
     manager: &Arc<Manager>,
@@ -456,18 +456,23 @@ fn execution(caller: &Caller) -> Option<ExecutionId> {
     caller.execution_id().cloned()
 }
 
-/// The turn `expected` names, with its thread, which `caller` reads, by
-/// record ID.
+/// The turn `expected` names, with its thread's canonical number: the full
+/// number a space record gives, else that of the thread of `caller`'s own
+/// space it names.
 async fn expected_turn(
     manager: &Arc<Manager>,
     caller: &Caller,
     expected: ExpectedTurn,
 ) -> Result<shoal_agents::control::interrupts::ExpectedTurn> {
-    let thread = (manager.coordination)
-        .readable_thread(&**manager, caller, expected.thread)
-        .await?;
+    let thread = match expected.thread {
+        ThreadNumber::Full(number) => number,
+        own @ ThreadNumber::Own(_) => (manager.coordination)
+            .readable_thread(&**manager, caller, own)
+            .await?
+            .canonical(),
+    };
     Ok(shoal_agents::control::interrupts::ExpectedTurn {
-        thread: thread.id,
+        thread,
         turn: expected.turn,
     })
 }

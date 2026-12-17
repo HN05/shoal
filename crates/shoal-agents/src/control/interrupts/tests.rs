@@ -295,7 +295,14 @@ async fn manual_sleep_interrupts_a_working_turn_once_and_leaves_an_idle_agent_al
     assert_eq!(fixture.recorded.typed.lock().unwrap().len(), 1);
 }
 
-/// A placed agent working in `workspace` for the thread of record ID 7;
+fn thread(item: u32) -> shoal_protocol::item_numbers::ItemNumber {
+    shoal_protocol::item_numbers::ItemNumber {
+        space: shoal_ids::space_ids::SpaceNumber::new(3),
+        item,
+    }
+}
+
+/// A placed agent working in `workspace` for the thread `s3/t7`;
 /// the turn it is in, which an interrupt for it expects.
 async fn working_for_thread(
     fixture: &Arc<Fixture>,
@@ -304,12 +311,12 @@ async fn working_for_thread(
     let place = Origin::created(HostName::Zmx, "fix".into());
     let id = placed_agent(fixture, workspace, place).await;
     working(fixture, workspace, &id).await;
-    (fixture.recorded.current_threads.lock().unwrap()).insert(workspace.id.clone(), 7);
+    (fixture.recorded.current_threads.lock().unwrap()).insert(workspace.id.clone(), thread(7));
     let turn = crate::turn_state::turn_of(&fixture.agents.store.state(), &workspace.id).0;
     (
         id,
         ExpectedTurn {
-            thread: 7,
+            thread: thread(7),
             turn: turn.unwrap(),
         },
     )
@@ -349,7 +356,7 @@ async fn an_interrupt_for_a_thread_the_agent_left_leaves_it_running() {
     let fixture = Arc::new(Fixture::new().await);
     let workspace = workspace(&fixture, "fix").await;
     let (_, expected) = working_for_thread(&fixture, &workspace).await;
-    (fixture.recorded.current_threads.lock().unwrap()).insert(workspace.id.clone(), 8);
+    (fixture.recorded.current_threads.lock().unwrap()).insert(workspace.id.clone(), thread(8));
 
     let refused = interrupt_expected(&fixture, &workspace, expected)
         .await

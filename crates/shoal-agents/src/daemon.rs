@@ -1138,8 +1138,13 @@ pub trait ThreadRecords: Send + Sync {
     /// Whether a thread the space `id` opened waits for its holder.
     fn waits_for_holder(&self, read: &Read<'_>, id: &SpaceId) -> Result<bool>;
 
-    /// The record ID of the thread the agent of the space `id` works for.
-    fn current_thread(&self, state: &State, id: &SpaceId) -> Option<i64>;
+    /// The canonical number of the thread the agent of the space `id` works
+    /// for, here or on another machine.
+    fn current_thread(
+        &self,
+        state: &State,
+        id: &SpaceId,
+    ) -> Option<shoal_protocol::item_numbers::ItemNumber>;
 }
 
 /// The removals under way, which the daemon reserves a space for before its

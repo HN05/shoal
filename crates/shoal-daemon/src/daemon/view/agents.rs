@@ -80,8 +80,7 @@ fn running(records: &State, execution: &AgentExecution, space: &Space) -> AgentA
 /// The turn the running agent of `space` is in and the thread it works for.
 fn work(state: &State, space: &Space) -> (Option<i64>, Option<ItemNumber>) {
     let (turn, _) = shoal_agents::turn_state::turn_of(state, &space.id);
-    let thread = shoal_coordination::edits::records::current_thread(state, &space.id)
-        .and_then(|id| shoal_coordination::threads::number_of(state, id).ok());
+    let thread = shoal_coordination::edits::current_thread_number(state, &space.id);
     (turn, thread)
 }
 

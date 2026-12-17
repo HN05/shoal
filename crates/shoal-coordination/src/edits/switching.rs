@@ -1,10 +1,11 @@
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
+    item_numbers::ItemNumber,
     space_names::SpaceSelector,
     threads::{Thread, ThreadNumber},
 };
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use super::{
     destination::{EditCheck, EditThread, RemoteThread},
@@ -100,4 +101,19 @@ pub(super) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<EditThread>
         rechecks::ensure_receiving(tx, id, [space])?;
     }
     records::switch(tx, space, thread)
+}
+
+/// The canonical number of the thread the agent of the space `space` works
+/// for, here or on another machine.
+pub fn current_thread_number(state: &State, space: &SpaceId) -> Option<ItemNumber> {
+    match records::current_thread(state, space)? {
+        EditThread::Local(id) => crate::threads::number_of(state, id).ok(),
+        EditThread::Remote(remote) => Some(remote.number),
+    }
+}
+
+/// The record ID of the thread on this machine the agent of the space
+/// `space` works for.
+pub fn current_local_thread(state: &State, space: &SpaceId) -> Option<i64> {
+    records::current_thread(state, space)?.local()
 }
