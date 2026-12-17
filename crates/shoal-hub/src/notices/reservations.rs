@@ -54,58 +54,75 @@ pub(crate) fn leave(tx: &Write<'_>) {
 
 pub(crate) fn for_report(
     tx: &Write<'_>,
-    mut pending: Deferred,
+    pending: Deferred,
     claims: &[SpaceId],
     accepted: &[SpaceId],
 ) -> Result<Reservations> {
-    pending.retain(|space, ids| {
-        let refused = claims.contains(space) && !accepted.contains(space);
-        if refused {
-            let orders = ids
-                .iter()
-                .map(|id| Channel::Reserved(space.clone(), id.clone()).last(&tx.state()));
-            ids.truncate(reserved_prefix(orders));
+    let mut reservations = Reservations::new();
+    for (space, ids) in pending {
+        let refused = claims.contains(&space) && !accepted.contains(&space);
+        let assigned = reserve_for(tx, &space, ids, refused)?;
+        if !assigned.is_empty() {
+            reservations.insert(space, assigned);
         }
-        !ids.is_empty()
-    });
-    pending
-        .into_iter()
-        .map(|(space, ids)| {
-            let assigned = reserve_for(tx, &space, ids)?;
-            Ok((space, assigned))
-        })
-        .collect()
-}
-
-pub(crate) fn reserved_prefix(orders: impl Iterator<Item = u64>) -> usize {
-    orders.take_while(|order| *order != 0).count()
-}
-
-pub(crate) fn reserved_order(last: u64, existing: u64) -> Result<u64> {
-    if existing != 0 {
-        return Ok(existing);
     }
-    last.checked_add(1)
-        .ok_or_else(|| anyhow::anyhow!("the notice sequence is exhausted"))
+    Ok(reservations)
+}
+
+pub(crate) struct Plan {
+    pub(crate) floor: u64,
+    pub(crate) assigned: Vec<(NoticeId, u64)>,
+    writes: Vec<(NoticeId, u64)>,
+}
+
+pub(crate) fn plan(mut floor: u64, pending: Vec<(NoticeId, u64)>, refused: bool) -> Result<Plan> {
+    let mut assigned = Vec::new();
+    let mut writes = Vec::new();
+    let mut allocated = BTreeMap::new();
+    for (id, existing) in pending {
+        let key = (id.sender.clone(), id.number);
+        let order = if existing != 0 {
+            existing
+        } else if refused {
+            break;
+        } else if let Some(&order) = allocated.get(&key) {
+            order
+        } else {
+            floor = cursor::next_number(floor)?;
+            allocated.insert(key, floor);
+            writes.push((id.clone(), floor));
+            floor
+        };
+        assigned.push((id, order));
+    }
+    Ok(Plan {
+        floor,
+        assigned,
+        writes,
+    })
 }
 
 fn reserve_for(
     tx: &Write<'_>,
     space: &SpaceId,
     ids: Vec<NoticeId>,
+    refused: bool,
 ) -> Result<Vec<(NoticeId, u64)>> {
-    ids.into_iter()
+    let state = tx.state();
+    let pending = ids
+        .into_iter()
         .map(|id| {
-            let channel = Channel::Reserved(space.clone(), id.clone());
-            let existing = channel.last(&tx.state());
-            let number = reserved_order(super::floor(&tx.state()), existing)?;
-            if existing == 0 {
-                super::observe(tx, number);
-                cursor::save(tx, Cursor { channel, number });
-            }
-            Ok((id, number))
+            let existing = Channel::Reserved(space.clone(), id.clone()).last(&state);
+            (id, existing)
         })
-        .collect()
+        .collect();
+    let plan = plan(super::floor(&state), pending, refused)?;
+    super::observe(tx, plan.floor);
+    for (id, number) in plan.writes {
+        let channel = Channel::Reserved(space.clone(), id);
+        cursor::save(tx, Cursor { channel, number });
+    }
+    Ok(plan.assigned)
 }
 
 pub(super) fn inherit(
@@ -133,7 +150,7 @@ pub(super) fn inherit(
             },
         );
     } else {
-        let assigned = reserve_for(tx, space, ids)?;
+        let assigned = reserve_for(tx, space, ids, false)?;
         super::provisional::confirm(tx, space, &assigned);
     }
     Ok(())
@@ -148,7 +165,7 @@ pub(super) fn reserve_inherited(
     if ids.is_empty() {
         return Ok(());
     }
-    let assigned = reserve_for(tx, space, ids)?;
+    let assigned = reserve_for(tx, space, ids, false)?;
     confirm(tx, space, &assigned)?;
     translate_removal(change, &assigned);
     Ok(())

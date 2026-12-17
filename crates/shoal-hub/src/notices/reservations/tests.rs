@@ -465,3 +465,25 @@ async fn the_first_hub_removal_carries_the_reserved_completion_number() -> Resul
         })
         .await
 }
+
+#[test]
+fn a_batch_reuses_existing_and_repeated_reservations() -> Result<()> {
+    let id = |number| NoticeId {
+        sender: MemberId::from("desk"),
+        number,
+    };
+    let pending = vec![(id(1), 7), (id(2), 0), (id(2), 0), (id(3), 0)];
+    let refused = plan(10, pending.clone(), true)?;
+    assert_eq!(refused.assigned, [(id(1), 7)]);
+    assert!(refused.writes.is_empty(), "{:?}", refused.writes);
+    assert_eq!(refused.floor, 10);
+    let accepted = plan(10, pending, false)?;
+    assert_eq!(
+        accepted.assigned,
+        [(id(1), 7), (id(2), 11), (id(2), 11), (id(3), 12)]
+    );
+    assert_eq!(accepted.writes, [(id(2), 11), (id(3), 12)]);
+    assert_eq!(accepted.floor, 12);
+    assert!(plan(u64::MAX, vec![(id(1), 0)], false).is_err());
+    Ok(())
+}

@@ -11,9 +11,9 @@ use std::collections::VecDeque;
 use crate::{
     notices::{
         admission::{Decision, Snapshot, decide},
-        cursor::{Channel, Receipts, accept},
+        cursor::{Channel, Receipts, accept, next_number},
         provisional::Provisional,
-        reservations::{reserved_order, reserved_prefix, translated_order, with_local_ids},
+        reservations::{plan, translated_order, with_local_ids},
     },
     queue::delivery::{Disposition, disposition},
 };
@@ -129,8 +129,6 @@ fn restore_before_removal(state: &mut State, _: &Picks) -> Result<()> {
 fn join_after_undo(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.deferred && state.online);
     state.deferred = false;
-    let mut floor = state.applied;
-    let mut assigned = Vec::new();
     let opener = SpaceId::from("writer");
     let id = |number| NoticeId {
         sender: sender(),
@@ -144,15 +142,29 @@ fn join_after_undo(state: &mut State, _: &Picks) -> Result<()> {
         sender: MemberId::from("new"),
         number: 5,
     });
-    for id in ids {
-        floor = reserved_order(floor, 0)?;
-        assigned.push((id, floor));
-    }
+    let pending = ids.into_iter().map(|id| (id, 0)).collect();
+    let assigned = plan(state.applied, pending, false)?.assigned;
     let order = |number| translated_order(number, &assigned).unwrap();
     apply(state, order(3), ThreadChange::Restored);
     apply(state, order(5), ThreadChange::Undone);
     apply(state, order(2), ThreadChange::Completed);
     Ok(())
+}
+
+fn pending_changes(orders: &[u64]) -> Vec<(NoticeId, u64)> {
+    orders
+        .iter()
+        .enumerate()
+        .map(|(index, &order)| {
+            (
+                NoticeId {
+                    sender: sender(),
+                    number: index as u64 + 1,
+                },
+                order,
+            )
+        })
+        .collect()
 }
 
 fn release_predecessor(state: &mut State, _: &Picks) -> Result<()> {
@@ -163,31 +175,40 @@ fn release_predecessor(state: &mut State, _: &Picks) -> Result<()> {
     };
     ensure!(provisional.take_completion() == Some(ThreadChange::Completed));
     ensure!(provisional.take_completion().is_none());
-    let restore = reserved_order(state.applied, 0)?;
-    let completion = reserved_order(restore, 0)?;
-    let imported = reserved_order(completion, 0)?;
+    let export = plan(state.applied, pending_changes(&[0, 0]), false)?;
+    let imported = next_number(export.floor)?;
     apply(state, imported, ThreadChange::Restored);
-    ensure!(reserved_prefix([restore, completion, 0].into_iter()) == 2);
+    let mut pending = export.assigned;
+    pending.push((
+        NoticeId {
+            sender: sender(),
+            number: 3,
+        },
+        0,
+    ));
+    let released = plan(imported, pending, true)?;
+    let [(_, restore), (_, completion)] = released.assigned.as_slice() else {
+        anyhow::bail!("the refused restore must release only the reserved prefix")
+    };
     check_waiting_opener(imported)?;
     state.deferred = false;
-    apply(state, restore, ThreadChange::Restored);
-    apply(state, completion, ThreadChange::Completed);
+    apply(state, *restore, ThreadChange::Restored);
+    apply(state, *completion, ThreadChange::Completed);
     Ok(())
 }
 
 fn reserve_before_undo(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.deferred && state.online);
     state.deferred = false;
-    let restore = reserved_order(state.applied, 0)?;
-    let completed = reserved_order(restore, 0)?;
-    let undo = reserved_order(completed, 0)?;
-    apply(state, restore, ThreadChange::Restored);
+    let inherited = plan(state.applied, pending_changes(&[0, 0]), false)?;
+    let undo = next_number(inherited.floor)?;
+    let retry = plan(undo, inherited.assigned, false)?;
+    let [(_, restore), (_, completed)] = retry.assigned.as_slice() else {
+        anyhow::bail!("the hub must keep both inherited orders")
+    };
+    apply(state, *restore, ThreadChange::Restored);
     apply(state, undo, ThreadChange::Undone);
-    apply(
-        state,
-        reserved_order(undo, completed)?,
-        ThreadChange::Completed,
-    );
+    apply(state, *completed, ThreadChange::Completed);
     Ok(())
 }
 

@@ -93,12 +93,14 @@ impl Receipts {
     }
 }
 
+pub(crate) fn next_number(last: u64) -> anyhow::Result<u64> {
+    last.checked_add(1)
+        .ok_or_else(|| anyhow::anyhow!("the notice sequence is exhausted"))
+}
+
 pub(crate) fn issue(tx: &Write<'_>) -> anyhow::Result<u64> {
     let channel = Channel::Issued;
-    let number = channel
-        .last(&tx.state())
-        .checked_add(1)
-        .ok_or_else(|| anyhow::anyhow!("the notice sequence is exhausted"))?;
+    let number = next_number(channel.last(&tx.state()))?;
     tx.put(&CursorWriter::new(), Cursor { channel, number });
     Ok(number)
 }
