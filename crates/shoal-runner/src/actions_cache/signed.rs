@@ -19,9 +19,29 @@ pub struct Signer {
     pub proxy_run: String,
 }
 
-/// The job that signed `headers` with `secret`, or `None` when the
-/// signature is wrong or dated after `now`.
-pub fn signer(headers: &HeaderMap, secret: &[u8], now: UnixTime) -> Option<Signer> {
+/// A request its proxy signed, whose signature [`Signed::is_signed_with`]
+/// checks against a job's secret.
+pub struct Signed {
+    pub signer: Signer,
+    message: String,
+    signature: Vec<u8>,
+}
+
+impl Signed {
+    pub fn is_signed_with(&self, secret: &[u8]) -> bool {
+        let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret) else {
+            return false;
+        };
+        mac.update(self.message.as_bytes());
+        // Compares in constant time, so the time taken tells nothing of the
+        // expected signature.
+        mac.verify_slice(&self.signature).is_ok()
+    }
+}
+
+/// The signed request `headers` carry, or `None` when they lack a header
+/// or are dated after `now`.
+pub fn signed(headers: &HeaderMap, now: UnixTime) -> Option<Signed> {
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let (repository, run) = (
         header("forgejo-cache-repo")?,
@@ -33,24 +53,17 @@ pub fn signer(headers: &HeaderMap, secret: &[u8], now: UnixTime) -> Option<Signe
     if signed_at > now.seconds() {
         return None;
     }
-    let signature = hex::decode(header("forgejo-cache-mac")?).ok()?;
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret).ok()?;
-    for (index, part) in [repository, run, timestamp, isolation].iter().enumerate() {
-        if index > 0 {
-            mac.update(b">");
-        }
-        mac.update(part.as_bytes());
-    }
-    // Compares in constant time, so the time taken tells nothing of the
-    // expected signature.
-    mac.verify_slice(&signature).ok()?;
-    Some(Signer {
-        repository: repository.to_owned(),
-        run: run.to_owned(),
-        proxy: header("forgejo-cache-host")?.to_owned(),
-        proxy_run: header("forgejo-cache-runid")?.to_owned(),
+    Some(Signed {
+        signer: Signer {
+            repository: repository.to_owned(),
+            run: run.to_owned(),
+            proxy: header("forgejo-cache-host")?.to_owned(),
+            proxy_run: header("forgejo-cache-runid")?.to_owned(),
+        },
+        message: [repository, run, timestamp, isolation].join(">"),
+        signature: hex::decode(header("forgejo-cache-mac")?).ok()?,
     })
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -289,13 +289,16 @@ The server listens on the loopback interface, which only the runners' proxies
 on the machine reach. A host job's steps reach the proxy there too. A container
 reaches it at `host.docker.internal`, which the runtime's `host-gateway`
 maps to the host's address on the job's network. Each proxy signs its requests
-with a secret the daemon writes into the job's configuration. The signature
-covers the repository and the forge's ID of the job's run. The daemon finds
-the job by those among its claims, so a container that reaches the server
-directly cannot name another job. A host job runs as the user and could read
-any job's configuration: its isolation is the user's account, as for every
-other file it writes. The port and the secret outlive a restart, so a job the
-daemon left running reaches the next daemon's server.
+with the job's own secret, which the daemon derives from the server's secret
+and the job's claim and writes into the job's configuration. The signature
+covers the repository and the forge's ID of the job's run. The daemon accepts
+a request only from the claim of that run whose secret signed it. A container
+that reaches the server directly therefore cannot name another job, even one
+of another forge with the same repository path and run ID. A host job runs as
+the user and could read any job's configuration: its isolation is the user's
+account, as for every other file it writes. The port and the server's secret
+outlive a restart, so a job the daemon left running reaches the next daemon's
+server.
 
 Entries are scoped by the ref of the job's run, as GitHub scopes them. A job
 restores its own ref's entries, then the default branch's, and saves under

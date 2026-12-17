@@ -10,7 +10,10 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
+use sha2::Sha256;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use tokio::net::TcpListener;
 
 const FILE: &str = "actions-cache.json";
@@ -24,6 +27,15 @@ impl Secret {
     fn generate() -> Self {
         let bytes = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()];
         Self(bytes.iter().map(|id| id.simple().to_string()).collect())
+    }
+
+    /// The secret of the job of `claim` alone, which binds its requests to
+    /// its claim: jobs of two forges may name the same repository and run.
+    pub fn for_job(&self, claim: &QueueEntryId) -> Secret {
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.0.as_bytes())
+            .expect("HMAC takes a key of any length");
+        mac.update(claim.as_str().as_bytes());
+        Self(hex::encode(mac.finalize().into_bytes()))
     }
 
     pub fn expose(&self) -> &str {
