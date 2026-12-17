@@ -101,11 +101,12 @@ module notices {
     issued > 0, latest <= issued,
     val through = issued
     val late = issued + 2
-    val forwarded = [through, late].select(n => n <= through)
+    val resumed = late + 1
+    val forwarded = [through, late, resumed].select(n => n <= through or n >= resumed)
     val carried = through + 1
     val onReturn = if (late > carried) carried else late
     all {
-      forwarded == [through],
+      forwarded == [through, resumed],
       onReturn == carried,
       deferred' = deferred,
       issued' = issued, outbox' = outbox,

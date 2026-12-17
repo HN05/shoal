@@ -27,7 +27,7 @@ async fn a_takeover_s_claim_needs_another_machine_s_package_while_it_is_offline(
         let (hub, claimer, space) = (hub.clone(), claimer.clone(), space.to_owned());
         async move {
             let space = SpaceId::from(space);
-            (hub.record_space_claim(&claimer, &space, (None, takeover.then_some(0)))
+            (hub.record_space_claim(&claimer, &space, (None, takeover.then_some(0)), 0)
                 .await)
                 .is_ok()
         }
@@ -159,7 +159,9 @@ async fn a_space_its_offline_machine_reported_moved_away_is_not_taken_over() {
     );
     let kept = crate::packages::built_at_of(&hub.store.state(), &plan, &laptop).unwrap();
     assert!(kept.is_some());
-    let claimed = hub.record_space_claim(&desk, &plan, (None, Some(0))).await;
+    let claimed = hub
+        .record_space_claim(&desk, &plan, (None, Some(0)), 0)
+        .await;
     assert!(claimed.is_err());
     assert!(takeovers(&hub).await.is_empty());
 }
@@ -174,7 +176,7 @@ async fn a_completion_after_the_package_cannot_override_the_new_owners_undo() ->
     let desk = MemberId::from("desk");
     report(&hub, "laptop", &["plan"]).await;
     send(&hub, "laptop", "plan", b"plan").await?;
-    hub.record_space_claim(&desk, &space, (None, Some(10)))
+    hub.record_space_claim(&desk, &space, (None, Some(10)), 0)
         .await?;
     report(&hub, "desk", &["plan"]).await;
     hub.record_handover((&laptop, &space), Event::Retired)
@@ -183,9 +185,15 @@ async fn a_completion_after_the_package_cannot_override_the_new_owners_undo() ->
         (&desk, 12, ThreadChange::Completed),
         (&desk, 13, ThreadChange::Undone),
         (&laptop, 10, ThreadChange::Completed),
+        (&laptop, 19, ThreadChange::Completed),
         (&laptop, 20, ThreadChange::Completed),
         (&laptop, 20, ThreadChange::Completed),
+        (&laptop, 21, ThreadChange::Restored),
     ] {
+        if number == 20 {
+            hub.record_space_claim(&laptop, &space, (None, None), 20)
+                .await?;
+        }
         let id = NoticeId {
             sender: sender.clone(),
             number,
@@ -216,7 +224,7 @@ async fn a_completion_after_the_package_cannot_override_the_new_owners_undo() ->
         seen.push(id.number);
         crate::notices::take_thread_change(&tx, &opener, id.number, change)?;
     }
-    assert_eq!(seen, [12, 13, 10]);
+    assert_eq!(seen, [12, 13, 10, 21]);
     assert_eq!(
         crate::notices::sequence(&tx.state(), &space).completion,
         Some(CompletionNotice::Undone(13))

@@ -14,7 +14,7 @@ async fn a_retired_takeover_goes_with_the_machine_s_package_and_the_others_wait(
     let desk = MemberId::from("desk".to_owned());
     for space in ["plan", "fix"] {
         let space = SpaceId::from(space.to_owned());
-        hub.record_space_claim(&desk, &space, (None, Some(0)))
+        hub.record_space_claim(&desk, &space, (None, Some(0)), 0)
             .await
             .unwrap();
     }

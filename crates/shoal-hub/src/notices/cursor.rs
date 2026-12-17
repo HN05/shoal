@@ -27,6 +27,7 @@ pub(crate) enum Channel {
     Completed(SpaceId),
     Undone(SpaceId),
     TakenOver(SpaceId, MemberId),
+    Diverged(SpaceId, MemberId, Vec<(u64, u64)>),
     Reserved(SpaceId, NoticeId),
     Inherited(SpaceId, Vec<NoticeId>),
     Provisional(SpaceId, Provisional),
@@ -42,6 +43,7 @@ impl Channel {
             Self::Authored(space) => Key::new(format!("authored/{space}")),
             Self::Completed(space) => Key::new(format!("completed/{space}")),
             Self::Undone(space) => Key::new(format!("undone/{space}")),
+            Self::Diverged(space, member, _) => Key::new(format!("diverged/{space}/{member}")),
             Self::TakenOver(space, member) => Key::new(format!("taken_over/{space}/{member}")),
             Self::Reserved(space, id) => {
                 Key::new(format!("reserved/{space}/{}/{}", id.sender, id.number))
@@ -132,6 +134,7 @@ fn samples() -> Vec<Cursor> {
     [
         Channel::Issued,
         Channel::TakenOver(SpaceId::from("chat"), member.clone()),
+        Channel::Diverged(SpaceId::from("chat"), member.clone(), vec![(1, 2)]),
         Channel::Accepted(member),
         Channel::Applied(SpaceId::from("desk")),
         Channel::Restored(SpaceId::from("desk")),

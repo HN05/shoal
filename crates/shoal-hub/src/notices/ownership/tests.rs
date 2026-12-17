@@ -28,3 +28,26 @@ fn a_deferred_change_uses_its_original_number_until_the_sender_regains_ownership
     assert!(former_owner(&tx.state(), &id, &notice).is_none());
     Ok(())
 }
+
+#[test]
+fn a_second_takeover_preserves_the_first_divergence() {
+    let ranges = [(10, 20), (24, 28)];
+    for (issued, expected) in [
+        (10, None),
+        (11, Some(10)),
+        (20, Some(10)),
+        (21, None),
+        (24, None),
+        (25, Some(24)),
+        (28, Some(24)),
+        (29, None),
+    ] {
+        assert_eq!(
+            rejected_after(None, &ranges, Some(issued)),
+            expected,
+            "{issued}"
+        );
+    }
+    assert_eq!(rejected_after(Some(40), &ranges, Some(11)), Some(10));
+    assert_eq!(rejected_after(Some(40), &ranges, Some(35)), Some(40));
+}

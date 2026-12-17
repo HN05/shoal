@@ -649,6 +649,7 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ticket: Option<MoveTicket>,
         takeover_through: Option<u64>,
+        issued: u64,
     },
     /// A machine's claim of `space`, whose removal record it restores while
     /// the hub lists the space on a machine that reported it moved away, so

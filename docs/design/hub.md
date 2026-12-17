@@ -1344,8 +1344,11 @@ The takeover claim records the package’s last issued notice number for
 the former owner. The hub accepts delayed thread changes from that owner
 through the package’s number. For deferred changes it compares the original
 number behind the reservation. Later edits belong to the diverging copy.
-The hub acknowledges them without forwarding them. This limit survives
-retirement and ends when the machine regains ownership of the space.
+The hub acknowledges them without forwarding them. When the space
+returns in a package, the claim includes the former owner’s last issued
+number. The hub keeps ignoring changes between the takeover cutoff and
+that number, even if the outbox submits them after the return. The
+machine can submit new changes above that number.
 
 Each machine marks the completion or undo it issued locally. When a
 space returns, its package can carry an earlier number than a divergent

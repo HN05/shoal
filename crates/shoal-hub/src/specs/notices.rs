@@ -83,12 +83,15 @@ fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
     let floor = accept(Channel::Issued, 0, state.issued).unwrap();
     let next = floor.number + 1;
     let late = next + 1;
+    let ranges = [(state.issued, late)];
+    let cutoff = crate::notices::ownership::rejected_after(None, &ranges, Some(late));
+    ensure!(crate::notices::ownership::rejected_after(None, &ranges, Some(late + 1)).is_none());
     let snapshot = Snapshot {
         machines: vec![(sender(), "Desk".into())],
         last: state.accepted,
         target: None,
         former_owner: Some(crate::notices::ownership::FormerOwner {
-            through: state.issued,
+            through: cutoff.unwrap(),
             issued: Some(late),
         }),
     };

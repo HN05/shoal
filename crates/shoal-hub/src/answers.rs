@@ -197,10 +197,12 @@ impl Hub {
                 space,
                 ticket,
                 takeover_through,
+                issued,
             } => {
                 let claim = (ticket.as_ref(), takeover_through);
-                let (number, notice_floor) =
-                    self.record_space_claim(&member.id, &space, claim).await?;
+                let (number, notice_floor) = self
+                    .record_space_claim(&member.id, &space, claim, issued)
+                    .await?;
                 Reply::Claimed {
                     number,
                     notice_floor,

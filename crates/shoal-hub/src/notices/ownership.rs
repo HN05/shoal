@@ -20,6 +20,45 @@ pub(crate) fn resume(tx: &Write<'_>, space: &SpaceId, owner: &MemberId) {
     tx.remove(&CursorWriter::new(), &channel.key());
 }
 
+fn intervals<'a>(state: &'a State, space: &SpaceId, member: &MemberId) -> &'a [(u64, u64)] {
+    let key = Channel::Diverged(space.clone(), member.clone(), Vec::new()).key();
+    match state.get::<CursorKind>(&key).map(|row| &row.channel) {
+        Some(Channel::Diverged(_, _, ranges)) => ranges,
+        _ => &[],
+    }
+}
+
+pub(crate) fn returning(tx: &Write<'_>, space: &SpaceId, member: &MemberId, issued: u64) {
+    let active = Channel::TakenOver(space.clone(), member.clone());
+    let state = tx.state();
+    let Some(cutoff) = state.get::<CursorKind>(&active.key()) else {
+        return;
+    };
+    if issued > cutoff.number {
+        let mut ranges = intervals(&state, space, member).to_vec();
+        ranges.push((cutoff.number, issued));
+        let channel = Channel::Diverged(space.clone(), member.clone(), ranges);
+        cursor::save(
+            tx,
+            Cursor {
+                channel,
+                number: issued,
+            },
+        );
+    }
+}
+
+pub(crate) fn rejected_after(
+    active: Option<u64>,
+    ranges: &[(u64, u64)],
+    issued: Option<u64>,
+) -> Option<u64> {
+    let previous = ranges
+        .iter()
+        .find(|&&(start, end)| issued.is_none_or(|number| start < number && number <= end));
+    previous.map(|&(start, _)| start).or(active)
+}
+
 pub(crate) struct FormerOwner {
     pub(crate) through: u64,
     pub(crate) issued: Option<u64>,
@@ -30,7 +69,13 @@ pub(super) fn former_owner(state: &State, id: &NoticeId, notice: &Notice) -> Opt
         return None;
     };
     let channel = Channel::TakenOver(opener.clone(), id.sender.clone());
-    let through = state.get::<CursorKind>(&channel.key())?.number;
+    let active = state
+        .get::<CursorKind>(&channel.key())
+        .map(|row| row.number);
+    let ranges = intervals(state, opener, &id.sender);
+    if active.is_none() && ranges.is_empty() {
+        return None;
+    }
     let issued = match order {
         None => Some(id.number),
         Some(order) => state
@@ -44,6 +89,7 @@ pub(super) fn former_owner(state: &State, id: &NoticeId, notice: &Notice) -> Opt
                 _ => None,
             }),
     };
+    let through = rejected_after(active, ranges, issued)?;
     Some(FormerOwner { through, issued })
 }
 

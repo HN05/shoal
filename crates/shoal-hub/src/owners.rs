@@ -167,16 +167,18 @@ impl Hub {
         id: &SpaceId,
         (ticket, takeover_through): (Option<&MoveTicket>, Option<u64>),
     ) -> Result<(Option<SpaceNumber>, u64)> {
+        let issued = crate::notices::floor(&self.store.state());
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
             return self
-                .record_space_claim(&own, id, (ticket, takeover_through))
+                .record_space_claim(&own, id, (ticket, takeover_through), issued)
                 .await;
         }
         let call = Call::Claim {
             space: id.clone(),
             ticket: ticket.cloned(),
             takeover_through,
+            issued,
         };
         self.claim_through_hub(call).await
     }
