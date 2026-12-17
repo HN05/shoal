@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::State;
 
@@ -6,7 +8,8 @@ use super::{holds, party_numbers, stored};
 /// Whether the thread `id` goes: no space that numbered it may still be
 /// restored, and either no space numbers it, which leaves nothing to
 /// select it by, or one holder or none is left and nothing holds it. The
-/// space `forgotten`, which this machine forgets now, counts as gone.
+/// space `forgotten`, which this machine forgets now, counts as gone. A
+/// current holder or opener on another machine counts as a holder.
 pub(super) fn ends(state: &State, id: i64, forgotten: &SpaceId) -> bool {
     let Some(thread) = stored::get(state, id) else {
         return false;
@@ -28,8 +31,24 @@ pub(super) fn ends(state: &State, id: i64, forgotten: &SpaceId) -> bool {
     if live == 0 {
         return true;
     }
-    let holders = live + usize::from(user_takes_part(state, thread));
+    let holders =
+        live + elsewhere(state, thread, forgotten) + usize::from(user_takes_part(state, thread));
     holders <= 1 && holds::of_thread(state, id).is_empty()
+}
+
+/// How many of the thread's current holder and opener are spaces of
+/// another machine: neither a record nor a removal record here names them.
+fn elsewhere(state: &State, thread: &stored::StoredThread, forgotten: &SpaceId) -> usize {
+    let parties: HashSet<&SpaceId> = [Some(&thread.holder_id), thread.opener_id.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter(|party| !party.is_root() && *party != forgotten)
+        .filter(|party| {
+            !shoal_store::spaces::exists(state, party)
+                && !shoal_store::removed_spaces::is_removed(state, party)
+        })
+        .collect();
+    parties.len()
 }
 
 /// Whether the user opened, holds or held the thread, or posted in it.

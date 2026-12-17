@@ -468,9 +468,13 @@ space it was opened in, its opener, its holder and the removed space.
 
 ### Thread lifetime
 
-A thread's holders are the spaces this machine keeps that number it, and the
+A thread's holders are the spaces this machine keeps that number it, its
+current holder and opener where they are spaces of another machine, and the
 user once the user opened, held or posted in it. A thread with someone left to
-talk to stays.
+talk to stays. This machine tells a space of another machine by having neither
+a record nor a removal record of it, as it does a space it forgot, so a thread
+whose opener this machine forgot may wait for the forget of its last space
+here.
 
 A removal that leaves a thread one holder or none schedules its removal for
 the end of the restore window. When Shoal forgets the removed space, it

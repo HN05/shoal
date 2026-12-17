@@ -3,6 +3,7 @@ use shoal_protocol::threads::Thread;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::threads::holds::{self, Keeper};
+use crate::threads::stored;
 use crate::threads::tests::{caller, full, kept, open, send, tree};
 
 #[tokio::test]
@@ -83,9 +84,8 @@ async fn a_forget_releases_the_holds_of_the_space_it_forgets() {
         .hold_thread(&**fixture, &caller(&tree.sibling), full(&thread), None)
         .await
         .unwrap();
-    fixture.forget(&tree.parent.id).await;
-    assert!(kept(fixture, &thread).await);
     fixture.forget(&tree.sibling.id).await;
+    fixture.forget(&tree.parent.id).await;
     assert!(!kept(fixture, &thread).await);
 }
 
@@ -114,4 +114,30 @@ async fn a_removed_space_keeps_its_hold_for_a_restore() {
         space_id: tree.sibling.id.clone(),
     };
     assert_eq!(keepers, [placed]);
+}
+
+#[tokio::test]
+async fn a_holder_on_another_machine_keeps_a_thread_with_one_local_holder() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    let id = thread.id;
+    (fixture.store())
+        .write(move |tx| {
+            let forwarded = stored::get(&tx.state(), id).unwrap().clone();
+            stored::put(
+                tx,
+                stored::StoredThread {
+                    holder_id: "away".into(),
+                    ..forwarded
+                },
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    fixture.forget(&tree.child.id).await;
+    assert!(kept(fixture, &thread).await);
+    fixture.forget(&tree.parent.id).await;
+    assert!(!kept(fixture, &thread).await);
 }
