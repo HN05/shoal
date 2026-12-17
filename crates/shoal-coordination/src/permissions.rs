@@ -1,6 +1,5 @@
-//! A space's effective permissions, as `docs/design/permissions.md`
-//! describes them. They are computed at each check, never stored, so a
-//! config change reaches running agents.
+//! Permissions are computed at each check, never stored, so a config change
+//! reaches running agents.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result};
 use shoal_ids::repository_ids::RepositoryId;
@@ -21,9 +20,6 @@ use shoal_protocol::{
 };
 
 impl Coordination {
-    /// The permissions `caller` acts under for an action in the registered
-    /// repository `repository`: its own space's, whichever space it acts on,
-    /// or those its machine vouched for with the request it forwarded.
     pub async fn caller_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -34,8 +30,8 @@ impl Coordination {
             .await
     }
 
-    /// [`Self::caller_permissions`] over a global snapshot the caller also
-    /// reads, so one operation never combines two versions.
+    /// The caller also reads `config`, so one operation never combines two
+    /// versions.
     pub async fn caller_permissions_from(
         &self,
         daemon: &dyn Daemon,
@@ -50,10 +46,6 @@ impl Coordination {
             .await
     }
 
-    /// The effective permissions of the space `id`, one of this machine's,
-    /// for an action in the registered repository `repository`, in whose
-    /// config a chat without a repository resolves its mode; without one,
-    /// such a chat resolves it in the global config.
     pub async fn space_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -64,7 +56,6 @@ impl Coordination {
             .await
     }
 
-    /// [`Self::space_permissions`] over a global snapshot.
     async fn space_permissions_from(
         &self,
         daemon: &dyn Daemon,
@@ -80,10 +71,6 @@ impl Coordination {
         (self.permissions_below_parent(daemon, config, &space, agent, repository)).await
     }
 
-    /// The permissions of a space another machine vouches for, for an
-    /// action in `repository`: a chat's without a repository resolves its
-    /// tree's modes in that repository's config, as on its own machine, and
-    /// any other's are those its machine computed.
     async fn vouched_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -99,10 +86,6 @@ impl Coordination {
         }
     }
 
-    /// The effective permissions of a chat without a repository whose tree
-    /// has `chain`'s modes, from the top down, for an action in
-    /// `repository`: each mode resolved in its config, no wider than the
-    /// one above, with what its `--permission` gives.
     pub async fn chained_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -126,9 +109,6 @@ impl Coordination {
         effective.context("a chat's tree has at least its own mode")
     }
 
-    /// The modes of the tree of `space`, a chat without a repository, from
-    /// the top down, which another machine resolves in the repository of
-    /// each action; none for any other space.
     pub async fn chat_modes(&self, daemon: &dyn Daemon, space: &Space) -> Result<Vec<ChainedMode>> {
         if space.repository_id().is_some() || space.worktree().is_some() {
             return Ok(Vec::new());
@@ -149,9 +129,6 @@ impl Coordination {
         Ok(chain)
     }
 
-    /// Refuse the permissions `given` sets where `caller` does not hold them
-    /// for an action in the registered repository `repository`: a caller
-    /// gives only what its own space holds.
     pub async fn ensure_caller_holds(
         &self,
         daemon: &dyn Daemon,
@@ -165,10 +142,6 @@ impl Coordination {
         given.ensure_held(&self.caller_permissions(daemon, caller, repository).await?)
     }
 
-    /// Refuse `change` to the permissions of `space`'s agent where
-    /// `giver` does not hold a value it sets, or the value a
-    /// key it drops falls back to: the space's without what its agent was
-    /// given.
     pub async fn ensure_change_held(
         &self,
         daemon: &dyn Daemon,
@@ -195,11 +168,6 @@ impl Coordination {
         change.ensure_held(&fallback, &held)
     }
 
-    /// Refuse an agent in `mode` of the space `space` names that `giver`
-    /// queues or registers with `given`, which replaces what
-    /// the space recorded, where it changes that as
-    /// [`Self::ensure_change_held`] refuses a change, with the fallback of
-    /// each key it drops in that agent's mode.
     pub async fn ensure_agent_held(
         &self,
         daemon: &dyn Daemon,
@@ -215,10 +183,6 @@ impl Coordination {
         (self.ensure_change_held(daemon, giver, &space, &change, repository.as_ref())).await
     }
 
-    /// The effective permissions an agent starting in `mode` in `workspace`
-    /// with `narrowing` has, which its launch follows before the mode is
-    /// recorded; without a mode, those of `workspace` itself, with the mode
-    /// and narrowing it recorded, which a launch without an agent follows.
     pub async fn launch_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -236,9 +200,6 @@ impl Coordination {
         (self.permissions_below_parent(daemon, &config, &space, agent, Some(&repository))).await
     }
 
-    /// The permissions of `space`'s `agent`: those of its mode, none wider
-    /// than the effective ones of the space above it, with what its
-    /// `--permission` gives.
     async fn permissions_below_parent(
         &self,
         daemon: &dyn Daemon,
@@ -251,10 +212,6 @@ impl Coordination {
         (self.agent_permissions(daemon, config, space, agent, parent, repository)).await
     }
 
-    /// The effective permissions of the space above `id`, each space's
-    /// narrowed by the one above it from the top-level space down, from
-    /// those of the first space above on another machine, as its machine
-    /// reports them.
     async fn parent_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -281,9 +238,6 @@ impl Coordination {
         Ok(effective)
     }
 
-    /// The permissions of `space`'s `agent`: those of its mode, none wider
-    /// than `parent`'s, the effective ones of the space above it, with each
-    /// key its `--permission` gives as given.
     async fn agent_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -308,14 +262,12 @@ impl Coordination {
     }
 }
 
-/// The permissions of the built-in space `id`, its mode's, which neither
-/// config nor a space above changes; none for any other space.
+/// Neither config nor a space above changes a built-in space's permissions.
 fn built_in_permissions(id: &SpaceId) -> Option<Permissions> {
     let mode = crate::config::modes::ModeName::of_built_in(id)?;
     PermissionsConfig::of_built_in_mode(&mode).map(Permissions::of_mode)
 }
 
-/// The mode `space`'s agent started in, with what its `--permission` gave.
 fn chained(space: &Space) -> ChainedMode {
     ChainedMode {
         mode: space.mode.clone(),
@@ -323,11 +275,8 @@ fn chained(space: &Space) -> ChainedMode {
     }
 }
 
-/// The mode an agent started in, with the `--permission` it started with.
 type RecordedAgent<'a> = (&'a ModeName, PermissionsConfig);
 
-/// The mode and narrowing the agent of `space` started with; none for a
-/// workspace that has had no agent.
 fn recorded_agent(space: &Space) -> Option<RecordedAgent<'_>> {
     Some((space.mode.as_ref()?, space.narrowing))
 }

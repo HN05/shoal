@@ -1,5 +1,3 @@
-//! The named checks and views that confine a scoped caller to what its
-//! scope allows.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::reach::{Need, Question, Target, Verdict};
@@ -23,9 +21,6 @@ use shoal_protocol::{
 };
 
 impl Coordination {
-    /// Put a space `caller` starts below the space `parent` names, which
-    /// its scope must reach, else below its own space. Below space 0, which
-    /// the user's own scope reaches, it is a top-level space.
     pub async fn parent_below(
         &self,
         daemon: &dyn Daemon,
@@ -41,9 +36,6 @@ impl Coordination {
         }
     }
 
-    /// Name by ID the space `named`, which `caller`'s scope must reach, as
-    /// the parent a space goes below: space 0, one here, or one another
-    /// joined machine runs.
     pub async fn reached_parent(
         &self,
         daemon: &dyn Daemon,
@@ -58,7 +50,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// The ID of space 0, which `caller`'s scope must reach.
     async fn reached_root(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<SpaceId> {
         let root = SpaceId::root();
         match self
@@ -72,9 +63,6 @@ impl Coordination {
         }
     }
 
-    /// The ID of the space `named`, for which `caller` must meet `need`:
-    /// one here, or one another joined machine runs, as the hub lists the
-    /// tree.
     pub async fn reached_space(
         &self,
         daemon: &dyn Daemon,
@@ -101,8 +89,6 @@ impl Coordination {
         Ok(id)
     }
 
-    /// Confine a copy `caller` starts to the workspaces its scope reaches,
-    /// live ones only, naming the copied one by ID from then on.
     pub async fn copy_within(
         &self,
         daemon: &dyn Daemon,
@@ -130,8 +116,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// The repositories `caller` may see: its own space's, or all of them
-    /// for space 0 and a chat without a repository.
     pub async fn visible_repositories(
         &self,
         daemon: &dyn Daemon,
@@ -144,10 +128,6 @@ impl Coordination {
         Ok(repositories)
     }
 
-    /// The other joined machines' repositories `caller` sees, with the
-    /// hub's machines: every one, or as it sees only its own repository
-    /// here, those of its own repository's origin, none while that origin
-    /// cannot be read in time; none on a machine in no hub.
     pub async fn visible_repositories_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -168,8 +148,6 @@ impl Coordination {
         Ok(Some(view))
     }
 
-    /// The repository of the caller's own space, one of this machine's;
-    /// none for space 0 and a chat without one.
     pub async fn caller_repository(&self, caller: &Caller) -> Result<Option<RepositoryId>> {
         let id = caller.space_id.clone();
         let recorded = (self.store)
@@ -181,11 +159,7 @@ impl Coordination {
         recorded.with_context(|| format!("no recorded space: {}", caller.space_id))
     }
 
-    /// Whether removing the space `selector` names at `caller`'s request
-    /// releases the user's holds of it and of the spaces below it: the
-    /// user's own request always does, and a scoped caller's once its
-    /// `user_holds` permission lets it take the holds there are. A hold the
-    /// user places after that still refuses the removal.
+    /// A hold the user places after that still refuses the removal.
     pub async fn releases_user_holds(
         &self,
         daemon: &dyn Daemon,
@@ -198,12 +172,8 @@ impl Coordination {
         (self.authorize_held_removal(daemon, caller, selector, true)).await
     }
 
-    /// Let `caller` remove the space `selector` names, releasing the user's
-    /// holds of it and of the spaces below it, as its `user_holds`
-    /// permission allows: a removal that `takes` the holds uses up its
-    /// approval, and a check before one asks for it but leaves it. Returns
-    /// whether the user holds any of them, which only a removal this
-    /// authorized releases.
+    /// A removal that `takes` the holds uses up its approval, and a check
+    /// before one asks for it but leaves it.
     pub async fn authorize_held_removal(
         &self,
         daemon: &dyn Daemon,
@@ -220,8 +190,6 @@ impl Coordination {
         Ok(true)
     }
 
-    /// Let `caller` take the user's holds of `space`, or with `takes` false
-    /// check that it may, as its `user_holds` permission allows.
     pub async fn authorize_taking_holds(
         &self,
         daemon: &dyn Daemon,
@@ -242,7 +210,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Whether the user holds the space `id` or one below it.
     async fn user_holds_below(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         for id in self.subtree(id).await? {
             if daemon.holds().user_holds(&id).await? {
@@ -252,10 +219,8 @@ impl Coordination {
         Ok(false)
     }
 
-    /// Approval request `number`, which must be routed to the caller to
-    /// decide, or one its `decide` permission lets it decide as the user
-    /// does. Only the stored routing counts; the decision rechecks it with
-    /// its grant.
+    /// Only the stored routing counts; the decision rechecks it with its
+    /// grant.
     pub async fn routed_approval(
         &self,
         daemon: &dyn Daemon,
@@ -270,11 +235,9 @@ impl Coordination {
         Ok(request)
     }
 
-    /// The spaces for which `caller` meets `need`, running or stopped, its
-    /// own subtree first, since scoped commands without a target act on the
-    /// first one, with the task spaces of the CI jobs run for them; every
-    /// space where the need takes every space. A read space removed since
-    /// its relation was read is left out, as its removal ends the relation.
+    /// The caller's own subtree comes first, since scoped commands without a
+    /// target act on the first one. A read space removed since its relation
+    /// was read is left out, as its removal ends the relation.
     pub async fn visible_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -291,8 +254,6 @@ impl Coordination {
         Ok(spaces)
     }
 
-    /// The IDs of the spaces [`Self::visible_spaces`] gives, read without
-    /// the spaces' records; none where the need takes every space.
     pub async fn visible_space_ids(
         &self,
         daemon: &dyn Daemon,
@@ -313,8 +274,6 @@ impl Coordination {
         Ok(Some(ids))
     }
 
-    /// The `agents` `caller` may restart: those of the spaces its scope
-    /// reaches but its own.
     pub async fn visible_agents(
         &self,
         daemon: &dyn Daemon,
@@ -326,7 +285,6 @@ impl Coordination {
         Ok(agents)
     }
 
-    /// The `spaces` `caller` may stop: those its scope reaches but its own.
     pub async fn spaces_below(
         &self,
         daemon: &dyn Daemon,
@@ -338,17 +296,12 @@ impl Coordination {
         Ok(spaces)
     }
 
-    /// The agent queue every caller sees: all of it, since positions,
-    /// limits and what holds an entry back are machine-wide.
+    /// All of it, since positions, limits and what holds an entry back are
+    /// machine-wide.
     pub async fn visible_queue(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
         daemon.queue().queue_entries().await
     }
 
-    /// The agent queue entries `caller` may act on: those its scope reaches,
-    /// as [`own_space_allows`] confines those of its own space. An entry
-    /// without a space of its own is reached through the spaces it is for:
-    /// a CI job through the spaces its run is for, a launch of a new space
-    /// through its parent.
     pub async fn reachable_queue(
         &self,
         daemon: &dyn Daemon,
@@ -366,8 +319,6 @@ impl Coordination {
         Ok(entries)
     }
 
-    /// Refuse the queue entry `id` unless `caller` may act on it, as
-    /// [`Self::reachable_queue`] says, such as a launch it starts itself.
     pub async fn ensure_entry_reached(
         &self,
         daemon: &dyn Daemon,
@@ -377,8 +328,6 @@ impl Coordination {
         self.reached_entry(daemon, caller, id).await.map(drop)
     }
 
-    /// The queue entry `id`, refused unless `caller` may act on it, as
-    /// [`Self::ensure_entry_reached`] refuses it.
     pub async fn reached_entry(
         &self,
         daemon: &dyn Daemon,
@@ -391,9 +340,6 @@ impl Coordination {
             .with_context(|| format!("queue entry {id} is outside this space's scope"))
     }
 
-    /// Refuse the CI job `job`, which waits in the hub's pool, unless
-    /// `caller`'s scope reaches a space its run is for, as it reaches the
-    /// job's entry once queued here.
     pub async fn ensure_job_reached(
         &self,
         daemon: &dyn Daemon,
@@ -412,9 +358,8 @@ impl Coordination {
         Ok(())
     }
 
-    /// Refuse the queue entry `id` that `caller`'s `start` names unless it
-    /// is the one launch of the existing workspace `start` reopens, whoever
-    /// queued it, which the caller could cancel and queue again.
+    /// The caller could cancel the launch and queue it again, whoever queued
+    /// it.
     pub async fn ensure_own_launch(
         &self,
         daemon: &dyn Daemon,
@@ -435,8 +380,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Refuse the workspace the launch `entry`, which left the queue,
-    /// started its agent in unless `caller`'s scope reaches it.
     pub async fn ensure_started_launch_reached(
         &self,
         daemon: &dyn Daemon,
@@ -451,10 +394,6 @@ impl Coordination {
             .await
     }
 
-    /// Confine a workspace start of `caller` to its own tree: below its own
-    /// space unless `parent` names one below it, from a copy of a workspace
-    /// it reaches, or reopening a workspace below its own, which keeps its
-    /// place.
     pub async fn confine_workspace_start(
         &self,
         daemon: &dyn Daemon,
@@ -471,9 +410,6 @@ impl Coordination {
         OutsideReach::together([source, placed])
     }
 
-    /// Confine what a workspace start of `caller` opens to its own tree: a
-    /// copy of a workspace it reaches, or a workspace below its own that it
-    /// reopens.
     pub async fn confine_workspace_source(
         &self,
         daemon: &dyn Daemon,
@@ -490,9 +426,6 @@ impl Coordination {
         }
     }
 
-    /// The workspace below `caller`'s own space, which its scope reaches,
-    /// whose worker it queues in `mode`, the default mode without one,
-    /// refused with `given` permissions the caller does not hold.
     pub async fn worker_target<'a>(
         &self,
         daemon: &dyn Daemon,
@@ -509,9 +442,6 @@ impl Coordination {
         Ok(workspace)
     }
 
-    /// The caller's own repository, which `repository` must select, or
-    /// for a chat without a repository, whose own is every registered one,
-    /// the one it selects; `refusal` says why another is refused.
     pub async fn own_repository(
         &self,
         daemon: &dyn Daemon,
@@ -530,9 +460,8 @@ impl Coordination {
     }
 }
 
-/// The task spaces of the CI jobs whose runs are for a space `seen` takes,
-/// which a caller reaches as it reaches their entries. The task spaces
-/// themselves sit below the system space, which no scope reaches.
+/// The task spaces themselves sit below the system space, which no scope
+/// reaches.
 async fn job_spaces(daemon: &dyn Daemon, seen: impl Fn(&SpaceId) -> bool) -> Result<Vec<SpaceId>> {
     let entries = daemon.queue().queue_entries().await?.into_iter();
     Ok(entries
@@ -541,16 +470,12 @@ async fn job_spaces(daemon: &dyn Daemon, seen: impl Fn(&SpaceId) -> bool) -> Res
         .collect())
 }
 
-/// Whether a caller of the space `own` may act on `entry` as far as its own
-/// space goes: an entry of another space, or a command its own `shoal run`
-/// queued. Its own agent's launches and restores are for the spaces above
-/// it, as a stopped agent restores only from there.
+/// Its own agent's launches and restores are for the spaces above it, as a
+/// stopped agent restores only from there.
 fn own_space_allows(entry: &QueueEntry, own: &SpaceId) -> bool {
     entry.kind == QueueKind::Command || entry.space() != Some(own)
 }
 
-/// The spaces through which a scope reaches `entry`: its own, the spaces a
-/// CI job's run is for, or a new space's launch's parent among `parents`.
 fn reached_through<'a>(
     entry: &'a QueueEntry,
     parents: &'a HashMap<QueueEntryId, SpaceId>,
@@ -565,8 +490,6 @@ fn reached_through<'a>(
     spaces.into_iter()
 }
 
-/// Order `spaces` with the space `own` first, then the spaces below it, then
-/// the rest, each part in its order before.
 pub fn own_subtree_first(spaces: &mut [Space], own: &SpaceId) {
     let parents: HashMap<SpaceId, SpaceId> = (spaces.iter())
         .filter_map(|space| Some((space.id.clone(), space.parent.as_ref()?.id.clone())))
@@ -579,8 +502,7 @@ pub fn own_subtree_first(spaces: &mut [Space], own: &SpaceId) {
     spaces.sort_by_cached_key(|space| rank(&space.id));
 }
 
-/// Whether the space `id` lies below `own` through `parents`, each space's
-/// parent. A tree has no more levels than spaces, which bounds a cycle.
+/// A tree has no more levels than spaces, which bounds a cycle.
 fn below(parents: &HashMap<SpaceId, SpaceId>, id: &SpaceId, own: &SpaceId) -> bool {
     let mut above = parents.get(id);
     for _ in 0..=parents.len() {

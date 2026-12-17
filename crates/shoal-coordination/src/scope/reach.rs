@@ -1,6 +1,3 @@
-//! Whether a caller reads and whether it controls a space, as
-//! [`Stances::answer`] decides from the daemon's state. Another machine
-//! vouches for its own callers' answers.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_daemon_base::callers::reach::worktrees::{
@@ -22,10 +19,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadSpace;
 
 impl Coordination {
-    /// What `caller` holds toward each question: the answers its machine
-    /// vouches for, else its `Requester` answers and its space's
-    /// permissions, which its mode resolves in the global config for a chat
-    /// without a repository.
     pub async fn stances(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Stances> {
         if let Some(vouched) = &caller.vouched {
             return Ok(Stances::vouched(vouched));
@@ -37,9 +30,7 @@ impl Coordination {
         }))
     }
 
-    /// `caller` without the spaces an approval let its command take for a
-    /// question once that question's permission no longer proposes, as a
-    /// config change may revoke an approval's actions while its command
+    /// A config change may revoke an approval's actions while its command
     /// runs.
     pub(super) async fn honoring_reach(
         &self,
@@ -66,8 +57,6 @@ impl Coordination {
         Ok(caller)
     }
 
-    /// The answer to `question` for `caller` and the space `id`, through
-    /// the spaces above it on other machines too.
     pub async fn answer(
         &self,
         daemon: &dyn Daemon,
@@ -89,8 +78,6 @@ impl Coordination {
         Ok(stances.answer(question, here.or(elsewhere)))
     }
 
-    /// What a request of `caller` that needs `need` of the space `id` may
-    /// do there, through the spaces above it on other machines too.
     pub async fn meets(
         &self,
         daemon: &dyn Daemon,
@@ -117,9 +104,6 @@ impl Coordination {
         Ok(stances.meets(need, target))
     }
 
-    /// What a request of `caller` that needs `need` of the space `id`,
-    /// which another joined machine runs, may do there, as the hub lists the
-    /// tree.
     pub(super) async fn meets_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -144,9 +128,8 @@ impl Coordination {
         }
     }
 
-    /// Refuse `caller` the space `selector` names unless its request meets
-    /// `need` there, and name the space by ID. A caller's own space on
-    /// another machine, which vouches for it, is its own.
+    /// A caller's own space on another machine, which vouches for it, is its
+    /// own.
     pub async fn confine(
         &self,
         daemon: &dyn Daemon,
@@ -164,8 +147,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Refuse `caller` the space `id`, named `named`, unless its request
-    /// meets `need` there.
     pub async fn ensure_meets(
         &self,
         daemon: &dyn Daemon,
@@ -178,10 +159,6 @@ impl Coordination {
         self.enforce_verdict(daemon, id, named, verdict).await
     }
 
-    /// What `verdict` lets a request in the space `id`, named `named`, do:
-    /// go on, or be refused as one its command may ask to take where the
-    /// verdict asks, else naming who coordinates a space the caller reads
-    /// but may not control.
     pub(super) async fn enforce_verdict(
         &self,
         daemon: &dyn Daemon,
@@ -202,8 +179,6 @@ impl Coordination {
         })
     }
 
-    /// Whether `caller` answers yes to `question` for `reached`: a space,
-    /// or a worktree as [`Self::worktree_decision`] decides.
     pub async fn reaches_target(
         &self,
         daemon: &dyn Daemon,
@@ -220,8 +195,6 @@ impl Coordination {
         }
     }
 
-    /// What `caller` may do with `worktree` for `question`: read it, or
-    /// control it, which write access and holds need.
     pub async fn worktree_decision(
         &self,
         daemon: &dyn Daemon,
@@ -237,9 +210,6 @@ impl Coordination {
         })
     }
 
-    /// Refuse `caller` what needs `worktree`, saying `message`, unless it
-    /// answers yes to `question` for it: as one its command may ask to take,
-    /// by the worktree's ID, where its permission for the question proposes.
     pub async fn ensure_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -252,10 +222,6 @@ impl Coordination {
         enforced(decision.await?, message)
     }
 
-    /// Refuse `caller` removing `worktree` for every space unless it reads
-    /// the worktree and controls each space that holds it: as one its
-    /// command may ask to take where its permissions propose. A holder it
-    /// may not control releases the worktree itself.
     pub async fn ensure_removes_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -282,9 +248,6 @@ impl Coordination {
         }
     }
 
-    /// Refuse `caller`, saying `message`, unless it controls one of the
-    /// spaces `ids`: as one its command may ask to take for the first it
-    /// could ask for, where its permissions propose.
     pub async fn ensure_controls_one(
         &self,
         daemon: &dyn Daemon,
@@ -306,10 +269,6 @@ impl Coordination {
         }
     }
 
-    /// Refuse `caller` giving the space `to` an `access` to `worktree`,
-    /// holding it when `hold`, saying `message`, unless it controls that
-    /// space and has what it gives: as one its command may ask to take
-    /// where its permissions propose.
     pub async fn ensure_gives_access(
         &self,
         daemon: &dyn Daemon,
@@ -329,8 +288,6 @@ impl Coordination {
         enforced(stances.gives_access(&accessed, &giving), message)
     }
 
-    /// `worktree`, with where each space with access to it lies for
-    /// `caller` and what its command's approvals take of the worktree.
     pub async fn accessed_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -349,8 +306,6 @@ impl Coordination {
         })
     }
 
-    /// Where the space `id` lies for `caller`, in this machine's tree and
-    /// through the spaces above it on other machines.
     async fn placement(
         &self,
         daemon: &dyn Daemon,
@@ -361,7 +316,6 @@ impl Coordination {
         Ok(here.or(self.placement_elsewhere(daemon, caller, id).await))
     }
 
-    /// Where the space `id` lies for `caller` in this machine's tree.
     async fn placement_here(&self, caller: &Caller, id: &SpaceId) -> Result<Placement> {
         let mut placement = Placement {
             own_subtree: self.within_subtree(&caller.space_id, id).await?,
@@ -380,8 +334,6 @@ impl Coordination {
         Ok(placement)
     }
 
-    /// Where the space `id` lies for `caller` through the spaces above it on
-    /// other machines.
     async fn placement_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -397,7 +349,6 @@ impl Coordination {
         }
     }
 
-    /// Whether `caller` answers yes to `question` for the space `id`.
     pub async fn reaches(
         &self,
         daemon: &dyn Daemon,
@@ -408,9 +359,6 @@ impl Coordination {
         Ok(self.answer(daemon, caller, id, question).await? == Answer::Yes)
     }
 
-    /// Refuse `caller` the space `selector` names unless it answers yes to
-    /// `question` for it, before it asks approval for an action there; none
-    /// names no space.
     pub async fn ensure_selected_reached(
         &self,
         daemon: &dyn Daemon,
@@ -427,7 +375,6 @@ impl Coordination {
         }
     }
 
-    /// Refuse `caller` the `space` it does not answer yes to `question` for.
     pub async fn ensure_reaches(
         &self,
         daemon: &dyn Daemon,
@@ -440,9 +387,6 @@ impl Coordination {
             .await
     }
 
-    /// Refuse `caller` what needs the space `id`, saying `message`, unless
-    /// it answers yes to `question` for it: as one its command may ask to
-    /// take where its permission for the question proposes.
     pub async fn ensure_reaches_named(
         &self,
         daemon: &dyn Daemon,
@@ -459,11 +403,6 @@ impl Coordination {
         }
     }
 
-    /// The refusal, saying `message`, of what needs the space `id`, for
-    /// which `caller` does not answer yes to `question`: one its command
-    /// may ask to take, naming the space by ID, where its permission for
-    /// the question is `propose`, else one that names who coordinates a
-    /// space it reads but may not control.
     pub async fn outside_scope(
         &self,
         daemon: &dyn Daemon,
@@ -477,9 +416,6 @@ impl Coordination {
             .await
     }
 
-    /// The refusal `answer` gives to `question` for the space `id`, saying
-    /// `message`, which names the coordinator of a space `caller` reads
-    /// but may not control.
     async fn refusal_of(
         &self,
         daemon: &dyn Daemon,
@@ -498,9 +434,6 @@ impl Coordination {
         })
     }
 
-    /// `message`, naming who coordinates the space `id`, the party that
-    /// takes what the daemon reports of it, or `message` alone where that
-    /// party cannot be read.
     async fn naming_coordinator(
         &self,
         daemon: &dyn Daemon,
@@ -517,8 +450,6 @@ impl Coordination {
     }
 }
 
-/// What `decision` lets a request do: go on, or be refused saying
-/// `message`, as one its command may ask to take for what the decision asks.
 fn enforced(decision: Decision, message: String) -> Result<()> {
     match decision {
         Decision::Yes => Ok(()),
@@ -527,8 +458,6 @@ fn enforced(decision: Decision, message: String) -> Result<()> {
     }
 }
 
-/// `message`, which refuses control of a space the caller reads, naming
-/// the space's `coordinator`, none for the user, whom to ask instead.
 fn coordinating(message: String, coordinator: Option<&ThreadSpace>) -> String {
     match coordinator {
         Some(coordinator) => format!("{message}; space {} coordinates it", coordinator.label()),
@@ -536,8 +465,6 @@ fn coordinating(message: String, coordinator: Option<&ThreadSpace>) -> String {
     }
 }
 
-/// The refusal `answer` gives to `question` for the space `id`, saying
-/// `message`, without naming a coordinator.
 fn refusal(answer: Answer, question: Question, id: &SpaceId, message: String) -> anyhow::Error {
     match answer {
         Answer::Ask(_) => OutsideReach::asking(question, id.clone(), &message).into(),
@@ -545,12 +472,10 @@ fn refusal(answer: Answer, question: Question, id: &SpaceId, message: String) ->
     }
 }
 
-/// That the worktree of the space `named` is outside the caller's scope.
 pub fn unreached_worktree(named: &impl std::fmt::Display) -> String {
     format!("the worktree of space {named} is outside this space's scope")
 }
 
-/// That the space a request names `named` is outside the caller's scope.
 pub fn unreached(named: &impl std::fmt::Display) -> String {
     Reason::Outside.message(named)
 }
