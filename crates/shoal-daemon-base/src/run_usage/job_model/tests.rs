@@ -350,6 +350,34 @@ fn counted(model: &JobModel, jobs: u32) -> u64 {
     model.counted(jobs, model.per_job)
 }
 
+/// What admission counts a run of `rust` at `jobs` at from `keys`: by its
+/// model where its runs make one, else at its whole estimate; none while
+/// that is unknown.
+fn counted_next(keys: &Keys, jobs: u32) -> Option<u64> {
+    let key = command("rust");
+    match job_model(keys, &key) {
+        Some(model) => Some(counted(&model, jobs)),
+        None => super::super::estimates::estimate(keys, &key).map(|estimate| estimate.memory),
+    }
+}
+
+#[test]
+fn a_stop_that_pushes_the_fit_out_of_its_window_leaves_the_whole_estimate_above_it() {
+    let mut runs = vec![("rust", Some(1), Observation::Exact(6 * GIB)); 3];
+    runs.extend(vec![
+        ("rust", Some(1), Observation::AtLeast(7 * GIB));
+        OBSERVED_RUNS - 3
+    ]);
+    let mut keys = Keys(runs);
+    assert!(job_model(&keys, &command("rust")).is_some());
+    keys.0
+        .push(("rust", Some(1), Observation::AtLeast(30 * GIB)));
+
+    assert_eq!(job_model(&keys, &command("rust")), None);
+    let next = counted_next(&keys, 1);
+    assert!(next.is_some_and(|next| next >= 30 * GIB), "{next:?}");
+}
+
 fn histories() -> impl proptest::strategy::Strategy<Value = Keys> {
     use proptest::prelude::*;
     let run = (1..16u32, any::<bool>(), 0..32 * GIB).prop_map(|(jobs, whole, peak)| {
@@ -365,8 +393,8 @@ fn histories() -> impl proptest::strategy::Strategy<Value = Keys> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A run stopped past what the model counted it at never leaves the
-    /// next model below its peak at its jobs.
+    /// A run stopped past what the model counted it at never leaves what
+    /// admission counts it at next below its peak at its jobs.
     #[test]
     fn a_stop_past_the_model_never_leaves_it_below_that_peak(
         mut keys in histories(),
@@ -379,9 +407,8 @@ proptest::proptest! {
         let peak = counted(&model, jobs) + over;
         keys.0.push(("rust", Some(jobs), Observation::AtLeast(peak)));
 
-        let next = job_model(&keys, &command("rust"));
+        let next = counted_next(&keys, jobs);
 
-        let next = next.expect("a stop keeps the runs a model read");
-        proptest::prop_assert!(counted(&next, jobs) >= peak, "{next:?} below {peak}");
+        proptest::prop_assert!(next.is_none_or(|next| next >= peak), "{next:?} below {peak}");
     }
 }
