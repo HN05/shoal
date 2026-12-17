@@ -27,6 +27,7 @@ shoal-core.workspace = true
 shoal-http.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
+shoal-rex.workspace = true
 shoal-subprocess.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }

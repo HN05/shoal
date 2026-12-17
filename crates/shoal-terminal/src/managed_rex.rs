@@ -15,8 +15,7 @@ use anyhow::{Context, Result, ensure};
 use shoal_http::Client;
 
 use release::{Release, verify};
-
-pub const API_REVISION: u64 = 31;
+use shoal_rex::API_REVISION;
 
 pub(crate) const PROGRAM: &str = if cfg!(target_os = "macos") {
     release::MAC_PROGRAM

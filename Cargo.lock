@@ -5820,6 +5820,7 @@ dependencies = [
  "shoal-http",
  "shoal-ids",
  "shoal-protocol",
+ "shoal-rex",
  "shoal-subprocess",
  "tempfile",
  "tokio",
