@@ -1,4 +1,3 @@
-//! The records of code references.
 use std::collections::{BTreeSet, HashMap};
 
 use anyhow::Result;
@@ -20,8 +19,6 @@ use crate::threads::PostKind;
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// A place in code a post points at, which goes with the post and with
-    /// the repository its file belongs to.
     pub(crate) CodeKind(StoredCode) kind thread_code {
         const REFERENCES: &'static [Reference<StoredCode>] = &[
             Reference::kind::<PostKind>(
@@ -54,27 +51,21 @@ shoal_store::stored_record! {
     samples = tests::records();
 }
 
-/// The references of each post.
 const BY_POST: Index<StoredCode> = Index {
     name: "by_post",
     key: |code| Some(ids::key(code.post_id)),
 };
 
-/// The references into the worktree of each space.
 const BY_SPACE: Index<StoredCode> = Index {
     name: "by_space",
     key: |code| Some(Key::new(code.space_id.as_str())),
 };
 
-/// The references into each repository.
 const BY_REPOSITORY: Index<StoredCode> = Index {
     name: "by_repository",
     key: |code| Some(Key::new(code.repository_id.as_str())),
 };
 
-/// What a code reference's record holds: the space it was made in, the
-/// file and versions it points at, the snippet of its lines, and where
-/// following took them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCode {
     pub(super) id: i64,
@@ -85,7 +76,7 @@ pub(crate) struct StoredCode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) commit: Option<CommitId>,
     pub(super) path: String,
-    /// The lines it points at, none for a whole file.
+    /// None for a whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) lines: Option<Lines>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,8 +92,6 @@ pub(crate) struct StoredCode {
 }
 
 impl StoredCode {
-    /// The reference as the protocol shows it, its space as this machine
-    /// names it now while it has the space's record.
     fn code_ref(&self, db: &Read<'_>) -> Result<CodeRef> {
         let mut space = crate::threads::thread_space(db, &self.space_id)?;
         space.name = space.name.or_else(|| Some(self.space_name.clone()));
@@ -126,7 +115,6 @@ impl StoredCode {
     }
 }
 
-/// The references of the posts `posts`, by post, each post's in order.
 pub(crate) fn of_posts(read: &Read<'_>, posts: &[i64]) -> Result<HashMap<i64, Vec<CodeRef>>> {
     let mut by_post: HashMap<i64, Vec<CodeRef>> = HashMap::new();
     for post in posts {
@@ -137,8 +125,6 @@ pub(crate) fn of_posts(read: &Read<'_>, posts: &[i64]) -> Result<HashMap<i64, Ve
     Ok(by_post)
 }
 
-/// Record `new` as a reference of the post `post`, followed to where it was
-/// made.
 pub(crate) fn insert(tx: &Write<'_>, post: i64, new: &NewCode) {
     let code = StoredCode {
         id: kind_ids::next(tx, &CodeWriter::new()),
@@ -159,8 +145,6 @@ pub(crate) fn insert(tx: &Write<'_>, post: i64, new: &NewCode) {
     tx.put(&CodeWriter::new(), code);
 }
 
-/// Move the reference `id` to `latest` in `state`, unless it was followed
-/// from `from` meanwhile; whether it moved.
 pub(super) fn follow(
     tx: &Write<'_>,
     id: i64,
@@ -185,8 +169,6 @@ pub(super) fn follow(
     Ok(true)
 }
 
-/// Every file version the references and edits in the worktree of the
-/// space `space` keep.
 pub(super) fn kept(state: &State, space: &SpaceId) -> Vec<String> {
     let references = (state.find::<CodeKind>(&BY_SPACE, &Key::new(space.as_str())))
         .cloned()
@@ -195,8 +177,6 @@ pub(super) fn kept(state: &State, space: &SpaceId) -> Vec<String> {
     versions(references, edits)
 }
 
-/// The file versions `references` and the versions `edits` keep, each
-/// once, in order.
 fn versions(references: Vec<StoredCode>, edits: Vec<String>) -> Vec<String> {
     let kept = (references.into_iter())
         .flat_map(|code| [code.blob, code.latest_blob])
@@ -205,8 +185,6 @@ fn versions(references: Vec<StoredCode>, edits: Vec<String>) -> Vec<String> {
     kept.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// The spaces whose references or edits keep file versions in the
-/// repository `repository`.
 pub(super) fn spaces_in(state: &State, repository: &RepositoryId) -> Vec<SpaceId> {
     let mut spaces: BTreeSet<SpaceId> = (state
         .find::<CodeKind>(&BY_REPOSITORY, &Key::new(repository.as_str())))
@@ -216,8 +194,7 @@ pub(super) fn spaces_in(state: &State, repository: &RepositoryId) -> Vec<SpaceId
     spaces.into_iter().collect()
 }
 
-/// Whether code last followed to `path` at `blob` is still where `from`
-/// says, so that following it on from there loses no move made meanwhile.
+/// Following on from `from` must lose no move made meanwhile.
 pub(crate) fn followed_from(path: &str, blob: Option<&String>, from: &CodeAt) -> bool {
     path == from.path && blob == from.blob.as_ref()
 }

@@ -1,6 +1,5 @@
-//! Keeping the file versions code references point at: each space's ref
-//! in its repository holds exactly the versions its references keep, and
-//! goes with the last of them.
+//! Each space's ref in its repository holds exactly the versions its
+//! references keep, and goes with the last of them.
 use crate::{Coordination, daemon::Daemon};
 use std::collections::BTreeSet;
 
@@ -11,9 +10,8 @@ use super::records;
 use crate::{git, model::Repository};
 
 impl Coordination {
-    /// Point the ref of each of `spaces`, in the repository `repository`,
-    /// at the versions its references keep now. A failure leaves the
-    /// versions to the next expiry pass, which writes the refs again.
+    /// A failure leaves the versions to the next expiry pass, which writes
+    /// the refs again.
     pub async fn keep_code_versions(
         &self,
         daemon: &dyn Daemon,
@@ -36,10 +34,8 @@ impl Coordination {
         }
     }
 
-    /// Point the ref of the space `space` in `repo` at the versions its
-    /// references keep, deleting it once they keep none; whether it
-    /// changed. The caller holds the checkpoints gate, which orders refs
-    /// against expiry.
+    /// The caller holds the checkpoints gate, which orders refs against
+    /// expiry.
     async fn keep_versions_of(&self, repo: &Repository, space: &SpaceId) -> Result<bool> {
         let reference = git::code_versions::reference(space.as_str());
         let id = space.clone();
@@ -47,9 +43,8 @@ impl Coordination {
         git::code_versions::keep(&repo.path, &reference, &blobs).await
     }
 
-    /// Write the ref of every space with versions in `repo` again, after
-    /// expiry deleted the threads of some, under the checkpoints gate the
-    /// caller holds; whether one changed, which leaves versions to prune.
+    /// The caller holds the checkpoints gate. Returns whether a ref changed,
+    /// which leaves versions to prune.
     pub async fn expire_code_versions(&self, repo: &Repository) -> Result<bool> {
         let repository = repo.id.clone();
         let recorded = records::spaces_in(&self.store.state(), &repository);

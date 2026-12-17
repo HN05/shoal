@@ -11,7 +11,6 @@ use crate::threads::tests::{Tree, alerts, caller, full, open, post, tree};
 
 const PARSER: &str = "fn parse() {\n    tokens()\n}\n\nfn tokens() {}\n";
 
-/// `parse.rs` written into `workspace`'s worktree; its path.
 fn parser(workspace: &Workspace) -> PathBuf {
     let path = workspace.path.join("parse.rs");
     fs::write(&path, PARSER).unwrap();
@@ -26,7 +25,6 @@ fn at(path: PathBuf, lines: &str) -> NewCodeRef {
     }
 }
 
-/// Open a thread from the child about `lines` of its parser; its number.
 async fn about_parser(tree: &Tree, lines: &str) -> ThreadNumber {
     let (fixture, child) = (&tree.fixture, caller(&tree.child));
     let thread = open(fixture, &child, None).await;
@@ -45,7 +43,6 @@ async fn about_parser(tree: &Tree, lines: &str) -> ThreadNumber {
     full(&thread)
 }
 
-/// Where the first reference of the thread `number` is now, and its state.
 async fn followed(tree: &Tree, number: ThreadNumber) -> (String, CodeState) {
     let fixture = &tree.fixture;
     let user = Caller::root();
@@ -90,7 +87,6 @@ async fn code_outside_the_caller_s_scope_is_refused() {
         .await;
     let refused = posted.unwrap_err().to_string();
     assert!(refused.contains("has 5 lines"), "{refused}");
-    // A client sends lines as numbers, which may run backwards.
     let backwards = vec![NewCodeRef {
         lines: Some(Lines { start: 3, end: 1 }),
         ..at(parser(&tree.child), "1")
@@ -140,7 +136,6 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
     };
     assert_eq!(opening.post.text, "Implement lex");
     assert_eq!(opening.code[0].snippet.as_deref(), Some("    todo!()"));
-    // The holder's own worktree needs no space named.
     let received = alerts(fixture, &tree.child).await;
     assert!(received[0].contains("Code: lexer.rs:2\n"), "{received:?}");
     let shown = fixture.coordination.thread(
@@ -204,7 +199,6 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
         )
         .await
         .unwrap();
-    // The version the first was last followed to is gone from Git.
     let broken = posted.posts[0].code[0].clone();
     fixture
         .store()
@@ -237,7 +231,6 @@ async fn a_thread_whose_opening_post_is_refused_is_never_opened() {
     let (fixture, child) = (&tree.fixture, caller(&tree.child));
     let long = tree.child.path.join("long.rs");
     fs::write(&long, format!("// {}\n", "x".repeat(97)).repeat(20)).unwrap();
-    // Each snippet takes 2 KiB, and together they outgrow a thread.
     let code = (0..40).map(|_| at(long.clone(), "1-20")).collect();
     let opened = fixture
         .coordination
@@ -267,7 +260,6 @@ async fn a_thread_whose_opening_post_is_refused_is_never_opened() {
 #[tokio::test]
 async fn a_listing_follows_only_the_threads_it_returns() {
     let tree = tree().await;
-    // The child's coordinator holds it, so it is not the user's turn.
     let number = about_parser(&tree, "5").await;
     let file = tree.child.path.join("parse.rs");
     fs::write(&file, format!("use x;\n{PARSER}")).unwrap();
