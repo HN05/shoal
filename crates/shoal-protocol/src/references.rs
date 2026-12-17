@@ -3,7 +3,7 @@
 use pulldown_cmark::{CodeBlockKind, Event, Tag, TagEnd};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_selectors::{Kind, Query, Reader, Selector};
+use shoal_selectors::{Bracketed, Kind, Query, Reader, Selector};
 
 use crate::code::CodeRef;
 
@@ -183,13 +183,22 @@ pub fn read_by(references: Vec<Reference>, reader: &Reader) -> Vec<Reference> {
 /// as written.
 pub fn rendered(text: &str, references: &[Reference]) -> String {
     let mentions: Vec<&Mention> = references.iter().filter_map(Reference::mention).collect();
-    rendered_with(text, &mentions, Mention::text)
+    rendered_plain(text, &mentions)
 }
 
 /// [`rendered`], for the mentions alone.
 pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
     let mentions: Vec<&Mention> = mentions.iter().collect();
-    rendered_with(text, &mentions, Mention::text)
+    rendered_plain(text, &mentions)
+}
+
+/// `text` with each reference a mention of `mentions` stands for written
+/// out, and each escaped `\[[selector]]` without its backslash.
+fn rendered_plain(text: &str, mentions: &[&Mention]) -> String {
+    rendered_with(text, |bracketed| match bracketed.escaped {
+        true => Some(text[bracketed.span.start + 1..bracketed.span.end].to_owned()),
+        false => mentioned(mentions, bracketed.selector).map(Mention::text),
+    })
 }
 
 /// `text` with each `[[selector]]` that a mention of `mentions` stands for
@@ -200,18 +209,22 @@ pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
 /// fence it leaves open, and ends its paragraph after a backtick that pairs
 /// with none, so that it is code exactly where it was after the alert
 /// writes another text after it; [`labelled`] writes it after its author.
-/// Adds the mentions it writes to `quoted`.
+/// It escapes each `[[selector]]` none of `mentions` stands for, so that a
+/// key the alert gives another text's reference cannot name it. Adds the
+/// mentions it writes to `quoted`.
 pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> String {
     let keys: Vec<(&str, String)> = (mentions.iter())
         .map(|mention| (mention.written.as_str(), quoted_key(mention, quoted)))
         .collect();
-    let mentions: Vec<&Mention> = mentions.iter().collect();
-    let quoted = rendered_with(text, &mentions, |mention| {
-        let key = keys.iter().find(|(written, _)| *written == mention.written);
-        format!(
-            "[[{}]]",
-            key.map_or(mention.written.as_str(), |(_, key)| key)
-        )
+    let quoted = rendered_with(text, |bracketed| match bracketed.escaped {
+        true => None,
+        false => match keys
+            .iter()
+            .find(|(written, _)| *written == bracketed.selector)
+        {
+            Some((_, key)) => Some(format!("[[{key}]]")),
+            None => Some(format!("\\{}", &text[bracketed.span.clone()])),
+        },
     });
     paragraph_ended(fence_closed(quoted))
 }
@@ -313,22 +326,26 @@ impl Mention {
     }
 }
 
-fn rendered_with(text: &str, mentions: &[&Mention], render: impl Fn(&Mention) -> String) -> String {
-    if mentions.is_empty() {
-        return text.to_owned();
-    }
+fn rendered_with(text: &str, render: impl Fn(&Bracketed) -> Option<String>) -> String {
     let mut rendered = String::with_capacity(text.len());
     let mut copied = 0;
-    for (span, selector) in shoal_selectors::reference_spans(text) {
-        let Some(mention) = mentions.iter().find(|mention| mention.written == selector) else {
+    for bracketed in shoal_selectors::bracketed_spans(text) {
+        let Some(replacement) = render(&bracketed) else {
             continue;
         };
-        rendered.push_str(&text[copied..span.start]);
-        rendered.push_str(&render(mention));
-        copied = span.end;
+        rendered.push_str(&text[copied..bracketed.span.start]);
+        rendered.push_str(&replacement);
+        copied = bracketed.span.end;
     }
     rendered.push_str(&text[copied..]);
     rendered
+}
+
+fn mentioned<'a>(mentions: &[&'a Mention], selector: &str) -> Option<&'a Mention> {
+    mentions
+        .iter()
+        .copied()
+        .find(|mention| mention.written == selector)
 }
 
 #[cfg(test)]

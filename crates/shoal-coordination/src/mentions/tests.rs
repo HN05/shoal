@@ -369,3 +369,65 @@ async fn a_text_written_in_plain_text_parses_no_reference_whatever_brackets_it_h
         (text, 0)
     );
 }
+
+/// A thread whose one post, which the child wrote as plain text, holds
+/// `[[r12/pr42]]` as text.
+async fn thread_with_a_plain_bracket(tree: &Tree) -> Thread {
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    let posted = tree.fixture.coordination.post_to_thread(
+        &*tree.fixture.daemon,
+        &child,
+        full(&thread),
+        post("Not [[r12/pr42]]"),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        &WrittenIn::PlainText,
+    );
+    posted.await.unwrap()
+}
+
+fn assert_the_plain_bracket_stays_text(received: &[String]) {
+    assert!(
+        received.iter().any(|alert| {
+            alert.contains("Not [[r12/pr42]]") && alert.contains("See r12/pr42 (Fix login, open)")
+        }),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_invites_note_leaves_a_quoted_posts_plain_bracket_as_text() {
+    let tree = one_pr_tree().await;
+    let thread = thread_with_a_plain_bracket(&tree).await;
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        Some("See [[pr42]]".into()),
+        &WrittenIn::HERE,
+    );
+    invite.await.unwrap();
+    assert_the_plain_bracket_stays_text(&rendered_alerts(&tree.fixture, &tree.sibling.id));
+}
+
+#[tokio::test]
+async fn a_forwards_note_leaves_a_quoted_posts_plain_bracket_as_text() {
+    let tree = one_pr_tree().await;
+    let thread = thread_with_a_plain_bracket(&tree).await;
+    let (parent, sibling) = (caller(&tree.parent), SpaceSelector::id(&tree.sibling.id));
+    let forward = tree.fixture.coordination.forward_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        Some(&sibling),
+        Some("See [[pr42]]".into()),
+        false,
+        &WrittenIn::HERE,
+    );
+    forward.await.unwrap();
+    assert_the_plain_bracket_stays_text(&rendered_alerts(&tree.fixture, &tree.sibling.id));
+}

@@ -50,8 +50,25 @@ pub fn references(text: &str) -> Result<Vec<Written>, Refusal> {
 
 /// Each `[[selector]]` in `text` outside Markdown code, with its byte range
 /// and the selector it encloses. A selector is nonempty and holds no
-/// whitespace and no bracket, so other bracketed text is no reference.
+/// whitespace and no bracket, so other bracketed text is no reference, and
+/// one a backslash escapes, as `\[[selector]]`, is text.
 pub fn reference_spans(text: &str) -> impl Iterator<Item = (Range<usize>, &str)> {
+    (bracketed_spans(text).filter(|bracketed| !bracketed.escaped))
+        .map(|bracketed| (bracketed.span, bracketed.selector))
+}
+
+/// A `[[selector]]` outside Markdown code: its byte range, the backslash
+/// that escapes it included, and the selector it encloses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bracketed<'a> {
+    pub span: Range<usize>,
+    pub selector: &'a str,
+    /// A backslash before it makes it text, as Markdown's escape does.
+    pub escaped: bool,
+}
+
+/// Each `[[selector]]` in `text` outside Markdown code, escaped or not.
+pub fn bracketed_spans(text: &str) -> impl Iterator<Item = Bracketed<'_>> {
     let code = code_ranges(text);
     let mut at = 0;
     std::iter::from_fn(move || {
@@ -65,13 +82,26 @@ pub fn reference_spans(text: &str) -> impl Iterator<Item = (Range<usize>, &str)>
                 Some(reference) => {
                     at = start + reference.len();
                     let selector = &reference[OPEN.len()..reference.len() - CLOSE.len()];
-                    return Some((start..at, selector));
+                    let escaped = escaped_at(text, start);
+                    let from = if escaped { start - 1 } else { start };
+                    return Some(Bracketed {
+                        span: from..at,
+                        selector,
+                        escaped,
+                    });
                 }
                 None => at = start + 1,
             }
         }
         None
     })
+}
+
+/// Whether an odd run of backslashes ends just before `at`, which escapes
+/// the character there.
+fn escaped_at(text: &str, at: usize) -> bool {
+    let backslashes = text[..at].bytes().rev().take_while(|byte| *byte == b'\\');
+    backslashes.count() % 2 == 1
 }
 
 /// The reference that starts `text`, brackets included.

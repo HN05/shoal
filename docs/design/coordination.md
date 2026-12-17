@@ -509,8 +509,9 @@ a post's references in one list.
 
 A post's or an alert's text names an entity with a selector between double
 brackets: `[[t5]]`, `[[r12/pr42]]`, `[[s3/s:-done]]` or `[[pr.]]`. Bare text,
-and a selector inside Markdown code, is never a reference, so a writer can
-still quote the syntax. `shoal-selectors` parses them.
+a selector inside Markdown code and one a backslash escapes, as
+`\[[pr42]]`, is never a reference, so a writer can still quote the syntax.
+`shoal-selectors` parses them.
 
 Shoal resolves the references when the text is written, through
 `shoal-resolver` in the writer's context: `t5` is the writer's space's thread,
@@ -533,13 +534,16 @@ number where its space numbers the thread. A thread's reader gets them when it r
 thread, and an alert's recipient when it reads the alert. An alert that
 quotes several posts, such as one that brings a forwarded or invited party
 into a thread, writes each quoted reference by its whole selector, so two
-writers' `[[t5]]` stay two threads. Two alerts with the same text but
-different references are two alerts.
+writers' `[[t5]]` stay two threads. It escapes a quoted post's brackets
+that name nothing, such as those of a post recorded without resolving its
+references, so a quoted reference by the same whole selector cannot give
+them its entity. Two alerts with the same text but different references are
+two alerts.
 
 `shoal-protocol` renders a text with its references as plain text, which the
 CLI, Quay and the hooks that deliver alerts to agents share: each `[[selector]]`
 becomes the selector the reader reads, with what it named, such as
-`pr42 (Fix login, open)`. A post, note, comment or alert sent to another
+`pr42 (Fix login, open)`, and an escaped one drops its backslash. A post, note, comment or alert sent to another
 machine's space, or an alert passed up to a coordinator there, goes there
 rendered with whole selectors, since that machine cannot read the writer's
 context. The request says it was written in plain text, so that machine

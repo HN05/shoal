@@ -107,3 +107,17 @@ fn a_set_without_an_owner_takes_its_writers_and_reads_without_it() {
         assert_eq!(query.read_by(&elsewhere).to_string(), whole);
     }
 }
+
+#[test]
+fn a_backslash_escapes_a_reference_into_text() {
+    assert_eq!(selectors(r"See \[[pr42]] and \\[[pr7]]"), ["pr7"]);
+    let escaped: Vec<_> = bracketed_spans(r"See \[[pr42]]").collect();
+    assert_eq!(
+        escaped,
+        [Bracketed {
+            span: 4..13,
+            selector: "pr42",
+            escaped: true
+        }]
+    );
+}

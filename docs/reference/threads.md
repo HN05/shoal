@@ -210,7 +210,8 @@ seconds for a daemon that was not running.
 A post's text names an entity with its selector between double brackets:
 `[[t5]]`, `[[r12/pr42]]`, `[[s3/s:-done]]` or `[[pr.]]`. Any selector works,
 sets and current entities included. Bare text such as `t5` is no reference,
-and neither is a bracketed selector inside Markdown code.
+and neither is a bracketed selector inside Markdown code or after a
+backslash, as in `\[[t5]]`.
 
 Shoal resolves each reference when the post is written, in the writer's space:
 `t5` is that space's thread 5, and `.` the space itself. From your own
