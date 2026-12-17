@@ -1,6 +1,6 @@
 use shoal_protocol::{
     edits::EditSize,
-    references::{Mention, quote, rendered_mentions},
+    references::{Mention, labelled, quote, rendered_mentions},
     threads::{Post, Sender, Side, Thread, ThreadKind, ThreadSpace},
 };
 
@@ -47,19 +47,14 @@ impl Texts {
         let thread = &read_by(thread, reader.as_ref());
         let number = thread.number;
         let mut references = Vec::new();
-        let mut agent = format!(
+        let said = quoted(post, &post.post.text, &mut references);
+        let label = format!(
             "Thread {number} ({}), {}:",
             thread.one_line(),
             post.author(),
             number = number.thread()
         );
-        if post.post.text.contains('\n') {
-            agent.push('\n');
-        } else {
-            agent.push(' ');
-        }
-        let said = quoted(post, &post.post.text, &mut references);
-        agent.push_str(&said);
+        let mut agent = labelled(&label, &said);
         agent.push_str(&indented(thread.shown_lines(post)));
         agent.push_str(&code_lines(post, reader.as_ref()));
         let actions = thread.action_lines(post);
@@ -92,13 +87,13 @@ impl Texts {
     pub(super) fn linked(thread: &Thread, post: &Post, linker: &Party) -> Self {
         let thread = &read_by(thread, Some(linker));
         let mut references = Vec::new();
-        let text = format!(
-            "Thread {} ({}), which you linked, {}: {}",
+        let label = format!(
+            "Thread {} ({}), which you linked, {}:",
             thread.number.thread(),
             thread.one_line(),
             post.author(),
-            quoted(post, &post.post.text, &mut references)
         );
+        let text = labelled(&label, &quoted(post, &post.post.text, &mut references));
         let agent = format!("{text}{}", code_lines(post, Some(linker)));
         Self {
             kind: AlertKind::ThreadPosted,
@@ -119,20 +114,21 @@ impl Texts {
         let thread = &read_by(thread, reader.as_ref());
         let number = thread.number;
         let mut references = Vec::new();
-        let note = match forward.post.text.as_str() {
-            "" => String::new(),
-            note => format!(": {}", quoted(forward, note, &mut references)),
-        };
-        let heading = format!(
-            "Thread {number} ({}) came to you from {}{note}",
+        let came = format!(
+            "Thread {number} ({}) came to you from {}",
             thread.one_line(),
             forward.author(),
             number = number.thread()
         );
+        let heading = match forward.post.text.as_str() {
+            "" => came,
+            note => labelled(&format!("{came}:"), &quoted(forward, note, &mut references)),
+        };
         let mut agent = format!("{heading}\nIt reads:");
         for post in thread.posts.iter().filter(|post| post.speaks()) {
             let text = quoted(post, &post.post.text, &mut references);
-            agent.push_str(&format!("\n\n{}: {text}", post.author()));
+            let label = format!("{}:", post.author());
+            agent.push_str(&format!("\n\n{}", labelled(&label, &text)));
             agent.push_str(&indented(thread.shown_lines(post)));
             agent.push_str(&code_lines(post, reader.as_ref()));
         }
@@ -165,14 +161,18 @@ impl Texts {
         let thread = &read_by(thread, Some(reader));
         let number = thread.number.thread();
         let mut references = Vec::new();
-        let note = note.map_or_else(String::new, |note| {
-            format!(": {}", quoted(invite, note, &mut references))
-        });
-        let heading = format!(
-            "{} invited you into thread {number} ({}){note}",
+        let invited = format!(
+            "{} invited you into thread {number} ({})",
             invite.author(),
             thread.one_line(),
         );
+        let heading = match note {
+            Some(note) => labelled(
+                &format!("{invited}:"),
+                &quoted(invite, note, &mut references),
+            ),
+            None => invited,
+        };
         let mut agent = format!("{heading}\nIt reads:");
         let spoken = thread
             .posts
@@ -180,7 +180,8 @@ impl Texts {
             .filter(|post| post.speaks() && post.id != invite.id);
         for post in spoken {
             let text = quoted(post, &post.post.text, &mut references);
-            agent.push_str(&format!("\n\n{}: {text}", post.author()));
+            let label = format!("{}:", post.author());
+            agent.push_str(&format!("\n\n{}", labelled(&label, &text)));
             agent.push_str(&indented(thread.shown_lines(post)));
             agent.push_str(&code_lines(post, Some(reader)));
         }
@@ -234,8 +235,12 @@ impl Texts {
 /// `text` in one line for the user, its references written out while
 /// Markdown still reads its code as it does across lines.
 fn one_line(text: &str, references: &[Mention]) -> String {
-    let rendered = rendered_mentions(text, references);
-    rendered.trim_end().replace(['\n', '\t'], " ")
+    let rendered = rendered_mentions(text, references).replace('\t', " ");
+    let lines = rendered.lines().map(str::trim_end);
+    lines
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// `text`, which `post` wrote, as an alert that quotes it with the

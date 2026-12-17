@@ -137,20 +137,21 @@ fn quoted_snapshots_of_one_set_stay_apart_and_equal_ones_join() {
 }
 
 #[test]
-fn a_quoted_text_opening_with_a_code_fence_starts_on_its_own_line() {
+fn a_labelled_text_of_several_lines_is_a_block_of_its_own() {
     let pr = [mention(
         "pr42",
         "r12/pr42",
         vec![entity("r12/pr42", "Fix login", "open")],
     )];
     let mut quoted = Vec::new();
-    let first = quote("~~~\nshoal view\n~~~", &[], &mut quoted);
-    let second = quote("See [[pr42]]", &pr, &mut quoted);
-    let text = format!("A: {first}\nB: {second}");
+    let listed = quote("- Fix:\n\n    See [[pr42]]", &pr, &mut quoted);
+    let fenced = quote("~~~\nshoal view\n~~~", &[], &mut quoted);
+    let text = format!("{}\n\n{}", labelled("A:", &listed), labelled("B:", &fenced));
     assert_eq!(
         rendered_mentions(&text, &quoted),
-        "A: \n~~~\nshoal view\n~~~\nB: See r12/pr42 (Fix login, open)"
+        "A:\n\n- Fix:\n\n    See r12/pr42 (Fix login, open)\n\nB:\n\n~~~\nshoal view\n~~~"
     );
+    assert_eq!(labelled("A:", "See it"), "A: See it");
 }
 
 #[test]

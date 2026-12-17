@@ -194,12 +194,11 @@ pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
 /// written by a key that names it among the texts one alert quotes, which
 /// `quoted` holds the mentions of: its whole selector, so that two writers'
 /// `[[t5]]` stay two threads, followed by `~2`, `~3` and so on where an
-/// earlier quoted text kept another snapshot by that selector. It starts
-/// on a line of its own when it opens with a code fence, and closes a fence
-/// it leaves open, so that it is code exactly where it was after the alert
-/// writes its author before it and another text after it, and ends its
-/// paragraph after a backtick that pairs with none. Adds the mentions it
-/// writes to `quoted`.
+/// earlier quoted text kept another snapshot by that selector. It closes a
+/// fence it leaves open, and ends its paragraph after a backtick that pairs
+/// with none, so that it is code exactly where it was after the alert
+/// writes another text after it; [`labelled`] writes it after its author.
+/// Adds the mentions it writes to `quoted`.
 pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> String {
     let keys: Vec<(&str, String)> = (mentions.iter())
         .map(|mention| (mention.written.as_str(), quoted_key(mention, quoted)))
@@ -212,7 +211,17 @@ pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> Str
             key.map_or(mention.written.as_str(), |(_, key)| key)
         )
     });
-    paragraph_ended(fence_on_own_line(fence_closed(quoted)))
+    paragraph_ended(fence_closed(quoted))
+}
+
+/// `quoted`, a text [`quote`] quoted, after `label`: on the same line when
+/// it is one line, else in a block of its own, where Markdown reads its
+/// lines as it does without the label.
+pub fn labelled(label: &str, quoted: &str) -> String {
+    match quoted.contains('\n') {
+        true => format!("{label}\n\n{quoted}"),
+        false => format!("{label} {quoted}"),
+    }
 }
 
 /// `text`, ending its paragraph where a backtick in it pairs with none, so
@@ -235,16 +244,6 @@ fn paragraph_ended(text: String) -> String {
     match unpaired {
         true => format!("{text}\n\n"),
         false => text,
-    }
-}
-
-/// `text`, starting on a new line when it opens with a fenced code block,
-/// whose fence opens it only at the start of a line.
-fn fence_on_own_line(text: String) -> String {
-    let first = pulldown_cmark::Parser::new(&text).next();
-    match first {
-        Some(Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_)))) => format!("\n{text}"),
-        _ => text,
     }
 }
 
