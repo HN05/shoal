@@ -77,6 +77,27 @@ impl JobRuntime {
     }
 }
 
+/// What looking for the runtime that runs CI jobs' containers found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuntimeAnswer {
+    Serves(JobRuntime),
+    /// No runtime's socket exists here.
+    Absent,
+    /// A runtime's socket exists, but its API did not answer in time, as
+    /// while Podman's socket-activated service starts.
+    Unanswered,
+}
+
+/// Whether this machine runs a repository's jobs in a workspace's
+/// containers, as far as its runner and runtime answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceContainerJobs {
+    Runs,
+    RunsNone,
+    /// A lookup the answer needs failed or did not answer in time.
+    Unanswered,
+}
+
 /// Why this machine runs no work in containers that reach a workspace, such
 /// as a `[shoal, docker]` job or a seed build in an image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,12 +131,19 @@ pub fn workspace_containers(
     runtime: Option<&JobRuntime>,
 ) -> Result<(), NoWorkspaceContainers> {
     let runtime = runtime.ok_or(NoWorkspaceContainers::NoRuntime)?;
-    if os != "linux" {
-        return Err(NoWorkspaceContainers::NotLinux);
-    }
+    workspace_containers_on(os)?;
     match runtime.mode {
         RuntimeMode::Rootless => Ok(()),
         RuntimeMode::Rootful => Err(NoWorkspaceContainers::Rootful),
+    }
+}
+
+/// Whether a machine of `os` may run work in containers that reach a
+/// workspace, whatever its runtime.
+pub fn workspace_containers_on(os: &str) -> Result<(), NoWorkspaceContainers> {
+    match os {
+        "linux" => Ok(()),
+        _ => Err(NoWorkspaceContainers::NotLinux),
     }
 }
 

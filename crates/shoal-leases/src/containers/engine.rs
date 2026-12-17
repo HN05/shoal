@@ -26,18 +26,43 @@ pub(super) struct Engine {
     socket: PathBuf,
 }
 
+enum Ping {
+    Answers,
+    /// The socket accepted, but the API did not answer in time.
+    Silent,
+    Refused,
+}
+
+/// What looking for a runtime's API found.
+pub(super) enum Reach {
+    Answers(Engine),
+    Absent,
+    /// A socket accepts but its API does not answer.
+    Silent,
+}
+
 impl Engine {
     pub(super) async fn reachable(
         runtime: ContainerRuntime,
         environment: &Environment,
     ) -> Option<Self> {
+        match Self::reach(runtime, environment).await {
+            Reach::Answers(engine) => Some(engine),
+            Reach::Absent | Reach::Silent => None,
+        }
+    }
+
+    pub(super) async fn reach(runtime: ContainerRuntime, environment: &Environment) -> Reach {
+        let mut silent = false;
         for socket in sockets::candidates(runtime, environment).await {
             let engine = Self { socket };
-            if engine.answers().await {
-                return Some(engine);
+            match engine.ping().await {
+                Ping::Answers => return Reach::Answers(engine),
+                Ping::Silent => silent = true,
+                Ping::Refused => {}
             }
         }
-        None
+        if silent { Reach::Silent } else { Reach::Absent }
     }
 
     pub(super) async fn at(docker_host: &str) -> Result<Self> {
@@ -52,14 +77,32 @@ impl Engine {
         Ok(engine)
     }
 
-    /// A socket that accepts but never answers leaves time to run the
-    /// commands.
     async fn answers(&self) -> bool {
-        let ping = tokio::time::timeout(PING_LIMIT, self.request(Method::GET, "/_ping")).await;
-        matches!(ping, Ok(Ok((status, _))) if status.is_success())
+        matches!(self.ping().await, Ping::Answers)
+    }
+
+    /// A socket that accepts but never answers leaves time to run the
+    /// commands. Only a socket that accepts counts as silent, as a
+    /// socket-activated service's does while it starts: one nothing listens
+    /// on, or that denies access, refuses.
+    async fn ping(&self) -> Ping {
+        let Ok(stream) = UnixStream::connect(&self.socket).await else {
+            return Ping::Refused;
+        };
+        let ping = self.request_on(stream, Method::GET, "/_ping");
+        match tokio::time::timeout(PING_LIMIT, ping).await {
+            Ok(Ok((status, _))) if status.is_success() => Ping::Answers,
+            Ok(_) => Ping::Refused,
+            Err(_) => Ping::Silent,
+        }
     }
 
     pub(super) async fn mode(&self) -> RuntimeMode {
+        self.answered_mode().await.unwrap_or(RuntimeMode::Rootful)
+    }
+
+    /// None while the API's info does not answer.
+    pub(super) async fn answered_mode(&self) -> Option<RuntimeMode> {
         #[derive(Deserialize)]
         #[serde(rename_all = "PascalCase")]
         struct Info {
@@ -67,8 +110,8 @@ impl Engine {
             security_options: Option<Vec<String>>,
         }
         match tokio::time::timeout(INFO_LIMIT, self.get::<Info>("/info")).await {
-            Ok(Ok(Some(info))) => mode_of(&info.security_options.unwrap_or_default()),
-            _ => RuntimeMode::Rootful,
+            Ok(Ok(Some(info))) => Some(mode_of(&info.security_options.unwrap_or_default())),
+            _ => None,
         }
     }
 
@@ -103,6 +146,15 @@ impl Engine {
 
     async fn request(&self, method: Method, path: &str) -> Result<(StatusCode, Bytes)> {
         let stream = UnixStream::connect(&self.socket).await?;
+        self.request_on(stream, method, path).await
+    }
+
+    async fn request_on(
+        &self,
+        stream: UnixStream,
+        method: Method,
+        path: &str,
+    ) -> Result<(StatusCode, Bytes)> {
         let (mut sender, connection) =
             hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
         // The connection ends once `sender` drops, so it outlives no

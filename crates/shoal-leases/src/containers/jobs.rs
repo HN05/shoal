@@ -7,10 +7,11 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use shoal_daemon_base::containers::{
     ContainerOwner, JOB_DAEMON_LABEL, JOB_SPACE_LABEL, JobContainerRemoval, JobRuntime,
+    RuntimeAnswer,
 };
 use shoal_ids::space_ids::SpaceId;
 
-use super::engine::Engine;
+use super::engine::{Engine, Reach};
 use crate::{Leases, log};
 use shoal_protocol::containers::ContainerRuntime;
 
@@ -24,12 +25,7 @@ impl Leases {
     /// None where no runtime serves its API here, since forgejo-runner
     /// starts containers only through the API.
     pub async fn job_runtime(&self) -> Option<JobRuntime> {
-        let configured = self.config.current().machine.containers.runtime;
-        let runtimes = match configured {
-            Some(runtime) => vec![runtime],
-            None => ContainerRuntime::ALL.to_vec(),
-        };
-        for runtime in runtimes {
+        for runtime in self.job_runtimes() {
             if let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await {
                 let mode = engine.mode().await;
                 let docker_host = engine.docker_host();
@@ -41,6 +37,38 @@ impl Leases {
             }
         }
         None
+    }
+
+    /// The runtime that runs CI jobs' containers here, telling a runtime
+    /// whose API is slow to answer from none: a seed must not leave its
+    /// image while Podman's socket-activated service starts.
+    pub async fn job_runtime_answer(&self) -> RuntimeAnswer {
+        let mut answer = RuntimeAnswer::Absent;
+        for runtime in self.job_runtimes() {
+            match Engine::reach(runtime, self.config.inherited()).await {
+                Reach::Answers(engine) => {
+                    let Some(mode) = engine.answered_mode().await else {
+                        return RuntimeAnswer::Unanswered;
+                    };
+                    let docker_host = engine.docker_host();
+                    return RuntimeAnswer::Serves(JobRuntime {
+                        runtime,
+                        docker_host,
+                        mode,
+                    });
+                }
+                Reach::Silent => answer = RuntimeAnswer::Unanswered,
+                Reach::Absent => {}
+            }
+        }
+        answer
+    }
+
+    fn job_runtimes(&self) -> Vec<ContainerRuntime> {
+        match self.config.current().machine.containers.runtime {
+            Some(runtime) => vec![runtime],
+            None => ContainerRuntime::ALL.to_vec(),
+        }
     }
 
     pub async fn job_container_removal(
