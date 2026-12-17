@@ -58,3 +58,48 @@ async fn a_refusal_to_control_an_unread_space_names_no_coordinator() {
     let refused = control_refused(&assignments, true).await;
     assert!(!refused.contains("coordinates"), "{refused}");
 }
+
+/// The refusal `ensure_removes_worktree` gives a top-level chat whose
+/// `--permission` gives `assignments` to remove a worktree a space beside
+/// it holds, which the chat reads when `reading`.
+async fn removal_refused(assignments: &[&str], reading: bool) -> anyhow::Error {
+    let fixture = crate::stand_in::Fixture::in_no_hub(|_| {}).await;
+    let holder = fixture.chat("holder", "chat", None, None).await;
+    let remover = fixture.chat("remover", "chat", None, None).await;
+    let worktree = WorktreeId::from("w".to_owned());
+    fixture.accesses(&holder.id, &worktree, (Access::Write, true));
+    if reading {
+        fixture.accesses(&remover.id, &worktree, (Access::Read, false));
+    }
+    fixture.give(&remover.id, assignments);
+    let caller = Caller::of_space(remover.id.clone());
+    (fixture.coordination)
+        .ensure_removes_worktree(&*fixture, &caller, &worktree)
+        .await
+        .unwrap_err()
+}
+
+#[tokio::test]
+async fn removing_a_worktree_a_space_outside_reach_holds_is_refused() {
+    let refused = removal_refused(&["control_any_space=deny"], true).await;
+    assert!(
+        format!("{refused:#}").contains("spaces you cannot control hold worktree w"),
+        "{refused:#}"
+    );
+}
+
+#[tokio::test]
+async fn removing_a_worktree_a_space_outside_reach_holds_asks_to_control_it() {
+    let asked = removal_refused(&["control_any_space=propose"], true).await;
+    assert!(asked.downcast_ref::<OutsideReach>().is_some(), "{asked:#}");
+}
+
+#[tokio::test]
+async fn removing_a_worktree_the_caller_cannot_read_is_refused() {
+    let assignments = ["read_any_space=deny", "control_any_space=deny"];
+    let refused = removal_refused(&assignments, false).await;
+    assert!(
+        format!("{refused:#}").contains("you cannot read worktree w"),
+        "{refused:#}"
+    );
+}

@@ -253,6 +253,26 @@ impl Fixture {
         space.accesses.push(read);
     }
 
+    /// Record that the space `id` has `access` to the worktree `worktree`,
+    /// holding it when `hold`.
+    pub(crate) fn accesses(
+        &self,
+        id: &SpaceId,
+        worktree: &shoal_ids::worktree_ids::WorktreeId,
+        (access, hold): (shoal_protocol::model::Access, bool),
+    ) {
+        let given: shoal_protocol::model::WorktreeAccess =
+            serde_json::from_value(serde_json::json!({
+                "worktree": {"id": worktree, "number": 1, "path": "/worktree"},
+                "access": access,
+                "hold": hold,
+            }))
+            .unwrap();
+        let mut spaces = self.recorded.0.spaces.lock().unwrap();
+        let space = spaces.iter_mut().find(|space| space.id == *id).unwrap();
+        space.accesses.push(given);
+    }
+
     /// The reviews whose reviewer agreed to settle a finding, in order.
     pub(crate) fn agreements(&self) -> Vec<ReviewId> {
         self.recorded.0.agreements.lock().unwrap().clone()

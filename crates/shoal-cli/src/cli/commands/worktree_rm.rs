@@ -29,7 +29,7 @@ pub(super) async fn rm(
             "Shoal removes {label} for every space after this turn of the agent working there, which then carries on in the repository checkout"
         ),
         WorktreeGoes::Shortly => format!(
-            "Shoal removes {label} for every space; the stopped agent that worked there resumes in the repository checkout"
+            "Shoal removes {label} for every space; the stopped agent that worked there moves to the repository checkout and stays stopped until shoal resume"
         ),
     };
     ctx.emit(&text, goes)?;
