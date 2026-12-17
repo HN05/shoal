@@ -1813,6 +1813,22 @@ fn a_won_job_whose_entry_is_not_queued_yet_keeps_its_room() {
 }
 
 #[test]
+fn a_seed_build_fits_only_where_no_won_job_claims_its_room() {
+    // The 2 GiB job and the 1 GiB seed build each fit the 2 GiB builds
+    // may take, but not both.
+    let urgent = band(Priority::URGENT, Tier::New);
+    let queue = [ranked(command("seed", GIB), Priority::NORMAL, Tier::New)];
+    let limits = |won| Limits {
+        won,
+        ..jobs_beside(Vec::new(), (1, None))
+    };
+    let claimed = limits(vec![won_job("pooled-won", urgent, 2 * GIB)]);
+    assert!(admit(&[], &queue, &claimed, false).is_empty());
+    // A job held for its seed build claims nothing, so the build starts.
+    assert_eq!(admit(&[], &queue, &limits(Vec::new()), false), ["seed"]);
+}
+
+#[test]
 fn a_won_job_its_machine_has_no_room_for_waits_there() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {

@@ -1213,7 +1213,8 @@ commits. Other work starts from the best snapshot it has at once.
 
 Admission leaves the waiting work out, held by `SeedBuild`, which
 `shoal queue` shows. It books no memory, so other work fills the machine
-while the seed builds. Ranking keeps its place and the seed build goes
+while the seed builds. A pooled CI job the hub granted this machine keeps
+its claim but holds no room either, which the build may need. Ranking keeps its place and the seed build goes
 ahead of it, so it starts first once the seed publishes its snapshot,
 before work ranked below it.
 

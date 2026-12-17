@@ -172,15 +172,23 @@ impl WaitingWork {
     }
 
     /// The pooled starts the hub granted this machine whose claims hold
-    /// `slots`, and the won CI jobs among the `held` ones.
+    /// `slots`, and the won CI jobs among the `held` ones. A won job whose
+    /// entry waits for its seed build claims no room, which the build may
+    /// need, and keeps its claim on the hub.
     fn won(&self, slots: &[Slot], held: &[HeldJob]) -> Vec<Won> {
         let starts = (slots.iter())
             .filter_map(|slot| slot.granted.as_ref())
             .map(|space| self.won_in(space, None));
         let jobs = (held.iter())
-            .filter(|job| job.won)
+            .filter(|job| job.won && !self.awaits_seed_in(&job.space))
             .map(|job| self.won_in(&job.space, Some(job.cost)));
         starts.chain(jobs).collect()
+    }
+
+    /// Whether the waiting launch or job of `space` waits for its seed
+    /// build.
+    fn awaits_seed_in(&self, space: &SpaceId) -> bool {
+        (self.spaced.get(space)).is_some_and(|(entry, _)| self.awaiting_seed.contains(entry))
     }
 
     /// The pooled task the hub granted this machine in `space`, a CI job

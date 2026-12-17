@@ -417,6 +417,26 @@ fn cost() -> crate::capacity::JobCost {
 }
 
 #[test]
+fn a_won_job_waiting_for_its_seed_build_claims_no_room() {
+    let job = waiting("job", Work::Job { cost: cost() });
+    let mut work = WaitingWork {
+        entries: vec![job.clone()],
+        spaced: HashMap::from([("won".to_owned().into(), (job.id, Band::Unranked))]),
+        awaiting_seed: HashSet::from(["job".into()]),
+        ..WaitingWork::default()
+    };
+    let held = [HeldJob {
+        space: "won".to_owned().into(),
+        cost: cost(),
+        won: true,
+    }];
+
+    hold_back_for_seed(&mut work);
+
+    assert_eq!(work.won(&[], &held), []);
+}
+
+#[test]
 fn a_won_job_claims_the_cost_its_entry_starts_by() {
     let estimated = crate::capacity::JobCost::counted_at(8 << 30);
     let job = waiting("job", Work::Job { cost: estimated });
