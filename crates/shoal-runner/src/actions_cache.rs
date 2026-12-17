@@ -83,9 +83,9 @@ pub fn eviction_order(repositories: &[Repository]) -> Vec<Evictable> {
     let (mut unreadable, mut listed) = (Vec::new(), Vec::new());
     for repository in repositories {
         match evictable(repository) {
-            Ok((broken, entries)) => {
-                unreadable.extend(broken);
-                listed.extend(entries);
+            Ok(found) => {
+                unreadable.extend(found.unreadable);
+                listed.extend(found.listed);
             }
             Err(error) => log!(
                 "actions cache: eviction skips {}: {error:#}",
@@ -99,12 +99,18 @@ pub fn eviction_order(repositories: &[Repository]) -> Vec<Evictable> {
         .collect()
 }
 
+/// A repository's entries that eviction may delete.
+#[derive(Default)]
+struct Evictables {
+    unreadable: Vec<Evictable>,
+    listed: Vec<(Evictable, Entry)>,
+}
+
 /// The entries of `repository`, read from its own directory without
-/// creating it: those with an unreadable record, and the others with
-/// their records.
-fn evictable(repository: &Repository) -> Result<(Vec<Evictable>, Vec<(Evictable, Entry)>)> {
+/// creating it.
+fn evictable(repository: &Repository) -> Result<Evictables> {
     let Some(directory) = Layout::of(repository).owned(ACTIONS_CACHE) else {
-        return Ok(Default::default());
+        return Ok(Evictables::default());
     };
     let entries = Entries::new(directory);
     let listing = entries.list()?;
@@ -112,12 +118,12 @@ fn evictable(repository: &Repository) -> Result<(Vec<Evictable>, Vec<(Evictable,
         entries: entries.clone(),
         id,
     };
-    Ok((
-        listing.unreadable.into_iter().map(entry).collect(),
-        (listing.entries.into_iter())
+    Ok(Evictables {
+        unreadable: listing.unreadable.into_iter().map(entry).collect(),
+        listed: (listing.entries.into_iter())
             .map(|(id, record)| (entry(id), record))
             .collect(),
-    ))
+    })
 }
 
 #[cfg(feature = "test-support")]
