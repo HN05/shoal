@@ -169,9 +169,15 @@ impl Agents {
         })
     }
 
-    /// The directory the agents of `space` run in, which tells their
-    /// processes apart: a workspace's worktree, or a chat's directory.
-    pub async fn space_directory(&self, space: &Space) -> Result<PathBuf> {
+    /// The directory the executions of `space` run in, which tells their
+    /// processes apart: a workspace's worktree, a chat's directory, or the
+    /// directory of the CI job a claim runs in a task space.
+    pub async fn space_directory(&self, daemon: &dyn Daemon, space: &Space) -> Result<PathBuf> {
+        if space.task().is_some()
+            && let Some(directory) = daemon.jobs().job_directory(&space.id).await
+        {
+            return Ok(directory);
+        }
         Ok(space.workdir.path().to_owned())
     }
 

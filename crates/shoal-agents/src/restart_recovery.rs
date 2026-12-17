@@ -208,7 +208,7 @@ impl Agents {
         pending: &mut Pending,
     ) -> Result<()> {
         let inspected =
-            (self.inspect_unknown(&interrupted.space, &interrupted.execution, scan)).await;
+            (self.inspect_unknown(daemon, &interrupted.space, &interrupted.execution, scan)).await;
         let outcome = match inspected {
             Ok(processes) => assess(&interrupted, &processes),
             Err(error) => Outcome::Unresolved(format!("process inspection failed: {error:#}")),
@@ -227,11 +227,12 @@ impl Agents {
     /// The processes of `execution` in `space`, from `scan`.
     async fn inspect_unknown(
         &self,
+        daemon: &dyn Daemon,
         space: &Space,
         execution: &Execution,
         scan: &process::Scan,
     ) -> Result<Processes> {
-        let directory = self.space_directory(space).await?;
+        let directory = self.space_directory(daemon, space).await?;
         let agents = self.agent_wrappers().await?;
         Processes::inspect(execution, &directory, scan, &agents).await
     }

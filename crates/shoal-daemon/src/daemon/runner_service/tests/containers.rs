@@ -100,6 +100,8 @@ async fn a_docker_job_runs_in_its_task_space_through_a_restart_until_it_ends() {
     let (command, started) = LAUNCHED.lock().unwrap().remove(&space).unwrap();
     let directory = manager.runner.job_directory(&claimed[0].id);
     assert_eq!(started.plan.space.path, directory);
+    let processes_in = manager.agents.space_directory(&**manager, &shown).await;
+    assert_eq!(processes_in.unwrap(), directory);
     let argv: Vec<_> = (command.argv.iter())
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();

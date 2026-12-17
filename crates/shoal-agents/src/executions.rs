@@ -1181,7 +1181,7 @@ impl Agents {
             .spaces()
             .space(&SpaceSelector::id(&execution.space_id))
             .await?;
-        let directory = self.space_directory(&space).await?;
+        let directory = self.space_directory(daemon, &space).await?;
         let agents = self.agent_wrappers().await?;
         Processes::inspect(execution, &directory, scan, &agents).await
     }

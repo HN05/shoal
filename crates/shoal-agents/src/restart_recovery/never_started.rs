@@ -78,7 +78,8 @@ impl Agents {
         scan: &process::Scan,
         pending: &mut Pending,
     ) -> Result<()> {
-        let inspected = (self.inspect_unknown(&unstarted.space, &unstarted.execution, scan)).await;
+        let inspected =
+            (self.inspect_unknown(daemon, &unstarted.space, &unstarted.execution, scan)).await;
         let outcome = match inspected {
             Ok(processes) => assess(&processes),
             Err(error) => {

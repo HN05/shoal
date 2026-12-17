@@ -488,6 +488,13 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
     assert_eq!(workspace.branch(), None);
     assert_eq!(workspace.at().unwrap().commit, fixture.head);
     assert!(workspace.disposable && workspace.setup_skipped);
+    let space = (manager
+        .spaces
+        .space_with_task(&SpaceSelector::id(&workspace.id)))
+    .await
+    .unwrap();
+    let processes_in = manager.agents.space_directory(&**manager, &space).await;
+    assert_eq!(processes_in.unwrap(), workspace.path);
 
     let (command, started) = LAUNCHED.lock().unwrap().remove(&workspace.id).unwrap();
     let argv: Vec<_> = command
