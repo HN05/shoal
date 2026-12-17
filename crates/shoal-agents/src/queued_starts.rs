@@ -14,7 +14,7 @@ use crate::queue::Start;
 
 /// Bounds how long a freed slot can wait when nothing wakes the dispatcher,
 /// such as a stopped agent's forgotten record.
-const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
+pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 /// Lets a burst of state changes settle into one pass. A unit test, which
 /// waits for each pass it starts, lets one settle only briefly.
 const SETTLE: Duration = if cfg!(test) {

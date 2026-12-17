@@ -616,12 +616,7 @@ impl Agents {
         let weighs = !work.entries.is_empty() || self.agent_queue.controls_jobs();
         let mut admission = match weighs {
             true => self.admission(daemon, work, recovered, now).await?,
-            false => {
-                // Protection must not ride an overrun out on ends this pass
-                // no longer refreshes.
-                self.agent_queue.keep_passed(Passed::default());
-                Admission::default()
-            }
+            false => Admission::default(),
         };
         admission.held.extend(work.held_out.iter().cloned());
         admission.held.extend(work.upstream_holds());

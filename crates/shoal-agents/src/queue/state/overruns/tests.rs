@@ -26,6 +26,20 @@ fn a_passed_jobs_end_draws_nearer_and_goes_once_it_passed() {
     assert_eq!(aged(&passed, at + minutes(2)), [ending(3, 4)]);
 }
 
+#[test]
+fn a_pass_older_than_two_sweeps_counts_no_ends_or_shedding() {
+    let at = Instant::now();
+    let passed = Passed {
+        at: Some(at),
+        jobs: vec![ending(5, 4)],
+        shedding: true,
+    };
+
+    let stale = standing(passed.clone(), at + PASSED_LASTS + Duration::from_secs(1));
+    assert!(stale.jobs.is_empty() && !stale.shedding, "{stale:?}");
+    assert_eq!(standing(passed, at + PASSED_LASTS).jobs, [ending(5, 4)]);
+}
+
 fn run(id: &str, ends_in: Option<u64>, gib: u64) -> Run {
     Run {
         id: id.into(),

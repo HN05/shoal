@@ -2,7 +2,7 @@
 //! seed build's pause and stop, read live, and what the latest admission
 //! pass found of the rest, which protection's thread cannot read itself.
 //! `docs/design/protection.md` gives the rule under Overruns.
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_schedule::overrun::{Ending, Run, Share};
@@ -11,6 +11,12 @@ use super::{AgentQueue, RunningMeasured};
 use crate::capacity::Activity;
 use crate::queue::target::{CommandHold, swap_takes};
 use crate::queue::timeline::Running;
+use crate::queued_starts::SWEEP_INTERVAL;
+
+/// How long what an admission pass found stands. A dispatcher pass that
+/// admits nothing skips admission, and protection must not ride an overrun
+/// out on ends no pass refreshes.
+const PASSED_LASTS: Duration = SWEEP_INTERVAL.saturating_mul(2);
 
 /// What the latest admission pass found of the running work that is no
 /// command or seed build.
@@ -44,7 +50,7 @@ impl AgentQueue {
     /// swap on disk has `pause_swap` bytes free for paused commands, none
     /// where a pause frees no memory.
     pub fn weighed(&self, now: Instant, pause_swap: u64) -> Weighed {
-        let passed = self.passed.lock().unwrap().clone();
+        let passed = standing(self.passed.lock().unwrap().clone(), now);
         let runs = (self.running_measured().into_iter())
             .filter_map(|run| {
                 let hold = self.measured_hold(&run.id)?;
@@ -93,6 +99,15 @@ pub fn job_ending(activity: &Activity, agent: u64) -> Option<Ending> {
     let frees = using.saturating_sub(outlasting.unwrap_or(0));
     let ends_in = Running::job(activity, agent)?.ends_in?;
     (frees > 0).then_some(Ending { ends_in, frees })
+}
+
+/// `passed` while it stands at `now`, else nothing.
+fn standing(passed: Passed, now: Instant) -> Passed {
+    let stands = (passed.at).is_some_and(|at| now.saturating_duration_since(at) <= PASSED_LASTS);
+    match stands {
+        true => passed,
+        false => Passed::default(),
+    }
 }
 
 /// The CI jobs' ends `passed` predicted, as far as they are from `now`;

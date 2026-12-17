@@ -214,8 +214,9 @@ nothing, and a build sheds only tokens beyond the jobs it started with.
 
 The monitor's thread reads no store. It reads the commands and seed builds
 from the queue's memory, and the CI jobs' predicted ends and whether a build
-sheds tokens from what the latest admission pass found, as values. While no
-pass runs, since nothing waits, it counts no CI job's end.
+sheds tokens from what the latest admission pass found, as values. Once two
+dispatcher sweeps, 30 seconds, pass without a new admission pass, as when
+nothing waits, it counts none of what that pass found.
 
 ### Records
 
