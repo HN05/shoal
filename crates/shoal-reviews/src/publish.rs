@@ -2,7 +2,7 @@
 //! commit it covers. A finding becomes a line comment only where the PR's
 //! changes up to that commit show its last line, since the forge refuses a
 //! comment on any other line.
-use std::fmt::Write as _;
+use std::{collections::HashSet, fmt::Write as _};
 
 use anyhow::{Context as _, Result, bail};
 use shoal_forge::items::{
@@ -230,9 +230,10 @@ fn linked_pull(links: &SpaceLinks) -> Result<ItemRef> {
 /// reached the forge.
 async fn submit(daemon: &dyn Daemon, space: &Space, pull: &ItemRef, review: &Review) -> Result<()> {
     let of = reviewed_commit(space, review).await?;
+    let committed = committed_findings(space, review, &of.commit).await?;
     let diff = Diff::of_commit(&of.patch, &of.merge_base, &of.target)?;
     let shows = |thread: &Thread| match reviewed(thread, review) {
-        Some((path, Some(line))) => diff.shows(path, line),
+        Some((path, Some(line))) => committed.contains(&thread.id) && diff.shows(path, line),
         _ => false,
     };
     let head = of.commit.clone();
@@ -270,6 +271,36 @@ async fn reviewed_commit(space: &Space, review: &Review) -> Result<ReviewedCommi
         target,
         patch,
     })
+}
+
+/// The findings of `review` whose file is as `commit` holds it, by thread
+/// ID: those whose recorded version of the file is the commit's. A finding
+/// written on a file with uncommitted changes, or on an editor's unsaved
+/// buffer, points at lines the commit may not have, and one that recorded
+/// no version, such as of a file too large to keep, may too.
+async fn committed_findings(
+    space: &Space,
+    review: &Review,
+    commit: &CommitId,
+) -> Result<HashSet<i64>> {
+    let mut committed = HashSet::new();
+    for thread in &review.threads {
+        let Some(code) = thread.about() else {
+            continue;
+        };
+        let at = &code.original;
+        let same = match &at.blob {
+            None => false,
+            Some(blob) => {
+                let held = git::changes::blob_in(space.workdir.path(), commit.as_str(), &at.path);
+                held.await?.as_ref() == Some(blob)
+            }
+        };
+        if same {
+            committed.insert(thread.id);
+        }
+    }
+    Ok(committed)
 }
 
 /// The comment review of `review`: line comments for the findings `inline`

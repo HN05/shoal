@@ -472,7 +472,11 @@ that a review reaches the forge at most once and a series in order.
 A finding becomes a line comment only where its lines are those of the
 reviewed commit. A comment written before later commits points at another
 version of the file, whose line numbers may name other code at the reviewed
-commit, so it goes in the review's body with its location instead.
+commit, so it goes in the review's body with its location instead. So does a
+comment on a file with uncommitted changes or on an editor's unsaved buffer,
+whose recorded version differs from the file at the reviewed commit, though
+it names that commit, and a comment on a file whose version Shoal did not
+keep, such as one too large.
 
 ### A published review neither approves nor requests changes
 

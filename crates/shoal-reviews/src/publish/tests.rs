@@ -246,6 +246,20 @@ mod published {
         async fn reviewed(&self, publish: bool, text: &str) -> (ReviewId, CommitId) {
             let path = &self.workspace.path;
             std::fs::write(path.join("login"), text).unwrap();
+            let committed = crate::test_support::git(path, &["hash-object", "login"]);
+            (self.reviewed_in(publish, text, Some(committed.trim().to_owned()))).await
+        }
+
+        /// As [`Self::reviewed`], with the blocker written on the version
+        /// `blob` of `login`, or on one it did not record.
+        async fn reviewed_in(
+            &self,
+            publish: bool,
+            text: &str,
+            blob: Option<String>,
+        ) -> (ReviewId, CommitId) {
+            let path = &self.workspace.path;
+            std::fs::write(path.join("login"), text).unwrap();
             crate::test_support::commit(path, "login");
             let head: CommitId = crate::test_support::git(path, &["rev-parse", "HEAD"])
                 .trim()
@@ -277,7 +291,7 @@ mod published {
                         at: CodeAt {
                             path: "login".into(),
                             lines: Some(Lines { start: 1, end: 2 }),
-                            blob: None,
+                            blob,
                         },
                         snippet: None,
                     }];
@@ -314,6 +328,24 @@ mod published {
                 .await
                 .unwrap();
             store::ensure_moved(moved).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_finding_on_an_uncommitted_or_unrecorded_version_of_its_file_goes_in_the_body() {
+        for recorded in [true, false] {
+            let fixture = fixture().await;
+            let path = &fixture.workspace.path;
+            let unsaved = crate::test_support::git(path, &["hash-object", "--stdin"]);
+            let blob = recorded.then(|| unsaved.trim().to_owned());
+            let (id, _) = fixture.reviewed_in(false, "one\ntwo\n", blob).await;
+            fixture.submit_reviewed(id).await;
+            fixture.reviews.publish(&*fixture.daemon, id).await.unwrap();
+            let posted = fixture.recorded.posted.lock().unwrap().clone();
+            let [(_, review)] = posted.as_slice() else {
+                panic!("one review is posted: {posted:?}");
+            };
+            assert!(review.comments.is_empty(), "{review:?}");
         }
     }
 

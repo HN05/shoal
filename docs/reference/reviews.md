@@ -407,7 +407,8 @@ that neither approves nor requests changes:
   comment.
 - A finding on a line the PR's changes up to that commit show becomes a line
   comment. The other findings go in the body with the summary, and so does a
-  comment written on another version of the file than the reviewed commit.
+  comment written on another version of the file than the reviewed commit,
+  such as one with uncommitted changes or an editor's unsaved buffer.
 - A review with findings ends with the automated-review note.
 
 Under [commit-by-commit reviews](#commit-by-commit-reviews), publishing one
