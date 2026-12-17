@@ -25,7 +25,7 @@ pub(super) async fn find(
     let (entries, keys, version) = (job.entries.clone(), keys.to_vec(), version.to_owned());
     let restore = job.scopes.restore.clone();
     let hit = blocking(move || {
-        let listed = entries.list()?;
+        let listed = entries.list()?.entries;
         let Some((id, entry)) = restored(&listed, &keys, &version, &restore).cloned() else {
             return Ok(None);
         };

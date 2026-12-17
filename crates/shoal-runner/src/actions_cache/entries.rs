@@ -17,6 +17,14 @@ const UPLOAD: &str = "upload";
 const ARCHIVE: &str = "archive";
 
 /// The entries in one repository's directory.
+/// The entries a directory holds.
+#[derive(Debug, Default)]
+pub struct Listing {
+    pub entries: Vec<(EntryId, Entry)>,
+    /// Entries whose record cannot be read, which no job restores.
+    pub unreadable: Vec<EntryId>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Entries {
     dir: PathBuf,
@@ -27,27 +35,29 @@ impl Entries {
         Self { dir }
     }
 
-    /// Every entry with a readable record. A directory without one, as a
-    /// crash during a reservation leaves, holds nothing a job restores.
-    pub fn list(&self) -> Result<Vec<(EntryId, Entry)>> {
+    /// Every entry with a record. A directory without one, as a crash
+    /// during a reservation leaves, holds nothing a job restores.
+    pub fn list(&self) -> Result<Listing> {
         let listing = match fs::read_dir(&self.dir) {
             Ok(listing) => listing,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Listing::default()),
             Err(error) => {
                 return Err(error).with_context(|| format!("read {}", self.dir.display()));
             }
         };
-        let mut entries = Vec::new();
+        let mut found = Listing::default();
         for item in listing {
             let name = item?.file_name();
             let Some(id) = name.to_str().and_then(EntryId::parse) else {
                 continue;
             };
-            if let Some(entry) = self.read(id)? {
-                entries.push((id, entry));
+            match self.read(id) {
+                Ok(Some(entry)) => found.entries.push((id, entry)),
+                Ok(None) => {}
+                Err(_) => found.unreadable.push(id),
             }
         }
-        Ok(entries)
+        Ok(found)
     }
 
     pub fn read(&self, id: EntryId) -> Result<Option<Entry>> {
