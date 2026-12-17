@@ -8,7 +8,7 @@ use crate::protocol::QueuedLaunches;
 use crate::{
     daemon::{
         Manager,
-        test_support::{self, commit, git, global_config, repository, vouched_admin},
+        test_support::{commit, git, global_config, manager, repository, vouched_admin},
         workspace_files::Attacher,
     },
     model::{PreparationWait, Repository, Workspace},
@@ -18,17 +18,6 @@ use crate::{
 };
 use shoal_protocol::config::permissions::Acting;
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
-
-/// Admission reads this free space instead of the runner's, which may be
-/// less than the default warning threshold of 10 GiB. It stays below the
-/// threshold the disk-wait tests set.
-const FREE_BYTES: u64 = 1 << 40;
-
-async fn manager() -> (tempfile::TempDir, Arc<Manager>) {
-    let (temp, manager) = test_support::manager().await;
-    manager.agents.free_space().fix(FREE_BYTES);
-    (temp, manager)
-}
 
 async fn register(manager: &Manager, temp: &tempfile::TempDir, name: &str) -> Repository {
     let checkout = repository(temp.path(), name);
