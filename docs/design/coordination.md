@@ -555,7 +555,8 @@ backtick pairs with none ends its paragraph, so the alert's own text cannot
 make its references code. A reference to a post or review of an issue or PR
 is refused when that issue or PR cannot be read. A chat's final message sent
 up as one line has its references written out before its lines are joined,
-for the same reason.
+for the same reason. One sent down keeps its first line's indentation, which
+can make that line code.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their
