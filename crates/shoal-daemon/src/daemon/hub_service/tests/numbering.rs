@@ -27,7 +27,8 @@ use shoal_protocol::hub::directory::Report;
 use shoal_protocol::hub::link::{Call, Reply};
 use shoal_protocol::launches::{Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::LaunchAnswer;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
 
 /// Record a chat `id` as a new space is, and its number.
@@ -406,22 +407,34 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
 }
 
 #[tokio::test]
-async fn a_space_the_hub_renumbered_before_its_start_answers_keeps_the_new_number() {
+async fn a_space_the_hub_renumbered_before_its_start_answers_keeps_the_new_number() -> Result<()> {
     let (root, manager) = test_support::manager().await;
     let repo = register(&manager, &root, "repo").await;
-    let link = join_renumbering_hub(&manager, ("desk", above_100)).await;
+    let first_reported = Arc::new(Mutex::new(HashMap::new()));
+    let answer = {
+        let first_reported = first_reported.clone();
+        move |report: Report| {
+            let mut first = first_reported.lock().unwrap();
+            for (space, number) in listed_in(report.clone()) {
+                first.entry(space).or_insert(number);
+            }
+            above_100(report)
+        }
+    };
+    let link = join_renumbering_hub(&manager, ("desk", answer)).await;
     let reporting = report_over(&manager, &link);
     let space = create(&manager, &repo, "space").await;
-    let listed = manager.hub.listed(&space.id).await;
+    manager.hub.listed(&space.id).await;
+    let recorded = (first_reported.lock().unwrap().get(&space.id).copied())
+        .context("the stand-in took no report of the space")?;
 
     let kept = (manager.hub)
-        .kept_number(&*manager, &space.id, space.number)
-        .await
-        .unwrap();
+        .kept_number(&*manager, &space.id, recorded)
+        .await?;
     reporting.abort();
 
-    assert!(listed, "the stand-in took a report of the space");
-    assert_eq!(kept.get(), space.number.get() + 100);
+    assert_eq!(kept.get(), recorded.get() + 100);
+    Ok(())
 }
 
 #[tokio::test]
