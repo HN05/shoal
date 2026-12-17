@@ -315,8 +315,8 @@ impl Link {
                     }
                     Some(Ok(RunReport::Tokens(tokens))) => report_tokens(agents, &admission, tokens),
                     Some(Ok(ran @ RunReport::Ran { .. })) => {
-                        if let RunReport::Ran { curve, duration_ms, .. } = &ran {
-                            admission.ended_with(curve, Duration::from_millis(*duration_ms));
+                        if let RunReport::Ran { curve, .. } = &ran {
+                            admission.ended_with(curve);
                         }
                         return Ok(Some((ran, admission.kept())));
                     }

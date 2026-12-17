@@ -43,14 +43,18 @@ impl Forecast {
         self.matcher.prediction()
     }
 
-    /// How far the run used more than it was predicted to need, as
-    /// [`Matcher::shortfall`] says.
-    /// Compare the run's final `curve`, which starts `lag` after its
-    /// readings and whose last samples may postdate the last of them.
-    pub fn end(&mut self, curve: &Curve, lag: Duration) {
-        self.matcher.end(curve, lag);
+    /// Compare the run's final `curve`, whose last samples may postdate
+    /// its last reading, where the run ended `ended` after its readings
+    /// began. The curve began no later than its steps but the last before
+    /// that end, so its steps fall no earlier than they did.
+    pub fn end(&mut self, curve: &Curve, ended: Duration) {
+        let sampled =
+            curve.step() * u32::try_from(curve.steps().len().saturating_sub(1)).unwrap_or(u32::MAX);
+        self.matcher.end(curve, ended.saturating_sub(sampled));
     }
 
+    /// How far the run used more than it was predicted to need, as
+    /// [`Matcher::shortfall`] says.
     pub fn shortfall(&self) -> Option<u64> {
         self.matcher.shortfall()
     }

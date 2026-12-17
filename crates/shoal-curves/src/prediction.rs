@@ -194,9 +194,9 @@ impl Matcher {
         }
     }
 
-    /// Compare each step of the run's final `curve`, which starts `lag`
-    /// after the curve it followed, that ends after the steps compared so
-    /// far, with what the run was predicted to need.
+    /// Compare the steps of the run's final `curve` that end after the
+    /// steps compared so far with what the run was predicted to need.
+    /// `curve` starts `lag` after the curve the matcher followed.
     pub fn end(&mut self, curve: &Curve, lag: Duration) {
         let length = curve.step();
         for (index, step) in curve.steps().iter().enumerate() {

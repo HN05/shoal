@@ -1753,8 +1753,10 @@ record keeps it, for a stopped run too, since a stopped run used at least
 that much more. A run's last step never completes, so the forecast
 compares it as it fills, and the run's final curve once more before its
 record keeps the shortfall. A command's readings count from its
-admission, so its final curve, which counts from the run's start, is
-placed where its steps fell. Once 10 of a key's latest 40 runs were predicted,
+admission, and its final curve from when its sampling began. The final
+curve's steps but the last cover time it sampled, so it began no later
+than their span before the run's end, and its steps are placed no
+earlier than they fell. Once 10 of a key's latest 40 runs were predicted,
 a prediction's margin is the largest of their shortfalls, in place of the
 key's margin. Until then it is the key's margin.
 

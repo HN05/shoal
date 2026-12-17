@@ -2,7 +2,7 @@ use proptest::prelude::*;
 
 use super::shortfall::ENOUGH_SHORTFALLS;
 use super::*;
-use crate::Programs;
+use crate::{Programs, Reading};
 
 const GIB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;
@@ -228,6 +228,29 @@ fn a_final_curve_that_starts_late_is_compared_where_its_steps_fell() {
     late_peak[9] = 3 * GIB;
     matcher.end(&curve(&late_peak[..10], None), Duration::from_secs(5));
     assert_eq!(matcher.shortfall(), Some(2 * GIB));
+}
+
+#[test]
+fn a_final_curve_whose_sampling_began_late_is_compared_where_its_steps_fell() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut forecast = Forecast::new(&earlier, []).unwrap();
+    for (step, memory) in BUILD.iter().enumerate().take(11) {
+        forecast.record(Reading {
+            at: Duration::from_secs(5) * u32::try_from(step).unwrap(),
+            memory: *memory,
+            cpu: None,
+            concurrency: None,
+            programs: Programs::new(),
+            fifo: crate::FifoUse::Unknown,
+        });
+    }
+    assert_eq!(forecast.shortfall(), Some(0));
+    // Its sampling began 7 seconds after the readings, however long the
+    // run took to start.
+    let mut late_peak = BUILD.to_vec();
+    late_peak[9] = 3 * GIB;
+    forecast.end(&curve(&late_peak[..10], None), Duration::from_secs(55));
+    assert_eq!(forecast.shortfall(), Some(2 * GIB));
 }
 
 #[test]

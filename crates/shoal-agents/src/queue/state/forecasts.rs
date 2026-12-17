@@ -1,8 +1,6 @@
 //! What each admitted command or seed build is predicted to need from now
 //! on, from its curve so far matched against its key's earlier runs.
 //! `docs/design/queue.md` gives the rule under Prediction.
-use std::time::Duration;
-
 use shoal_curves::{Cpu, Curve, FifoUse, Forecast, Prediction, Programs, Reading};
 use shoal_daemon_base::run_usage::Interruptions;
 use shoal_protocol::{byte_counts::ByteCount, runs::Predicted};
@@ -81,10 +79,10 @@ impl OneShotAdmission<'_> {
         run.keep_least_predicted();
     }
 
-    /// Compare the run's final `curve`, which it gathered over the `took`
-    /// it ran, before admission keeps how far it used more than predicted.
-    /// Its readings count from admission, which came before the run began.
-    pub fn ended_with(&self, curve: &Curve, took: Duration) {
+    /// Compare the run's final `curve` before admission keeps how far it
+    /// used more than predicted. Its readings count from admission, which
+    /// came before the run began.
+    pub fn ended_with(&self, curve: &Curve) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         let Some(run) = oneshots.runs.get_mut(&self.number) else {
             return;
@@ -93,7 +91,7 @@ impl OneShotAdmission<'_> {
             return;
         };
         if let Some(forecast) = run.forecast.as_mut() {
-            forecast.end(curve, admitted.saturating_sub(took));
+            forecast.end(curve, admitted);
         }
     }
 
