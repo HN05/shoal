@@ -28,7 +28,7 @@ use shoal_protocol::{
     state::{QueueKind, QueueState},
 };
 
-use super::backend::{Backend, Reach, job_backend, needs_worktree};
+use super::backend::{Backend, Reach, job_backend};
 use super::claimed::records;
 use super::{ClaimedJob, Registration, host_labels};
 use crate::{
@@ -165,7 +165,7 @@ impl Runner {
         }
         let runtime = self.job_runtime(daemon, &forge).await;
         let backend = job_backend(&job.job.labels, std::env::consts::OS, runtime.clone())?;
-        let space = self.claim_space(daemon, entry, &forge, job).await?;
+        let space = (self.claim_space(daemon, entry, &forge, job, &backend)).await?;
         let place = self.claimed_place(entry, &space);
         let claim = Claimed {
             entry,
@@ -187,16 +187,17 @@ impl Runner {
     }
 
     /// Record the claim of `entry`'s job in the space it runs in: a
-    /// workspace from the seed for a job that needs a worktree, else its
-    /// task space.
+    /// workspace from the seed for a job whose `backend` needs a worktree,
+    /// else its task space.
     async fn claim_space(
         &self,
         daemon: &dyn Daemon,
         entry: &QueueEntry,
         forge: &ForgeRepo,
         job: &QueuedJob,
+        backend: &Backend,
     ) -> Result<ClaimedSpace> {
-        Ok(match needs_worktree(&job.job.labels) {
+        Ok(match backend.needs_worktree() {
             true => {
                 let workspace = self.create_claimed_workspace(daemon, entry, forge, job);
                 ClaimedSpace::Workspace(Box::new(workspace.await?))

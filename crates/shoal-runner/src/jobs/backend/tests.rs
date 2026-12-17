@@ -73,9 +73,13 @@ fn only_a_rootless_runtime_on_linux_runs_a_workspace_s_containers() {
 
 #[test]
 fn only_a_container_job_without_shoal_runs_without_a_worktree() {
-    assert!(!needs_worktree(&labels(&["docker"])));
-    assert!(!needs_worktree(&labels(&["docker", "linux"])));
-    assert!(needs_worktree(&labels(&["shoal", "docker"])));
-    assert!(needs_worktree(&labels(&["shoal"])));
-    assert!(needs_worktree(&labels(&["linux"])));
+    let needs_worktree = |job: &[&str]| {
+        let backend = job_backend(&labels(job), "linux", runtime(RuntimeMode::Rootless));
+        backend.unwrap().needs_worktree()
+    };
+    assert!(!needs_worktree(&["docker"]));
+    assert!(!needs_worktree(&["docker", "linux"]));
+    assert!(needs_worktree(&["shoal", "docker"]));
+    assert!(needs_worktree(&["shoal"]));
+    assert!(needs_worktree(&["linux"]));
 }
