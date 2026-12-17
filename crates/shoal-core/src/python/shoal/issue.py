@@ -30,7 +30,7 @@ def comment(
     body: Optional[Text] = None,
     body_file: Optional[PathArg] = None,
     attach: Optional[List[Text]] = None,
-    edit: Optional[Text] = None,
+    edit: Optional[int] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
@@ -153,7 +153,7 @@ def react(
     reaction: Text,
     item: Optional[Text] = None,
     *,
-    comment: Optional[Text] = None,
+    post: Optional[int] = None,
     remove: bool = False,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
@@ -162,7 +162,7 @@ def react(
     return _runtime.call(
         "issue react",
         [
-            _runtime.value("--comment", comment),
+            _runtime.value("--post", post),
             _runtime.switch("--remove", remove),
             _runtime.value("--space", space),
             _runtime.value("--repo", repo),

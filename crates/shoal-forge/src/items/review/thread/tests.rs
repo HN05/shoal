@@ -9,7 +9,7 @@ fn planned(
     resolve: Option<bool>,
 ) -> Result<Vec<(String, String, Value)>> {
     let change = ThreadChange {
-        comment: thread.first,
+        post: 2,
         reply: reply.map(str::to_owned),
         resolve,
     };

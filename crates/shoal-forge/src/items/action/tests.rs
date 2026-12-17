@@ -81,7 +81,7 @@ fn posts_are_keyed_where_each_forge_records_their_activity() {
     };
     let reply = |reply: Option<&str>| {
         Action::Thread(ThreadChange {
-            comment: CommentId::new(5),
+            post: 5,
             reply: reply.map(str::to_owned),
             resolve: Some(true),
         })

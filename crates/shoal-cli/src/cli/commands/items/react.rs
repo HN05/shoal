@@ -10,7 +10,7 @@ pub(super) fn react(args: ReactArgs) -> (Action, &'static str) {
         "Reaction added"
     };
     let change = ReactionChange {
-        comment: args.comment,
+        post: args.post.unwrap_or(1),
         content: args.reaction,
         remove: args.remove,
     };

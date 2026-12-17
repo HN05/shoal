@@ -30,7 +30,7 @@ fn actions_refuse_what_the_item_cannot_take() {
     );
     let thread = |reply: Option<&str>, resolve| {
         Action::Thread(ThreadChange {
-            comment: CommentId::new(5),
+            post: 5,
             reply: reply.map(str::to_owned),
             resolve,
         })

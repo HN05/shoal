@@ -13,7 +13,6 @@ use crate::items::review::ReviewVerdict;
 use crate::{
     capability::Capability,
     items::{item::Item, link::ItemKind},
-    numbers::CommentId,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -141,7 +140,9 @@ pub fn changed_set(current: &[String], added: &[String], removed: &[String]) -> 
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadChange {
-    pub comment: CommentId,
+    /// The post of the PR in the review thread, numbered as
+    /// [`Details::number_posts`](crate::activity::view::Details::number_posts) does.
+    pub post: u32,
     pub reply: Option<String>,
     pub resolve: Option<bool>,
 }

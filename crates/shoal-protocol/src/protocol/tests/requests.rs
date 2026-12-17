@@ -262,7 +262,7 @@ const REQUESTS: &[&str] = &[
     r#"{"reviewers":{"checkout":"repo","item":"12"}}"#,
     r#"{"capabilities":{"space":{"space":"talk"},"repository":"other/repo"}}"#,
     r#"{"reactions":{"space":{"space":"talk","repository":"r1"}}}"#,
-    r#"{"review_thread":{"space":{"space":"fix"},"item":null,"comment":31}}"#,
+    r#"{"review_thread":{"space":{"space":"fix"},"item":null,"post":31}}"#,
     r#"{"number_kind":{"space":{"space":"fix"},"number":12}}"#,
     r#"{"issue_details":{"checkout":"repo","item":"12"}}"#,
     r#"{"issue_blockers":{"checkout":"repo","item":"https://forge.example/o/r/issues/12"}}"#,

@@ -324,7 +324,7 @@ impl ForgeRepo {
         match action {
             Action::Thread(change) => {
                 let number = PullNumber::new(current.item.number);
-                let thread = self.thread(account, number, change.comment).await?;
+                let thread = self.post_thread(account, number, change.post).await?;
                 self.plan_thread(number, &thread, change)
             }
             Action::Edit(edit) => {

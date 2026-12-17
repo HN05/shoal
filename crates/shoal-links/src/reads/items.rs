@@ -26,7 +26,6 @@ use shoal_forge_types::{
         reference::{ItemInput, ItemRef},
         review::{reviewers::Reviewer, thread::Thread},
     },
-    numbers::CommentId,
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
@@ -272,7 +271,7 @@ impl Links {
             .await
     }
 
-    /// The review thread of `comment` on the PR `item` names in the
+    /// The review thread of the post `post` of the PR `item` names in the
     /// `target` repository, or on the space's linked PR, refused where the
     /// forge cannot resolve threads.
     pub async fn review_thread(
@@ -280,7 +279,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         item: Option<ItemInput>,
-        comment: CommentId,
+        post: u32,
         caller: &Caller,
     ) -> Result<Thread> {
         let read = self.target_item(daemon, target, item, ItemKind::Pr, Access::Read, caller);
@@ -288,7 +287,7 @@ impl Links {
         let forge = target.forge()?;
         forge.require(Capability::ResolveThreads)?;
         forge
-            .thread(&self.forges.account(caller.actor()), pull.pull()?, comment)
+            .post_thread(&self.forges.account(caller.actor()), pull.pull()?, post)
             .await
     }
 }

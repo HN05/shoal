@@ -6,7 +6,6 @@ use shoal_ids::repository_ids::RepositoryId;
 use super::{Forwarding, Lifetime, Target};
 use crate::base64_bytes::Base64;
 use crate::forge::download::Download;
-use crate::forge::numbers::CommentId;
 use crate::space_names::SpaceSelector;
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -162,11 +161,12 @@ pub enum ItemMethod {
         #[serde(flatten)]
         target: RepoTarget,
     },
+    /// The review thread of the post `post` of a PR.
     ReviewThread {
         #[serde(flatten)]
         target: RepoTarget,
         item: Option<crate::forge::items::reference::ItemInput>,
-        comment: CommentId,
+        post: u32,
     },
     /// The kind of the item numbered `number` in the target repository: in
     /// a space's own, that of the linked item with that number, otherwise

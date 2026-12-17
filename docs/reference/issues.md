@@ -156,10 +156,10 @@ shoal pr open --label area/cli      # push, then link the branch's open PR or op
 shoal pr edit --title "Fix login" --add-label bug --draft
 shoal pr comment --body-file notes.md
 shoal pr comment --body-file notes.md --attach shot.png --attach 'demo.mp4#Login flow'
-shoal pr comment --edit 812 --body-file fixed.md  # replace the body of comment 812
-shoal pr reply 812 --body-file why.md   # in the thread of review comment 812
-shoal pr resolve 812 --body-file why.md # reply, then resolve; unresolve reopens
-shoal pr react +1 --comment 812
+shoal pr comment --edit 3 --body-file fixed.md  # replace the body of post 3
+shoal pr reply 4 --body-file why.md     # in the thread of review comment post4
+shoal pr resolve 4 --body-file why.md   # reply, then resolve; unresolve reopens
+shoal pr react +1 --post 3
 shoal pr close 12                   # reopen works the same way
 shoal pr reviewers 12               # users and teams who can review PR 12
 shoal pr update --method rebase     # take in the base's commits on the forge
@@ -418,8 +418,9 @@ after a broken connection or another 5xx. A 429 is the forge's
 
 `comment` posts a comment from `--body` or `--body-file`.
 
-`comment --edit ID` replaces the body of a comment, or on a PR of an inline
-comment, by its ID as `shoal view` shows it. It takes `--body` or `--body-file`.
+`comment --edit POST` replaces the body of a comment, or on a PR of an inline
+comment, by the post number `shoal view` shows for it. It takes `--body` or
+`--body-file`.
 Its `--attach` files are uploaded and shown as a new comment's are, after the
 current body when no new one is given. Before it sends anything, Shoal checks
 that the comment belongs to the item and that the login Shoal acts as wrote it.
@@ -438,8 +439,9 @@ Resolving a thread that has no reply asks for confirmation. `--yes` skips it.
 
 ### Reactions
 
-`react REACTION` adds a reaction to the item. `--comment ID` reacts to one of
-its comments or inline comments instead, by its ID as `shoal view` shows it.
+`react REACTION` adds a reaction to the item. `--post POST` reacts to one of
+its comments or inline comments instead, by the post number `shoal view` shows
+for it.
 `--remove` removes the reaction.
 
 A reaction is GitHub's name for it, as `shoal view` shows it, or one the forge

@@ -2,9 +2,10 @@ use super::*;
 use shoal_forge_types::activity::view::{Comment, Review, ReviewComment, SubmittedReviewState};
 use shoal_forge_types::items::attach::Attachment;
 use shoal_forge_types::items::item::ItemState;
+use shoal_forge_types::numbers::CommentId;
 
 #[test]
-fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies() {
+fn comment_subjects_list_discussion_then_inline_comments() {
     let comment = |id, author: &str| Comment {
         id,
         post: None,
@@ -52,23 +53,13 @@ fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies()
         }]),
         reactions: Vec::new(),
     };
-    let listed: Vec<_> = comments(&details)
-        .map(|shown| (shown.subject, shown.author, shown.body))
-        .collect();
+    let listed: Vec<_> = comment_subjects(&details).collect();
     assert_eq!(
         listed,
         [
-            (Subject::Comment(CommentId::new(10)), "bob", "comment 10"),
-            (
-                Subject::ReviewComment(CommentId::new(20)),
-                "bot",
-                "comment 20"
-            ),
-            (
-                Subject::ReviewComment(CommentId::new(21)),
-                "me",
-                "comment 21"
-            ),
+            Subject::Comment(CommentId::new(10)),
+            Subject::ReviewComment(CommentId::new(20)),
+            Subject::ReviewComment(CommentId::new(21)),
         ]
     );
 }
@@ -76,7 +67,7 @@ fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies()
 #[test]
 fn an_edit_needs_a_body_or_an_attachment() {
     let edit = |body: Option<&str>, attached: &[&str]| CommentEdit {
-        comment: CommentId::new(3),
+        post: 3,
         body: body.map(str::to_owned),
         attachments: (attached.iter())
             .map(|path| Attachment {

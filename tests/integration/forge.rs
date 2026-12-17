@@ -157,6 +157,26 @@ impl Fixture {
     }
 }
 
+/// GitHub's discussion of the PR at `endpoint`: a review whose comment 5
+/// has the reply 6, which number as posts 2 and 3.
+fn review_discussion(endpoint: &str) -> Value {
+    let issue = endpoint.replace("/pulls/", "/issues/");
+    let review_comment = |id: u64| {
+        json!({"id": id, "pull_request_review_id": 11, "user": {"login": "bot"},
+            "path": "a.rs", "line": 3, "body": "Why?", "created_at": "t2"})
+    };
+    json!({
+        format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
+        format!("GET {issue}"): {"body": {"number": 8, "title": "Fix", "state": "open",
+            "labels": [], "pull_request": {}}},
+        format!("GET {issue}/comments?per_page=100&page=1"): {"body": []},
+        format!("GET {endpoint}/reviews?per_page=100&page=1"): {"body": [{"id": 11,
+            "state": "COMMENTED", "user": {"login": "bot"}, "body": "", "submitted_at": "t2"}]},
+        format!("GET {endpoint}/comments?per_page=100&page=1"):
+            {"body": [review_comment(5), review_comment(6)]},
+    })
+}
+
 fn pull(number: u64, state: &str, title: &str, labels: &[&str]) -> Value {
     json!({"number": number, "title": title, "state": state, "draft": false,
         "merged": state == "merged", "node_id": "PR_node",
@@ -1257,55 +1277,52 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
             "pageInfo": {"hasNextPage": false, "endCursor": null},
             "nodes": [{"id": "T_1", "isResolved": false, "comments": {"nodes": comments}}]}}}}})
     };
-    fixture.respond(json!({
-        format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
-        "POST graphql": {"body": threads(json!([{"databaseId": 5}]))},
-        format!("POST {endpoint}/comments/5/replies"): {"body": {}},
-    }));
+    // Comment 5 is post 2 and comment 6, its reply, post 3.
+    let discussion = |graphql: Value| {
+        let mut responses = review_discussion(endpoint);
+        responses["POST graphql"] = graphql;
+        responses[format!("POST {endpoint}/comments/5/replies")] = json!({"body": {}});
+        responses
+    };
+    fixture.respond(discussion(json!({"body": threads(json!([{"databaseId": 5}]))})));
     let pr = ["--space", &fixture.id("topic"), "8"];
 
-    let unanswered = fixture.run(&[&["pr", "resolve", "5"][..], &pr].concat());
+    let unanswered = fixture.run(&[&["pr", "resolve", "2"][..], &pr].concat());
     assert!(!unanswered.status.success(), "{}", printed(&unanswered));
-    let sent: Vec<_> = fixture
-        .requests()
-        .into_iter()
-        .map(|r| r[0].clone())
-        .collect();
-    assert_eq!(sent, ["POST graphql"]);
+    assert!(writes(&fixture).is_empty());
 
-    fixture.ok(&[&["pr", "resolve", "5", "--body", "Fixed"][..], &pr].concat());
-    let sent = fixture.requests();
+    fixture.ok(&[&["pr", "resolve", "2", "--body", "Fixed"][..], &pr].concat());
+    let sent = writes(&fixture);
     assert_eq!(
-        sent[2],
-        json!([format!("POST {endpoint}/comments/5/replies"), {"body": "Fixed"}, "Bearer usertoken"])
+        sent[0],
+        json!([format!("POST {endpoint}/comments/5/replies"), {"body": "Fixed"}])
     );
-    assert_eq!(sent[3][0], "POST graphql");
-    let query = sent[3][1]["query"].as_str().unwrap();
+    let query = sent[1][1]["query"].as_str().unwrap();
     assert!(query.contains("resolveReviewThread"), "{query}");
 
-    fixture.respond(json!({
-        format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
-        "POST graphql": {"body": threads(json!([{"databaseId": 5}, {"databaseId": 6}]))},
-    }));
-    fixture.ok(&[&["pr", "resolve", "6"][..], &pr].concat());
+    let replied = json!({"body": threads(json!([{"databaseId": 5}, {"databaseId": 6}]))});
+    fixture.respond(discussion(replied));
+    fixture.ok(&[&["pr", "resolve", "3"][..], &pr].concat());
     fixture.requests();
 
     let first_page = threads(json!([{"databaseId": 5}]));
     let mut first_page_more = first_page.clone();
     first_page_more["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"][0]["comments"]
         ["pageInfo"] = json!({"hasNextPage": true, "endCursor": "c1"});
-    fixture.respond(json!({
-        format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
-        "POST graphql": [{"body": first_page_more}, {"body": {"data": {"node": {"comments": {
-            "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [{"databaseId": 6}]}}}}}],
-    }));
-    fixture.ok(&[&["pr", "resolve", "6", "--yes"][..], &pr].concat());
-    let sent = fixture.requests();
-    assert_eq!(sent[2][1]["variables"], json!({"id": "T_1", "after": "c1"}));
-    let query = sent[3][1]["query"].as_str().unwrap();
+    let next_page = json!({"body": {"data": {"node": {"comments": {
+        "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [{"databaseId": 6}]}}}}});
+    // The post's lookup and its thread's each read both pages.
+    let pages = [json!({"body": first_page_more}), next_page];
+    fixture.respond(discussion(json!([pages.clone(), pages].concat())));
+    fixture.ok(&[&["pr", "resolve", "3", "--yes"][..], &pr].concat());
+    let sent: Vec<_> = (fixture.requests().into_iter())
+        .filter(|request| request[0] == "POST graphql")
+        .collect();
+    assert_eq!(sent[3][1]["variables"], json!({"id": "T_1", "after": "c1"}));
+    let query = sent[4][1]["query"].as_str().unwrap();
     assert!(query.contains("resolveReviewThread"), "{query}");
 
-    let nothing = fixture.run(&[&["pr", "reply", "7"][..], &pr].concat());
+    let nothing = fixture.run(&[&["pr", "reply", "3"][..], &pr].concat());
     assert!(!nothing.status.success(), "{}", printed(&nothing));
 }
 
@@ -1315,13 +1332,17 @@ fn forgejo_threads_take_replies_but_cannot_be_resolved() {
     let endpoint = "repos/team/project/pulls/8";
     fixture.respond(json!({
         format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
-        format!("GET {endpoint}/reviews?limit=50&page=1"): {"body": [{"id": 3, "comments_count": 1}]},
+        format!("GET {endpoint}/reviews?limit=50&page=1"): {"body": [{"id": 3, "comments_count": 1,
+            "state": "COMMENT", "body": "", "user": {"login": "bot"}, "submitted_at": "t"}]},
         format!("GET {endpoint}/reviews/3/comments"): {"body": [{"id": 5, "path": "a.rs",
-            "position": 4, "original_position": 0, "resolver": null}]},
+            "position": 4, "original_position": 0, "body": "Nit", "user": {"login": "bot"},
+            "created_at": "t", "resolver": null}]},
         format!("POST {endpoint}/reviews/3/comments"): {"body": {}},
+        "GET repos/team/project/issues/8/comments": {"body": []},
+        "GET repos/team/project/issues/8/timeline?limit=50&page=1": {"body": []},
     }));
     let pr = ["--space", &fixture.id("topic"), "8"];
-    fixture.ok(&[&["pr", "reply", "5", "--body", "Kept"][..], &pr].concat());
+    fixture.ok(&[&["pr", "reply", "2", "--body", "Kept"][..], &pr].concat());
     let requests = fixture.requests();
     assert!(
         requests.contains(&json!([
@@ -1331,7 +1352,7 @@ fn forgejo_threads_take_replies_but_cannot_be_resolved() {
         ])),
         "{requests:?}"
     );
-    let refused = fixture.run(&[&["pr", "resolve", "5", "--body", "Kept"][..], &pr].concat());
+    let refused = fixture.run(&[&["pr", "resolve", "2", "--body", "Kept"][..], &pr].concat());
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(
         fixture
@@ -1639,15 +1660,15 @@ fn github_reactions_find_inline_comments_and_remove_by_id() {
         "GET repos/team/project/issues/8/reactions?per_page=100&page=1": {"body": [own(4, "heart")]},
     }));
     let pr = ["--space", &fixture.id("topic"), "8"];
-    let added = fixture.ok(&[&["pr", "react", "+1", "--comment", "5"][..], &pr].concat());
+    let added = fixture.ok(&[&["pr", "react", "+1", "--post", "3"][..], &pr].concat());
     assert_eq!(added["number"], 8, "{added}");
     fixture.ok(&[
-        &["pr", "react", "-1", "--comment", "6", "--remove"][..],
+        &["pr", "react", "-1", "--post", "2", "--remove"][..],
         &pr,
     ]
     .concat());
     fixture.ok(&[&["pr", "react", "heart"][..], &pr].concat());
-    let missing = fixture.run(&[&["pr", "react", "+1", "--comment", "99"][..], &pr].concat());
+    let missing = fixture.run(&[&["pr", "react", "+1", "--post", "99"][..], &pr].concat());
     assert!(!missing.status.success(), "{}", printed(&missing));
     let issue = ["issue", "react", "+1", "--space", &fixture.id("topic"), "8"];
     assert!(!fixture.run(&issue).status.success());
@@ -1703,7 +1724,7 @@ fn forgejo_reactions_are_removed_by_content_and_left_when_already_as_asked() {
     let target = ["--space", &fixture.id("topic"), "3"];
     fixture.ok(&[&["issue", "react", "eyes"][..], &target].concat());
     fixture.ok(&[
-        &["issue", "react", "heart", "--comment", "9", "--remove"][..],
+        &["issue", "react", "heart", "--post", "2", "--remove"][..],
         &target,
     ]
     .concat());
@@ -1755,14 +1776,14 @@ fn comment_edits_change_only_the_logins_own_comments_and_are_not_reported_back()
         ];
         fixture.run(&[&args[..], &["--body-file", body]].concat())
     };
-    let edited = edit("2");
+    let edited = edit("3");
     assert!(edited.status.success(), "{}", printed(&edited));
-    let others = edit("1");
+    let others = edit("2");
     assert!(!others.status.success(), "{}", printed(&others));
     let missing = edit("99");
     assert!(!missing.status.success(), "{}", printed(&missing));
     fs::write(&note, "Fixd").unwrap();
-    let unchanged = edit("2");
+    let unchanged = edit("3");
     assert!(unchanged.status.success(), "{}", printed(&unchanged));
     assert_eq!(
         writes(&fixture),
@@ -1813,7 +1834,7 @@ fn github_comment_edits_reach_inline_comments() {
         &fixture.id("topic"),
         "8",
         "--edit",
-        "5",
+        "2",
         "--body",
         "Why?",
     ]);
@@ -1885,7 +1906,7 @@ fn github_comment_edits_attach_files_uploaded_to_the_repository() {
         "PATCH repos/team/project/issues/comments/4": {"body": {"id": 4}},
     }));
     let space = fixture.id("topic");
-    let args = ["issue", "comment", "8", "--space", &space, "--edit", "4"];
+    let args = ["issue", "comment", "8", "--space", &space, "--edit", "2"];
     fixture.ok(&[&args[..], &["--attach", &image]].concat());
     let writes = writes(&fixture);
     assert_eq!(
@@ -6265,7 +6286,8 @@ fn the_users_checkout_changes_need_no_agent_token() {
 #[test]
 fn item_commands_act_from_a_registered_checkout() {
     let fixture = Fixture::new(Forge::GitHub, "");
-    fixture.respond(json!({
+    let mut responses = review_discussion("repos/team/project/pulls/8");
+    let checkout = json!({
         "GET repos/team/project/issues/40": {"body": {"number": 40, "title": "Flaky",
             "state": "open", "labels": []}},
         "POST repos/team/project/issues/40/comments": {"status": 201, "body": {"id": 1}},
@@ -6278,7 +6300,9 @@ fn item_commands_act_from_a_registered_checkout() {
             "pageInfo": {"hasNextPage": false, "endCursor": null},
             "nodes": [{"id": "T_1", "isResolved": false,
                 "comments": {"nodes": [{"databaseId": 5}, {"databaseId": 6}]}}]}}}}}},
-    }));
+    });
+    responses.as_object_mut().unwrap().extend(checkout.as_object().unwrap().clone());
+    fixture.respond(responses);
     let in_checkout = |args: &[&str]| {
         fixture
             .command()
@@ -6303,7 +6327,7 @@ fn item_commands_act_from_a_registered_checkout() {
     let reviewers = in_checkout(&["--json", "pr", "reviewers", "8"]);
     let reviewers: Value = serde_json::from_slice(&reviewers.stdout).unwrap();
     assert_eq!(reviewers[0]["name"], "kim", "{reviewers}");
-    let resolved = in_checkout(&["--json", "pr", "resolve", "6", "8"]);
+    let resolved = in_checkout(&["--json", "pr", "resolve", "3", "8"]);
     assert!(resolved.status.success(), "{}", printed(&resolved));
     fixture.respond(json!({
         "GET repos/team/tool/labels?per_page=100&page=1": {"body": [{"name": "bug"}]},

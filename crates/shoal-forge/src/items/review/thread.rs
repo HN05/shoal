@@ -1,18 +1,36 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::{
-    items::review::Reviews,
+    items::{comment::CommentRequests, reaction::Subject, review::Reviews},
     transport::{account::Account, api::Request},
 };
 use shoal_forge_types::{
     ForgeRepo,
-    items::{action::ThreadChange, review::thread::Thread},
+    items::{action::ThreadChange, link::ItemKind, review::thread::Thread},
     numbers::{CommentId, PullNumber},
 };
 
 #[shoal_forge_derive::extension(pub ThreadRequests, pub(crate) ThreadSteps)]
 impl ForgeRepo {
-    pub async fn thread(
+    /// The review thread of the post `post` of the PR, which must be a
+    /// review comment.
+    pub async fn post_thread(
+        &self,
+        account: &Account,
+        number: PullNumber,
+        post: u32,
+    ) -> Result<Thread> {
+        let found = self.find_post(account, ItemKind::Pr, number.get(), post);
+        let Subject::ReviewComment(comment) = found.await?.subject else {
+            bail!(
+                "{}/post{post} is not a review comment, and only review comments are in threads",
+                number.selector()
+            );
+        };
+        self.thread(account, number, comment).await
+    }
+
+    pub(crate) async fn thread(
         &self,
         account: &Account,
         number: PullNumber,

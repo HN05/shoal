@@ -213,7 +213,7 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
         }
         PrCommand::Reply(args) => {
             let ctx = ctx.typed(&args);
-            let action = reply(args.comment, args.body)?;
+            let action = reply(args.post, args.body)?;
             act(&ctx, args.item, pr, action, "Replied in thread").await
         }
         PrCommand::Resolve(args) => {
@@ -222,7 +222,7 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
         }
         PrCommand::Unresolve(args) => {
             let ctx = ctx.typed(&args);
-            let action = thread(args.comment, None, Some(false));
+            let action = thread(args.post, None, Some(false));
             act(&ctx, args.item, pr, action, "Thread unresolved").await
         }
         PrCommand::Close(args) => {
