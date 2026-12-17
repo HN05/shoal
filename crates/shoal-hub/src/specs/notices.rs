@@ -21,6 +21,8 @@ use crate::{
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 struct State {
     issued: u64,
+    through: u64,
+    returned: u64,
     accepted: u64,
     applied: u64,
     restored: u64,
@@ -37,11 +39,12 @@ fn sender() -> MemberId {
 }
 
 fn replay() -> Replay<State, State> {
-    let actions: [(&str, Action<State>); 20] = [
+    let actions: [(&str, Action<State>); 21] = [
         ("init", init),
         ("switchRole", switch_role),
         ("commit", commit),
         ("newOwner", new_owner),
+        ("returnSpace", return_space),
         ("importSpace", import_space),
         ("importHere", import_here),
         ("removeAfterMove", remove_after_move),
@@ -82,27 +85,15 @@ fn commit(state: &mut State, _: &Picks) -> Result<()> {
 fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
     let floor = accept(Channel::Issued, 0, state.issued).unwrap();
     let next = floor.number + 1;
-    let late = next + 1;
-    let ranges = [(state.issued, late)];
-    let cutoff = crate::notices::ownership::rejected_after(None, &ranges, Some(late));
-    ensure!(crate::notices::ownership::rejected_after(None, &ranges, Some(late + 1)).is_none());
-    let snapshot = Snapshot {
-        machines: vec![(sender(), "Desk".into())],
-        last: state.accepted,
-        target: None,
-        former_owner: Some(crate::notices::ownership::FormerOwner {
-            through: cutoff.unwrap(),
-            issued: Some(late),
-        }),
-    };
-    let id = NoticeId {
-        sender: sender(),
-        number: late,
-    };
-    ensure!(matches!(
-        decide(snapshot, id, threads(late)),
-        Decision::Superseded(_)
-    ));
+    state.through = state.issued;
+    apply(state, next, completion(next));
+    Ok(())
+}
+
+fn return_space(state: &mut State, _: &Picks) -> Result<()> {
+    let next = state.applied;
+    let late = state.issued;
+    state.returned = late;
     let decision = |number| match completion(number) {
         ThreadChange::Completed => CompletionNotice::Completed(number),
         _ => CompletionNotice::Undone(number),
@@ -279,13 +270,19 @@ fn threads(number: u64) -> Notice {
 fn submit(state: &mut State, _: &Picks) -> Result<()> {
     ensure!(state.active);
     let hub = MemberId::from("hub");
+    let number = state.outbox[0];
+    let active = (state.through > 0 && state.returned == 0).then_some(state.through);
+    let ranges = [(state.through, state.returned)];
+    let cutoff = crate::notices::ownership::rejected_after(active, &ranges, Some(number));
     let snapshot = Snapshot {
         machines: vec![(sender(), "Desk".into()), (hub.clone(), "Hub".into())],
         last: state.accepted,
         target: None,
-        former_owner: None,
+        former_owner: cutoff.map(|through| crate::notices::ownership::FormerOwner {
+            through,
+            issued: Some(number),
+        }),
     };
-    let number = state.outbox[0];
     let id = NoticeId {
         sender: sender(),
         number,
@@ -303,6 +300,7 @@ fn submit(state: &mut State, _: &Picks) -> Result<()> {
             state.accepted = cursor.number;
             state.queue.push_back(id.number);
         }
+        Decision::Superseded(cursor) => state.accepted = cursor.number,
         Decision::Duplicate => {}
         _ => anyhow::bail!("the hub refused a member's broadcast"),
     }

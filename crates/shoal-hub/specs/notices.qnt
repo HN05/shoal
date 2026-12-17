@@ -9,18 +9,25 @@ module notices {
   var online: bool
   var active: bool
   var deferred: bool
+  var through: int
+  var returned: int
+
+  def allowed(n: int): bool =
+    through == 0 or n <= through or (returned > 0 and n > returned)
 
   val latest = if (restored > applied) restored else applied
   def prior(n: int): int = if (n % 4 == 1 or n % 4 == 2) applied else latest
 
   action init = all {
+    through' = 0, returned' = 0,
     deferred' = false,
     issued' = 0, outbox' = [], accepted' = 0, queue' = [],
     applied' = 0, restored' = 0, closed' = false, online' = true, active' = true,
   }
 
   action commit = all {
-    latest <= issued,
+    through' = through, returned' = returned,
+    latest <= issued or through > 0,
     deferred' = deferred,
     issued' = issued + 1, outbox' = outbox.append(issued + 1),
     accepted' = accepted, queue' = queue,
@@ -28,15 +35,17 @@ module notices {
   }
 
   action submit = all {
+    through' = through, returned' = returned,
     active, outbox.length() > 0,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
     accepted' = outbox.head(),
-    queue' = if (outbox.head() > accepted) queue.append(outbox.head()) else queue,
+    queue' = if (outbox.head() > accepted and allowed(outbox.head())) queue.append(outbox.head()) else queue,
     applied' = applied, restored' = restored, closed' = closed, online' = online, active' = active,
   }
 
   action acknowledge = all {
+    through' = through, returned' = returned,
     outbox.length() > 0, outbox.head() == accepted,
     deferred' = deferred,
     issued' = issued, outbox' = outbox.tail(),
@@ -45,6 +54,7 @@ module notices {
   }
 
   action deliver = all {
+    through' = through, returned' = returned,
     online, queue.length() > 0,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
@@ -60,6 +70,7 @@ module notices {
   }
 
   action retire = all {
+    through' = through, returned' = returned,
     queue.length() > 0, queue.head() <= prior(queue.head()),
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
@@ -68,6 +79,7 @@ module notices {
   }
 
   action refuse = all {
+    through' = through, returned' = returned,
     queue.length() > 0, queue.head() > prior(queue.head()),
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
@@ -76,6 +88,7 @@ module notices {
   }
 
   action lateClose = all {
+    through' = through, returned' = returned,
     applied > 1,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
@@ -84,6 +97,7 @@ module notices {
   }
 
   action restart = all {
+    through' = through, returned' = returned,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,
@@ -91,6 +105,7 @@ module notices {
   }
 
   action switchRole = all {
+    through' = through, returned' = returned,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
     accepted' = accepted, queue' = queue,
@@ -98,25 +113,28 @@ module notices {
   }
 
   action newOwner = all {
-    issued > 0, latest <= issued,
-    val through = issued
-    val late = issued + 2
-    val resumed = late + 1
-    val forwarded = [through, late, resumed].select(n => n <= through or n >= resumed)
-    val carried = through + 1
-    val onReturn = if (late > carried) carried else late
-    all {
-      forwarded == [through, resumed],
-      onReturn == carried,
-      deferred' = deferred,
-      issued' = issued, outbox' = outbox,
-      accepted' = accepted, queue' = queue,
-      applied' = onReturn, restored' = restored, closed' = onReturn % 2 == 1,
-      online' = online, active' = active,
-    },
+    through == 0, issued > 0, latest <= issued,
+    through' = issued, returned' = 0,
+    deferred' = deferred,
+    issued' = issued, outbox' = outbox,
+    accepted' = accepted, queue' = queue,
+    applied' = issued + 1, restored' = restored, closed' = (issued + 1) % 2 == 1,
+    online' = online, active' = active,
+  }
+
+  action returnSpace = all {
+    through > 0, returned == 0, issued > through,
+    through' = through, returned' = issued,
+    deferred' = deferred,
+    issued' = issued, outbox' = outbox,
+    accepted' = accepted, queue' = queue,
+    applied' = applied, restored' = restored, closed' = closed,
+    online' = online, active' = active,
   }
 
   action importSpace = all {
+    through == 0,
+    through' = through, returned' = returned,
     (issued == 1 or issued == 2), latest <= issued,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
@@ -126,6 +144,8 @@ module notices {
   }
 
   action importHere = all {
+    through == 0,
+    through' = through, returned' = returned,
     (issued == 1 or issued == 2 or issued == 5), latest <= issued,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
@@ -135,6 +155,8 @@ module notices {
   }
 
   action removeAfterMove = all {
+    through == 0,
+    through' = through, returned' = returned,
     issued == 2, latest <= issued,
     deferred' = deferred,
     issued' = issued, outbox' = outbox,
@@ -144,6 +166,8 @@ module notices {
   }
 
   action restoreOffline = all {
+    through == 0,
+    through' = through, returned' = returned,
     issued == 2, latest <= issued,
     deferred' = true,
     issued' = issued, outbox' = outbox,
@@ -153,6 +177,8 @@ module notices {
   }
 
   action restoreAfterMove = all {
+    through == 0,
+    through' = through, returned' = returned,
     deferred, online,
     deferred' = false,
     issued' = issued, outbox' = outbox,
@@ -162,6 +188,8 @@ module notices {
   }
 
   action restoreBeforeRemoval = all {
+    through == 0,
+    through' = through, returned' = returned,
     issued == 2, latest <= issued,
     deferred' = false,
     issued' = issued, outbox' = outbox,
@@ -171,6 +199,7 @@ module notices {
   }
 
   action reserveBeforeUndo = all {
+    through' = through, returned' = returned,
     deferred, online,
     val restore = applied + 1
     val completion = restore + 1
@@ -185,6 +214,7 @@ module notices {
   }
 
   action releasePredecessor = all {
+    through' = through, returned' = returned,
     deferred, online,
     val provisionalCompletion = applied
     val provisionalApplied = 0
@@ -206,6 +236,7 @@ module notices {
   }
 
   action joinAfterUndo = all {
+    through' = through, returned' = returned,
     deferred, online,
     val inherited = [1, 2]
     val departing = [3, 4]
@@ -219,15 +250,17 @@ module notices {
     online' = online, active' = active,
   }
 
-  action step = any { restoreOffline, restoreAfterMove, importHere, removeAfterMove, importSpace, newOwner, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart, restoreBeforeRemoval, any { reserveBeforeUndo, releasePredecessor, joinAfterUndo } }
+  action step = any { restoreOffline, restoreAfterMove, importHere, removeAfterMove, importSpace, newOwner, returnSpace, switchRole, commit, submit, acknowledge, deliver, retire, refuse, lateClose, restart, restoreBeforeRemoval, any { reserveBeforeUndo, releasePredecessor, joinAfterUndo } }
 
   val invariants = all {
     deferred implies (closed and applied == 3 and restored < applied),
     issued >= accepted,
-    (accepted >= latest or latest == issued + 1 or (issued == 2 and restored == 6 and (applied == 5 or applied == 8)) or (issued == 2 and (applied == 2 or applied == 3 or applied == 6) and restored == 4)),
+    queue.indices().forall(i => allowed(queue[i])),
+    through > 0 and returned == 0 implies applied == through + 1,
+    (accepted >= latest or latest == issued + 1 or (through > 0 and latest == through + 1) or (issued == 2 and restored == 6 and (applied == 5 or applied == 8)) or (issued == 2 and (applied == 2 or applied == 3 or applied == 6) and restored == 4)),
     closed == (if (restored > issued and applied != 3) applied % 2 == 1 else latest % 2 == 1),
     outbox.length() == 0 implies issued == accepted,
-    queue.indices().forall(i => (queue[i] >= prior(queue[i]) or latest > issued) and queue[i] <= accepted),
+    queue.indices().forall(i => (queue[i] >= prior(queue[i]) or latest > issued or queue[i] <= through) and queue[i] <= accepted),
     queue.indices().forall(i => i == 0 or queue[i - 1] < queue[i]),
   }
 
@@ -287,8 +320,10 @@ module notices {
       .expect(not(closed) and restored > applied)
 
   run returnAfterTakeoverTest =
-    init.then(commit).then(newOwner).then(lateClose)
-      .expect(not(closed) and applied == 2)
+    init.then(commit).then(newOwner).then(commit).then(commit)
+      .then(submit).then(acknowledge).then(submit).then(acknowledge)
+      .then(returnSpace).then(submit).then(acknowledge).then(commit).then(submit)
+      .expect(not(closed) and applied == 2 and queue == [1, 4])
 
   run delayedUndoTest =
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)
