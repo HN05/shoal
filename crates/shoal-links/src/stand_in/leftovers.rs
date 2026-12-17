@@ -1,4 +1,3 @@
-//! The processes spaces' commands left running, of which there are none.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::processes::Leftover;

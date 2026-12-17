@@ -1,4 +1,3 @@
-//! The repositories the test records, and the syncs requested of them.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;

@@ -1,4 +1,3 @@
-//! The messages queued for agents, of which no space has any.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::{Alert, Unread};
