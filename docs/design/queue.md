@@ -1219,7 +1219,9 @@ ahead of it, so it starts first once the seed publishes its snapshot,
 before work ranked below it.
 
 `shoal queue start` of such work starts its seed build at once, unless the
-build runs already, and leaves the work waiting for it.
+build runs already, and leaves the work queued. The work then starts as
+admission allows, under the limits, once the build publishes its
+snapshot.
 
 A new workspace prepares its worktree before its launch reaches admission.
 So its preparation waits instead, once the worktree is made and before it

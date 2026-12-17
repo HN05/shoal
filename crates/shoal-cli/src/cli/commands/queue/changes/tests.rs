@@ -17,9 +17,9 @@ fn waiting(held_by: serde_json::Value) -> QueueEntry {
 }
 
 #[test]
-fn a_start_that_runs_the_seed_build_first_says_its_work_waits_on() {
+fn a_start_that_runs_the_seed_build_first_says_its_work_stays_queued() {
     let text = started_text(&waiting(serde_json::json!({"reason": "seed_build"})));
-    assert!(text.contains("seed build rust waits for"), "{text}");
+    assert!(text.contains("rust stays queued"), "{text}");
 }
 
 #[test]

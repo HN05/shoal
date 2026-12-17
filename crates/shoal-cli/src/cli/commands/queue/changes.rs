@@ -92,13 +92,13 @@ fn ensure_no_machine(starting: &Starting) -> Result<()> {
     Ok(())
 }
 
-/// What `shoal queue start` says of `entry`, which waits on where it
-/// waits for its seed build, which started instead.
+/// What `shoal queue start` says of `entry`, which stays queued where it
+/// waits for its seed build, which the start runs instead.
 fn started_text(entry: &QueueEntry) -> String {
     let name = &entry.name;
     match entry.held_by() {
         Some(HeldBy::SeedBuild) => format!(
-            "Starting the seed build {name} waits for; {name} starts once the build publishes its snapshot"
+            "{name} waits for its seed build, which starts now unless it runs already; {name} stays queued until the build publishes its snapshot"
         ),
         _ => format!("Starting {name} from the agent queue"),
     }
