@@ -7,8 +7,10 @@ use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::protocol::operations::Failure;
 use shoal_protocol::state::SpaceOperationKind;
 
+use crate::scope::Caller;
 use crate::space_operations::SpaceOperations;
 use crate::starts::waiting::records::StoredSteps;
+use crate::starts::waiting::scope_caller;
 
 shoal_states::states! {
     /// Where a workspace's preparation stands. Each state after `Starting`
@@ -68,10 +70,25 @@ pub struct PreparationRecord {
     pub(crate) failure: Option<StoredFailure>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) cancelled: bool,
-    /// A daemon that started after it began carries it out, so no caller
-    /// follows its worker.
+    /// A daemon that started after it began carries it out, so its workers
+    /// act in the scope it recorded.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) resumed: bool,
+}
+
+impl PreparationRecord {
+    /// The caller its workers act as: `starter`, whose request began it in
+    /// this daemon run, or else the scope it recorded.
+    pub(crate) fn worker_caller(&self, starter: &Caller) -> Caller {
+        match self.resumed {
+            true => self.recorded_caller(),
+            false => starter.clone(),
+        }
+    }
+
+    pub(crate) fn recorded_caller(&self) -> Caller {
+        scope_caller(self.scope_space_id.clone(), self.vouched.clone())
+    }
 }
 
 /// Why a preparation's worktree or setup did not finish, as its record

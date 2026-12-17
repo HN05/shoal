@@ -6,7 +6,6 @@ use shoal_protocol::protocol::operations::Failure;
 use super::decide::Ending;
 use super::operation::{self, Preparing, Restarted};
 use super::steps::step_claim;
-use crate::starts::waiting::scope_caller;
 use crate::{Spaces, daemon::Daemon, log};
 
 impl Spaces {
@@ -47,8 +46,7 @@ impl Spaces {
                 (self.tell_preparation_failure(&**daemon, &workspace, &failure)).await;
             }
             Some((claim, Restarted::Resumed(preparing))) => {
-                let record = &preparing.record;
-                let caller = scope_caller(record.scope_space_id.clone(), record.vouched.clone());
+                let caller = preparing.record.recorded_caller();
                 let starting = self.start_preparation_worker(daemon, *preparing, claim, &caller);
                 self.report_preparation_failure(daemon, &workspace, &starting.await?);
             }

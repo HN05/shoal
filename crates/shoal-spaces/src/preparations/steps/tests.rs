@@ -38,12 +38,21 @@ pub(in crate::preparations) async fn prepare(
     workspace: &Workspace,
     steps: Preparation,
 ) -> anyhow::Result<String> {
+    prepare_as(manager, workspace, steps, Caller::root()).await
+}
+
+pub(in crate::preparations) async fn prepare_as(
+    manager: &Fixture,
+    workspace: &Workspace,
+    steps: Preparation,
+    caller: &Caller,
+) -> anyhow::Result<String> {
     let spec = OperationSpec::Prepare {
         workspace: SpaceSelector::id(&workspace.id),
         steps,
     };
     (manager.spaces)
-        .start_operation(&manager.daemon(), spec, None, Caller::root())
+        .start_operation(&manager.daemon(), spec, None, caller)
         .await
 }
 

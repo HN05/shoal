@@ -866,7 +866,9 @@ result by the ID they hold. Each worker has its own ID in the record, and the
 daemon refuses the reports of any other. A daemon that starts resumes each
 preparation an earlier run left in a new operation, in the scope and
 environment the record keeps. No caller follows that operation, so its
-failure reaches the workspace's coordinator.
+failure reaches the workspace's coordinator. A request that takes such a
+preparation over before the daemon resumed it follows the new operation, which
+also keeps the recorded scope and environment.
 
 A request follows a preparation under way that still takes every step the
 request asks for, as a revert's repeated request after a restart does. A step

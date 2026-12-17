@@ -7,7 +7,10 @@ use shoal_protocol::protocol::operations::OperationSpec;
 use shoal_protocol::protocol::operations::preparation::{PreparationAction, PreparationEvent};
 
 use crate::preparations::record::PreparationState;
-use crate::preparations::steps::tests::{attempt, created, prepare, recorded, setup, standing};
+use crate::preparations::steps::tests::{
+    attempt, created, prepare, prepare_as, recorded, setup, standing,
+};
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 
 /// Release the claims of the fixture's daemon run, as the startup of the
@@ -84,4 +87,21 @@ async fn a_request_takes_over_the_preparation_a_restart_cut_off() {
         (cut_off.id, PreparationState::SettingUp, attempt(&again, 1))
     );
     assert!(resumed.record.resumed && resumed.claim.is_some());
+}
+
+#[tokio::test]
+async fn a_taken_over_preparation_keeps_the_scope_it_recorded() {
+    let manager = Fixture::new().await;
+    let workspace = created(&manager).await;
+    let first_caller = Caller::of_space(workspace.id.clone());
+    let first = (prepare_as(&manager, &workspace, setup(), &first_caller).await).unwrap();
+    let begun = PreparationEvent::Begun;
+    let stepping = (manager.spaces).step_preparation(attempt(&first, 1).unwrap(), begun);
+    stepping.await.unwrap();
+    restart(&manager).await;
+    let again = prepare(&manager, &workspace, setup()).await.unwrap();
+    let started = fake::take(&again);
+    let token = started.token.as_ref().expect("the worker has a scope");
+    let scope = (manager.spaces.operations.caller(token)).map(|caller| caller.space_id);
+    assert_eq!(scope, Some(workspace.id));
 }

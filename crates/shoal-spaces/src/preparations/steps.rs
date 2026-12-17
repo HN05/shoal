@@ -28,6 +28,8 @@ impl Spaces {
     /// carries the preparation out. A request that a preparation under way
     /// covers follows that preparation's operation, as the request a revert
     /// repeats after a restart follows the preparation the daemon resumed.
+    /// One that a restart cut off goes on in the scope and environment it
+    /// recorded, whoever's request takes it over.
     pub(crate) async fn start_preparation(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -65,7 +67,8 @@ impl Spaces {
             })
             .await?;
         let (claim, preparing) = claimed.context("the new preparation was not claimed")?;
-        (self.start_preparation_worker(daemon, preparing, claim, caller)).await
+        let caller = preparing.record.worker_caller(caller);
+        (self.start_preparation_worker(daemon, preparing, claim, &caller)).await
     }
 
     /// Whether a preparation of `workspace` is recorded, running or cut
