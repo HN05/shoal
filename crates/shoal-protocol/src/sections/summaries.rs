@@ -106,7 +106,6 @@ impl Content {
     }
 }
 
-/// `count` items, `noted` of them needing attention; none when empty.
 impl Sessions {
     /// How many sessions its agents reported; with none, whether its
     /// agent still has a state to show, such as a queued launch.
@@ -127,6 +126,7 @@ impl Sessions {
     }
 }
 
+/// `count` items, `noted` of them needing attention; none when empty.
 fn count(count: usize, noted: usize) -> Option<Summary> {
     (count > 0).then_some(Summary::Count { count, noted })
 }
