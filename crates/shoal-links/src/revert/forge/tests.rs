@@ -20,7 +20,6 @@ async fn reverts_keep_the_reverted_base_and_skip_workspaces_being_removed() {
     };
     let error = revert(elsewhere).await.unwrap_err();
     assert!(error.to_string().contains("base branch"), "{error:#}");
-    // Refused before the forge is consulted: the repository has no origin.
     let error = revert(PullOptions::default()).await.unwrap_err();
     assert!(
         format!("{error:#}").contains("cannot accept a PR"),
@@ -34,8 +33,6 @@ async fn a_chat_reverts_from_its_repositorys_checkout() {
     let chat = fixture.chat("chat", Some("repo"), "chat").await;
     let (links, daemon) = (&fixture.links, std::sync::Arc::new(fixture.daemon));
     let selector = SpaceSelector::id(&chat.id);
-    // The chat reaches its checkout's forge, which this repository lacks,
-    // rather than being refused as no workspace.
     let pull = || Some("7".parse().unwrap());
     let options = PullOptions::default;
     let reverted = links.revert_pull(&*daemon, &selector, pull(), options(), Caller::root());

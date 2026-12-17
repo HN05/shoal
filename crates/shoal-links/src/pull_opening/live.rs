@@ -5,11 +5,8 @@ use shoal_protocol::{links::OpenOutcome, protocol::Body};
 
 pub(crate) type Active = crate::operations::active::Active<Live>;
 
-/// What the daemon keeps of a PR opening while a worker of this run
-/// carries it out.
 pub(crate) struct Live {
     pub claim: ClaimId,
-    /// What the daemon answered the worker's request to open the PR.
     pub opened: OnceLock<OpenOutcome>,
 }
 

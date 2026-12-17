@@ -9,10 +9,6 @@ use super::operation::{self, PullOpening, Stepped};
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Resume each PR opening an earlier daemon run left unfinished, from
-    /// the state it recorded, with a new worker that acts with the scope
-    /// of the space that asked for it, in the daemon's environment. One
-    /// that fails is logged, and the others go on.
     pub async fn resume_pull_openings(self: &Arc<Self>, daemon: Arc<dyn Daemon>) {
         let openings = match operation::all(&self.store.state()) {
             Ok(openings) => openings,
@@ -26,8 +22,6 @@ impl Links {
         }
     }
 
-    /// Resume `opening` under a claim of this run, once its write re-reads
-    /// it and finds it still unclaimed.
     async fn resume_pull_opening(
         self: &Arc<Self>,
         daemon: Arc<dyn Daemon>,

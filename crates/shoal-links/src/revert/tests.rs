@@ -8,10 +8,6 @@ use shoal_protocol::links::OpenOutcome;
 
 use super::record::{GitRevert, RevertRecord};
 
-/// A revert the forge makes; one with Git before its workspace exists,
-/// attaching a file; one with Git whose PR opened, which a restarted
-/// daemon resumed for an agent's space; and one with Git that a failure
-/// and a cancel undo.
 pub(crate) fn samples() -> Vec<RevertRecord> {
     let forge = forge_revert();
     let attaching = RevertRecord {
@@ -45,8 +41,6 @@ pub(crate) fn samples() -> Vec<RevertRecord> {
     vec![forge, attaching, opened, undoing]
 }
 
-/// The revert of PR 4 that the forge makes, asked for by the user from
-/// the space `work`.
 pub(crate) fn forge_revert() -> RevertRecord {
     RevertRecord {
         pr: "https://forge.example/team/repo/pulls/4".parse().unwrap(),
@@ -65,7 +59,6 @@ pub(crate) fn forge_revert() -> RevertRecord {
     }
 }
 
-/// [`forge_revert`] made with Git.
 pub(crate) fn git_revert() -> RevertRecord {
     RevertRecord {
         options: PullOptions {
@@ -86,7 +79,6 @@ pub(crate) fn git_revert() -> RevertRecord {
     }
 }
 
-/// What PR 4's merge commit left.
 fn merged() -> MergeFacts {
     MergeFacts {
         merge_commit: "1111111111111111111111111111111111111111".into(),

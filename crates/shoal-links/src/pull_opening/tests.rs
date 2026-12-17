@@ -19,10 +19,6 @@ use super::operation;
 use super::record::{PostedPull, PullOpeningRecord};
 use crate::stand_in::{StandIn, StandInRecords, fixture::Fixture, tree::Apart};
 
-/// A PR opening the user asked for, before its worker; one an agent asked
-/// for, whose worker a cancel reached; one a restarted daemon resumed, whose
-/// push the `push` permission holds; and three that posted their PR, whose
-/// finishing edits between them take each shape of an edit.
 pub(crate) fn samples() -> Vec<PullOpeningRecord> {
     let cancelled = PullOpeningRecord {
         scope: SpaceId::from("agent"),
@@ -61,7 +57,6 @@ pub(crate) fn samples() -> Vec<PullOpeningRecord> {
     vec![opening(), cancelled, held, labelled, cleared, posted(None)]
 }
 
-/// The PR opening of the workspace `work`, asked for by the user.
 pub(crate) fn opening() -> PullOpeningRecord {
     PullOpeningRecord {
         workspace: SpaceId::from("work"),
@@ -95,11 +90,8 @@ pub(crate) fn opened() -> OpenOutcome {
     }))
 }
 
-/// A PR opening of the workspace `work`, started through the service with
-/// fake workers.
 pub(crate) struct Started {
     pub fixture: Fixture,
-    /// The daemon the opening's owner tells of its end.
     pub daemon: Arc<StandIn>,
     pub workspace: Workspace,
     pub id: OperationId,
@@ -107,14 +99,12 @@ pub(crate) struct Started {
 }
 
 impl Started {
-    /// Start the opening the user asked for.
     pub async fn begin() -> Self {
         let mut fixture = Fixture::new("").await;
         let workspace = fixture.workspace("work", "topic").await;
         Self::begin_in(fixture, workspace, Caller::root()).await
     }
 
-    /// Start the opening of `workspace` that `caller` asked for.
     pub async fn begin_in(fixture: Fixture, workspace: Workspace, caller: &Caller) -> Self {
         fixture.links.operations.fake_workers();
         let daemon = shared(&fixture, &[]);
@@ -135,7 +125,6 @@ impl Started {
         }
     }
 
-    /// The worker attempt `attempt`, once the registry starts it.
     pub async fn worker(&self, attempt: u64) -> Fake {
         let entry = self.fixture.links.operations.get(&self.operation).unwrap();
         let mut changed = entry.watch();
@@ -159,7 +148,6 @@ impl Started {
             .await
     }
 
-    /// How the operation ended, its opening forgotten.
     pub async fn end(&self) -> Ended {
         let links = &self.fixture.links;
         let end = links.operations.ended(&self.operation).await.unwrap();
@@ -168,8 +156,6 @@ impl Started {
         end
     }
 
-    /// Restart the daemon, which resumes the opening for a caller that is
-    /// an agent where `agents` names its space.
     pub async fn restart(mut self, agents: &[&SpaceId]) -> Self {
         let records = StandInRecords {
             tree: Box::new(Apart),
@@ -188,8 +174,6 @@ impl Started {
     }
 }
 
-/// A daemon over `fixture`'s workspaces, in which each of `agents` has an
-/// agent.
 fn shared(fixture: &Fixture, agents: &[&SpaceId]) -> Arc<StandIn> {
     let daemon = StandIn {
         workspaces: fixture.daemon.workspaces.clone(),

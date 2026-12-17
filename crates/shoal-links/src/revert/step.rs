@@ -14,8 +14,6 @@ use super::{
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Record what `event`, from the worker operation `worker`, says of the
-    /// revert `id`'s last step, and return the step it takes next.
     pub async fn step_revert(
         &self,
         daemon: &dyn Daemon,
@@ -71,7 +69,6 @@ impl Links {
             .await
     }
 
-    /// Forget the revert `id`, whose worker never started.
     pub(super) async fn forget_revert(&self, id: OperationId) {
         let forgotten = (self.store)
             .write(move |tx| {

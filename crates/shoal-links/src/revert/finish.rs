@@ -48,7 +48,6 @@ pub(super) async fn ended(
     }
 }
 
-/// Remove `files`, a revert's copies of the files its PR attaches.
 pub(super) async fn remove_files(files: PathBuf) {
     let removed = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(files));
     if let Ok(Err(error)) = removed.await {
@@ -56,8 +55,6 @@ pub(super) async fn remove_files(files: PathBuf) {
     }
 }
 
-/// What the caller of a revert a restarted daemon resumed hears of its
-/// end.
 fn resumed_end(record: &RevertRecord, end: &RevertEnd, number: Option<Selector>) -> String {
     let pr = &record.pr;
     match end {

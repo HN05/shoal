@@ -8,8 +8,6 @@ use shoal_store::test_support::{migrated_with, seeds, write_with};
 use super::*;
 use crate::pull_opening::tests::{opened, opening};
 
-/// Record a PR opening in a repository `repo`, carried out by the worker
-/// `worker-1`.
 fn begun(tx: &Write<'_>) -> OperationId {
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(tx, &repository).unwrap();

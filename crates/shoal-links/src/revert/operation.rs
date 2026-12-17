@@ -15,7 +15,6 @@ use super::decide::{self, Decision, Ending, Event, Next};
 use super::record::{RevertRecord, RevertState, RevertSteps};
 use crate::operations::{LinkOperation, LinkOperationKind, LinkOperationRecord, LinkOperations};
 
-/// A revert as its operation records it.
 #[derive(Debug, Clone)]
 pub(super) struct Revert {
     pub(super) id: OperationId,
@@ -26,7 +25,6 @@ pub(super) struct Revert {
 }
 
 impl Revert {
-    /// Refuses a state the kind lacks, and a record of another kind.
     fn read(operation: &LinkOperationRecord) -> Result<Self> {
         let LinkOperation::Revert(record) = &operation.record else {
             bail!("operation {} is no revert", operation.id);
@@ -41,8 +39,6 @@ impl Revert {
     }
 }
 
-/// What a decision left of a revert: the step its worker takes next, or
-/// how it ended.
 #[derive(Debug)]
 pub(super) enum Stepped {
     Next(RevertAction),
@@ -52,7 +48,6 @@ pub(super) enum Stepped {
     },
 }
 
-/// The revert `id`, while it runs.
 pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<Revert>> {
     (operation_kinds::get::<LinkOperations>(state, id))
         .filter(|operation| operation.kind == LinkOperationKind::Revert)
@@ -60,7 +55,6 @@ pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<Revert>>
         .transpose()
 }
 
-/// Every revert that runs, oldest first.
 pub(super) fn all(state: &State) -> Result<Vec<Revert>> {
     let kind = LinkOperationKind::Revert;
     (operation_kinds::of_kind::<LinkOperations>(state, kind).into_iter())
@@ -79,8 +73,6 @@ pub(super) fn of_operation(state: &State, operation: &str) -> Result<Option<Reve
     Ok(None)
 }
 
-/// The branches the Git reverts of `repository` hold for the workspaces
-/// they create.
 pub(super) fn reserved_branches(
     state: &State,
     repository: &RepositoryId,
@@ -92,8 +84,8 @@ pub(super) fn reserved_branches(
         .collect())
 }
 
-/// Record a new revert of `record` in `repository`. Refuses a branch
-/// another revert holds, which one that began meanwhile took.
+/// Refuses a branch another revert holds, which one that began meanwhile
+/// took.
 pub(super) fn begin(
     tx: &Write<'_>,
     repository: &RepositoryId,
@@ -117,9 +109,8 @@ pub(super) fn begin(
     ))
 }
 
-/// Record a new revert of `record` in `repository`, claimed by this daemon
-/// run under `claim` in the same write, so that restart recovery never
-/// finds it unclaimed while it starts.
+/// Claimed in the same write, so that restart recovery never finds it
+/// unclaimed while it starts.
 pub(super) fn begin_claimed(
     tx: &Write<'_>,
     repository: &RepositoryId,
@@ -131,8 +122,6 @@ pub(super) fn begin_claimed(
     Ok(id)
 }
 
-/// Restart the revert `id`, which an earlier daemon run left, as `created`
-/// says of its workspace, and claim it under `claim` where it goes on.
 /// Leaves a revert that is gone, or that this run claimed already, as one
 /// that began meanwhile is.
 pub(super) fn restart(
@@ -200,8 +189,6 @@ pub(super) fn step(
     change(tx, &revert, event)
 }
 
-/// Decide what `event`, an event of the daemon's, changes of `revert`,
-/// record it, and return what follows with the decision.
 pub(super) fn change(
     tx: &Write<'_>,
     revert: &Revert,
@@ -212,8 +199,6 @@ pub(super) fn change(
     Ok((decision, stepped))
 }
 
-/// Record what `decision` changed of `revert`, forgetting a revert that
-/// ended.
 fn apply(tx: &Write<'_>, revert: &Revert, decision: Decision) -> Result<Stepped> {
     let id = revert.id;
     let record = decision.record.unwrap_or_else(|| revert.record.clone());

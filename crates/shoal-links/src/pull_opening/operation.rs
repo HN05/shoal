@@ -14,7 +14,6 @@ use super::decide::{self, Decision, Ending, Event, Next};
 use super::record::{PostedPull, PullOpeningRecord, PullOpeningState, PullOpeningSteps};
 use crate::operations::{LinkOperation, LinkOperationKind, LinkOperationRecord, LinkOperations};
 
-/// A PR opening as its operation records it.
 #[derive(Debug, Clone)]
 pub(super) struct PullOpening {
     pub(super) id: OperationId,
@@ -24,7 +23,6 @@ pub(super) struct PullOpening {
 }
 
 impl PullOpening {
-    /// Refuses a state the kind lacks, and a record of another kind.
     fn read(operation: &LinkOperationRecord) -> Result<Self> {
         let LinkOperation::PullOpening(record) = &operation.record else {
             bail!("operation {} is no PR opening", operation.id);
@@ -38,8 +36,6 @@ impl PullOpening {
     }
 }
 
-/// What a decision left of a PR opening: the step its worker takes next,
-/// or how it ended.
 #[derive(Debug)]
 pub(super) enum Stepped {
     Next(PullOpeningAction),
@@ -49,7 +45,6 @@ pub(super) enum Stepped {
     },
 }
 
-/// The PR opening `id`, while it runs.
 pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<PullOpening>> {
     (operation_kinds::get::<LinkOperations>(state, id))
         .filter(|operation| operation.kind == LinkOperationKind::PullOpening)
@@ -57,7 +52,6 @@ pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<PullOpen
         .transpose()
 }
 
-/// Every PR opening that runs, oldest first.
 pub(super) fn all(state: &State) -> Result<Vec<PullOpening>> {
     let kind = LinkOperationKind::PullOpening;
     (operation_kinds::of_kind::<LinkOperations>(state, kind).into_iter())
@@ -65,7 +59,6 @@ pub(super) fn all(state: &State) -> Result<Vec<PullOpening>> {
         .collect()
 }
 
-/// The PR opening that the operation `operation` carries out.
 pub(super) fn of_operation(state: &State, operation: &str) -> Result<Option<PullOpening>> {
     for opening in all(state)? {
         if let Some(worker) = &opening.record.worker
@@ -77,9 +70,8 @@ pub(super) fn of_operation(state: &State, operation: &str) -> Result<Option<Pull
     Ok(None)
 }
 
-/// Record a new PR opening of `record` in `repository`, claimed by this
-/// daemon run under `claim` in the same write, so that restart recovery
-/// never finds it unclaimed while it starts.
+/// Claimed in the same write, so that restart recovery never finds it
+/// unclaimed while it starts.
 pub(crate) fn begin_claimed(
     tx: &Write<'_>,
     repository: &RepositoryId,
@@ -93,9 +85,8 @@ pub(crate) fn begin_claimed(
     Ok(id)
 }
 
-/// Restart the PR opening `id`, which an earlier daemon run left, and
-/// claim it under `claim` where it goes on. Leaves an opening that is
-/// gone, or that this run claimed already, as one that began meanwhile is.
+/// Leaves an opening that is gone, or that this run claimed already, as one
+/// that began meanwhile is.
 pub(super) fn restart(
     tx: &Write<'_>,
     id: OperationId,
@@ -111,10 +102,7 @@ pub(super) fn restart(
     Ok(Some((opening, stepped)))
 }
 
-/// Record that the operation `worker`, which holds `claim`, carries out
-/// the PR opening `id`, before the registry assigns its first worker
-/// attempt. Refuses an opening another claim carries out, and one that has
-/// a worker.
+/// Recorded before the registry assigns its first worker attempt.
 pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> Result<()> {
     let mut record = claimed(tx, id, claim)?.record;
     ensure!(
@@ -146,8 +134,6 @@ fn bound(tx: &Write<'_>, id: OperationId, binding: &Binding) -> Result<PullOpeni
     Ok(opening)
 }
 
-/// Record that the worker attempt `next` carries out the PR opening `id`
-/// in place of `previous`.
 pub(super) fn replace(
     tx: &Write<'_>,
     id: OperationId,
@@ -159,7 +145,6 @@ pub(super) fn replace(
     LinkOperations::rewrite(tx, id, LinkOperation::PullOpening(record))
 }
 
-/// The record of the PR opening `id`, where it runs for `workspace`.
 pub(crate) fn of_workspace(
     state: &State,
     id: OperationId,
@@ -169,7 +154,6 @@ pub(crate) fn of_workspace(
     Ok(opening.map(|opening| opening.record))
 }
 
-/// Keep `posted` on the PR opening `id`. Leaves one that ended meanwhile.
 pub(crate) fn keep_posted(tx: &Write<'_>, id: OperationId, posted: PostedPull) -> Result<()> {
     let Some(opening) = recorded(&tx.state(), id)? else {
         return Ok(());
@@ -181,9 +165,6 @@ pub(crate) fn keep_posted(tx: &Write<'_>, id: OperationId, posted: PostedPull) -
     LinkOperations::rewrite(tx, id, LinkOperation::PullOpening(record))
 }
 
-/// Decide what `event` changes of the PR opening `id` that `binding`
-/// carries out, record it, and return what follows with the decision.
-/// Refuses a worker attempt other than the one the opening records.
 pub(super) fn step(
     tx: &Write<'_>,
     id: OperationId,
@@ -194,8 +175,6 @@ pub(super) fn step(
     change(tx, &opening, event)
 }
 
-/// Decide what `event` changes of `opening`, record it, and return what
-/// follows with the decision.
 pub(super) fn change(
     tx: &Write<'_>,
     opening: &PullOpening,
@@ -206,8 +185,6 @@ pub(super) fn change(
     Ok((decision, stepped))
 }
 
-/// Record what `decision` changed of `opening`, forgetting an opening that
-/// ended.
 fn apply(tx: &Write<'_>, opening: &PullOpening, decision: Decision) -> Result<Stepped> {
     let id = opening.id;
     let record = decision.record.unwrap_or_else(|| opening.record.clone());

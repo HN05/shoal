@@ -13,8 +13,6 @@ fn start() -> CommitId {
     "0123456789abcdef0123456789abcdef01234567".into()
 }
 
-/// The Git revert as it stands once each step before `state` did its
-/// part.
 fn at(state: RevertState) -> RevertRecord {
     let created = !matches!(state, Asking | Creating);
     let prepared = created && state != Preparing;

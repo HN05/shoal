@@ -9,8 +9,6 @@ use super::record::PullOpeningRecord;
 use crate::daemon::Daemon;
 use crate::operations::resumed::tell_caller;
 
-/// What the operation of the opening of `record` ends with as `ending`
-/// ended it, once the caller of one no caller follows has heard.
 pub(super) async fn ended(
     daemon: &dyn Daemon,
     record: &PullOpeningRecord,
@@ -29,8 +27,6 @@ pub(super) async fn ended(
     end
 }
 
-/// What the caller of a PR opening a restarted daemon resumed hears of its
-/// end, the opening's workspace having `number` where it still exists.
 fn resumed_end(number: Option<Selector>, end: &Ended) -> String {
     let workspace = number.map_or_else(
         || "a workspace that is gone".to_owned(),

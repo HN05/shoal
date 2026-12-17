@@ -11,10 +11,6 @@ use super::record::RevertState;
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Resume each revert an earlier daemon run left unfinished, from the
-    /// state it recorded, with a new worker that acts with the scope of
-    /// the space that asked for it, in the daemon's environment. One that
-    /// fails is logged, and the others go on.
     pub async fn resume_reverts(self: &Arc<Self>, daemon: Arc<dyn Daemon>) {
         let reverts = match operation::all(&self.store.state()) {
             Ok(reverts) => reverts,
@@ -28,8 +24,6 @@ impl Links {
         }
     }
 
-    /// Resume `revert` under a claim of this run, once its write re-reads
-    /// it and finds it still unclaimed.
     async fn resume_revert(
         self: &Arc<Self>,
         daemon: Arc<dyn Daemon>,
