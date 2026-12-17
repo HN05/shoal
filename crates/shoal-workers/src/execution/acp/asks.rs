@@ -11,6 +11,7 @@ use shoal_protocol::{
 };
 
 use crate::client::connection::CommandPaths;
+use shoal_protocol::references::WrittenIn;
 
 /// Where the agent's requests are decided. Each approval request and
 /// thread it names is one the agent's space made, which it reaches by its
@@ -96,7 +97,15 @@ impl Asks for FromDaemon {
             let (files, code, edits) = (Vec::new(), Vec::new(), Vec::new());
             let paths = &self.paths;
             let posted = crate::client::threads::post(
-                paths, number, expected, post, files, code, edits, None, None,
+                paths,
+                number,
+                expected,
+                post,
+                files,
+                code,
+                edits,
+                None,
+                WrittenIn::PlainText,
             );
             posted.await
         })

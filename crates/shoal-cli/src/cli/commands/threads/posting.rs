@@ -21,6 +21,7 @@ use crate::{
         arguments::{arguments, replace_option},
     },
 };
+use shoal_protocol::references::WrittenIn;
 
 pub(in crate::cli) struct Posting {
     pub(in crate::cli) thread: ThreadNumber,
@@ -55,7 +56,7 @@ pub(in crate::cli) async fn post<C: Prints<Thread>>(
         code,
         edits,
         from,
-        ui::current_directory()?,
+        WrittenIn::Here(ui::current_directory()?),
     );
     let posted = posted.await?;
     let mine = posted.posts.last().context("the post was not recorded")?;

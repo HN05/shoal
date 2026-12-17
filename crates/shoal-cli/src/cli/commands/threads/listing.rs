@@ -21,6 +21,7 @@ use crate::{
     },
     client::threads,
 };
+use shoal_protocol::references::WrittenIn;
 
 impl LeafCommand for ThreadListArgs {
     const PATH: &'static [&'static str] = &["thread", "list"];
@@ -186,7 +187,7 @@ async fn post_words(ctx: &Context, number: ThreadNumber, text: String) -> Result
         Vec::new(),
         Vec::new(),
         None,
-        ui::current_directory()?,
+        WrittenIn::Here(ui::current_directory()?),
     );
     posted.await
 }

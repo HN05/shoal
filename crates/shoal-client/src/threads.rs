@@ -38,9 +38,8 @@ pub fn open(
     })
 }
 
-/// Post `post` in `thread`, its references resolving from the user's
-/// working directory `directory`, refused where `expected` names another
-/// thread's key than the one at that number.
+/// Post `post`, written where `written_in` says, in `thread`, refused where
+/// `expected` names another thread's key than the one at that number.
 #[expect(
     clippy::too_many_arguments,
     reason = "what the post says, beside the daemon"
@@ -54,7 +53,7 @@ pub async fn post(
     code: Vec<NewCodeRef>,
     edits: Vec<shoal_protocol::edits::EditNumber>,
     from: Option<SpaceSelector>,
-    directory: Option<PathBuf>,
+    written_in: WrittenIn,
 ) -> Result<Thread> {
     let method = ThreadMethod::Post {
         thread,
@@ -64,7 +63,7 @@ pub async fn post(
         edits,
         expected,
         from,
-        written_in: WrittenIn::Here(directory),
+        written_in,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
@@ -92,7 +91,7 @@ pub async fn answer(
         code,
         changes,
         from,
-        None,
+        WrittenIn::PlainText,
     )
     .await
 }

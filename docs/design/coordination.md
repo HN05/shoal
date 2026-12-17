@@ -560,7 +560,9 @@ can make that line code.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their
-references.
+references. Text that Shoal relays
+from an agent it runs through ACP, such as a question for the user, is
+plain text too, since that agent was never told of references.
 
 ### Code references belong to posts
 

@@ -6,6 +6,7 @@ use shoal_client::{connection::Daemon, threads};
 use shoal_protocol::{
     code::NewCodeRef,
     protocol::ErrorCode,
+    references::WrittenIn,
     reviews::Severity,
     space_names::SpaceSelector,
     surfaces::Surface,
@@ -226,7 +227,7 @@ impl Method for Post {
             self.code,
             edits,
             self.from,
-            None,
+            WrittenIn::HERE,
         )
         .await
     }
