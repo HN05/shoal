@@ -212,16 +212,24 @@ pub(super) struct Overruns {
 impl Overruns {
     /// Follow `sample`, taken at `now`, or `at` on the wall clock. A new
     /// overrun takes the margin `margin` gives, with the swap on disk free
-    /// that margin comes from. While it rides out, `rides`
-    /// says whether the running work frees what it runs past the plan
-    /// within the margin left.
+    /// that margin comes from. While it rides out, `rides` says whether the
+    /// running work frees what it runs past the plan within the margin left.
     pub(super) fn follow(
         &mut self,
         (now, at): (Instant, UnixTime),
-        sample: &Sample,
+        sample: Option<&Sample>,
         margin: impl FnOnce() -> (u64, Margin),
         rides: impl FnOnce(Margin, u64) -> bool,
     ) -> Followed {
+        // A failed reading tells nothing of the overrun, which neither ends
+        // nor begins anew.
+        let Some(sample) = sample else {
+            return Followed {
+                riding: false,
+                left: Margin::NONE,
+                ended: None,
+            };
+        };
         if !sample.past_stop {
             let ended = self.current.take().map(|overrun| overrun.record(now));
             return Followed {

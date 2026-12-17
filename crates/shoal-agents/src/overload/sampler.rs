@@ -242,12 +242,7 @@ impl Sampler {
         publish_busy_cpu(&self.agents, now, settings, admission, &readings.cpu);
         self.monitor.observe(now, settings, readings.cpu);
         let pressure = self.monitor.reason(now, settings, memory);
-        let (pressure, overrun) = self.ride_out(
-            (now, readings.at),
-            sample.unwrap_or_default(),
-            native,
-            pressure,
-        );
+        let (pressure, overrun) = self.ride_out((now, readings.at), sample, native, pressure);
         self.publish_recovery(now, settings, memory, readings.disk_safe);
         let warnings = self
             .monitor
@@ -262,7 +257,7 @@ impl Sampler {
     fn ride_out(
         &mut self,
         (now, at): (Instant, UnixTime),
-        sample: Sample,
+        sample: Option<Sample>,
         native: bool,
         pressure: Option<Pressure>,
     ) -> (Option<Pressure>, Pressed) {
@@ -276,11 +271,12 @@ impl Sampler {
             }
         };
         let rides = |left: Margin, over: u64| rides_out(&agents, now, left, over);
-        let followed = self.overruns.follow((now, at), &sample, margin, rides);
+        let followed = (self.overruns).follow((now, at), sample.as_ref(), margin, rides);
         if let Some(ended) = followed.ended {
             log_overrun(&ended);
             let _ = self.overrun_records.try_send(ended);
         }
+        let sample = sample.unwrap_or_default();
         let pressed = Pressed {
             over: sample.over,
             left: followed.left,

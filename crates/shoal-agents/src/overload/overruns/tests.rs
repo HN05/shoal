@@ -40,10 +40,23 @@ impl Following {
     /// Follow `sample` `after` seconds past the previous one, with `margin`
     /// for a new overrun, the running work freeing enough as `rides` says.
     fn follow(&mut self, after: u64, sample: Sample, margin: Margin, rides: bool) -> Followed {
+        self.follow_reading(after, Some(sample), margin, rides)
+    }
+
+    /// Follow a reading `after` seconds past the previous one, none where
+    /// it failed.
+    fn follow_reading(
+        &mut self,
+        after: u64,
+        sample: Option<Sample>,
+        margin: Margin,
+        rides: bool,
+    ) -> Followed {
         self.seconds += after;
         let now = self.start + Duration::from_secs(self.seconds);
         let at = UnixTime::from_seconds(1_797_000_000 + self.seconds as i64);
-        (self.overruns).follow((now, at), &sample, || (8 << 30, margin), |_, _| rides)
+        let margin = || (8 << 30, margin);
+        (self.overruns).follow((now, at), sample.as_ref(), margin, |_, _| rides)
     }
 }
 
@@ -125,6 +138,18 @@ fn reloaded_settings_tighten_the_margin_underway_but_never_widen_it() {
 
     assert_eq!(kept.left, margin(4, 118));
     assert!(!disabled.riding, "{disabled:?}");
+}
+
+#[test]
+fn a_failed_reading_neither_ends_the_overrun_nor_starts_it_anew() {
+    let mut following = Following::new();
+    following.follow(0, past(2, 1), margin(4, 120), true);
+
+    let failed = following.follow_reading(2, None, margin(4, 120), true);
+    let later = following.follow(2, past(2, 1), margin(4, 120), true);
+
+    assert_eq!(failed.ended, None);
+    assert_eq!(later.left, margin(4, 116), "the overrun keeps its margin");
 }
 
 #[test]
