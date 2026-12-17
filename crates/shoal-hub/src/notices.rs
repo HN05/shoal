@@ -16,7 +16,7 @@ pub(crate) mod ownership;
 pub(crate) mod provisional;
 pub(crate) mod reservations;
 pub(crate) mod routing;
-mod sequence;
+pub(crate) mod sequence;
 pub use sequence::{continue_sequence, sequence};
 
 pub(crate) fn floor(state: &shoal_store::State) -> u64 {
@@ -45,7 +45,7 @@ pub fn record(tx: &Write<'_>, hub: bool, mut notice: Notice) -> Result<Option<Wa
         if deferred || (standalone && reservations::record_standalone(tx, opener, number)) {
             provisional::record(tx, opener, number, *change);
         } else {
-            record_receipt(tx, opener, number, *change);
+            record_local_change(tx, opener, number, *change);
         }
     }
     if standalone {
@@ -73,6 +73,19 @@ fn mark_files(notice: &mut Notice, machine: &str) {
     }
 }
 
+pub(crate) fn record_local_change(
+    tx: &Write<'_>,
+    opener: &SpaceId,
+    number: u64,
+    change: ThreadChange,
+) {
+    if record_receipt(tx, opener, number, change)
+        && matches!(change, ThreadChange::Completed | ThreadChange::Undone)
+    {
+        cursor::advance(tx, cursor::Channel::Authored(opener.clone()), number);
+    }
+}
+
 pub fn take_carried_completion(tx: &Write<'_>, opener: &SpaceId) -> Option<ThreadChange> {
     let mut pending = provisional::Provisional::read(&tx.state(), opener);
     if pending.completion.is_some() {
@@ -80,7 +93,9 @@ pub fn take_carried_completion(tx: &Write<'_>, opener: &SpaceId) -> Option<Threa
         pending.save(tx, opener);
         return Some(change);
     }
-    let previous = sequence::completion(&tx.state(), opener)?;
+    let Some(previous) = sequence::completion(&tx.state(), opener) else {
+        return sequence::take_superseded_completion(tx, opener);
+    };
     record_receipt(tx, opener, previous.number(), previous.change()).then_some(previous.change())
 }
 
@@ -97,12 +112,7 @@ pub fn take_thread_change(
     Ok(record_receipt(tx, opener, number, change))
 }
 
-pub(crate) fn record_receipt(
-    tx: &Write<'_>,
-    opener: &SpaceId,
-    number: u64,
-    change: ThreadChange,
-) -> bool {
+fn record_receipt(tx: &Write<'_>, opener: &SpaceId, number: u64, change: ThreadChange) -> bool {
     let receipts = cursor::Receipts::read(&tx.state(), opener);
     let Some(next) = receipts.take(opener, number, change) else {
         return false;

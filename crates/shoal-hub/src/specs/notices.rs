@@ -100,6 +100,14 @@ fn new_owner(state: &mut State, _: &Picks) -> Result<()> {
         decide(snapshot, id, threads(late)),
         Decision::Superseded(_)
     ));
+    let decision = |number| match completion(number) {
+        ThreadChange::Completed => CompletionNotice::Completed(number),
+        _ => CompletionNotice::Undone(number),
+    };
+    apply(state, late, completion(late));
+    if crate::notices::sequence::superseded(late, Some(decision(late)), Some(decision(next))) {
+        state.applied = 0;
+    }
     apply(state, next, completion(next));
     Ok(())
 }

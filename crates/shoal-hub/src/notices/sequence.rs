@@ -3,7 +3,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::notices::{CompletionNotice, NoticeSequence, ThreadChange};
 use shoal_store::{State, Write};
 
-use super::cursor::{Channel, advance};
+use super::cursor::{Channel, CursorWriter, advance};
 
 pub fn sequence(state: &State, opener: &SpaceId) -> NoticeSequence {
     let mut deferred = super::reservations::inherited(state, opener);
@@ -50,6 +50,7 @@ pub fn continue_sequence(
             "the package's completion notice is outside its sequence"
         );
     }
+    reconcile(tx, opener, sequence.completion);
     advance(tx, Channel::Issued, sequence.issued);
     if let Some(previous) = sequence.completion {
         if sequence
@@ -74,4 +75,44 @@ pub(super) fn remember(tx: &Write<'_>, opener: &SpaceId, number: u64, change: Th
         _ => return,
     };
     advance(tx, channel, number);
+}
+
+pub(crate) fn superseded(
+    authored: u64,
+    local: Option<CompletionNotice>,
+    carried: Option<CompletionNotice>,
+) -> bool {
+    local.is_some_and(|previous| {
+        previous.number() == authored
+            && Some(previous) != carried
+            && carried.is_none_or(|next| next.number() <= authored)
+    })
+}
+
+fn reconcile(tx: &Write<'_>, opener: &SpaceId, carried: Option<CompletionNotice>) {
+    let authored = Channel::Authored(opener.clone());
+    let local = completion(&tx.state(), opener);
+    if !superseded(authored.last(&tx.state()), local, carried) {
+        return;
+    }
+    let writer = CursorWriter::new();
+    for channel in [
+        Channel::Applied(opener.clone()),
+        Channel::Completed(opener.clone()),
+        Channel::Undone(opener.clone()),
+    ] {
+        tx.remove(&writer, &channel.key());
+    }
+    if carried.is_some() || matches!(local, Some(CompletionNotice::Undone(_))) {
+        tx.remove(&writer, &authored.key());
+    }
+}
+
+pub(super) fn take_superseded_completion(tx: &Write<'_>, opener: &SpaceId) -> Option<ThreadChange> {
+    let authored = Channel::Authored(opener.clone());
+    if authored.last(&tx.state()) == 0 {
+        return None;
+    }
+    tx.remove(&CursorWriter::new(), &authored.key());
+    Some(ThreadChange::Undone)
 }

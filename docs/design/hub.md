@@ -1347,6 +1347,14 @@ number behind the reservation. Later edits belong to the diverging copy.
 The hub acknowledges them without forwarding them. This limit survives
 retirement and ends when the machine regains ownership of the space.
 
+Each machine marks the completion or undo it issued locally. When a
+space returns, its package can carry an earlier number than a divergent
+local change. The import replaces that local decision and its receipt
+with the returning owner’s decision. If the package has no completion
+history, the restore reopens threads the divergent completion closed.
+The machine keeps its delivery counter so it never reuses an ID.
+A receipt from another machine alone cannot trigger this replacement.
+
 The machine it was taken from retires its copy through the removal path once
 its link opens. It alerts the user when its copy changed after the package.
 

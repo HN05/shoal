@@ -102,12 +102,17 @@ module notices {
     val through = issued
     val late = issued + 2
     val forwarded = [through, late].select(n => n <= through)
-    forwarded == [through],
-    deferred' = deferred,
-    issued' = issued, outbox' = outbox,
-    accepted' = accepted, queue' = queue,
-    applied' = issued + 1, restored' = restored, closed' = (issued + 1) % 2 == 1,
-    online' = online, active' = active,
+    val carried = through + 1
+    val onReturn = if (late > carried) carried else late
+    all {
+      forwarded == [through],
+      onReturn == carried,
+      deferred' = deferred,
+      issued' = issued, outbox' = outbox,
+      accepted' = accepted, queue' = queue,
+      applied' = onReturn, restored' = restored, closed' = onReturn % 2 == 1,
+      online' = online, active' = active,
+    },
   }
 
   action importSpace = all {
@@ -279,6 +284,10 @@ module notices {
     init.then(commit).then(commit).then(restart).then(restoreOffline)
       .expect(deferred and closed).then(restart).then(restoreAfterMove).then(lateClose)
       .expect(not(closed) and restored > applied)
+
+  run returnAfterTakeoverTest =
+    init.then(commit).then(newOwner).then(lateClose)
+      .expect(not(closed) and applied == 2)
 
   run delayedUndoTest =
     init.then(commit).then(submit).then(acknowledge).then(deliver).then(retire)

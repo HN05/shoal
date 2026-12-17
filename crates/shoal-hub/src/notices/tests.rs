@@ -422,3 +422,37 @@ async fn an_offline_restore_numbers_its_changes_once_after_the_hub_confirms_owne
     );
     Ok(())
 }
+
+#[test]
+fn only_a_conflicting_local_decision_can_be_superseded_by_a_return() {
+    let done = Some(CompletionNotice::Completed(20));
+    let undo = Some(CompletionNotice::Undone(13));
+    assert!(sequence::superseded(20, done, undo));
+    assert!(sequence::superseded(
+        20,
+        done,
+        Some(CompletionNotice::Undone(20))
+    ));
+    assert!(!sequence::superseded(20, done, done));
+    assert!(!sequence::superseded(19, done, undo));
+    assert!(!sequence::superseded(0, done, undo));
+    assert!(!sequence::superseded(13, undo, done));
+    assert!(!sequence::superseded(0, None, None));
+}
+
+#[test]
+fn returning_without_a_completion_reopens_a_divergent_close_once() -> Result<()> {
+    let mut db = test_support::with_machines(&[]);
+    let tx = test_support::write(&mut db)?;
+    let opener = SpaceId::from("removed");
+    record(&tx, false, change(ThreadChange::Completed))?;
+    continue_sequence(&tx, false, &opener, NoticeSequence::default())?;
+    assert_eq!(sequence(&tx.state(), &opener).completion, None);
+    assert_eq!(
+        take_carried_completion(&tx, &opener),
+        Some(ThreadChange::Undone)
+    );
+    assert_eq!(take_carried_completion(&tx, &opener), None);
+    assert_eq!(floor(&tx.state()), 1);
+    Ok(())
+}

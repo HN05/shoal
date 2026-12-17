@@ -77,7 +77,7 @@ pub(crate) fn confirm(
         ensure!(row.id == *id, "the deferred notice order changed");
         let mut change = row.change;
         notices::reservations::translate_removal(&mut change, history);
-        notices::record_receipt(tx, opener, *order, change);
+        notices::record_local_change(tx, opener, *order, change);
         let call = Call::SubmitNotice {
             member: Some(id.sender.clone()),
             number: Some(notices::cursor::issue(tx)?),

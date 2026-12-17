@@ -47,6 +47,18 @@
         {
           "additionalProperties": false,
           "properties": {
+            "authored": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "authored"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "completed": {
               "$ref": "#/$defs/SpaceId"
             }

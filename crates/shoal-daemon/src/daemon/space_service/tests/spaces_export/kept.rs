@@ -843,3 +843,81 @@ async fn a_deferred_completion_with_the_same_number_as_a_removal_closes_imported
     assert_eq!(thread().await?.resolution.map(|r| r.outcome), completed);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_returning_chat_replaces_the_former_owners_divergent_completion() -> anyhow::Result<()> {
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+    use shoal_protocol::{
+        assignments::Done,
+        files::Attacher,
+        hub::notices::CompletionNotice,
+        threads::{CloseCause, Outcome},
+    };
+    let (_a, first) = test_support::manager().await;
+    let (_b, next) = test_support::manager().await;
+    let writer = test_support::chat(&first, "writer", "chat", None, None).await;
+    let selector = SpaceSelector::id(&writer.id);
+    let number = local_thread(&first, writer.id.clone()).await?;
+    let thread = || first.coordination.thread(&*first, Caller::root(), number);
+    let imported = hand_over(&first, &next, &writer).await;
+    for _ in 0..2 {
+        first
+            .spaces
+            .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
+            .await?;
+        first.spaces.undo_space_done(&*first, &selector).await?;
+    }
+    first
+        .spaces
+        .mark_space_done(&*first, &selector, Done::default(), &Attacher::User)
+        .await?;
+    first.spaces.retire_space(&*first, &writer).await?;
+    assert_eq!(
+        thread().await?.resolution.map(|r| r.outcome),
+        Some(Outcome::Closed {
+            cause: CloseCause::Completion
+        })
+    );
+    next.spaces
+        .mark_space_done(&*next, &selector, Done::default(), &Attacher::User)
+        .await?;
+    next.spaces.undo_space_done(&*next, &selector).await?;
+    let sequence = |manager: &crate::daemon::Manager| {
+        shoal_hub::notices::sequence(&manager.store.state(), &writer.id)
+    };
+    let divergent = sequence(&first);
+    let carried = sequence(&next);
+    assert!(
+        matches!(carried.completion, Some(CompletionNotice::Undone(_))),
+        "{carried:?}"
+    );
+    assert!(
+        divergent.issued > carried.issued,
+        "{divergent:?} {carried:?}"
+    );
+    hand_over(&next, &first, &imported).await;
+    assert_eq!(thread().await?.resolution, None);
+    assert!(sequence(&first).issued > divergent.issued);
+    first
+        .spaces
+        .remove_selected(
+            &*first,
+            &selector,
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    assert_eq!(sequence(&first).completion, carried.completion);
+    assert_eq!(
+        thread().await?.resolution.map(|r| r.outcome),
+        Some(Outcome::Closed {
+            cause: CloseCause::Removal
+        })
+    );
+    first
+        .spaces
+        .restore_space(&*first, &selector, None, Caller::root())
+        .await?;
+    assert_eq!(thread().await?.resolution, None);
+    Ok(())
+}
