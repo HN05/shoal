@@ -41,9 +41,14 @@ pub(crate) fn awaits_build(
 /// revision may move meanwhile, which no generation follows.
 const DECISION_LIFETIME: Duration = Duration::from_secs(60);
 
-/// A consumer's decision: the generation of its repository's seed and the
-/// time it was made at, and whether the consumer waits.
-type Decision = (u64, Instant, bool);
+/// What the daemon decided about a consumer.
+#[derive(Debug, Clone, Copy)]
+struct Decision {
+    /// The generation of the consumer's seed it was made under.
+    generation: u64,
+    decided_at: Instant,
+    awaits: bool,
+}
 
 /// What the daemon decided about each consumer, by the generation of its
 /// repository's seed it decided under. A seed's generation moves whenever
@@ -63,11 +68,13 @@ impl SeedWaits {
     pub(crate) fn lookup(&mut self, consumer: Consumer, now: Instant) -> Option<bool> {
         let generation = self.generation(&consumer.0);
         let decided = self.decided.get(&consumer).copied();
-        let stale = |(of, at, _): Decision| of < generation || now >= at + DECISION_LIFETIME;
+        let stale = |decision: Decision| {
+            decision.generation < generation || now >= decision.decided_at + DECISION_LIFETIME
+        };
         if decided.is_none_or(stale) {
             self.due.insert(consumer);
         }
-        decided.map(|(_, _, awaits)| awaits)
+        decided.map(|decision| decision.awaits)
     }
 
     /// Move the repository's generation on, so each consumer is decided
@@ -78,7 +85,7 @@ impl SeedWaits {
         *generation += 1;
         let current = *generation;
         self.decided
-            .retain(|(of, _), (at, _, _)| of != repository || *at + 1 >= current);
+            .retain(|(of, _), decision| of != repository || decision.generation + 1 >= current);
     }
 
     /// The consumers due, each with the generation to decide it under.
@@ -105,8 +112,13 @@ impl SeedWaits {
             self.due.insert(consumer);
             return false;
         }
-        let previous = self.decided.insert(consumer, (generation, now, awaits));
-        previous.is_none_or(|(_, _, was)| was) != awaits
+        let decision = Decision {
+            generation,
+            decided_at: now,
+            awaits,
+        };
+        let previous = self.decided.insert(consumer, decision);
+        previous.is_none_or(|previous| previous.awaits) != awaits
     }
 
     pub(crate) fn has_due(&self) -> bool {
