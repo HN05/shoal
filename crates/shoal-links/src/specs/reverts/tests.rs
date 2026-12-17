@@ -10,7 +10,6 @@ fn the_corpus_replays_against_the_decisions() {
     replay().corpus(&corpus).unwrap();
 }
 
-/// A restart that forgets the workspace a cut-off creation made.
 fn restart_forgetting_the_workspace(code: &mut Code, _: &Picks) -> Result<()> {
     code.report = None;
     code.working = true;

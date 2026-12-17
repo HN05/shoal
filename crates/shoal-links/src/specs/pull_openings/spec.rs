@@ -1,5 +1,4 @@
-//! The state of `specs/pull_openings.qnt`, as its traces record it. A
-//! Quint sum type is a `tag` with a `value`.
+//! A Quint sum type is a `tag` with a `value`.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
