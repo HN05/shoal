@@ -8,8 +8,11 @@ use shoal_forge::ci::runner::JobCache;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::model::Repository;
 
+use crate::{log, time::UnixTime};
+
 use entries::Entries;
 use scopes::Scopes;
+use selection::Entry;
 
 mod access;
 mod endpoint;
@@ -73,37 +76,58 @@ impl Evictable {
 }
 
 /// The entries of `repositories` that eviction may delete, in the order it
-/// deletes them: each repository's own directory, read without creating
-/// it.
-pub fn eviction_order(repositories: &[Repository]) -> Result<Vec<Evictable>> {
-    let mut listed = Vec::new();
+/// deletes them: those whose record no job can read, then the order
+/// [`selection::eviction_order`] gives. A repository whose entries cannot
+/// be listed is left out.
+pub fn eviction_order(repositories: &[Repository]) -> Vec<Evictable> {
+    let (mut unreadable, mut listed) = (Vec::new(), Vec::new());
     for repository in repositories {
-        let Some(directory) = Layout::of(repository).owned(ACTIONS_CACHE) else {
-            continue;
-        };
-        let entries = Entries::new(directory);
-        for (id, entry) in entries.list()? {
-            listed.push((
-                Evictable {
-                    entries: entries.clone(),
-                    id,
-                },
-                entry,
-            ));
+        match evictable(repository) {
+            Ok((broken, entries)) => {
+                unreadable.extend(broken);
+                listed.extend(entries);
+            }
+            Err(error) => log!(
+                "actions cache: eviction skips {}: {error:#}",
+                repository.display_name()
+            ),
         }
     }
-    let order = selection::eviction_order(listed, crate::time::UnixTime::now());
-    Ok(order.into_iter().map(|(evictable, _)| evictable).collect())
+    let order = selection::eviction_order(listed, UnixTime::now());
+    (unreadable.into_iter())
+        .chain(order.into_iter().map(|(evictable, _)| evictable))
+        .collect()
+}
+
+/// The entries of `repository`, read from its own directory without
+/// creating it: those with an unreadable record, and the others with
+/// their records.
+fn evictable(repository: &Repository) -> Result<(Vec<Evictable>, Vec<(Evictable, Entry)>)> {
+    let Some(directory) = Layout::of(repository).owned(ACTIONS_CACHE) else {
+        return Ok(Default::default());
+    };
+    let entries = Entries::new(directory);
+    let listing = entries.list()?;
+    let entry = |id| Evictable {
+        entries: entries.clone(),
+        id,
+    };
+    Ok((
+        listing.unreadable.into_iter().map(entry).collect(),
+        (listing.entries.into_iter())
+            .map(|(id, record)| (entry(id), record))
+            .collect(),
+    ))
 }
 
 #[cfg(feature = "test-support")]
 pub(crate) fn save_entry(
     repository: &Repository,
     key: &str,
-    used_at: crate::time::UnixTime,
+    used_at: UnixTime,
 ) -> Result<std::path::PathBuf> {
     let entries = Entries::new(Layout::of(repository).actions()?);
-    let entry = selection::Entry {
+    let entry = Entry {
         key: key.to_owned(),
         version: "v1".to_owned(),
         scope: "refs/heads/main".to_owned(),
@@ -115,3 +139,6 @@ pub(crate) fn save_entry(
     entries.commit(id, entry)?;
     Ok(entries.entry_dir(id))
 }
+
+#[cfg(test)]
+mod tests;
