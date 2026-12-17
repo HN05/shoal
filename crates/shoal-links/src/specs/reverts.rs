@@ -1,7 +1,6 @@
-//! Replays the traces of `specs/reverts.qnt` against the decisions of a
-//! revert. The replay plays the worker, the workspace and the forge: each
-//! step it takes succeeds, and its report reaches the decisions when the
-//! spec delivers it.
+//! The replay plays the worker, the workspace and the forge: each step it
+//! takes succeeds, and its report reaches the decisions when the spec
+//! delivers it.
 use anyhow::{Context, Result};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 use shoal_ids::space_ids::SpaceId;
@@ -15,12 +14,10 @@ mod spec;
 
 use spec::Spec;
 
-/// The replay of the spec's traces.
 pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-/// Each of the spec's actions, by name.
 pub fn actions() -> [(&'static str, Action<Code>); 16] {
     [
         ("init", init),
@@ -45,16 +42,12 @@ pub fn actions() -> [(&'static str, Action<Code>); 16] {
     ]
 }
 
-/// A revert's record, with the worker, the workspace and the forge the
-/// replay plays.
 #[derive(Debug, Clone)]
 pub struct Code {
-    /// Where the revert stands; none once it ended.
     state: Option<RevertState>,
     record: RevertRecord,
     ending: Option<Ending>,
     working: bool,
-    /// The worker's report of the step of the state it names.
     report: Option<(RevertState, RevertEvent)>,
     workspaces: i64,
     commits: i64,
@@ -80,7 +73,6 @@ impl Default for Code {
     }
 }
 
-/// The workspace the creation makes.
 fn workspace() -> SpaceId {
     SpaceId::from("revert-4")
 }
@@ -90,7 +82,6 @@ impl Code {
         self.state.context("no revert runs")
     }
 
-    /// Apply what `event` decides, and end the worker with the revert.
     fn decide(&mut self, event: &Event<'_>) -> Result<()> {
         let decision = decide::decide(self.state()?, &self.record, event)?;
         self.apply(decision);
@@ -112,8 +103,6 @@ impl Code {
         }
     }
 
-    /// The worker took the step of the state the revert stands at, which
-    /// `event` reports.
     fn took(&mut self, event: RevertEvent) -> Result<()> {
         self.report = Some((self.state()?, event));
         Ok(())
@@ -225,7 +214,6 @@ fn daemon_restarts(code: &mut Code, _: &Picks) -> Result<()> {
     code.decide(&event)
 }
 
-/// The spec's state that `code` stands for.
 fn observe(code: &Code) -> Spec {
     let (report, reported_at) = match &code.report {
         None => (spec::Report::Nothing, spec::Recorded::NoRevert),

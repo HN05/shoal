@@ -1,5 +1,5 @@
-// One space and item. The link writer and recovery poll both hold the
-// space's item claim from the start of the read through queue_assignment.
+// The actions model `Origin::record` and `Links::queue_assignment` in
+// `crates/shoal-links/src/assignment.rs`.
 module assignment {
   var linked: bool
   var pending: bool
@@ -12,7 +12,7 @@ module assignment {
     expected' = false, queued' = 0,
   }
 
-  // Origin::record, including a repeated link.
+  // Models `Origin::record`.
   action assignItem(existing, started) = all {
     not(reading),
     linked' = true,

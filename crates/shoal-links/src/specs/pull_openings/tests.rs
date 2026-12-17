@@ -10,7 +10,6 @@ fn the_corpus_replays_against_the_decisions() {
     replay().corpus(&corpus).unwrap();
 }
 
-/// A cancel that interrupts nothing and records nothing.
 fn cancel_forgotten(_: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }

@@ -1,43 +1,29 @@
-// `shoal pr open`'s push and PR opening, as its operation records it and its
-// decisions in `pull_opening/decide.rs` carry it on, across its worker's
-// reports, cancels, lost workers and daemon restarts. docs/design/links.md
-// (The recorded opening) describes the opening.
+// The actions model the decisions in
+// `crates/shoal-links/src/pull_opening/decide.rs` and the worker in
+// `crates/shoal-workers/src/operations/open_pull.rs`.
 module pull_openings {
-  // ---- What the store records
-
   type Recorded = NoOpening | Pushing | Opening
 
   type Ending = NotEnded | Opened | Failed | Cancelled
 
   var recorded: Recorded
-  // The push step found the push held for the user's approval.
+  // Models `PullOpeningRecord::push_held`.
   var pushHeld: bool
   var cancelled: bool
-  // A restarted daemon carries the opening on.
+  // Models `PullOpeningRecord::resumed`.
   var resumed: bool
   var ending: Ending
 
-  // ---- What the worker holds
-
-  // What the worker did and has yet to report.
   type Report = NoReport | Did | StepFailed
 
-  // A worker carries the opening out. A restart ends it.
   var working: bool
-  // The worker asked for its first step.
   var begun: bool
   var report: Report
-  // The state whose step the report is about.
   var reportedAt: Recorded
 
-  // ---- What is on the remote and on the forge
-
-  // The `push` permission holds the branch's push for the user.
   var pushNeedsApproval: bool
-  // The branch is on its remote.
   var pushed: bool
   var prs: int
-  // The push waits for the user as an approval request.
   var pushProposed: bool
 
   action init = all {
@@ -71,10 +57,7 @@ module pull_openings {
     pushProposed' = pushProposed,
   }
 
-  // ---- The opening's start
-
-  // `start_pull_opening`: the opening is recorded before its worker
-  // starts. Once one ends, the next is of another branch.
+  // Models `start_pull_opening`.
   action beginWith(needsApproval: bool): bool = all {
     recorded == NoOpening,
     recorded' = Pushing,
@@ -97,13 +80,9 @@ module pull_openings {
     beginWith(needsApproval)
   }
 
-  // ---- The worker's steps
-
-  // A cancel recorded before the PR starts to open ends the opening with
-  // the worker's next word, as `decide::reported` decides it.
+  // Models `decide::ends_cancelled`.
   val endsCancelled = recorded == Pushing and cancelled
 
-  // The worker asks for its first step.
   action workerBegins = all {
     working,
     not(begun),
@@ -127,7 +106,6 @@ module pull_openings {
     unchangedWorld,
   }
 
-  // The worker takes the step the opening waits for, and holds its report.
   val mayTakeStep = working and begun and report == NoReport and recorded != NoOpening
 
   action took(world: bool): bool = all {
@@ -139,8 +117,7 @@ module pull_openings {
     world,
   }
 
-  // `push_unless_held`: a push of what the remote has changes nothing, and
-  // a held push sends nothing.
+  // Models `push_unless_held`.
   action branchPushed = all {
     mayTakeStep,
     recorded == Pushing,
@@ -152,8 +129,7 @@ module pull_openings {
     }),
   }
 
-  // `open_pull` finds the branch's open PR before it opens one, and
-  // proposes a held push in its place.
+  // Models `Links::open_pull`.
   action prOpened = all {
     mayTakeStep,
     recorded == Opening,
@@ -165,7 +141,6 @@ module pull_openings {
     }),
   }
 
-  // A step fails before its effect, as a check that refuses the PR does.
   action stepFails = all {
     mayTakeStep,
     report' = StepFailed,
@@ -176,19 +151,14 @@ module pull_openings {
     unchangedWorld,
   }
 
-  // ---- The decisions
-
-  // What the report of the step of `at` that `did` or failed moves the
-  // opening to, as `decide::reported` decides it.
+  // Models `decide::reported`.
   pure def nextAfter(at: Recorded, did: bool, isCancelled: bool): (Recorded, Ending) =
     if (at == Pushing and isCancelled) (NoOpening, Cancelled)
     else if (not(did)) (NoOpening, Failed)
     else if (at == Pushing) (Opening, NotEnded)
     else (NoOpening, Opened)
 
-  // `step_pull_opening`: the daemon records what the worker reported
-  // about the step the opening waits for, and the worker ends with the
-  // opening.
+  // Models `step_pull_opening`.
   action reportArrives = all {
     working,
     report != NoReport,
@@ -207,9 +177,7 @@ module pull_openings {
     unchangedWorld,
   }
 
-  // `cancel_pull_opening`: before the PR starts to open, a cancel is
-  // recorded for the worker's next word to end the opening; from then on,
-  // the opening finishes.
+  // Models `cancel_pull_opening` and `decide::cancelled`.
   action cancel = all {
     recorded != NoOpening,
     cancelled' = (cancelled or recorded == Pushing),
@@ -224,9 +192,7 @@ module pull_openings {
     unchangedWorld,
   }
 
-  // The daemon restarts, which ends the worker and what it held.
-  // `decide::restarted` resumes the opening with a new worker, which takes
-  // the cut-off step again, and ends an opening a cancel reached.
+  // Models `Event::Restarted` in `decide::decide`.
   action daemonRestarts = all {
     recorded != NoOpening,
     if (endsCancelled) all {
@@ -247,11 +213,7 @@ module pull_openings {
     unchangedWorld,
   }
 
-  // The worker exits without ending the opening, as one that is killed,
-  // and the registry replaces it. `decide::recover` ends an opening a
-  // cancel reached, and one whose PR the daemon opened for the lost worker,
-  // which is the answer the daemon `kept`. The replacement takes any other
-  // cut-off step again.
+  // Models `decide::recover`.
   action workerLostWith(kept: bool): bool = all {
     recorded != NoOpening,
     working,
@@ -279,8 +241,7 @@ module pull_openings {
 
   action workerLost = workerLostWith(false)
 
-  // The daemon keeps its answer to the request that opened the PR, which
-  // the worker has yet to report.
+  // Models `Live::opened`.
   action answeredWorkerLost = all {
     report == Did,
     reportedAt == Opening,
@@ -300,27 +261,19 @@ module pull_openings {
     answeredWorkerLost,
   }
 
-  // ---- Invariants
-
   val ended = recorded == NoOpening and ending != NotEnded
 
-  // It opens one PR, however often its opening runs.
   val onePr = prs <= 1
 
-  // A held push sends nothing: the user's approval pushes it.
   val aHeldPushSendsNothing = pushNeedsApproval implies not(pushed)
 
-  // A PR opens only once its branch is on the remote.
   val aPrOpensFromAPushedBranch = prs > 0 implies pushed
 
-  // An opening a cancel ended opened and proposed nothing.
   val aCancelledOpeningOpensNothing =
     (ended and ending == Cancelled) implies (prs == 0 and not(pushProposed))
 
-  // An opening that ends as opened left a PR or a proposal.
   val anOpenedOpeningLeftItsPr = (ended and ending == Opened) implies (prs == 1 or pushProposed)
 
-  // Once the PR starts to open, no cancel is recorded.
   val noCancelOnceThePrOpens = recorded == Opening implies not(cancelled)
 
   val anEndedOpeningHasNoWorker = recorded == NoOpening implies not(working)
@@ -335,10 +288,6 @@ module pull_openings {
     anEndedOpeningHasNoWorker,
   }
 
-  // ---- Scenarios
-
-  // A restart after the push reached the remote, before the worker
-  // reported it, pushes again and opens one PR.
   run aRestartDuringThePushResumesItTest =
     init
       .then(beginWith(false))
@@ -353,8 +302,6 @@ module pull_openings {
       .then(reportArrives)
       .expect(ending == Opened and prs == 1 and invariants)
 
-  // A restart after the PR opened, before the worker reported it, finds
-  // that PR instead of opening a second one.
   run aRestartDuringTheOpeningFindsItsPrTest =
     init
       .then(beginWith(false))
@@ -369,8 +316,6 @@ module pull_openings {
       .then(reportArrives)
       .expect(ending == Opened and prs == 1 and invariants)
 
-  // A worker lost after the PR opened, before it reported the PR, ends
-  // the opening with the answer the daemon kept.
   run aWorkerLostAfterItsPrOpenedEndsTheOpeningTest =
     init
       .then(beginWith(false))
@@ -381,8 +326,6 @@ module pull_openings {
       .then(answeredWorkerLost)
       .expect(ending == Opened and prs == 1 and not(working) and invariants)
 
-  // A worker lost during the push is replaced, and its replacement pushes
-  // again and opens one PR.
   run aWorkerLostDuringThePushIsReplacedTest =
     init
       .then(beginWith(false))
@@ -397,8 +340,6 @@ module pull_openings {
       .then(reportArrives)
       .expect(ending == Opened and prs == 1 and invariants)
 
-  // A cancel that interrupts the push ends the opening once its worker is
-  // lost, without a replacement.
   run aWorkerLostAfterACancelEndsTheOpeningTest =
     init
       .then(beginWith(false))
@@ -407,8 +348,6 @@ module pull_openings {
       .then(workerLost)
       .expect(ending == Cancelled and prs == 0 and not(working) and invariants)
 
-  // A cancel during the push ends the opening without a PR, and leaves
-  // the pushed branch.
   run aCancelDuringThePushOpensNoPrTest =
     init
       .then(beginWith(false))
@@ -418,7 +357,6 @@ module pull_openings {
       .then(reportArrives)
       .expect(ending == Cancelled and pushed and prs == 0 and not(working) and invariants)
 
-  // A cancel once the PR starts to open lets the opening finish.
   run aCancelOnceThePrOpensLetsItFinishTest =
     init
       .then(beginWith(false))
@@ -430,7 +368,6 @@ module pull_openings {
       .then(reportArrives)
       .expect(ending == Opened and prs == 1 and invariants)
 
-  // A held push is proposed for the user instead of sent.
   run aHeldPushIsProposedTest =
     init
       .then(beginWith(true))

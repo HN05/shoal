@@ -1,7 +1,5 @@
-//! Replays the traces of `specs/pull_openings.qnt` against the decisions
-//! of a PR opening. The replay plays the worker, the remote and the forge:
-//! each step it takes succeeds, and its report reaches the decisions when
-//! the spec delivers it.
+//! The replay plays the worker, the remote and the forge: each step it takes
+//! succeeds, and its report reaches the decisions when the spec delivers it.
 use anyhow::{Context, Result};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 use shoal_protocol::links::OpenOutcome;
@@ -36,17 +34,13 @@ pub fn actions() -> [(&'static str, Action<Code>); 11] {
     ]
 }
 
-/// A PR opening's record, with the worker, the remote and the forge the
-/// replay plays.
 #[derive(Debug, Clone)]
 pub struct Code {
-    /// Where the opening stands; none once it ended.
     state: Option<PullOpeningState>,
     record: PullOpeningRecord,
     ending: Option<Ending>,
     working: bool,
     begun: bool,
-    /// The worker's report of the step of the state it names.
     report: Option<(PullOpeningState, PullOpeningEvent)>,
     push_needs_approval: bool,
     pushed: bool,
@@ -76,7 +70,6 @@ impl Code {
         self.state.context("no PR opening runs")
     }
 
-    /// Apply what `event` decides, and end the worker with the opening.
     fn decide(&mut self, event: &Event<'_>) -> Result<()> {
         let decision = decide::decide(self.state()?, &self.record, event)?;
         self.apply(decision);
@@ -99,16 +92,13 @@ impl Code {
         }
     }
 
-    /// The worker exits, the daemon having kept `opened` of what it
-    /// answered that worker.
+    /// The daemon kept `opened` of what it answered the lost worker.
     fn lose_worker(&mut self, opened: Option<&OpenOutcome>) -> Result<()> {
         self.report = None;
         self.begun = false;
         self.decide(&Event::Lost { opened })
     }
 
-    /// The worker took the step of the state the opening stands at, which
-    /// `event` reports.
     fn took(&mut self, event: PullOpeningEvent) -> Result<()> {
         self.report = Some((self.state()?, event));
         Ok(())
@@ -182,7 +172,6 @@ fn answered_worker_lost(code: &mut Code, _: &Picks) -> Result<()> {
     code.lose_worker(Some(&opened()))
 }
 
-/// The spec's state that `code` stands for.
 fn observe(code: &Code) -> Spec {
     let (report, reported_at) = match &code.report {
         None => (spec::Report::Nothing, spec::Recorded::NoOpening),
