@@ -559,6 +559,7 @@ impl<'a> AdmissionPass<'a> {
         match self.weigh_build(entry, discount) {
             Ok(Weighed::Started) => {
                 self.margin_pool = capacity::pooled_margin([self.margin_pool, work.margin()]);
+                self.builds.started_margins.push(work.margin());
             }
             Ok(Weighed::LeftOut) => {}
             Err(held) => {
@@ -794,6 +795,9 @@ struct Builds<'a> {
     /// The band of the booked build, which running builds of that band or
     /// above pass when they grow.
     booked_band: Option<Band>,
+    /// The margins of the builds the pass started, which pool with the
+    /// running builds' at a booking.
+    started_margins: Vec<u64>,
 }
 
 /// A build as a booking weighs it: what it is expected to use and to take,
@@ -871,6 +875,7 @@ impl<'a> Builds<'a> {
             gated_jobs,
             booked_job: false,
             booked_band: None,
+            started_margins: Vec::new(),
         }
     }
 
@@ -956,7 +961,8 @@ impl<'a> Builds<'a> {
             InTarget::Short(free) => free,
             InTarget::Unweighed | InTarget::Outside => i128::from(left),
         };
-        let booking = self.timeline.booking(needed + discount, free);
+        let booking =
+            (self.timeline).booking_beside(needed + discount, free, &self.started_margins);
         self.booking = Some(booking);
         let at = self.booked_at(booking);
         Some(HeldBy::Booked {

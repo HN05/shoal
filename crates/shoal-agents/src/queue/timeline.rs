@@ -126,11 +126,20 @@ impl Timeline {
     /// together free their memory together. The memory left beside it
     /// keeps it more than it needs, as its start does.
     pub fn booking(&self, needed: u64, free: i128) -> Booking {
+        self.booking_beside(needed, free, &[])
+    }
+
+    /// [`Self::booking`] beside the builds the pass started already, whose
+    /// margins pool with the running builds' and whose ends nothing
+    /// predicts yet, so each running build's end releases less of the
+    /// pool.
+    pub fn booking_beside(&self, needed: u64, free: i128, started: &[u64]) -> Booking {
         let mut ends: Vec<&Running> = (self.running.iter())
             .filter(|run| run.ends_in.is_some())
             .collect();
         ends.sort_unstable_by_key(|run| run.ends_in);
-        let mut squares = capacity::PooledMargins::of(self.running.iter().map(|run| run.margin));
+        let margins = self.running.iter().map(|run| run.margin);
+        let mut squares = capacity::PooledMargins::of(margins.chain(started.iter().copied()));
         let mut free = free;
         for ending in ends.chunk_by(|one, other| one.ends_in == other.ends_in) {
             let before = squares.pool();
@@ -188,6 +197,17 @@ impl Booking {
             return Some(Pass::EndsFirst);
         }
         (memory <= spare).then_some(Pass::Beside(memory))
+    }
+
+    /// Leave less beside the booked build once a build that runs past it
+    /// took `memory` more than the booking counted, unless it is predicted
+    /// to end first, in `runs_for`.
+    pub fn outlasted_by(&mut self, memory: u64, runs_for: Option<Duration>) {
+        if let Booking::At { after, spare } = self
+            && !runs_for.is_some_and(|runs_for| runs_for <= *after)
+        {
+            *spare = spare.saturating_sub(memory);
+        }
     }
 
     /// Leave less beside the booked build once `pass` started.

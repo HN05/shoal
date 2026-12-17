@@ -411,7 +411,7 @@ fn grown<K: Clone>(
             continue;
         }
         let booked = match keeps_rank(id) {
-            true => Booked::KeepsRank,
+            true => Booked::KeepsRank(build.ends_in),
             false => Booked::Passes(build.ends_in),
         };
         if take(room, build.cost_of_one_more(), booked) {
@@ -422,12 +422,13 @@ fn grown<K: Clone>(
 }
 
 /// How a job meets the booking of the build that waits for memory: it
-/// passes it as a build ranked below it does, ending in the time given,
-/// or its build ranks with or above the booked one.
+/// passes it as a build ranked below it does, or its build ranks with or
+/// above the booked one, which leaves the booked build less beside it
+/// where it runs past the booking. Either ends in the time given.
 #[derive(Debug, Clone, Copy)]
 enum Booked {
     Passes(Option<Duration>),
-    KeepsRank,
+    KeepsRank(Option<Duration>),
 }
 
 /// A job needs more than its cost free, as a start does, and passes a
@@ -443,9 +444,15 @@ fn take(room: &mut Room, cost: u64, booked: Booked) -> bool {
     if room.behind_unestimated {
         return false;
     }
-    let Booked::Passes(ends_in) = booked else {
-        room.free = Some(free - cost);
-        return true;
+    let ends_in = match booked {
+        Booked::Passes(ends_in) => ends_in,
+        Booked::KeepsRank(ends_in) => {
+            if let Some(booking) = room.booking.as_mut() {
+                booking.outlasted_by(cost, ends_in);
+            }
+            room.free = Some(free - cost);
+            return true;
+        }
     };
     if let Some(booking) = room.booking.as_mut() {
         let Some(pass) = booking.passes(cost, ends_in) else {

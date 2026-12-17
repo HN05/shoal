@@ -2425,3 +2425,50 @@ fn a_won_job_claims_what_it_bid_beside_the_running_builds_pool() {
     let pass = super::admit(&[], &[noisy("won")], &limits, false);
     assert_eq!(pass.admitted, ["won"], "{:?}", pass.held);
 }
+
+/// A long command the pass starts joins the running builds' pool, so the
+/// running build's end, at the head's booking, releases less of it: the
+/// booking counts that, and leaves no spare that a 2 GiB build beside it
+/// would take from the head.
+#[test]
+fn a_booking_counts_the_builds_the_pass_started_in_the_pool() {
+    let hours = Duration::from_secs(10 * 60 * 60);
+    let measured = |id, (whole, central)| Waiting {
+        work: Work::Measured {
+            expected: Some(whole),
+            footprint: Some(capacity::Footprint { whole, central }),
+            runs_for: Some(hours),
+            after_stop: false,
+        },
+        ..job(id, 0)
+    };
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 6 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        margin_pool: 3 * GIB,
+        timeline: Timeline {
+            running: vec![crate::queue::timeline::Running {
+                holds: 4 * GIB,
+                margin: 3 * GIB,
+                ends_in: Some(Duration::from_secs(5 * 60)),
+            }],
+            ..Timeline::default()
+        },
+        ..dynamic(free(6 * GIB))
+    };
+    let queue = [
+        measured("long", (5 * GIB, GIB)),
+        measured("head", (4 * GIB, 4 * GIB)),
+        measured("beside", (2 * GIB, 2 * GIB)),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["long"]);
+    let held = pass.held.get(&QueueEntryId::from("beside"));
+    assert!(
+        matches!(held, Some(HeldBy::BehindBooking { .. })),
+        "{held:?}"
+    );
+}

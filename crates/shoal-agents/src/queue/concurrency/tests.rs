@@ -644,3 +644,40 @@ fn no_build_grows_behind_a_build_without_an_estimate() {
     };
     assert!(jobs.grants(room, &[]).tokens.is_empty());
 }
+
+/// A running build that keeps its rank over the booked one grows past the
+/// booking, and what its jobs hold past the booking leaves less beside the
+/// booked build: a lower-ranked build's job then no longer fits there.
+#[test]
+fn a_higher_ranked_build_s_growth_leaves_less_beside_the_booking() {
+    use shoal_protocol::priority::Priority;
+    let costing = |name: &str, job_cost| {
+        let (_, controlled) = build(name, 1);
+        let controlled = Controlled {
+            per_job: PerJob {
+                job_cost,
+                ..controlled.per_job
+            },
+            ..controlled
+        };
+        (Build::Run(id(name)), controlled)
+    };
+    let (high, low) = (costing("high", 3 * GIB), costing("low", 2 * GIB));
+    let jobs = JobsOfBuilds {
+        bands: HashMap::from([
+            (high.0.clone(), ranked(Priority::URGENT)),
+            (low.0.clone(), ranked(Priority::LOW)),
+        ]),
+        token_cap: 15,
+        ..JobsOfBuilds::new(vec![high.clone(), low], (Memory::Healthy, Vec::new()))
+    };
+    let room = Room {
+        booking: Some(Booking::At {
+            after: Duration::from_secs(600),
+            spare: 4 * GIB - 1,
+        }),
+        booked_band: Some(ranked(Priority::NORMAL)),
+        ..room(6 * GIB + 1)
+    };
+    assert_eq!(jobs.grants(room, &[]).tokens, [(high.0, 2)]);
+}
