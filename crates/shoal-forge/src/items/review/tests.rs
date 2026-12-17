@@ -58,6 +58,40 @@ async fn a_failure_before_publishing_deletes_the_drafts_created() {
     assert!(!submitted.published);
 }
 
+/// A forge whose answer to `lost` never arrives.
+struct Lost {
+    lost: &'static str,
+}
+
+impl Exchange for Lost {
+    async fn exchange(&self, request: &Request) -> Result<Value> {
+        if request.endpoint == self.lost {
+            let interrupted = crate::transport::resend::Transient::Interrupted("timed out".into());
+            return Err(interrupted.into());
+        }
+        anyhow::bail!("{} refused", request.endpoint)
+    }
+
+    fn discard(&self, _: &Value) -> Result<Request> {
+        anyhow::bail!("no drafts")
+    }
+}
+
+#[tokio::test]
+async fn a_publishing_request_whose_answer_was_lost_is_unanswered() {
+    let lost = |endpoint| async move {
+        let submitted = submission(&[], &[endpoint])
+            .send(&Lost { lost: "publish" })
+            .await;
+        let failure = submitted.failure.expect("the request fails");
+        failure
+            .downcast_ref::<crate::items::action::Unanswered>()
+            .is_some()
+    };
+    assert!(lost("publish").await);
+    assert!(!lost("refused").await);
+}
+
 #[tokio::test]
 async fn a_failure_after_publishing_keeps_what_was_posted() {
     let (submitted, sent) = send(submission(&["d"], &["publish", "approve"]), "approve").await;

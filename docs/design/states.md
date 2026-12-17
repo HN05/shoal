@@ -220,6 +220,13 @@ Its invariants keep one request's reviews pending per reviewer, a request
 recorded as told told, a told reviewer at its request's commit, a series'
 reviews submitted in order, and each request delivered at most once.
 
+`crates/shoal-reviews/specs/publications.qnt` models [publishing](reviews.md#a-review-is-posted-once)
+a series of reviews to its PR: the plan from the records, the record of a
+post under way, each outcome the forge may give, a lost answer, a failed
+record of the outcome and daemon restarts between them. Its invariants keep
+each review received by the forge at most once, a series received in order,
+and each received review recorded as published or unconfirmed.
+
 `crates/shoal-daemon-base/specs/worker_loss.qnt` models [worker replacement](daemon.md#replacing-a-lost-worker)
 within one daemon run. It checks which attempt can advance a step, how
 cancellation wakes recovery and when a terminal decision ends the operation.

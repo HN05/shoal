@@ -2,7 +2,7 @@
 //! a test asks it to fail.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_forge::items::action::Sent;
+use shoal_forge::items::action::{Sent, Unanswered};
 use shoal_ids::space_ids::SpaceId;
 
 use super::Recorded;
@@ -16,6 +16,8 @@ pub(crate) enum PostFailure {
     Refused,
     /// The forge takes it, and what follows fails.
     AfterSending,
+    /// The forge takes it, and its answer is lost.
+    Unanswered,
 }
 
 impl Forge for Recorded {
@@ -40,6 +42,9 @@ impl Forge for Recorded {
                     Err(failed.context(Sent {
                         authored: Vec::new(),
                     }))
+                }
+                Some(PostFailure::Unanswered) => {
+                    Err(anyhow::anyhow!("no response within 30 seconds").context(Unanswered))
                 }
                 _ => Ok(()),
             }

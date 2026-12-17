@@ -318,6 +318,30 @@ mod published {
     }
 
     #[tokio::test]
+    async fn a_review_whose_post_went_unanswered_stays_unconfirmed() {
+        let fixture = fixture().await;
+        let (id, _) = fixture.reviewed(false, "one\ntwo\n").await;
+        fixture.submit_reviewed(id).await;
+        let failures = &fixture.recorded.post_failures;
+        failures.lock().unwrap().push_back(PostFailure::Unanswered);
+        let refused = fixture
+            .reviews
+            .publish(&*fixture.daemon, id)
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains("check the PR"), "{refused}");
+        let review = fixture.reviews.review(&*fixture.daemon, id).await.unwrap();
+        let publication = &review.published;
+        assert!(
+            matches!(publication, Some(Publication::Sending { .. })),
+            "{publication:?}"
+        );
+        let again = fixture.reviews.publish(&*fixture.daemon, id).await;
+        assert!(again.is_err());
+        assert_eq!(fixture.recorded.posted.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_published_review_is_of_its_commit_with_a_line_comment_on_its_finding() {
         let fixture = fixture().await;
         let (id, head) = fixture.reviewed(false, "one\ntwo\nthree\n").await;

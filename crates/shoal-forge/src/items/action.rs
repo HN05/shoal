@@ -22,6 +22,7 @@ use crate::{
     transport::{
         account::Account,
         api::{Request, TransportRequests},
+        resend::Transient,
     },
     updates::{COMMENT_KEY, Edited, ItemDetails, posted_key},
 };
@@ -46,6 +47,28 @@ impl std::fmt::Display for Sent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("the change reached the forge, but what followed it failed")
     }
+}
+
+/// Marks a failure of a request the forge may have acted on: its answer was
+/// lost, or unreadable, so a caller that must not repeat the request
+/// cannot tell whether it took effect.
+#[derive(Debug)]
+pub struct Unanswered;
+
+impl std::fmt::Display for Unanswered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the forge may have received the change, but its answer was lost")
+    }
+}
+
+/// `error`, marked [`Unanswered`] when the request that failed may have
+/// reached the forge.
+pub(crate) fn unanswered(error: anyhow::Error) -> anyhow::Error {
+    let interrupted = matches!(error.downcast_ref(), Some(Transient::Interrupted(_)));
+    if interrupted && error.downcast_ref::<Unanswered>().is_none() {
+        return error.context(Unanswered);
+    }
+    error
 }
 
 pub fn after_send(error: anyhow::Error, sent: bool) -> anyhow::Error {

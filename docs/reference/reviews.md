@@ -421,7 +421,8 @@ A review that a [trigger](triggers.md) started publishes itself once it is
 finished, or once its series is. `shoal view review` shows where a review was
 published, or why publishing failed; `shoal review publish` then tries again. A
 review the forge received stays published even when what followed failed, so
-publishing never posts it twice. When Shoal stops while posting a review,
-`shoal view review` shows it as unconfirmed, and publishing refuses its series
+publishing never posts it twice. When Shoal stops while posting a review, or
+the forge's answer to the post is lost, `shoal view review` shows it as
+unconfirmed, and publishing refuses its series
 rather than risk posting it twice; check the PR for it. A workspace that became a chat keeps its
 reviews, and publishes them as the workspace did.

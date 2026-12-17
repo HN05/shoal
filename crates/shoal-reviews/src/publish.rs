@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use anyhow::{Context as _, Result, bail};
 use shoal_forge::items::{
-    action::Sent,
+    action::{Sent, Unanswered},
     review::{HeadMoved, diff::Diff},
 };
 use shoal_refs::CommitId;
@@ -52,8 +52,16 @@ impl Reviews {
         let publishing = plan(&review, &series, &space.links)?;
         for review in &publishing.reviews {
             let publication = self.publish_one(daemon, &space, &publishing.pull, review);
-            if let Publication::Failed { error } = publication.await {
-                bail!("publishing {} failed: {error}", review.selector());
+            match publication.await {
+                Publication::Published { .. } => {}
+                Publication::Failed { error } => {
+                    bail!("publishing {} failed: {error}", review.selector())
+                }
+                Publication::Sending { url } => bail!(
+                    "{} may be on {url}: the forge's answer to its post was lost, so Shoal \
+                     posts it no more; check the PR",
+                    review.selector()
+                ),
             }
         }
         let mut published = Vec::new();
@@ -117,6 +125,11 @@ impl Reviews {
                 log!("publishing review {}: {error:#}", review.id);
                 Publication::Published { url }
             }
+            // The forge may hold it, so it stays unconfirmed.
+            Err(error) if error.downcast_ref::<Unanswered>().is_some() => {
+                log!("publishing review {}: {error:#}", review.id);
+                Publication::Sending { url }
+            }
             Err(error) => Publication::Failed {
                 error: format!("{error:#}"),
             },
@@ -163,8 +176,8 @@ fn plan<'a>(named: &Review, series: &'a [Review], links: &SpaceLinks) -> Result<
         _ => None,
     }) {
         bail!(
-            "{} may already be on {url}: Shoal stopped while posting it, so it posts it no \
-             more; check the PR",
+            "{} may already be on {url}: Shoal stopped while posting it, or lost the forge's \
+             answer, so it posts it no more; check the PR",
             review.selector()
         );
     }

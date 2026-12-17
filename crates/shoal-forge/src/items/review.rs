@@ -9,7 +9,7 @@ use shoal_refs::CommitId;
 use crate::{
     items::{
         Items,
-        action::{Acted, after_post},
+        action::{Acted, after_post, unanswered},
         commits::CommitRequests,
         item::ItemRequests,
     },
@@ -180,7 +180,8 @@ impl Submission {
             match forge.exchange(request).await {
                 Ok(response) => responses.push(response),
                 Err(error) if responses.len() == drafts.len() => {
-                    return Submitted::unpublished(discarded(forge, &drafts, error).await);
+                    let error = discarded(forge, &drafts, error).await;
+                    return Submitted::unpublished(unanswered(error));
                 }
                 Err(error) => {
                     return Submitted {

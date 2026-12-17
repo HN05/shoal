@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use shoal_time::UnixTime;
 
+use crate::items::action::Unanswered;
 use crate::transport::{
     account::Account,
     backend::{Backend, RepositoryEndpoints},
@@ -235,7 +236,12 @@ impl ForgeRepo {
         if refusals.contains(&response.status) {
             return Ok(Err(Refusal::of(&response)));
         }
-        let body = json_body(response.success_body()?)?;
+        // A change the forge answered may have taken effect, however its
+        // answer reads.
+        let body = json_body(response.success_body()?).map_err(|error| match read {
+            true => error,
+            false => error.context(Unanswered),
+        })?;
         if read {
             memory.remember(&url, &response, &body);
         }

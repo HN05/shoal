@@ -136,3 +136,21 @@ async fn repeated_refusable_pages_are_conditional_reads() {
         "{received:?}"
     );
 }
+
+#[tokio::test]
+async fn an_unreadable_answer_to_a_change_is_unanswered_and_to_a_read_is_not() {
+    let server = Server::start(|_| (200, Vec::new(), "<html>".into()));
+    let repo = repo_on(&server, ForgeKind::GitHub, "team/project");
+    let account = agent_on(&server, "agent");
+    let endpoint = "repos/team/project/issues/7".to_owned();
+    let unanswered = |error: anyhow::Error| {
+        error
+            .downcast_ref::<crate::items::action::Unanswered>()
+            .is_some()
+    };
+    let read = repo.send(&account, &Request::get(endpoint.clone())).await;
+    assert!(!unanswered(read.expect_err("the answer is no JSON")));
+    let edit = Request::new(HttpMethod::Patch, endpoint, None);
+    let edited = repo.send(&account, &edit).await;
+    assert!(unanswered(edited.expect_err("the answer is no JSON")));
+}

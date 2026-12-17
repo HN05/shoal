@@ -461,7 +461,11 @@ forge received counts as published even when what followed failed, such as
 reading the PR back, since posting it again would repeat it on the PR. The
 record says a post is under way before the post starts, so a crash, or a
 failed record of the outcome, leaves the review unconfirmed, which a later
-publish refuses instead of guessing.
+publish refuses instead of guessing. A post whose answer was lost, such as one
+that timed out or whose answer did not parse, also stays unconfirmed: the
+forge marks such a failure `Unanswered`, since only a refusal proves the
+forge did not take it. `crates/shoal-reviews/specs/publications.qnt` checks
+that a review reaches the forge at most once and a series in order.
 
 ### A finding goes inline only at the reviewed commit
 
