@@ -715,3 +715,37 @@ async fn a_workspace_ranks_as_started_once_an_agent_started_there() {
     assert_eq!(ranked[&worked.id].tier, Tier::Started);
     assert_eq!(Some(ranked[&fresh.id].created_at), created);
 }
+
+#[test]
+fn a_waiting_entry_takes_the_seed_wait_of_its_revision() {
+    use shoal_forge_types::ci::runner::Trigger;
+    use shoal_spaces::workspace::SeededRevision;
+    let run = JobRun {
+        url: "https://forge.example/team/repo/actions/runs/2"
+            .parse()
+            .unwrap(),
+        workflow: None,
+        commit: "abc".into(),
+        trigger: Trigger::Other,
+        reference: None,
+    };
+    let none = |_: &SpaceId| -> Result<Option<SeededRevision>> { Ok(None) };
+    let wait = |consumer, preparing: bool, seeded: Option<SeededRevision>| {
+        seed_wait_of(consumer, |_| preparing, |_| Ok(seeded.clone())).unwrap()
+    };
+    let space: SpaceId = "space".into();
+    let launch = || SeedConsumer::Launch(&space);
+    assert_eq!(
+        seed_wait_of(SeedConsumer::Job(&run), |_| false, none).unwrap(),
+        SeedWait::At(Some("abc".into()))
+    );
+    let named = Some(SeededRevision::Named("release".into()));
+    assert_eq!(wait(launch(), true, named.clone()), SeedWait::Preparing);
+    assert_eq!(
+        wait(launch(), false, named),
+        SeedWait::At(Some("release".into()))
+    );
+    let default_branch = Some(SeededRevision::DefaultBranch);
+    assert_eq!(wait(launch(), false, default_branch), SeedWait::At(None));
+    assert_eq!(wait(launch(), false, None), SeedWait::None);
+}

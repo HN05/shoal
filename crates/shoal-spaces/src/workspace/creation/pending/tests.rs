@@ -32,6 +32,49 @@ fn a_worktree_takes_the_seed_unless_it_copies_a_live_or_outside_worktree() {
     assert!(!takes(outside));
 }
 
+#[test]
+fn a_pending_worktree_names_the_revision_it_starts_from_the_seed_at() {
+    let new = |base| PendingSource::New { base, files: None };
+    let head: CommitId = "abc123".into();
+    let cases = [
+        (new(None), Some(SeededRevision::DefaultBranch)),
+        (
+            new(Some(PendingBase::Ref("release".into()))),
+            Some(SeededRevision::Named("release".into())),
+        ),
+        // A stacked branch's base is read only at its creation.
+        (new(Some(PendingBase::Space("below".into()))), None),
+        (
+            PendingSource::Commit { head: head.clone() },
+            Some(SeededRevision::Named(head.to_string())),
+        ),
+        (
+            PendingSource::Restore {
+                checkpoint: CheckpointNumber::from(3),
+                base: None,
+            },
+            None,
+        ),
+        (
+            PendingSource::Copy {
+                workspace: "source".into(),
+                checkpoint: None,
+            },
+            None,
+        ),
+        (
+            PendingSource::Outside {
+                path: "/elsewhere".into(),
+            },
+            None,
+        ),
+    ];
+    for (source, expected) in cases {
+        let shown = format!("{source:?}");
+        assert_eq!(source.seeded_revision(), expected, "{shown}");
+    }
+}
+
 #[tokio::test]
 async fn a_pending_attempt_claims_its_transition_and_excludes_a_competitor() -> Result<()> {
     use crate::stand_in::{Fixture, repository};

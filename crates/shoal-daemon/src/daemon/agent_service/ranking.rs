@@ -160,18 +160,44 @@ fn awaits_seed_build(
     repository: &RepositoryId,
     consumer: SeedConsumer<'_>,
 ) -> Result<bool> {
-    let revision = match consumer {
-        SeedConsumer::Job(run) => Some(run.commit.to_string()),
-        SeedConsumer::Launch(space) if repositories.prepares_for_seed_build(space) => {
-            return Ok(true);
-        }
-        SeedConsumer::Launch(space) => match seeded_revision(state, space)? {
-            None => return Ok(false),
-            Some(SeededRevision::DefaultBranch) => None,
-            Some(SeededRevision::Named(revision)) => Some(revision),
+    let preparing = |space: &SpaceId| repositories.prepares_for_seed_build(space);
+    let seeded = |space: &SpaceId| seeded_revision(state, space);
+    Ok(match seed_wait_of(consumer, preparing, seeded)? {
+        SeedWait::None => false,
+        SeedWait::Preparing => true,
+        SeedWait::At(revision) => repositories.awaits_seed_build(repository, revision.as_deref()),
+    })
+}
+
+/// What decides whether a waiting entry waits for its seed build.
+#[derive(Debug, PartialEq, Eq)]
+enum SeedWait {
+    /// It starts from no seed, or from one whose revision only its
+    /// creation reads.
+    None,
+    /// Its worktree's preparation waits for the build.
+    Preparing,
+    /// The answer for its revision, the default branch where none.
+    At(Option<String>),
+}
+
+/// What decides the seed wait of `consumer`, whose space's preparation
+/// waits where `preparing` says and whose pending worktree checks out what
+/// `seeded` reads.
+fn seed_wait_of(
+    consumer: SeedConsumer<'_>,
+    preparing: impl Fn(&SpaceId) -> bool,
+    seeded: impl Fn(&SpaceId) -> Result<Option<SeededRevision>>,
+) -> Result<SeedWait> {
+    Ok(match consumer {
+        SeedConsumer::Job(run) => SeedWait::At(Some(run.commit.to_string())),
+        SeedConsumer::Launch(space) if preparing(space) => SeedWait::Preparing,
+        SeedConsumer::Launch(space) => match seeded(space)? {
+            None => SeedWait::None,
+            Some(SeededRevision::DefaultBranch) => SeedWait::At(None),
+            Some(SeededRevision::Named(revision)) => SeedWait::At(Some(revision)),
         },
-    };
-    Ok(repositories.awaits_seed_build(repository, revision.as_deref()))
+    })
 }
 
 impl Ranking for Manager {

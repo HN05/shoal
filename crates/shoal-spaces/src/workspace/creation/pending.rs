@@ -534,22 +534,7 @@ pub fn awaits_seeded_worktree(state: &State, id: &SpaceId) -> Result<bool> {
 /// None while it waits for no such worktree, or for one whose revision is
 /// read only at its creation, such as a stacked branch's.
 pub fn seeded_revision(state: &State, id: &SpaceId) -> Result<Option<SeededRevision>> {
-    let Some(plan) = rows::read(state, id)? else {
-        return Ok(None);
-    };
-    Ok(match plan.source {
-        PendingSource::New { base: None, .. } => Some(SeededRevision::DefaultBranch),
-        PendingSource::New {
-            base: Some(PendingBase::Ref(base)),
-            ..
-        } => Some(SeededRevision::Named(base)),
-        PendingSource::Commit { head } => Some(SeededRevision::Named(head.to_string())),
-        PendingSource::New { .. }
-        | PendingSource::Existing { .. }
-        | PendingSource::Restore { .. }
-        | PendingSource::Copy { .. }
-        | PendingSource::Outside { .. } => None,
-    })
+    Ok(rows::read(state, id)?.and_then(|plan| plan.source.seeded_revision()))
 }
 
 /// What a pending worktree checks out, as [`seeded_revision`] gives it.
@@ -581,6 +566,24 @@ impl PendingSource {
                 ..
             } | Self::Outside { .. }
         )
+    }
+
+    /// The revision its worktree checks out, as [`seeded_revision`] gives
+    /// it.
+    fn seeded_revision(self) -> Option<SeededRevision> {
+        match self {
+            Self::New { base: None, .. } => Some(SeededRevision::DefaultBranch),
+            Self::New {
+                base: Some(PendingBase::Ref(base)),
+                ..
+            } => Some(SeededRevision::Named(base)),
+            Self::Commit { head } => Some(SeededRevision::Named(head.to_string())),
+            Self::New { .. }
+            | Self::Existing { .. }
+            | Self::Restore { .. }
+            | Self::Copy { .. }
+            | Self::Outside { .. } => None,
+        }
     }
 }
 
