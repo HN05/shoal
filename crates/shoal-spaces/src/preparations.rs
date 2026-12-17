@@ -7,6 +7,7 @@ pub(crate) mod decide;
 mod operation;
 mod owner;
 pub(crate) mod record;
+mod resume;
 mod steps;
 
 pub use operation::assign;

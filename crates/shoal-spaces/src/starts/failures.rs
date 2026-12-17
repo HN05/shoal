@@ -18,7 +18,7 @@ use crate::{
 impl Spaces {
     /// Tells the coordinator, the agent of the nearest space above with one,
     /// or else the user. A preparation that waits is told of once it starts.
-    pub(super) fn report_preparation_failure(
+    pub(crate) fn report_preparation_failure(
         &self,
         daemon: &Arc<dyn Daemon>,
         id: &SpaceId,
@@ -36,7 +36,7 @@ impl Spaces {
     }
 
     /// Does nothing once the workspace is gone.
-    pub(super) async fn tell_preparation_failure(
+    pub(crate) async fn tell_preparation_failure(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,

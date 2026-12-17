@@ -282,9 +282,12 @@ through `shoal_client`, as an app does, so the CLI and apps cannot drift.
 
 The daemon keeps an operation in memory until ten minutes after it ends, so a
 client follows it again by its ID from any event. A restart forgets it, and
-setup and merges fail with their daemon. A revert and `pr open`'s push and PR
-opening go on from their [records](#operations-recorded-in-the-store) under a
-new operation, whose end reaches the caller as an alert.
+a merge fails with its daemon. A revert and `pr open`'s push and PR opening
+go on from their [records](#operations-recorded-in-the-store) under a new
+operation, whose end reaches the caller as an alert. A workspace's preparation
+[records its steps](spaces.md#recorded-steps), so the next daemon resumes it
+in a new operation, and a preparation whose worker is lost goes on in the
+same one.
 
 The worker acts with the caller's scope. From the CLI, it also takes the
 caller's environment, without the secrets an agent launch exported. The daemon
@@ -662,11 +665,12 @@ records work later wakes the loop again.
 ### Operations recorded in the store
 
 A workflow that takes several steps and must survive a restart, such as a
-conversion, a space's move, an agent's restart or a repository's move or
-removal, records its progress as an operation of its subsystem's operations kind. A
-workflow whose steps all fit in one transaction, or whose loss on restart
-changes no outcome, keeps none. A record of something finished, such as a
-removed space, keeps a kind of its own.
+conversion, a space's move, a workspace's preparation, an agent's restart or
+a repository's move or removal, records its progress as an operation of its
+subsystem's operations kind. A workflow whose steps all fit in one
+transaction, or whose loss on restart changes no outcome, keeps none. A
+record of something finished, such as a removed space, keeps a kind of its
+own.
 
 `operations_kind!` declares an operations kind once: its subject, a record
 of a kind such as a space, a removed space's record or a hub's machine, the

@@ -308,7 +308,8 @@ Flags change the wait:
 - `--no-wait` refuses instead, exits 2 and lists the work in `blocked_by`. It
   still waits for requests and background passes, which end on their own.
 - `--force` exits at once and cuts the work off. The next daemon marks each
-  workspace it interrupted failed.
+  workspace it interrupted failed, and resumes a workspace's preparation from
+  the step it had reached.
 
 Interrupting the wait leaves the daemon running and releases what it held back.
 

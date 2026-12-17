@@ -829,7 +829,8 @@ The daemon records a running preparation as an
 [operation in the store](daemon.md#operations-recorded-in-the-store) on its
 workspace. A worker carries it out one step at a time. The worker reports how
 a step went, and the daemon records the state of the next step before it
-answers with that step. The steps are the worktree's creation, setup, the
+answers with that step. The daemon, not the worker, ends the operation, with
+the result the last report decides. The steps are the worktree's creation, setup, the
 PR's link, the post-setup hook and the agent's queuing. A preparation leaves
 out the steps its request did not ask for, and setup for a new worktree that
 is ready at once.
@@ -845,6 +846,27 @@ point of no return is the agent's queuing, since the queue may start the agent
 as it admits it. Before that point, the worker's next report stops the
 preparation as a failure of the interrupted step would. From that point on,
 and while the preparation leaves its agent waiting, the preparation finishes.
+
+A preparation recovers from the step it recorded when the daemon restarts or
+its worker is lost. A worker is lost when it exits before the daemon ended
+the preparation. Both make one decision from the record:
+
+- A queuing whose agent already has its place in the queue ends the
+  preparation as prepared. The agent queue refuses a second agent, so the
+  decision reads that refusal and queues none.
+- A recorded cancel before the queuing stops the preparation as a failure of
+  the step would.
+- Any other step repeats with a new worker: a repeated creation finds its
+  worktree, and a repeated setup runs as `shoal setup` runs it. A step that
+  failed fails again on its own path.
+
+The daemon [replaces a lost worker](daemon.md#replacing-a-lost-worker) under
+the same operation, so callers keep following, cancelling and receiving the
+result by the ID they hold. Each worker has its own ID in the record, and the
+daemon refuses the reports of any other. A daemon that starts resumes each
+preparation an earlier run left in a new operation, in the scope and
+environment the record keeps. No caller follows that operation, so its
+failure reaches the workspace's coordinator.
 
 A request follows a preparation under way that still takes every step the
 request asks for, as a revert's repeated request after a restart does. A step

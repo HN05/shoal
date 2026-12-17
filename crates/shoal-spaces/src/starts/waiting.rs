@@ -349,7 +349,7 @@ fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<
 /// The caller a preparation runs as once it stops waiting: as another
 /// machine vouched for its scope's space at the start, where that machine
 /// runs the space, else as that space here.
-fn scope_caller(scope: Option<SpaceId>, vouched: Option<VouchedSpace>) -> Caller {
+pub(crate) fn scope_caller(scope: Option<SpaceId>, vouched: Option<VouchedSpace>) -> Caller {
     match vouched {
         Some(vouched) => Caller::vouched_for(vouched),
         None => Caller::of_space(SpaceId::or_root(scope.as_ref())),

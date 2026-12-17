@@ -404,6 +404,12 @@ pub async fn run(
         "interrupted PR openings",
         |manager| async move { manager.links.resume_pull_openings(manager.clone()).await },
     );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "interrupted preparations",
+        |manager| async move { manager.spaces.resume_preparations(&manager.daemon()).await },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });
