@@ -1,4 +1,3 @@
-//! Effective permissions in a tree of chats and workspaces.
 use std::sync::Arc;
 
 use shoal_ids::repository_ids::RepositoryId;
@@ -34,8 +33,6 @@ async fn a_space_never_has_more_than_the_space_above_it() {
         }
     };
 
-    // A top-level chat opens issues elsewhere directly; the worker below it
-    // keeps its own.
     let chat = of(top.id.clone()).await;
     assert_eq!(
         chat.issue_other_repositories.value,
@@ -49,7 +46,6 @@ async fn a_space_never_has_more_than_the_space_above_it() {
         OtherRepositories::Propose
     );
 
-    // A config change narrowing the chat reaches every space below it.
     let config = "[modes.chat.permissions]\npush = 'propose'\n";
     fixture.set_local_config(&repo, config);
     for id in [worker.id.clone(), split.id.clone()] {
@@ -57,7 +53,6 @@ async fn a_space_never_has_more_than_the_space_above_it() {
         assert_eq!(push.value, Pushes::Propose);
         assert_eq!(push.from, PermissionSource::Parent);
     }
-    // A wider mode below a narrower one is narrowed, a narrower one kept.
     let config = "[modes.chat.permissions]\npush = 'propose'\nmerge = 'direct'\n\
                   [modes.worker.permissions]\npush = 'deny'\nmerge = 'direct'\n";
     fixture.set_local_config(&repo, config);
@@ -68,7 +63,6 @@ async fn a_space_never_has_more_than_the_space_above_it() {
     let split = of(split.id.clone()).await;
     assert_eq!(split.push.value, Pushes::Deny);
     assert_eq!(split.push.from, PermissionSource::Parent);
-    // Without a mode of its own, the split has [permissions]'s merge.
     assert_eq!(split.merge.value, Opening::Propose);
 }
 
@@ -102,9 +96,7 @@ async fn a_chat_without_a_repository_resolves_in_the_repository_of_the_action() 
         merge(master.id.clone(), Some(other.clone())).await.value,
         Opening::Direct
     );
-    // Without a repository, the global config applies.
     assert_eq!(merge(master.id.clone(), None).await.value, Opening::Direct);
-    // The chat below resolves the master's mode in its own repository.
     let below = merge(child.id.clone(), Some(repo.clone())).await;
     assert_eq!(below.value, Opening::Propose);
     assert_eq!(below.from, PermissionSource::Parent);
@@ -141,8 +133,6 @@ async fn a_launch_takes_the_mode_it_starts_in_before_the_mode_is_recorded() {
     fixture.set_local_config(&repo, config);
     assert_eq!(launch("review").await.value, Pushes::Propose);
     assert_eq!(launch("worker").await.value, Pushes::Direct);
-    // Nothing is recorded: the workspace has no mode of its own yet, so
-    // its push is the key's default rather than the review mode's.
     let recorded = fixture
         .coordination
         .space_permissions(&**fixture, &child.id, Some(&repo))
@@ -163,7 +153,6 @@ async fn a_given_permission_applies_to_its_space_and_caps_the_spaces_below() {
         .workspace_in(repo.as_str(), "split", Some(&worker.id), None)
         .await;
     fixture.give(&top.id, &["merge=propose"]);
-    // Wider than the worker mode's merge and the chat's above it.
     let assignments = ["push=propose", "merge=direct"];
     fixture.give(&worker.id, &assignments);
     let of = |id: SpaceId| {
@@ -203,7 +192,6 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
     let talk = fixture
         .chat("talk", "chat", Some(&repo), Some(&worker.id))
         .await;
-    // The user gave both a merge the worker does not hold.
     fixture.give(&child.id, &["merge=direct"]);
     fixture.give(&talk.id, &["merge=direct"]);
     let talk = fixture.space_of(&talk.id);
@@ -214,7 +202,6 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
     let worker = Caller::of_space(worker.id.clone());
     let (giver, child) = (&worker, SpaceSelector::id(&child.id));
 
-    // What the space recorded comes back, with what the giver holds.
     let recorded = assigned(&["merge=direct", "push=propose"]);
     let registered = fixture
         .coordination
@@ -231,7 +218,6 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
         )
         .await
         .unwrap();
-    // A value the giver does not hold, recorded nowhere, is refused.
     let wider = assigned(&["merge=direct", "api_writes=direct"]);
     let registered = fixture
         .coordination
@@ -250,7 +236,6 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
             .await
             .is_err()
     );
-    // A restart takes nothing as recorded.
     let change = crate::config::permissions::PermissionChange {
         set: recorded,
         dropped: Vec::new(),
@@ -260,7 +245,6 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
             .coordination
             .ensure_change_held(&**fixture, giver, &talk, &change, Some(&repo));
     assert!(restarted.await.is_err());
-    // The user gives any.
     let registered =
         fixture
             .coordination
@@ -298,7 +282,6 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
     let child = fixture
         .workspace_in(repo.as_str(), "child", Some(&parent.id), Some("worker"))
         .await;
-    // The user gave the chat less push than the spaces below it.
     fixture.give(&top.id, &["push=propose"]);
     fixture.give(&parent.id, &["push=direct"]);
     fixture.give(&child.id, &["push=propose"]);
@@ -321,22 +304,17 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
             held.await
         }
     };
-    // Without its push, the child would push directly, as its parent does,
-    // which the chat does not hold.
     let refused = check(Some(top.id.clone()), dropped("push=mode")).await;
     let error = format!("{:#}", refused.unwrap_err());
     assert!(
         error.contains("push=mode would give push=direct"),
         "{error}"
     );
-    // A key the chat holds as much of drops, and the user drops any.
     check(Some(top.id.clone()), dropped("merge=mode"))
         .await
         .unwrap();
     check(None, dropped("push=mode")).await.unwrap();
 
-    // A queued or registered agent or a restore that leaves a recorded key
-    // out drops it.
     let talk = fixture
         .chat("talk", "chat", Some(&repo), Some(&parent.id))
         .await;
@@ -379,7 +357,6 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
         .await
         .unwrap();
 
-    // A dropped key falls back in the mode of the agent that drops it.
     let config = "[modes.review.permissions]\npush = 'deny'\n";
     fixture.set_local_config(&repo, config);
     let quiet = fixture
@@ -398,7 +375,6 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
     assert!(registered.await.is_err());
 }
 
-/// The mode the workspaces here record.
 static WORKER: crate::config::modes::ModeName = crate::config::modes::ModeName::DEFAULT;
 static CHAT: crate::config::modes::ModeName = crate::config::modes::ModeName::CHAT;
 
@@ -424,7 +400,6 @@ async fn the_root_holds_every_permission_through_space_0_s_mode() {
 async fn the_system_space_denies_every_space_below_it_every_permission() {
     let fixture = Fixture::in_no_hub(|_| {}).await;
     let repo = fixture.repository("repo").await;
-    // No config widens a key below the system space.
     fixture.set_local_config(
         &repo,
         "[permissions]\nmerge = 'direct'\napi_writes = 'direct'\n",
@@ -447,7 +422,6 @@ async fn the_system_space_denies_every_space_below_it_every_permission() {
             "{id}"
         );
     }
-    // A launch without an agent, as a CI job's, follows the job's own.
     let launched = (fixture.coordination)
         .launch_permissions(&*fixture, job, None, Default::default())
         .await
@@ -460,7 +434,6 @@ async fn the_system_space_denies_every_space_below_it_every_permission() {
 
 #[tokio::test]
 async fn the_root_changes_permissions_without_asking_the_hub() {
-    // The fixture's hub fails every call, as one that cannot be reached.
     let fixture = Fixture::new().await;
     let repo = fixture.repository("repo").await;
     let worker = fixture
@@ -484,7 +457,6 @@ async fn a_launch_without_a_mode_keeps_the_workspace_s_recorded_narrowing() {
         .await;
     let deny = ["push=deny".to_owned()];
     worker.narrowing = crate::config::permissions::PermissionsConfig::assigned(&deny).unwrap();
-    // A `shoal run` in the workspace pushes as its agent may.
     let launched = (fixture.coordination)
         .launch_permissions(&*fixture, worker, None, Default::default())
         .await

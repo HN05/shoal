@@ -1,5 +1,3 @@
-//! Actions a permission key governs, reaching a space outside the
-//! caller's subtree among them.
 mod decisions;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
@@ -23,10 +21,6 @@ use shoal_protocol::approvals::{Asking, DecisionStatus, Grant, Reached};
 use shoal_protocol::tool_calls::{ToolCall, ToolCallVerdict};
 
 impl Coordination {
-    /// Let `caller` take `action` as its space's permission for the action's
-    /// key allows: at once, once a decision approves the request it makes,
-    /// which lets the action proceed once, or not at all. The user takes
-    /// every action.
     pub async fn authorize_action(
         &self,
         daemon: &dyn Daemon,
@@ -38,9 +32,8 @@ impl Coordination {
             .map(drop)
     }
 
-    /// [`Self::authorize_action`] for each of `actions`, which `caller`
-    /// takes together: every one that waits asks for its decision before
-    /// any approval is used up, so none is taken until all may be.
+    /// Every action that waits asks for its decision before any approval is
+    /// used up, so none is taken until all may be.
     pub async fn authorize_actions(
         &self,
         daemon: &dyn Daemon,
@@ -54,8 +47,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// Check that `caller` may take each of `actions`: every one that
-    /// waits asks for its decision, and none is taken.
     async fn check_actions(
         &self,
         daemon: &dyn Daemon,
@@ -75,10 +66,7 @@ impl Coordination {
         undecided.map_or(Ok(()), Err)
     }
 
-    /// The verdict on `call`, a tool call of the agent `caller` serves over
-    /// ACP, as its space's `agent_tool_calls` permission says: at once, or
-    /// from the decision of the request it makes, which asking again for
-    /// the same call reads and uses up.
+    /// Asking again for the same call reads and uses up the decision.
     pub async fn ask_tool_call(
         &self,
         daemon: &dyn Daemon,
@@ -96,9 +84,6 @@ impl Coordination {
         )
     }
 
-    /// Let `caller` `start` an agent, a command or a job in `repository`
-    /// ahead of the queue, regardless of `max_heavy_agents` and memory, as
-    /// its `skip_queue` permission allows.
     pub async fn authorize_ahead_of_queue(
         &self,
         daemon: &dyn Daemon,
@@ -114,9 +99,8 @@ impl Coordination {
         self.authorize_action(daemon, caller, action).await
     }
 
-    /// [`Self::authorize_ahead_of_queue`] for `starting` the agent of the
-    /// space `selector` names, which the approval names by its ID, since a
-    /// number or a name may name another space later.
+    /// The approval names the space by its ID, since a number or a name may
+    /// name another space later.
     pub async fn authorize_start_ahead_of_queue(
         &self,
         daemon: &dyn Daemon,
@@ -131,9 +115,6 @@ impl Coordination {
             .await
     }
 
-    /// Whether `caller` starts the agent of the space `selector` names past
-    /// the agent limits without asking, as its `skip_queue` permission at
-    /// `direct` lets it.
     pub async fn starts_ahead_of_queue(
         &self,
         daemon: &dyn Daemon,
@@ -145,8 +126,6 @@ impl Coordination {
         Ok(permissions.await?.skip_queue.value == Acting::Direct)
     }
 
-    /// The repository of the space `selector` names, which an action on it
-    /// is in; none for a chat without one.
     pub async fn space_repository(
         &self,
         daemon: &dyn Daemon,
@@ -162,8 +141,6 @@ impl Coordination {
             .cloned())
     }
 
-    /// Let `caller` send `request`, which the `admin` permission governs,
-    /// in `repository`, as [`Self::authorize_action`] lets it take an action.
     pub async fn administer(
         &self,
         daemon: &dyn Daemon,
@@ -175,10 +152,9 @@ impl Coordination {
         self.authorize_action(daemon, caller, action).await
     }
 
-    /// [`Self::authorize_action`] for a command the caller runs itself,
-    /// whose own requests may take actions the same permission governs: a
-    /// scope token for them, when an approval let the command proceed,
-    /// with which they take those actions without asking again.
+    /// When an approval let the command proceed, its own requests take the
+    /// same permission's actions with the returned scope token, without
+    /// asking again.
     pub async fn grant_action(
         &self,
         daemon: &dyn Daemon,
@@ -205,15 +181,9 @@ impl Coordination {
         )
     }
 
-    /// Let `caller`'s command `command` read or control each space or
-    /// worktree `asking` names, as text for people `shown` names it,
-    /// outside its reach, a space with the spaces below it, as its
-    /// permission for the question allows: at once, or with a scope token
-    /// for the command's requests once a decision approves the request it
-    /// makes for each, which binds the space or worktree by ID.
     /// Every one that waits asks before any approval is used up, so a
-    /// command that names several, under either question, waits for them
-    /// all and asks for none of them again.
+    /// command that names several, under either question, waits for them all
+    /// and asks for none of them again.
     pub async fn grant_reach(
         &self,
         daemon: &dyn Daemon,
@@ -239,9 +209,6 @@ impl Coordination {
         Ok(Some(self.grants.issue(caller, grant)))
     }
 
-    /// The action, with its question, that `caller`'s command `command`
-    /// takes for each space or worktree `asking` names that it does not
-    /// answer yes to the question for yet.
     async fn reaching_actions(
         &self,
         daemon: &dyn Daemon,
@@ -271,9 +238,6 @@ impl Coordination {
         Ok(actions)
     }
 
-    /// Refuse `caller` the actions `key` governs in `repository` where its
-    /// space's permission is `deny`, before the work that names one, such
-    /// as reading what approving it binds.
     pub async fn refuse_denied(
         &self,
         daemon: &dyn Daemon,
@@ -288,9 +252,6 @@ impl Coordination {
         }
     }
 
-    /// Refuse `caller` the actions `key` governs in `repository` unless its
-    /// space's permission is `direct`, for an action that cannot wait for a
-    /// decision.
     pub async fn refuse_undirected(
         &self,
         daemon: &dyn Daemon,
@@ -305,9 +266,7 @@ impl Coordination {
         }
     }
 
-    /// Refuse `caller` `action` as a check before taking it, which a
-    /// request of its own takes: as [`Self::authorize_action`] does, but an
-    /// approval stays for that request to use up.
+    /// An approval stays for the caller's own request to use up.
     pub async fn check_action(
         &self,
         daemon: &dyn Daemon,
@@ -319,8 +278,6 @@ impl Coordination {
             .map(drop)
     }
 
-    /// Take `action` for `caller`, saying whether an approval let it, which
-    /// `using` says whether to use up.
     async fn take_action(
         &self,
         daemon: &dyn Daemon,
@@ -343,9 +300,6 @@ impl Coordination {
     }
 }
 
-/// The verdict on a tool call from `taken`, the result of taking its
-/// action: allowed at once or by an approval, waiting for a pending
-/// request, or rejected by its permission or a decision.
 fn tool_call_verdict(taken: Result<Taken>) -> Result<ToolCallVerdict> {
     let error = match taken {
         Ok(_) => return Ok(ToolCallVerdict::Allow),
@@ -363,7 +317,6 @@ fn tool_call_verdict(taken: Result<Taken>) -> Result<ToolCallVerdict> {
     }
 }
 
-/// An action that a permission refuses outright.
 #[derive(Debug)]
 struct Refused(String);
 
@@ -375,7 +328,6 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The refusal of `action`, which `key` governs and `permissions` deny.
 fn denied(action: &str, permissions: &Permissions, key: PermissionKey) -> anyhow::Error {
     Refused(format!(
         "{action}: {}; ask the user to run it",
@@ -384,26 +336,17 @@ fn denied(action: &str, permissions: &Permissions, key: PermissionKey) -> anyhow
     .into()
 }
 
-/// How a caller took an action.
 enum Taken {
-    /// Its permission let it.
     AtOnce,
-    /// A decision approved the request it made.
     Approved,
 }
 
-/// How long a command an approval let proceed may take the actions of its
-/// permission without asking again.
 const GRANT_LIFETIME: Duration = Duration::from_secs(60 * 60);
 
-/// The scope tokens approvals of commands handed out, each standing for the
-/// caller that asked, granted the approved action's permission, until it
-/// expires.
 #[derive(Default)]
 pub struct Grants(Mutex<HashMap<ScopeToken, (Caller, Instant)>>);
 
 impl Grants {
-    /// A new token for `caller`, granted `grant`.
     fn issue(&self, caller: &Caller, grant: Grant) -> ScopeToken {
         let token = ScopeToken::generate();
         let granted = Caller {
@@ -417,7 +360,6 @@ impl Grants {
         token
     }
 
-    /// The caller `token` stands for, while its grant lasts.
     pub fn caller(&self, token: &ScopeToken) -> Option<Caller> {
         let grants = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         (grants.get(token))
@@ -426,9 +368,8 @@ impl Grants {
     }
 }
 
-/// The action of `command` taking `reached`, which text for people names
-/// as `shown`, for `question`, which names it by ID too, so that a request
-/// for another of the same number is another.
+/// Names it by ID too, so that a request for another of the same number is
+/// another.
 fn reaching(question: Question, command: &str, reached: &Reached, shown: &str) -> String {
     let verb = match question {
         Question::Read => "reading",

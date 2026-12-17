@@ -1,6 +1,4 @@
-//! Caller scope: the caller a scope token stands for, the spaces its scope
-//! reaches, and what it sees of the rest. Scope is cooperative, not a
-//! security boundary against the OS user.
+//! Scope is cooperative, not a security boundary against the OS user.
 mod access;
 mod listing;
 mod reach;
@@ -13,17 +11,13 @@ pub use shoal_daemon_base::callers::{Access, Caller, Requester, ScopedExecution}
 
 use anyhow::Result;
 
-/// A refusal by the caller's scope that a request's handler makes, once it
-/// knows what the request reaches, which answers as the scope's own
-/// refusals do.
 #[derive(Debug)]
 pub struct ScopeRefusal(anyhow::Error);
 
 impl ScopeRefusal {
-    /// `result`, its error a refusal by the caller's scope, except an
-    /// approval request, a space the caller's command may ask to reach, and
+    /// An approval request, a space the caller's command may ask to reach, and
     /// a refusal with a reason of its own, such as a target that does not
-    /// exist, which answer as they do anyway.
+    /// exist, answer as they do anyway.
     pub fn of<T>(result: Result<T>) -> Result<T> {
         result.map_err(|error| {
             let undecided = error.downcast_ref::<shoal_protocol::approvals::Undecided>();

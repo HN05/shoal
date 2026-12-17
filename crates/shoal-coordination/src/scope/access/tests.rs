@@ -24,8 +24,6 @@ fn pooled(id: &str) -> Listed {
     .unwrap()
 }
 
-/// The repositories a caller sees elsewhere carry none of the pool's
-/// spaces, which a scoped caller reaches only by its scope.
 #[tokio::test]
 async fn the_repositories_elsewhere_list_no_pooled_space() {
     let view = HubView {
@@ -45,8 +43,6 @@ async fn the_repositories_elsewhere_list_no_pooled_space() {
     assert!(seen.directory.pooled.is_empty());
 }
 
-/// A reader sees the worktrees it reads outside its scope, and a read
-/// space removed since its relation was read leaves the listing whole.
 #[tokio::test]
 async fn a_reader_s_listing_leaves_out_a_read_space_removed_meanwhile() {
     let fixture = Fixture::in_no_hub(|_| {}).await;
@@ -68,7 +64,6 @@ async fn a_reader_s_listing_leaves_out_a_read_space_removed_meanwhile() {
     assert_eq!(seen, [&reader.id, &read.id]);
 }
 
-/// An agent queue that holds the entries a test puts in it.
 #[derive(Clone, Default)]
 struct Holding(Arc<Mutex<Vec<QueueEntry>>>);
 
@@ -94,7 +89,6 @@ impl Queue for Holding {
     }
 }
 
-/// The entry `id` of the `kind` that starts in `space`.
 fn entry_in(id: &str, kind: &str, space: &SpaceId) -> QueueEntry {
     serde_json::from_value(serde_json::json!({
         "id": id, "kind": kind, "repository_id": "repo", "name": id,
@@ -104,8 +98,6 @@ fn entry_in(id: &str, kind: &str, space: &SpaceId) -> QueueEntry {
     .unwrap()
 }
 
-/// A space acts on the commands its own `shoal run` queued, never on its
-/// own agent's launch or restore, and on every entry of a space below.
 #[tokio::test]
 async fn a_space_reaches_its_own_commands_but_not_its_own_agent_s_starts() {
     let queue = Holding::default();
@@ -128,8 +120,6 @@ async fn a_space_reaches_its_own_commands_but_not_its_own_agent_s_starts() {
     assert_eq!(reached, ["own-command", "below-restore"]);
 }
 
-/// A start that reopens a workspace takes only that workspace's launch, not
-/// a command of the caller's own space it now reaches.
 #[tokio::test]
 async fn a_reopening_start_takes_no_command_as_its_launch() {
     let queue = Holding::default();
@@ -147,7 +137,6 @@ async fn a_reopening_start_takes_no_command_as_its_launch() {
     assert!(refusal.contains("another launch's"), "{refusal}");
 }
 
-/// The chat `id`, below `parent` when it names one.
 fn chat_below(id: &str, parent: Option<&str>) -> shoal_protocol::model::Space {
     let mut chat = shoal_protocol::test_support::chat(id, None, "chat", std::path::Path::new("/"));
     chat.parent = parent.map(|parent| shoal_protocol::model::SpaceRef {
@@ -158,8 +147,6 @@ fn chat_below(id: &str, parent: Option<&str>) -> shoal_protocol::model::Space {
     chat
 }
 
-/// A list of the spaces a caller reads leads with its own space, then the
-/// spaces below it at any depth, then the rest, each part in its order.
 #[test]
 fn a_listing_puts_the_caller_s_own_subtree_first() {
     let mut spaces = vec![

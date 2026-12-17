@@ -1,7 +1,5 @@
 use super::*;
 
-/// The issued token `issued` and the agent's `carried`, as a space's rows
-/// list them.
 fn mixed() -> Vec<(ScopeToken, bool)> {
     vec![
         (ScopeToken::from("issued"), false),

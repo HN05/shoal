@@ -1,5 +1,3 @@
-//! Taking an action a permission governs: at once, after approval, or not
-//! at all.
 use std::sync::Arc;
 
 use shoal_daemon_base::permitted_actions::Action;
@@ -22,7 +20,6 @@ async fn chat(
     parent: Option<&SpaceId>,
 ) -> Space {
     let chat = fixture.chat(name, mode, repository, parent).await;
-    // A chat runs its agent, which decides what is routed to it.
     fixture.run_agent(&chat.id);
     chat
 }
@@ -31,7 +28,6 @@ fn restart() -> Action {
     Action::new(PermissionKey::Daemon, "shoal daemon restart")
 }
 
-/// The request `result` waits for or was refused by.
 fn undecided(result: anyhow::Result<()>) -> Box<crate::approvals::ApprovalRequest> {
     let error = result.unwrap_err();
     match error.downcast::<Undecided>() {
@@ -51,7 +47,6 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     let child = chat(&fixture, "child", "chat", Some(&repo), Some(&parent.id)).await;
     let worker = chat(&fixture, "worker", "worker", Some(&repo), None).await;
 
-    // The user and a direct permission act at once; deny refuses.
     fixture
         .coordination
         .authorize_action(&**fixture, Caller::root(), restart())
@@ -72,8 +67,6 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     assert!(error.downcast_ref::<Undecided>().is_none(), "{error:#}");
     assert!(format!("{error:#}").contains("\"deny\""), "{error:#}");
 
-    // Propose asks the parent, which holds the key at direct; asking again
-    // finds the same request.
     let proposing = Caller::of_space(child.id.clone());
     let request = undecided(
         fixture
@@ -108,7 +101,6 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     .await
     .unwrap();
 
-    // The approval lets the same action proceed once.
     (fixture
         .coordination
         .authorize_action(&**fixture, &proposing, restart()))
@@ -140,7 +132,6 @@ async fn a_request_goes_past_a_parent_without_its_key_at_direct() {
         ))
         .await,
     );
-    // Space 0, the user, holds the key at direct.
     let routed = fixture.coordination.show_approval(request.number).await;
     assert_eq!(routed.unwrap().decider, None);
     let parent = Caller::of_space(parent.id.clone());
@@ -199,8 +190,6 @@ async fn an_approved_command_takes_its_permission_s_actions_without_asking_again
         .unwrap()
         .expect("an approval grants a token");
 
-    // The command's own requests take the permission's actions at once,
-    // as often as they come, while the space's other processes still ask.
     let granted = fixture
         .coordination
         .caller(&**fixture, &token)
@@ -243,11 +232,8 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
         .show_approval(request.number)
         .await
         .unwrap();
-    // The lead holds admin below direct, so the request goes past it.
     assert_eq!(routed.decider.as_ref(), Some(&master.id));
 
-    // The lead neither decides as the user nor holds admin at direct; the
-    // master decides it.
     let (leading, mastering) = (
         Caller::of_space(lead.id.clone()),
         Caller::of_space(master.id.clone()),
@@ -280,8 +266,6 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     .await
     .unwrap();
 
-    // A key it only proposes goes past it to the user to approve, though
-    // it may deny a request below it as the user does.
     let restart = || Action::new(PermissionKey::Daemon, "shoal daemon restart");
     let below = undecided(
         fixture
@@ -311,7 +295,6 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     );
     assert_eq!(denied.await.unwrap().status, DecisionStatus::Denied);
 
-    // Its own requests stay another's to decide.
     let own = Action::new(PermissionKey::Daemon, "shoal daemon restart");
     let own = undecided(
         fixture
@@ -375,11 +358,6 @@ async fn a_shown_request_is_decidable_where_a_decision_would_be_taken() {
             .collect::<Vec<_>>()
     };
 
-    // The lead decides what was routed to it, though its own `decide` is
-    // `deny`; the master decides as the user only where its `decide`,
-    // resolved in the request's repository, is `direct`, and never its
-    // own request; a space that only reads the requests, or a read-only
-    // caller, decides none.
     assert_eq!(decidable(Caller::root()).await, [true, true, true]);
     let of = |space: &Space| Caller::of_space(space.id.clone());
     assert_eq!(decidable(&of(&lead)).await, [true, true, false]);
@@ -449,8 +427,6 @@ async fn a_decider_without_a_repository_decides_as_the_action_s_repository_allow
             .authorize_action(&**fixture, &Caller::of_space(below.id.clone()), setup)
             .await,
     );
-    // The repository holds the master session's admin to propose, so it
-    // may only deny or pass up what its global config would let it approve.
     let mastering = Caller::of_space(master.id.clone());
     let approving = fixture.coordination.decide_approval_as(
         &**fixture,

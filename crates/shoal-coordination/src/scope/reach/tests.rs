@@ -20,13 +20,9 @@ fn a_refused_control_of_a_top_level_space_names_the_user() {
     assert!(refused.ends_with("; the user coordinates it"), "{refused}");
 }
 
-/// The refusal `ensure_reaches` gives a top-level chat whose `--permission`
-/// gives `assignments` that asks to control `target` of a tree beside it,
-/// the child of `lead` there or `lead` itself.
 async fn control_refused(assignments: &[&str], child: bool) -> String {
     let fixture = crate::stand_in::Fixture::in_no_hub(|_| {}).await;
     let lead = fixture.chat("lead", "chat", None, None).await;
-    // The nearest space above that runs its agent coordinates a space.
     fixture.run_agent(&lead.id);
     let worker = fixture.chat("worker", "chat", None, Some(&lead.id)).await;
     let other = fixture.chat("other", "chat", None, None).await;
@@ -59,9 +55,6 @@ async fn a_refusal_to_control_an_unread_space_names_no_coordinator() {
     assert!(!refused.contains("coordinates"), "{refused}");
 }
 
-/// The refusal `ensure_removes_worktree` gives a top-level chat whose
-/// `--permission` gives `assignments` to remove a worktree a space beside
-/// it holds, which the chat reads when `reading`.
 async fn removal_refused(assignments: &[&str], reading: bool) -> anyhow::Error {
     let fixture = crate::stand_in::Fixture::in_no_hub(|_| {}).await;
     let holder = fixture.chat("holder", "chat", None, None).await;
@@ -104,9 +97,6 @@ async fn removing_a_worktree_the_caller_cannot_read_is_refused() {
     );
 }
 
-/// What `ensure_controls_one` answers a top-level chat whose `--permission`
-/// gives `assignments` for a space beside it, and for its own space too
-/// when `own`.
 async fn controls_one(assignments: &[&str], own: bool) -> Result<()> {
     let fixture = crate::stand_in::Fixture::in_no_hub(|_| {}).await;
     let other = fixture.chat("other", "chat", None, None).await;

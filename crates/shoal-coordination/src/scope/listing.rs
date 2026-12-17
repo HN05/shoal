@@ -7,10 +7,6 @@ use super::Caller;
 use shoal_daemon_base::callers::Requester;
 
 impl Coordination {
-    /// The spaces for which `caller` meets `need`: the subtrees it takes
-    /// for the need's question, with this machine's spaces within them,
-    /// through spaces on other machines too, and the spaces whose worktrees
-    /// its space reads.
     pub async fn reach(&self, daemon: &dyn Daemon, caller: &Caller, need: Need) -> Result<Reach> {
         let question = need.question();
         let mut reach = Reach {
@@ -33,10 +29,6 @@ impl Coordination {
         Ok(reach)
     }
 
-    /// The space whose subtree `caller` takes for `question`; none when it
-    /// takes every space, as space 0 does, one whose permission for the
-    /// question is `direct`, and one whose command an approval let take
-    /// space 0, whose subtree is every space.
     async fn reach_root(
         &self,
         daemon: &dyn Daemon,
@@ -54,8 +46,6 @@ impl Coordination {
         Ok((!everywhere).then(|| caller.space_id.clone()))
     }
 
-    /// This machine's spaces within the subtrees `reach` takes, through
-    /// spaces on other machines too.
     async fn within_roots(&self, daemon: &dyn Daemon, reach: &Reach) -> Result<Vec<SpaceId>> {
         let mut within = Vec::new();
         for root in reach.roots().into_iter().flatten() {
