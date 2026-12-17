@@ -41,6 +41,7 @@ impl Seeds for Unseeded {
 pub(crate) struct Paused {
     pub(crate) entered: std::sync::Arc<tokio::sync::Notify>,
     pub(crate) finish: std::sync::Arc<tokio::sync::Notify>,
+    pub(crate) stopped: std::sync::Arc<std::sync::Mutex<Vec<SpaceId>>>,
 }
 
 impl Seeds for Paused {
@@ -61,7 +62,7 @@ impl Seeds for Paused {
     }
 
     fn stop_seed_wait(&self, id: &SpaceId) {
-        Unseeded.stop_seed_wait(id);
+        self.stopped.lock().unwrap().push(id.clone());
     }
 
     fn verified_seed_worktree<'a>(

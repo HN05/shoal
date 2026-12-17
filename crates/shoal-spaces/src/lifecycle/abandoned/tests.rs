@@ -83,7 +83,7 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
     drop(
         manager
             .spaces
-            .reserve_space(&workspace.id, removal)
+            .reserve_space(&*manager, &workspace.id, removal)
             .await
             .unwrap(),
     );

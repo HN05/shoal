@@ -173,16 +173,18 @@ impl Spaces {
     /// Reserves the worktree too, where the space has one.
     pub async fn reserve_space(
         &self,
+        daemon: &dyn Daemon,
         id: &SpaceId,
         removal: Removal<'_>,
     ) -> Result<SpaceReservation<'_>> {
-        self.reserve_space_guarded(id, removal, |_| Ok(())).await
+        (self.reserve_space_guarded(daemon, id, removal, |_| Ok(()))).await
     }
 
     /// [`Self::reserve_space`], refused unless `guard` passes in a read made
     /// once the reservation holds, before anything else changes.
     pub(super) async fn reserve_space_guarded(
         &self,
+        daemon: &dyn Daemon,
         id: &SpaceId,
         removal: Removal<'_>,
         guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
@@ -208,12 +210,12 @@ impl Spaces {
             .filter(|worktree| Some(*worktree) != own_id.as_ref())
             .cloned()
             .collect();
-        let held = self.reserve_held_worktrees(id, &others, removal).await?;
+        let held = (self.reserve_held_worktrees(daemon, id, &others, removal)).await?;
         let own = (space.to_workspace())
             .filter(|workspace| taking.contains(&workspace.repository.worktree.id));
         let reserved = async {
             let worktree = match own {
-                Some(workspace) => Some(self.reserve_worktree(&workspace, removal).await?),
+                Some(workspace) => Some(self.reserve_worktree(daemon, &workspace, removal).await?),
                 None => None,
             };
             let kept = match (space.to_workspace(), &worktree) {
@@ -248,6 +250,7 @@ impl Spaces {
     /// before it and refuses the removal.
     pub(super) async fn reserve_held_worktrees(
         &self,
+        daemon: &dyn Daemon,
         id: &SpaceId,
         worktrees: &[WorktreeId],
         removal: Removal<'_>,
@@ -256,7 +259,8 @@ impl Spaces {
         for worktree in worktrees {
             let reserved = async {
                 let workspace = self.workspace_in(id, worktree).await?;
-                let lifecycle = (self.reserve_worktree(&workspace, removal.of_child())).await?;
+                let removal = removal.of_child();
+                let lifecycle = (self.reserve_worktree(daemon, &workspace, removal)).await?;
                 // A worker's restore refuses a worktree held for its
                 // removal, so one restored before the hold shows here.
                 if let Err(error) = ensure_unworked(&self.store.state(), worktree) {
@@ -330,9 +334,22 @@ impl Spaces {
         crate::accesses::records::taken_with(&self.store.state(), id, removing, below)
     }
 
+    /// End the seed wait of the space `id`'s creation, while one runs,
+    /// which the removal would otherwise wait for.
+    async fn end_creation_seed_wait(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        if (self.claims)
+            .is_claimed(claims::ClaimKind::Creation, id.as_str())
+            .await?
+        {
+            daemon.seeds().stop_seed_wait(id);
+        }
+        Ok(())
+    }
+
     /// Repository removal already holds the Git gate and has drained creations.
     async fn reserve_worktree(
         &self,
+        daemon: &dyn Daemon,
         workspace: &Workspace,
         removal: Removal<'_>,
     ) -> Result<Reservation> {
@@ -346,7 +363,7 @@ impl Spaces {
             }
         );
         let (workspace, _creation_git) = if manual && !holds_git {
-            let (workspace, git) = self.settle_removal_creation(workspace).await?;
+            let (workspace, git) = self.settle_removal_creation(daemon, workspace).await?;
             (Cow::Owned(workspace), git)
         } else {
             (Cow::Borrowed(workspace), None)
@@ -359,10 +376,14 @@ impl Spaces {
         self.reserve_lifecycle_for_removal(&workspace, rules).await
     }
 
+    /// Wait for the creation of `workspace`, ending its seed wait first so
+    /// that the creation finishes without the seed.
     async fn settle_removal_creation(
         &self,
+        daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<(Workspace, Option<Gate>)> {
+        self.end_creation_seed_wait(daemon, &workspace.id).await?;
         self.claims.wait_for_creation(&workspace.id).await?;
         let workspace = self.reread(workspace).await?;
         if !workspace.checkout.is_pending() {

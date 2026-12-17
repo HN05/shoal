@@ -447,6 +447,11 @@ async fn manual_removal_waits_through_seeding() -> anyhow::Result<()> {
         result = &mut reserving => anyhow::bail!("removal reserved a seeding workspace: {result:?}"),
         _ = fixture.spaces.claims.refused.notified() => {}
     }
+    // The removal asked to end the seed wait before it waited.
+    assert_eq!(
+        *paused.stopped.lock().unwrap(),
+        std::slice::from_ref(&workspace.id)
+    );
     paused.finish.notify_one();
     let created = creating.await??;
     assert_eq!(created.state, WorkspaceState::Ready);

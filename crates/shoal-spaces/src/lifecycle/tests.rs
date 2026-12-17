@@ -1950,7 +1950,7 @@ async fn a_worker_s_removal_holds_the_worktree_that_stays_until_it_ends() {
     };
 
     let reserved = (manager.spaces)
-        .reserve_space(&workspace.id, manual(&unsaved, false))
+        .reserve_space(&*manager, &workspace.id, manual(&unsaved, false))
         .await
         .unwrap();
     // Nothing new, such as a lease, starts there for the leaving space.
@@ -2207,6 +2207,7 @@ async fn a_worker_s_restore_refuses_the_worktree_its_last_holder_removes() {
     let unsaved = UnsavedWork::default();
     let held = (manager.spaces)
         .reserve_held_worktrees(
+            &*manager,
             &keeper.id,
             std::slice::from_ref(&worktree),
             manual(&unsaved, false),
@@ -2237,6 +2238,7 @@ async fn a_last_holder_s_removal_refuses_a_worktree_whose_worker_came_back() {
 
     let held = (manager.spaces)
         .reserve_held_worktrees(
+            &*manager,
             &keeper.id,
             std::slice::from_ref(&worktree),
             manual(&unsaved, false),

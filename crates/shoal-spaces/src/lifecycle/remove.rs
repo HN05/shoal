@@ -397,16 +397,6 @@ impl Spaces {
         (self.remove_space_with(daemon, id, removal, |_| Ok(()), checked)).await
     }
 
-    /// End the wait of the space `id`'s creation, while one runs, for its
-    /// seed build, which its removal would otherwise wait for.
-    async fn end_creation_seed_wait(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        let creation = shoal_daemon_base::claims::ClaimKind::Creation;
-        if self.claims.is_claimed(creation, id.as_str()).await? {
-            daemon.seeds().stop_seed_wait(id);
-        }
-        Ok(())
-    }
-
     async fn remove_space_with(
         &self,
         daemon: &dyn Daemon,
@@ -415,8 +405,7 @@ impl Spaces {
         guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
         checked: impl FnOnce(&Space) -> Result<()> + Send,
     ) -> Result<SpaceRemoval> {
-        self.end_creation_seed_wait(daemon, id).await?;
-        let reservation = self.reserve_space_guarded(id, removal, guard).await?;
+        let reservation = (self.reserve_space_guarded(daemon, id, removal, guard)).await?;
         let space = reservation.space.clone();
         let replaced = reservation.replaced();
         let held: Vec<(Workspace, WorkspaceState)> = (reservation.held().iter())
