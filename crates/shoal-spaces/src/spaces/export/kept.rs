@@ -67,7 +67,8 @@ impl Spaces {
             ],
             None => Vec::new(),
         };
-        let (environments, _) = self.package_environments(daemon, &repos).await;
+        let (recorded, _) = self.recorded_environments(daemon, &repos).await;
+        let environments = self.space_environments(&space.id, &recorded);
         let settings = daemon.settings().space_settings(space).await?;
         tokio::task::spawn_blocking(move || {
             let (sources, _) =

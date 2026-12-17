@@ -313,10 +313,14 @@ impl Spaces {
         settings: Vec<Result<Effective>>,
         manifest: &Manifest,
     ) -> (Vec<SessionSource>, Vec<String>) {
-        let (environments, mut warnings) = self.package_environments(daemon, repos).await;
-        let environments = std::sync::Arc::new(environments);
+        let (recorded, mut warnings) = self.recorded_environments(daemon, repos).await;
         let mut sources = Vec::new();
-        for (sessions, settings) in manifest.each_space_sessions().zip(settings) {
+        let spaces = manifest
+            .packaged()
+            .map(|packaged| &packaged.record.space_id);
+        for ((space, sessions), settings) in
+            spaces.zip(manifest.each_space_sessions()).zip(settings)
+        {
             let settings = match settings {
                 Ok(settings) => settings,
                 Err(error) => {
@@ -326,7 +330,7 @@ impl Spaces {
                     continue;
                 }
             };
-            let environments = environments.clone();
+            let environments = self.space_environments(space, &recorded);
             let found = tokio::task::spawn_blocking(move || {
                 crate::transfer::session_sources(&settings, &environments, &sessions)
             })
@@ -344,12 +348,13 @@ impl Spaces {
         (sources, warnings)
     }
 
-    /// Where their session files are. Warns when one cannot be read.
-    async fn package_environments(
+    /// The environments the agents of `repos` ran with, which say where
+    /// their session files are. Warns when one cannot be read.
+    async fn recorded_environments(
         &self,
         daemon: &dyn Daemon,
         repos: &[Repository],
-    ) -> (Environments, Vec<String>) {
+    ) -> (Vec<BTreeMap<String, String>>, Vec<String>) {
         let mut warnings = Vec::new();
         // Only a repository records the environments its agents ran in.
         let mut environments = Vec::new();
@@ -361,10 +366,17 @@ impl Spaces {
                 )),
             }
         }
-        (
-            Environments::new(&self.paths.home, &environments, self.config.inherited()),
-            warnings,
-        )
+        (environments, warnings)
+    }
+
+    /// Where the agents of `space` keep their session files, with the
+    /// environments `recorded` that agents of its repository ran with.
+    fn space_environments(
+        &self,
+        space: &SpaceId,
+        recorded: &[BTreeMap<String, String>],
+    ) -> Environments {
+        Environments::of_space((&self.paths, space), recorded, self.config.inherited())
     }
 }
 

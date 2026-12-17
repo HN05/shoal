@@ -27,7 +27,7 @@ use shoal_protocol::transfer::CarriedRecord;
 struct Import {
     manifest: Manifest,
     bundles: BTreeMap<SpaceId, tempfile::NamedTempFile>,
-    _sessions: Vec<ImportedSessionFile>,
+    sessions: Vec<ImportedSessionFile>,
     _directory: tempfile::TempDir,
 }
 
@@ -39,7 +39,7 @@ impl Import {
         Ok(Self {
             manifest,
             bundles,
-            _sessions: sessions,
+            sessions,
             _directory: directory,
         })
     }
@@ -1009,4 +1009,38 @@ async fn an_imported_copy_of_a_disposable_workspace_makes_one_branch_its_removal
     .await
     .unwrap();
     assert_eq!(branches(&repo), before);
+}
+
+#[tokio::test]
+async fn a_package_carries_the_acp_session_file_of_its_own_space_only() {
+    let manager = Fixture::new().await;
+    let text = "[agents.profiles.mock]\ncommand = ['mock-acp']\ntransport = 'acp'\n";
+    crate::stand_in::configure(&manager, text).await;
+    let repo = manager.repository("repo").await;
+    let mut copied = None;
+    for name in ["copied", "other"] {
+        let chat = manager.chat(name, "chat", Some(&repo), None).await;
+        manager.run_named_agent(&chat.id, "mock").await;
+        manager.report_session(&chat.id, "ses_1");
+        let sessions = manager.paths.acp_sessions(&chat.id);
+        fs::create_dir_all(&sessions).unwrap();
+        fs::write(sessions.join("ses_1.jsonl"), format!("{name}\n")).unwrap();
+        copied.get_or_insert(chat.id);
+    }
+    let copied = SpaceSelector::id(&copied.unwrap());
+    let file = manager.root.path().join("copied.shoal");
+
+    let exported = manager
+        .spaces
+        .copy_space(&*manager, &copied, None, file.clone(), &Carrying::Subtree)
+        .await
+        .unwrap();
+
+    let files = &exported.manifest.session_files;
+    let paths: Vec<_> = files.iter().map(|file| file.path.as_path()).collect();
+    assert_eq!(paths, [Path::new("ses_1.jsonl")], "{:?}", exported.warnings);
+    let mut input = &fs::read(&file).unwrap()[..];
+    let import = Import::read(&mut input).unwrap();
+    let carried = fs::read_to_string(import.sessions[0].contents.path()).unwrap();
+    assert_eq!(carried, "copied\n");
 }
