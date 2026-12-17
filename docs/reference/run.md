@@ -186,12 +186,15 @@ runs show that, its command counts at its whole estimate. The
 ### Paused commands
 
 Work of a higher priority or tier can take a running command's memory, as
-[Memory and rank](queue.md#memory-and-rank) says. On Linux with room on a swap
-on disk, Shoal then pauses the command: it freezes the command's scope and
-pushes its memory to swap. The command prints
+[Memory and rank](queue.md#memory-and-rank) says. Shoal then pauses the
+command. On Linux with room on a swap on disk, it freezes the command's scope
+and pushes its memory to swap. On macOS, it stops the command's process group
+with `SIGSTOP`, so macOS compresses and swaps its memory. The command prints
 `paused for higher-ranked work; resumes once it fits`, and `resumed` once it
-fits again. Elsewhere, such as on macOS, on a machine with zram swap, or for a
-command that runs in no scope of its own, Shoal stops it instead, and it prints
+fits again. Where a pause frees too little, such as on a machine with zram
+swap, for a Linux command that runs in no scope of its own, or on a machine
+whose recent pauses freed less than half of what the commands held, Shoal
+stops the command instead, and it prints
 `stopped for higher-ranked work at <time>; runs again once it fits`.
 
 A command paused for ten minutes stops instead, and runs again once it fits,

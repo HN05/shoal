@@ -13,7 +13,7 @@ use tokio::{
 
 use super::{
     Mode, acp,
-    admission::{self, Admission},
+    admission::Admission,
     curve_reads::{CurveReads, Measured},
     job_tokens::{self, JobTokens},
     link::{Link, Received, Refused},
@@ -208,9 +208,9 @@ pub(super) async fn supervise(
 /// admitted command without one its process tree.
 enum MemoryWatch {
     Scope(scope_memory::Watch),
-    /// An admitted command's tree, which stops where higher-ranked work
-    /// would pause it, as only a scope freezes, with what stops it so.
-    Tree(tree_memory::Watch, tokio::task::JoinHandle<()>),
+    /// An admitted command's tree, which freezes for a pause on macOS and
+    /// stops instead elsewhere.
+    Tree(tree_memory::Watch),
 }
 
 impl MemoryWatch {
@@ -238,10 +238,15 @@ impl MemoryWatch {
             (Some(baseline), using, pausing, _) => {
                 Some(Self::Scope(baseline.watch(pid, using, pausing, curve)))
             }
-            (None, Some(using), Some(pausing), Some(swapped)) => Some(Self::Tree(
-                tree_memory::Watch::start(pid, (using, swapped), (curve, outside)),
-                tokio::spawn(stop_for_pauses(pausing)),
-            )),
+            (None, Some(using), Some(pausing), Some(swapped)) => {
+                let pauses = tree_memory::Pauses {
+                    pausing,
+                    freezes: tree_memory::FREEZES,
+                };
+                let watch =
+                    tree_memory::Watch::start(pid, (using, swapped), (curve, outside), pauses);
+                Some(Self::Tree(watch))
+            }
             (None, ..) => None,
         }
     }
@@ -250,10 +255,7 @@ impl MemoryWatch {
     fn finish(self, code: i32) -> Measured {
         match self {
             Self::Scope(watch) => watch.finish(code),
-            Self::Tree(watch, pauses) => {
-                pauses.abort();
-                watch.finish()
-            }
+            Self::Tree(watch) => watch.finish(),
         }
     }
 }
@@ -273,16 +275,6 @@ fn limited(launcher: &[OsString], mode: &Mode) -> Vec<OsString> {
 fn memory_outside(mode: &Mode) -> tree_memory::Outside {
     let tools = mode.admission().map_or(&[][..], Admission::tools);
     shoal_core::build_tools::memory_outside(tools)
-}
-
-/// Stop the command `pausing` follows whenever higher-ranked work would
-/// pause it.
-async fn stop_for_pauses(mut pausing: admission::Pausing) {
-    loop {
-        if let Some(asked) = pausing.changed().await {
-            pausing.stop_instead(asked, None);
-        }
-    }
 }
 
 /// The command a child of `tier` starts through: its tier's slice, where a

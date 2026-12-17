@@ -373,7 +373,7 @@ stays in its runner, so it counts at one number too.
 |---|---|
 | Idle agent | Sleeps, as [making room](agent-lifecycle.md#making-room) puts it to sleep |
 | Working agent | Keeps running; its commands give the memory back |
-| `shoal run` command | Pauses, and on Linux pushes its memory to swap on disk. Stops where a pause frees no memory |
+| `shoal run` command | Pauses, which pushes its memory to swap on Linux and lets macOS compress and swap it. Stops where a pause frees no memory |
 | Seed build | Never; the work that needs it waits for it |
 | CI job | Never. Once started, it runs to the end |
 
@@ -513,29 +513,43 @@ prediction corrects at the next pass.
 
 Higher-ranked work pauses a command, and so does protection where an
 [overrun](protection.md#pause-or-stop) loses less by a pause than by a stop.
-Pausing a command freezes its scope. On Linux, Shoal then writes to the
-scope's `memory.reclaim`, which moves its memory to swap. A paused command
-resumes once it is back in the target set: admission weighs it as waiting
-work, at what it has yet to use beyond what stays in RAM, and at least what
-it holds in swap, which its resume brings back.
+A paused command resumes once it is back in the target set: admission weighs
+it as waiting work, at what it has yet to use beyond what stays in RAM, and
+at least what it holds out of RAM, which its resume brings back.
 
-A pause frees memory only on Linux with room on a disk swap. Zram holds its
-pages in RAM, and the kernel fills it ahead of a disk, while a scope's swap
-reading does not tell the two apart. macOS offers no way to push another
-process's memory out. Elsewhere, beside a zram device, and where swap on disk
-has no room for what the command holds, displacement stops the command, as
-protection does. So does a command that runs in no scope of its own, since
-only a scope freezes, one whose reclaim frees less than half of what it held,
-which thaws first, and one in a terminal's foreground, since a frozen
-foreground job takes no interrupt the terminal sends.
+On Linux, pausing a command freezes its scope. Shoal then writes to the
+scope's `memory.reclaim`, which moves its memory to swap. A pause there frees
+memory only with room on a disk swap. Zram holds its pages in RAM, and the
+kernel fills it ahead of a disk, while a scope's swap reading does not tell
+the two apart. A command that runs in no scope of its own stops, since only a
+scope's reclaim pushes a frozen command's pages out.
 
-A machine whose pauses free too little stops commands instead. Each pause
-the wrapper measures reports what it freed of what the command held in RAM.
-The daemon keeps a running share of these, each new pause weighing a
-quarter. Once three pauses have counted and the share falls below half,
-displacement and protection stop commands rather than pause them. The share
-lasts a day past its latest pause, so a machine that stopped pausing tries
-pauses again then. A daemon restart forgets it.
+On macOS, no command runs in a scope. Pausing a command sends `SIGSTOP` to
+its process group, and `SIGCONT` resumes it. macOS compresses a stopped
+process's idle pages and swaps them out as other work needs the memory, up to
+the free space of the volume that holds its swap files. The wrapper reads the
+group's resident size, which leaves those pages out, unlike the physical
+footprint the usage samples read. The pause stands once half of what the
+group held left RAM, within ten seconds. Protection on macOS answers only
+critical pressure, and an overrun pauses only for memory in use past its stop
+level, so only higher-ranked work pauses commands there.
+
+A pause stops the command instead where it frees too little:
+
+- the machine has no room for what the command holds, as beside a zram
+  device or without swap on disk;
+- the reclaim, or on macOS the wait, frees less than half of what the command
+  held, which thaws it first;
+- the command runs in a terminal's foreground, since a frozen foreground job
+  takes no interrupt the terminal sends;
+- the machine's pauses free too little, as follows.
+
+Each pause the wrapper measures reports what it freed of what the command
+held in RAM. The daemon keeps a running share of these, each new pause
+weighing a quarter. Once three pauses have counted and the share falls below
+half, displacement and protection stop commands rather than pause them. The
+share lasts a day past its latest pause, so a machine that stopped pausing
+tries pauses again then. A daemon restart forgets it.
 
 Until its wrapper reports that the reclaim ended, a paused command neither
 resumes nor gives more back, so no pass undoes or stops a pause before it has
