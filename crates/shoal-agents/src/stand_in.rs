@@ -167,7 +167,7 @@ pub(crate) struct State {
     pub(crate) current_threads: Mutex<HashMap<SpaceId, shoal_protocol::item_numbers::ItemNumber>>,
     /// The spaces with a request that waits for a decision.
     pub(crate) pending_requests: Mutex<HashSet<SpaceId>>,
-    /// The workspaces a CI job runs in.
+    /// The spaces a CI job runs in.
     pub(crate) job_spaces: Mutex<HashSet<SpaceId>>,
     /// The pooled starts a test has the hub offer this machine.
     pub(crate) pool_offers: Mutex<Vec<crate::queue::pooled::PooledOffer>>,

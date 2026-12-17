@@ -22,7 +22,7 @@ impl Handovers for Manager {
         leaving: Leaving,
     ) -> BoxFuture<'_, Vec<(Space, Handed)>> {
         Box::pin(async move {
-            // A CI job's workspace belongs to this machine's runner.
+            // A CI job's space belongs to this machine's runner.
             let jobs = self.runner.job_spaces().await;
             let handing = (&handing, &jobs);
             let handed = self.hub.hand_over(self, deadline, handing, leaving).await;
