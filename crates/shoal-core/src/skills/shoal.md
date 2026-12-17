@@ -325,7 +325,11 @@ worktree carries on in the repository's checkout once its turn ends, in
 resume`, and its coordinator is told. The user's holds on the space that
 works there or on a space that holds the worktree refuse it, and so does a
 worktree another builds on. You may remove a worktree you read when you
-control every space that holds it.
+control every space that holds it. `shoal restore w12` opens it again at that
+checkpoint and gives each space left its access back; a space whose agent
+never ran works there again, while one with a saved agent gets write access
+and stays in the checkout. You may restore it when you control one of those
+spaces.
 
 ## Coordinate spaces below
 

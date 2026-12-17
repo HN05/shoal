@@ -10,6 +10,7 @@ use crate::{
     sessions::HostName,
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
+use shoal_ids::worktree_ids::WorktreeNumber;
 use shoal_protocol::hub::MachineSelector;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -30,12 +31,19 @@ pub enum SessionsCommand {
     /// the spaces whose agent can resume, or lists them without a terminal. `--all` resumes every
     /// space with a stopped agent whose assignment is not done.
     Resume(ResumeArgs),
-    /// Reopen removed spaces, return a workspace to a checkpoint, or discard a space's agent.
+    /// Reopen removed spaces or worktrees, return a workspace to a checkpoint, or discard a
+    /// space's agent.
     ///
     /// A removed workspace or chat, named by its ID, opens again with its unsaved files and
     /// links, and its agents resume as `shoal resume` resumes them. A space that is not removed
     /// is refused, naming `shoal resume`. Without a space, picks among the removed spaces, or
     /// lists them without a terminal.
+    ///
+    /// A worktree `shoal worktree rm` removed, named as w12, opens again with its unsaved files
+    /// and number, and each space left that had access to it gets that access back with its
+    /// hold. Its worker works there again when its agent never ran; a worker with a saved agent
+    /// gets write access and stays in the repository checkout. The caller must control one of
+    /// those spaces.
     ///
     /// `--from` continues the workspaces and chats shoal move wrote to a file, in the repository
     /// with the same origin, cloned from it when none is registered: each space is recorded as removed and opens again under its ID, a
@@ -151,10 +159,37 @@ pub struct ResumeArgs {
     pub close_in: Option<HostName>,
 }
 
+/// What `shoal restore` opens again: a removed space, or a removed
+/// worktree, which `w12` names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RestoreTarget {
+    Space(SpaceArg),
+    Worktree(WorktreeNumber),
+}
+
+impl RestoreTarget {
+    pub fn parse(text: &str) -> anyhow::Result<Self> {
+        let number = (text.strip_prefix('w'))
+            .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
+        match number {
+            Some(digits) => Ok(Self::Worktree(digits.parse()?)),
+            None => SpaceArg::parse(text).map(Self::Space),
+        }
+    }
+}
+
+impl clap::builder::ValueParserFactory for RestoreTarget {
+    type Parser = fn(&str) -> anyhow::Result<Self>;
+
+    fn value_parser() -> Self::Parser {
+        Self::parse
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct RestoreArgs {
     #[arg(value_name = "SPACE")]
-    pub space: Vec<SpaceArg>,
+    pub space: Vec<RestoreTarget>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Discard the agents of every space with one, with --discard-agent.

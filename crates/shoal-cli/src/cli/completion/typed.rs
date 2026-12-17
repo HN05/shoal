@@ -8,6 +8,7 @@ use std::{
 use clap::{Command, FromArgMatches};
 
 use super::{candidates::LookupLimit, decorate::Target, settings::Settings};
+use crate::cli::args::sessions::RestoreTarget;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::paths::PathsExt;
 use crate::{
@@ -136,13 +137,11 @@ impl Typed {
                 leaf = child;
             }
             typed.workspace = space_value(leaf, "workspace").or_else(|| space_value(leaf, "space"));
-            typed.named = leaf
-                .try_get_many::<SpaceArg>("workspace")
-                .ok()
-                .flatten()
-                .or_else(|| leaf.try_get_many::<SpaceArg>("space").ok().flatten())
-                .map(|names| names.map(ToString::to_string).collect())
-                .unwrap_or_default();
+            let named = match space_args(leaf, "workspace") {
+                given if given.is_empty() => space_args(leaf, "space"),
+                given => given,
+            };
+            typed.named = named.into_iter().map(ToString::to_string).collect();
             typed.converting = path.first() == Some(&"convert");
             typed.triggering = path.first() == Some(&"trigger");
             typed.daemon_resolves_target =
@@ -263,7 +262,7 @@ fn value(matches: &clap::ArgMatches, id: &str) -> Option<String> {
 /// with `--pr` or `--issue` in its place.
 fn names_resolved_space(matches: &clap::ArgMatches) -> bool {
     let item = |id: &str| {
-        let value = matches.try_get_one::<SpaceArg>(id).ok().flatten();
+        let value = space_args(matches, id).into_iter().next();
         matches!(value, Some(SpaceArg::Item(_) | SpaceArg::Set(_)))
     };
     item("space")
@@ -283,6 +282,21 @@ fn names_item_globally(matches: &clap::ArgMatches) -> bool {
 /// The space the argument `id` selects by its own selector; an issue or PR
 /// selects none without asking the daemon.
 fn space_value(matches: &clap::ArgMatches, id: &str) -> Option<SpaceSelector> {
-    let value = matches.try_get_one::<SpaceArg>(id).ok().flatten();
+    let value = space_args(matches, id).into_iter().next();
     value.and_then(SpaceArg::selector).cloned()
+}
+
+/// The spaces the argument `id` names, also where it takes removed
+/// worktrees beside them, as `shoal restore` does.
+fn space_args<'a>(matches: &'a clap::ArgMatches, id: &str) -> Vec<&'a SpaceArg> {
+    if let Some(spaces) = matches.try_get_many::<SpaceArg>(id).ok().flatten() {
+        return spaces.collect();
+    }
+    let targets = matches.try_get_many::<RestoreTarget>(id).ok().flatten();
+    (targets.into_iter().flatten())
+        .filter_map(|target| match target {
+            RestoreTarget::Space(space) => Some(space),
+            RestoreTarget::Worktree(_) => None,
+        })
+        .collect()
 }

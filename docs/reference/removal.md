@@ -185,6 +185,25 @@ These refuse it:
 A space's agent removes a worktree it reads when it controls every space that
 holds it.
 
+### Restore a removed worktree
+
+```sh
+shoal restore w12   # Worktree 12, as shoal worktree rm removed it
+```
+
+`shoal restore w12` opens the worktree again at its removal checkpoint, with its
+unsaved files, ID and number; no new worktree takes the number while the record
+lasts. Each space left that had access to it gets that access back with its
+hold. A space whose agent never ran works there again, in the mode it had, and
+its setup runs. A space with a saved agent gets write access with a hold and
+stays in the repository's checkout. The caller must control one of those spaces.
+A restore that would leave no space holding the worktree, nor one working there,
+is refused, and so is one of a worktree whose removal stopped partway, which
+`shoal worktree rm w12` finishes. When the worktree is recorded but its creation
+fails, `shoal restore w12` creates it again. A removed worktree is restored
+alone, without spaces or other options. The record lasts as long as its
+checkpoint.
+
 ## Checkpoints and restore
 
 ```sh

@@ -28,6 +28,10 @@ pub(super) async fn rm(
             "Shoal removes {label} for every space; the stopped agent that worked there moves to the repository checkout and stays stopped until shoal resume"
         ),
     };
+    let text = format!(
+        "{text}. Run `shoal restore w{}` to bring it back",
+        found.number
+    );
     ctx.emit(&text, goes)?;
     Ok(0)
 }

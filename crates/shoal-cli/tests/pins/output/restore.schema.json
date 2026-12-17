@@ -4847,6 +4847,33 @@
       ],
       "type": "object"
     },
+    "RestoredWorktree": {
+      "properties": {
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "worker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Space"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worktree": {
+          "$ref": "#/$defs/WorktreeRef"
+        }
+      },
+      "required": [
+        "worktree"
+      ],
+      "type": "object"
+    },
     "Resumable": {
       "properties": {
         "spaces": {
@@ -6624,6 +6651,12 @@
     },
     {
       "$ref": "#/$defs/Started"
+    },
+    {
+      "items": {
+        "$ref": "#/$defs/RestoredWorktree"
+      },
+      "type": "array"
     }
   ],
   "title": "Restored"

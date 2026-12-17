@@ -8,7 +8,9 @@ use super::{
     transfer::Imports,
 };
 use crate::output::batch::Failure;
-use shoal_protocol::model::{Checkpoint, QueueEntry, RemovedSpace, RestoredCheckpoint, Space};
+use shoal_protocol::model::{
+    Checkpoint, QueueEntry, RemovedSpace, RestoredCheckpoint, RestoredWorktree, Space,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Reopened {
@@ -51,5 +53,6 @@ crate::output::one_of! {
         Commands(StoppedCommands),
         Resumable(Resumable),
         Started(Started),
+        Worktrees(Vec<RestoredWorktree>),
     }
 }

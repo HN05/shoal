@@ -8,10 +8,15 @@ use anyhow::Result;
 
 pub(super) async fn restore_spaces(
     ctx: &CommandContext<RestoreArgs>,
-    args: RestoreArgs,
+    mut args: RestoreArgs,
 ) -> Result<i32> {
+    let (space, worktrees) = restore::worktrees::split(std::mem::take(&mut args.space));
+    if !worktrees.is_empty() {
+        restore::worktrees::ensure_alone(&args, &space, &worktrees)?;
+        return restore::worktrees::restore(ctx, worktrees).await;
+    }
     let RestoreArgs {
-        space,
+        space: _,
         by_item,
         all,
         machines,

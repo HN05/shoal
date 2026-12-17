@@ -120,3 +120,13 @@ pub fn remove_worktree(
 ) -> Prepared<shoal_protocol::removal::WorktreeGoes> {
     Prepared::new(RemovalMethod::RemoveWorktree { worktree })
 }
+
+/// Open the worktree removed for every space that `worktree` names again.
+pub async fn restore_worktree(
+    daemon: &impl Daemon,
+    worktree: shoal_protocol::model::WorktreeSelector,
+) -> Result<shoal_protocol::model::RestoredWorktree> {
+    let restored: Box<shoal_protocol::model::RestoredWorktree> =
+        request(daemon, RemovalMethod::RestoreWorktree { worktree }).await?;
+    Ok(*restored)
+}

@@ -6622,6 +6622,13 @@ class RestoredCheckpoint:
 
 
 @dataclass(frozen=True)
+class RestoredWorktree:
+    worktree: WorktreeRef
+    worker: Optional[Space2] = _runtime.field(absent=None)
+    warnings: Optional[List[str]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class Resumable:
     spaces: List[ResumableSpace]
 
@@ -9501,6 +9508,7 @@ Restored = Union[
     StoppedCommands,
     Resumable,
     Started,
+    List[RestoredWorktree],
 ]
 Resumed = Union[Queued, StoppedCommands, Resumable, Started]
 Start = Union[Started, Queued, StoppedCommands, Resumable]

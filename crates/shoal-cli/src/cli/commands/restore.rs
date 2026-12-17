@@ -88,6 +88,7 @@ mod discard;
 pub(super) mod import;
 pub(super) mod reopen;
 mod targets;
+pub(super) mod worktrees;
 
 pub(super) use checkpoints::{checkpoint, returning, taking};
 pub(super) use discard::run as discard;
