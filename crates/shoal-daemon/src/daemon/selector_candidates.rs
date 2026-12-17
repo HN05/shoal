@@ -78,38 +78,58 @@ impl Manager {
             ..Held::default()
         };
         if let Some(source) = source.filter(|_| asked.kinds.iter().any(numbers_items)) {
-            let origins = shoal_git::origins();
-            let origin = origins.source_url(&source);
-            held.origin = (tokio::time::timeout(ORIGIN_READ, origin).await)
-                .ok()
-                .and_then(Result::ok)
-                .flatten();
+            held.origin = origin_in_time(&source).await;
         }
         if let Some(space) = numbered.as_ref().filter(|_| wants(Kind::Thread)) {
-            let threads = self.shown_threads(Some(space), ThreadState::Open).await?;
-            for thread in threads {
-                // A pending review's comments stay with the spaces that
-                // read them.
-                if (self.coordination)
-                    .reads_held(self, caller, &thread)
-                    .await?
-                {
-                    held.threads.push(thread);
-                }
-            }
+            held.threads = self.readable_threads(caller, space).await?;
         }
         if let Some(space) = numbered.as_ref().filter(|_| wants(Kind::Approval)) {
             held.approvals = self.shown_approvals(Some(space)).await?;
         }
         if wants(Kind::Alert) && asked.owner.is_none() {
-            let kept = self.shown_alerts().await?;
-            let unread = (AlertsFor::Every, true, ALERTS);
-            held.alerts = (self.coordination)
-                .listed_alerts(self, caller, unread, None, kept)
-                .await?;
+            held.alerts = self.unread_alerts(caller).await?;
         }
         Ok(candidates(&held, &numbering, &asked))
     }
+}
+
+impl Manager {
+    /// The open threads `space` takes part in that `caller` reads: without
+    /// a pending review's comments, which stay with the spaces that read
+    /// them.
+    async fn readable_threads(
+        &self,
+        caller: &Caller,
+        space: &SpaceSelector,
+    ) -> Result<Vec<Thread>> {
+        let mut readable = Vec::new();
+        for thread in self.shown_threads(Some(space), ThreadState::Open).await? {
+            if (self.coordination)
+                .reads_held(self, caller, &thread)
+                .await?
+            {
+                readable.push(thread);
+            }
+        }
+        Ok(readable)
+    }
+
+    /// The newest of `caller`'s unread alerts.
+    async fn unread_alerts(&self, caller: &Caller) -> Result<Vec<Alert>> {
+        let kept = self.shown_alerts().await?;
+        let unread = (AlertsFor::Every, true, ALERTS);
+        (self.coordination)
+            .listed_alerts(self, caller, unread, None, kept)
+            .await
+    }
+}
+
+/// The origin URL of the checkout `source`, or none where it names none or
+/// does not answer within [`ORIGIN_READ`].
+async fn origin_in_time(source: &str) -> Option<String> {
+    let origins = shoal_git::origins();
+    let origin = tokio::time::timeout(ORIGIN_READ, origins.source_url(source)).await;
+    origin.ok().and_then(Result::ok).flatten()
 }
 
 /// Where `asked`'s items are numbered, among the `spaces` the caller
