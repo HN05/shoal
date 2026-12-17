@@ -32,13 +32,8 @@ use crate::{
     },
 };
 
-/// The merge commit the forge reports for the merged PR.
 const MERGED: &str = "0123456789abcdef0123456789abcdef01234567";
 
-/// A workspace that watches a PR on a forge that reports it merged and
-/// lists `runs` for the default branch's merge commit, in a repository
-/// with `[pr] watch_merge_runs` set to `watch`, and the links' service over
-/// a stand-in daemon with both.
 struct Following {
     root: tempfile::TempDir,
     store: Store,
@@ -57,7 +52,6 @@ async fn following(watch: bool, runs: Value) -> Following {
             let listed = json!({"workflow_runs": runs});
             return (200, Vec::new(), listed.to_string().into());
         }
-        // The watched PR has merged on the forge.
         if request.line == "GET /api/v1/repos/team/repo/pulls/1" {
             let pull = json!({"number": 1, "title": "Fix", "state": "closed", "merged": true,
                 "merge_commit_sha": MERGED, "head": {"ref": "topic", "sha": "head"},
@@ -70,8 +64,6 @@ async fn following(watch: bool, runs: Value) -> Following {
     following_in(root, &path, server, &options).await
 }
 
-/// A workspace of the checkout at `path` under `root` that watches a PR on
-/// the Forgejo `server`, under the repository `options`.
 async fn following_in(
     root: tempfile::TempDir,
     path: &std::path::Path,
@@ -90,7 +82,6 @@ async fn following_in(
     );
     let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "merging", path);
     record(&store, &workspace).await;
-    // Acknowledging a delivery reaches the spaces that received it.
     let records = StandInRecords {
         tree: Box::new(Apart),
         ..StandInRecords::default()
@@ -116,14 +107,11 @@ async fn following_in(
     following
 }
 
-/// A run of the merge commit on `main` in `status`, as Forgejo lists it.
 fn listed_run(status: &str) -> Value {
     json!({"id": 41, "index_in_repo": 7, "prettyref": "main", "workflow_id": "ci.yml",
         "head_sha": MERGED, "status": status})
 }
 
-/// A read of the PR into `main` in `state`, with the merge commit
-/// `merge_commit` when it has one.
 fn pull(state: SnapshotState, merge_commit: Option<&str>) -> Snapshot {
     let mut record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {},
         "details": {"title": "Fix", "body": "", "labels": [], "assignees": [], "base": "main"}});
@@ -136,7 +124,6 @@ fn pull(state: SnapshotState, merge_commit: Option<&str>) -> Snapshot {
 }
 
 impl Following {
-    /// Have the workspace watch the PR, as its PR cleanup registration does.
     async fn watch(&self) {
         let (id, pr) = (self.workspace.id.clone(), self.pr.clone());
         let registration = Registration {
@@ -153,7 +140,6 @@ impl Following {
         watched.await.unwrap();
     }
 
-    /// Record a watch's read of `url` as `snapshot`, returning its updates.
     async fn observe(&self, url: &str, snapshot: Snapshot) -> Vec<Update> {
         let observations = vec![(url.to_owned(), snapshot)];
         let (id, all, report) = (
@@ -167,7 +153,6 @@ impl Following {
         recorded.await.unwrap()
     }
 
-    /// Record the background poll's read of `url` as `snapshot`.
     async fn record_background(&self, url: &str, snapshot: Snapshot) -> anyhow::Result<()> {
         let observations = vec![(url.to_owned(), snapshot)];
         let id = &self.workspace.id;
@@ -177,8 +162,6 @@ impl Following {
             .map(drop)
     }
 
-    /// Start the PR's watch from a read of it as `snapshot`, as `start`
-    /// selects, returning the updates it holds.
     async fn start(&self, snapshot: Snapshot, start: Start) -> Vec<Update> {
         let read = StartRead {
             start: self.links.poll_start(),
@@ -191,8 +174,6 @@ impl Following {
         self.links.pending_activity(id, &urls).await.unwrap()
     }
 
-    /// Look up the runs of `commit`, which the workspace's `shoal merge`
-    /// pushed to `main` of a local mirror and of the repository at `remote`.
     async fn push(&self, commit: &str, remote: String) {
         let pushed = PushedMerge {
             space: self.workspace.id.clone(),
@@ -229,7 +210,6 @@ impl Following {
         self.links.awaits_merge_runs(&self.workspace.id)
     }
 
-    /// Move the lookup's start back past its window.
     async fn end_window(&self) {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
@@ -240,7 +220,6 @@ impl Following {
         moved.await.unwrap();
     }
 
-    /// How many events of `kind` the workspace's log holds.
     async fn events(&self, kind: EventKind) -> usize {
         let id = self.workspace.id.clone();
         let kinds = self
@@ -250,8 +229,6 @@ impl Following {
         kinds.filter(|logged| logged == kind.as_str()).count()
     }
 
-    /// Watch the PR open and then merge with `merge_commit`, returning the
-    /// merge's updates.
     async fn merge(&self, merge_commit: Option<&str>) -> Vec<Update> {
         let pr = self.pr.clone();
         self.observe(&pr, pull(SnapshotState::Open, None)).await;
@@ -261,12 +238,10 @@ impl Following {
             .await
     }
 
-    /// The forge's repository, as a remote URL.
     fn forge_remote(&self) -> String {
         format!("http://{}/team/repo.git", self.server.host)
     }
 
-    /// The run lists the forge received.
     fn listings(&self) -> Vec<String> {
         (self.server.received().into_iter())
             .map(|request| request.line)
@@ -274,14 +249,12 @@ impl Following {
             .collect()
     }
 
-    /// How many reads of the PR the forge received.
     fn pr_reads(&self) -> usize {
         let read = "GET /api/v1/repos/team/repo/pulls/1";
         let received = self.server.received().into_iter();
         received.filter(|request| request.line == read).count()
     }
 
-    /// The URLs of the items the workspace links as related.
     async fn related(&self) -> Vec<String> {
         let id = self.workspace.id.clone();
         let links = self
@@ -293,7 +266,6 @@ impl Following {
             .collect()
     }
 
-    /// Run the background poll of the workspace once.
     async fn poll(&self) {
         let space = LinkSpace::from(self.workspace.clone());
         let polled = self.links.poll_space_item_activity(&self.daemon, &space);
@@ -301,7 +273,6 @@ impl Following {
     }
 }
 
-/// The URL of the listed run on the forge.
 fn run_url(following: &Following) -> String {
     format!("http://{}/team/repo/actions/runs/7", following.server.host)
 }
@@ -317,13 +288,10 @@ async fn a_restart_that_reads_the_merge_follows_it() {
     let merged = merged.await;
     assert_eq!(merged[0].kind, UpdateKind::Merged, "{merged:?}");
     assert!(following.awaits().await);
-    // The watch holds the merge, so PR cleanup counts it seen.
     let unseen = (following.links).merge_unseen(&following.daemon, &following.workspace.id);
     assert!(!unseen.await.unwrap());
 }
 
-/// Hold a comment on the watched PR for an agent that has not taken it,
-/// past a read of the PR merged.
 async fn hold_a_comment(following: &Following) {
     let pr = following.pr.clone();
     following
@@ -379,7 +347,6 @@ async fn a_merge_seen_while_its_default_branch_is_unknown_is_followed_by_the_nex
         .record_background(&pr, pull(SnapshotState::Open, None))
         .await
         .unwrap();
-    // Without a remote, the checkout's branch names the default branch.
     let checkout = following.root.path().join("repo");
     git(&checkout, &["checkout", "-q", "--detach"]);
     let merged = || pull(SnapshotState::Merged, Some(MERGED));
@@ -403,7 +370,6 @@ async fn a_run_the_background_poll_saw_finish_ends_its_wait_while_its_updates_wa
             .unwrap()
             .with_state(Some(state))
     };
-    // A failed read waits on the cursor for an agent that does not take it.
     let failed = following
         .observe(
             &run,
@@ -439,7 +405,6 @@ async fn a_cursor_that_sees_the_merge_after_its_lookup_ended_starts_none() {
     assert!(!following.awaits().await);
     assert_eq!(following.events(EventKind::NoMergeRuns).await, 1);
 
-    // The agent takes the held comment, and the cursor then sees the merge.
     let held = following
         .observe(&pr, pull(SnapshotState::Merged, Some(MERGED)))
         .await;
@@ -454,8 +419,6 @@ async fn a_cursor_that_sees_the_merge_after_its_lookup_ended_starts_none() {
     assert_eq!(following.events(EventKind::NoMergeRuns).await, 1);
 }
 
-/// The fixture of [`following`], whose workspace links its PR as opened
-/// instead of watching it.
 async fn opening(watch: bool, runs: Value) -> Following {
     let following = following(watch, runs).await;
     let (id, pr) = (following.workspace.id.clone(), following.pr.clone());
@@ -488,7 +451,6 @@ async fn the_merge_of_a_pr_linked_as_opened_reports_nothing_of_the_pr() {
 #[tokio::test]
 async fn a_pushed_merge_whose_forge_cannot_be_found_ends_with_its_window() {
     let following = following(true, json!([listed_run("running")])).await;
-    // The host answers nothing that says which forge it serves.
     let host = Server::start(|_| (404, Vec::new(), Vec::new()));
     let remote = format!("http://{}/team/repo.git", host.host);
     following.push(MERGED, remote).await;
@@ -594,8 +556,6 @@ async fn a_merge_links_the_default_branchs_runs_for_its_merge_commit() {
     let run = run_url(&following);
     assert_eq!(following.related().await, std::slice::from_ref(&run));
 
-    // Listing it again links it once; it keeps the lookup after the window
-    // until a watch sees it finish.
     following.end_window().await;
     following.follow().await;
     assert_eq!(following.related().await, std::slice::from_ref(&run));
@@ -653,7 +613,6 @@ async fn a_lookup_that_finds_no_run_in_its_window_ends_in_the_log() {
     assert_eq!(following.events(EventKind::NoMergeRuns).await, 0);
 
     following.end_window().await;
-    // The window's last listing still looks once more.
     following.follow().await;
     assert_eq!(following.listings().len(), 2);
     assert!(!following.awaits().await);
@@ -669,7 +628,6 @@ async fn the_background_poll_follows_the_merge_of_a_pr_linked_as_opened() {
     assert!(following.awaits().await);
     following.poll().await;
     assert_eq!(following.related().await, [run_url(&following)]);
-    // Once seen merged, the PR is read no longer.
     let reads = following.pr_reads();
     following.poll().await;
     assert_eq!(following.pr_reads(), reads);
@@ -712,10 +670,6 @@ async fn a_pushed_merge_is_not_followed_where_the_option_is_off() {
     assert!(!following.awaits().await);
 }
 
-/// A workspace following its merge where its repository's checkout turns
-/// `[ci] cancel_superseded` on, in a checkout whose `main` holds a commit
-/// before the merge, the merge and a later commit, on a forge that lists
-/// the runs `listed` holds and reads every run's jobs as cancelled.
 async fn superseding() -> (Following, [String; 3], Arc<Mutex<Value>>) {
     let root = tempfile::tempdir().unwrap();
     let path = repository(root.path(), "repo");
@@ -744,8 +698,6 @@ async fn superseding() -> (Following, [String; 3], Arc<Mutex<Value>>) {
     });
     let options = "[pr]\nwatch_merge_runs = true\n";
     let mut following = following_in(root, &path, server, options).await;
-    // The checkout's tracked file turns the cancel on, which the
-    // workspace's own settings, of the global config alone, leave off.
     let repository = following.daemon.repositories[0].id.clone();
     let tracked = "[ci]\ncancel_superseded = true\n".to_owned();
     following
@@ -756,14 +708,11 @@ async fn superseding() -> (Following, [String; 3], Arc<Mutex<Value>>) {
     (following, [before, merge, later], listed)
 }
 
-/// A run of `workflow` on `commit` of `main` in `status`, as Forgejo lists
-/// it.
 fn main_run(number: u64, workflow: &str, commit: &str, status: &str) -> Value {
     json!({"id": number, "index_in_repo": number, "prettyref": "main",
         "workflow_id": workflow, "commit_sha": commit, "status": status})
 }
 
-/// A read of a run in `state`.
 fn run_read(state: SnapshotState) -> Snapshot {
     let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
     serde_json::from_value::<Snapshot>(record)
@@ -788,8 +737,6 @@ async fn a_merge_follows_the_later_run_that_superseded_its_cancelled_one() {
     following.follow().await;
     assert_eq!(following.related().await, [run(8)]);
 
-    // A newer head's run superseded the merge's after the window ended, and
-    // the poll saw the merge's run end cancelled.
     *listed.lock().unwrap() = json!([
         main_run(10, "docs.yml", &later, "running"),
         main_run(9, "ci.yml", &later, "running"),
@@ -844,8 +791,6 @@ async fn a_merge_whose_run_was_cancelled_without_a_later_one_ends_its_wait() {
 async fn a_merge_waits_for_the_fetch_of_the_commit_its_later_run_ran_on() {
     let (following, [_, merge, _], listed) = superseding().await;
     let checkout = following.daemon.repositories[0].path.clone();
-    // A newer head another machine pushed, which this checkout has not
-    // fetched.
     let ahead = following.root.path().join("ahead");
     git(
         following.root.path(),

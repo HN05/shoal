@@ -26,14 +26,12 @@ fn combined_updates_fit_one_response_in_whole_deliveries() {
             })
             .collect::<Batch>()
     };
-    // 21 deliveries of three updates each, more than one response holds.
     let Cut::Between(fitting) = frame_cut(&batch(|n| n / 3), LIMIT) else {
         panic!("whole deliveries fit");
     };
     assert!(fitting > 0 && fitting < 63 && fitting % 3 == 0);
     let sent = batch(|n| n / 3)[..fitting].to_vec();
     assert!(serde_json::to_vec(&sent).unwrap().len() < MAX_FRAME);
-    // One delivery larger than a response is cut inside it.
     let Cut::Inside(fitting) = frame_cut(&batch(|_| 0), LIMIT) else {
         panic!("a delivery too large for a response is cut");
     };

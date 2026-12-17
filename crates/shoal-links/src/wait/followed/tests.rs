@@ -20,8 +20,6 @@ use shoal_store::Write;
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 const HEAD: &str = "1111111111111111111111111111111111111111";
 
-/// A poll's read of the PR in `state`, with its conflict at `HEAD`
-/// reported.
 fn conflicting(state: SnapshotState) -> Snapshot {
     let record = json!({"kind": "pr", "comments": {}, "checks": {}, "errors": {},
         "head": HEAD, "conflict": true, "conflict_at": {"head": HEAD, "base": "base"},
@@ -31,13 +29,10 @@ fn conflicting(state: SnapshotState) -> Snapshot {
         .with_state(Some(state))
 }
 
-/// Whether the polls of the spaces `reads` names, each with its read of the
-/// PR, count the PR's head conflicting.
 async fn reported(reads: Vec<(&'static str, Snapshot)>) -> bool {
     reported_as(PR, reads).await
 }
 
-/// [`reported`], asking for the PR as `asked`.
 async fn reported_as(asked: &'static str, reads: Vec<(&'static str, Snapshot)>) -> bool {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
@@ -69,8 +64,6 @@ async fn an_open_prs_reported_conflict_counts_at_its_head() {
 
 #[tokio::test]
 async fn a_report_counts_for_the_pr_by_another_forges_route() {
-    // The poll read the PR by `/pulls/`; a GitHub Enterprise PR, asked for by
-    // a run whose link reads as another forge, differs only by its route.
     let asked = "https://forge.example/team/repo/pull/1";
     assert!(reported_as(asked, vec![("open", conflicting(SnapshotState::Open))]).await);
     let other = "https://forge.example/team/repo/pull/2";
@@ -85,7 +78,6 @@ async fn the_last_report_of_a_poll_that_saw_the_pr_close_no_longer_counts() {
 
 const RUN: &str = "https://forge.example/team/repo/actions/runs/7";
 
-/// A poll's read of the run in `state`.
 fn run(state: SnapshotState) -> Snapshot {
     let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
     serde_json::from_value::<Snapshot>(record)
@@ -93,8 +85,6 @@ fn run(state: SnapshotState) -> Snapshot {
         .with_state(Some(state))
 }
 
-/// Whether a space that links `RUN`, when `linked`, as the poll last read
-/// it, if it did, watches an unfinished run.
 async fn unfinished(linked: bool, read: Option<Snapshot>) -> bool {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
@@ -119,7 +109,6 @@ async fn unfinished(linked: bool, read: Option<Snapshot>) -> bool {
         .unwrap()
 }
 
-/// Record [`RUN`] as related to the space `id`.
 fn related_run(tx: &Write<'_>, id: &SpaceId) -> anyhow::Result<()> {
     let item = (Relation::Related, LinkKind::Ci, RUN);
     crate::records::items::record(tx, id, item, None, UnixTime::now())?;
@@ -219,8 +208,6 @@ fn a_watch_keeps_reading_a_merged_pr_until_the_space_is_done() {
     assert!(Follower::Watch.looks_up(None, Some(&merged), true));
 }
 
-/// Whether a space that assigns [`PR`], as the poll last read it in
-/// `state`, merged the PR at `head`.
 async fn merged_at_head(state: SnapshotState, head: &'static str) -> bool {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
@@ -233,7 +220,6 @@ async fn merged_at_head(state: SnapshotState, head: &'static str) -> bool {
         .write(move |tx| {
             let space = "space".into();
             shoal_store::test_support::seeds::bare_space(tx, &space)?;
-            // An assigned PR is linked through its watch.
             let registration = Registration {
                 kind: RegistrationKind::Watch {
                     urls: vec![PR.parse()?],

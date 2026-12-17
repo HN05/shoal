@@ -1,6 +1,3 @@
-//! The coordinator's notice that a space's assigned PR merged or closed
-//! unmerged, for a space whose agent of its own keeps the PR's activity.
-//! See `docs/design/spaces.md#activity-of-the-spaces-below`.
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     log,
@@ -12,7 +9,6 @@ use shoal_protocol::{alerts::AlertKind, space_names::SpaceName};
 
 use crate::daemon::Daemon;
 
-/// How an assigned PR ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrEnd {
     Merged,
@@ -20,7 +16,6 @@ pub enum PrEnd {
 }
 
 impl PrEnd {
-    /// How the update `update` of an item of `kind` ends a PR, if it does.
     pub fn of(kind: LinkKind, update: UpdateKind) -> Option<Self> {
         match (kind, update) {
             (LinkKind::Pr, UpdateKind::Merged) => Some(Self::Merged),
@@ -30,7 +25,6 @@ impl PrEnd {
     }
 }
 
-/// The PR `url` of the space `id`, named `name`, that ended as `end`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrEnded {
     pub id: SpaceId,
@@ -40,7 +34,6 @@ pub struct PrEnded {
 }
 
 impl PrEnded {
-    /// The one line the coordinator reads, beside the space's name.
     pub fn notice(&self) -> String {
         match self.end {
             PrEnd::Merged => format!("PR merged: {}", self.url),
@@ -49,9 +42,7 @@ impl PrEnded {
     }
 }
 
-/// Tell the nearest space above `ended`'s space with an agent, on any
-/// machine, as a ready mark does. The user hears of the PR elsewhere, so
-/// space 0 takes nothing. A failure is logged.
+/// The user hears of the PR elsewhere, so space 0 takes nothing.
 pub async fn tell_coordinator(daemon: &dyn Daemon, ended: &PrEnded) {
     let about = About::space(&ended.name, &ended.id);
     let alert = NewAlert::shoal(AlertKind::PrEnded, about, ended.notice());

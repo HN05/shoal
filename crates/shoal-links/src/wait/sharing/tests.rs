@@ -47,7 +47,6 @@ fn a_space_takes_only_reads_that_began_since_it_last_recorded_the_item() {
         !new(&space, Record::Cursor, at(0)),
         "a read that began before the daemon started may be one it recorded"
     );
-    // The space records a whole read that began at 5, then a failure.
     observed.note(&space, Record::Cursor, [&url].into_iter(), at(6));
     observed.note(&space, Record::Cursor, [&url].into_iter(), at(9));
     assert!(
@@ -95,7 +94,6 @@ fn a_space_that_is_still_present_keeps_what_it_recorded() {
     let space = Space::from(workspace);
     observed.note(&space.id, Record::Cursor, [&url].into_iter(), at(6));
 
-    // A space updating for a while is present, though no poll reads it.
     observed.keep_spaces(std::slice::from_ref(&space));
     assert!(!observed.began_since(&space.id, &url, Record::Cursor, at(5)));
     observed.keep_spaces(&[]);

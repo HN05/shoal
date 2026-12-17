@@ -72,7 +72,6 @@ fn acknowledged_deliveries_wake_the_waits_for_an_idle_agents_updates() -> anyhow
     Ok(())
 }
 
-/// A merge conflict of the branch `fix`, delivered as `delivery`.
 fn update(delivery: &str) -> Update {
     Update {
         url: "fix".into(),

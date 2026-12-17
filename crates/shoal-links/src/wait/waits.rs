@@ -1,5 +1,3 @@
-//! The running waits, one per space, where a newer wait supersedes an older
-//! one.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -11,15 +9,12 @@ use tokio::{sync::Notify, time::Instant};
 
 use shoal_ids::space_ids::SpaceId;
 
-/// The running wait of each workspace or chat, identified by its
-/// supersession signal. Waits share one cursor per item, so a newer wait
-/// supersedes the older one instead of competing for its updates.
+/// Waits share one cursor per item, so a newer wait supersedes the older one
+/// instead of competing for its updates.
 #[derive(Clone)]
 pub struct ActiveWaits {
     running: Arc<Mutex<HashMap<SpaceId, Arc<Notify>>>>,
-    /// When the last wait of each space ended.
     ended: Arc<Mutex<HashMap<SpaceId, Instant>>>,
-    /// When the daemon began tracking waits, for a space none ran in since.
     since: Instant,
 }
 
@@ -57,7 +52,6 @@ impl ActiveWaits {
         }
     }
 
-    /// Whether no wait has run for the space `key` for `delay`.
     pub fn unwatched_for(&self, key: &SpaceId, delay: Duration) -> bool {
         let running = self.running.lock().expect("active waits lock");
         if running.contains_key(key) {
@@ -67,9 +61,8 @@ impl ActiveWaits {
         ended.get(key).copied().unwrap_or(self.since).elapsed() >= delay
     }
 
-    /// Run `operation` with the space at the end of each of `paths` that no
-    /// wait runs in anywhere along its path, since a wait there receives its
-    /// updates too; no wait can start while it runs.
+    /// A wait along the path receives its updates too, so none may run
+    /// there; no wait can start while `operation` runs.
     pub fn with_unwatched<T>(
         &self,
         paths: &[Vec<SpaceId>],

@@ -1,5 +1,3 @@
-//! Starting a space's watches from a read made now, so that they report
-//! only what changes after it.
 use anyhow::Result;
 
 use shoal_daemon_base::claims::{self, ClaimKind};
@@ -23,26 +21,18 @@ use crate::{
     follow_ups::FollowUps,
 };
 
-/// A read of a space's items, made for their watches to start from.
 pub struct StartRead {
     pub start: PollStart,
     pub reads: Vec<(String, Snapshot)>,
 }
 
-/// Which of a space's watches a read starts.
 #[derive(Clone, Copy)]
 pub enum Start {
-    /// Those that never read their item, as a link's read starts.
     Unread,
-    /// Every one, as an agent's new session starts them.
     Every,
 }
 
 impl Links {
-    /// Start the watches of `items`, which the space `id` just linked, from
-    /// a read of each, unless one already read its item, for a caller
-    /// holding the space's item claim. An item the forge does not read in full
-    /// is left to the next poll.
     pub(crate) async fn start_linked_watches_gated(
         &self,
         daemon: &dyn Daemon,
@@ -58,13 +48,11 @@ impl Links {
         }
     }
 
-    /// Start each watch of the space `id` again from a read of its items, as
-    /// for an agent that begins a new session there. It reads them holding
-    /// the space's item claim, so no poll records them meanwhile and the read
-    /// is the latest when recorded. A `stop` asked for while it waits for the
-    /// gate or reads, as by a removal that holds the gate, ends it; once it
-    /// has read, it records the read and the read's place among the polls in
-    /// full, which later polls depend on.
+    /// It reads holding the space's item claim, so no poll records the items
+    /// meanwhile and the read is the latest when recorded. A `stop` asked for
+    /// while it waits for the gate or reads, as by a removal that holds the
+    /// gate, ends it; once it has read, it records the read and the read's
+    /// place among the polls in full, which later polls depend on.
     pub async fn restart_watches(
         &self,
         daemon: &dyn Daemon,
@@ -83,24 +71,17 @@ impl Links {
             .await
     }
 
-    /// Read each item the space `id` follows, for its watch to start again
-    /// from.
     async fn read_followed(&self, id: &SpaceId) -> Result<StartRead> {
         let items = followed_items(&self.store.state(), id, None)?;
         Ok(self.read_for_start(items).await)
     }
 
-    /// A read of `items` made now, leaving out those the forge does not read
-    /// in full.
     async fn read_for_start(&self, items: Vec<ItemRef>) -> StartRead {
         let start = self.poll_start();
         let reads = self.complete_reads(items).await;
         StartRead { start, reads }
     }
 
-    /// Start the watches `start` selects of the space `id` from `read`, and
-    /// note the read they started from, for a caller holding the space's item
-    /// claim.
     pub async fn record_watch_start(
         &self,
         daemon: &dyn Daemon,
@@ -139,18 +120,12 @@ impl Links {
     }
 }
 
-/// What a read that starts a space's watches looked at.
 struct Starting {
     read_at: UnixTime,
     start: Start,
-    /// Where the merges the read saw are followed, when they are.
     merges: Option<MergeTarget>,
 }
 
-/// Start the watches `starting` selects of the space `id` from `reads`, of
-/// the items it still follows, following the merges they newly report as a
-/// poll's do. Returns the URL of each started watch, and wakes the watches
-/// that wait for the updates the starts queued.
 fn start_followed(
     records: &dyn Records,
     tx: &Write<'_>,
@@ -192,19 +167,15 @@ fn start_followed(
     Ok((started, FollowUps::wake_if(queued, Wake::ItemUpdates)))
 }
 
-/// What a read that starts a space's watches started.
 #[derive(Debug, Default)]
 struct Started {
-    /// The URLs of the items whose watches it started.
     watches: Vec<String>,
-    /// The URLs of the items whose background baselines it established.
     baselines: Vec<String>,
 }
 
-/// Whether Shoal is changing the assignees, dependencies or blocker
-/// sections of the item `url` on its own, as the poll or read recording it
-/// commits: a change that claims it later comes after the read, and one
-/// that released it was recorded first.
+/// The poll or read recording the item commits under this answer: a change
+/// that claims it later comes after the read, and one that released it was
+/// recorded first.
 pub(super) fn shoal_changing(state: &State, url: &str) -> bool {
     // Dependency and section changes claim the item by its identity, which
     // every URL of it shares.

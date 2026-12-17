@@ -14,7 +14,6 @@ use crate::{
     wait::changes::{OwnChange, record_own_change},
 };
 
-/// A workspace that watches the PR `pr`.
 async fn watching(pr: &str) -> (Fixture, SpaceId) {
     let mut fixture = Fixture::new("").await;
     let id = fixture.workspace("workspace", "fix").await.id;
@@ -22,7 +21,6 @@ async fn watching(pr: &str) -> (Fixture, SpaceId) {
     (fixture, id)
 }
 
-/// Record `change` as the workspace `id`'s own.
 async fn change_own(fixture: &Fixture, id: &SpaceId, change: OwnChange<'static>) {
     let id = id.clone();
     let recorded = move |tx: &shoal_store::Write<'_>| record_own_change(tx, &id, change);
@@ -50,8 +48,6 @@ async fn own_changes_are_not_reported_back_to_the_workspace() {
         edited: Edited::default(),
     };
     change_own(&fixture, &id, closed).await;
-    // A poll that read the item before the agent closed it records its
-    // comments, but not its stale state.
     let stale = stored(
         SnapshotState::Open,
         json!({"comments": {"discussion:1": {"fingerprint": "theirs"}},
@@ -99,8 +95,6 @@ async fn edits_are_reported_except_the_workspaces_own() {
         edited: Edited::retarget(&"feature".into(), &"main".into()),
     };
     change_own(&fixture, &id, retargeted).await;
-    // A poll that read the PR before Shoal retargeted it does not report
-    // the old base, and the one after does not report the new one.
     let stale = observe(snapshot("feature", json!([])), UnixTime::EPOCH);
     assert!(stale.await.unwrap().is_empty());
     let later = UnixTime::now() + Duration::from_secs(1);

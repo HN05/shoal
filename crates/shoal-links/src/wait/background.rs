@@ -1,5 +1,3 @@
-//! The background poll of spaces' linked items, which queues what changed
-//! on each space's watch cursor.
 pub(crate) mod history;
 pub(super) mod pass;
 mod seen;
@@ -31,8 +29,6 @@ use crate::{Links, daemon::Daemon, follow_ups::FollowUps};
 use seen::{PolledSpace, Seen};
 
 impl Links {
-    /// Queue `observations` on the workspace's cursor, so its agent receives
-    /// them without a running watch.
     /// The cursor drops those of items the space's watch does not follow,
     /// such as the opened PRs read only for their merges.
     pub async fn queue_background_updates(
@@ -45,9 +41,6 @@ impl Links {
         (self.queue_polled_updates(daemon, id, observations, start, HashMap::new())).await
     }
 
-    /// Queue `observations` as [`Self::queue_background_updates`] does,
-    /// those of the items in `taken` from the other reads they were taken
-    /// from, which began at the given times.
     async fn queue_polled_updates(
         &self,
         daemon: &dyn Daemon,
@@ -67,7 +60,6 @@ impl Links {
         (self.record_poll(daemon, id, observations, polled).await).map(drop)
     }
 
-    /// Record what changed since the last poll.
     pub async fn record_background_activity(
         &self,
         daemon: &dyn Daemon,
@@ -77,12 +69,9 @@ impl Links {
         (self.record_polled_baseline(daemon, id, observations, &HashMap::new())).await
     }
 
-    /// Record `observations` on the baseline as
-    /// [`Self::record_background_activity`] does, those of the items in
-    /// `taken` from the other reads they were taken from, which began at the
-    /// given times. A taken read the baseline recorded the item since is
-    /// left out: it is checked under the space's claim, which a watch start
-    /// establishing a baseline holds as well.
+    /// A taken read the baseline recorded the item since is left out: it is
+    /// checked under the space's claim, which a watch start establishing a
+    /// baseline holds as well.
     async fn record_polled_baseline(
         &self,
         daemon: &dyn Daemon,
@@ -109,10 +98,6 @@ impl Links {
     }
 }
 
-/// Record `observations` on the background baseline of the space `id`, one
-/// of each item it polls, journaling what changed of the items it follows,
-/// and following the merges they show into `merges`' branch. What the
-/// space acts on of what changed follows the commit.
 fn record_baseline(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -156,7 +141,6 @@ fn baseline_items(state: &shoal_store::State, id: &SpaceId) -> Result<Vec<(Relat
     Ok(polled)
 }
 
-/// What the space `id` records of itself that its follow-ups depend on.
 fn polled_space(db: &Read<'_>, id: &SpaceId, agents: &OwnAgents) -> Result<PolledSpace> {
     let facts = spaces::facts(db.state(), id).with_context(|| format!("no space {id}"))?;
     let workspace = spaces::find_workspace(db.state(), id)?;
@@ -175,9 +159,6 @@ struct Observed<'a> {
     snapshot: Snapshot,
 }
 
-/// Record `observed` on the space `id`'s baseline, adding what changed
-/// since the last read to `seen`. The first read establishes the baseline,
-/// unless [`start_baseline`] did when the space's watch started.
 fn record_baseline_item(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -206,12 +187,9 @@ fn record_baseline_item(
     save_observation(tx, id, url, &snapshot)
 }
 
-/// Establish the background baseline of the item at `url` for the space
-/// `id` from `snapshot`, which its watch read as it started, unless a poll
-/// already did: an end between the link and the first background read is
-/// then a change the baseline sees. An item that ended before is left to
-/// the first background read, which follows its merge. Returns whether it
-/// established the baseline.
+/// An end between the link and the first background read is then a change the
+/// baseline sees. An item that ended before is left to the first background
+/// read, which follows its merge. Returns whether it established the baseline.
 pub fn start_baseline(
     db: &Write<'_>,
     id: &SpaceId,
@@ -227,8 +205,6 @@ pub fn start_baseline(
     Ok(true)
 }
 
-/// Store `snapshot` as the background poll's observation of the item at
-/// `url` for the space `id`, taking the title it shows as the item's.
 pub fn save_observation(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -248,8 +224,6 @@ pub fn save_observation(
     Ok(())
 }
 
-/// Forget the background poll's observation of the item at `url` for the
-/// space `id`.
 pub(crate) fn forget_observation(tx: &Write<'_>, id: &SpaceId, url: &str) {
     tx.remove(&ObservedWriter::new(), &super::records::key(id, url));
 }

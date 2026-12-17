@@ -10,20 +10,12 @@
       "type": "string"
     },
     "LookupState": {
-      "oneOf": [
-        {
-          "const": "looking",
-          "type": "string"
-        },
-        {
-          "const": "following",
-          "type": "string"
-        },
-        {
-          "const": "ended",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "looking",
+        "following",
+        "ended"
+      ],
+      "type": "string"
     },
     "SpaceId": {
       "type": "string"

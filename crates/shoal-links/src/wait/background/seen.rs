@@ -1,5 +1,3 @@
-//! What a space does about the changes a background poll saw, decided from
-//! what the poll's transaction read.
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
     items::{link::LinkKind, reference::ItemRef},
@@ -17,32 +15,22 @@ use crate::{
     },
 };
 
-/// What a background poll saw change that Shoal acts on.
 #[derive(Default)]
 pub(super) struct Seen {
     pub merged: bool,
-    /// A PR moved into or out of draft.
     pub changed_draft: bool,
     pub lost_assignee: bool,
-    /// The PR heads the space owns that the poll newly saw conflict with
-    /// their base.
     pub conflicts: Vec<Conflict>,
-    /// The assigned PRs the poll saw merge or close unmerged, by URL.
     pub ended: Vec<(String, PrEnd)>,
-    /// The heads of the open PRs the space owns, whose review status the
-    /// poll checks each time.
     pub heads: Vec<PolledHead>,
 }
 
-/// What the polled space records of itself that its follow-ups depend on.
 pub(super) struct PolledSpace {
     pub id: SpaceId,
     pub name: SpaceName,
     pub repository: Option<RepositoryId>,
-    /// Whether it is a workspace on a branch, whose PRs' CI it cancels.
     pub branch: bool,
-    /// Whether it has an agent of its own, which keeps its activity from
-    /// its coordinator.
+    /// An agent of its own keeps its activity from its coordinator.
     pub own_agent: bool,
 }
 
@@ -93,16 +81,11 @@ impl Seen {
         }
     }
 
-    /// What `space` does about what the poll saw: sync its repository once
-    /// one of its items merged, publish its progress once a PR moved into
-    /// or out of draft, settle the agent account on its issues again once
-    /// one lost an assignee, since another Shoal acting as the same account
-    /// may have taken it off one an agent here works, and cancel the CI of
-    /// the PR heads of its branch that newly conflict. A space with an agent
-    /// of its own tells its coordinator of each assigned PR that ended,
-    /// whose activity the coordinator does not receive. The heads of its
-    /// open PRs get the review status they lack, and their published
-    /// findings sync with their forge threads.
+    /// The agent account is settled again once an issue lost an assignee,
+    /// since another Shoal acting as the same account may have taken it off
+    /// one an agent here works. A space with an agent of its own tells its
+    /// coordinator of each assigned PR that ended, whose activity the
+    /// coordinator does not receive.
     pub fn follow_ups(self, space: &PolledSpace) -> FollowUps {
         let mut follow_ups = FollowUps::default();
         if let Some(repository) = space.repository.clone().filter(|_| self.merged) {

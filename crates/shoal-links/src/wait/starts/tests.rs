@@ -10,8 +10,6 @@ fn took(starts: &WatchStarts, id: &SpaceId, read: CursorRead) {
     starts.took(id, [(&ISSUE.to_owned(), read)].into_iter());
 }
 
-/// Watch starts where the space's watch of the issue started from a read
-/// that began at 10 seconds, and the start of a poll that began before it.
 fn started() -> (WatchStarts, SpaceId, PollStart) {
     let starts = WatchStarts::default();
     let id = SpaceId::from("space");

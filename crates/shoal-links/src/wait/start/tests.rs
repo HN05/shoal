@@ -23,8 +23,6 @@ use crate::{
     wait::branch_report::BranchReport,
 };
 
-/// A Forgejo serving issue 3 of `team/repo` with as many comments by `dev`
-/// as `comments` holds.
 fn issue_forge(comments: Arc<AtomicUsize>) -> Server {
     Server::start(move |request| {
         let path = request.line.split_whitespace().nth(1).unwrap_or_default();
@@ -48,8 +46,6 @@ fn issue_forge(comments: Arc<AtomicUsize>) -> Server {
     })
 }
 
-/// A workspace of a repository on `forge`, the URL of its issue 3, and the
-/// links' service over a stand-in daemon with the workspace.
 struct Served {
     _root: tempfile::TempDir,
     store: Store,
@@ -74,7 +70,6 @@ async fn served(forge: &Server) -> Served {
     git(&path, &["remote", "add", "origin", &origin]);
     let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "fix", &path);
     record(&store, &workspace).await;
-    // Acknowledging a delivery reaches the spaces that received it.
     let records = StandInRecords {
         tree: Box::new(Apart),
         ..StandInRecords::default()
@@ -96,8 +91,6 @@ async fn served(forge: &Server) -> Served {
 }
 
 impl Served {
-    /// Record a poll of the issue that started at `observed_at` on the
-    /// workspace's cursor, returning the updates its watch reports.
     async fn poll(&self, observed_at: UnixTime) -> Vec<Update> {
         let all = Selection::default();
         let read = self
@@ -111,7 +104,6 @@ impl Served {
         recorded.await.unwrap()
     }
 
-    /// The workspace's activity on the issue still to deliver.
     async fn pending(&self) -> Vec<Update> {
         let urls = [self.issue.to_string()];
         self.links
@@ -120,7 +112,6 @@ impl Served {
             .unwrap()
     }
 
-    /// Acknowledge `updates` as their watch's delivery does.
     async fn acknowledge(&self, updates: Vec<Update>) {
         let deliveries = updates.into_iter().map(|update| update.delivery).collect();
         let space = SpaceSelector::id(&self.workspace);
@@ -130,8 +121,6 @@ impl Served {
         acknowledged.await.unwrap();
     }
 
-    /// Restart the workspace's watches as an agent's new session does,
-    /// without a stop.
     async fn restart(&self) {
         let (_stop, stopped) = tokio::sync::watch::channel(false);
         let restarted = self
@@ -140,7 +129,6 @@ impl Served {
         restarted.await.unwrap();
     }
 
-    /// Link the issue as assigned in the store, as an earlier link did.
     async fn link_in_store(&self) {
         let (id, url) = (self.workspace.clone(), self.issue.to_string());
         let linked = self.store.write(move |db| {
@@ -150,7 +138,6 @@ impl Served {
         linked.await.unwrap();
     }
 
-    /// Put the workspace in `state`, in the store and as the daemon sees it.
     async fn set_state(&mut self, state: WorkspaceState) {
         let id = self.workspace.clone();
         let set = (self.store)
@@ -165,7 +152,6 @@ async fn linking_an_issue_takes_its_comments_as_seen() {
     let comments = Arc::new(AtomicUsize::new(2));
     let forge = issue_forge(comments.clone());
     let mut served = served(&forge).await;
-    // A workspace links its issue while it is set up.
     served.set_state(WorkspaceState::Preparing).await;
     let space = SpaceSelector::id(&served.workspace);
     let input = served.issue.to_string().parse().unwrap();
@@ -229,7 +215,6 @@ async fn a_restart_drops_the_comments_queued_before_it() {
     let forge = issue_forge(comments.clone());
     let served = served(&forge).await;
     served.link_in_store().await;
-    // A poll before the agent starts queues the issue's comments for it.
     let queued = served.poll(UnixTime::now()).await;
     assert_eq!(queued.len(), 1, "{queued:?}");
 
@@ -251,8 +236,6 @@ async fn a_poll_that_began_before_a_restart_is_dropped_when_it_finishes() {
     served.link_in_store().await;
     served.poll(UnixTime::now()).await;
     served.acknowledge(served.pending().await).await;
-    // A poll reads the issue with one comment, then a restart reads it with
-    // two, all within one second, before the poll records its read.
     let all = Selection::default();
     let early = served.links.poll_start();
     let stale = (served.links).item_activity(vec![served.issue.clone().into()], &all);
@@ -276,9 +259,6 @@ async fn a_poll_that_began_before_a_restart_is_dropped_when_it_finishes() {
     assert!(later[0].message.starts_with("1 new comment from dev;"));
 }
 
-/// A Forgejo serving issue 3 of `team/repo` without comments, closed once
-/// `closed` is set, whose next read of the issue after `hold` is set waits,
-/// answering as the issue was when it arrived, until `hold` is cleared.
 fn held_issue_forge(closed: Arc<AtomicBool>, hold: Arc<(Mutex<Hold>, Condvar)>) -> Server {
     Server::start(move |request| {
         let path = request.line.split_whitespace().nth(1).unwrap_or_default();
@@ -310,7 +290,6 @@ fn held_issue_forge(closed: Arc<AtomicBool>, hold: Arc<(Mutex<Hold>, Condvar)>) 
     })
 }
 
-/// Where the forge's held read of the issue is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Hold {
     None,
@@ -327,19 +306,16 @@ async fn a_poll_that_reads_after_a_restart_records_after_it() {
     served.link_in_store().await;
     assert!(served.poll(UnixTime::now()).await.is_empty());
 
-    // The restart reads the issue open, and its read waits. It runs
-    // beside the test's steps in this task, so its future need not be
-    // `Send`, which rustc proves past its default recursion limit.
+    // The restart runs beside the test's steps in this task, so its future
+    // need not be `Send`, which rustc proves past its default recursion limit.
     *hold.0.lock().unwrap() = Hold::Next;
     let restarting = served.restart();
     let polling = async {
         restart_read_arrived(hold.clone()).await;
-        // No poll records the issue while the restart reads it.
         let claimed = (served.links.claims)
             .is_claimed(ClaimKind::SpaceItems, served.workspace.as_str())
             .await;
         assert!(claimed.unwrap(), "the restart claims the space's items");
-        // A poll that begins afterwards reads the issue closed.
         closed.store(true, Ordering::SeqCst);
         let polling = served.poll(UnixTime::now());
         let released = async {
@@ -351,14 +327,12 @@ async fn a_poll_that_reads_after_a_restart_records_after_it() {
     let ((), updates) = tokio::join!(restarting, polling);
     let kinds: Vec<_> = updates.iter().map(|update| update.kind).collect();
     assert_eq!(kinds, [UpdateKind::Closed]);
-    // Nothing reports the issue open again.
     served.acknowledge(updates).await;
     let pending = served.pending().await;
     assert!(pending.is_empty(), "{pending:?}");
     assert!(served.poll(UnixTime::now()).await.is_empty());
 }
 
-/// Wait until the forge holds the read that `hold` set it to hold.
 async fn restart_read_arrived(hold: Arc<(Mutex<Hold>, Condvar)>) {
     tokio::task::spawn_blocking(move || {
         let (held, released) = &*hold;
@@ -374,8 +348,6 @@ async fn restart_read_arrived(hold: Arc<(Mutex<Hold>, Condvar)>) {
     .unwrap();
 }
 
-/// The follow-ups of starting every watch of a workspace that links issue 3
-/// from a read of it, with `queued` already queued on its cursor.
 fn start_after(queued: Option<Update>) -> crate::follow_ups::FollowUps {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
@@ -430,7 +402,6 @@ fn a_skipped_start_of_an_item_watched_before_its_link_starts_its_baseline() {
     }))
     .unwrap()
     .with_state(Some(SnapshotState::Open));
-    // An explicit watch read the issue before the space linked it.
     let mut watched = shoal_forge::updates::WatchRecord::default();
     watched.snapshot = open.clone();
     crate::wait::cursor::save_cursor_record(tx, &id, &url, &watched).unwrap();

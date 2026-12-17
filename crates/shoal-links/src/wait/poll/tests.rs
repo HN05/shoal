@@ -162,8 +162,6 @@ async fn polling_without_a_timeout_stays_unbounded() {
     );
 }
 
-/// The links' service over a recorded workspace, with the stand-in daemon
-/// that knows it.
 async fn unclaimed_fixture() -> (tempfile::TempDir, Arc<crate::Links>, StandIn, SpaceId) {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("state.db");

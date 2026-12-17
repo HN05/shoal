@@ -18,20 +18,14 @@ mod related;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 
-/// The follow-ups of the last of the background poll's `reads` of a PR the
-/// workspace `fix` opened.
 async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
     last_read_of(Relation::Opened, &OwnAgents::default(), reads).await
 }
 
-/// The follow-ups of the last of the background poll's `reads` of a PR the
-/// workspace `fix` links under `relation`, with `agents` of their own.
 async fn last_read_of(relation: Relation, agents: &OwnAgents, reads: Vec<Snapshot>) -> FollowUps {
     last_read_after(relation, agents, None, reads).await
 }
 
-/// [`last_read_of`], once the workspace's watch started from the PR read as
-/// `linked`.
 async fn last_read_after(
     relation: Relation,
     agents: &OwnAgents,
@@ -51,7 +45,6 @@ async fn last_read_after(
         let id = SpaceId::from("fix");
         seeds::ready_workspace(tx, "repo", id.as_str(), "fix")?;
         match relation {
-            // An assigned PR is linked through its watch.
             Relation::Assigned => {
                 let registration = shoal_protocol::links::pr::Registration {
                     kind: shoal_protocol::links::pr::RegistrationKind::Watch {
@@ -76,7 +69,6 @@ async fn last_read_after(
     follow_ups.await.unwrap()
 }
 
-/// An open PR read with `fields` over an empty one.
 fn read(fields: Value) -> Snapshot {
     let mut record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
     record
@@ -87,16 +79,12 @@ fn read(fields: Value) -> Snapshot {
     snapshot.with_state(Some(SnapshotState::Open))
 }
 
-/// An open PR whose details show it in `draft` or not, assigned to
-/// `assignees`.
 fn detailed(draft: bool, assignees: &[&str]) -> Snapshot {
     read(json!({"details": {
         "title": "Fix", "body": "", "labels": [], "assignees": assignees, "draft": draft,
     }}))
 }
 
-/// An open PR at the head `a…` and the base commit spelled by `base`,
-/// conflicting with it or not.
 fn at_base(base: char, conflict: bool) -> Snapshot {
     let (head, base) = ("a".repeat(40), base.to_string().repeat(40));
     read(json!({
@@ -185,12 +173,10 @@ async fn a_merge_before_the_first_background_read_counts_from_the_watchs_start()
     assert_eq!(follow_ups, FollowUps::call(synced).then(told));
 }
 
-/// An open PR, read as one.
 fn pr() -> Snapshot {
     read(json!({"kind": "pr"}))
 }
 
-/// The PR of the workspace `fix`, which ended as `end`.
 fn fix_ended(end: PrEnd) -> crate::wait::pr_ends::PrEnded {
     crate::wait::pr_ends::PrEnded {
         id: fix(),
@@ -202,7 +188,6 @@ fn fix_ended(end: PrEnd) -> crate::wait::pr_ends::PrEnded {
 
 #[test]
 fn a_watch_start_leaves_a_pr_merged_before_its_link_to_the_first_background_read() {
-    // That read follows the merge's runs, which a merged baseline would hide.
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     seeds::ready_workspace(tx, "repo", fix().as_str(), "fix").unwrap();
@@ -227,13 +212,11 @@ async fn a_taken_read_older_than_a_baseline_a_watch_start_set_up_leaves_it() {
     .await
     .unwrap();
     let links = service(root.path(), store.clone(), "");
-    // The background poll took a read that began before the watch start.
     let began = UnixTime::now() - std::time::Duration::from_secs(60);
     let linking = links.clone();
     let baseline = store.write(move |tx| {
         seeds::ready_workspace(tx, "repo", fix().as_str(), "fix")?;
         linking.record(tx, &fix(), Relation::Opened, LinkKind::Pr, PR, Some("Fix"))?;
-        // A watch start sets up a newer baseline of the PR meanwhile.
         start_baseline(tx, &fix(), PR, &detailed(false, &["dev"]))?;
         Ok(observed_item(&tx.state(), &fix(), PR))
     });

@@ -18,16 +18,10 @@ use crate::{
     stand_in::{StandIn, StandInRecords, record, service_over},
 };
 
-/// The head of the conflicting PR.
 const HEAD: &str = "1111111111111111111111111111111111111111";
 
-/// A head the PR had before it was force-pushed.
 const EARLIER: &str = "2222222222222222222222222222222222222222";
 
-/// A workspace assigned an open PR that conflicts with its base, on a forge
-/// that lists the PR's running, waiting and finished runs at its head, one
-/// at an earlier head, and a running push run on the head's commit, with
-/// `[ci] cancel_on_conflict` set to `cancel`.
 struct Conflicting {
     _root: tempfile::TempDir,
     store: Store,
@@ -113,7 +107,6 @@ async fn conflicting(cancel: bool, relation: Relation) -> Conflicting {
 }
 
 impl Conflicting {
-    /// Assign the workspace the PR, as its PR cleanup registration does.
     async fn assign(&self) {
         let id = self.workspace.id.clone();
         let pr = format!("http://{}/team/repo/pulls/1", self.server.host);
@@ -131,7 +124,6 @@ impl Conflicting {
         assigned.await.unwrap();
     }
 
-    /// Link the PR to the workspace as opened, as one it opened another way.
     async fn open(&self) {
         let (id, links) = (self.workspace.id.clone(), self.links.clone());
         let pr = format!("http://{}/team/repo/pulls/1", self.server.host);
@@ -141,7 +133,6 @@ impl Conflicting {
         opened.await.unwrap();
     }
 
-    /// Run the background poll of the workspace `times` times.
     async fn poll(&self, times: usize) {
         let space = LinkSpace::from(self.workspace.clone());
         for _ in 0..times {
@@ -150,7 +141,6 @@ impl Conflicting {
         }
     }
 
-    /// The runs the forge was asked to cancel.
     fn cancels(&self) -> Vec<String> {
         (self.server.received().into_iter())
             .map(|request| request.line)
@@ -158,7 +148,6 @@ impl Conflicting {
             .collect()
     }
 
-    /// How many cancels the workspace's log records.
     async fn logged(&self) -> i64 {
         let id = self.workspace.id.clone();
         let kinds = self
@@ -174,8 +163,6 @@ impl Conflicting {
 #[tokio::test]
 async fn a_reported_conflict_cancels_the_unfinished_runs_at_the_head_once() {
     let conflicting = conflicting(true, Relation::Assigned).await;
-    // The first poll sees the conflict, the second confirms and reports it,
-    // and the third sees nothing new.
     conflicting.poll(3).await;
     assert_eq!(
         conflicting.cancels(),

@@ -8,8 +8,6 @@ use crate::{stand_in::StandInRecords, wait::changes::queue_update};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/3";
 
-/// What recording a poll of issue 3, for `delivery`, on the cursor of a
-/// workspace that links it did, with an update for it `pending` or not.
 fn record(delivery: Delivery, pending: bool) -> (Recorded, FollowUps) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = &write_with(&mut db, crate::migrations::TESTED).unwrap();
@@ -36,8 +34,6 @@ fn record(delivery: Delivery, pending: bool) -> (Recorded, FollowUps) {
     record_observations(&records, tx, &id, observations, &poll, &agents).unwrap()
 }
 
-/// The follow-ups of recording a poll of issue 3, for `delivery`, on a
-/// cursor that holds an update for it.
 fn record_for(delivery: Delivery) -> FollowUps {
     let (recorded, follow_ups) = record(delivery, true);
     assert_eq!(recorded.updates.len(), 1, "{:?}", recorded.updates);

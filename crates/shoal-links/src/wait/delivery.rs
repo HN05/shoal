@@ -1,4 +1,3 @@
-//! What a watch or a hook delivers to a space's agent, and waiting for it.
 use anyhow::{Result, ensure};
 use shoal_forge_types::{
     items::link::{LinkKind, Selection},
@@ -24,9 +23,6 @@ use crate::{Links, daemon::Daemon};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 
 impl Links {
-    /// The next messages or activity of the items `selection` names of the
-    /// space `selector` names, an item of the registered `repository` for
-    /// a chat without a repository, within `seconds`, or without a limit.
     pub async fn wait_items(
         &self,
         daemon: &dyn Daemon,
@@ -56,9 +52,6 @@ impl Links {
         self.wait_activity(daemon, &space, watch).await
     }
 
-    /// The next messages or activity of the items `watch` selects of
-    /// `space`, as [`Self::wait_items`] finds them, waiting first while a
-    /// wake's are held back.
     async fn wait_activity(
         &self,
         daemon: &dyn Daemon,
@@ -145,11 +138,6 @@ impl Links {
         Ok(batch)
     }
 
-    /// The wake hook's wait: the next messages or item activity of the agent
-    /// of the space `selector` names, as an unfiltered [`Self::wait_items`]
-    /// without a deadline finds them, unless a newer wait or delivery takes
-    /// them first. It waits while a failed turn's retry holds wakes back, and
-    /// the daemon logs how it ends without updates.
     pub async fn wait_space_updates(
         &self,
         daemon: &dyn Daemon,
@@ -168,12 +156,10 @@ impl Links {
         updates
     }
 
-    /// What the agent of the space `selector` names has not received: its
-    /// settled messages, its leftovers and the updates queued on its
-    /// cursor, without waiting or polling the forge. Delivery replaces a
-    /// running watch, which would otherwise deliver the same updates again.
-    /// While cleanup or an item change holds the space's item claim, which can
-    /// outlast a hook's wait, the updates wait for a later delivery.
+    /// Delivery replaces a running watch, which would otherwise deliver the
+    /// same updates again. While cleanup or an item change holds the space's
+    /// item claim, which can outlast a hook's wait, the updates wait for a
+    /// later delivery.
     pub async fn agent_updates(
         &self,
         daemon: &dyn Daemon,
@@ -186,8 +172,6 @@ impl Links {
         }
         let delivery = self.waits().start(&id);
         let messages = daemon.messages().deliverable_messages(&space).await?;
-        // The messages, then the leftovers, share the response with the
-        // updates.
         let messages_size = serde_json::to_vec(&messages)?.len();
         let leftovers = daemon
             .leftovers()
@@ -211,7 +195,6 @@ impl Links {
         })
     }
 
-    /// The updates a hook could deliver, or `None` while a claim prevents the read.
     pub async fn deliverable_updates(
         &self,
         daemon: &dyn Daemon,
@@ -221,14 +204,13 @@ impl Links {
         self.unclaimed_agent_updates(space, &children, 0).await
     }
 
-    /// [`Self::gated_agent_updates`], or none while a claim holds the items
-    /// of the space or its `children`. It reads without claiming them, so a
-    /// hook's delivery and a check for one, which only read, write nothing,
-    /// and so wake nothing that waits for the store to change. A claim
-    /// that comes and goes between its two checks goes unseen: what it
-    /// changed lands in transactions of its own, each of which a read sees
-    /// whole or not at all. Splitting a delivery too large for one response
-    /// writes the split, so that alone claims the items and reads again.
+    /// It reads without claiming the items, so a hook's delivery and a check
+    /// for one, which only read, write nothing, and so wake nothing that waits
+    /// for the store to change. A claim that comes and goes between its two
+    /// checks goes unseen: what it changed lands in transactions of its own,
+    /// each of which a read sees whole or not at all. Splitting a delivery too
+    /// large for one response writes the split, so that alone claims the items
+    /// and reads again.
     async fn unclaimed_agent_updates(
         &self,
         space: &Space,
@@ -259,20 +241,14 @@ impl Links {
         ))
     }
 
-    /// Whether updates are queued for the agent of `space`, read without
-    /// the item claims.
     pub async fn updates_recorded(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
         let children = self.delegated_spaces(daemon, &space.id).await?;
         Ok(!self.queued_updates(space, None).await?.is_empty()
             || !self.delegated_pending(&children, None).await?.is_empty())
     }
 
-    /// The updates queued for the agent of `space` that fit one response
-    /// beside `reserved` bytes of its other content: those on its own
-    /// cursor for its items of `kind`, or every kind and its branch, then
-    /// those of the spaces below it it works on. The caller holds the item
-    /// claims of the space and its `children`, or reads them unclaimed on
-    /// either side.
+    /// The caller holds the item claims of the space and its `children`, or
+    /// reads them unclaimed on either side.
     async fn gated_agent_updates(
         &self,
         space: &Space,
@@ -284,8 +260,6 @@ impl Links {
         self.fit_response(batch, reserved).await
     }
 
-    /// The updates of `kind`, or every kind, queued for the agent of
-    /// `space`: those on its own cursor, then those of `children`.
     async fn queued_batch(
         &self,
         space: &Space,
@@ -297,11 +271,8 @@ impl Links {
         Ok(batch)
     }
 
-    /// The updates of `kind`, or every kind, queued for the agent of
-    /// `space` that fit one response, once nothing holds the item claims of
-    /// the space and the spaces below it whose activity it receives. Most
-    /// polls find none queued, and a read that finds none claims nothing:
-    /// what queues an update later wakes the waits again.
+    /// Most polls find none queued, and a read that finds none claims
+    /// nothing: what queues an update later wakes the waits again.
     pub(super) async fn queued_activity(
         &self,
         daemon: &dyn Daemon,
@@ -319,9 +290,6 @@ impl Links {
         self.gated_agent_updates(space, &children, kind, 0).await
     }
 
-    /// The updates queued on the cursors of `children`, spaces below whose
-    /// activity an agent receives, for their items of `kind`, or every kind
-    /// and their branches, each naming its space.
     pub async fn delegated_pending(
         &self,
         children: &[SpaceRef],
@@ -346,9 +314,6 @@ impl Links {
         Ok(updates)
     }
 
-    /// The updates queued on the cursor of `space` for a watch of `kind`:
-    /// those of its items of that kind, or of every kind and its branch,
-    /// when it has one.
     pub async fn queued_updates(
         &self,
         space: &Space,
@@ -366,8 +331,6 @@ impl Links {
         self.pending_activity(&space.id, &keys).await
     }
 
-    /// The spaces below `id` whose activity its agent receives: children
-    /// without an agent of their own, and theirs in turn.
     pub(super) async fn delegated_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -389,10 +352,9 @@ struct Watch<'a> {
     wakes: bool,
 }
 
-/// Return once the updates of the space `id` may wake its agent again,
-/// looking again whenever a message is queued, as the retry's own message
-/// and the user's are, and every [`POLL_INTERVAL`] for a retry dropped
-/// without one.
+/// Looks again whenever a message is queued, as the retry's own message and
+/// the user's are, and every [`POLL_INTERVAL`] for a retry dropped without
+/// one.
 async fn held_wakes(
     daemon: &dyn Daemon,
     id: &SpaceId,
@@ -407,7 +369,6 @@ async fn held_wakes(
     Ok(())
 }
 
-/// The unread messages once one that wakes an idle agent is queued.
 pub async fn next_agent_messages(
     daemon: &dyn Daemon,
     id: &SpaceId,
@@ -422,8 +383,6 @@ pub async fn next_agent_messages(
     }
 }
 
-/// The IDs of space `id` and of `children`, whose activity its agent
-/// receives: the item claims a delivery to that agent holds.
 pub(super) fn receiving<'a>(
     id: &'a SpaceId,
     children: &'a [SpaceRef],

@@ -1,7 +1,5 @@
 use super::*;
 
-/// Lookups as records keep them: of a PR's merge and of a push, in each
-/// state.
 pub(super) fn lookups() -> Vec<StoredLookup> {
     let pr = |number: u32| {
         Merged::Pr(
