@@ -1,5 +1,3 @@
-//! The spaces of this machine that work an issue, and the claim of an issue
-//! that they refuse. See `docs/design/links.md`.
 use std::collections::HashSet;
 
 use anyhow::{Context, Result};
@@ -12,18 +10,12 @@ use shoal_store::{Read, tree};
 use super::details;
 use crate::daemon::Records;
 
-/// Who claims an issue, whose ancestor line holds no other worker.
 #[derive(Debug, Clone, Copy)]
 pub enum Claimant<'a> {
-    /// An existing space, whose line runs above and below it.
     Space(&'a SpaceId),
-    /// A new space whose line runs only above it.
     Below(&'a SpaceId),
 }
 
-/// The spaces that link `url` as assigned and are not done, besides those
-/// on the ancestor line of `claimant` and those of `beyond`, the line's
-/// spaces only the hub's directory shows, by number.
 pub fn workers(
     read: &Read,
     records: &dyn Records,
@@ -43,9 +35,6 @@ pub fn workers(
     Ok(workers)
 }
 
-/// Refuse a `claim` of `url` by `claimant` that other spaces of this
-/// machine work, besides those of `beyond`, unless it is shared; returns
-/// the workers it shares the issue with.
 pub fn check_claim(
     read: &Read,
     records: &dyn Records,
@@ -60,15 +49,12 @@ pub fn check_claim(
     Ok(workers)
 }
 
-/// The refusal of a claim of `url` that `workers` work.
 pub(super) fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
     let names: Vec<_> = workers.iter().map(Worker::to_string).collect();
     let message = format!("{url} is already worked by {}", names.join(", "));
     Refusal::new(Reason::IssueWorked, message)
 }
 
-/// The spaces of `claimant`'s line: an existing space, those above it and
-/// those below it; for a new space, its parent and those above.
 pub(super) fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> HashSet<SpaceId> {
     let (top, below) = match claimant {
         Claimant::Space(id) => (id, true),
@@ -82,15 +68,12 @@ pub(super) fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> HashSet<Spac
     line
 }
 
-/// The space `id` as the workers of an issue name it, with its PRs.
 pub fn space_worker(read: &Read, id: &SpaceId) -> Result<Worker> {
     let worker = unlinked_worker(read, id)?.with_context(|| format!("no space {id}"))?;
     let prs = crate::pr::watched_prs(read.state(), id);
     Ok(Worker { prs, ..worker })
 }
 
-/// The spaces that link `url` as assigned and are not done, without their
-/// PRs, by number.
 fn assigned_to(read: &Read, records: &dyn Records, url: &str) -> Result<Vec<Worker>> {
     let mut workers = Vec::new();
     for linked in details::of_issue(read.state(), url) {
@@ -103,9 +86,6 @@ fn assigned_to(read: &Read, records: &dyn Records, url: &str) -> Result<Vec<Work
     Ok(workers)
 }
 
-/// A worker of this machine from its space's ID, number and name, before
-/// its PRs are read.
-/// The space `id` as a worker, without its PRs, while it exists.
 fn unlinked_worker(read: &Read, id: &SpaceId) -> Result<Option<Worker>> {
     Ok(
         shoal_store::spaces::named(read.state(), id).map(|named| Worker {

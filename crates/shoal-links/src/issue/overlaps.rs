@@ -1,6 +1,3 @@
-//! Telling both sides when a space comes to work an issue that other spaces
-//! work. Sibling agents cannot reach each other, so each side's coordinator,
-//! or else the user, hears of it too.
 use anyhow::Result;
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
@@ -14,15 +11,12 @@ use shoal_store::tree::Receiver;
 use super::Sharing;
 use crate::{Links, daemon::Daemon, follow_ups::Overlap};
 
-/// A space that works the issue, with where coordination sends its
-/// events: none for the user.
 struct Party {
     worker: Worker,
     route: Receiver,
 }
 
 impl Sharing {
-    /// What the claiming space did, as the alerts say it.
     fn cause(&self) -> &'static str {
         match self {
             Self::Asked(_) => "took it on with --yes",
@@ -30,7 +24,6 @@ impl Sharing {
         }
     }
 
-    /// The PRs the claiming space carries that its records lack yet.
     fn carried_prs(&self) -> &[ItemRef] {
         match self {
             Self::Asked(_) => &[],
@@ -40,8 +33,8 @@ impl Sharing {
 }
 
 impl Links {
-    /// Tell the space of `overlap`, which just took on its issue, and each
-    /// of the others that work it, with their coordinators.
+    /// Sibling agents cannot reach each other, so each side's coordinator, or
+    /// else the user, hears of it too.
     pub(crate) async fn tell_overlaps(&self, daemon: &dyn Daemon, overlap: &Overlap) {
         let Overlap {
             id,
@@ -63,8 +56,6 @@ impl Links {
         }
     }
 
-    /// The claiming space `id`, with the PRs it `carried`, and `others`,
-    /// each with its route.
     async fn overlap_parties(
         &self,
         daemon: &dyn Daemon,
@@ -89,9 +80,6 @@ impl Links {
     }
 }
 
-/// Tell `claimer`, which `cause` says how it took on `url`, and `other`,
-/// which works it too, each through its own agent and its coordinator, and
-/// a coordinator they share once.
 async fn tell_pair(
     daemon: &dyn Daemon,
     url: &ItemRef,

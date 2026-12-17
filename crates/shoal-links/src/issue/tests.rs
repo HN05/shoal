@@ -6,8 +6,6 @@ use crate::stand_in::{StandInRecords, ready_marks::Unmarked, record, service_ove
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/7";
 
-/// The links' service over a temporary store with a workspace, and the
-/// workspace's ID.
 async fn workspace(root: &tempfile::TempDir) -> (Store, Arc<Links>, SpaceId) {
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -18,7 +16,6 @@ async fn workspace(root: &tempfile::TempDir) -> (Store, Arc<Links>, SpaceId) {
     let workspace =
         shoal_protocol::test_support::workspace("workspace", "repo", "fix", root.path());
     record(&store, &workspace).await;
-    // Unlinking forgets the ready marks the space holds on the issue.
     let records = StandInRecords {
         ready_marks: Box::new(Unmarked),
         ..StandInRecords::default()
@@ -201,7 +198,6 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
     assert_eq!(linked.len(), 1);
     assert_eq!(linked[0].kind, LinkKind::Issue);
     assert_eq!(linked[0].url, url);
-    // A second issue joins the first.
     set(&links, "317", Assignment::sole(Actor::User))
         .await
         .unwrap();
@@ -227,14 +223,12 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
         async move { links.clear_issue(daemon, selector, input.as_ref()).await }
     };
     assert!(clear(Some("318")).await.is_err());
-    // Unlinking one issue keeps the others.
     clear(Some("316")).await.unwrap();
     let unlinked = (events(&store).await.unwrap().into_iter())
         .any(|details| matches!(&details.event, SpaceEvent::Unlinked { link } if link.url == url));
     assert!(unlinked);
     assert_eq!(numbers(&registrations().await), [317]);
     assert!(links_of_space(&store).issues[0].title.is_none());
-    // An issue linked again comes after those still assigned.
     set(&links, "316", Assignment::sole(Actor::User))
         .await
         .unwrap();

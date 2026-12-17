@@ -6,7 +6,6 @@ use shoal_protocol::{hub::pool::CarriedLogin, space_names::SpaceName};
 use super::Left;
 use crate::issue::assignees::tests::{AGENT_TOKEN, Fixture, USER};
 
-/// Pooled issues as records keep them.
 pub(super) fn issues() -> Vec<super::StoredPooledIssue> {
     vec![super::StoredPooledIssue {
         space_id: SpaceId::from("2c1b8e0e-7a8a-4d0e-9a51-55f3c1bd7a10"),
@@ -17,10 +16,8 @@ pub(super) fn issues() -> Vec<super::StoredPooledIssue> {
     }]
 }
 
-/// The config that assigns both the user's login and the agent account.
 const BOTH: &str = "[issue]\nassign = \"both\"\n";
 
-/// The pooled space the tests keep.
 fn pooled() -> SpaceId {
     SpaceId::from("7f1c2a5e-1111-4b2c-8d3e-000000000001")
 }
@@ -29,15 +26,12 @@ fn name() -> SpaceName {
     "pooled".parse().unwrap()
 }
 
-/// Issue 7 of the fixture's forge.
 fn issue(fixture: &Fixture) -> ItemRef {
     format!("http://{}/team/repo/issues/7", fixture.server.host)
         .parse()
         .unwrap()
 }
 
-/// Keep issue 7 for a start that waits in the pool, as the hub's
-/// transaction does, and settle its assignees.
 async fn pool(fixture: &Fixture) {
     let (space, url) = (pooled(), issue(fixture));
     (fixture.links.store)
@@ -52,7 +46,6 @@ async fn pool(fixture: &Fixture) {
     settled.await;
 }
 
-/// Grant the pooled start, returning what its grant carries.
 async fn grant(fixture: &Fixture) -> Vec<CarriedLogin> {
     (fixture.links.store)
         .write(|tx| Ok(super::grant(tx, &pooled())))
@@ -60,8 +53,6 @@ async fn grant(fixture: &Fixture) -> Vec<CarriedLogin> {
         .unwrap()
 }
 
-/// Take the start out of the pool without a claim, and settle what it
-/// left.
 async fn leave(fixture: &Fixture) {
     let left: Left = (fixture.links.store)
         .write(|tx| Ok(super::leave(tx, &pooled())))
@@ -107,7 +98,6 @@ async fn leaving_keeps_what_a_space_here_works() {
     fixture.link().await;
     pool(&fixture).await;
     leave(&fixture).await;
-    // The space linked it first, so the start added nothing to take back.
     assert_eq!(fixture.changes(), [json!(["shoal-user"])]);
 }
 
@@ -153,7 +143,6 @@ async fn a_handed_over_start_leaves_its_assignees_to_the_claimer() {
         url.url()
     ));
     assert!(crate::issue::assignees::shoal_assignments(&state, &[&url]).is_empty());
-    // Nothing here settles the issue any longer, so a later settle leaves it.
     leave(&fixture).await;
     assert_eq!(fixture.changes().len(), 2);
 }

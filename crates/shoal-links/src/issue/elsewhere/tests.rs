@@ -14,8 +14,6 @@ fn issue() -> ItemRef {
     ISSUE.parse().unwrap()
 }
 
-/// A directory of machine `desktop`, named "Desktop", with `spaces`: each
-/// an ID, the space above it and whether it works issue 7.
 fn directory(spaces: &[(&str, Option<&str>, bool)]) -> Directory {
     let spaces: Vec<_> = (spaces.iter())
         .map(|(id, parent, works)| {
@@ -45,8 +43,6 @@ fn directory(spaces: &[(&str, Option<&str>, bool)]) -> Directory {
     .unwrap()
 }
 
-/// What a sole claim of issue 7 by a new space below `parent` gives, with
-/// the hub as `hub` gives it.
 async fn claim(
     hub: Option<Result<Directory, String>>,
     parent: Option<&str>,
@@ -147,8 +143,6 @@ async fn a_space_above_a_remote_parent_never_counts_against_a_new_space_below_it
     )
     .await
     .unwrap();
-    // `top` runs here and works the issue; `middle`, below it, runs on
-    // another machine; the new space goes below `middle`.
     (store.write(|db| {
         shoal_store::test_support::seeds::ready_workspace(db, "repo", "top", "top")?;
         crate::issue::details::link(db, &SpaceId::from("top"), ISSUE);
@@ -177,8 +171,6 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
     )
     .await
     .unwrap();
-    // `top` runs here and works the issue; `middle`, below it, runs on
-    // another machine; `bottom`, below `middle`, runs here again.
     let bottom = SpaceId::from("bottom".to_owned());
     let seeded = bottom.clone();
     (store.write(move |db| {
@@ -209,7 +201,6 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
     let line = elsewhere.unwrap().line;
     let assigned = links.persist_issue_assignment(&daemon, &bottom, &url, restored, line);
 
-    // It tells no space that it shares the issue.
     let (_, follow_ups) = assigned.await.unwrap();
     let started = FollowUp::StartWatches(bottom, vec![url]);
     assert_eq!(follow_ups, FollowUps::call(started));
@@ -224,8 +215,6 @@ async fn an_issue_s_workers_span_machines_besides_the_viewer_s_line() {
     )
     .await
     .unwrap();
-    // `viewer` runs here below `lead`, which runs on another machine and
-    // works the issue; so do `here`, beside it, and `remote`, elsewhere.
     let viewer = SpaceId::from("viewer".to_owned());
     let seeded = viewer.clone();
     (store.write(move |db| {

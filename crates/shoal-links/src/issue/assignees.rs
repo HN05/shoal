@@ -1,5 +1,3 @@
-//! The user's own login among the assignees of the issues spaces link as
-//! assigned, under `[issue] assign`.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -22,7 +20,6 @@ use crate::Links;
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// One of the user's logins that Shoal added to an issue's assignees.
     pub(crate) AssignmentKind(StoredAssignment) kind issue_assignments {
         const INDEXES: &'static [Index<StoredAssignment>] = &[BY_ISSUE];
 
@@ -40,7 +37,6 @@ shoal_store::stored_record! {
     samples = tests::assignments();
 }
 
-/// The logins Shoal added to each issue.
 const BY_ISSUE: Index<StoredAssignment> = Index {
     name: "by_issue",
     key: |assignment| Some(Key::new(assignment.url.as_str())),
@@ -52,14 +48,11 @@ pub(crate) struct StoredAssignment {
     login: String,
 }
 
-/// The key of Shoal's assignment of `login` to the issue `url`: a forge
-/// matches logins in any ASCII case, so one assignment holds each.
+/// A forge matches logins in any ASCII case, so one assignment holds each.
 fn assignment_key(url: &str, login: &str) -> Key {
     Key::of(&[url, &login.to_ascii_lowercase()])
 }
 
-/// Record that Shoal added `login` to the issue `url`'s assignees, keeping
-/// the spelling it first recorded.
 pub(super) fn record_assignment(tx: &Write<'_>, url: &str, login: &str) {
     let state = tx.state();
     if state
@@ -74,8 +67,6 @@ pub(super) fn record_assignment(tx: &Write<'_>, url: &str, login: &str) {
     }
 }
 
-/// The login a space stood for among an issue's assignees, until it
-/// dropped the issue's link.
 #[derive(Debug, Clone)]
 pub struct Dropped {
     pub url: String,
@@ -83,10 +74,6 @@ pub struct Dropped {
 }
 
 impl Links {
-    /// Assign the issue `url`, of the repository of `forge`, which the
-    /// space `id` just linked as assigned, to the user's own login. Returns
-    /// what the caller hears: the issue's other assignees, or why it was
-    /// not assigned.
     pub async fn assign_on_forge(
         &self,
         id: &SpaceId,
@@ -102,10 +89,7 @@ impl Links {
         }
     }
 
-    /// Assign the issue `url` on `forge` to the user's own login, and
-    /// record the login for the space `id` and, once Shoal added it, as
-    /// Shoal's. A space that dropped the link meanwhile releases the login
-    /// again.
+    /// A space that dropped the link meanwhile releases the login again.
     async fn assign_recorded(
         &self,
         id: &SpaceId,
@@ -133,24 +117,16 @@ impl Links {
         Ok(Some(assignment))
     }
 
-    /// Hand the assignees the space `id` stands for to the machine it moved
-    /// to: forget them for it, and Shoal's assignments no other space here
-    /// links, so ending it here takes none off the forge.
     pub async fn hand_over_assignees(&self, id: &SpaceId) -> Result<()> {
         let id = id.to_owned();
         self.store.write(move |tx| hand_over(tx, &id)).await
     }
 
-    /// Take on the user's assignments `assignees` says Shoal added, which a
-    /// restored or moved space `id` carries, so its removal takes them back.
     pub async fn claim_assignees(&self, id: &SpaceId, assignees: Vec<IssueAssignee>) -> Result<()> {
         let id = id.to_owned();
         self.store.write(move |tx| claim(tx, &id, &assignees)).await
     }
 
-    /// Take the user's logins `dropped` names off their issues where Shoal
-    /// added them and no space links the issue for the same login any
-    /// longer. Returns why each one that stays did.
     pub async fn release_assignees(&self, dropped: Vec<Dropped>) -> Vec<String> {
         let mut warnings = Vec::new();
         for dropped in dropped {
@@ -165,9 +141,8 @@ impl Links {
         warnings
     }
 
-    /// [`Self::release_assignees`] for one login. Shoal forgets its
-    /// assignment before asking the forge, so a failure leaves the assignee
-    /// to the people who see it.
+    /// Shoal forgets its assignment before asking the forge, so a failure
+    /// leaves the assignee to the people who see it.
     async fn release_assignee(&self, Dropped { url, login }: &Dropped) -> Result<()> {
         let _claim = self.claim_assignee_change(url).await?;
         let (issue, assignee) = (url.clone(), login.clone());
@@ -186,29 +161,23 @@ impl Links {
         Ok(())
     }
 
-    /// Claim changing the assignees of the issue `url` on its forge, which
-    /// a poll that reads the issue meanwhile records as Shoal's own.
+    /// A poll that reads the issue meanwhile records the change as Shoal's
+    /// own.
     pub async fn claim_assignee_change(&self, url: &str) -> Result<Claim> {
         let wanted = Wanted::exclusive(ClaimKind::IssueAssignees, [url]);
         self.claims.take(wanted).await
     }
 }
 
-/// Why the issue `url` was linked but not assigned on the forge.
 pub fn unassigned(url: &ItemRef, error: &anyhow::Error) -> String {
     format!("{url} is linked, but assigning it on the forge failed: {error:#}")
 }
 
-/// What the caller hears of the issue `url`'s assignees but the accounts
-/// Shoal assigns: the `others`.
 pub fn also_assigned(url: &ItemRef, others: &[String]) -> String {
     let others = others.join(", ");
     format!("{url} is also assigned to {others}")
 }
 
-/// Record that the space `id` stands for the user's `login` among the
-/// assignees of the issue `url`, and with `added` that Shoal added it. A
-/// space that no longer links the issue gives the login back to release.
 pub fn record_assignee(
     db: &Write<'_>,
     id: &SpaceId,
@@ -228,8 +197,6 @@ pub fn record_assignee(
     }))
 }
 
-/// The logins the space `id` stands for among the assignees of the issues
-/// `urls` it links as assigned, which it is about to drop.
 pub fn dropped(state: &State, id: &SpaceId, urls: &[ItemRef]) -> Vec<Dropped> {
     let mut dropped = Vec::new();
     for url in urls {
@@ -242,9 +209,6 @@ pub fn dropped(state: &State, id: &SpaceId, urls: &[ItemRef]) -> Vec<Dropped> {
     dropped
 }
 
-/// Record as Shoal's the user's assignees of the space `id` that
-/// `assignees` says Shoal added, as a restored or moved space carries them,
-/// for the issues the space links with an assignee again.
 pub fn claim(tx: &Write<'_>, id: &SpaceId, assignees: &[IssueAssignee]) -> Result<()> {
     let added =
         (assignees.iter()).filter(|assignee| assignee.added && assignee.account == Actor::User);
@@ -258,10 +222,6 @@ pub fn claim(tx: &Write<'_>, id: &SpaceId, assignees: &[IssueAssignee]) -> Resul
     Ok(())
 }
 
-/// Hand over the user's assignees within the caller's transaction: the
-/// space's links no longer say who assigned them, so its agent works none
-/// here, and the agent account stays on the issues no other space here
-/// links.
 pub fn hand_over(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     let issues = crate::linked::assigned_urls(&db.state(), id)?;
     for url in &issues {
@@ -275,8 +235,6 @@ pub fn hand_over(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The user's logins Shoal assigned to the issues `urls`, each with its
-/// issue's URL and in lower case.
 pub fn shoal_assignments(state: &State, urls: &[&ItemRef]) -> HashSet<(String, String)> {
     let mut added = HashSet::new();
     for url in urls {
@@ -288,9 +246,6 @@ pub fn shoal_assignments(state: &State, urls: &[&ItemRef]) -> HashSet<(String, S
     added
 }
 
-/// Forget Shoal's assignment of `login` to the issue `url` once no space
-/// here, nor a start that waits in this hub's pool, links the issue for
-/// that login, returning whether Shoal had made it.
 pub fn take_assignment(tx: &Write<'_>, url: &str, login: &str) -> bool {
     let state = tx.state();
     if decide::stands_for(&details::of_issue(&state, url), login)

@@ -1,4 +1,3 @@
-//! The issues a space assigns, as its records hold them.
 pub mod agent_settles;
 pub mod agents;
 pub mod assignees;
@@ -44,27 +43,20 @@ use details::Details;
 use elsewhere::Elsewhere;
 use workers::Claimant;
 
-/// How a space takes on an issue.
 pub struct Assignment {
-    /// The issue's title, where the caller knows it.
     pub title: Option<String>,
     pub assigner: Actor,
     pub origin: Origin,
     pub sharing: Sharing,
 }
 
-/// What assigning an issue that other spaces work does.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Sharing {
-    /// As the request's claim says.
     Asked(Claim),
-    /// Goes ahead, as a restore or a move links the space's issues again,
-    /// with the PRs it carries, which its caller links after its issues.
     Carried { prs: Vec<ItemRef> },
 }
 
 impl Assignment {
-    /// An untitled assignment by `assigner` that refuses other workers.
     pub fn sole(assigner: Actor) -> Self {
         Self {
             title: None,
@@ -84,19 +76,12 @@ impl Sharing {
     }
 }
 
-/// What unlinking a space's assigned issues removed.
 pub struct Unlinked {
     pub removed: Vec<ItemRef>,
-    /// The user's assignees the space stood for.
     pub dropped: Vec<Dropped>,
 }
 
 impl Links {
-    /// Assign the issue to the space as `assignment` says, which opening a
-    /// workspace does before its setup starts. Linking an assigned issue
-    /// again records a newly known title. An issue without a recorded
-    /// assignee, new or one whose assignment failed, is assigned on the
-    /// forge; returns the warnings that gives.
     pub async fn set_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -110,9 +95,6 @@ impl Links {
             .await
     }
 
-    /// [`Self::set_issue`] for a caller already holding the space's item claim.
-    /// Tells both sides where the space now shares the issue with others on
-    /// this machine; the hub tells those of other machines.
     pub async fn set_issue_gated(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -136,9 +118,6 @@ impl Links {
         Ok(warnings)
     }
 
-    /// Refuse a claim of the issue `url` by a new space below `parent`
-    /// that other spaces work, on any machine, unless `claim` shares it,
-    /// before the space is recorded.
     pub async fn check_new_claim(
         &self,
         daemon: &dyn Daemon,
@@ -162,9 +141,6 @@ impl Links {
             .await
     }
 
-    /// Refuse a sole claim of `url` new to the space `id` that a space of
-    /// another machine works; a restore's or a move's goes ahead, which the
-    /// hub reports instead. Returns what the hub's directory showed.
     async fn claim_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -189,12 +165,6 @@ impl Links {
         (self.check_claim_elsewhere(daemon, url, Claimant::Space(id), claim)).await
     }
 
-    /// Put the accounts its `[issue] assign` names on the issue `url`, of
-    /// the repository of `forge`, which `space` just linked as assigned:
-    /// the user's own login where the forge has yet to show the link, as
-    /// `fresh` says, and the agent account while an agent works the issue.
-    /// Returns what the caller hears: the issue's other assignees, or why
-    /// an account was not assigned.
     async fn assign_linked(
         &self,
         daemon: &dyn Daemon,
@@ -219,8 +189,6 @@ impl Links {
         warnings
     }
 
-    /// Record the issue `url` as assigned to the space `id` as
-    /// `assignment` says.
     async fn persist_issue_assignment(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -236,9 +204,6 @@ impl Links {
             .await
     }
 
-    /// Unlink the space's assigned issue `input` names, or every one, and
-    /// take back the forge assignments that only it kept. Returns why an
-    /// assignee stays or was not taken back.
     pub async fn clear_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -264,7 +229,6 @@ impl Links {
         Ok(warnings)
     }
 
-    /// The space's assigned issues, each with the other spaces that work it.
     pub async fn issue_registrations(&self, id: &SpaceId) -> Result<Vec<Registration>> {
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
@@ -286,16 +250,9 @@ impl Links {
             .await
     }
 
-    /// Assign an issue within the caller's transaction, after those already
-    /// assigned and in place of its opened or related link, retaining a known
-    /// title when none is supplied and recording only a new association as
-    /// linked. Once an agent assigns it, it stays an agent's. A new
-    /// association that other spaces work, besides those of `line`, the
-    /// ancestor line's spaces only the hub's directory shows, is refused
-    /// unless the assignment shares it, and tells both sides. The issue's
-    /// watch starts. Returns whether the forge has yet to show the link: no
-    /// assignee is recorded for it, as for a new one or one whose
-    /// assignment failed.
+    /// `line` holds the ancestor line's spaces that only the hub's directory
+    /// shows. Returns whether the forge has yet to show the link: no assignee
+    /// is recorded for it, as for a new one or one whose assignment failed.
     pub fn assign(
         &self,
         db: &Write<'_>,
@@ -330,9 +287,6 @@ impl Links {
         Ok((fresh, follow_ups.then(FollowUp::TellOverlaps(overlap))))
     }
 
-    /// Record the issue `url` as assigned to the space `id`, and as newly
-    /// linked where it is `new` to the space. Returns whether the forge has
-    /// yet to show the link.
     fn record_assignment(
         &self,
         db: &Write<'_>,
@@ -364,9 +318,6 @@ impl Links {
         Ok(assignee.is_none())
     }
 
-    /// Remove the space's issue `selected` names, which must be assigned, or
-    /// else every assigned issue, along with what their links kept. Cleanup
-    /// reads the links.
     pub fn unlink(
         &self,
         db: &Write<'_>,
