@@ -263,6 +263,24 @@ impl ForgeRepo {
             .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))
     }
 
+    /// Reads past the remembered reads, since a response that confirms one
+    /// may leave its headers out.
+    pub(crate) async fn read_header(
+        &self,
+        account: &Account,
+        endpoint: &str,
+        header: &str,
+    ) -> Result<Option<String>> {
+        let request = Request::get(endpoint.into());
+        resending(request.resend, || async {
+            let response = self.within_limit(account, &request).await?;
+            response.success_body()?;
+            Ok(response.header(header).map(str::to_owned))
+        })
+        .await
+        .with_context(|| format!("GET {endpoint}"))
+    }
+
     pub(crate) async fn read_text(&self, account: &Account, request: &Request) -> Result<Text> {
         resending(request.resend, || async {
             let response = self.within_limit(account, request).await?;

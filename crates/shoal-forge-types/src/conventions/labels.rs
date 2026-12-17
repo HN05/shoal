@@ -1,9 +1,12 @@
 pub mod change;
+pub mod deletion;
+pub mod uses;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::numbers::LabelId;
+use uses::LabelUses;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Label {
@@ -53,6 +56,15 @@ pub enum LabelRefusal {
     Changed {
         name: String,
     },
+    UsesChanged {
+        name: String,
+        planned: LabelUses,
+        current: LabelUses,
+    },
+    Uncounted {
+        name: String,
+        reason: &'static str,
+    },
 }
 
 impl std::fmt::Display for LabelRefusal {
@@ -83,6 +95,18 @@ impl std::fmt::Display for LabelRefusal {
             Self::Changed { name } => write!(
                 f,
                 "label {name} changed after Shoal read it, so Shoal left it as it is; read it again and retry"
+            ),
+            Self::UsesChanged {
+                name,
+                planned,
+                current,
+            } => write!(
+                f,
+                "label {name} was on {planned} when Shoal planned its deletion and is on {current} now, so Shoal left it as it is; plan the deletion again"
+            ),
+            Self::Uncounted { name, reason } => write!(
+                f,
+                "Shoal cannot count the open issues and PRs with label {name}: {reason}"
             ),
         }
     }

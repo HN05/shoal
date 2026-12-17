@@ -269,6 +269,23 @@ exclusive when its name has the form `key::value`, and GitHub has no exclusive
 labels. A request for exclusivity that the name does not give is refused on
 those forges before anything is sent.
 
+Deleting a label is planned first. The plan reads the label and counts the open
+issues and PRs, drafts included, that carry it, and changes nothing. Deletion
+takes the plan, reads both again and deletes nothing when either differs. Each
+count is the forge's total rather than a search, whose 1,000 results would cap
+it:
+
+- GitHub counts the label's open issues and PRs through GraphQL.
+- Forgejo lists open issues and open PRs apart, filtered by the label's name,
+  and reports the total in a header. Its filter separates names by commas, so a
+  name with a comma cannot be counted.
+- GitLab counts open issues through its issue statistics and open merge
+  requests through the total of their list, which it leaves out above 10,000.
+  It reads `None` and `Any` as filters, so labels with those names cannot be
+  counted.
+
+A count the forge cannot complete fails rather than report too few.
+
 After a change, the account that made it forgets its remembered reads of the
 label list, so its next read comes back in full.
 

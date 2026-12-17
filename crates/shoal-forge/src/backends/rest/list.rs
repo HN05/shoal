@@ -76,6 +76,24 @@ async fn listed<T>(
     Ok(entries)
 }
 
+/// The total the forge reports in `header` for every page of the list, if
+/// it reports one.
+pub(crate) async fn listed_total(
+    repo: &ForgeRepo,
+    account: &Account,
+    endpoint: &str,
+    header: &str,
+) -> Result<Option<u64>> {
+    let endpoint = repo.repo_endpoint(endpoint);
+    let total = repo.read_header(account, &endpoint, header).await?;
+    total
+        .map(|total| {
+            (total.trim().parse())
+                .with_context(|| format!("{header} of {endpoint} is not a count: {total}"))
+        })
+        .transpose()
+}
+
 fn listed_number(repo: &ForgeRepo, value: &Value) -> Result<u64> {
     value[repo.kind().number_field()]
         .as_u64()

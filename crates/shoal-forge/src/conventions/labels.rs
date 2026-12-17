@@ -1,4 +1,6 @@
 pub mod change;
+pub mod deletion;
+pub(crate) mod uses;
 
 use anyhow::Result;
 use serde_json::Value;
