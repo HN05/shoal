@@ -43,6 +43,7 @@ crate::output::one_of! {
         Sent(shoal_protocol::alerts::Sent),
         Marked(shoal_protocol::chat_marks::ChatMarked),
         Thread(shoal_protocol::threads::Thread),
+        Item(crate::forge::items::item::Item),
     }
 }
 

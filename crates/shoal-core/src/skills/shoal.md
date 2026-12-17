@@ -559,7 +559,8 @@ stopped until `shoal resume`.
 shoal pr open [--title T] [--body-file F] [--label L] [--draft]
 shoal pr edit --title T --add-label L --no-draft
 shoal pr comment --body-file F [--attach FILE]
-shoal pr reply <post> --body-file F
+shoal send pr<N> --body-file F          # Comment on the PR; i<N> for an issue
+shoal send pr<N>/post<M> --body-file F  # Reply in that review comment's thread
 shoal resolve pr<N>/post<M>             # The review thread of that comment; --undo reopens it
 shoal pr react +1 [--post <post>] [--remove]
 shoal pr review [<number>] --comment --body-file F --line PATH:LINE 'text'
@@ -592,9 +593,10 @@ The body shows an image or video where it references the file as
 PR's diff as its forge serves it, which `git apply` accepts, in a workspace or a
 chat.
 
-`shoal view` numbers each comment as a post. `reply` answers in the thread
-of a review comment's post, and `shoal resolve pr<N>/post<M>` resolves that
-thread.
+`shoal view` numbers each comment as a post. `shoal send pr<N>/post<M>`
+replies in the thread of a review comment's post, and
+`shoal resolve pr<N>/post<M>` resolves that thread. A lone selector with
+`--attach` sends only the files there.
 `view --json` lists reactions.
 
 `pr review` comments on lines of the diff. Pass `--line`, repeated, or

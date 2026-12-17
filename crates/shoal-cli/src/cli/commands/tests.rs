@@ -129,13 +129,16 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
         thread("s3/t2", Some("SQLite"))
     );
     assert_eq!(
-        post(parse(&["2", "--action", "1"]).unwrap()),
+        post(parse(&["t2", "--action", "1"]).unwrap()),
         thread("t2", None)
     );
     assert_eq!(
-        post(parse(&["2", "--body-file", "a.md"]).unwrap()),
+        post(parse(&["t2", "--body-file", "a.md"]).unwrap()),
         thread("t2", None)
     );
+    // A thread, a post, an issue and a PR all take a number, so it needs its prefix.
+    let bare = parse(&["2", "--action", "1"]).err().unwrap().to_string();
+    assert!(bare.contains("t2"), "{bare}");
     // One argument alone is an alert's text, even a number.
     assert!(matches!(parse(&["2"]).unwrap(), Sending::Alert(Some(text)) if text == "2"));
     assert!(matches!(

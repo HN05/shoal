@@ -19,7 +19,7 @@ use crate::{
     protocol::RepoTarget,
 };
 
-pub(super) async fn act<C: Prints<Item>>(
+pub(in crate::cli::commands) async fn act<C: Prints<Item>>(
     ctx: &CommandContext<C>,
     selector: ItemSelector,
     kind: ItemKind,

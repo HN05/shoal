@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
 
+use crate::cli::args::conversations::{ConversationArg, conversation_arg};
 use crate::cli::args::threads::PostArgs;
 use crate::{
     cli::{
@@ -36,6 +37,12 @@ pub(super) enum Sending {
     },
     /// The turn's final message as a post in this thread.
     PostInChat(ThreadNumber),
+    /// A comment on an issue or PR, or a reply in the review thread of
+    /// one of a PR's posts.
+    Comment {
+        to: ConversationArg,
+        text: Option<String>,
+    },
 }
 
 pub(super) struct Given {
@@ -46,14 +53,31 @@ pub(super) struct Given {
 }
 
 /// A thread's number with text posts in that thread, as does a single argument
-/// with `--body-file` or another post option. Any other single argument is an
-/// alert's text. A post goes to the thread's other side, so it takes no
-/// recipients, and one from the chat carries no files.
+/// with `--body-file` or another post option, or one with `--attach` that
+/// names a conversation. Any other single argument is an alert's text. A post
+/// goes to the thread's other side, so it takes no recipients, and one from
+/// the chat carries no files.
 pub(super) fn sending(args: Vec<String>, post: &PostArgs, given: Given) -> Result<Sending> {
     let sending = sending_of(args, post, &given)?;
     let posts = matches!(sending, Sending::Post { .. } | Sending::PostInChat(_));
     if given.recipients && posts {
         bail!("a post goes to its thread's other side; --space, --all and --repo name an alert's");
+    }
+    if let Sending::Comment { to, .. } = &sending {
+        ensure!(
+            !given.recipients,
+            "a comment goes to its issue or PR; --space, --all and --repo name an alert's"
+        );
+        ensure!(
+            !post.given(),
+            "a forge's conversation takes text and files; only a Shoal thread takes a post's other options"
+        );
+        if let ConversationArg::ItemPost { .. } = to {
+            ensure!(
+                !given.attached,
+                "a reply in a review thread carries no files"
+            );
+        }
     }
     if given.attached && matches!(sending, Sending::PostInChat(_)) {
         bail!(
@@ -69,18 +93,37 @@ fn sending_of(args: Vec<String>, post: &PostArgs, given: &Given) -> Result<Sendi
         (_, Some(_)) if given.in_chat => {
             bail!("--in-chat takes no text: your turn's final message is the text")
         }
-        (Some(thread), None) if given.in_chat => Sending::PostInChat(thread.parse()?),
-        (None, None) if given.in_chat => Sending::AlertInChat,
-        (Some(thread), Some(text)) => Sending::Post {
-            thread: thread.parse()?,
-            text: Some(text),
+        (Some(to), None) if given.in_chat => match conversation(&to)? {
+            ConversationArg::Thread(thread) => Sending::PostInChat(thread),
+            _ => bail!("--in-chat posts your turn's final message in a Shoal thread"),
         },
-        (Some(thread), None) if given.body_file || post.given() => Sending::Post {
-            thread: thread.parse()?,
-            text: None,
+        (None, None) if given.in_chat => Sending::AlertInChat,
+        (Some(to), Some(text)) => to_conversation(conversation(&to)?, Some(text))?,
+        (Some(to), None) if given.body_file || post.given() => {
+            to_conversation(conversation(&to)?, None)?
+        }
+        (Some(to), None) if given.attached && !given.recipients => match conversation_arg(&to) {
+            Ok(conversation) => to_conversation(conversation, None)?,
+            Err(_) => Sending::Alert(Some(to)),
         },
         (text, _) if !post.given() => Sending::Alert(text),
         _ => bail!("name the thread to post in: shoal send <thread> \"<text>\""),
+    })
+}
+
+fn conversation(text: &str) -> Result<ConversationArg> {
+    conversation_arg(text).map_err(anyhow::Error::msg)
+}
+
+/// What sending `text` to `to` is: a post in a Shoal thread, or a comment
+/// on an issue or PR or in a review thread.
+fn to_conversation(to: ConversationArg, text: Option<String>) -> Result<Sending> {
+    Ok(match to {
+        ConversationArg::Thread(thread) => Sending::Post { thread, text },
+        ConversationArg::ThreadPost { thread, .. } => {
+            bail!("a post goes to its whole thread: shoal send {thread} \"<text>\"")
+        }
+        to => Sending::Comment { to, text },
     })
 }
 

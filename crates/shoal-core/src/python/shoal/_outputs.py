@@ -233,7 +233,6 @@ OUTPUTS = {
     "pr open": ItemOpened,
     "pr react": Item2,
     "pr reopen": Item2,
-    "pr reply": Item2,
     "pr revert": Reverted,
     "pr review": Item2,
     "pr reviewers": List[Reviewer],

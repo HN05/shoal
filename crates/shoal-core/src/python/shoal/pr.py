@@ -195,29 +195,6 @@ def reopen(
     )
 
 
-def reply(
-    post: int,
-    item: Optional[Text] = None,
-    *,
-    space: Optional[Text] = None,
-    repo: Optional[Text] = None,
-    body: Optional[Text] = None,
-    body_file: Optional[PathArg] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
-    return _runtime.call(
-        "pr reply",
-        [
-            _runtime.value("--space", space),
-            _runtime.value("--repo", repo),
-            _runtime.value("--body", body),
-            _runtime.value("--body-file", body_file),
-        ],
-        [post, item],
-        stdin=stdin,
-    )
-
-
 def revert(
     item: Optional[Text] = None,
     *,

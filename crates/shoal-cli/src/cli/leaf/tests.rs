@@ -14,9 +14,9 @@ use super::LeafCommand;
 use crate::cli::{
     Cli,
     args::{
-        approvals, changes, ci, conversations, coordination, create, integration, internal, items, lifecycle,
-        merge, network, repository, resources, run, service, sessions, space, threads, transfer,
-        workspace,
+        approvals, changes, ci, conversations, coordination, create, integration, internal, items,
+        lifecycle, merge, network, repository, resources, run, service, sessions, space, threads,
+        transfer, workspace,
     },
 };
 
@@ -169,7 +169,6 @@ pins! {
     pr_open: changes::PrOpenArgs,
     pr_react: changes::PrReactArgs,
     pr_reopen: changes::PrReopenArgs,
-    pr_reply: changes::PrReplyArgs,
     pr_revert: changes::PrRevertArgs,
     pr_review: changes::PrReviewArgs,
     pr_reviewers: changes::PrReviewersArgs,

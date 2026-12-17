@@ -44,7 +44,7 @@ pub(super) fn edit_fields(edit: EditArgs) -> Result<Edit> {
     })
 }
 
-pub(super) fn comment(
+pub(in crate::cli::commands) fn comment(
     body: BodyArgs,
     files: AttachArgs,
     edit: Option<u32>,

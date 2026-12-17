@@ -22,6 +22,9 @@
       ],
       "type": "object"
     },
+    "BranchName": {
+      "type": "string"
+    },
     "ChatMark": {
       "oneOf": [
         {
@@ -450,6 +453,75 @@
         }
       ]
     },
+    "Item": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ItemState"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "kind",
+        "number",
+        "url",
+        "title",
+        "state",
+        "labels",
+        "assignees",
+        "milestone"
+      ],
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
     "ItemNumber": {
       "properties": {
         "item": {
@@ -470,6 +542,17 @@
         "number"
       ],
       "type": "object"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "ItemState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
     },
     "Lines": {
       "properties": {
@@ -755,6 +838,35 @@
         "created_at",
         "sender",
         "text"
+      ],
+      "type": "object"
+    },
+    "PrSummary": {
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "head_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "head",
+        "base",
+        "draft"
       ],
       "type": "object"
     },
@@ -1461,6 +1573,9 @@
     },
     {
       "$ref": "#/$defs/Thread"
+    },
+    {
+      "$ref": "#/$defs/Item"
     }
   ],
   "title": "Delivered"

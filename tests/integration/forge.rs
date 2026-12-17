@@ -1284,15 +1284,16 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
         responses[format!("POST {endpoint}/comments/5/replies")] = json!({"body": {}});
         responses
     };
-    fixture.respond(discussion(json!({"body": threads(json!([{"databaseId": 5}]))})));
+    fixture.respond(discussion(
+        json!({"body": threads(json!([{"databaseId": 5}]))}),
+    ));
     let space = fixture.id("topic");
-    let pr = ["--space", &space, "8"];
 
     let unanswered = fixture.run(&["resolve", "pr8/post2", "--space", &space]);
     assert!(!unanswered.status.success(), "{}", printed(&unanswered));
     assert!(writes(&fixture).is_empty());
 
-    fixture.ok(&[&["pr", "reply", "2", "--body", "Fixed"][..], &pr].concat());
+    fixture.ok_in_topic(&["send", "pr8/post2", "Fixed"]);
     fixture.ok(&["resolve", "pr8/post2", "--space", &space, "--yes"]);
     let sent = writes(&fixture);
     assert_eq!(
@@ -1324,8 +1325,10 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
     let query = sent[4][1]["query"].as_str().unwrap();
     assert!(query.contains("resolveReviewThread"), "{query}");
 
-    let nothing = fixture.run(&[&["pr", "reply", "3"][..], &pr].concat());
-    assert!(!nothing.status.success(), "{}", printed(&nothing));
+    let offered = fixture.run_in_topic(&["send", "pr8/post3", "Why?", "--choice", "Yes"]);
+    let shown = printed(&offered).to_string();
+    assert!(!offered.status.success(), "{shown}");
+    assert!(shown.contains("only a Shoal thread"), "{shown}");
 }
 
 #[test]
@@ -1343,8 +1346,7 @@ fn forgejo_threads_take_replies_but_cannot_be_resolved() {
         "GET repos/team/project/issues/8/comments": {"body": []},
         "GET repos/team/project/issues/8/timeline?limit=50&page=1": {"body": []},
     }));
-    let pr = ["--space", &fixture.id("topic"), "8"];
-    fixture.ok(&[&["pr", "reply", "2", "--body", "Kept"][..], &pr].concat());
+    fixture.ok_in_topic(&["send", "pr8/post2", "Kept"]);
     let requests = fixture.requests();
     assert!(
         requests.contains(&json!([
@@ -1664,11 +1666,7 @@ fn github_reactions_find_inline_comments_and_remove_by_id() {
     let pr = ["--space", &fixture.id("topic"), "8"];
     let added = fixture.ok(&[&["pr", "react", "+1", "--post", "3"][..], &pr].concat());
     assert_eq!(added["number"], 8, "{added}");
-    fixture.ok(&[
-        &["pr", "react", "-1", "--post", "2", "--remove"][..],
-        &pr,
-    ]
-    .concat());
+    fixture.ok(&[&["pr", "react", "-1", "--post", "2", "--remove"][..], &pr].concat());
     fixture.ok(&[&["pr", "react", "heart"][..], &pr].concat());
     let missing = fixture.run(&[&["pr", "react", "+1", "--post", "99"][..], &pr].concat());
     assert!(!missing.status.success(), "{}", printed(&missing));
@@ -6303,7 +6301,10 @@ fn item_commands_act_from_a_registered_checkout() {
             "nodes": [{"id": "T_1", "isResolved": false,
                 "comments": {"nodes": [{"databaseId": 5}, {"databaseId": 6}]}}]}}}}}},
     });
-    responses.as_object_mut().unwrap().extend(checkout.as_object().unwrap().clone());
+    responses
+        .as_object_mut()
+        .unwrap()
+        .extend(checkout.as_object().unwrap().clone());
     fixture.respond(responses);
     let in_checkout = |args: &[&str]| {
         fixture
