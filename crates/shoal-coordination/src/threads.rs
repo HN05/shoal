@@ -169,7 +169,7 @@ impl Coordination {
             only_comment: true,
             ..Opened::by(Caller::root(), holder.id.clone(), Some(holder))
         };
-        self.record_opened(daemon, caller, opened, opening, &WrittenIn::Elsewhere)
+        self.record_opened(daemon, caller, opened, opening, &WrittenIn::PlainText)
             .await
     }
 

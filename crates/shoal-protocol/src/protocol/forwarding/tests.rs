@@ -66,7 +66,7 @@ fn a_thread_opened_as_a_space_targets_none_and_one_opened_with_a_space_acts_ther
 }
 
 #[test]
-fn a_users_text_reaches_another_machine_written_elsewhere() {
+fn a_users_text_reaches_another_machine_as_plain_text() {
     let mut sent = Operation::Alert(AlertMethod::SendAlert {
         to: AlertTarget::Up,
         from: None,
@@ -78,7 +78,7 @@ fn a_users_text_reaches_another_machine_written_elsewhere() {
     let Operation::Alert(AlertMethod::SendAlert { written_in, .. }) = sent else {
         panic!("{sent:?}");
     };
-    assert_eq!(written_in, WrittenIn::Elsewhere);
+    assert_eq!(written_in, WrittenIn::PlainText);
 }
 
 #[test]

@@ -198,7 +198,7 @@ impl Coordination {
                 space: SpaceSelector::id(alert.space),
             },
             from: None,
-            written_in: WrittenIn::Elsewhere,
+            written_in: WrittenIn::PlainText,
             message: alert.message,
             attachments: alert.attachments,
         });

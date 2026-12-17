@@ -347,7 +347,7 @@ async fn a_comment_for_another_machine_writes_its_references_by_whole_selector()
 }
 
 #[tokio::test]
-async fn a_text_written_elsewhere_is_plain_text_whatever_brackets_it_holds() {
+async fn a_text_written_in_plain_text_parses_no_reference_whatever_brackets_it_holds() {
     let tree = one_pr_tree().await;
     let child = caller(&tree.child);
     let thread = open(&tree.fixture, &child, None).await;
@@ -360,7 +360,7 @@ async fn a_text_written_elsewhere_is_plain_text_whatever_brackets_it_holds() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        &WrittenIn::Elsewhere,
+        &WrittenIn::PlainText,
     );
     let posted = posted.await.unwrap();
     let last = posted.posts.last().unwrap();

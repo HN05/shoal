@@ -118,7 +118,7 @@ impl Operation {
                 | ThreadMethod::InviteToThread { written_in, .. },
             )
             | Self::Alert(AlertMethod::SendAlert { written_in, .. }) => {
-                *written_in = WrittenIn::Elsewhere
+                *written_in = WrittenIn::PlainText
             }
             Self::Daemon(_)
             | Self::Repository(_)

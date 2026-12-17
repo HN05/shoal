@@ -542,9 +542,8 @@ becomes the selector the reader reads, with what it named, such as
 `pr42 (Fix login, open)`. A post, note, comment or alert sent to another
 machine's space, or an alert passed up to a coordinator there, goes there
 rendered with whole selectors, since that machine cannot read the writer's
-context. The request says it was written elsewhere, so that machine reads the
-text as plain text and parses no reference in it, even one an entity's name
-holds. The user's one-line notice of a post renders its references before
+context. The request says it was written in plain text, so that machine
+parses no reference in it, even one an entity's name holds. The user's one-line notice of a post renders its references before
 joining the post's lines, since joining them can change what Markdown reads
 as code, and so carries no references to render again. A quoted post of
 several lines starts a block of its own after its author, and one whose

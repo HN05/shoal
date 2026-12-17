@@ -16,8 +16,10 @@ pub enum WrittenIn {
     /// space, or by the user in their working directory, which resolves
     /// references as the user's selectors do.
     Here(Option<std::path::PathBuf>),
-    /// On another machine, which wrote its references out as plain text.
-    Elsewhere,
+    /// As plain text, whose references its writer wrote out already: on
+    /// another machine, which cannot resolve them here, or before joining
+    /// its lines.
+    PlainText,
 }
 
 impl Default for WrittenIn {

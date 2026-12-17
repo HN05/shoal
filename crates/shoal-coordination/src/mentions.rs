@@ -18,7 +18,7 @@ impl Coordination {
     ) -> Result<Vec<Mention>> {
         let directory = match written_in {
             WrittenIn::Here(directory) => directory.as_deref(),
-            WrittenIn::Elsewhere => return Ok(Vec::new()),
+            WrittenIn::PlainText => return Ok(Vec::new()),
         };
         let written = shoal_selectors::references(text)
             .context("a [[selector]] in the text names no entity")?;

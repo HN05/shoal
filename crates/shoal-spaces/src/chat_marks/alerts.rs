@@ -87,7 +87,7 @@ async fn marked_text(
         &WrittenIn::HERE,
         message.unwrap_or_default(),
     );
-    Ok((alert_text(to, Some(&rendered.await?)), WrittenIn::Elsewhere))
+    Ok((alert_text(to, Some(&rendered.await?)), WrittenIn::PlainText))
 }
 
 impl Spaces {
