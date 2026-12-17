@@ -1,4 +1,3 @@
-//! The agents the fixture says run.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_store::tree::{OwnAgents, TrackedAgents};

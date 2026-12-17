@@ -1,4 +1,3 @@
-//! The spaces the fixture records.
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -22,7 +21,6 @@ impl Recorded {
             .with_context(|| format!("no recorded space: {selector}"))
     }
 
-    /// The space `selector` names by its ID where another machine runs it.
     fn elsewhere(&self, selector: &SpaceSelector) -> Option<Located> {
         let id = selector.given_id()?;
         let machine = self.0.elsewhere.lock().unwrap().get(id)?.clone();
@@ -71,7 +69,6 @@ impl Spaces for Recorded {
         Box::pin(async { Ok(space) })
     }
 
-    /// The recorded spaces here, and the spaces another machine runs.
     fn space_anywhere<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Located>> {
         let located = match self.elsewhere(selector) {
             Some(located) => Ok(located),

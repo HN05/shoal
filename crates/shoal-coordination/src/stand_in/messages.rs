@@ -1,4 +1,3 @@
-//! The alerts queued for agents, in the fixture's store.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;

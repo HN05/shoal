@@ -5,8 +5,7 @@ use serde_json::Value;
 use shoal_store::Key;
 use shoal_store::schema::Sources;
 
-/// Each post with its number in its thread, from 1 in the order of the
-/// posts' IDs, which is the order they were posted in and their keys'.
+/// The posts' IDs are in the order they were posted in.
 pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
     let id = |post: &Value| post["id"].as_i64().context("a post has no ID");
     let mut counts: HashMap<i64, u32> = HashMap::new();

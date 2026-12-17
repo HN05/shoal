@@ -1,5 +1,3 @@
-//! The alerts queued for agents in coordination's transactions, in the
-//! fixture's store.
 use anyhow::Result;
 use shoal_daemon_base::notifications::Recorded as Queued;
 use shoal_ids::space_ids::SpaceId;

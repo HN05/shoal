@@ -5,11 +5,7 @@ use serde_json::{Value, json};
 use shoal_store::Key;
 use shoal_store::schema::Sources;
 
-/// The number each space here that takes part in a thread gives it, other
-/// than the space the thread is numbered in: its holders now and before,
-/// the spaces that passed its opener's role on, and those that linked it,
-/// in that order, each with the next number its sequence holds free. A
-/// removed space a restore may bring back takes part as a live one does.
+/// A removed space a restore may bring back takes part as a live one does.
 pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
     let spaces = spaces(sources)?;
     let mut held = held_numbers(sources)?;
@@ -40,8 +36,6 @@ pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
     Ok(derived)
 }
 
-/// The IDs of the spaces that number threads: each numbered space here but
-/// space 0, the user's, and each removed space a restore may bring back.
 fn spaces(sources: &Sources<'_>) -> Result<BTreeSet<String>> {
     let live = (sources.records("spaces")?.into_iter())
         .filter(|space| space["number"].as_u64().is_some_and(|number| number != 0))
@@ -51,8 +45,6 @@ fn spaces(sources: &Sources<'_>) -> Result<BTreeSet<String>> {
     Ok(live.chain(removed).collect())
 }
 
-/// The numbers each space's threads and approval requests hold, by the
-/// space's ID, which a removed space keeps while it has no number.
 fn held_numbers(sources: &Sources<'_>) -> Result<HashMap<String, BTreeSet<u64>>> {
     let numbers: HashMap<i64, u64> = (sources.records("threads")?.iter())
         .filter_map(|thread| Some((thread["id"].as_i64()?, thread["number"].as_u64()?)))
@@ -78,8 +70,6 @@ fn held_numbers(sources: &Sources<'_>) -> Result<HashMap<String, BTreeSet<u64>>>
     Ok(held)
 }
 
-/// The spaces that take part in each thread besides the one it is
-/// numbered in, in the order the module says, with repeats.
 fn parties(sources: &Sources<'_>) -> Result<BTreeMap<i64, Vec<String>>> {
     let mut parties: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     let mut add = |thread: Option<i64>, space: Option<&str>| {

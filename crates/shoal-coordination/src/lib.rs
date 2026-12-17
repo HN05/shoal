@@ -46,8 +46,6 @@ pub struct Coordination {
     notifications: Arc<Notifications>,
     signals: Arc<Signals>,
     operations: Arc<Operations>,
-    /// The scope tokens approved commands take their permission's actions
-    /// with.
     grants: permissions::Grants,
     told_left_out: edits::ToldLeftOut,
     records: Arc<dyn daemon::Records>,
@@ -82,18 +80,15 @@ impl Coordination {
         }
     }
 
-    /// `id` and every space below it, `id` first.
     async fn subtree(&self, id: &SpaceId) -> Result<Vec<SpaceId>> {
         let id = id.to_owned();
         Ok(tree::subtree(&self.store.state(), &id))
     }
 
-    /// Whether `id` is `ancestor` or a space below it.
     async fn within_subtree(&self, ancestor: &SpaceId, id: &SpaceId) -> Result<bool> {
         Ok(self.subtree(ancestor).await?.contains(id))
     }
 
-    /// The spaces above `id`, nearest first.
     async fn ancestors(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         Ok(tree::ancestors(&self.store.state(), &id))

@@ -2,8 +2,6 @@ use shoal_protocol::model::PooledEntry;
 
 use super::*;
 
-/// The entry `id` of `kind` waiting for `space`, of this machine's queue
-/// when `here`, else of fedora's.
 fn listed(id: &str, kind: &str, space: &str, here: bool) -> MachineEntry {
     serde_json::from_value(serde_json::json!({
         "machine": {"id": "fedora", "name": "fedora"},
@@ -36,7 +34,6 @@ fn queues(entries: Vec<MachineEntry>) -> Queues {
     }
 }
 
-/// The ID of the entry of `space`, numbered 3, among `queues`.
 fn entry_of(queues: &Queues, space: &str) -> Result<Option<String>> {
     let entry = space_entry(queues, &space.into(), 3.into())?;
     Ok(entry.map(|listed| listed.entry.id.to_string()))

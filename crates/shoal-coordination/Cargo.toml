@@ -11,8 +11,6 @@ license.workspace = true
 workspace = true
 
 [features]
-# The `Absent` stand-in of each interface, for the tests of the crates that
-# implement them.
 test-support = []
 
 [dependencies]
