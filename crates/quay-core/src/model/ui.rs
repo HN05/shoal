@@ -92,6 +92,11 @@ impl Draft {
             item: None,
         }
     }
+
+    /// Whether the user has said nothing of what its thread starts on.
+    fn is_blank(&self) -> bool {
+        self.item.is_none() && self.task.trim().is_empty() && self.branch.trim().is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -265,9 +270,15 @@ impl Ui {
         restore(self.composers.entry(space).or_default(), text);
     }
 
-    pub(crate) fn restore_draft(&mut self, refused: Draft) {
+    /// Returns a refused start to its repository's draft. A draft the user
+    /// has since begun on something else stays as it is, and `refused`
+    /// comes back.
+    pub(crate) fn restore_draft(&mut self, refused: Draft) -> Option<Draft> {
         let draft = (self.drafts.entry(refused.repository.clone()))
             .or_insert_with(|| Draft::new(refused.repository.clone()));
+        if draft.of() != refused.of() && !draft.is_blank() {
+            return Some(refused);
+        }
         if draft.branch.trim().is_empty() {
             draft.branch = refused.branch;
         }
@@ -275,6 +286,7 @@ impl Ui {
         draft.agent = draft.agent.take().or(refused.agent);
         draft.item = draft.item.take().or(refused.item);
         restore(&mut draft.task, refused.task);
+        None
     }
 
     pub(crate) fn edit_answer(&mut self, thread: ItemNumber, text: String) {

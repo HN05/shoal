@@ -381,6 +381,93 @@ fn a_refused_start_on_an_item_returns_the_item_to_its_draft() {
     assert_eq!(model.ui.drafts[REPOSITORY].item, Some(login_issue()));
 }
 
+#[test]
+fn a_refused_start_on_an_item_stays_out_of_a_draft_begun_since() {
+    let (mut model, _) = drafted_on_an_issue();
+    model.update(Msg::EditComposer("Only the admin login".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditBranch("fix-search".to_owned()));
+    model.update(Msg::EditComposer("Fix the search".to_owned()));
+    let reason = "another thread works issue #42".to_owned();
+
+    model.update(Msg::WriteRefused { id, reason });
+
+    let draft = &model.ui.drafts[REPOSITORY];
+    assert_eq!(
+        (
+            draft.item.as_ref(),
+            draft.branch.as_str(),
+            draft.task.as_str()
+        ),
+        (None, "fix-search", "Fix the search")
+    );
+    let [notice] = &model.screen().notices[..] else {
+        panic!("expected one notice: {:?}", notices(&model));
+    };
+    assert_eq!(
+        notice.detail,
+        "Issue #42 Login fails: another thread works issue #42"
+    );
+    assert_eq!(
+        notice.kept,
+        Some(Kept::Unsent("Only the admin login".to_owned()))
+    );
+}
+
+#[test]
+fn a_refused_start_on_a_branch_stays_out_of_a_draft_on_an_item_begun_since() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditBranch("fix-search".to_owned()));
+    model.update(Msg::EditComposer("Fix the search".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    model.update(Msg::NewThreadOn {
+        repository: REPOSITORY.into(),
+        item: login_issue(),
+    });
+    let reason = "no agent is configured".to_owned();
+
+    model.update(Msg::WriteRefused { id, reason });
+
+    let draft = &model.ui.drafts[REPOSITORY];
+    assert_eq!(
+        (
+            draft.item.clone(),
+            draft.branch.as_str(),
+            draft.task.as_str()
+        ),
+        (Some(login_issue()), "", "")
+    );
+    let [notice] = &model.screen().notices[..] else {
+        panic!("expected one notice: {:?}", notices(&model));
+    };
+    assert_eq!(notice.detail, "Branch fix-search: no agent is configured");
+    assert_eq!(notice.kept, Some(Kept::Unsent("Fix the search".to_owned())));
+}
+
+#[test]
+fn a_refused_start_on_an_item_returns_to_a_draft_left_blank_since() {
+    let (mut model, _) = drafted_on_an_issue();
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    let reason = "another thread works issue #42".to_owned();
+
+    model.update(Msg::WriteRefused { id, reason });
+
+    assert_eq!(model.ui.drafts[REPOSITORY].item, Some(login_issue()));
+    assert_eq!(
+        notices(&model),
+        [(
+            "Thread not started".to_owned(),
+            "another thread works issue #42".to_owned()
+        )]
+    );
+}
+
 fn started(effects: &[Effect]) -> Start {
     match &written(effects)[..] {
         [Write::Start(start)] => start.clone(),

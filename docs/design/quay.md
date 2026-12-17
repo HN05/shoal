@@ -358,7 +358,9 @@ A later rename of a space replaces a pending one.
 When the daemon refuses a write, it rolls back with the daemon's reason.
 What the user typed returns to where it came from, ahead of anything typed
 there since; a refused start returns to its repository's draft, with the
-branch its mode left out. Text whose
+branch its mode left out. A draft the user has since begun on something
+else, another item or a task of its own, stays as it is: the notice then
+names what the refused start was on and keeps its task. Text whose
 place goes, before or after the refusal, such as an answer to a thread
 another client resolved, moves to a notice. On a
 healthy link, a confirmation arrives within a few hundred milliseconds.

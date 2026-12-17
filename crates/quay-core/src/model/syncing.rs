@@ -7,7 +7,7 @@ use crate::{
     replica::{ReplicaBatch, Source},
     settings::Settings,
     views::Kept,
-    writes::{Accepted, Pending, Write, WriteId},
+    writes::{Accepted, Pending, Start, Write, WriteId},
 };
 
 /// The command that runs `argv` again in `workspace`, quoted for a shell,
@@ -124,7 +124,7 @@ impl Model {
         Vec::new()
     }
 
-    fn roll_back(&mut self, pending: Pending, reason: String) {
+    fn roll_back(&mut self, pending: Pending, mut reason: String) {
         let mut unsent = None;
         let title = match pending.write {
             Write::Answer { thread, text } => {
@@ -151,25 +151,44 @@ impl Model {
             Write::Rename { .. } => "Rename refused",
             Write::Resume { .. } => "Agent not resumed",
             Write::Start(start) => {
-                if self.ui.selection == Selection::Starting(pending.id) {
-                    self.ui.selection = Selection::Draft(start.repository.clone());
+                if let Some(refused) = self.return_to_draft(pending.id, start) {
+                    reason = naming_target(&refused, reason);
+                    unsent = Some(refused.task).filter(|task| !task.trim().is_empty());
                 }
-                self.ui.restore_draft(Draft {
-                    repository: start.repository,
-                    branch: start.branch.or(start.unsent_branch).unwrap_or_default(),
-                    task: start.task,
-                    mode: start.mode,
-                    agent: start.agent,
-                    item: start.item,
-                });
                 "Thread not started"
             }
         };
         self.ui.notify(title, reason, unsent.map(Kept::Unsent));
     }
 
+    /// Returns a refused start to its repository's draft, or gives it back
+    /// where that draft has since begun a start on something else.
+    fn return_to_draft(&mut self, id: WriteId, start: Start) -> Option<Draft> {
+        if self.ui.selection == Selection::Starting(id) {
+            self.ui.selection = Selection::Draft(start.repository.clone());
+        }
+        self.ui.restore_draft(Draft {
+            repository: start.repository,
+            branch: start.branch.or(start.unsent_branch).unwrap_or_default(),
+            task: start.task,
+            mode: start.mode,
+            agent: start.agent,
+            item: start.item,
+        })
+    }
+
     pub(super) fn load_settings(&mut self, settings: Settings) -> Vec<Effect> {
         self.settings = settings;
         Vec::new()
+    }
+}
+
+/// The daemon's `reason` after what `refused` was to start on, which no
+/// draft shows.
+fn naming_target(refused: &Draft, reason: String) -> String {
+    match (&refused.item, refused.branch.trim()) {
+        (Some(titled), _) => format!("{} {}: {reason}", titled.item.label(), titled.title),
+        (None, "") => reason,
+        (None, branch) => format!("Branch {branch}: {reason}"),
     }
 }
