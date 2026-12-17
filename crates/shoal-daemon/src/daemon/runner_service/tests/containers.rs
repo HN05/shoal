@@ -204,3 +204,39 @@ async fn a_docker_job_paused_after_taking_its_permit_waits_without_it() {
 async fn permits(manager: &Manager) -> Vec<ResourceLease> {
     manager.leases.list_resources(manager, None).await.unwrap()
 }
+
+#[tokio::test]
+async fn a_docker_jobs_task_space_outlasts_its_entry_while_its_claim_runs() {
+    let runtime = Runtime::serve();
+    let fixture = docker_job(&runtime, "").await;
+    let manager = &fixture.manager;
+    refresh_waiting_jobs(manager).await;
+    manager.agents.dispatch_queue(&**manager).await.unwrap();
+    let admitted = admitted_jobs(manager).await;
+
+    // The claim records itself, then waits for the admission gate while the
+    // job's entry leaves the queue, as when the runner is turned off.
+    let gate = manager.agents.claim_admission().await.unwrap();
+    let (claiming, entry) = (manager.clone(), admitted[0].clone());
+    let claim = tokio::spawn(async move { claim_job(&claiming, &entry).await });
+    let recorded = async {
+        while manager.runner.claimed_jobs().await.unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), recorded)
+        .await
+        .unwrap();
+    (manager.runner.forget_job_entries(&fixture.repository))
+        .await
+        .unwrap();
+
+    let space = admitted[0].space_id.clone().unwrap();
+    let selector = SpaceSelector::id(&space);
+    assert!(manager.spaces.space_with_task(&selector).await.is_ok());
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    assert_eq!(claimed[0].space_id, space);
+    drop(gate);
+    claim.await.unwrap();
+    LAUNCHED.lock().unwrap().remove(&space);
+}
