@@ -1,6 +1,6 @@
 use crate::cli::{
     args::workspace::{SetupArgs, WorkspaceCommand},
-    commands::{cd, edit, refresh, restore, setup, worktree_rm},
+    commands::{cd, edit, refresh, restore, setup},
     ui::Acting,
 };
 
@@ -11,8 +11,8 @@ pub(super) fn acting(command: &WorkspaceCommand) -> Option<Acting> {
         WorkspaceCommand::Setup(SetupArgs { skip, .. }) => setup::setting_up(*skip),
         WorkspaceCommand::Refresh(_) => refresh::refreshing(),
         WorkspaceCommand::Checkpoint(_) => restore::taking(),
-        WorkspaceCommand::Worktree { .. } => worktree_rm::removing(),
-        // An adoption names a directory, not a space.
-        WorkspaceCommand::Adopt(_) => return None,
+        // An adoption names a directory, and a worktree command a worktree,
+        // not a space.
+        WorkspaceCommand::Adopt(_) | WorkspaceCommand::Worktree { .. } => return None,
     })
 }

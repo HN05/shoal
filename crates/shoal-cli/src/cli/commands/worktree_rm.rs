@@ -2,11 +2,7 @@ use anyhow::Result;
 use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::removal::WorktreeGoes;
 
-use crate::cli::{
-    args::workspace::WorktreeRmArgs,
-    context::CommandContext,
-    ui::{self, Acting},
-};
+use crate::cli::{args::workspace::WorktreeRmArgs, context::CommandContext, ui};
 
 impl crate::cli::leaf::LeafCommand for WorktreeRmArgs {
     const PATH: &'static [&'static str] = &["worktree", "rm"];
@@ -18,7 +14,7 @@ pub(super) async fn rm(
     ctx: &CommandContext<WorktreeRmArgs>,
     worktree: Option<WorktreeSelector>,
 ) -> Result<i32> {
-    let found = ui::worktree_for(ctx, worktree, &removing(), "Remove").await?;
+    let found = ui::worktree_for(ctx, worktree, "Remove").await?;
     let goes = (crate::client::removal::remove_worktree(WorktreeSelector::Id(found.id.clone())))
         .send(&ctx.paths)
         .await?;
@@ -34,10 +30,4 @@ pub(super) async fn rm(
     };
     ctx.emit(&text, goes)?;
     Ok(0)
-}
-
-/// The picker offers the workspaces whose removal checks the caller may
-/// make, whose worktrees it may then remove.
-pub(super) fn removing() -> Acting {
-    Acting::request(|space| crate::client::removal::check(space, false))
 }

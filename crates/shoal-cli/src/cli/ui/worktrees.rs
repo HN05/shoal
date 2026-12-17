@@ -2,7 +2,7 @@ use shoal_ids::space_ids::SpaceNumber;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, ensure};
-use shoal_protocol::model::{WorktreeRef, WorktreeSelector};
+use shoal_protocol::model::{WorktreeAccess, WorktreeRef, WorktreeSelector};
 use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -113,13 +113,12 @@ pub async fn select_worktree(
 }
 
 /// The worktree `explicit` names, else the one that contains the current
-/// directory, which a terminal confirms for `action`, else one whose
-/// workspace a terminal's picker picks for `acting`. Refuses without a
-/// terminal when no worktree contains the directory.
+/// directory, which a terminal confirms for `action`, else one a
+/// terminal's picker picks among the worktrees the caller's spaces read.
+/// Refuses without a terminal when no worktree contains the directory.
 pub async fn worktree_for(
     ctx: &Context,
     explicit: Option<WorktreeSelector>,
-    acting: &Acting,
     action: &str,
 ) -> Result<WorktreeRef> {
     if let Some(selector) = explicit {
@@ -152,16 +151,42 @@ pub async fn worktree_for(
         ctx.interactive(),
         "no worktree contains this directory; name the worktree, as w12"
     );
-    let picked = pick_worktree(ctx, acting).await?;
-    let space = crate::client::spaces::present_space(&ctx.paths, &picked, Question::Read).await?;
-    let worktree = space.and_then(|space| space.worktree().map(|worktree| worktree.id.clone()));
-    let worktree = worktree.context("the picked workspace has no worktree")?;
-    let found = crate::client::spaces::find_worktree(
-        &ctx.paths,
-        Some(WorktreeSelector::Id(worktree)),
-        None,
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
+    let worktrees = accessed_worktrees(&spaces.0);
+    ensure!(
+        !worktrees.is_empty(),
+        "no worktree to pick; name the worktree, as w12"
     );
-    found
-        .await?
-        .context("the picked workspace's worktree went meanwhile")
+    let entries = (worktrees.iter())
+        .map(|access| {
+            let worktree = &access.worktree;
+            let label = format!(
+                "w{}  {}  {}",
+                worktree.number,
+                access.name(),
+                worktree.path.display()
+            );
+            (worktree.id.to_string(), label)
+        })
+        .collect();
+    let picked = super::picker::pick(ctx, "worktree", entries)?;
+    (worktrees.into_iter())
+        .find(|access| access.worktree.id.as_str() == picked)
+        .map(|access| access.worktree.clone())
+        .context("the picked worktree is not among those offered")
 }
+
+/// Each worktree a space among `spaces` has access to, once, a worktree
+/// whose worker is gone among them.
+fn accessed_worktrees(spaces: &[shoal_protocol::model::Space]) -> Vec<&WorktreeAccess> {
+    let mut worktrees: Vec<&WorktreeAccess> = Vec::new();
+    for access in spaces.iter().flat_map(|space| &space.accesses) {
+        if !(worktrees.iter()).any(|seen| seen.worktree.id == access.worktree.id) {
+            worktrees.push(access);
+        }
+    }
+    worktrees
+}
+
+#[cfg(test)]
+mod tests;
