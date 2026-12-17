@@ -154,8 +154,8 @@ impl Typed {
     }
 
     /// The targets the line decides without the daemon: the repository
-    /// `--repo` names, or the global config alone where an issue or PR
-    /// names the space, which only the daemon's item lookup resolves.
+    /// `--repo` names, or the global config alone where an issue, PR or set
+    /// names the space, which only the daemon resolves.
     pub(super) fn named_targets(&self) -> anyhow::Result<Option<ConfigTargets>> {
         if let Some(repository) = self.repository_selector()? {
             return Ok(Some(ConfigTargets {
@@ -163,7 +163,7 @@ impl Typed {
                 triggers: Some(repository),
             }));
         }
-        Ok(self.item_target.then_some(ConfigTargets {
+        Ok(self.daemon_resolves_target.then_some(ConfigTargets {
             config: ConfigTarget::Global,
             triggers: None,
         }))

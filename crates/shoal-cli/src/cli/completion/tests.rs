@@ -1356,23 +1356,27 @@ fn triggers_complete_from_the_repositorys_config_not_a_worktrees() {
 
 #[test]
 fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
-    let item_target = |line: &str| {
+    let daemon_resolves_target = |line: &str| {
         let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
-        Typed::of(&crate::cli::Cli::command(), &words, Default::default()).item_target
+        Typed::of(&crate::cli::Cli::command(), &words, Default::default()).daemon_resolves_target
     };
-    assert!(item_target("shoal files rm --pr 42 "));
-    assert!(item_target(
+    assert!(daemon_resolves_target("shoal files rm --pr 42 "));
+    assert!(daemon_resolves_target(
         "shoal files rm --space https://github.com/o/r/pull/42 "
     ));
-    assert!(!item_target("shoal files rm --space s3 "));
+    assert!(!daemon_resolves_target("shoal files rm --space s3 "));
     // Lease commands take the flags for every kind, before or after it.
-    assert!(item_target("shoal release hold --pr 42 --name "));
-    assert!(item_target("shoal release --issue 7 hold --name "));
-    assert!(!item_target("shoal release hold --name "));
-    assert!(!item_target("shoal files rm "));
+    assert!(daemon_resolves_target("shoal release hold --pr 42 --name "));
+    assert!(daemon_resolves_target(
+        "shoal release --issue 7 hold --name "
+    ));
+    assert!(!daemon_resolves_target("shoal release hold --name "));
+    assert!(!daemon_resolves_target("shoal files rm "));
     // An issue a command takes for itself names no space.
-    assert!(!item_target("shoal create --issue 4 --checkpoint "));
-    assert!(!item_target("shoal start --pr 4 --issue "));
+    assert!(!daemon_resolves_target(
+        "shoal create --issue 4 --checkpoint "
+    ));
+    assert!(!daemon_resolves_target("shoal start --pr 4 --issue "));
 }
 
 #[test]
@@ -1585,10 +1589,10 @@ fn a_files_id_completes_from_the_space_it_takes_files_from() {
         add.from.as_ref().map(ToString::to_string),
         Some("s3".into())
     );
-    assert!(!add.item_target);
+    assert!(!add.daemon_resolves_target);
     // Only the daemon resolves the space an issue or PR names.
     let item = typed("shoal files add --from https://github.com/o/r/pull/3 -s 4 --id ");
-    assert!(item.item_target);
+    assert!(item.daemon_resolves_target);
     let cp = typed("shoal files cp 3 --id ");
     assert_eq!(cp.from, None);
     assert_eq!(
@@ -1796,9 +1800,19 @@ fn a_space_an_item_names_completes_no_item_of_the_current_space() {
         .map(OsString::from)
         .collect();
     let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
-    assert!(typed.item_target);
+    assert!(typed.daemon_resolves_target);
     let known = super::candidates::selectors::known_without_context;
     let kinds = vec![Kind::Space, Kind::Pr, Kind::Thread];
     assert_eq!(known(kinds.clone(), false), [Kind::Space]);
     assert_eq!(known(kinds, true), [Kind::Space, Kind::Pr]);
+}
+
+#[test]
+fn a_set_names_a_space_only_the_daemon_resolves() {
+    let words: Vec<OsString> = "shoal pr edit --space r2/s pr"
+        .split(' ')
+        .map(OsString::from)
+        .collect();
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+    assert!(typed.daemon_resolves_target);
 }

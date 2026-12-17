@@ -27,9 +27,9 @@ pub(super) struct Typed {
     /// The state directory `--state-dir` names, else the environment.
     pub(super) state: Option<PathBuf>,
     pub(super) workspace: Option<SpaceSelector>,
-    /// Whether an issue or PR names the space the command acts on or
-    /// takes files from, which only the daemon's item lookup resolves.
-    pub(super) item_target: bool,
+    /// Whether an issue, PR or set names the space the command acts on or
+    /// takes files from, which only the daemon resolves.
+    pub(super) daemon_resolves_target: bool,
     /// Whether the command converts a space, which for a scoped caller
     /// is its own before the directory's.
     pub(super) converting: bool,
@@ -149,8 +149,8 @@ impl Typed {
             typed.converting = path.first() == Some(&"convert");
             typed.triggering = path.first() == Some(&"trigger");
             typed.converting_to_chat = path == ["convert", "chat"];
-            typed.item_target =
-                names_item(leaf) || ancestors.iter().any(|m| names_item_globally(m));
+            typed.daemon_resolves_target =
+                names_resolved_space(leaf) || ancestors.iter().any(|m| names_item_globally(m));
             let selector = |id| (leaf.try_get_one::<SpaceSelector>(id).ok().flatten()).cloned();
             typed.copy = selector("copy");
             typed.parent = selector("parent");
@@ -263,12 +263,12 @@ fn value(matches: &clap::ArgMatches, id: &str) -> Option<String> {
 }
 
 /// Whether `matches` name their space, or the one `--from` takes files
-/// from, by an issue or PR: in the space argument or `--from`, or with
-/// `--pr` or `--issue` in its place.
-fn names_item(matches: &clap::ArgMatches) -> bool {
+/// from, by an issue, PR or set: in the space argument or `--from`, or
+/// with `--pr` or `--issue` in its place.
+fn names_resolved_space(matches: &clap::ArgMatches) -> bool {
     let item = |id: &str| {
         let value = matches.try_get_one::<SpaceArg>(id).ok().flatten();
-        matches!(value, Some(SpaceArg::Item(_)))
+        matches!(value, Some(SpaceArg::Item(_) | SpaceArg::Set(_)))
     };
     item("space")
         || item("workspace")

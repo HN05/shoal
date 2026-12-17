@@ -129,9 +129,9 @@ impl Typed {
                 let controlled = crate::client::spaces::list(paths, Question::Control).await?;
                 spaces::resumable(paths, controlled.into_workspaces()).await
             }
-            // An issue or PR names another space than the current one, which
-            // only the daemon's item lookup resolves.
-            _ if self.item_target => Ok(vec![]),
+            // An issue, PR or set names another space than the current one, which
+            // only the daemon resolves.
+            _ if self.daemon_resolves_target => Ok(vec![]),
             Target::BlockingWork => coordination::blocking_work(paths, &spaces).await,
             Target::Edits => {
                 let context =

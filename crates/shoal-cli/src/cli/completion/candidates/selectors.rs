@@ -76,7 +76,7 @@ impl Typed {
     ) -> Result<Vec<CompletionCandidate>> {
         let alone = owner.is_none();
         let named_repository = self.repository.is_some();
-        let kinds = match alone && self.item_target {
+        let kinds = match alone && self.daemon_resolves_target {
             true => known_without_context(kinds, named_repository),
             false => kinds,
         };
@@ -108,8 +108,8 @@ impl Typed {
     }
 }
 
-/// The `kinds` that complete while an issue or PR names the space the
-/// command acts in, which only the daemon's item lookup resolves: those
+/// The `kinds` that complete while an issue, PR or set names the space the
+/// command acts in, which only the daemon resolves: those
 /// that need no space, and items of a repository the command names.
 pub(in crate::cli::completion) fn known_without_context(
     kinds: Vec<Kind>,
