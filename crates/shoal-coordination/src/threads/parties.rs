@@ -1,4 +1,3 @@
-//! Who takes part in a thread and what each may do.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::reach::Question;
@@ -15,8 +14,7 @@ use crate::{
 };
 
 impl Coordination {
-    /// The kind of the thread or approval request `number`, which `caller`
-    /// reads; none when it is neither, or one the caller does not read.
+    /// None when it is neither, or one the caller does not read.
     pub async fn readable_item_kind(
         &self,
         daemon: &dyn Daemon,
@@ -42,8 +40,6 @@ impl Coordination {
         Ok(held.filter(|_| readable))
     }
 
-    /// The full number `number` names for `caller`: a bare number names a
-    /// thread of the caller's own space, which the user has none of.
     pub(crate) async fn thread_number(
         &self,
         daemon: &dyn Daemon,
@@ -62,8 +58,6 @@ impl Coordination {
         number.resolve(own)
     }
 
-    /// The thread `number` names for `caller`, which it must be able to
-    /// read.
     pub async fn readable_thread(
         &self,
         daemon: &dyn Daemon,
@@ -81,10 +75,6 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// The refusal of `thread` to `caller`, which does not read it: one
-    /// its command may ask to read the space the thread is numbered in,
-    /// unless it is a pending review's comment, which only its writer's
-    /// side reads.
     pub(super) async fn unread_thread(
         &self,
         daemon: &dyn Daemon,
@@ -102,9 +92,6 @@ impl Coordination {
             .await
     }
 
-    /// Whether `caller` reads `thread`: those that a space it reads took
-    /// part in, except a pending review's comment, which only its writer's
-    /// side reads.
     pub(super) async fn reads(
         &self,
         daemon: &dyn Daemon,
@@ -118,10 +105,6 @@ impl Coordination {
             .await
     }
 
-    /// Whether `caller` answers yes to `question` for a space that took
-    /// part in `thread`, as the space it is numbered in, its opener or
-    /// holder, now or earlier, a participant that linked it, or a space
-    /// that numbers it still.
     async fn reaches_party(
         &self,
         daemon: &dyn Daemon,
@@ -143,9 +126,6 @@ impl Coordination {
         Ok(false)
     }
 
-    /// Whether `caller` reads a thread a post of which sent the attached
-    /// file `file`, whose copy it then reads too, in whichever space it is
-    /// kept.
     pub async fn reads_posted_file(
         &self,
         daemon: &dyn Daemon,
@@ -163,9 +143,6 @@ impl Coordination {
         Ok(false)
     }
 
-    /// Whether `caller` reads `thread` as far as its posts are held: any
-    /// thread that holds none, and a pending review's comment for the user
-    /// and for a space that reaches the space that writes it.
     pub async fn reads_held(
         &self,
         daemon: &dyn Daemon,
@@ -178,18 +155,12 @@ impl Coordination {
                 self.reaches(daemon, caller, writer, Question::Control)
                     .await
             }
-            // The user or Shoal writes it, whose comments the user alone
-            // reads.
             (true, None) => Ok(caller.controls_every_space()),
         }
     }
 
-    /// The side of `thread` whose current party `caller` acts for: the
-    /// opener's for the space that opened it, the holder's for the space
-    /// that holds it or a space above that one, and for the user the
-    /// opener's side of a thread the user opened and else the holder's;
-    /// none for any other space. A holder takes no side of a thread that
-    /// holds its posts, which it has not heard of yet.
+    /// A holder takes no side of a thread that holds its posts, which it has
+    /// not heard of yet.
     async fn current_side(
         &self,
         daemon: &dyn Daemon,
@@ -213,12 +184,6 @@ impl Coordination {
         Ok(None)
     }
 
-    /// The side `caller` posts on in `thread`, which it reads: its own
-    /// side as the current opener or holder; else the opener's for an
-    /// earlier opener, the holder's for a space above the holder, the user
-    /// acting for it, or an earlier holder; else none, as a participant,
-    /// which controls a space that took part. Nobody but the opener's side
-    /// posts in a thread that holds its posts.
     pub(super) async fn posting_side(
         &self,
         daemon: &dyn Daemon,
@@ -245,9 +210,6 @@ impl Coordination {
         Ok(side)
     }
 
-    /// Refuse `caller` a participant's post in `thread`, which it reads,
-    /// unless it controls a space that took part in it: a space posts only
-    /// in the threads it, or a space below it, takes part in.
     async fn ensure_participates(
         &self,
         daemon: &dyn Daemon,
@@ -263,10 +225,6 @@ impl Coordination {
         Ok(())
     }
 
-    /// The side of `thread` whose current party `caller` acts for, which
-    /// forwards that side's role and resolves; refused for any other
-    /// caller, as one that may not control the holder, which names who
-    /// coordinates it.
     pub(super) async fn acting_side(
         &self,
         daemon: &dyn Daemon,
@@ -290,9 +248,6 @@ impl Coordination {
         })
     }
 
-    /// The space `caller` speaks as: one of this machine's, or one the hub
-    /// lists on another machine, as a coordinator there replying to a
-    /// thread of a space here.
     pub(super) async fn speaker(
         &self,
         daemon: &dyn Daemon,
@@ -304,8 +259,6 @@ impl Coordination {
         ))
     }
 
-    /// The space `id`, here or on another machine, by the number and name
-    /// it has there, or by its ID alone while the hub cannot be asked.
     pub(super) async fn named_space(&self, daemon: &dyn Daemon, id: SpaceId) -> ThreadSpace {
         match daemon
             .spaces()
@@ -320,8 +273,6 @@ impl Coordination {
         }
     }
 
-    /// Refuse `caller` resolving `thread` unless it is the opener's, or for
-    /// a thread Shoal opened the holder's; the user resolves any thread.
     pub(super) async fn ensure_resolves(
         &self,
         daemon: &dyn Daemon,
@@ -343,14 +294,10 @@ impl Coordination {
     }
 }
 
-/// Whether `caller`'s space is the holder of `thread` itself, rather than
-/// a space above it.
 fn holds(caller: &Caller, thread: &Thread) -> bool {
     thread.holder.is(&caller.space_id)
 }
 
-/// Refuse the holder's side of `thread` while it holds its posts, as a
-/// pending review's comment does until the review is submitted.
 fn ensure_reached(thread: &Thread) -> Result<()> {
     ensure!(
         !thread.held,

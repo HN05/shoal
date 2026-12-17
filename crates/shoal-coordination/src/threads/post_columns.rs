@@ -1,12 +1,10 @@
-//! How a post's record holds the surface it offers, an A2UI
-//! `createSurface` message whose shape that standard decides, and the
-//! answer it gives.
+//! A post's surface is an A2UI `createSurface` message, whose shape that
+//! standard decides.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use shoal_protocol::{surfaces::Surface, threads::Answer};
 
-/// What a post's record keeps of its [`Answer`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StoredAnswer {

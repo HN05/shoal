@@ -22,9 +22,6 @@ use crate::{
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// The outcome a finding's holder proposed for a reviewer's blocker,
-    /// which waits for the reviewer's or the user's agreement, and goes
-    /// with the thread.
     pub(crate) SettlingKind(StoredSettling) kind finding_settlements {
         const REFERENCES: &'static [Reference<StoredSettling>] = &[Reference::kind::<ThreadStateKind>(
             "thread",
@@ -45,9 +42,6 @@ shoal_store::stored_record! {
     samples = tests::settlings();
 }
 
-/// A proposed outcome: the thread, the post whose surface asks for the
-/// agreement, the outcome and the space that proposed it, which the
-/// agreement records as the resolver.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSettling {
     thread_id: i64,
@@ -56,8 +50,6 @@ pub(crate) struct StoredSettling {
     proposer: SpaceId,
 }
 
-/// An outcome that disputes a reviewer's finding, as a proposal's record
-/// keeps it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 pub(crate) enum StoredDisputed {
@@ -98,22 +90,16 @@ impl From<StoredDisputed> for Disputed {
     }
 }
 
-/// The action of the proposal's surface that agrees to the outcome.
 const AGREE: &str = "agree";
-/// The action that keeps the finding open.
 const DISAGREE: &str = "disagree";
 
-/// What an answer to a proposal's surface does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Answer {
-    /// Resolve the finding with the proposed outcome.
     Agree,
-    /// Keep the finding open and drop the proposal.
     Disagree,
 }
 
 impl Answer {
-    /// The answer the action `action` gives; none for another action.
     pub(super) fn of(action: &str) -> Option<Self> {
         match action {
             AGREE => Some(Self::Agree),
@@ -123,11 +109,8 @@ impl Answer {
     }
 }
 
-/// Whether settling `thread` from `side` with `outcome` waits for an
-/// agreement: the holder's settling of a reviewer's blocker by an outcome
-/// that disputes it. A `fixed` one the next review checks, and a
-/// `duplicate` leaves its original open. The user's settling never waits,
-/// `agrees_itself`.
+/// A `fixed` outcome needs none since the next review checks it, and a
+/// `duplicate` leaves its original open.
 pub(super) fn needs_agreement(
     thread: &Thread,
     side: Side,
@@ -140,9 +123,6 @@ pub(super) fn needs_agreement(
     blocker && disputes && side == Side::Holder && !agrees_itself
 }
 
-/// Whether `post` from the user, who `agrees_for_reviewers`, answers the
-/// surface of `thread`'s proposal, which the user then answers from the
-/// reviewer's side.
 pub(super) fn answers_for_reviewer(
     agrees_for_reviewers: bool,
     thread: &Thread,
@@ -154,7 +134,6 @@ pub(super) fn answers_for_reviewer(
     agrees_for_reviewers && answer.post.is_none_or(|answered| answered == settling.post)
 }
 
-/// The post that proposes `outcome` and asks the reviewer to agree.
 pub(super) fn proposal(outcome: &Outcome) -> NewPost {
     let text = format!(
         "Resolve this blocker as {}? It stays open until its reviewer or the user agrees.",
@@ -171,9 +150,6 @@ pub(super) fn proposal(outcome: &Outcome) -> NewPost {
 }
 
 impl Coordination {
-    /// Propose `outcome` for `thread` from its holder, `caller`'s space:
-    /// post the surface that asks its reviewer to agree, which wakes it,
-    /// and keep the thread open until an answer.
     pub(super) async fn propose_settlement(
         &self,
         daemon: &dyn Daemon,
@@ -205,8 +181,6 @@ impl Coordination {
     }
 }
 
-/// Record that the post `post_id` of the thread `thread_id` proposes
-/// `outcome` from the space `proposer`, replacing an earlier proposal.
 fn record(tx: &Write<'_>, thread_id: i64, post_id: i64, outcome: Disputed, proposer: SpaceId) {
     let settling = StoredSettling {
         thread_id,
@@ -217,7 +191,6 @@ fn record(tx: &Write<'_>, thread_id: i64, post_id: i64, outcome: Disputed, propo
     tx.put(&SettlingWriter::new(), settling);
 }
 
-/// Drop the proposal of the thread `thread_id`, if it has one.
 pub(super) fn clear(tx: &Write<'_>, thread_id: i64) {
     if tx
         .state()
@@ -228,7 +201,6 @@ pub(super) fn clear(tx: &Write<'_>, thread_id: i64) {
     }
 }
 
-/// The proposal of the thread `thread_id`, as threads show it.
 pub(super) fn shown(state: &State, thread_id: i64) -> Result<Option<Settling>> {
     let Some(settling) = state.get::<SettlingKind>(&ids::key(thread_id)) else {
         return Ok(None);
@@ -239,11 +211,8 @@ pub(super) fn shown(state: &State, thread_id: i64) -> Result<Option<Settling>> {
     }))
 }
 
-/// Settle `thread` as `post` from `poster` says when it answers the
-/// surface of the thread's proposal: an agreement resolves the thread with
-/// the proposed outcome, and a disagreement drops the proposal. The
-/// reviewer's agreement settles its review's finding with everything it was
-/// told, which the review then records; the user's needs no record.
+/// The reviewer's agreement settles its review's finding with everything
+/// it was told, which the review then records. The user's needs no record.
 pub(super) fn answered(
     tx: &Write<'_>,
     thread: &Thread,
@@ -271,9 +240,6 @@ pub(super) fn answered(
     }
 }
 
-/// Resolve `thread` with the outcome `settling` proposed, as `poster`
-/// agreed to; an agreement from a space is its review's to record, or to
-/// refuse.
 fn agree(
     tx: &Write<'_>,
     thread: &Thread,

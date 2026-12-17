@@ -5,7 +5,6 @@ use crate::threads::tests::{caller, open, send, tree};
 use crate::time::UnixTime;
 use shoal_daemon_base::signals::Wake;
 
-/// A thread of `space` held by `holder`, closed for `cause` by `resolver`.
 fn closed(space: &str, holder: &str, resolver: &str, cause: CloseCause) -> Thread {
     let space_of = |id: &str| ThreadSpace {
         id: SpaceId::from(id),

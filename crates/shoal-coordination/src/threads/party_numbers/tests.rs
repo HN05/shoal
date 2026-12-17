@@ -7,8 +7,6 @@ use crate::threads::tests::{caller, forward, open, send, tree};
 
 use super::StoredPartyNumber;
 
-/// The numbers the migration sample's threads take for the spaces that
-/// take part in them.
 pub(super) fn records() -> Vec<StoredPartyNumber> {
     [
         ("work", 2, 1),
@@ -25,15 +23,12 @@ pub(super) fn records() -> Vec<StoredPartyNumber> {
     .collect()
 }
 
-/// The item each of `spaces` numbers `thread` with, none for one that
-/// numbers it not.
 fn items(thread: &Thread, spaces: &[&SpaceId]) -> Vec<Option<u32>> {
     (spaces.iter())
         .map(|space| thread.number_of(space).map(|number| number.item))
         .collect()
 }
 
-/// The thread `caller` names by its own number `item`.
 async fn own(fixture: &Fixture, caller: &Caller, item: u32) -> Thread {
     (fixture.coordination)
         .thread(&**fixture, caller, ThreadNumber::Own(item))
@@ -48,8 +43,6 @@ async fn each_party_numbers_a_thread_with_its_own_next_number() {
     let down = open(&tree.fixture, &caller(&tree.parent), Some(&tree.child)).await;
     let up = open(&tree.fixture, &caller(&tree.child), None).await;
     assert_eq!(items(&down, &[parent, child]), [Some(1), Some(1)]);
-    // Each space's sequence counts the thread it holds, so the next one
-    // takes its second number on both sides.
     assert_eq!(items(&up, &[child, parent]), [Some(2), Some(2)]);
     assert_eq!(up.canonical(), up.number_of(child).unwrap());
 }
@@ -71,7 +64,6 @@ async fn a_forward_numbers_the_thread_for_its_new_party_and_changes_no_number() 
     let tree = tree().await;
     let fixture = &tree.fixture;
     let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
-    // The opener passes its role down to another space below it.
     let forwarded = forward(fixture, &caller(&tree.parent), &thread, Some(&tree.sibling))
         .await
         .unwrap();
@@ -95,8 +87,6 @@ async fn a_thread_outlives_the_space_it_was_opened_in_while_two_holders_remain()
         .write(move |tx| crate::threads::forget_space(tx, &parent))
         .await
         .unwrap();
-    // The child still names the thread by its number, which its next
-    // thread does not take.
     let kept = own(fixture, &caller(&tree.child), numbered.item).await;
     assert_eq!(kept.id, thread.id);
     let next = open(fixture, &caller(&tree.child), None).await;

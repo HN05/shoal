@@ -1,6 +1,3 @@
-//! Posts an agent makes in its conversation, through the turn it marks with
-//! the thread (see [`crate::chat_marks`]). Shoal records a prompt the user
-//! submits there as the user's reply.
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
@@ -20,18 +17,13 @@ use super::{
 };
 use crate::{model::Space, scope::Caller};
 
-/// The number of the thread of record ID `id`.
 pub fn number_of(state: &State, id: i64) -> Result<ItemNumber> {
     records::number(state, id)
 }
 
-/// The reply in the chat that a prompt without text, or one too long for
-/// its thread, records.
 const REPLIED: &str = "The user replied in the chat.";
 
-/// The post an agent makes in its chat: its turn's final `message`, kept
-/// to the length and characters of posts. Without one, as from an agent
-/// whose hook does not pass it, the post points to the chat.
+/// Some agents' hooks pass no message, so the post then points to the chat.
 fn in_chat(message: Option<&str>) -> NewPost {
     NewPost {
         text: chat_text(message, crate::alerts::WROTE_IN_CHAT),
@@ -39,8 +31,6 @@ fn in_chat(message: Option<&str>) -> NewPost {
     }
 }
 
-/// `message`, a turn's message or a prompt from the chat, kept to the
-/// length and characters of posts, or `fallback` without one.
 fn chat_text(message: Option<&str>, fallback: &str) -> String {
     let text: String = (message.unwrap_or_default().chars())
         .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
@@ -51,8 +41,6 @@ fn chat_text(message: Option<&str>, fallback: &str) -> String {
     }
 }
 
-/// The side of `thread` the space `id` posts from: the opener's when it
-/// opened the thread, the holder's while it holds it, else none.
 fn side_of(thread: &Thread, id: &SpaceId) -> Option<Side> {
     match (thread.opener, &thread.holder) {
         _ if thread.opener_id() == Some(id) => Some(Side::Opener),
@@ -61,8 +49,6 @@ fn side_of(thread: &Thread, id: &SpaceId) -> Option<Side> {
     }
 }
 
-/// The open threads whose last post from a side the space `space_id` made
-/// in its chat, each with that post, which a reply there answers.
 fn answered_in_chat(tx: &Write<'_>, space_id: &SpaceId) -> Result<Vec<(Thread, Post)>> {
     let read = tx.read();
     let open = records::query(&read, records::open_with_chat_posts(read.state(), space_id))?;
@@ -80,10 +66,6 @@ fn answered_in_chat(tx: &Write<'_>, space_id: &SpaceId) -> Result<Vec<(Thread, P
         .collect())
 }
 
-/// Record the user's reply in the chat of the space `space_id`, `prompt`
-/// when the hook passed it, to each post it made there that its thread
-/// waits on. The party the post went to loses its unread alert of it, or
-/// hears of the reply once it read it. Returns what follows.
 pub fn record_replies(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -97,7 +79,6 @@ pub fn record_replies(
         false => delivery::changed(),
     };
     for (thread, post) in answered {
-        // A post in a chat comes from a side, which only its parties take.
         let Some(side) = post.side.map(Side::other) else {
             continue;
         };
@@ -122,8 +103,6 @@ pub fn record_replies(
                 invited: &[],
             },
         )?;
-        // A prompt too long for the thread records only that the user
-        // replied, which the agent read in its chat.
         if records::ensure_fits(&records::reread(tx, thread.id)?).is_err() {
             records::replace_text(tx, reply_id, REPLIED)?;
         }
@@ -157,8 +136,6 @@ pub fn record_replies(
 }
 
 impl Coordination {
-    /// The thread `number` that the agent of `space`, as `caller`, marks
-    /// its turn to post in: an open one it opened or holds.
     pub async fn chat_post_thread(
         &self,
         daemon: &dyn Daemon,
@@ -167,8 +144,6 @@ impl Coordination {
         number: ThreadNumber,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
-        // The turn's post goes in from the side the space itself takes,
-        // which a space above the holder, posting with `send`, does not.
         ensure!(
             side_of(&thread, &space.id).is_some(),
             "{} posts in its chat only in a thread it opened or holds; post in thread {} with shoal send",
@@ -179,8 +154,6 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// Post `message`, the final message of a turn the agent of `space`
-    /// marked, in the thread of record ID `id`.
     pub async fn post_marked(
         &self,
         daemon: &dyn Daemon,

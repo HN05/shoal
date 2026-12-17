@@ -6,7 +6,6 @@ use shoal_protocol::{
 use super::{Party, read_by};
 use crate::alerts::AlertKind;
 
-/// What an alert of `kind` says to an agent and, in one line, to the user.
 #[derive(Debug, PartialEq)]
 pub(in crate::threads) struct Texts {
     pub(super) kind: AlertKind,
@@ -27,8 +26,6 @@ impl Texts {
         self
     }
 
-    /// `post`, the latest in `thread`, for the party on `to`, who answers
-    /// it.
     pub(super) fn post(thread: &Thread, post: &Post, to: Side) -> Self {
         let reader = Party::of(thread, to);
         let thread = &read_by(thread, reader.as_ref());
@@ -69,7 +66,6 @@ impl Texts {
         }
     }
 
-    /// `post` in `thread`, for the space `linker` that linked it.
     pub(super) fn linked(thread: &Thread, post: &Post, linker: &Party) -> Self {
         let thread = &read_by(thread, Some(linker));
         let text = format!(
@@ -91,8 +87,6 @@ impl Texts {
         }
     }
 
-    /// `thread`, which `forward` gave the new party on `side`, with what it
-    /// says.
     pub(in crate::threads) fn forwarded(thread: &Thread, forward: &Post, side: Side) -> Self {
         let reader = Party::of(thread, side);
         let thread = &read_by(thread, reader.as_ref());
@@ -131,7 +125,6 @@ impl Texts {
         }
     }
 
-    /// `thread`, into which `invite` brought `reader`, with what it says.
     pub(in crate::threads) fn invited(
         thread: &Thread,
         invite: &Post,
@@ -171,7 +164,6 @@ impl Texts {
         }
     }
 
-    /// `thread`, resolved as it is now, or reopened, by `by`, for `reader`.
     pub(in crate::threads) fn resolved(thread: &Thread, by: &str, reader: &Party) -> Self {
         let thread = &read_by(thread, Some(reader));
         let text = match &thread.resolution {
@@ -190,7 +182,6 @@ impl Texts {
         Self::notice(text)
     }
 
-    /// A notice about a thread, the same for an agent and the user.
     pub(in crate::threads) fn notice(text: String) -> Self {
         Self {
             kind: AlertKind::ThreadResolved,
@@ -201,9 +192,6 @@ impl Texts {
     }
 }
 
-/// The places in code and the edits `post` points at, each on lines of
-/// its own with its snippet or diff, naming the space whose worktree it is
-/// in unless that is `reader`'s.
 fn code_lines(post: &Post, reader: Option<&Party>) -> String {
     let mut lines = String::new();
     let elsewhere = |space: &ThreadSpace| reader != Some(&Party::Space(space.id.clone()));
@@ -227,9 +215,6 @@ fn code_lines(post: &Post, reader: Option<&Party>) -> String {
     lines
 }
 
-/// The size of the edits made for `thread` since the last post before
-/// `post` from its side, with the command that shows them; none without
-/// any.
 fn edits_since(thread: &Thread, post: &Post) -> Option<(EditSize, String)> {
     let speaking: Vec<&Post> = thread.posts.iter().filter(|post| post.speaks()).collect();
     let last = (speaking.iter().enumerate())
@@ -252,7 +237,6 @@ fn edits_since(thread: &Thread, post: &Post) -> Option<(EditSize, String)> {
     Some((size, command))
 }
 
-/// `lines` each on a line of its own, indented under a post.
 fn indented(lines: Vec<String>) -> String {
     lines
         .into_iter()
@@ -260,10 +244,9 @@ fn indented(lines: Vec<String>) -> String {
         .collect()
 }
 
-/// An agent's message of `body`, then the lines `actions` that answer it,
-/// then `tail`, which says how to reply and so always fits whole. Where
-/// they would pass the length of an agent's message, `body` is cut short,
-/// then whole lines of `actions`, each naming where to read the rest.
+/// `tail` says how to reply and so always fits whole. Past an agent
+/// message's length, `body` is cut short first, then whole lines of
+/// `actions`.
 fn fitted(
     thread: &Thread,
     body: String,
@@ -288,7 +271,6 @@ fn fitted(
     shoal_text::cut_bytes(format!("{body}{rest}{answering}{tail}"), max)
 }
 
-/// The first of `lines` that fit `room` bytes once indented under a post.
 fn whole_lines(lines: Vec<String>, room: usize) -> Vec<String> {
     let mut used = 0;
     let fits = |line: &String| {
@@ -298,13 +280,8 @@ fn whole_lines(lines: Vec<String>, room: usize) -> Vec<String> {
     lines.into_iter().take_while(fits).collect()
 }
 
-/// The least of a post's body an agent's message keeps, however long what
-/// follows it.
 const MIN_BODY: usize = 256;
 
-/// The reminder a space's agent reads with a post in `thread` to switch to
-/// it before working on it, which sends a workspace's edits to it and
-/// shows it `working`; nothing for the user.
 fn switch_reminder(thread: &Thread, reader: Option<&Party>) -> String {
     match reader {
         Some(Party::Space(_)) => format!(
@@ -315,7 +292,6 @@ fn switch_reminder(thread: &Thread, reader: Option<&Party>) -> String {
     }
 }
 
-/// What the party on `side` of `thread` does next.
 fn hint(thread: &Thread, side: Side) -> String {
     let number = thread.number;
     match (side, thread.kind) {

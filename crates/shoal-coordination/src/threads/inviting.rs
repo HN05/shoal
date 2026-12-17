@@ -1,4 +1,3 @@
-//! Inviting parties into a thread as participants, without a role.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
@@ -18,7 +17,6 @@ use super::{
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon, daemon::Records, scope::Caller};
 
-/// An invite to record: who invites whom, with what note.
 struct Invite {
     poster: Poster,
     invited: Vec<Holder>,
@@ -26,7 +24,6 @@ struct Invite {
 }
 
 impl Invite {
-    /// The post's text: the note, else one naming whom it invites.
     fn text(&self) -> String {
         match &self.note {
             Some(note) => note.clone(),
@@ -37,10 +34,6 @@ impl Invite {
         }
     }
 
-    /// Record the invite in the thread `id`, which must still be open, as a
-    /// post that takes no turn, link the thread for each invited party,
-    /// which numbers it, and tell each, then the others; the thread as it
-    /// is now.
     fn record(
         &self,
         tx: &Write<'_>,
@@ -92,10 +85,6 @@ impl Invite {
 }
 
 impl Coordination {
-    /// Bring the spaces `spaces` names, space 0 for the user, into the
-    /// thread `number` as participants, with `note` as the post that names
-    /// them: each numbers the thread, is woken, and hears its posts from
-    /// then on. `caller` must post in the thread and read each space.
     pub async fn invite_to_thread(
         &self,
         daemon: &dyn Daemon,
@@ -130,9 +119,6 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// The parties `spaces` names for `caller` to invite into `thread`:
-    /// the user for space 0, and else spaces of this machine the caller
-    /// reads, none of which takes part in the thread yet.
     async fn invitees(
         &self,
         daemon: &dyn Daemon,
@@ -165,8 +151,6 @@ impl Coordination {
         Ok(invited)
     }
 
-    /// The space `selector` names, which must be this machine's, since a
-    /// thread links only its own machine's spaces, and one `caller` reads.
     async fn invited_space(
         &self,
         daemon: &dyn Daemon,
@@ -191,7 +175,6 @@ impl Coordination {
     }
 }
 
-/// Whether `selector` names space 0, which stands for the user.
 pub(super) fn names_user(selector: &SpaceSelector) -> bool {
     match selector {
         SpaceSelector::Number(number) => number.get() == 0,

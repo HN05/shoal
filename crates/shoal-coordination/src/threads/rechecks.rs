@@ -8,19 +8,13 @@ use shoal_store::Write;
 
 use super::records;
 
-/// Where a surface that an answer was checked against stands in its thread.
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Offer {
-    /// It is still the latest surface its side posted, the only one that
-    /// takes actions.
     Latest,
-    /// Its side posted the surface `latest` since.
     Replaced { latest: i64 },
 }
 
-/// Where the surface of the post `answered`, which the side across from
-/// `side` offered in the thread `id`, stands now.
 pub(super) fn offer(tx: &Write<'_>, id: i64, side: Side, answered: i64) -> Result<Offer> {
     // Only Shoal's notices, which offer no surface, are ever deleted, so
     // the answered post stays among these.
@@ -35,8 +29,6 @@ pub(super) fn offer(tx: &Write<'_>, id: i64, side: Side, answered: i64) -> Resul
     })
 }
 
-/// Refuse the thread `id` for edits of `spaces` once it was resolved or
-/// one of them no longer takes part in it.
 pub(crate) fn ensure_receiving<'a>(
     tx: &Write<'_>,
     id: i64,
@@ -45,8 +37,6 @@ pub(crate) fn ensure_receiving<'a>(
     ensure_receives(&records::reread(tx, id)?, spaces)
 }
 
-/// Refuse `thread` for edits of `spaces` unless it is open and each of
-/// them takes part in it.
 pub(crate) fn ensure_receives<'a>(
     thread: &Thread,
     spaces: impl IntoIterator<Item = &'a SpaceId>,
@@ -66,8 +56,6 @@ pub(crate) fn ensure_receives<'a>(
     Ok(())
 }
 
-/// Who took each side of a thread when a caller checked the side it acts
-/// from.
 #[derive(Debug, Clone)]
 pub(super) struct Seen {
     holder: Holder,
@@ -83,8 +71,6 @@ impl Seen {
     }
 }
 
-/// Refuse `thread` once its `side` went to another party than `seen`
-/// names.
 pub(super) fn ensure_side_kept(thread: &Thread, side: Side, seen: &Seen) -> Result<()> {
     match side {
         Side::Holder => records::ensure_held_by(thread, &seen.holder),
@@ -100,7 +86,6 @@ pub(super) fn ensure_side_kept(thread: &Thread, side: Side, seen: &Seen) -> Resu
     }
 }
 
-/// Who opens `thread`.
 fn opener(thread: &Thread) -> (Sender, Option<SpaceId>) {
     (thread.opener, thread.opener_id().cloned())
 }

@@ -1,6 +1,5 @@
-//! How a thread's posts, forwards and resolutions reach the parties. Every
-//! alert about a thread names it as its subject, so withdrawing the thread
-//! takes back those still unread.
+//! Every alert about a thread names it as its subject, so withdrawing the
+//! thread takes back those still unread.
 use crate::{Coordination, daemon::Daemon};
 use shoal_store::{State, Write};
 
@@ -23,7 +22,6 @@ use shoal_daemon_base::signals::Wake;
 mod texts;
 pub(super) use texts::Texts;
 
-/// Whom an alert about a thread goes to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Party {
     User,
@@ -31,7 +29,6 @@ pub(super) enum Party {
 }
 
 impl Party {
-    /// The party the space `id` stands for: the user for space 0.
     pub(super) fn of_space(id: SpaceId) -> Self {
         match id.unless_root() {
             Some(id) => Self::Space(id),
@@ -53,7 +50,6 @@ impl Party {
         }
     }
 
-    /// The party on `side` of `thread`; none for Shoal.
     pub(super) fn of(thread: &Thread, side: Side) -> Option<Self> {
         match (side, thread.opener, &thread.holder) {
             (Side::Holder, _, Holder::User) => Some(Self::User),
@@ -64,7 +60,6 @@ impl Party {
         }
     }
 
-    /// Who sent `post`: its space, or the user; none for Shoal.
     pub(super) fn sender(post: &Post) -> Option<Self> {
         match (&post.space, post.sender) {
             (Some(space), _) => Some(Self::Space(space.id.clone())),
@@ -74,8 +69,6 @@ impl Party {
     }
 }
 
-/// An alert for a space on another machine, which goes up there from the
-/// space a thread is numbered in.
 #[derive(Debug, PartialEq)]
 pub struct Elsewhere {
     pub(super) to: SpaceId,
@@ -85,18 +78,14 @@ pub struct Elsewhere {
     files: Vec<shoal_protocol::files::SentFile>,
 }
 
-/// `thread` as `reader` numbers it, canonically for none.
 pub(super) fn read_by(thread: &Thread, reader: Option<&Party>) -> Thread {
     thread.clone().read_by(reader.and_then(Party::space))
 }
 
-/// The subject that names `thread` on its alerts.
 pub(super) fn subject(thread: &Thread) -> String {
     format!("thread/{}", thread.id)
 }
 
-/// An alert of `kind` about `thread` with `message`, sent by `post`'s
-/// sender, or by Shoal without a post.
 fn alert(thread: &Thread, post: Option<&Post>, kind: AlertKind, message: String) -> NewAlert {
     let (sender, about) = match post.map(|post| (post.sender, &post.space)) {
         Some((sender, Some(space))) => (
@@ -117,11 +106,9 @@ fn alert(thread: &Thread, post: Option<&Post>, kind: AlertKind, message: String)
     alert.with_files(post.map_or(&[], |post| &post.files))
 }
 
-/// Deliver `message` of `kind` about `thread` from `post` to `party`, the
-/// user in one line, in the caller's transaction; the alert's ID, none for
-/// a space on another machine or a thread that holds its posts. A space
-/// that takes no alert, as while it is being removed, is skipped and
-/// logged. Adds what follows the alert to `follow_ups`.
+/// Returns the alert's ID, none for a space on another machine or a thread
+/// that holds its posts. A space that takes no alert, as while it is being
+/// removed, is skipped and logged.
 pub(super) fn deliver(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -176,13 +163,11 @@ pub(super) fn deliver(
     }
 }
 
-/// Whether the space `id` is this machine's.
 fn here(state: &State, id: &SpaceId) -> bool {
     shoal_store::spaces::exists(state, id)
 }
 
-/// Take back the unread alerts about `thread` that `party` has; whether
-/// there were any.
+/// Returns whether there were any.
 pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<bool> {
     let recipient = match party {
         Party::User => None,
@@ -195,11 +180,6 @@ pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<
     ))
 }
 
-/// Deliver the newest post of `thread` to the current party of the side
-/// across from it, then of its own side when someone else posted for that
-/// party, or of both sides for a participant's post, and to the spaces
-/// that linked it, each once and none to its sender, recording on the post
-/// the alert that carried it to the side across.
 pub(super) fn deliver_post(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -209,8 +189,6 @@ pub(super) fn deliver_post(
     deliver_post_beyond(tx, outside, thread, Vec::new(), follow_ups)
 }
 
-/// [`deliver_post`] to all but the parties `told`, which heard of the post
-/// otherwise.
 pub(super) fn deliver_post_beyond(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -254,14 +232,11 @@ pub(super) fn deliver_post_beyond(
     Ok(())
 }
 
-/// The follow-ups of a change of threads, before what its alerts add: the
-/// waits for a post wake.
 pub(super) fn changed() -> FollowUps {
     FollowUps::wake(Wake::Threads)
 }
 
 impl Coordination {
-    /// Pass the thread's alert `elsewhere` up to its space's machine.
     pub(crate) async fn pass_up_thread_alert(&self, daemon: &dyn Daemon, elsewhere: Elsewhere) {
         let texts = elsewhere.texts;
         let workspace = texts.has_switch_reminder() && is_workspace(daemon, &elsewhere.to).await;

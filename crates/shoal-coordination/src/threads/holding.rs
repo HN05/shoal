@@ -6,11 +6,8 @@ use super::{party_numbers, records};
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 
 impl Coordination {
-    /// Keep the thread `number`, which `caller` reads, whatever its
-    /// holders, with `reason`, until `caller`'s party releases it: the
-    /// thread as the hold leaves it. A space of this machine numbers the
-    /// thread from then on, so it can still select the thread once every
-    /// space that numbered it is gone.
+    /// The caller's space numbers the thread from then on, so it can still
+    /// select the thread once every space that numbered it is gone.
     pub async fn hold_thread(
         &self,
         daemon: &dyn Daemon,
@@ -30,9 +27,7 @@ impl Coordination {
             .await
     }
 
-    /// Release the hold of `caller`'s party on the thread `number`, which
-    /// it reads: the thread as the release leaves it. The thread stays
-    /// until the removal of a space that numbers it ends it.
+    /// The thread stays until the removal of a space that numbers it ends it.
     pub async fn release_thread(
         &self,
         daemon: &dyn Daemon,

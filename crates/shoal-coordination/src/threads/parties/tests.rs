@@ -8,8 +8,6 @@ use crate::{
     threads::tests::{Tree, caller, finding, full, open, post, reading, send, tree},
 };
 
-/// The tree with a thread its child opened with its parent, which holds
-/// it, and a post in it.
 async fn child_thread() -> (Tree, Thread) {
     let tree = tree().await;
     let child = caller(&tree.child);

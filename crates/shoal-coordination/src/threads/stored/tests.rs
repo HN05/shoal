@@ -2,8 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A thread of each kind, one with each optional field present, and one
-/// resolved with each part of an outcome's details.
 pub(super) fn records() -> Vec<StoredThread> {
     let bare = |id, kind| StoredThread {
         id,
@@ -156,8 +154,6 @@ pub(super) fn records() -> Vec<StoredThread> {
     .collect()
 }
 
-/// A post with each optional field present, one that offers a surface,
-/// one that answers one, and one with none of them.
 pub(super) fn posts() -> Vec<StoredPost> {
     let bare = |id| StoredPost {
         id,

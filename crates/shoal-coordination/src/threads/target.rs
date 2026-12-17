@@ -1,8 +1,6 @@
 use anyhow::{Result, ensure};
 use shoal_protocol::threads::{Thread, ThreadNumber};
 
-/// The thread a post or a resolution is for: the number that names it, and
-/// the key a caller that holds the thread already expects it to have.
 #[derive(Debug, Clone, Copy)]
 pub struct ThreadTarget {
     pub number: ThreadNumber,
@@ -19,9 +17,8 @@ impl From<ThreadNumber> for ThreadTarget {
 }
 
 impl ThreadTarget {
-    /// Refuse `thread`, which the number names, where its key is not the
-    /// one expected: a new opener moved the thread the caller holds, and
-    /// another took its number.
+    /// A new opener may have moved the thread the caller holds, and another
+    /// thread may have taken its number.
     pub(super) fn check(&self, thread: &Thread) -> Result<()> {
         if let Some(expected) = self.expected {
             ensure!(

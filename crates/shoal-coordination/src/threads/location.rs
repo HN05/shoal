@@ -23,7 +23,6 @@ pub(crate) enum ThreadLocation {
 }
 
 impl Coordination {
-    /// Read a thread for an operation that must stay on this machine.
     pub(crate) async fn thread_anywhere(
         &self,
         daemon: &dyn Daemon,
@@ -57,8 +56,6 @@ fn keep_request_here(error: anyhow::Error) -> anyhow::Error {
     }
 }
 
-/// The thread `number`, which `caller` reads, from the machine of the hub
-/// that has its space.
 async fn thread_elsewhere(
     daemon: &dyn Daemon,
     caller: &Caller,
