@@ -165,7 +165,8 @@ record gives its running agent's `turn`, as the space counts them, and the
 
 `shoal/agents/interrupt` cancels the turn the space's agent runs. The agent
 keeps running and waits for its next prompt. Pass `expected`, with the
-`thread` and `turn` the space's record showed, to interrupt that turn only:
+`thread` and `turn` values of the space record's `agent`, unchanged, to
+interrupt that turn only:
 when the agent has moved to another thread or started another turn, the
 request fails with `not_found` and leaves the agent running. Stopping the
 agent and cancelling a request are separate.

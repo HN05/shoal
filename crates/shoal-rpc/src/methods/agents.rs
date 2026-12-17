@@ -2,14 +2,15 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use shoal_client::{agents, connection::Daemon};
 use shoal_protocol::{
+    item_numbers::ItemNumber,
     model::{InterruptedTurns, RunningAgent},
     protocol::{ErrorCode, ExpectedTurn},
     space_names::SpaceSelector,
+    threads::ThreadNumber,
 };
 
 use crate::{
     declaration::{Declaration, Effect, Method},
-    methods::threads::ThreadSelector,
     session::Context,
 };
 
@@ -50,13 +51,13 @@ pub struct Interrupt {
     pub expected: Option<Expected>,
 }
 
-/// The turn an interrupt is for.
+/// The turn an interrupt is for, as the space's agent record gave it.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Expected {
-    /// The thread the agent worked for, such as `s12/t3`.
-    pub thread: ThreadSelector,
-    /// The turn the agent was in, as the space's agent record gave it.
+    /// The record's `thread`, the thread the agent worked for.
+    pub thread: ItemNumber,
+    /// The record's `turn`, the turn the agent was in.
     pub turn: i64,
 }
 
@@ -75,7 +76,7 @@ impl Method for Interrupt {
         context: &Context<D>,
     ) -> anyhow::Result<InterruptedTurns> {
         let expected = (self.expected).map(|expected| ExpectedTurn {
-            thread: expected.thread.0,
+            thread: ThreadNumber::Full(expected.thread),
             turn: expected.turn,
         });
         agents::interrupt_turns(self.space, expected)

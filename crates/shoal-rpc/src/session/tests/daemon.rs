@@ -467,7 +467,14 @@ async fn an_interrupt_for_a_turn_no_agent_runs_leaves_the_space_alone() {
     let unguarded = user
         .result("shoal/agents/interrupt", json!({"space": fixture.space()}))
         .await;
-    let expected = json!({"thread": selector(&thread), "turn": "1"});
+    // The thread's number, which a space record's agent gives as an object
+    // of the fields a thread record carries at its top.
+    let number = json!({
+        "space_number": thread["space_number"],
+        "item": thread["item"],
+        "number": thread["number"],
+    });
+    let expected = json!({"thread": number, "turn": "1"});
     let guarded = user
         .call(
             "shoal/agents/interrupt",
