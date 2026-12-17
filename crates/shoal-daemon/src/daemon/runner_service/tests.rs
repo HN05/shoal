@@ -710,6 +710,34 @@ pub(super) async fn hold_the_builds_permit(fixture: &Fixture) -> crate::model::W
     other
 }
 
+/// `shoal queue` numbers a waiting job by its task space.
+#[tokio::test]
+async fn a_waiting_job_s_task_space_names_its_entry() {
+    let fixture = fixture(
+        vec![job("h1", 4, 1)],
+        "permit = \"builds\"\n[resources.builds]\n",
+    )
+    .await;
+    let manager = &fixture.manager;
+    hold_the_builds_permit(&fixture).await;
+    admit_and_claim(manager).await;
+    let waiting = job_entries(manager).await;
+    let space = waiting[0]
+        .space_id
+        .clone()
+        .expect("the job's entry names its space");
+    let task = (manager.spaces.space_with_task(&SpaceSelector::id(&space))).await;
+    let selector = shoal_selectors::Selector::from(task.unwrap().number).to_string();
+
+    let target = (manager.coordination).queue_target(&**manager, Caller::root(), &selector);
+
+    let target = target.await.unwrap();
+    let crate::model::QueueTarget::Entry(listed) = target else {
+        panic!("{selector} names no entry: {target:?}");
+    };
+    assert_eq!(listed.entry.id, waiting[0].id);
+}
+
 #[tokio::test]
 async fn a_job_waits_while_its_permit_pool_is_full() {
     let fixture = fixture(

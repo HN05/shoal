@@ -123,14 +123,19 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Located> {
-        let missing = match self.space(selector).await {
-            Ok(space) => return Ok(Located::Here(Box::new(space))),
-            Err(missing) => missing,
-        };
-        match daemon.hub().machine_of(selector).await {
-            Ok(Some((machine, listed))) => elsewhere(machine, listed),
-            _ => Err(missing),
-        }
+        let here = self.space(selector).await;
+        here_else_listed(daemon, selector, here, elsewhere).await
+    }
+
+    /// The space `selector` names here, else on another joined machine, a
+    /// task's included, for the queue entry that names it.
+    pub async fn space_with_task_anywhere(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<Located> {
+        let here = self.space_with_task(selector).await;
+        here_else_listed(daemon, selector, here, with_task_elsewhere).await
     }
 
     pub async fn space_by_id(&self, id: &SpaceId) -> Result<Space> {
@@ -249,12 +254,34 @@ pub(crate) fn found(state: &State, selector: &SpaceSelector) -> Option<Found> {
     })
 }
 
+/// The space `here` holds, else the one the hub lists on another machine
+/// as `there` takes it, else why `here` holds none.
+async fn here_else_listed(
+    daemon: &dyn Daemon,
+    selector: &SpaceSelector,
+    here: Result<Space>,
+    there: fn(Member, Listed) -> Result<Located>,
+) -> Result<Located> {
+    let missing = match here {
+        Ok(space) => return Ok(Located::Here(Box::new(space))),
+        Err(missing) => missing,
+    };
+    match daemon.hub().machine_of(selector).await {
+        Ok(Some((machine, listed))) => there(machine, listed),
+        _ => Err(missing),
+    }
+}
+
 /// Another machine's space `listed`, which `machine` runs, unless it is a
 /// task's, which stays on its machine.
 fn elsewhere(machine: Member, listed: Listed) -> Result<Located> {
     if let Some(task) = listed.space.task {
         return Err(task.refusal(listed.space.number));
     }
+    with_task_elsewhere(machine, listed)
+}
+
+fn with_task_elsewhere(machine: Member, listed: Listed) -> Result<Located> {
     Ok(Located::Elsewhere {
         space: Box::new(listed),
         machine: Box::new(machine),

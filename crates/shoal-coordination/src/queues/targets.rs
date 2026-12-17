@@ -50,13 +50,13 @@ fn listed_target(queues: &Queues, selector: &str) -> Option<QueueTarget> {
     Some(QueueTarget::Entry(Box::new(entry.clone())))
 }
 
-/// The space `selector` names on any joined machine, none for a selector
-/// that names no space.
+/// The space `selector` names on any joined machine, a task's included,
+/// none for a selector that names no space.
 async fn named_space(daemon: &dyn Daemon, selector: &str) -> Result<Option<Located>> {
     let Ok(space) = SpaceSelector::parse(selector) else {
         return Ok(None);
     };
-    match daemon.spaces().space_anywhere(&space).await {
+    match daemon.spaces().space_with_task_anywhere(&space).await {
         Ok(located) => Ok(Some(located)),
         Err(error) if Refusal::absent_space(&error).is_some() => Ok(None),
         Err(error) => Err(error),

@@ -47,6 +47,13 @@ impl Spaces for Recorded {
         Box::pin(async { Ok(Located::Here(Box::new(space?))) })
     }
 
+    fn space_with_task_anywhere<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Located>> {
+        self.space_anywhere(selector)
+    }
+
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>> {
         Box::pin(async move {
             let spaces = self.0.spaces.lock().unwrap().clone();

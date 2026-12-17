@@ -102,7 +102,8 @@ the seed worktree or its snapshot, so removing it leaves both.
 Only `shoal status` and `shoal log` act on a task space, and `shoal queue` on
 its entry. Every other request refuses it, naming its task, wherever it names
 the space: the selector resolver refuses a task's space, and only those two
-reads resolve through the one that takes it. No space takes it as its parent.
+reads and the queue's lookup of an entry resolve through the one that takes
+it. No space takes it as its parent.
 The daemon records it [hidden](#hidden-spaces). It sits below [the system
 space](#the-system-space), as the machine's own work.
 

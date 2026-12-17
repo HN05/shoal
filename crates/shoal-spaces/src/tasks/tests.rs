@@ -59,6 +59,21 @@ async fn only_a_read_selects_a_task_space() {
 }
 
 #[tokio::test]
+async fn a_queue_entry_s_lookup_selects_a_task_space_that_other_requests_refuse() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    for task in [SpaceTask::SeedBuild, SpaceTask::CiJob] {
+        let recorded = (manager.spaces).record_task(&repo.id, task).await.unwrap();
+        let selector = SpaceSelector::id(recorded.id());
+        let refused = (manager.spaces).space_anywhere(&*manager, &selector);
+        let refusal = format!("{:#}", refused.await.unwrap_err());
+        assert!(refusal.contains(task.label()), "{refusal}");
+        let located = (manager.spaces).space_with_task_anywhere(&*manager, &selector);
+        assert_eq!(located.await.unwrap().id(), recorded.id());
+    }
+}
+
+#[tokio::test]
 async fn a_task_space_is_recorded_hidden() {
     let manager = Fixture::new().await;
     let repo = manager.repository("repo").await;
