@@ -581,11 +581,11 @@ impl Agents {
         self.agent_queue.limit_to_room(&may_use);
     }
 
-    /// Stop each command paused for longer than [`PAUSE_LIMIT`], which may
+    /// Stop each command paused for longer than its pause limit, which may
     /// hold what the work it gave way to waits for, so neither waits for
     /// good. It runs again once it fits.
     fn end_long_pauses(&self) {
-        let pauses = (self.agent_queue).long_pauses(std::time::Instant::now(), PAUSE_LIMIT);
+        let pauses = (self.agent_queue).long_pauses(std::time::Instant::now());
         for id in self.agent_queue.end_pauses(pauses, PAUSED_TOO_LONG) {
             crate::log!("{PAUSED_TOO_LONG}: stopped {id}");
         }

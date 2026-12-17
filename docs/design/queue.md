@@ -534,9 +534,9 @@ resumes nor gives more back, so no pass undoes or stops a pause before it has
 freed anything. Once the reclaim ends, it gives what stays in RAM back by a
 stop, should higher-ranked work still need it.
 
-A pause lasts at most ten minutes, a fixed value. A paused command may hold
-what the work it gave way to waits for, such as a file lock, and only its stop
-frees that. It then stops, and runs again once it fits.
+A pause lasts at most its [pause limit](#which-commands-pause). A paused
+command may hold what the work it gave way to waits for, such as a file lock,
+and only its stop frees that. It then stops, and runs again once it fits.
 
 A paused command's resume ranks with what it still holds in RAM, so it never
 displaces that, nor the running command it gave way to.
@@ -551,11 +551,27 @@ holds leaves the work slice's working set, since those pages wait for its
 resume. The machine's reading needs no such step: it reads RAM, which those
 pages have left.
 
-Shoal needs no knowledge of which commands can pause. A command that exits
-with a failure after a pause runs again, as a stopped command does. A stop
-already assumes that every `shoal run` command runs again safely, and a pause
-never loses more than a stop. A frozen run may wake with its wall-clock guards
-expired, which is such a failure.
+A command that exits with a failure after a pause runs again, as a stopped
+command does. A stop already assumes that every `shoal run` command runs
+again safely. A frozen run may wake with its wall-clock guards expired, which
+is such a failure, and then loses both its pause and the time it ran.
+
+#### Which commands pause
+
+Shoal pauses a run only where its key's runs survive a pause, as the key's
+[record of runs](#runs) shows. Each run there keeps its pauses and whether it
+ended whole and failed. Of the runs that ended whole and without an OOM kill:
+
+- A key whose paused runs fail more often than its other runs never pauses.
+  Its runs stop instead, wherever a pause would have taken their memory.
+- A key's pause limit is ten minutes, a fixed value. Where a paused run
+  failed after a longer pause than any paused run of the key survived, the
+  limit is the longest pause a run survived instead. A key whose paused runs
+  all failed never pauses.
+
+Each holds once the key has three paused runs. Until then a pause risks
+nothing known, and lasts ten minutes. A key that stops pausing pauses again
+once its record of runs no longer keeps the paused runs that failed.
 
 `crates/shoal-agents/specs/pauses.qnt` models one command's pause across the
 daemon and its wrapper: the reclaim, resume, cancel, stop and a daemon
@@ -1758,16 +1774,16 @@ keep every run, so the two cover the same work.
 ### Runs
 
 Each run a key's [record of runs](#expected-memory) keeps also records the
-memory admission counted it at, how long each of its pauses for higher-ranked
-work lasted, and what Shoal stopped it for: protection, higher-ranked work
-where a pause frees nothing, a pause that outlasted its limit, or anything
-else, such as `shoal stop`. It also records whether it ran again after Shoal
-stopped the run before it, and whether it failed, which tell what a stop keeps
-of a run and how often a pause fails it, as [Pause or
-stop](protection.md#pause-or-stop) says. Beside its peak and duration, the
-estimate shows how far each prediction missed. A CI job records the estimate
-its job had as it ended, before its own run counts, which is the one admission
-read unless another run of the job ended in between.
+memory admission counted it at, how long each of its pauses lasted, and what
+Shoal stopped it for: protection, higher-ranked work where a pause frees
+nothing, a pause that outlasted its limit, or anything else, such as `shoal
+stop`. It also records whether it ran again after Shoal stopped the run before
+it, and whether it failed. These tell what a stop keeps of a run, as [Pause or
+stop](protection.md#pause-or-stop) says, and which runs pause and for how
+long, as [Which commands pause](#which-commands-pause) says. Beside its peak
+and duration, the estimate shows how far each prediction missed. A CI job
+records the estimate its job had as it ended, before its own run counts, which
+is the one admission read unless another run of the job ended in between.
 
 ### Curves
 

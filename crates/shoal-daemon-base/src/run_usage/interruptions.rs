@@ -1,5 +1,7 @@
 //! What stopping or pausing a key's runs costs them, as its recorded runs
 //! show. `docs/design/protection.md` says how an overrun weighs it.
+use std::time::Duration;
+
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::State;
 
@@ -17,6 +19,25 @@ pub struct Interruptions {
     /// How much more often a run fails after a pause than without one; none
     /// before enough paused runs.
     pub failed_by_pause: Option<f64>,
+    /// The longest pause a whole run survived, where a run failed after a
+    /// longer one; none before enough paused runs, or while no failure
+    /// shows that its runs survive pauses only so long.
+    pub survived_pause: Option<Duration>,
+}
+
+impl Interruptions {
+    /// How long a pause of a run may last, at most `fixed`: none where its
+    /// key's paused runs fail more often than its others, or survived no
+    /// pause, so the run stops rather than pauses.
+    pub fn pause_limit(&self, fixed: Duration) -> Option<Duration> {
+        if self.failed_by_pause.is_some_and(|risk| risk > 0.0) {
+            return None;
+        }
+        let limit = self
+            .survived_pause
+            .map_or(fixed, |survived| survived.min(fixed));
+        (!limit.is_zero()).then_some(limit)
+    }
 }
 
 /// What interrupting a run of `key` in `repository` costs, as its kept runs
@@ -31,6 +52,7 @@ fn of_runs(runs: &[StoredRun]) -> Interruptions {
     Interruptions {
         kept_by_stop: kept_by_stop(runs),
         failed_by_pause: failed_by_pause(runs),
+        survived_pause: survived_pause(runs),
     }
 }
 
@@ -66,6 +88,25 @@ fn failed_by_pause(runs: &[StoredRun]) -> Option<f64> {
         count => runs.iter().filter(|run| run.failed).count() as f64 / count as f64,
     };
     Some((rate(&paused) - rate(&unpaused)).max(0.0))
+}
+
+/// The longest pause that a whole run that succeeded survived, where a
+/// run failed after a longer pause.
+fn survived_pause(runs: &[StoredRun]) -> Option<Duration> {
+    let ended = (runs.iter()).filter(|run| run.whole && !run.oom_killed);
+    let paused: Vec<(u64, bool)> = ended
+        .filter_map(|run| Some((*run.pauses.iter().max()?, run.failed)))
+        .collect();
+    if paused.len() < ENOUGH {
+        return None;
+    }
+    let survived = (paused.iter())
+        .filter(|(_, failed)| !failed)
+        .map(|(longest, _)| *longest)
+        .max()
+        .unwrap_or(0);
+    let failed_longer = (paused.iter()).any(|(longest, failed)| *failed && *longest > survived);
+    failed_longer.then(|| Duration::from_secs(survived))
 }
 
 impl StoredRun {

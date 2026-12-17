@@ -5,8 +5,9 @@ use std::{cmp::Reverse, time::Duration};
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
-/// How long a pause lasts at most. A paused command may hold what the work
-/// it gave way to waits for, such as a file lock, so it then stops.
+/// How long a pause lasts at most, and shorter where a key's runs survive
+/// pauses only so long. A paused command may hold what the work it gave way
+/// to waits for, such as a file lock, so it then stops.
 pub const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// How far a machine can run over its plan, and for how long, before the
@@ -65,11 +66,10 @@ pub struct Run {
     pub stop_frees: u64,
     /// The bytes its pause frees, none where it cannot pause.
     pub pause_frees: Option<u64>,
+    /// How long its pause may last before it stops.
+    pub pause_limit: Duration,
     /// The share of its work its build tool keeps across a stop.
     pub kept: Share,
-    /// The risk that it fails after a pause, which loses its work as a stop
-    /// that keeps nothing does.
-    pub pause_risk: Share,
 }
 
 /// Running work other than the runs that the overrun may pause or stop,
@@ -197,13 +197,13 @@ fn stop_loses(run: &Run) -> Duration {
 }
 
 /// The work a pause of `run` loses: the time it waits until the others
-/// free room for it again, plus what it ran, weighted by the risk that it
-/// fails after the pause. One that would wait past the pause limit stops
+/// free room for it again. One that would wait past its pause limit stops
 /// there, losing that wait and its stop.
 fn pause_loses(overrun: &Overrun, run: &Run) -> Duration {
-    match freed_within(overrun, Some(&run.id)).filter(|wait| *wait < PAUSE_LIMIT) {
-        Some(wait) => wait.saturating_add(run.pause_risk.of(run.active)),
-        None => PAUSE_LIMIT.saturating_add(stop_loses(run)),
+    let limit = run.pause_limit;
+    match freed_within(overrun, Some(&run.id)).filter(|wait| *wait < limit) {
+        Some(wait) => wait,
+        None => limit.saturating_add(stop_loses(run)),
     }
 }
 

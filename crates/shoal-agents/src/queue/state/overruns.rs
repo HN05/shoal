@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_schedule::overrun::{Ending, Run, Share};
+use shoal_schedule::overrun::{Ending, PAUSE_LIMIT, Run, Share};
 
 use super::{AgentQueue, RunningMeasured};
 use crate::capacity::Activity;
@@ -77,8 +77,10 @@ fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_swap: u64) -> Run 
         active: run.active,
         stop_frees: frees,
         pause_frees: pauses.then_some(frees),
+        pause_limit: interruptions
+            .pause_limit(PAUSE_LIMIT)
+            .unwrap_or(PAUSE_LIMIT),
         kept: Share::new(interruptions.kept_by_stop.unwrap_or(0.0)),
-        pause_risk: Share::new(interruptions.failed_by_pause.unwrap_or(0.0)),
         id: run.id,
     }
 }

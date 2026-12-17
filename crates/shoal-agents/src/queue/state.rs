@@ -27,6 +27,7 @@ use shoal_daemon_base::run_usage::Interruptions;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
+use shoal_schedule::overrun::PAUSE_LIMIT;
 
 /// How long a waiting chat launch stays out of admission for the caller
 /// that records its chat, should the caller never attach it.
@@ -305,12 +306,19 @@ impl OneShot {
     }
 
     /// Whether higher-ranked work may pause it now: it runs on its
-    /// admission, unpaused, and its wrapper takes pauses.
+    /// admission, unpaused, its wrapper takes pauses, and its key's runs
+    /// survive them.
     fn pausable(&self) -> bool {
         self.admitted.borrow().is_some()
             && self.stop.is_some()
             && self.pause.is_some()
             && !self.pause_state.paused()
+            && self.pause_limit().is_some()
+    }
+
+    /// How long a pause of it may last, none where it never pauses.
+    fn pause_limit(&self) -> Option<Duration> {
+        self.interruptions.pause_limit(PAUSE_LIMIT)
     }
 
     /// Whether it still waits for admission. Cancelling a waiting run takes
@@ -371,12 +379,12 @@ pub struct Displaced {
 #[derive(Debug, PartialEq, Eq)]
 pub struct LongPauses(Vec<u64>);
 
-/// Of the `paused` runs, by request number and when each paused, those
-/// whose pause has lasted `limit` at `now`.
-fn expired_pauses(paused: &[(u64, Instant)], now: Instant, limit: Duration) -> Vec<u64> {
+/// Of the `paused` runs, by request number, when each paused and how long
+/// its pause may last, those whose pause has lasted that at `now`.
+fn expired_pauses(paused: &[(u64, Instant, Duration)], now: Instant) -> Vec<u64> {
     (paused.iter())
-        .filter(|(_, since)| now.saturating_duration_since(*since) >= limit)
-        .map(|(number, _)| *number)
+        .filter(|(_, since, limit)| now.saturating_duration_since(*since) >= *limit)
+        .map(|(number, ..)| *number)
         .collect()
 }
 
@@ -1308,14 +1316,17 @@ impl AgentQueue {
         true
     }
 
-    /// The commands whose pause has lasted `limit` at `now`, which
+    /// The commands whose pause has lasted its limit at `now`, which
     /// [`Self::end_pauses`] stops; this changes nothing.
-    pub fn long_pauses(&self, now: Instant, limit: Duration) -> LongPauses {
+    pub fn long_pauses(&self, now: Instant) -> LongPauses {
         let oneshots = self.oneshots.lock().unwrap();
-        let paused: Vec<(u64, Instant)> = (oneshots.runs.iter())
-            .filter_map(|(number, run)| Some((*number, run.pause_state.since()?)))
+        let paused: Vec<(u64, Instant, Duration)> = (oneshots.runs.iter())
+            .filter_map(|(number, run)| {
+                let limit = run.pause_limit().unwrap_or(Duration::ZERO);
+                Some((*number, run.pause_state.since()?, limit))
+            })
             .collect();
-        LongPauses(expired_pauses(&paused, now, limit))
+        LongPauses(expired_pauses(&paused, now))
     }
 
     /// Stop, for `reason`, the commands of `pauses` still paused, returning

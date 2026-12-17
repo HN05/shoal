@@ -187,6 +187,38 @@ fn a_run_admitted_as_its_margin_gave_way_keeps_the_room_it_had_as_its_estimate()
 }
 
 #[test]
+fn a_command_whose_paused_runs_fail_more_often_never_pauses() {
+    let queue = AgentQueue::default();
+    let (admission, _) = admitted_command(&queue, 8 * GIB, 6 * GIB);
+    admission.interrupts_at(Interruptions {
+        failed_by_pause: Some(0.3),
+        ..Interruptions::default()
+    });
+
+    let hold = queue.measured_hold(&admission.id());
+
+    assert_eq!(hold.map(|hold| hold.pausable), Some(false));
+    assert!(!queue.pause_measured(&admission.id(), "higher-ranked work"));
+}
+
+#[test]
+fn a_pause_stops_once_it_lasts_what_its_keys_runs_survived() {
+    let queue = AgentQueue::default();
+    let (admission, _) = admitted_command(&queue, 8 * GIB, 6 * GIB);
+    let survived = Duration::from_secs(120);
+    admission.interrupts_at(Interruptions {
+        survived_pause: Some(survived),
+        ..Interruptions::default()
+    });
+    let id = admission.id();
+    assert!(queue.pause_measured(&id, "higher-ranked work"));
+
+    let pauses = queue.long_pauses(Instant::now() + survived);
+
+    assert_eq!(queue.end_pauses(pauses, "too long"), [id]);
+}
+
+#[test]
 fn a_running_command_pushes_only_what_stays_in_ram_to_swap() {
     let queue = AgentQueue::default();
     let (admission, _) = admitted_command(&queue, 8 * GIB, 0);
@@ -203,11 +235,20 @@ fn a_running_command_pushes_only_what_stays_in_ram_to_swap() {
 fn only_pauses_that_lasted_the_limit_expire() {
     let start = Instant::now();
     let limit = Duration::from_secs(600);
-    let paused = [(1, start), (2, start + Duration::from_secs(300))];
+    let paused = [
+        (1, start, limit),
+        (2, start + Duration::from_secs(300), limit),
+        (
+            3,
+            start + Duration::from_secs(300),
+            Duration::from_secs(120),
+        ),
+    ];
     let at = |seconds| start + Duration::from_secs(seconds);
-    assert!(expired_pauses(&paused, at(599), limit).is_empty());
-    assert_eq!(expired_pauses(&paused, at(600), limit), [1]);
-    assert_eq!(expired_pauses(&paused, at(900), limit), [1, 2]);
+    assert!(expired_pauses(&paused, at(419)).is_empty());
+    assert_eq!(expired_pauses(&paused, at(420)), [3]);
+    assert_eq!(expired_pauses(&paused, at(600)), [1, 3]);
+    assert_eq!(expired_pauses(&paused, at(900)), [1, 2, 3]);
 }
 
 #[test]
@@ -219,11 +260,10 @@ fn a_command_paused_past_the_limit_stops() {
     // Still reclaiming, it is paused all the same, which the dispatcher
     // finds work in.
     assert!(queue.any_paused());
-    let limit = Duration::from_secs(600);
-    let pauses = queue.long_pauses(Instant::now(), limit);
+    let pauses = queue.long_pauses(Instant::now());
     assert!(queue.end_pauses(pauses, "too long").is_empty());
-    let later = Instant::now() + limit;
-    let pauses = queue.long_pauses(later, limit);
+    let later = Instant::now() + PAUSE_LIMIT;
+    let pauses = queue.long_pauses(later);
     assert_eq!(queue.end_pauses(pauses, "too long"), [id]);
 }
 

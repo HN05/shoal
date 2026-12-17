@@ -48,7 +48,7 @@ fn run(id: &str, ends_in: Option<u64>, gib: u64) -> Run {
         stop_frees: gib * GIB,
         pause_frees: None,
         kept: Share::NONE,
-        pause_risk: Share::NONE,
+        pause_limit: PAUSE_LIMIT,
     }
 }
 

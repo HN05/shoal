@@ -35,11 +35,17 @@ fn failed(run: StoredRun) -> StoredRun {
 }
 
 fn paused(run: StoredRun) -> StoredRun {
+    paused_for(30, run)
+}
+
+fn paused_for(seconds: u64, run: StoredRun) -> StoredRun {
     StoredRun {
-        pauses: vec![30],
+        pauses: vec![seconds],
         ..run
     }
 }
+
+const TEN_MINUTES: Duration = Duration::from_secs(600);
 
 #[test]
 fn a_stop_keeps_the_share_of_a_whole_run_its_reruns_no_longer_take() {
@@ -96,4 +102,109 @@ fn a_pause_risks_nothing_known_before_enough_paused_runs() {
     let runs = [paused(failed(ran(60))), paused(failed(ran(60))), ran(60)];
 
     assert_eq!(of_runs(&runs).failed_by_pause, None);
+}
+
+#[test]
+fn runs_survive_the_longest_pause_one_survived_once_a_longer_one_failed() {
+    let runs = [
+        paused_for(120, ran(600)),
+        paused_for(60, ran(600)),
+        paused_for(300, failed(ran(600))),
+        ran(600),
+        ran(600),
+        failed(ran(600)),
+    ];
+
+    let interruptions = of_runs(&runs);
+
+    assert_eq!(interruptions.survived_pause, Some(Duration::from_secs(120)));
+    assert_eq!(
+        interruptions.pause_limit(TEN_MINUTES),
+        Some(Duration::from_secs(120))
+    );
+}
+
+#[test]
+fn runs_pause_up_to_the_fixed_limit_while_no_failure_follows_a_longer_pause() {
+    let runs = [
+        paused_for(120, ran(600)),
+        paused_for(60, ran(600)),
+        paused_for(30, failed(ran(600))),
+        ran(600),
+        ran(600),
+        failed(ran(600)),
+    ];
+
+    let interruptions = of_runs(&runs);
+
+    assert_eq!(interruptions.survived_pause, None);
+    assert_eq!(interruptions.pause_limit(TEN_MINUTES), Some(TEN_MINUTES));
+}
+
+#[test]
+fn runs_that_fail_more_often_after_a_pause_never_pause() {
+    let runs = [
+        paused(failed(ran(60))),
+        paused(ran(60)),
+        paused(ran(60)),
+        ran(60),
+    ];
+
+    assert_eq!(of_runs(&runs).pause_limit(TEN_MINUTES), None);
+}
+
+#[test]
+fn runs_that_survived_no_pause_never_pause() {
+    let runs = [
+        paused(failed(ran(60))),
+        paused(failed(ran(60))),
+        paused(failed(ran(60))),
+        failed(ran(60)),
+    ];
+
+    let interruptions = of_runs(&runs);
+
+    assert_eq!(interruptions.failed_by_pause, Some(0.0));
+    assert_eq!(interruptions.pause_limit(TEN_MINUTES), None);
+}
+
+/// Whole runs, each paused for up to ten minutes or not, failed or not.
+fn key_runs() -> impl proptest::strategy::Strategy<Value = Vec<StoredRun>> {
+    use proptest::prelude::*;
+    let run = (proptest::option::of(0u64..900), proptest::bool::ANY).prop_map(|(pause, fails)| {
+        let run = match pause {
+            Some(seconds) => paused_for(seconds, ran(1200)),
+            None => ran(1200),
+        };
+        StoredRun {
+            failed: fails,
+            ..run
+        }
+    });
+    proptest::collection::vec(run, 0..12)
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn a_pause_lasts_no_longer_than_the_fixed_limit_or_a_survived_pause(runs in key_runs()) {
+        let interruptions = of_runs(&runs);
+        let Some(limit) = interruptions.pause_limit(TEN_MINUTES) else {
+            return Ok(());
+        };
+        proptest::prop_assert!(limit <= TEN_MINUTES && !limit.is_zero(), "{limit:?}");
+        proptest::prop_assert!(
+            interruptions.failed_by_pause.is_none_or(|risk| risk == 0.0),
+            "{interruptions:?}"
+        );
+        if let Some(survived) = interruptions.survived_pause {
+            let longest_survived = (runs.iter())
+                .filter(|run| !run.failed)
+                .filter_map(|run| run.pauses.iter().max())
+                .max();
+            proptest::prop_assert_eq!(Some(survived.as_secs()), longest_survived.copied());
+            proptest::prop_assert!(limit <= survived, "{limit:?} past {survived:?}");
+        }
+    }
 }

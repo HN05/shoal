@@ -198,9 +198,13 @@ least work, or else the one that frees the most:
   their median against that of its other whole runs, once each has three.
   Until then it is none.
 - A pause loses the time the run waits until the others' predicted ends free
-  room for it again, plus its own time weighted by how much more often its
-  key's runs fail after a pause than without one. A pause that would outlast
-  its ten-minute limit stops there, losing that wait and its stop.
+  room for it again. A pause that would outlast its [pause
+  limit](queue.md#which-commands-pause) stops there, losing that wait and its
+  stop.
+
+A run whose key's paused runs fail more often than its others never pauses,
+as [Which commands pause](queue.md#which-commands-pause) says, so the
+decision only stops it or rides the overrun out.
 
 A run predicted to end within the margin left is neither paused nor stopped:
 it frees its memory before the overrun hurts. Without a margin, as under

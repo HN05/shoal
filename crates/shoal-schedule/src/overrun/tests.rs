@@ -17,8 +17,8 @@ fn run(id: &str, active: u64, frees: u64) -> Run {
         active: minutes(active),
         stop_frees: frees * GIB,
         pause_frees: None,
+        pause_limit: PAUSE_LIMIT,
         kept: Share::NONE,
-        pause_risk: Share::NONE,
     }
 }
 
@@ -183,19 +183,18 @@ fn a_pause_that_would_outlast_its_limit_loses_to_a_stop() {
 }
 
 #[test]
-fn a_pause_likely_to_fail_loses_to_a_stop_the_tool_survives() {
-    let risky = Run {
-        kept: Share::new(0.9),
-        pause_risk: Share::new(0.8),
+fn a_pause_that_would_outlast_its_keys_limit_loses_to_a_stop() {
+    let short = Run {
+        pause_limit: minutes(2),
         ..pausable(run("old", 30, 3))
     };
     let others = vec![Ending {
-        ends_in: minutes(1),
+        ends_in: minutes(5),
         frees: 2 * GIB,
     }];
     let overrun = Overrun {
         others,
-        ..overrun(2, Margin::NONE, vec![risky])
+        ..overrun(2, Margin::NONE, vec![short])
     };
 
     assert_eq!(decide(&overrun), Response::Stop("old".into()));
@@ -231,18 +230,18 @@ fn any_runs() -> impl Strategy<Value = Vec<Run>> {
         0..60u64,
         0..8u64,
         prop::option::of(0..8u64),
-        (0.0..=1.0f64, 0.0..=1.0f64),
+        (0.0..=1.0f64, 1..=10u64),
     );
     prop::collection::vec(run, 0..5).prop_map(|runs| {
         (runs.into_iter().enumerate())
-            .map(|(id, (ends_in, active, frees, pause, (kept, risk)))| Run {
+            .map(|(id, (ends_in, active, frees, pause, (kept, limit)))| Run {
                 id: id.to_string().into(),
                 ends_in: ends_in.map(minutes),
                 active: minutes(active),
                 stop_frees: frees * GIB,
                 pause_frees: pause.map(|gib| gib * GIB),
+                pause_limit: minutes(limit),
                 kept: Share::new(kept),
-                pause_risk: Share::new(risk),
             })
             .collect()
     })
