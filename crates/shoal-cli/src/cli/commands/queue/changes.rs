@@ -10,7 +10,7 @@ use crate::{
         leaf::Prints,
         ui,
     },
-    model::{MachineEntry, QueueEntry},
+    model::{HeldBy, MachineEntry, QueueEntry},
     state::QueueKind,
 };
 use shoal_protocol::{
@@ -77,10 +77,7 @@ pub(super) async fn start_target<C: Prints<QueueEntry> + Prints<Granted>>(
     }
     let id = listed.entry.id.to_string();
     let entry = queue::start(&ctx.paths, id, machine).await?;
-    ctx.emit(
-        &format!("Starting {} from the agent queue", entry.name),
-        entry.clone(),
-    )?;
+    ctx.emit(&started_text(&entry), entry.clone())?;
     if starting.attach {
         return super::attach::started(ctx, &entry, &listed).await;
     }
@@ -93,6 +90,18 @@ fn ensure_no_machine(starting: &Starting) -> Result<()> {
         "--machine applies to a start or CI job that waits in the hub's pool"
     );
     Ok(())
+}
+
+/// What `shoal queue start` says of `entry`, which waits on where it
+/// waits for its seed build, which started instead.
+fn started_text(entry: &QueueEntry) -> String {
+    let name = &entry.name;
+    match entry.held_by() {
+        Some(HeldBy::SeedBuild) => format!(
+            "Starting the seed build {name} waits for; {name} starts once the build publishes its snapshot"
+        ),
+        _ => format!("Starting {name} from the agent queue"),
+    }
 }
 
 /// Have the command carry an approval of its start ahead of the queue
@@ -211,3 +220,6 @@ fn require_scope_token(ctx: &Context) -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
