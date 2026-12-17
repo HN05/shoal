@@ -549,15 +549,6 @@ pub fn added_to_pool(pool: u64, margin: u64) -> u64 {
     pooled_margin([pool, margin]).saturating_sub(pool)
 }
 
-/// What a running build whose margin has `margin` left gives back of the
-/// reserve that running builds' margins pooled into `pool` take, once it
-/// ends or gives its memory back.
-pub fn released_from_pool(pool: u64, margin: u64) -> u64 {
-    let mut rest = PooledMargins::of([pool]);
-    rest.remove([margin]);
-    pool.saturating_sub(rest.pool())
-}
-
 /// What a build expected to use `expected` bytes, `margin` of them for how
 /// far its predictions miss, that holds `using` has yet to use of its
 /// margin, which it uses last.

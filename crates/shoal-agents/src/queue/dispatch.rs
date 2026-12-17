@@ -673,7 +673,7 @@ impl Agents {
         limits.won = work.won(&slots, &held);
         let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
-            let counted = (budget.agent, limits.cap, limits.margin_pool);
+            let counted = (budget.agent, limits.cap);
             ranked = self.memory_givers(daemon, now, counted).await?;
         }
         let shedding = (self.agent_queue.controlled_runs().iter())

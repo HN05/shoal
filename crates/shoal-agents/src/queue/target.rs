@@ -15,8 +15,12 @@ use std::{
 pub struct Giver {
     pub work: Giving,
     pub band: Band,
-    /// What it holds now and has yet to use.
+    /// What it holds now and has yet to use, beside its margin.
     pub cost: u64,
+    /// What it has yet to use of its margin, which the running builds'
+    /// pooled reserve holds: giving its memory back frees only what that
+    /// releases of the pool.
+    pub margin: u64,
     /// How long until it is predicted to end, none while that is unknown,
     /// and once it ran past that.
     pub ends_in: Option<Duration>,
@@ -32,6 +36,7 @@ impl Giver {
             work,
             band,
             cost,
+            margin: 0,
             ends_in: None,
             settling: false,
         }
@@ -80,6 +85,68 @@ pub struct Budget {
     /// them.
     kept: Vec<Giver>,
     displaced: Vec<Giver>,
+    /// What the margins of the givers that keep no memory release of the
+    /// running builds' pool.
+    released: Released,
+}
+
+/// The running builds' margins pooled into `pool`, and of those the margins
+/// of the givers not placed or displaced, by the sum of their squares:
+/// together they release what the pool loses without them.
+#[derive(Debug, Clone, Copy, Default)]
+struct Released {
+    pool: u64,
+    giving: u128,
+}
+
+impl Released {
+    /// What margins whose squares sum to `giving` release of the pool.
+    fn by(self, giving: u128) -> i128 {
+        let pool = u128::from(self.pool);
+        let rest = (pool * pool).saturating_sub(giving).isqrt();
+        i128::try_from(pool.saturating_sub(rest)).unwrap_or(i128::MAX)
+    }
+
+    fn now(self) -> i128 {
+        self.by(self.giving)
+    }
+
+    /// What the release loses once `margins` keep their memory.
+    fn if_kept(self, margins: impl IntoIterator<Item = u64>) -> i128 {
+        self.now() - self.by(self.giving.saturating_sub(squares(margins)))
+    }
+
+    /// What the release gains once `margins` give their memory back.
+    fn if_given(self, margins: impl IntoIterator<Item = u64>) -> i128 {
+        self.by(self.giving.saturating_add(squares(margins))) - self.now()
+    }
+
+    fn keep(&mut self, margins: impl IntoIterator<Item = u64>) -> i128 {
+        let margins: Vec<u64> = margins.into_iter().collect();
+        let lost = self.if_kept(margins.iter().copied());
+        self.giving = self.giving.saturating_sub(squares(margins));
+        lost
+    }
+
+    fn give(&mut self, margins: impl IntoIterator<Item = u64>) -> i128 {
+        let margins: Vec<u64> = margins.into_iter().collect();
+        let gained = self.if_given(margins.iter().copied());
+        self.giving = self.giving.saturating_add(squares(margins));
+        gained
+    }
+}
+
+fn squares(margins: impl IntoIterator<Item = u64>) -> u128 {
+    (margins.into_iter()).fold(0, |sum, margin| {
+        sum.saturating_add(u128::from(margin) * u128::from(margin))
+    })
+}
+
+/// The sum of `givers`' costs beside their margins.
+fn costs<'a>(givers: impl IntoIterator<Item = &'a Giver>) -> i128 {
+    (givers.into_iter())
+        .map(|giver| i128::from(giver.cost))
+        .sum()
 }
 
 impl Budget {
@@ -88,7 +155,11 @@ impl Budget {
     /// stop order, hold. Of the givers of one band, those that lose least
     /// by a stop give their memory back first.
     pub fn new((free, deficit): (u64, u64), mut givers: Vec<Giver>) -> Self {
-        let held = (givers.iter().map(|giver| i128::from(giver.cost))).sum::<i128>();
+        let held = costs(&givers);
+        let released = Released {
+            pool: 0,
+            giving: squares(givers.iter().map(|giver| giver.margin)),
+        };
         givers.reverse();
         givers.sort_by_key(|giver| std::cmp::Reverse(giver.band));
         Self {
@@ -99,7 +170,16 @@ impl Budget {
             placed: Vec::new(),
             kept: Vec::new(),
             displaced: Vec::new(),
+            released,
         }
+    }
+
+    /// The budget beside running builds whose margins pool into `pool`,
+    /// which the givers' margins release memory of.
+    pub fn pooled(mut self, pool: u64) -> Self {
+        self.released.pool = pool;
+        self.left += self.released.now();
+        self
     }
 
     /// Take `cost` for a waiting entry of `band` as [`Self::claim`] does,
@@ -131,9 +211,7 @@ impl Budget {
         let (kept, givers): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.givers).into_iter())
             .partition(|giver| giver.guarded(runs_for));
         self.givers = givers.into();
-        self.left -= (kept.iter())
-            .map(|giver| i128::from(giver.cost))
-            .sum::<i128>();
+        self.left -= costs(&kept) + self.released.keep(kept.iter().map(|giver| giver.margin));
         self.kept.extend(kept);
         let (kept, placed): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.placed).into_iter())
             .partition(|giver| giver.guarded(runs_for));
@@ -175,10 +253,13 @@ impl Budget {
     /// band and least loss first, until more than `cost` is left, where
     /// all of them together leave that much; returns whether they do.
     fn take_back(&mut self, band: Band, cost: i128) -> bool {
-        let below = (self.placed.iter())
+        let below: Vec<&Giver> = (self.placed.iter())
             .filter(|giver| giver.band < band)
-            .map(|giver| i128::from(giver.cost))
-            .sum::<i128>();
+            .collect();
+        let below = costs(below.iter().copied())
+            + self
+                .released
+                .if_given(below.iter().map(|giver| giver.margin));
         if self.left + below <= cost {
             return false;
         }
@@ -191,7 +272,7 @@ impl Budget {
                 return false;
             };
             let giver = self.placed.remove(at);
-            self.left += i128::from(giver.cost);
+            self.left += i128::from(giver.cost) + self.released.give([giver.margin]);
             self.displaced.push(giver);
         }
         true
@@ -206,6 +287,7 @@ impl Budget {
         let (below, kept) = (std::mem::take(&mut self.placed).into_iter())
             .partition::<Vec<_>, _>(|giver| giver.band < band);
         self.placed = kept;
+        self.released.give(below.iter().map(|giver| giver.margin));
         self.displaced.extend(below);
         self.left = self.left.min(0);
     }
@@ -247,8 +329,8 @@ impl Budget {
     /// what is free beside the running work, before any of it gives
     /// memory back.
     pub fn kept_free(&self) -> i128 {
-        let unplaced = (self.givers.iter()).map(|giver| i128::from(giver.cost));
-        self.left - unplaced.sum::<i128>()
+        let margins = self.givers.iter().map(|giver| giver.margin);
+        self.left - costs(&self.givers) - self.released.if_kept(margins)
     }
 
     fn left(&self) -> u64 {
@@ -264,10 +346,10 @@ impl Budget {
                 self.givers.push_front(giver);
                 return;
             }
-            let cost = i128::from(giver.cost);
+            let cost = i128::from(giver.cost) + self.released.if_kept([giver.margin]);
             match cost <= self.left - self.headroom + self.overrun {
                 true => {
-                    self.left -= cost;
+                    self.left -= i128::from(giver.cost) + self.released.keep([giver.margin]);
                     self.placed.push(giver);
                 }
                 false => self.displaced.push(giver),

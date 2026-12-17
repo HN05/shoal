@@ -169,10 +169,14 @@ estimate keeps its whole margin, so its runs calibrate it as before.
 
 Whatever counts memory a running build frees counts its margin as only what
 it releases of the pool: its end in [Bookings](#bookings), and its pause or
-stop in [Work that gives memory back](#work-that-gives-memory-back). Swap on
-disk covers the pool rather than the sum of the margins. A build the pass
-leaves out, as a stopped run before healthy readings recover, does not join
-the pool.
+stop in [Work that gives memory back](#work-that-gives-memory-back). Several
+commands that give their memory back together release what the pool loses
+without all of them, more than each would alone. Swap on disk covers the pool
+rather than the sum of the margins. A build the pass leaves out, as a stopped
+run before healthy readings recover, does not join the pool. A booking counts
+the booked build, and a build passing it, at its whole margin, since the
+builds that end by the booking leave a smaller pool, beside which a margin
+adds more.
 
 Pooling lets a machine partly busy with long builds start more beside them,
 and grants their jobservers more tokens. A replay of a day on a 24 GiB

@@ -138,21 +138,22 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
 
 #[test]
 fn a_command_gives_what_it_holds_and_has_yet_to_use() {
+    let gives = |run: &RunningMeasured| command_gives(run).map(|gives| gives.beside_margin);
     assert_eq!(
-        command_gives(&command(8 * GIB, 2 * GIB, PauseState::Running), 0),
+        gives(&command(8 * GIB, 2 * GIB, PauseState::Running)),
         Some(8 * GIB)
     );
     // Past its estimate, it gives what it holds.
     assert_eq!(
-        command_gives(&command(GIB, 3 * GIB, PauseState::Running), 0),
+        gives(&command(GIB, 3 * GIB, PauseState::Running)),
         Some(3 * GIB)
     );
     // Paused, it gives what stays in RAM, once its reclaim showed that.
     let since = std::time::Instant::now();
     let paused = command(8 * GIB, GIB, PauseState::Paused { since });
-    assert_eq!(command_gives(&paused, 0), Some(GIB));
+    assert_eq!(gives(&paused), Some(GIB));
     let reclaiming = command(8 * GIB, 6 * GIB, PauseState::Reclaiming { since });
-    assert_eq!(command_gives(&reclaiming, 0), None);
+    assert_eq!(command_gives(&reclaiming), None);
 }
 
 /// A running command that has run for `active` minutes of the `runs_for`
@@ -176,7 +177,7 @@ fn finishing() -> Band {
 
 #[test]
 fn a_command_gives_way_with_the_time_it_has_left() {
-    let giver = CommandGiver::of(&timed(6, 10, false), 0)
+    let giver = CommandGiver::of(&timed(6, 10, false))
         .map(|command| command.giver(&"command".into(), finishing()));
 
     let giver = giver.expect("a running command gives its memory back");
@@ -188,7 +189,7 @@ fn a_command_gives_way_with_the_time_it_has_left() {
 #[test]
 fn a_command_that_overran_the_booking_it_passed_gives_way_to_any_claim() {
     let band = |run: &RunningMeasured| {
-        CommandGiver::of(run, 0).map(|command| command.giver(&"command".into(), finishing()).band)
+        CommandGiver::of(run).map(|command| command.giver(&"command".into(), finishing()).band)
     };
 
     assert_eq!(band(&timed(12, 10, true)), Some(Band::Unranked));
@@ -211,7 +212,7 @@ fn a_command_too_young_to_have_shown_its_size_settles() {
         ..command(4 * GIB, GIB, PauseState::Running)
     };
     let giver =
-        CommandGiver::of(&young, 0).map(|command| command.giver(&"command".into(), finishing()));
+        CommandGiver::of(&young).map(|command| command.giver(&"command".into(), finishing()));
 
     assert!(giver.is_some_and(|giver| giver.settling));
 }
@@ -223,18 +224,18 @@ fn a_command_started_by_hand_gives_nothing_back() {
         ..command(4 * GIB, GIB, PauseState::Running)
     };
 
-    assert_eq!(CommandGiver::of(&started, 0), None);
+    assert_eq!(CommandGiver::of(&started), None);
 }
 
-/// Beside another running build with a 3 GiB margin, the two pool into
-/// 5 GiB, so a command's stop frees only the 2 GiB its 4 GiB margin
-/// releases of that, beside what it has yet to use of its median.
+/// A command's margin it has yet to use goes apart from the rest of what
+/// it gives, since the running builds' pooled reserve holds it.
 #[test]
-fn a_command_gives_back_only_what_its_margin_releases_of_the_pool() {
+fn a_command_gives_its_unused_margin_apart() {
     let run = RunningMeasured {
         margin: 4 * GIB,
-        ..command(10 * GIB, GIB, PauseState::Running)
+        ..command(10 * GIB, 8 * GIB, PauseState::Running)
     };
-    assert_eq!(command_gives(&run, 5 * GIB), Some(8 * GIB));
-    assert_eq!(command_gives(&run, 4 * GIB), Some(10 * GIB));
+    let gives = command_gives(&run).unwrap();
+    // It has 2 GiB left to use, all of it its margin's.
+    assert_eq!((gives.beside_margin, gives.margin), (8 * GIB, 2 * GIB));
 }

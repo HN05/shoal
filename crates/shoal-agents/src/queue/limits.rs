@@ -1186,7 +1186,7 @@ impl Target {
         let budget = limits.budget.map(|budget| {
             let givers = limits.givers.clone();
             (
-                Budget::new((budget.free, budget.deficit), givers),
+                Budget::new((budget.free, budget.deficit), givers).pooled(limits.margin_pool),
                 budget.agent,
             )
         });

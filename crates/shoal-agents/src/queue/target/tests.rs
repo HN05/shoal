@@ -424,3 +424,29 @@ fn a_won_claim_that_swaps_which_giver_falls_out_displaces() {
         Ok(true)
     );
 }
+
+/// Two commands each holding 1 GiB, beside an unused 6 GiB margin, pool
+/// their margins into about 8.5 GiB. One alone releases only 2.5 GiB of
+/// that, but both together release all of it: with 1 GiB free, a
+/// higher-ranked 9 GiB claim fits once both give their memory back.
+#[test]
+fn givers_together_release_all_their_margins_free_of_the_pool() {
+    let with_margin = |id| Giver {
+        margin: 6 * GIB,
+        ..run(id, finishing(), GIB)
+    };
+    let pool = crate::capacity::pooled_margin([6 * GIB, 6 * GIB]);
+    let budget = || Budget::new((GIB, 0), vec![with_margin("a"), with_margin("b")]).pooled(pool);
+
+    let mut both = budget();
+    assert_eq!(both.claim(checking(), 9 * GIB), Ok(()));
+    assert_eq!(displaced(both).len(), 2);
+
+    // A claim that one giver's release meets displaces only that one.
+    let mut one = budget();
+    assert_eq!(one.claim(checking(), 4 * GIB), Ok(()));
+    assert_eq!(displaced(one).len(), 1);
+
+    // What every giver keeps leaves the free memory alone.
+    assert_eq!(budget().kept_free(), i128::from(GIB));
+}
