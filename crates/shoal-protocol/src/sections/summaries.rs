@@ -1,7 +1,7 @@
 use crate::edits::EditAuthor;
 use crate::forge::ci::JobState;
 
-use super::{Content, Summary};
+use super::{Content, Sessions, Summary};
 
 impl Content {
     /// What an overview says of the section; none when it holds nothing.
@@ -44,7 +44,7 @@ impl Content {
                     + usize::from(leases.containers.is_some());
                 count(held, 0)
             }
-            Self::Session(sessions) => count(sessions.sessions.sessions.len(), 0),
+            Self::Session(sessions) => sessions.summary(),
             // Left-running processes or a recorded turn are usage too, once
             // every execution has exited.
             Self::Usage(usage) => {
@@ -107,6 +107,26 @@ impl Content {
 }
 
 /// `count` items, `noted` of them needing attention; none when empty.
+impl Sessions {
+    /// How many sessions its agents reported; with none, whether its
+    /// agent still has a state to show, such as a queued launch.
+    fn summary(&self) -> Option<Summary> {
+        let pending = self.turn.is_some()
+            || self.sleep.is_some()
+            || self.wake_at.is_some()
+            || self.asleep.is_some()
+            || self.restart.is_some()
+            || self.queued.is_some()
+            || self.turn_retry.is_some()
+            || self.proxy_retry.is_some();
+        count(self.sessions.sessions.len(), 0).or_else(|| {
+            pending.then(|| Summary::Text {
+                text: "no sessions yet".to_owned(),
+            })
+        })
+    }
+}
+
 fn count(count: usize, noted: usize) -> Option<Summary> {
     (count > 0).then_some(Summary::Count { count, noted })
 }

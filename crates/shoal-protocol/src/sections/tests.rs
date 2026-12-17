@@ -261,3 +261,21 @@ fn a_chat_s_fields_keep_the_worktrees_it_reads_but_not_the_root_parent() {
     assert_eq!(reads, ["worktree 2"]);
     assert!(fields.worktree.is_none());
 }
+
+#[test]
+fn a_session_section_with_an_agent_state_but_no_sessions_still_sums_up() {
+    assert!(Content::Session(Box::default()).summary().is_none());
+    let queued = Sessions {
+        queued: Some(
+            serde_json::from_value(json!({
+                "id": "e1", "kind": "launch", "repository_id": "r", "name": "ui",
+                "agent": "claude", "issue_title": null, "state": "queued", "position": 3,
+                "created_at": 0, "space_id": null,
+            }))
+            .unwrap(),
+        ),
+        ..Sessions::default()
+    };
+    let summary = Content::Session(Box::new(queued)).summary();
+    assert_eq!(text(summary).as_deref(), Some("no sessions yet"));
+}
