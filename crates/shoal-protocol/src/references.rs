@@ -201,17 +201,11 @@ fn rendered_plain(text: &str, mentions: &[&Mention]) -> String {
     })
 }
 
-/// `text` with each `[[selector]]` that a mention of `mentions` stands for
-/// written by a key that names it among the texts one alert quotes, which
-/// `quoted` holds the mentions of: its whole selector, so that two writers'
-/// `[[t5]]` stay two threads, followed by `~2`, `~3` and so on where an
-/// earlier quoted text kept another snapshot by that selector. It closes a
-/// fence it leaves open, and ends its paragraph after a backtick that pairs
-/// with none, so that it is code exactly where it was after the alert
-/// writes another text after it; [`labelled`] writes it after its author.
-/// It escapes each `[[selector]]` none of `mentions` stands for, so that a
-/// key the alert gives another text's reference cannot name it. Adds the
-/// mentions it writes to `quoted`.
+/// `text`, one of the texts an alert quotes, with each reference a mention
+/// of `mentions` stands for keyed by its whole selector, followed by `~2`,
+/// `~3` and so on for another snapshot by that selector, and each other
+/// `[[selector]]` escaped. It is code exactly where it was, whatever the
+/// alert writes after it. Adds the mentions it keys to `quoted`.
 pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> String {
     let keys: Vec<(&str, String)> = (mentions.iter())
         .map(|mention| (mention.written.as_str(), quoted_key(mention, quoted)))
