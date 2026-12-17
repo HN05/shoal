@@ -1,5 +1,3 @@
-//! Delivering requests and decisions: messages to the spaces that decide or
-//! made a request, and notifications for the user.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -16,8 +14,6 @@ use crate::{
 };
 
 impl Coordination {
-    /// Tell the decider of a withdrawn request that it needs no decision:
-    /// the coordinating agent it was routed to, or else the user.
     pub(crate) async fn announce_withdrawal(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let message = request.withdrawal_notification();
         if let Some(decider) = &request.decider
@@ -45,7 +41,6 @@ impl Coordination {
         .await;
     }
 
-    /// Failure only logs; the decision stands.
     pub(crate) async fn tell_requester(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         if request.awaited() {
             return;
@@ -60,9 +55,7 @@ impl Coordination {
         .await;
     }
 
-    /// Queue Shoal's alert of `kind` for the agent of the space `id`, here
-    /// or on another joined machine; false when it cannot be, which only
-    /// logs.
+    /// Returns false when the alert cannot be queued, which only logs.
     pub async fn tell_space(
         &self,
         daemon: &dyn Daemon,
@@ -95,8 +88,6 @@ impl Coordination {
         }
     }
 
-    /// Message the request's decider, or notify the user when no space
-    /// decides it or its decider cannot be told.
     pub(crate) async fn announce_approval(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let told = match &request.decider {
             Some(decider) => {
@@ -106,7 +97,6 @@ impl Coordination {
             }
             None => false,
         };
-        // The user decides what no space could be told about.
         if !told {
             if request.decider.is_some() {
                 self.release_to_user(request).await;
@@ -115,12 +105,8 @@ impl Coordination {
         }
     }
 
-    /// Pass the `released` requests, which space 0 holds since their
-    /// decider ended, was saved or was removed, such as a chat whose agent
-    /// stopped, on to the nearest party above that may decide each, and
-    /// tell it. [`super::release_decided_by`] released them in the same
-    /// transaction that ended their decider. Space 0 keeps one it could not
-    /// pass on, and the user hears of it.
+    /// [`super::release_decided_by`] released `released` in the transaction
+    /// that ended their decider.
     pub async fn pass_on_released(&self, daemon: &dyn Daemon, released: &Released) {
         let above = &released.above;
         for request in &released.requests {
@@ -128,9 +114,6 @@ impl Coordination {
         }
     }
 
-    /// Pass `request` on as `from` says, and tell its new decider. Space 0
-    /// takes one that cannot pass on, such as one whose new decider left
-    /// meanwhile, and the user hears of it.
     pub(super) async fn pass_on(
         &self,
         daemon: &dyn Daemon,
@@ -160,10 +143,8 @@ impl Coordination {
         }
     }
 
-    /// Claim the announcement of `routed`, and read it again under the
-    /// claim, which a withdrawal waits for. None once it was withdrawn,
-    /// decided or routed elsewhere meanwhile, which leaves it to whoever
-    /// did that.
+    /// Reads `routed` again under the claim a withdrawal waits for. None once
+    /// it was withdrawn, decided or routed elsewhere meanwhile.
     async fn claim_routed(&self, routed: &ApprovalRequest) -> Option<(ApprovalRequest, Claim)> {
         let number = routed.number;
         let claim = match self.claim_announcement(&routed.key).await {
@@ -193,15 +174,13 @@ impl Coordination {
         }
     }
 
-    /// Claim announcing the request `key` or withdrawing it, so a request is
-    /// never announced after its withdrawal.
+    /// Announcement and withdrawal share this claim, so a request is never
+    /// announced after its withdrawal.
     pub(super) async fn claim_announcement(&self, key: &str) -> Result<Claim> {
         let wanted = Wanted::exclusive(ClaimKind::Announcement, [key]);
         self.claims.take(wanted).await
     }
 
-    /// Give the request back to the user when its decider cannot be told,
-    /// so it is the user's to decide and their inbox lists it.
     async fn release_to_user(&self, request: &ApprovalRequest) {
         let (key, decider) = (request.key.clone(), request.decider.clone());
         let released = self

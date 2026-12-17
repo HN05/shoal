@@ -7,7 +7,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use std::collections::HashMap;
 
-/// A pending request of `owner` that `decider` decides, none for the user.
 fn request(owner: &str, decider: Option<&str>) -> ApprovalRequest {
     ApprovalRequest {
         decider: decider.map(SpaceId::from),
@@ -37,7 +36,6 @@ fn owners_and_deciders(requests: &[ApprovalRequest]) -> Vec<(SpaceId, Option<Spa
         .collect()
 }
 
-/// Each space above each of `chains`' first, nearest first.
 fn above(chains: &[&[&str]]) -> HashMap<SpaceId, Vec<SpaceId>> {
     (chains.iter())
         .map(|chain| {
@@ -57,12 +55,10 @@ fn a_request_whose_decider_the_moved_spaces_left_goes_on() {
     let requests = vec![
         request("child", Some("old")),
         request("grandchild", Some("old")),
-        // Still above the space that made it.
         request("grandchild", Some("child")),
         request("child", Some("top")),
         request("child", None),
         request("child", Some(SpaceId::root().as_str())),
-        // A space that stayed.
         request("sibling", Some("old")),
     ];
 
@@ -78,8 +74,6 @@ fn a_request_whose_decider_the_moved_spaces_left_goes_on() {
     );
 }
 
-/// The space below the moved one runs on another machine: the spaces
-/// between, on the moved space's machine, stay above it.
 #[test]
 fn a_request_below_the_moved_space_through_another_machine_goes_on() {
     let above = above(&[&["far", "between", "moved", "new"], &["unrelated", "old"]]);

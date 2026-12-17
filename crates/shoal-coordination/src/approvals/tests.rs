@@ -42,13 +42,10 @@ fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Store `request` under its key, keeping the number a stored request
-/// with that key holds or taking a free one.
 fn save(tx: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
     crate::test_support::save_request(tx, request)
 }
 
-/// Item `item` of the space numbered `space`.
 fn item(space: u32, item: u32) -> ItemNumber {
     ItemNumber {
         space: space.into(),
@@ -97,8 +94,6 @@ async fn only_a_request_nothing_else_carries_out_waits_for_the_user() -> Result<
             }
             let pushing = |operation: &str| operation == "running";
             assert!(oldest_for_user(&db.read(), &owner, &pushing)?.is_none());
-            // A push that no longer runs, as after a restart, leaves its
-            // request to the user again.
             let restarted = |_: &str| false;
             let left = oldest_for_user(&db.read(), &owner, &restarted)?;
             assert_eq!(left.unwrap().key, "pushing");
@@ -200,7 +195,6 @@ async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result
         .await
 }
 
-/// The owner's request to merge `feature` at `head`, for `reason`.
 fn merge(head: &str, reason: &str) -> ApprovalRequest {
     ApprovalRequest::new(
         &SpaceId::from("owner"),
@@ -253,7 +247,6 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
         .write(|db| {
             owners(db)?;
             let request = |reason: &str| merge("abc", reason);
-            // As a request stored before the reason named the commit count.
             let pending = request_merge(db, request("merge feature into main"))?.unwrap();
             let retried = request_merge(db, request("Merge feature (1 commit) into main."))?;
             assert_eq!(retried.unwrap().key, pending.key);
@@ -291,9 +284,6 @@ fn a_merge_run_proceeds_only_on_an_approval_for_the_same_merge() {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A run proceeds only on an approval that binds exactly its merge,
-    /// replaces only a request that binds another, and keeps the reason of
-    /// one for the same merge that has no approval.
     #[test]
     fn a_merge_run_proceeds_only_on_an_approval_that_binds_its_merge(
         held in proptest::option::of((generators::merge_binding(), generators::decision_status())),
@@ -342,8 +332,6 @@ async fn an_approved_merge_lets_one_merge_proceed() -> Result<()> {
             let approved = request_merge(db, request())?.unwrap();
             assert!(decide(db, &approved.key, true)?.new);
             assert!(request_merge(db, request())?.is_none());
-            // The same merge at the same commit, as after an unmerge, asks
-            // again under a new number.
             let again = request_merge(db, request())?.unwrap();
             assert_eq!(again.status, DecisionStatus::Pending);
             assert_eq!(again.number, item(1, 2));
@@ -367,7 +355,6 @@ async fn withdrawal_never_reaches_a_request_that_took_the_number_meanwhile() -> 
                 sample(&SpaceId::from("owner"), Target::Port("web".into())),
             )?
             .unwrap();
-            // Decided and gone while the withdrawal waited for its gate.
             release(
                 db,
                 &SpaceId::from("owner"),
@@ -428,7 +415,6 @@ async fn reuse_leaves_out_a_request_whose_record_gives_none() -> Result<()> {
             another.specification = resource(LockMode::Write);
             assert!(check(db, another)?.is_some());
 
-            // Neither a different workspace nor target can authorize this request.
             for (owner, target) in [
                 ("other", target.clone()),
                 ("owner", Target::Port("other".into())),
@@ -447,8 +433,6 @@ async fn reuse_leaves_out_a_request_whose_record_gives_none() -> Result<()> {
             grant.status = DecisionStatus::Approved;
             save(db, &grant)?;
 
-            // A candidate whose record gives no request is left out, so the
-            // grant still applies.
             let owner = SpaceId::from("owner");
             let broken = ("resource/global/lock", "broken");
             crate::test_support::access_request(db, "broken", &owner, broken, item(0, 99))?;
@@ -628,7 +612,6 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
                     another.specification = resource(LockMode::Write);
                     assert!(check(&tx, another)?.is_some());
                 }
-                // Dropping the transaction rolls this lifetime's requests back.
                 Ok(())
             })
             .await
@@ -679,7 +662,6 @@ fn a_reserved_number_moves_only_a_removed_spaces_proposals() -> Result<()> {
     let db = shoal_store::test_support::write(&mut db)?;
     let live = seeds::ready_workspace(&db, "repo", "live", "live")?.number;
     let repo = "repo".into();
-    // The removed space "gone" held 2; "live" holds its own number.
     let propose = crate::test_support::issue_proposal;
     propose(&db, "of-gone", &repo, &"gone".into(), item(2, 1))?;
     propose(&db, "of-live", &repo, &"live".into(), item(live.get(), 1))?;
@@ -727,13 +709,11 @@ fn renumbering_and_becoming_a_chat_reach_requests_whose_records_give_no_request(
     Ok(())
 }
 
-/// The owner's new pending request for the port `name`.
 fn pending_port(db: &shoal_store::Write<'_>, name: &str) -> Result<ApprovalRequest> {
     let request = sample(&SpaceId::from("owner"), Target::Port(name.into()));
     Ok(check(db, request)?.expect("a new request waits for its decision"))
 }
 
-/// The stored status and whether the request is still current.
 fn stands(
     read: &shoal_store::Read<'_>,
     request: &ApprovalRequest,
@@ -911,7 +891,6 @@ fn the_gate_takes_only_a_pending_request_nobody_else_decides() {
             gate: Some(GateStep::Allowed),
             ..fresh.clone()
         },
-        // The user approved it before its announcement handed it on.
         ApprovalRequest {
             operation: Some("push".into()),
             ..fresh
@@ -930,7 +909,6 @@ fn a_restart_strands_an_allow_whose_push_it_forgot() -> Result<()> {
     let request = pending_port(&db, "web")?;
     assert!(gated::give_gate(&db, &request.key)?);
     gated::allow(&db, &request.key)?;
-    // Carrying out the allow started a push.
     let pushing = ApprovalRequest {
         operation: Some("push".into()),
         ..by_key(&db.read(), &request.key)?.unwrap()

@@ -1,21 +1,12 @@
-//! The text shown for a request.
 use super::{ApprovalRequest, DecisionStatus, GateStep};
 
-/// The text shown for a request to the user and to agents.
 pub trait RequestText {
-    /// What the user is told about a request no coordinator decides,
-    /// including how to approve it.
     fn notification(&self) -> String;
 
-    /// What its decider is told about a withdrawn request whose
-    /// notification was already shown.
     fn withdrawal_notification(&self) -> String;
 
-    /// What the coordinating agent the request is routed to is told,
-    /// including how to decide it or pass it up.
     fn routed_message(&self) -> String;
 
-    /// The agent message naming a decision and what the requesting agent does next.
     fn decision_message(&self) -> String;
 }
 
@@ -64,7 +55,6 @@ impl RequestText for ApprovalRequest {
     }
 }
 
-/// `: <reason>` for a request that gives one; proposals give none.
 fn reason_suffix(request: &ApprovalRequest) -> String {
     match request.reason.as_str() {
         "" => String::new(),
@@ -72,9 +62,6 @@ fn reason_suffix(request: &ApprovalRequest) -> String {
     }
 }
 
-/// What the gate did with a request that reaches its decider from it: why
-/// it passed it on and the case it quoted, why carrying out its allow
-/// failed, or why it did not judge it.
 fn gate_suffix(request: &ApprovalRequest) -> String {
     match &request.gate {
         Some(GateStep::Escalated { reason, rule }) => {

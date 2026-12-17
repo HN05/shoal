@@ -1,4 +1,3 @@
-//! The requests the gate decides.
 use anyhow::{Context, Result, bail, ensure};
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
@@ -11,8 +10,7 @@ use super::{
     store::{by_key, close},
 };
 
-/// Hand the request stored under `key` to the gate when [`handoff`] gives
-/// it; whether the gate then decides it.
+/// Returns whether the gate decides the request.
 pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
     let Some(mut request) = by_key(&tx.read(), key)? else {
         return Ok(false);
@@ -28,20 +26,13 @@ pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
     }
 }
 
-/// What handing a request to the gate does.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Handoff {
-    /// The gate takes the request and decides it.
     Gives,
-    /// The gate already decides the request.
     Keeps,
-    /// The request is not the gate's to decide: it was decided, a space
-    /// above its own decides it, the gate already judged it, or an approval
-    /// that came before its announcement started its push.
     Refuses,
 }
 
-/// What handing `request` to the gate does.
 pub(super) fn handoff(request: &ApprovalRequest) -> Handoff {
     if request.gate_decides() {
         Handoff::Keeps
@@ -56,7 +47,6 @@ pub(super) fn handoff(request: &ApprovalRequest) -> Handoff {
     }
 }
 
-/// The pending requests the gate is deciding, in the order they were made.
 pub fn deciding(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
     Ok(pending(read)?
         .into_iter()
@@ -64,27 +54,22 @@ pub fn deciding(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
         .collect())
 }
 
-/// The pending requests the gate allowed whose approval never started a
-/// push, as when the daemon stopped between the two, in the order they
-/// were made.
+/// The gate's allows whose approval never started a push, as when the
+/// daemon stopped between the two.
 pub fn stranded(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
     Ok(pending(read)?.into_iter().filter(is_stranded).collect())
 }
 
-/// Whether the gate allowed `request` without its approval starting an
-/// operation.
 fn is_stranded(request: &ApprovalRequest) -> bool {
     request.gate == Some(GateStep::Allowed) && request.operation.is_none()
 }
 
-/// The pending requests, in the order they were made.
 fn pending(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
     Selected::every(read.state())
         .filter(|request| request.status() == DecisionStatus::Pending)
         .requests(read)
 }
 
-/// The request stored under `key` while the gate still decides it.
 fn with_gate(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     let request = by_key(&tx.read(), key)?.context("the approval request no longer exists")?;
     ensure!(
@@ -95,8 +80,6 @@ fn with_gate(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     Ok(request)
 }
 
-/// Record that the gate allowed the request stored under `key`, which its
-/// approval then carries out.
 pub fn allow(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     let mut request = with_gate(tx, key)?;
     request.gate = Some(GateStep::Allowed);
@@ -104,8 +87,6 @@ pub fn allow(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     Ok(request)
 }
 
-/// Record that the gate could not judge the request stored under `key`, for
-/// `reason`, so it takes the normal route.
 pub fn unjudged(tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
     let mut request = with_gate(tx, key)?;
     request.gate = Some(GateStep::Unjudged {
@@ -115,9 +96,8 @@ pub fn unjudged(tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalReque
     Ok(request)
 }
 
-/// Record that the allow of the pending request stored under `key` could not
-/// be carried out, for `error`, so it takes the normal route and a restart
-/// never carries it out again; `None` once it is no longer pending.
+/// A restart never carries the allow out again. None once the request is no
+/// longer pending.
 pub fn unapplied(tx: &Write<'_>, key: &str, error: &str) -> Result<Option<ApprovalRequest>> {
     let Some(mut request) = by_key(&tx.read(), key)? else {
         return Ok(None);
@@ -132,9 +112,6 @@ pub fn unapplied(tx: &Write<'_>, key: &str, error: &str) -> Result<Option<Approv
     Ok(Some(request))
 }
 
-/// Record the gate's denial of the request stored under `key`: a proposal
-/// goes as a decided one does, and any other request stays as denied but
-/// no longer current, so asking again makes a new request.
 pub fn deny(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     let request = with_gate(tx, key)?;
     let number = request.number;
@@ -170,8 +147,6 @@ pub fn deny(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     Ok(denied)
 }
 
-/// Record that the gate passed the request stored under `key` on, with its
-/// reason and the case it quoted, for the normal route to take.
 pub fn escalate(tx: &Write<'_>, key: &str, reason: &str, rule: &str) -> Result<ApprovalRequest> {
     let mut request = with_gate(tx, key)?;
     request.gate = Some(GateStep::Escalated {
