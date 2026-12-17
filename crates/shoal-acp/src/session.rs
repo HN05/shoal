@@ -95,8 +95,8 @@ pub struct Started {
 /// How a session began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Began {
-    /// A new session, also for an agent asked to resume one that it can
-    /// neither resume nor load.
+    /// A new session, also for an agent asked to resume one that it did
+    /// not resume or load.
     New,
     Resumed,
     Forked,
@@ -176,22 +176,10 @@ impl Agent {
         let initialized = self.initialize().await?;
         let advertised = Advertised::of(&initialized.agent_capabilities);
         let opened = match &setup.origin {
-            Origin::Resume(id) if advertised.resume => {
-                let request =
-                    session_request!(ResumeSessionRequest::new, fields(&setup, &advertised), id);
-                let resumed = self.send(request, "resumed").await?;
-                Opened::continued(id, resumed.config_options, Began::Resumed)
-            }
-            Origin::Resume(id) if advertised.load => {
-                let request =
-                    session_request!(LoadSessionRequest::new, fields(&setup, &advertised), id);
-                // The agent replays the session's history, which the client
-                // already holds, before it answers.
-                self.replaying.store(true, Ordering::SeqCst);
-                let loaded = self.send(request, "loaded").await;
-                self.replaying.store(false, Ordering::SeqCst);
-                Opened::continued(id, loaded?.config_options, Began::Resumed)
-            }
+            Origin::Resume(id) => match self.continue_session(&setup, &advertised, id).await {
+                Some(continued) => continued,
+                None => self.open_new(&setup, &advertised).await?,
+            },
             Origin::Fork(id) => {
                 anyhow::ensure!(advertised.fork, "the agent does not fork sessions");
                 let request =
@@ -199,11 +187,7 @@ impl Agent {
                 let forked = self.send(request, "forked").await?;
                 Opened::new(forked.session_id, forked.config_options, Began::Forked)
             }
-            Origin::New | Origin::Resume(_) => {
-                let request = session_request!(NewSessionRequest::new, fields(&setup, &advertised));
-                let created = self.send(request, "started").await?;
-                Opened::new(created.session_id, created.config_options, Began::New)
-            }
+            Origin::New => self.open_new(&setup, &advertised).await?,
         };
         Ok(Started {
             session: Session {
@@ -215,6 +199,51 @@ impl Agent {
             began: opened.began,
             options: options::select_options(opened.options),
         })
+    }
+
+    /// Session `id` continued, as the agent resumes or loads it. None where
+    /// it does neither, or answers with an error, as for a session whose
+    /// state it does not have on this machine.
+    async fn continue_session(
+        &self,
+        setup: &Setup,
+        advertised: &Advertised,
+        id: &str,
+    ) -> Option<Opened> {
+        if advertised.resume {
+            let request =
+                session_request!(ResumeSessionRequest::new, fields(setup, advertised), id);
+            let resumed = unresumed(self.send(request, "resumed").await)?;
+            return Some(Opened::continued(
+                id,
+                resumed.config_options,
+                Began::Resumed,
+            ));
+        }
+        if !advertised.load {
+            return None;
+        }
+        let request = session_request!(LoadSessionRequest::new, fields(setup, advertised), id);
+        // The agent replays the session's history, which the client already
+        // holds, before it answers.
+        self.replaying.store(true, Ordering::SeqCst);
+        let loaded = self.send(request, "loaded").await;
+        self.replaying.store(false, Ordering::SeqCst);
+        Some(Opened::continued(
+            id,
+            unresumed(loaded)?.config_options,
+            Began::Resumed,
+        ))
+    }
+
+    async fn open_new(&self, setup: &Setup, advertised: &Advertised) -> anyhow::Result<Opened> {
+        let request = session_request!(NewSessionRequest::new, fields(setup, advertised));
+        let created = self.send(request, "started").await?;
+        Ok(Opened::new(
+            created.session_id,
+            created.config_options,
+            Began::New,
+        ))
     }
 
     /// Send `request`, which starts a session, refusing an error the
@@ -301,6 +330,14 @@ struct Fields {
     additional_directories: Option<Vec<PathBuf>>,
     mcp_servers: Vec<agent_client_protocol::v1::schema::McpServer>,
     system_prompt: Option<SystemPrompt>,
+}
+
+/// The answer to a resume or load, else none, writing the agent's error to
+/// the wrapper's log, since the new session that replaces it hides it.
+fn unresumed<T>(answer: anyhow::Result<T>) -> Option<T> {
+    answer
+        .inspect_err(|error| eprintln!("warning: {error:#}; starting a new session instead"))
+        .ok()
 }
 
 fn fields(setup: &Setup, advertised: &Advertised) -> Fields {

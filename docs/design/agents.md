@@ -388,7 +388,9 @@ to resume. A restore command would need a terminal and a command line, which
 an ACP agent has neither of. The wrapper resumes the session with
 `session/resume`, else `session/load`, whichever the agent advertises. It
 drops the history `session/load` replays, since the session file holds it. An
-agent that offers neither starts a new session. Its first prompt tells it
+agent that offers neither, or answers with an error, starts a new session. A
+moved space carries only Shoal's session file, so an agent on the new machine
+may lack the session's own state. Its first prompt tells it
 where the old session's file is, as a handoff to another tool does. An agent
 that stopped before it saved a session ID starts anew, told the commands
 that stopped with it. A queued

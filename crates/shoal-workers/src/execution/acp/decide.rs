@@ -47,8 +47,8 @@ pub(super) fn opening_prompt(
         (_, Began::Resumed) => first_prompt("", prompt, true),
         (SessionOrigin::Resume(session), Began::New) => {
             let note = format!(
-                "The agent cannot resume or load sessions, so this new session replaces \
-                 session {session}. Its conversation is in {}.",
+                "The agent could not resume session {session}, so this new session \
+                 replaces it. Its conversation is in {}.",
                 previous(session).display()
             );
             let rest = first_prompt(instructions, prompt, took_instructions);

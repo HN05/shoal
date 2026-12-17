@@ -90,6 +90,31 @@ async fn resume_starts_a_new_session_where_the_agent_neither_resumes_nor_loads()
 }
 
 #[tokio::test]
+async fn resume_starts_a_new_session_where_the_agent_does_not_have_the_session() {
+    let begun = run(
+        Arc::new(Handed::default()),
+        async |agent| start(agent, continuing(Origin::Resume("old".into()))).await,
+        async |mut agent| {
+            agent
+                .advertise(json!({"sessionCapabilities": {"resume": {}}}))
+                .await;
+            let resume = agent.read().await;
+            assert_eq!(resume["method"], "session/resume", "{resume}");
+            agent
+                .write(json!({"jsonrpc": "2.0", "id": resume["id"],
+                    "error": {"code": -32002, "message": "session not found"}}))
+                .await;
+            agent
+                .answer("session/new", json!({"sessionId": "s1"}))
+                .await;
+        },
+    )
+    .await;
+    let (began, id, _) = begun.unwrap_or_else(|error| panic!("{error:#}"));
+    assert_eq!((began, id.as_str()), (Began::New, "s1"));
+}
+
+#[tokio::test]
 async fn fork_starts_a_new_session_from_the_forked_one_with_its_options() {
     let begun = run(
         Arc::new(Handed::default()),
