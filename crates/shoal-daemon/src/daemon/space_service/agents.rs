@@ -284,6 +284,10 @@ impl shoal_spaces::daemon::Queue for Manager {
         Box::pin(self.agents.disk_holds_back_starts(self))
     }
 
+    fn end_handed_runs(&self, id: &SpaceId) {
+        self.agents.end_handed_runs(id);
+    }
+
     fn cancel_stopped_restores<'a>(
         &'a self,
         workspace_id: &'a SpaceId,

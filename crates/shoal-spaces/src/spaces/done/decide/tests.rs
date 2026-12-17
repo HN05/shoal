@@ -64,6 +64,14 @@ fn done_that_keeps_demos_leaves_them_running() {
 }
 
 #[test]
+fn done_ends_the_runs_runners_hold() {
+    let follow_ups = decided(replaced(), STOPS_DEMOS);
+
+    let end = FollowUp::EndHandedRuns(space().id);
+    assert!(follow_ups.calls().contains(&end), "{follow_ups:#?}");
+}
+
+#[test]
 fn done_runs_what_its_writers_returned() {
     let follow_ups = decided(replaced(), STOPS_DEMOS);
 

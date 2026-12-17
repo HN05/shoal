@@ -39,6 +39,8 @@ pub enum FollowUp {
     SettleAgents(SpaceId),
     ForgetLastSessions(SpaceId),
     CancelStoppedRestores(SpaceId, EndCause),
+    /// End the `shoal run` commands that runners hold for the space.
+    EndHandedRuns(SpaceId),
     Notify(Notice),
     /// Pass the requests that a decider that ended released on to their
     /// new deciders.
@@ -168,6 +170,7 @@ impl Spaces {
                     crate::log!("agent queue: {error:#}");
                 }
             }
+            FollowUp::EndHandedRuns(id) => daemon.queue().end_handed_runs(&id),
             FollowUp::PassOnReleased(released) => {
                 let coordination = daemon.coordination();
                 (coordination.pass_on_released(daemon.coordination_daemon(), &released)).await;

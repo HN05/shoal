@@ -83,6 +83,8 @@ impl Queue for Empty {
         Box::pin(async { Ok(()) })
     }
 
+    fn end_handed_runs(&self, _: &SpaceId) {}
+
     fn space_blocker_target<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,

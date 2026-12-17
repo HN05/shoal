@@ -72,8 +72,9 @@ pub(super) fn integrated(recorded: Option<Completion>, head: CommitId) -> Comple
 }
 
 /// Refuses a repeat that changed nothing, unless it reruns the hook, the
-/// one effect a repeated `done` may have left. Otherwise stops the demos,
-/// tells other machines and the coordinator, and leaves the space's agent
+/// one effect a repeated `done` may have left. Otherwise stops the demos
+/// and the space's `shoal run` commands that runners hold, tells other
+/// machines and the coordinator, and leaves the space's agent
 /// nothing to restore: finished work needs no agent, and only naming the
 /// space in `shoal restore` restores it now.
 pub(super) fn done(
@@ -107,6 +108,7 @@ pub(super) fn done(
             id.clone(),
             Followed::Closed(CloseCause::Completion),
         ))
+        .then(FollowUp::EndHandedRuns(id.clone()))
         .then(FollowUp::ForgetLastSessions(id.clone()))
         .then(FollowUp::CancelStoppedRestores(
             id.clone(),

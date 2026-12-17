@@ -620,6 +620,9 @@ pub trait Queue: Send + Sync {
         cause: &'a EndCause,
     ) -> BoxFuture<'a, Result<()>>;
 
+    /// End the `shoal run` commands that runners hold for the space `id`.
+    fn end_handed_runs(&self, id: &SpaceId);
+
     fn space_blocker_target<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,
