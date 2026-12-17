@@ -1,7 +1,7 @@
-//! A command's edits: the worktree's snapshot when the agent's command
-//! starts is the base its edits are diffed against when it ends, and
-//! what changed since the agent's last tool call is someone else's. While
-//! one of its commands runs, every edit is the agent's.
+//! The worktree's snapshot when the agent's command starts is the base its
+//! edits are diffed against when it ends, and what changed since the agent's
+//! last tool call is someone else's. While one of its commands runs, every
+//! edit is the agent's.
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 use std::collections::BTreeSet;
 
@@ -12,9 +12,6 @@ use super::{baselines, new_edits, records};
 use crate::{git, model::Workspace, time::UnixTime};
 
 impl Coordination {
-    /// The command `call` of `workspace`'s agent starts: record what
-    /// changed since its last tool call as someone else's, and diff the
-    /// command's edits against the worktree now.
     pub(super) async fn command_starts(
         &self,
         workspace: &Workspace,
@@ -54,10 +51,6 @@ impl Coordination {
             .await
     }
 
-    /// The command `call` of `workspace`'s agent ended: what changed since
-    /// the base is its edit, mixed in a file an editor reported the user
-    /// edited while it ran. The snapshot's untracked files left out come
-    /// with the edits.
     pub(super) async fn command_ends(
         &self,
         daemon: &dyn Daemon,
@@ -90,8 +83,6 @@ impl Coordination {
         Ok((recorded.await?, left_out))
     }
 
-    /// Who made what changed in `workspace` since its agent's last tool
-    /// call: the agent while one of its commands runs, else someone else.
     pub(super) async fn author_between_calls(&self, workspace: &Workspace) -> Result<EditAuthor> {
         let running = baselines::commands(&self.store.state(), &workspace.id);
         Ok(match running.is_empty() {
@@ -100,8 +91,6 @@ impl Coordination {
         })
     }
 
-    /// The paths of `workspace` an editor reported the user edited while
-    /// its agent's command `call`, among those that run, `commands`, ran.
     async fn edited_during(
         &self,
         workspace: &Workspace,

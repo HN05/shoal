@@ -19,7 +19,6 @@ use super::{
 };
 use crate::{scope::Caller, stand_in, time::UnixTime};
 
-/// A workspace in a Git worktree whose agent's edits Shoal records.
 struct Fixture {
     inner: stand_in::Fixture,
     workspace: Workspace,
@@ -52,7 +51,6 @@ impl Fixture {
         recorded.await.unwrap()
     }
 
-    /// A command that writes `contents` to `path`.
     async fn command(&self, call: &str, path: &str, contents: &str) -> Vec<Edit> {
         self.report(ToolEdit::Starts { call: call.into() }).await;
         self.write(path, contents);
@@ -80,8 +78,6 @@ impl Fixture {
         switched.await.unwrap();
     }
 
-    /// Resolve `thread`, as its opener may once a caller checked that it
-    /// takes edits.
     async fn resolve(&self, thread: &Thread) {
         let resolved = self.inner.coordination.resolve_thread(
             &*self.inner.daemon,
@@ -95,7 +91,6 @@ impl Fixture {
         resolved.await.unwrap();
     }
 
-    /// The refusal `write` meets in a transaction of its own.
     async fn refusal<T: Send + 'static>(
         &self,
         write: impl FnOnce(&Write<'_>) -> anyhow::Result<T> + Send + 'static,
@@ -104,7 +99,6 @@ impl Fixture {
         format!("{:#}", written.err().expect("the write is refused"))
     }
 
-    /// The numbers of the edits of `thread`.
     async fn of_thread(&self, thread: &Thread) -> Vec<u32> {
         let filter = EditFilter {
             thread: Some(ThreadNumber::Full(thread.number)),
@@ -131,7 +125,6 @@ async fn edits_go_to_the_thread_switched_to_and_move_as_the_agent_says() {
     fixture.switch(Some(&first)).await;
     fixture.write("lib.rs", "a\n");
     fixture.command("1", "lib.rs", "a\nb\n").await;
-    // Someone else's edit between tool calls goes to no thread.
     fixture.write("notes.md", "notes\n");
     fixture.command("2", "lib.rs", "a\nb\nc\n").await;
     assert_eq!(fixture.of_thread(&first).await, [1, 3]);
@@ -158,7 +151,6 @@ async fn edits_go_to_the_thread_switched_to_and_move_as_the_agent_says() {
         (EditAuthor::Others, None)
     );
 
-    // Resolving the thread switched to leaves the agent in none.
     let resolved = coordination.resolve_thread(
         daemon,
         agent,
@@ -292,9 +284,6 @@ async fn an_addition_to_a_thread_resolved_since_it_was_checked_is_refused() {
 }
 
 impl Fixture {
-    /// Forget the workspace's edits, as once no record of it is left, and
-    /// return the numbers of the edits it keeps and whether its numbering
-    /// stays.
     async fn forget_space(&self) -> (Vec<u32>, bool) {
         let space = self.workspace.id.clone();
         let forgotten = self.inner.coordination.store.write(move |tx| {
@@ -366,7 +355,6 @@ async fn a_thread_that_leaves_the_switched_space_ends_its_switch() {
     let switched = fixture.inner.coordination.store.write(move |tx| {
         super::records::drop_stale_switches(tx, id)?;
         let kept = super::records::current_thread(&tx.state(), &space);
-        // Space 0, the user, opens and holds it now.
         crate::threads::give_to_user(tx, id)?;
         super::records::drop_stale_switches(tx, id)?;
         Ok((kept, super::records::current_thread(&tx.state(), &space)))
@@ -375,15 +363,11 @@ async fn a_thread_that_leaves_the_switched_space_ends_its_switch() {
 }
 
 impl Fixture {
-    /// The range of edit numbers each entry of the workspace holds, in
-    /// order.
     async fn entries(&self) -> Vec<(u32, u32)> {
         let state = self.inner.coordination.store.state();
         super::records::entry_ranges(&state, &self.workspace.id)
     }
 
-    /// Record one entry of an edit tool's hunk to `path`, made at `at`, for
-    /// `thread`.
     async fn record_at(&self, path: &str, at: UnixTime, thread: Option<&Thread>) {
         let made = super::records::Made {
             space_id: self.workspace.id.clone(),
@@ -408,7 +392,6 @@ impl Fixture {
         recorded.await.unwrap();
     }
 
-    /// The numbers of every edit the store keeps.
     async fn kept(&self) -> Vec<u32> {
         let every = self.inner.coordination.store.read(super::records::every);
         (every.await.unwrap().iter())
@@ -483,7 +466,6 @@ async fn an_edit_followed_keeps_where_it_went_beside_where_it_was_made() {
         .map(|edit| format!("{} {}", edit.original, edit.latest))
         .collect();
     assert_eq!(placed, ["lib.rs:2 lib.rs:3"]);
-    // The next read finds it where the state record left it.
     let filter = EditFilter::default();
     let edits = (fixture.inner.coordination).edits(&*fixture.inner.daemon, &fixture.agent, filter);
     assert_eq!(edits.await.unwrap()[0].latest.to_string(), "lib.rs:3");

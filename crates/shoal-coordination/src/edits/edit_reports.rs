@@ -1,6 +1,5 @@
-//! What editors report: the files the user edited or saved in a worktree,
-//! which make an edit an agent's command made to the same file while it
-//! ran mixed, since either may have made it.
+//! An editor's report makes an edit an agent's command made to the same file
+//! while it ran mixed, since either may have made it.
 use crate::{Coordination, daemon::Daemon};
 use shoal_daemon_base::callers::reach::Question;
 use std::path::PathBuf;
@@ -11,9 +10,6 @@ use super::baselines;
 use crate::{code, model::Workspace, scope::Caller, time::UnixTime};
 
 impl Coordination {
-    /// The user edited or saved the files `paths`, by absolute path, each
-    /// in the worktree of a space `caller`'s scope reaches; a path in no
-    /// worktree is left out.
     pub async fn report_edits(
         &self,
         daemon: &dyn Daemon,

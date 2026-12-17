@@ -1,7 +1,5 @@
 use super::*;
 
-/// An entry recorded for a thread whose text files made two versions, and
-/// one of files without versions.
 pub(super) fn samples() -> Vec<Indexed> {
     let entry = |sequence, first, last, thread, made_at| Indexed {
         sequence: Sequence::new(sequence),

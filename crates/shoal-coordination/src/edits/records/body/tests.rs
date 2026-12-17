@@ -3,9 +3,6 @@ use shoal_protocol::code::Lines;
 
 use super::*;
 
-/// The entries the migration sample's rows become: a command's two hunks
-/// in one file for a thread with a binary file of someone else's, and a
-/// call without its turn that changed a text, a generated and a large file.
 pub(in crate::edits) fn samples() -> Vec<StoredEntry> {
     vec![
         StoredEntry {
@@ -88,7 +85,6 @@ pub(in crate::edits) fn samples() -> Vec<StoredEntry> {
     ]
 }
 
-/// The agent's edit `number` of the file at `path`, which has no hunks.
 fn file_without_hunks(path: &str, kind: EditKind, size: u64, number: u32) -> StoredFile {
     StoredFile {
         path: path.into(),
@@ -182,8 +178,8 @@ fn an_empty_line_counts_toward_an_entry_s_size() {
     assert_eq!(parts(&edits, 10_000).len(), 2);
 }
 
-/// The most bytes MessagePack spends on an entry beside its files: the
-/// call's fields, with the longest values they take.
+/// The most bytes MessagePack spends on an entry beside its files: the call's
+/// fields, with the longest values they take.
 const CALL_OVERHEAD: usize = 256;
 
 fn line() -> impl Strategy<Value = String> {
@@ -202,7 +198,6 @@ fn hunk() -> impl Strategy<Value = Hunk> {
     )
 }
 
-/// An edit of one of a few files, so a call's edits share some.
 fn new_edit() -> impl Strategy<Value = NewEdit> {
     let author = prop_oneof![
         Just(EditAuthor::Agent),

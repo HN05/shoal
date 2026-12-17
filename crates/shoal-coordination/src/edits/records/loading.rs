@@ -1,5 +1,3 @@
-//! Reading edits: each indexed entry out of the log, its edits merged with
-//! their state records, and named as the protocol shows them.
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -21,11 +19,9 @@ use super::states::{self, Stated};
 use crate::edits::destination::EditThread;
 use crate::time::UnixTime;
 
-/// An edit as its entry recorded it, with what its state record changed.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::edits) struct Recorded {
     pub space: SpaceId,
-    /// The entry that holds it.
     pub sequence: Sequence,
     pub made_at: UnixTime,
     pub turn: Option<i64>,
@@ -43,7 +39,6 @@ pub(in crate::edits) struct Recorded {
 }
 
 impl Recorded {
-    /// What its state record keeps: the thread it is for and the rest.
     pub(super) fn stated(&self) -> Stated {
         Stated {
             thread: self.thread.clone(),
@@ -53,8 +48,6 @@ impl Recorded {
         }
     }
 
-    /// The edit as the protocol shows it, its space and thread named by
-    /// `names`.
     pub(super) fn edit(&self, names: &mut Names<'_>) -> Result<Edit> {
         let hunk = self.hunk.as_ref();
         Ok(Edit {
@@ -80,7 +73,6 @@ impl Recorded {
         })
     }
 
-    /// The edit with its lines, as the protocol shows it.
     pub(super) fn diff(&self, names: &mut Names<'_>) -> Result<EditDiff> {
         let hunk = self.hunk.as_ref();
         Ok(EditDiff {
@@ -93,7 +85,6 @@ impl Recorded {
     }
 }
 
-/// An entry read out of the log, with its index row.
 pub(super) struct Loaded {
     pub indexed: Indexed,
     pub at: UnixTime,
@@ -101,10 +92,8 @@ pub(super) struct Loaded {
 }
 
 impl Loaded {
-    /// Its edits, each merged with its state record in `stated`, by
-    /// number. One without a record is for the thread it was recorded
-    /// for while the index keeps that thread, which it drops once the
-    /// thread is gone.
+    /// One without a state record is for the thread it was recorded for while
+    /// the index keeps that thread, which it drops once the thread is gone.
     pub(super) fn recorded(&self, stated: &HashMap<u32, Stated>) -> Vec<Recorded> {
         (self.body.edits())
             .map(|(file, edit)| self.merged(file, edit, stated.get(&edit.number)))
@@ -154,16 +143,13 @@ impl Loaded {
     }
 }
 
-/// The edits of the entries `indexed`, in sequence and then number
-/// order, merged with their state records. An entry the log no longer
-/// keeps is left out: a read of the log beside the store's thread may
-/// begin after expiry removed an entry that `state`, published before it,
-/// still indexes.
+/// An entry the log no longer keeps is left out: a read of the log beside the
+/// store's thread may begin after expiry removed an entry that `state`,
+/// published before it, still indexes.
 pub(super) fn load(read: &Read<'_>, indexed: Vec<Indexed>) -> Result<Vec<Recorded>> {
     load_with(read, indexed, &mut FromLog)
 }
 
-/// [`load`], with the entries' bodies from `bodies`.
 pub(super) fn load_with(
     read: &Read<'_>,
     indexed: Vec<Indexed>,
@@ -185,17 +171,14 @@ pub(super) fn load_with(
     Ok(recorded)
 }
 
-/// An edit entry's time and body, which never change once appended.
+/// An edit entry's time and body never change once appended.
 #[derive(Clone)]
 pub(crate) struct Body(Arc<(UnixTime, StoredEntry)>);
 
-/// Where a read of edits takes the bodies of their entries from.
 pub(crate) trait Bodies {
-    /// The bodies of the entries `sequences` that the log keeps.
     fn read(&mut self, read: &Read<'_>, sequences: &[Sequence]) -> Result<HashMap<Sequence, Body>>;
 }
 
-/// Each body read out of the log.
 pub(crate) struct FromLog;
 
 impl Bodies for FromLog {
@@ -214,9 +197,7 @@ impl Bodies for FromLog {
     }
 }
 
-/// The bodies of the edit entries a reader read before, which it keeps
-/// since entries never change, so it reads each out of the log once. It
-/// keeps only those its last read used.
+/// Entries never change, so a reader reads each out of the log once.
 #[derive(Default)]
 pub struct EditBodies {
     kept: HashMap<Sequence, Body>,
@@ -224,7 +205,6 @@ pub struct EditBodies {
 }
 
 impl EditBodies {
-    /// Keep only the bodies read since the last call.
     pub fn keep_used(&mut self) {
         let used = std::mem::take(&mut self.used);
         self.kept.retain(|sequence, _| used.contains(sequence));
@@ -247,7 +227,6 @@ impl Bodies for EditBodies {
     }
 }
 
-/// The names of the spaces and threads of edits, each read once.
 pub(in crate::edits) struct Names<'a> {
     db: &'a Read<'a>,
     spaces: HashMap<SpaceId, ThreadSpace>,
@@ -263,8 +242,8 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// The space `id` as its record names it while this machine has it,
-    /// else by the name its removal recorded while the journal keeps it.
+    /// After the space's removal, the name its removal recorded while the
+    /// journal keeps it.
     fn space(&mut self, id: &SpaceId) -> Result<ThreadSpace> {
         if let Some(named) = self.spaces.get(id) {
             return Ok(named.clone());
@@ -278,7 +257,6 @@ impl<'a> Names<'a> {
         Ok(named)
     }
 
-    /// The thread whose record ID is `id` by its number, while it has one.
     fn thread(&mut self, id: i64) -> Option<ItemNumber> {
         if let Some(number) = self.threads.get(&id) {
             return *number;

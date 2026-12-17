@@ -2,8 +2,6 @@ use shoal_protocol::code::Lines;
 
 use super::*;
 
-/// The first sample entry, of a command's edits for thread 1, as the
-/// index keeps it while `thread` lasts.
 fn loaded(thread: Option<i64>) -> Loaded {
     Loaded {
         indexed: Indexed {
@@ -21,7 +19,6 @@ fn loaded(thread: Option<i64>) -> Loaded {
     }
 }
 
-/// Each edit's number, author, thread, where it is now and its state.
 fn summed(edits: Vec<Recorded>) -> Vec<(u32, EditAuthor, Option<i64>, String, CodeState)> {
     (edits.into_iter())
         .map(|edit| {

@@ -1,5 +1,3 @@
-//! The state records of edits, keyed by space and number: what changed
-//! about an edit since its entry recorded it. Most edits never have one.
 use std::collections::HashMap;
 
 use schemars::JsonSchema;
@@ -17,7 +15,6 @@ use crate::edits::destination::EditThread;
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// What changed about an edit since its entry recorded it.
     pub(crate) StateKind(StoredState) kind edit_states {
         const REFERENCES: &'static [Reference<StoredState>] = &[Reference::kind_cleared::<shoal_store::thread_numbers::ThreadNumberKind>(
             "thread",
@@ -48,13 +45,11 @@ shoal_store::stored_record! {
     samples = tests::samples();
 }
 
-/// The state records of each space's edits.
 const BY_SPACE: Index<StoredState> = Index {
     name: "by_space",
     key: |state| Some(Key::new(state.space_id.as_str())),
 };
 
-/// The state records that put an edit in each thread.
 const BY_THREAD: Index<StoredState> = Index {
     name: "by_thread",
     key: |state| {
@@ -70,13 +65,11 @@ fn key(space: &SpaceId, number: u32) -> Key {
     Key::of(&[space.as_str(), &number.to_string()])
 }
 
-/// Who made an edit, the thread it is for and where its lines are now,
-/// once a claim, a move or a following changed one of them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredState {
     space_id: SpaceId,
     number: u32,
-    /// The thread the edit is for now, while the thread lasts.
+    /// Kept while the thread lasts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     thread_id: Option<EditThread>,
     author: EditAuthor,
@@ -84,7 +77,6 @@ pub(crate) struct StoredState {
     state: CodeState,
 }
 
-/// An edit's state record: the thread it is for now, and the rest.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Stated {
     pub thread: Option<EditThread>,
@@ -104,7 +96,6 @@ impl StoredState {
     }
 }
 
-/// The state records of the edits of the entry `indexed`, by number.
 pub(super) fn of_entry(state: &State, indexed: &Indexed) -> HashMap<u32, Stated> {
     (state.find::<StateKind>(&BY_SPACE, &Key::new(indexed.space.as_str())))
         .filter(|stored| (indexed.first..=indexed.last).contains(&stored.number))
@@ -112,31 +103,24 @@ pub(super) fn of_entry(state: &State, indexed: &Indexed) -> HashMap<u32, Stated>
         .collect()
 }
 
-/// The edits, by space and number, that a state record puts in the
-/// thread `thread`.
 pub(super) fn moved_into(state: &State, thread: i64) -> Vec<(SpaceId, u32)> {
     (state.find::<StateKind>(&BY_THREAD, &thread_key(thread)))
         .map(|stored| (stored.space_id.clone(), stored.number))
         .collect()
 }
 
-/// Whether a state record puts one of the edits of the entry `indexed` in
-/// a thread.
 pub(super) fn any_in_thread(state: &State, indexed: &Indexed) -> bool {
     of_entry(state, indexed)
         .values()
         .any(|stated| matches!(stated.thread, Some(EditThread::Local(_))))
 }
 
-/// The file versions where following took the edits of the space `space`.
 pub(super) fn blobs_of_space(state: &State, space: &SpaceId) -> Vec<String> {
     (state.find::<StateKind>(&BY_SPACE, &Key::new(space.as_str())))
         .filter_map(|stored| stored.latest.blob.clone())
         .collect()
 }
 
-/// Record `stated` as what changed about the edit `number` of the space
-/// `space`.
 pub(super) fn write(tx: &Write<'_>, space: &SpaceId, number: u32, stated: Stated) {
     let Stated {
         thread,
@@ -155,7 +139,6 @@ pub(super) fn write(tx: &Write<'_>, space: &SpaceId, number: u32, stated: Stated
     tx.put(&StateWriter::new(), stored);
 }
 
-/// Delete the state records of the edits of the entry `indexed`.
 pub(super) fn delete_of(tx: &Write<'_>, indexed: &Indexed) {
     let state = tx.state();
     for number in of_entry(&state, indexed).into_keys() {
