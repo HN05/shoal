@@ -310,6 +310,35 @@ async fn removing_the_worktree_of_a_stopped_agent_leaves_it_stopped_in_the_check
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
+/// `shoal stop` keeps the agent's session in its stopped record, which the
+/// chat its worktree's removal makes continues.
+#[tokio::test]
+async fn removing_the_worktree_of_an_agent_shoal_stop_stopped_keeps_its_session() {
+    let (root, manager) = manager().await;
+    let repo = repository_with_sessions(root.path(), &manager).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "fix-login".into(), None, None, None)
+        .await
+        .unwrap();
+    let stopped = r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"s1"}"#;
+    (manager.agents)
+        .seed_saved_json(&*manager, &workspace.id, &"stopped".into(), stopped)
+        .await
+        .unwrap();
+
+    (manager.spaces)
+        .remove_worked_worktree(&*manager, &workspace.id)
+        .await
+        .unwrap();
+    (manager.spaces)
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let last = only_last_session(&manager, &workspace.id).await;
+    assert!(last.session.is_some(), "{last:?}");
+}
+
 /// A conversion that keeps the space's tool gives its agent only the
 /// permissions a scoped caller holds, as one that hands the work over does.
 #[tokio::test]

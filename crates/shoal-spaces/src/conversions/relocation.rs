@@ -750,7 +750,7 @@ impl Spaces {
 
     /// While the agent runs, the one it reported last, or else carried from
     /// the agent it restored. Otherwise as its last session kept it when it
-    /// exited.
+    /// exited, or as its record kept it when `shoal stop` stopped it.
     async fn latest_session(
         &self,
         id: &SpaceId,
@@ -761,10 +761,17 @@ impl Spaces {
         if let Some(session) = carried.session {
             return Ok(Some(session));
         }
-        Ok(self
-            .last_session_of(id, execution)
-            .await?
-            .and_then(|last| last.session))
+        let last = self.last_session_of(id, execution).await?;
+        if let Some(session) = last.and_then(|last| last.session) {
+            return Ok(Some(session));
+        }
+        let saved = self.saved_entries(id).await?;
+        Ok((saved.into_iter())
+            .filter(|entry| entry.execution == *execution)
+            .find_map(|entry| match entry.value {
+                SavedValue::Stopped(record) => record.session,
+                _ => None,
+            }))
     }
 
     /// Forgets the conversion, which is not tried again.

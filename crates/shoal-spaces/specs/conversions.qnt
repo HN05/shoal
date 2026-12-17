@@ -569,6 +569,24 @@ module conversions {
     s' = { ...s, step: ToChat(Waiting), pending: NO_PENDING },
   }
 
+  // `shoal worktree rm` of a stopped agent's worktree records the
+  // conversion held, so the chat its hand-off makes keeps the agent
+  // stopped (`remove_worked_worktree`, `record_chat_conversion`). A
+  // workspace whose agent never ran becomes a chat at once, with no step
+  // and no agent to carry on (`remove_worktree_of_agentless`), which this
+  // model leaves out.
+  action convertsStoppedToChat = all {
+    s.kind == Workspace,
+    s.presence == P::Ready,
+    s.worktree,
+    not(s.moving),
+    s.step == NoConversion,
+    s.task == NoTask,
+    s.agent == Stopped,
+    s.place == Worktree,
+    s' = { ...s, step: ToChat(Waiting), pending: { ...NO_PENDING, held: true } },
+  }
+
   action handOffRemovesWorktree = all {
     s.claim == ConversionStep,
     s.step == ToChat(HandingOff),
@@ -839,6 +857,7 @@ module conversions {
       handOverRecordsRestart,
       handOverEnds(a),
       convertsToChat,
+      convertsStoppedToChat,
       handOffRemovesWorktree,
       handOffCommits,
       handOffEnds,
@@ -1047,6 +1066,22 @@ module conversions {
       .expect(s.step == NoConversion and s.agent == Queued and s.why == NotStopped)
       .then(agentAdmitted)
       .expect(s.kind == Chat and s.place == Checkout and s.agent == Working)
+
+  // `shoal worktree rm` of a stopped agent's worktree: the chat keeps the
+  // agent stopped in the checkout until the user resumes it.
+  run aStoppedAgentsWorktreeRemovalKeepsItStoppedTest =
+    init
+      .then(all { s' = { ...s,
+        kind: Workspace, presence: P::Ready, worktree: true, place: Worktree,
+        agent: Stopped, why: UserStop, userStopped: true,
+      } })
+      .then(convertsStoppedToChat)
+      .then(relocationBegins)
+      .then(handOffRemovesWorktree)
+      .then(handOffCommits)
+      .then(handOffEnds)
+      .then(restartForgets)
+      .expect(s.kind == Chat and not(s.worktree) and s.agent == Stopped and s.why == UserStop)
 
   run aStopHoldsTheChatsAgentTest =
     stoppedBeforeChat
