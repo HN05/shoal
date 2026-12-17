@@ -83,7 +83,8 @@ impl Runner {
         let (id, repository, queued) = (job.id.clone(), job.repository_id.clone(), job.job.clone());
         let key = RunKey::ci_job(&queued);
         let now = UnixTime::now();
-        let shortfall = self.shortfall(&id);
+        let claim = records::get(&self.store.state(), &id);
+        let shortfall = claim.and_then(|claim| self.shortfall(&id, &claim.curve.curve()));
         self.store
             .write(move |tx| {
                 // Before the run counts: what admission counted the job at

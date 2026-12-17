@@ -152,10 +152,12 @@ impl Runner {
     }
 
     /// How far the claimed job `id` used more than its prediction said,
-    /// none where nothing predicted it.
-    pub(super) fn shortfall(&self, id: &QueueEntryId) -> Option<u64> {
-        let forecasts = self.jobs.forecasts.lock().unwrap();
-        forecasts.get(id)?.as_ref()?.shortfall()
+    /// to the end of its final `curve`, none where nothing predicted it.
+    pub(super) fn shortfall(&self, id: &QueueEntryId, curve: &Curve) -> Option<u64> {
+        let mut forecasts = self.jobs.forecasts.lock().unwrap();
+        let matcher = forecasts.get_mut(id)?.as_mut()?;
+        matcher.follow(curve);
+        matcher.shortfall()
     }
 
     /// Forget the matching of the jobs whose run is kept, or whose claim

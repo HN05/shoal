@@ -1,7 +1,7 @@
 //! What each admitted command or seed build is predicted to need from now
 //! on, from its curve so far matched against its key's earlier runs.
 //! `docs/design/queue.md` gives the rule under Prediction.
-use shoal_curves::{Cpu, FifoUse, Forecast, Prediction, Programs, Reading};
+use shoal_curves::{Cpu, Curve, FifoUse, Forecast, Prediction, Programs, Reading};
 use shoal_daemon_base::run_usage::Interruptions;
 use shoal_protocol::{byte_counts::ByteCount, runs::Predicted};
 
@@ -77,6 +77,16 @@ impl OneShotAdmission<'_> {
             fifo: FifoUse::Unknown,
         });
         run.keep_least_predicted();
+    }
+
+    /// Match the rest of the run's final `curve` before admission keeps
+    /// how far it used more than predicted.
+    pub fn ended_with(&self, curve: &Curve) {
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        let forecast = (oneshots.runs.get_mut(&self.number)).and_then(|run| run.forecast.as_mut());
+        if let Some(forecast) = forecast {
+            forecast.end(curve);
+        }
     }
 
     /// Whether higher-ranked work paused the run.

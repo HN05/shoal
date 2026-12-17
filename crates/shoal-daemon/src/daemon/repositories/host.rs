@@ -150,6 +150,7 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
 
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()> {
         Box::pin(async move {
+            self.admission.ended_with(&run.curve);
             let kept = self.admission.kept();
             let run = RunUsage {
                 estimate: kept.estimate_at(run.curve.most_jobs()),

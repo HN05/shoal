@@ -134,3 +134,35 @@ async fn a_claimed_job_loads_with_the_band_admission_let_it_start_in() {
     let bands: Vec<_> = loads.iter().map(|load| load.band).collect();
     assert_eq!(bands, [Some(band)]);
 }
+
+const GIB: u64 = 1 << 30;
+
+/// A build that peaks at 8 GiB while it compiles, then runs its tests at
+/// 1 GiB, through its first `steps`, its step 8 peaking at `late_peak`.
+fn build(steps: usize, late_peak: u64) -> Curve {
+    let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
+    let build = [1, 2, 8, 8, 8, 1, 1, 1, late_peak, 1];
+    for (step, memory) in build.into_iter().enumerate().take(steps) {
+        recording.record(shoal_curves::Reading {
+            at: shoal_curves::READ_STEP * u32::try_from(step).unwrap(),
+            memory: memory * GIB,
+            cpu: None,
+            concurrency: None,
+            programs: shoal_curves::Programs::new(),
+            fifo: shoal_curves::FifoUse::Unknown,
+        });
+    }
+    recording.curve()
+}
+
+#[tokio::test]
+async fn a_job_keeps_how_far_its_final_samples_used_more_than_its_prediction() {
+    let fixture = Fixture::supplying("", stand_in::unsampled).await;
+    let earlier = vec![build(10, 1); 3];
+    let mut matcher = Matcher::new(&earlier, []).unwrap();
+    matcher.follow(&build(8, 3));
+    let id: QueueEntryId = "job".into();
+    let forecasts = &fixture.runner.jobs.forecasts;
+    forecasts.lock().unwrap().insert(id.clone(), Some(matcher));
+    assert_eq!(fixture.runner.shortfall(&id, &build(10, 3)), Some(2 * GIB));
+}

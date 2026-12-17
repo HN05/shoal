@@ -1751,7 +1751,8 @@ Each run's forecast measures that as it runs: the most bytes a step used
 beyond the least the run was predicted to need before that step. The run's
 record keeps it, for a stopped run too, since a stopped run used at least
 that much more. A run's last step never completes, so the forecast
-compares it as it fills. Once 10 of a key's latest 40 runs were predicted,
+compares it as it fills, and the run's final curve once more before its
+record keeps the shortfall. Once 10 of a key's latest 40 runs were predicted,
 a prediction's margin is the largest of their shortfalls, in place of the
 key's margin. Until then it is the key's margin.
 

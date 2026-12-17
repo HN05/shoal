@@ -139,6 +139,28 @@ fn a_controlled_command_costs_each_job_what_its_prediction_says() {
 }
 
 #[test]
+fn a_command_keeps_how_far_its_final_samples_used_more_than_its_prediction() {
+    let queue = AgentQueue::default();
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured(None), false, |_| {});
+    admission.forecasts_with(forecast(7, None));
+    admission.admit_now();
+    assert_eq!(admission.kept().shortfall, Some(0));
+    admission.ended_with(&late_peak());
+    assert_eq!(admission.kept().shortfall, Some(2 * GIB));
+}
+
+/// The build's curve whose last step but one peaks at 3 GiB.
+fn late_peak() -> Curve {
+    let mut recording = Recording::new(READ_STEP);
+    for (step, per_job) in BUILD.into_iter().enumerate() {
+        let per_job = if step == 8 { 3 } else { per_job };
+        recording.record(reading(step, per_job, None));
+    }
+    recording.curve()
+}
+
+#[test]
 fn a_command_keeps_how_far_it_used_more_than_its_prediction() {
     let queue = AgentQueue::default();
     let repository: RepositoryId = "repo".into();

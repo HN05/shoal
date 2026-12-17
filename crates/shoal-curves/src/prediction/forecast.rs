@@ -45,6 +45,12 @@ impl Forecast {
 
     /// How far the run used more than it was predicted to need, as
     /// [`Matcher::shortfall`] says.
+    /// Match the rest of the run's final `curve`, whose last samples may
+    /// postdate its last reading.
+    pub fn end(&mut self, curve: &Curve) {
+        self.matcher.follow(curve);
+    }
+
     pub fn shortfall(&self) -> Option<u64> {
         self.matcher.shortfall()
     }
