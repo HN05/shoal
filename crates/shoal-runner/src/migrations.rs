@@ -4,6 +4,8 @@
 //! two changes that each add a migration conflict here.
 use shoal_store::schema::{EACH, FieldChange, Migration, RecordEdit, Schema, Step};
 
+use crate::actions_cache::EndpointKind;
+
 use crate::jobs::claimed::records::ClaimKind;
 use crate::jobs::containers::records::ContainerJobKind;
 use crate::jobs::passed_over::PassedJobKind;
@@ -33,6 +35,7 @@ pub static SCHEMA: Schema = Schema {
         PassedJobKind::INFO,
         ClaimKind::INFO,
         ContainerJobKind::INFO,
+        EndpointKind::INFO,
     ],
 };
 

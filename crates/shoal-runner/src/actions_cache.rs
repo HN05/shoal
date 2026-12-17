@@ -23,6 +23,7 @@ mod selection;
 mod server;
 mod signed;
 
+pub(crate) use endpoint::records::EndpointKind;
 pub use selection::EntryId;
 pub use server::run as serve;
 
