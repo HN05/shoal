@@ -355,10 +355,13 @@ A position that takes selectors completes them as the grammar goes on.
 The daemon answers from its view and the records it keeps, never the forge or
 the hub: the spaces and repositories the caller reads, its unread alerts, the
 open threads and pending approval requests a space numbers, and the issues,
-PRs and CI runs that the spaces of a repository link. An item without its
-owner comes from the space the command acts in. Machines come from the hub's
-member listing. The grammar's words complete even when the daemon does not
-answer in time.
+PRs and CI runs that the spaces of a repository link. An issue, PR or CI run
+without its owner comes from the repository `--repo` names, else the
+repository of the space a launch goes in, such as `--parent`'s, else the
+space the command acts in, as a thread or approval request does. Where an
+issue, PR or set names that space, only the daemon resolves it, so those
+items do not complete. Machines come from the hub's member listing. The
+grammar's words complete even when the daemon does not answer in time.
 
 ## Prompts
 
