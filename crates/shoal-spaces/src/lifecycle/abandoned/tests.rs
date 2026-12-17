@@ -265,3 +265,40 @@ async fn a_store_that_shut_down_leaves_the_failure_to_startup() {
     let stored = super::retried(|| true, || async { anyhow::bail!("unreachable") });
     assert!(!stored.await);
 }
+
+#[tokio::test]
+async fn an_interrupted_removal_for_every_space_forgets_the_record_of_its_intact_worktree() {
+    let (manager, workspace) = fixture_supplying(|daemon| {
+        daemon.alone();
+        let recorded = daemon.recorded.clone();
+        daemon.execution_records = Box::new(execution_records::Uninterrupted(recorded));
+        daemon.lease_records = Box::new(lease_records::Unleased);
+    })
+    .await;
+    let worktree = workspace.repository.worktree.id.clone();
+    let cause = crate::model::CheckpointCause::Removal;
+    let checkpoint = (manager.spaces)
+        .checkpoint(&*manager, &workspace, cause, None)
+        .await
+        .unwrap();
+    let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
+    // A removal for every space kept its record, and the daemon stopped
+    // before Git deleted the worktree.
+    let _held = manager
+        .spaces
+        .reserve_lifecycle_for_removal(&workspace, RemovalRules::default())
+        .await
+        .unwrap();
+    (manager.store)
+        .write(move |tx| {
+            crate::worktree_removals::records::keep(tx, &kept, None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    manager.spaces.interrupted_operations().await.unwrap();
+
+    let state = manager.store.state();
+    assert!(crate::worktree_removals::records::read(&state, &worktree).is_none());
+}

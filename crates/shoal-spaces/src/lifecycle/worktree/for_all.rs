@@ -10,6 +10,7 @@ use super::super::{Removal, Stage};
 use super::removal::{WorktreeRemoval, WorktreeStage};
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::fsutil::off_runtime;
 use crate::model::{KeptWorktree, Workspace};
 use crate::state::WorkspaceState;
 
@@ -46,6 +47,7 @@ impl Spaces {
             Err(error) => {
                 let failed = self.failed_worktree_removal(&workspace, replaced, FOR_ALL, error);
                 let (unready, error) = failed.await;
+                self.forget_record_of_kept_worktree(&workspace).await;
                 let (state, message) = match unready {
                     true => (WorkspaceState::Failed, Some(format!("{error:#}"))),
                     false => (replaced, workspace.error.clone()),
@@ -111,6 +113,31 @@ impl Spaces {
             })
             .await?;
         Ok(Some(kept))
+    }
+
+    /// Forgets the record a failed removal of the worktree of `workspace`
+    /// wrote while the worktree's directory is still there, so no restore
+    /// takes a worktree that is here. A directory an attempt deleted keeps
+    /// the record, whose checkpoint keeps its files for the retry. Runs on
+    /// a removal's error path, so a failure here is logged and the
+    /// removal's own error and release go on.
+    pub(in crate::lifecycle) async fn forget_record_of_kept_worktree(&self, workspace: &Workspace) {
+        if !matches!(off_runtime::try_exists(&workspace.path).await, Ok(true)) {
+            return;
+        }
+        let worktree = workspace.repository.worktree.id.clone();
+        let forgotten = (self.store)
+            .write(move |tx| {
+                crate::worktree_removals::records::forget(tx, &worktree);
+                Ok(())
+            })
+            .await;
+        if let Err(error) = forgotten {
+            crate::log!(
+                "the removal record of worktree {} stays after its removal failed: {error:#}",
+                workspace.repository.worktree.number
+            );
+        }
     }
 
     /// Ends every access to `worktree` with its record, telling each space

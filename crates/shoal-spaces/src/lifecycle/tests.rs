@@ -2750,3 +2750,42 @@ async fn verified_removal() -> (Fixture, Workspace) {
     assert!(!reported.contains(&space.id), "{reported:?}");
     (manager, workspace)
 }
+
+#[tokio::test]
+async fn a_failed_removal_forgets_the_record_of_a_worktree_still_there() {
+    let (manager, workspace, _, _) = worker_gone_with_readers().await;
+    let worktree = workspace.repository.worktree.id.clone();
+    let cause = crate::model::CheckpointCause::Removal;
+    let checkpoint = (manager.spaces)
+        .checkpoint(&*manager, &workspace, cause, None)
+        .await
+        .unwrap();
+    let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
+    let keep = |kept: crate::model::KeptWorktree| {
+        let store = manager.store.clone();
+        async move {
+            (store)
+                .write(move |tx| {
+                    crate::worktree_removals::records::keep(tx, &kept, None);
+                    Ok(())
+                })
+                .await
+                .unwrap()
+        }
+    };
+    keep(kept.clone()).await;
+
+    (manager.spaces)
+        .forget_record_of_kept_worktree(&workspace)
+        .await;
+    let forgotten = crate::worktree_removals::records::read(&manager.store.state(), &worktree);
+    keep(kept).await;
+    fs::remove_dir_all(&workspace.path).unwrap();
+    (manager.spaces)
+        .forget_record_of_kept_worktree(&workspace)
+        .await;
+
+    assert!(forgotten.is_none());
+    let state = manager.store.state();
+    assert!(crate::worktree_removals::records::read(&state, &worktree).is_some());
+}

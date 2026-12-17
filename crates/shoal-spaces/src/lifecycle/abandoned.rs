@@ -175,14 +175,19 @@ impl Spaces {
 }
 
 /// Runs in the transaction that quarantines the other interrupted
-/// operations at startup.
-pub fn fail_interrupted_removals(tx: &Write<'_>) -> Result<()> {
+/// operations at startup. The record of each worktree removed for every
+/// space whose directory is still there, `intact`, goes, so no restore
+/// takes a worktree that is here.
+pub fn fail_interrupted_removals(tx: &Write<'_>, intact: &[WorktreeId]) -> Result<()> {
     let state = tx.state();
     let ids: Vec<WorktreeId> = (shoal_store::spaces::workspace_rows(&state))
         .filter(|workspace| workspace.state == WorkspaceState::Removing)
         .map(|workspace| workspace.id.clone())
         .collect();
     for id in ids {
+        if intact.contains(&id) {
+            crate::worktree_removals::records::forget(tx, &id);
+        }
         fail_stopped_worktree_removal(tx, &id, "the daemon stopped")?;
     }
     Ok(())

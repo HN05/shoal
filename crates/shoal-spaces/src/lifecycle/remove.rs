@@ -449,7 +449,11 @@ impl Spaces {
                     (Some(workspace), Some(replaced)) => {
                         let failed =
                             self.failed_worktree_removal(&workspace, replaced, removal, error);
-                        failed.await
+                        let failed = failed.await;
+                        if removal.takes_worktree_for_all() {
+                            self.forget_record_of_kept_worktree(&workspace).await;
+                        }
+                        failed
                     }
                     (_, _) => (false, error),
                 };

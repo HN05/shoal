@@ -23,15 +23,39 @@ impl Spaces {
 /// Also marks what other subsystems record, through `records`, in the same
 /// transaction of its own.
 pub async fn interrupted_operations(store: &Store, records: Arc<dyn Records>) -> Result<()> {
+    let intact = intact_worktrees_removed_for_all(store).await;
     store
         .write(move |tx| {
             records.leases().interrupt_clean_requests(tx)?;
             records.executions().interrupt_executions(tx)?;
-            super::lifecycle::fail_interrupted_removals(tx)?;
+            super::lifecycle::fail_interrupted_removals(tx, &intact)?;
             fail_interrupted_workspaces(tx)
         })
         .await
         .context("quarantine interrupted operations at daemon startup")
+}
+
+/// The worktrees an interrupted removal for every space held whose
+/// directories are still there, whose removal records go, as a failed
+/// removal's do.
+async fn intact_worktrees_removed_for_all(store: &Store) -> Vec<WorktreeId> {
+    let state = store.state();
+    let removing: Vec<(WorktreeId, std::path::PathBuf)> =
+        (shoal_store::spaces::workspace_rows(&state))
+            .filter(|workspace| workspace.state == WorkspaceState::Removing)
+            .filter(|workspace| crate::worktree_removals::records::keeps(&state, &workspace.id))
+            .map(|workspace| (workspace.id.clone(), workspace.path.clone()))
+            .collect();
+    let mut intact = Vec::new();
+    for (id, path) in removing {
+        if matches!(
+            crate::fsutil::off_runtime::try_exists(&path).await,
+            Ok(true)
+        ) {
+            intact.push(id);
+        }
+    }
+    intact
 }
 
 /// Fail each workspace a lifecycle operation held when the daemon stopped,

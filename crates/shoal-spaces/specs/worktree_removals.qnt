@@ -209,10 +209,14 @@ module worktreeRemovals {
 
   // The daemon restarts: the reservations go, and the worktree a removal
   // held fails, which a later removal takes from (`fail_interrupted_removals`).
+  // A worktree removed for every space whose directory is still there loses
+  // the record that removal kept, as when it fails; one Git deleted partway
+  // keeps it, which the model leaves out.
   action restarts = all {
     w' = { ...w,
       life: w.life.keys().mapBy(s => if (gone(w.life.get(s))) Removed else Alive),
       tree: match w.tree { | Reserved(_) => Present | RemovingForAll => Present | _ => w.tree },
+      treeKept: if (w.tree == RemovingForAll) NO_TREE_KEPT else w.treeKept,
     },
   }
 
@@ -225,25 +229,38 @@ module worktreeRemovals {
     w' = { ...w, tree: RemovingForAll },
   }
 
+  // Once a checkpoint keeps its files, and before Git deletes it, the
+  // worktree's record keeps its accesses and its worker
+  // (`worktree_removals::records::keep`).
+  action keepsForAll = all {
+    w.tree == RemovingForAll,
+    not(w.treeKept.tree),
+    w' = { ...w,
+      treeKept: { tree: true, worker: w.worker, access: w.access, hold: w.hold },
+    },
+  }
+
   // The record transaction (`spaces::records::remove_worktree`): the
-  // worktree goes with every access to it, its record keeps them and the
-  // worker, which stays without a worktree.
+  // worktree goes with every access to it, and the worker stays without a
+  // worktree.
   action removedForAll = all {
     w.tree == RemovingForAll,
+    w.treeKept.tree,
     w' = { ...w,
       tree: Gone,
       worker: 0,
       access: w.access.keys().mapBy(_ => NoAccess),
       hold: w.hold.keys().mapBy(_ => false),
-      treeKept: { tree: true, worker: w.worker, access: w.access, hold: w.hold },
     },
   }
 
-  // A check, hook or checkpoint of `shoal worktree rm` fails: the worktree
-  // returns.
+  // A check, hook, checkpoint or Git's deletion fails: the worktree
+  // returns, and a record kept for it goes, since its directory is still
+  // there (`forget_record_of_kept_worktree`). One Git deleted partway keeps
+  // its record for the retry, which the model leaves out.
   action removalForAllFails = all {
     w.tree == RemovingForAll,
-    w' = { ...w, tree: Present },
+    w' = { ...w, tree: Present, treeKept: NO_TREE_KEPT },
   }
 
   // `shoal restore` of the worktree's record gives it back with each access
@@ -305,6 +322,7 @@ module worktreeRemovals {
     },
     restarts,
     removesForAll,
+    keepsForAll,
     removedForAll,
     removalForAllFails,
     restoresTree,
@@ -331,8 +349,10 @@ module worktreeRemovals {
   // removal record.
   val holdersKeepIt = SPACES.forall(s => w.hold.get(s) and w.life.get(s) == Alive implies w.tree != Gone)
 
-  // The worktree's own record keeps it only while it is gone.
-  val treeKeptOnlyWhileGone = w.treeKept.tree implies w.tree == Gone
+  // The worktree's own record keeps it only while it goes or is gone, so no
+  // restore takes a worktree that is here.
+  val treeKeptOnlyWhileGone = w.treeKept.tree implies
+    (w.tree == Gone or w.tree == RemovingForAll)
 
   // The worker writes the worktree and holds it.
   val workerWritesAndHolds = w.worker != 0 implies
@@ -462,11 +482,23 @@ module worktreeRemovals {
   run aWorktreeRemovedForEverySpaceComesBackTest =
     start(3, Set(1))
       .then(removesForAll)
+      .then(keepsForAll)
       .then(removedForAll)
       .expect(w.tree == Gone and w.worker == 0 and not(w.hold.get(1))
         and w.treeKept.worker == 3 and w.treeKept.hold.get(1))
       .then(restoresTree)
       .expect(w.tree == Present and w.worker == 3 and w.hold.get(1) and w.hold.get(3))
+
+  // Git's deletion fails after the record was kept: the worktree stays,
+  // its record goes, and no restore takes it.
+  run aFailedRemovalForEverySpaceForgetsItsRecordTest =
+    start(3, Set(1))
+      .then(removesForAll)
+      .then(keepsForAll)
+      .then(removalForAllFails)
+      .expect(w.tree == Present and not(w.treeKept.tree))
+      .then(restoresTree)
+      .fail()
 
   // While `shoal worktree rm` holds the worktree, the last holder's removal
   // cannot take it, and its record transaction refuses.
