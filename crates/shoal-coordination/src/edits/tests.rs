@@ -1,7 +1,9 @@
 use std::fs;
 
+use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
     edits::{Edit, EditAuthor, EditNumber, ToolEdit},
+    item_numbers::ItemNumber,
     model::Workspace,
     protocol::EditFilter,
     space_names::SpaceSelector,
@@ -10,7 +12,11 @@ use shoal_protocol::{
 
 use shoal_store::Write;
 
-use super::{attribution, destination::EditThread, switching};
+use super::{
+    attribution, current_local_thread, current_thread_number,
+    destination::{EditThread, RemoteThread},
+    switching,
+};
 use crate::{scope::Caller, stand_in, time::UnixTime};
 
 /// A workspace in a Git worktree whose agent's edits Shoal records.
@@ -519,4 +525,36 @@ async fn expiry_inside_a_block_keeps_the_entries_a_thread_or_a_post_keeps() {
     );
     assert_eq!(fixture.kept().await, [1, 2]);
     assert_eq!(fixture.of_thread(&thread).await, [1]);
+}
+
+#[tokio::test]
+async fn the_current_thread_gives_a_remote_thread_s_number_and_no_local_id() {
+    let fixture = fixture().await;
+    let local = fixture.thread("Parse it").await;
+    fixture.switch(Some(&local)).await;
+    let space = fixture.workspace.id.clone();
+    let store = &fixture.inner.coordination.store;
+    let current = |state: &shoal_store::State| {
+        (
+            current_thread_number(state, &space),
+            current_local_thread(state, &space),
+        )
+    };
+    let while_local = current(&store.state());
+    let number = ItemNumber {
+        space: SpaceNumber::new(7),
+        item: 2,
+    };
+    let remote = EditThread::Remote(RemoteThread {
+        space_id: "elsewhere".into(),
+        id: 41,
+        number,
+    });
+    let switched = space.clone();
+    (store.write(move |tx| switching::switch(tx, &switched, Some(remote))))
+        .await
+        .unwrap();
+
+    assert_eq!(while_local, (Some(local.canonical()), Some(local.id)));
+    assert_eq!(current(&store.state()), (Some(number), None));
 }
