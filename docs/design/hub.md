@@ -1000,6 +1000,9 @@ a base that no branch holds.
 A start that forks a session first carries the session's files over a duplex
 stream. That machine's CLI puts them where its agent tool looks under the
 repository's settings, as an imported move's are, so the fork finds them.
+An ACP agent keeps its session's state where it runs, and Shoal's file holds
+only the conversation. So a start on another machine refuses to fork an ACP
+agent's session.
 
 A copy goes as the copied HEAD, which becomes its base there, and a commit on
 it that keeps the copied files, as a checkpoint keeps them. Both go as a

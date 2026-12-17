@@ -382,6 +382,12 @@ pub trait Store: Sync {
     fn session_files(&self, directory: &Path, id: &str) -> std::io::Result<SessionFiles>;
 
     fn parser(&self) -> agent_sessions::Session;
+
+    /// Whether the files hold the agent's own state of the session, which
+    /// an agent on another machine needs to fork it.
+    fn holds_agent_state(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

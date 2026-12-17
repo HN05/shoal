@@ -53,7 +53,8 @@ impl Machines for Alone {
     }
 }
 
-/// One other machine, `desk`, joined to the hub.
+/// This machine, `laptop`, with one other machine, `desk`, joined to the
+/// hub.
 pub(crate) struct Desk;
 
 impl Desk {
@@ -64,7 +65,7 @@ impl Desk {
 
 impl Machines for Desk {
     fn machine_name(&self) -> BoxFuture<'_, String> {
-        Alone.machine_name()
+        Box::pin(async { "laptop".to_owned() })
     }
 
     fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {

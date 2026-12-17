@@ -35,4 +35,10 @@ impl Store for Acp {
     fn parser(&self) -> agent_sessions::Session {
         agent_sessions::Session::new(agent_sessions::Acp::default())
     }
+
+    /// The wrapper's record of the conversation, while the agent keeps the
+    /// session itself where it runs.
+    fn holds_agent_state(&self) -> bool {
+        false
+    }
 }

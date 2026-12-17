@@ -81,6 +81,13 @@ impl Spaces {
                 reported.agent
             )
         })?;
+        if !store.holds_agent_state() {
+            let machine = daemon.machines().machine_name().await;
+            anyhow::bail!(
+                "agent {} keeps session {session} on machine {machine}, where it ran; start the fork there with --machine {machine}",
+                reported.agent
+            );
+        }
         let environments = Environments::new(
             &self.paths.home,
             &sessions.environments,
@@ -238,3 +245,6 @@ pub fn split_files(
         )),
     }
 }
+
+#[cfg(test)]
+mod tests;
