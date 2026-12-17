@@ -295,30 +295,30 @@ fn a_won_claim_displaces_only_what_it_takes_back() {
     let gib = 1 << 30;
     let beside_an_agent = Budget::new((2 * gib, 0), vec![agent("idle", low, 4 * gib)]);
     assert_eq!(
-        beside_an_agent.claim_displaces((urgent, gib), None, false),
+        beside_an_agent.claim_displaces((urgent, (gib).into()), None, false),
         Ok(false)
     );
     assert_eq!(
-        beside_an_agent.claim_displaces((urgent, 4 * gib), None, false),
+        beside_an_agent.claim_displaces((urgent, (4 * gib).into()), None, false),
         Ok(true)
     );
     // The idle machine's exception still takes back what it needs.
     assert_eq!(
-        beside_an_agent.claim_displaces((urgent, 4 * gib), None, true),
+        beside_an_agent.claim_displaces((urgent, (4 * gib).into()), None, true),
         Ok(true)
     );
     assert_eq!(
-        beside_an_agent.claim_displaces((urgent, 8 * gib), None, true),
+        beside_an_agent.claim_displaces((urgent, (8 * gib).into()), None, true),
         Ok(true)
     );
     assert!(
         beside_an_agent
-            .claim_displaces((urgent, 8 * gib), None, false)
+            .claim_displaces((urgent, (8 * gib).into()), None, false)
             .is_err()
     );
     let empty = Budget::new((2 * gib, 0), Vec::new());
     assert_eq!(
-        empty.claim_displaces((urgent, 4 * gib), None, true),
+        empty.claim_displaces((urgent, (4 * gib).into()), None, true),
         Ok(false)
     );
 }
@@ -420,7 +420,7 @@ fn a_won_claim_that_swaps_which_giver_falls_out_displaces() {
     assert_eq!(budget.claim(between, 2 * GIB), Ok(()));
     assert_eq!(displaced(budget.clone()), vec![Giving::Run("small".into())]);
     assert_eq!(
-        budget.claim_displaces((urgent, 2 * GIB), None, false),
+        budget.claim_displaces((urgent, (2 * GIB).into()), None, false),
         Ok(true)
     );
 }
@@ -449,4 +449,45 @@ fn givers_together_release_all_their_margins_free_of_the_pool() {
 
     // What every giver keeps leaves the free memory alone.
     assert_eq!(budget().kept_free(), i128::from(GIB));
+}
+
+/// A lower-ranked command holds 1 GiB beside an unused 6 GiB margin, the
+/// running builds' whole pool. A claim of 3 GiB beside a 6 GiB margin that
+/// displaces it holds the pool alone once that command gives its memory
+/// back, so it needs its whole 9 GiB: 2 GiB free leaves it short, and 3 GiB
+/// lets it start in that command's place.
+#[test]
+fn a_claim_that_displaces_a_giver_reserves_its_margin_beside_what_stays() {
+    let giver = Giver {
+        margin: 6 * GIB,
+        ..run("build", finishing(), GIB)
+    };
+    let budget = |free| Budget::new((free, 0), vec![giver.clone()]).pooled(6 * GIB);
+    let cost = Cost {
+        central: 3 * GIB,
+        margin: 6 * GIB,
+    };
+
+    assert_eq!(budget(2 * GIB).claim(checking(), cost), Err(9 * GIB));
+
+    let mut fits = budget(3 * GIB);
+    assert_eq!(fits.claim(checking(), cost), Ok(()));
+    assert_eq!(displaced(fits), [Giving::Run("build".into())]);
+}
+
+/// Two claims of 3 GiB beside 6 GiB margins pool them, as running builds'
+/// margins do: together they need 3 + 3 + 8.49 GiB, so 14 GiB free leaves
+/// the second short, and 15 GiB starts both.
+#[test]
+fn claims_of_one_pass_pool_their_margins() {
+    let cost = Cost {
+        central: 3 * GIB,
+        margin: 6 * GIB,
+    };
+    let both = |free| {
+        let mut budget = Budget::new((free, 0), Vec::new()).pooled(0);
+        budget.claim(checking(), cost).is_ok() && budget.claim(checking(), cost).is_ok()
+    };
+    assert!(!both(14 * GIB));
+    assert!(both(15 * GIB));
 }

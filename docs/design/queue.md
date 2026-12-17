@@ -171,7 +171,11 @@ Whatever counts memory a running build frees counts its margin as only what
 it releases of the pool: its end in [Bookings](#bookings), and its pause or
 stop in [Work that gives memory back](#work-that-gives-memory-back). Several
 commands that give their memory back together release what the pool loses
-without all of them, more than each would alone. Swap on disk covers the pool
+without all of them, more than each would alone. The target set's budget
+keeps the pool itself: each claim reserves its central prediction and what
+its margin adds to what the pool holds then, after the givers it displaces
+left it, so a claim never leans on a margin its own start gives back, and
+the claims of one pass pool their margins too. Swap on disk covers the pool
 rather than the sum of the margins. A build the pass leaves out, as a stopped
 run before healthy readings recover, does not join the pool. A booking counts
 the booked build, and a build passing it, at its whole margin, since the
