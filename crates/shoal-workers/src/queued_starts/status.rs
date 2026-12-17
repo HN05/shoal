@@ -1,4 +1,4 @@
-//! Reporting a launch that admission returned to the queue.
+//! Reporting a launch or restore that admission returned to the queue.
 use crate::{
     client::{connection::CommandPaths, queue},
     model::QueueEntry,
@@ -25,7 +25,7 @@ pub(crate) async fn launch_refusal(
     {
         return None;
     }
-    Some(queued_launch_refusal(paths, queued).await)
+    Some(queued_start_refusal(paths, queued).await)
 }
 
 pub(crate) fn requeued_launch(entry: &QueueEntry, entries: &[QueueEntry]) -> bool {
@@ -39,7 +39,15 @@ pub(crate) fn requeued_launch(entry: &QueueEntry, entries: &[QueueEntry]) -> boo
         })
 }
 
-pub(crate) async fn queued_launch_refusal(
+/// Whether `current`, the entry `started` as the queue lists it now, waits
+/// again: the daemon returned the start to the queue under its own ID.
+pub(crate) fn returned_to_queue(started: &QueueEntry, current: &QueueEntry) -> bool {
+    started.state == QueueState::Starting && current.state == QueueState::Queued
+}
+
+/// The refusal of the launch or restore `entry`, which waits in this
+/// machine's queue, naming what holds it.
+pub(crate) async fn queued_start_refusal(
     paths: &CommandPaths,
     entry: &QueueEntry,
 ) -> anyhow::Error {
@@ -49,14 +57,17 @@ pub(crate) async fn queued_launch_refusal(
         .and_then(|queue| queue.disk);
     match disk {
         Some(disk) => anyhow::anyhow!(
-            "{} did not start: disk protection blocks this launch. The agent remains queued. {}. Run `shoal status` on {} outside a space to see the current disk problem",
+            "{} did not start: disk protection on {} holds this {}. The agent remains queued. {}. Run `shoal status` on {} outside a space to see the current disk problem",
             entry.name,
+            disk.machine,
+            entry.kind,
             disk.summary(),
             disk.machine
         ),
         None => anyhow::anyhow!(
-            "{} did not start; the agent remains queued. Run `shoal queue` on the launch machine to see what holds it",
-            entry.name
+            "{} did not start; the agent remains queued. Run `shoal queue` on the machine that runs it to see what holds its {}",
+            entry.name,
+            entry.kind
         ),
     }
 }

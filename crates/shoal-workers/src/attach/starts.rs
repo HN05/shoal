@@ -7,7 +7,7 @@ use super::{POLL, Target, WAIT};
 use crate::{
     client::{connection::CommandPaths, queue},
     model::QueueEntry,
-    queued_starts::status::{queued_launch_refusal, requeued_launch},
+    queued_starts::status::{queued_start_refusal, requeued_launch, returned_to_queue},
     state::QueueState,
 };
 
@@ -93,7 +93,8 @@ fn settled(
 }
 
 /// Where the start of `entry` stands, refusing one that failed with its
-/// error. The daemon records the workspace an agent took an entry in as the
+/// error, and one that admission returned to the queue with what holds it.
+/// The daemon records the workspace an agent took an entry in as the
 /// entry goes, so an entry gone without that record left without an agent.
 async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> {
     let entries = queue::entries(paths).await?;
@@ -106,12 +107,15 @@ async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> 
                 entry.name
             )
         }
+        Some(queued) if returned_to_queue(entry, queued) => {
+            Err(queued_start_refusal(paths, queued).await)
+        }
         Some(queued) => Ok(Start::Queued(queued.space().cloned())),
         None => Ok(
             match queue::started_workspace(paths, entry.id.clone()).await? {
                 Some(workspace) => Start::Registered(workspace),
                 None if requeued_launch(entry, &entries) => {
-                    return Err(queued_launch_refusal(paths, entry).await);
+                    return Err(queued_start_refusal(paths, entry).await);
                 }
                 None => Start::Left,
             },

@@ -1,7 +1,7 @@
 use super::*;
 use crate::{model::Protection, sessions::HostName};
 
-mod queued_launch;
+mod queued_starts;
 
 fn agent_in(window: &str, execution: &str) -> Session {
     Session {

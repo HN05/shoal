@@ -64,7 +64,7 @@ impl<A: Attaching> Steps<'_, A> {
             .find(|entry| entry.kind == QueueKind::Launch && entry.space() == Some(space));
         match launch {
             Some(entry) if entry.state == QueueState::Queued => {
-                Err(crate::queued_starts::status::queued_launch_refusal(self.paths, entry).await)
+                Err(crate::queued_starts::status::queued_start_refusal(self.paths, entry).await)
             }
             Some(entry) if entry.state == QueueState::Starting => {
                 self.attaching.resuming(entry)?;

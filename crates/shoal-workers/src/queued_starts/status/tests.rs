@@ -47,6 +47,17 @@ fn a_requeued_launch_is_recognized_only_in_its_own_space() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn only_a_started_entry_that_waits_again_returned_to_the_queue() -> Result<()> {
+    let starting = launch("entry", QueueState::Starting)?;
+    let queued = launch("entry", QueueState::Queued)?;
+    assert!(returned_to_queue(&starting, &queued));
+    // A start still in progress goes on, as does one never seen starting.
+    assert!(!returned_to_queue(&starting, &starting));
+    assert!(!returned_to_queue(&queued, &queued));
+    Ok(())
+}
+
 async fn refused_requeued_launch(disk: Option<DiskStatus>, after_host: bool) -> Result<String> {
     let temp = tempfile::tempdir_in("/tmp")?;
     let paths = CommandPaths::new(crate::paths::Paths::for_test(temp.path()), None);
