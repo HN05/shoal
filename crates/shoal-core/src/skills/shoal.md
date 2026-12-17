@@ -1523,6 +1523,17 @@ than your tool's timeout. `--now` follows the space's `skip_queue`
 [permission](#permitted-actions); a run it or `shoal queue start` started keeps
 its memory from higher-ranked work. `shoal log` shows each run's peak memory.
 
+A run in your own workspace belongs to the workspace, not to the
+`shoal run` process: Shoal runs it in a runner of its own, and the process
+follows it, printing its output and exiting with its exit code. You may end your turn while a command runs in the
+background. Shoal may stop you while you are idle, and the run goes on; once
+it ends with nothing following it, its result arrives as an update, with its
+exit code and the files that hold its output. An interrupt of the following
+process, `shoal queue cancel`, `shoal stop`, `shoal done` and removal end a
+run. `--attached` runs the command in your own process instead, as do a run in
+another workspace and standard input that may carry input, such as a pipe;
+such a run ends with its caller and sends no update.
+
 A command that the config's `[ci.attest]` names attests a CI check: a run of
 it in full, without arguments after `--`, that succeeds at a committed HEAD
 with nothing uncommitted posts `shoal/attest/<check>` on that commit, and the

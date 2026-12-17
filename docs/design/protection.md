@@ -302,7 +302,10 @@ holds while a subagent runs, as its hooks report, or while a process of the
 agent runs outside its process group.
 [Subagents](../reference/agents.md#subagents) says how long a subagent whose
 stop is lost counts. The agent's hook that waits for the next update runs
-outside its process group too, marked so that it does not count.
+outside its process group too, marked so that it does not count. So does a
+`shoal run` client that follows a run a runner holds, with the shells that
+wait on it: the run's end restores the agent with its result, as
+[queue.md](queue.md#who-owns-a-command) says.
 
 An agent without turn reports counts as working.
 

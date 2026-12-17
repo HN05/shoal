@@ -45,6 +45,48 @@ agent's start makes. The command waits for that operation to end and then runs.
 When the operation leaves the workspace failed, Shoal refuses the command as not
 ready. A workspace that is being set up or removed refuses the command at once.
 
+## Runs apart from their caller
+
+An agent's `shoal run` command in its own workspace belongs to that
+workspace, not to the agent.
+Shoal hands the run to a runner it starts outside the agent's process tree,
+with the caller's directory and environment. The `shoal run` process
+then follows the run: it prints the run's output and exits with its exit
+code. The run's standard output and standard error also go to files of their
+own in the workspace's temporary directory, and the process copies each to
+its own stream.
+
+These end a run:
+
+- an interrupt or the end of the following `shoal run` process;
+- [`shoal queue cancel`](queue.md) of a run that waits;
+- `shoal stop` of the space, by the user or a coordinator;
+- `shoal done` and the space's removal.
+
+When Shoal stops the space's agent for sleep, to make room or for memory
+pressure, its runs go on waiting or running, with their place in the queue.
+The `shoal run` processes the agent started end with the agent, and end
+nothing. When a run ends and no `shoal run` process follows it, Shoal sends
+the space's agent an update with the command, its exit code, how long it ran
+and the files that hold its output. The update restores an asleep agent. An
+agent stopped while it was idle also receives the result of a run that ended
+after its turn, which a following process received but the agent did not
+read.
+
+A run stays attached, in the caller's process tree and ending with it:
+
+- with `--attached`;
+- from a process outside every agent's process tree, such as your shell, a
+  hook or a CI job's step, which no stop of Shoal's ends;
+- in a workspace other than the agent's own, such as a child's, whose agent
+  would otherwise receive the result;
+- when standard input may carry input, such as a terminal, a pipe or a file,
+  since the command may read it;
+- inside an admitted command, which shares its admission;
+- for a command line that is not valid Unicode.
+
+An attached run sends no update. `shoal edit` runs its editor attached.
+
 ## Waiting for memory
 
 `shoal run <name>` and `shoal run -- <command>` wait until the memory the

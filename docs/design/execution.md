@@ -256,7 +256,11 @@ workspace's scope and port variables, and counts as activity.
 
 A `shoal run` command, configured or not, waits for the agent queue to admit
 it by its memory, as [queue.md](queue.md) says, before its wrapper registers
-its execution. Its wrapper prints what holds it back. It holds the admission
+its execution. The wrapper runs in a runner the daemon starts, apart from the
+caller, unless the run stays attached, as
+[who owns a command](queue.md#who-owns-a-command) says. The runner writes the
+command's standard output and standard error to the run's files and reports its exit code once the
+wrapper ends. Its wrapper prints what holds it back. It holds the admission
 over a connection of its own while the command runs, so a long wait holds back
 no daemon update.
 

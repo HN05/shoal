@@ -143,6 +143,14 @@ holding updates across turns and restarts. A wake selected before manual
 sleep starts must still pass the delivery check. Undo cancels a pending
 timer and retains a timer message that arrived first.
 
+[Handed runs](../../crates/shoal-agents/specs/handed_runs.qnt) models a
+`shoal run` command its agent handed to a runner, as
+[the queue design](queue.md#who-owns-a-command) says: its clients, the
+agent's turns and Shoal's stops of it, the runner's end and daemon restarts.
+A stop keeps the run before it ends the agent's clients, a stopped agent
+receives every result, and a runner that exits without reporting ends its
+run. Its traces replay against the changes of the run's record.
+
 `crates/shoal-daemon/specs/spaces.qnt` models the regions of a small tree
 of spaces on two machines in [Quint](https://quint-lang.org). Its `step` is
 every event the model knows, such as commands, agent reports, a daemon

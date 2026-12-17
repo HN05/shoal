@@ -766,6 +766,55 @@ Every `shoal run` command, a `[commands]` entry or `shoal run -- …`, and every
 seed build takes admission as a one-shot run of its own kind. No flag opts a
 command in: a light command, such as `edit`, measures small and fits at once.
 
+### Who owns a command
+
+A `shoal run` command can wait an hour for memory, and an agent that waits
+for it is idle. Shoal stops idle agents first. A command in its agent's
+process tree would die with each such stop, and its rerun would start at the
+back of the queue. An agent's run in its own workspace therefore belongs to
+that workspace. The client hands it to a runner the daemon starts in a
+session of its own, outside the agent's process tree and without its
+execution's identity, so an agent's stop leaves it alone. The runner acts with a scope token its space issued for the run,
+since the agent's own token ends with the agent, and runs the command as an
+attached `shoal run` would: admission, pauses, stops and reruns are the same.
+
+The client follows the run over a connection of its own. It execs itself
+again marked as a process that only waits, so it keeps no agent
+[working](protection.md#idle-and-working). Its connection ending before the
+run cancels the run: the daemon stops the runner as an interrupt would. A
+protection stop of the agent, such as an idle sleep or making room, first
+marks the space's runs as kept, so the end of the clients the agent ran
+cancels nothing. A stop that cannot be delivered releases the runs it kept.
+A kept run's result goes to the agent as an update, which restores it. So
+does a run's result that no client follows as it ends.
+
+A client that received a result its agent never read leaves the result lost
+when Shoal stops the idle agent before the agent's tool passed it on. A stop
+of an idle agent, once delivered, therefore sends as updates the results that
+clients received after the agent's turn ended. A run that ended during the turn reached the
+agent through the tool that ran it.
+
+The daemon keeps each run in the store, so a client follows it, and its
+runner reports its end, across a daemon restart. The daemon that started
+a runner ends its run as failed when the runner exits without reporting.
+Only a runner's parent can wait on it, so a daemon that starts checks every
+few seconds whether each runner of a run it finds unended still runs. A run
+whose runner is gone, or was never recorded because the daemon stopped as it
+started the runner, ends as failed. When the space hands over another
+run, the daemon removes the runs that ended an hour or more before, with
+their output files. The workspace's removal takes the rest.
+[`handed_runs.qnt`](../../crates/shoal-agents/specs/handed_runs.qnt) models
+the orders in which these events arrive.
+
+Only an agent's run in the agent's own workspace goes to a runner, as the
+daemon tells from the caller's execution: no stop of Shoal's ends another
+process, such as the user's shell, and the result of a run in another
+workspace would reach that workspace's agent, which did not ask for it.
+`shoal run --attached`, standard input that may carry input, such as a
+terminal or a pipe, and a run inside an admitted command keep the command in
+the caller's process tree. A command may read its caller's input, which a
+runner has no access to.
+
 ### Expected memory of a command
 
 A command is expected to use what its earlier runs estimate, as a job is. Its
