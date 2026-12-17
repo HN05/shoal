@@ -102,15 +102,11 @@ impl Relays {
 
 /// The other joined machine that runs the space `id`, or keeps its record
 /// once removed, with the space as a relay takes it; none for a space this
-/// machine runs or keeps the record of, which comes first, as the daemon
-/// that starts the move takes it.
+/// machine runs or keeps the record of. As for the daemon that starts the
+/// move, a machine that runs the space comes before a record here.
 async fn elsewhere(paths: &CommandPaths, id: &SpaceId) -> Result<Option<(Member, Relayed)>> {
     let selector = SpaceSelector::id(id);
-    let removed = crate::client::removal::locate_removed(paths, selector.clone()).await;
-    if let Ok(LocatedRemoved::Here(_)) = removed {
-        return Ok(None);
-    }
-    let missing = match crate::client::spaces::locate(paths, selector).await {
+    let missing = match crate::client::spaces::locate(paths, selector.clone()).await {
         Ok(Located::Here(_)) => return Ok(None),
         Ok(Located::Elsewhere { space, machine }) => {
             let (id, name) = (space.space.id, space.space.name);
@@ -119,13 +115,14 @@ async fn elsewhere(paths: &CommandPaths, id: &SpaceId) -> Result<Option<(Member,
         }
         Err(missing) => missing,
     };
-    match removed {
+    match crate::client::removal::locate_removed(paths, selector).await {
+        Ok(LocatedRemoved::Here(_)) => Ok(None),
         Ok(LocatedRemoved::Elsewhere { space, machine }) => {
             let (id, name) = (space.space_id, space.name);
             let removed = true;
             Ok(Some((*machine, Relayed { id, name, removed })))
         }
-        Ok(LocatedRemoved::Here(_)) | Err(_) => Err(missing),
+        Err(_) => Err(missing),
     }
 }
 

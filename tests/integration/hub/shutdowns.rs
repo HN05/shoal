@@ -253,3 +253,26 @@ fn a_bare_machine_moves_a_chat_taken_over_back_past_the_laptop_s_removal_record(
 fn a_move_names_the_laptop_to_take_back_a_chat_the_hub_took_over() {
     moves_back_to_the_laptop(&["--machine", "laptop"]);
 }
+
+#[test]
+fn a_move_to_a_file_on_the_laptop_takes_the_chat_the_hub_took_over() {
+    let (hub, laptop, chat) = chat_taken_over();
+    let file = laptop.root.path().join("plan.shoal");
+
+    let moved = laptop.ok(&["move", &chat, "--yes", "-o", file.to_str().unwrap()]);
+
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    assert!(own(&hub, &chat).is_none(), "{moved}");
+    assert!(file.exists(), "{moved}");
+}
+
+#[test]
+fn a_move_to_standard_output_on_the_laptop_takes_the_chat_the_hub_took_over() {
+    let (hub, laptop, chat) = chat_taken_over();
+
+    let moved = laptop.output(laptop.command().args(["move", &chat, "--yes", "-o", "-"]));
+
+    assert!(moved.status.success(), "{}", printed(&moved));
+    assert!(!moved.stdout.is_empty(), "{}", printed(&moved));
+    assert!(own(&hub, &chat).is_none(), "{}", printed(&moved));
+}
