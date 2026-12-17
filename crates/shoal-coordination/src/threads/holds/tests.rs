@@ -6,8 +6,8 @@ use super::{Keeper, StoredThreadHold};
 use crate::threads::tests::{caller, open, tree};
 use crate::time::UnixTime;
 
-/// The holds of the migration sample: each finding's review's, which the
-/// migration derives, then the user's and a space's.
+/// The holds of the migration sample: each finding's review's, then the
+/// user's, a space's here and one of another machine.
 pub(super) fn records() -> Vec<StoredThreadHold> {
     let hold = |thread_id, keeper, reason: Option<&str>, created_at| StoredThreadHold {
         thread_id,
