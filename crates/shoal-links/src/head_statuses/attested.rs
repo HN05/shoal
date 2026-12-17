@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use shoal_core::named_commands::Commands;
+use shoal_core::named_commands::CommandEntries;
 use shoal_daemon_base::{attestations::Attestable, callers::Caller, log};
 use shoal_forge_types::{
     ForgeRepo,
@@ -43,15 +43,15 @@ fn attestation_context(check: &str) -> String {
 /// for a caller that may put commits on the forge.
 fn attested_check<'a>(
     checks: &'a BTreeMap<String, String>,
-    commands: &Commands,
+    commands: &CommandEntries,
     run: &AttestedRun<'_>,
     push: Pushes,
 ) -> Option<&'a str> {
     let (CommandKey::Named(name), Some(configured)) = (run.command, run.configured) else {
         return None;
     };
-    let in_full =
-        !configured.forwarded_arguments && commands.get(name) == Some(&configured.definition);
+    let in_full = !configured.forwarded_arguments
+        && commands.get(name).map(|entry| &entry.argv) == Some(&configured.definition);
     (in_full && push != Pushes::Deny)
         .then(|| checks.get(name))
         .flatten()

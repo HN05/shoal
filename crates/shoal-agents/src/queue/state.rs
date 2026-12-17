@@ -179,6 +179,8 @@ struct OneShot {
     least_predicted: Option<Predicted>,
     /// What stopping or pausing it costs, as its key's runs show.
     interruptions: Interruptions,
+    /// Whether its configuration lets it pause at all.
+    configured_to_pause: bool,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -318,7 +320,8 @@ impl OneShot {
 
     /// How long a pause of it may last, none where it never pauses.
     fn pause_limit(&self) -> Option<Duration> {
-        self.interruptions.pause_limit(PAUSE_LIMIT)
+        let limit = self.interruptions.pause_limit(PAUSE_LIMIT);
+        limit.filter(|_| self.configured_to_pause)
     }
 
     /// Whether it still waits for admission. Cancelling a waiting run takes
@@ -938,6 +941,7 @@ impl AgentQueue {
                 at_start: None,
                 forecast: None,
                 interruptions: Interruptions::default(),
+                configured_to_pause: true,
                 least_predicted: None,
             },
         );

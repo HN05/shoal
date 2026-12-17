@@ -225,7 +225,7 @@ pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settin
         .map(|stack| stack.named(|config| &config.commands))
         .unwrap_or_default()
         .into_iter()
-        .map(|(name, (argv, _))| (name, argv))
+        .map(|(name, (entry, _))| (name, entry.argv))
         .collect();
     let resolved = global.resolve(layers);
     let names = (resolved.as_ref()).map_or_else(

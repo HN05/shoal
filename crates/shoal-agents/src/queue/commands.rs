@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use shoal_core::build_tools;
+use shoal_core::{build_tools, config::Effective};
 use shoal_curves::{Cpu, CpuCounter, Forecast};
 use shoal_daemon_base::{
     attestations::Attestable,
@@ -25,7 +25,7 @@ use shoal_daemon_base::{
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     events::CommandRanEvent,
-    model::{HeldBy, Space},
+    model::HeldBy,
     runs::{
         AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, Estimate, RunEnd,
         RunReport, Tokens,
@@ -74,8 +74,8 @@ pub struct CommandRequest {
 /// What a command's admission is for: the space it runs in, the repository
 /// whose runs estimate it, what they estimate, none before the repository
 /// has run a command, the build tools that take its concurrency, whether a
-/// CPU quota takes it instead, and what matches its curve against its
-/// key's earlier runs.
+/// CPU quota takes it instead, what matches its curve against its key's
+/// earlier runs, and what interrupting it costs.
 struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
@@ -85,6 +85,7 @@ struct Admitting {
     forecast: Option<Forecast>,
     cpu_quota: bool,
     interruptions: Interruptions,
+    pauses: bool,
 }
 
 impl Admitting {
@@ -199,16 +200,20 @@ fn started_with(admit_as: &AdmitAs) -> Option<u32> {
 /// `space`, whose own config may set presets its repository's lacks.
 /// Settings that do not resolve set up no preset, as they fail the
 /// command's own config too.
-async fn build_tools_of(
-    daemon: &dyn Daemon,
-    space: &Space,
-    request: &CommandRequest,
-) -> Vec<BuildToolName> {
-    let settings = daemon.settings().space_settings(space).await;
-    let presets = (settings.ok())
-        .and_then(|settings| settings.setup.presets.clone())
-        .unwrap_or_default();
+fn build_tools_of(settings: Option<&Effective>, request: &CommandRequest) -> Vec<BuildToolName> {
+    let presets =
+        (settings.and_then(|settings| settings.setup.presets.clone())).unwrap_or_default();
     build_tools::taking_concurrency(&presets, command_words(request))
+}
+
+/// Whether the run `request` names may pause: unless its `[commands]` entry
+/// says it never does.
+fn configured_to_pause(settings: Option<&Effective>, request: &CommandRequest) -> bool {
+    let CommandKey::Named(name) = &request.command else {
+        return true;
+    };
+    let entry = settings.and_then(|settings| settings.commands.get(name));
+    entry.is_none_or(|entry| entry.pauses)
 }
 
 /// The words the run `request` names runs, as its build tools read them: a
@@ -435,7 +440,9 @@ impl Agents {
         }
         let repository = (space.repository_id().cloned())
             .with_context(|| format!("{} belongs to no repository", space.name))?;
-        let tools = build_tools_of(daemon, &space, request).await;
+        let settings = daemon.settings().space_settings(&space).await.ok();
+        let tools = build_tools_of(settings.as_ref(), request);
+        let pauses = configured_to_pause(settings.as_ref(), request);
         let state = self.store.state();
         let estimate = expected_command_memory(&state, &repository, &request.command);
         let key = RunKey::Command(request.command.clone());
@@ -453,6 +460,7 @@ impl Agents {
             forecast,
             cpu_quota,
             interruptions,
+            pauses,
         })
     }
 
@@ -506,6 +514,9 @@ impl Agents {
             }
         };
         admission.interrupts_at(admitting.interruptions);
+        if !admitting.pauses {
+            admission.never_pauses();
+        }
         match &request.admit_as {
             AdmitAs::Running { execution, .. } => {
                 admission.runs_as(Some(RunProcesses::Execution(execution.clone())));

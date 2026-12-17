@@ -69,6 +69,14 @@ impl OneShotAdmission<'_> {
         }
     }
 
+    /// Stop the run wherever it would pause, as its configuration says.
+    pub fn never_pauses(&self) {
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        if let Some(run) = oneshots.runs.get_mut(&self.number) {
+            run.configured_to_pause = false;
+        }
+    }
+
     /// Add to the running run's curve what its reads found since its
     /// previous report, aggregated as a recorded curve's step: the most
     /// `memory` and `jobs` a read found, and the `cpu` used. A paused run's

@@ -25,8 +25,9 @@ pub(super) fn agent_abilities(settings: &Effective, agent: &Agent) -> AgentAbili
 /// The command `name` runs under `settings`, else whether it names an
 /// agent instead.
 pub(super) fn named_command(settings: &Effective, name: &str) -> NamedCommand {
-    if let Some(argv) = settings.commands.get(name) {
-        return NamedCommand::Command { argv: argv.clone() };
+    if let Some(entry) = settings.commands.get(name) {
+        let argv = entry.argv.clone();
+        return NamedCommand::Command { argv };
     }
     match agents::names(settings)
         .iter()
@@ -46,7 +47,11 @@ pub(super) fn command_definitions(
     let stack = global.stack(layers)?;
     let definitions = stack.named(|config| &config.commands).into_iter();
     Ok(definitions
-        .map(|(name, (argv, layer))| CommandDefinition { name, argv, layer })
+        .map(|(name, (entry, layer))| CommandDefinition {
+            name,
+            argv: entry.argv,
+            layer,
+        })
         .collect())
 }
 

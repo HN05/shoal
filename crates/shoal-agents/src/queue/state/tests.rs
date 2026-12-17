@@ -202,6 +202,17 @@ fn a_command_whose_paused_runs_fail_more_often_never_pauses() {
 }
 
 #[test]
+fn a_command_configured_never_to_pause_cannot_pause() {
+    let queue = AgentQueue::default();
+    let (admission, _) = admitted_command(&queue, 8 * GIB, 6 * GIB);
+    admission.never_pauses();
+
+    let hold = queue.measured_hold(&admission.id());
+
+    assert_eq!(hold.map(|hold| hold.pausable), Some(false));
+}
+
+#[test]
 fn a_pause_stops_once_it_lasts_what_its_keys_runs_survived() {
     let queue = AgentQueue::default();
     let (admission, _) = admitted_command(&queue, 8 * GIB, 6 * GIB);

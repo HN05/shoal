@@ -1,11 +1,15 @@
 use super::*;
+use shoal_core::named_commands::CommandEntry;
 
 fn checks() -> BTreeMap<String, String> {
     BTreeMap::from([("test".into(), "unit".into())])
 }
 
-fn commands() -> Commands {
-    Commands::from([("test".into(), vec!["cargo".into(), "test".into()])])
+fn commands() -> CommandEntries {
+    CommandEntries::from([(
+        "test".into(),
+        CommandEntry::new(vec!["cargo".into(), "test".into()]),
+    )])
 }
 
 /// A run of the configured `test`, as `definition`, with `forwarded`

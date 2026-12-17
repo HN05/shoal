@@ -11,8 +11,38 @@ fn commands_layer_by_name_and_replace_whole_argument_arrays() {
         ..Default::default()
     };
     let effective = global.resolve(&layers).unwrap();
-    assert_eq!(effective.commands["review"], ["saved", "two words"]);
-    assert_eq!(effective.commands["check"], ["check"]);
+    assert_eq!(effective.commands["review"].argv, ["saved", "two words"]);
+    assert_eq!(effective.commands["check"].argv, ["check"]);
+}
+
+#[test]
+fn an_entry_table_says_its_command_never_pauses() {
+    let global = Config::from_toml(
+        "[commands]\ncheck = ['check']\ndeploy = { cmd = ['deploy'], pause = false }\nlint = { cmd = ['lint'] }\n",
+    )
+    .unwrap();
+    let effective = global.resolve(&Default::default()).unwrap();
+    let pauses = |name: &str| effective.commands[name].pauses;
+    assert!(pauses("check") && pauses("lint"));
+    assert!(!pauses("deploy"));
+    assert_eq!(effective.commands["deploy"].argv, ["deploy"]);
+}
+
+#[test]
+fn an_entry_that_never_pauses_writes_back_as_a_table() {
+    let entry = super::CommandEntry {
+        argv: vec!["deploy".into()],
+        pauses: false,
+    };
+    let written = toml::to_string(&std::collections::BTreeMap::from([(
+        "deploy",
+        entry.clone(),
+    )]))
+    .unwrap();
+    assert!(written.contains("pause = false"), "{written}");
+    let read: std::collections::BTreeMap<String, super::CommandEntry> =
+        toml::from_str(&written).unwrap();
+    assert_eq!(read["deploy"], entry);
 }
 
 #[test]
@@ -26,6 +56,8 @@ fn invalid_commands_are_rejected() {
         "[commands]\nreview = ['tool', \"\\u0000\"]",
         "[commands]\n'bad name' = ['tool']",
         "[commands]\nreview = 'shell command'",
+        "[commands]\nreview = { cmd = ['tool'], pauses = false }",
+        "[commands]\nreview = { pause = false }",
     ] {
         assert!(config::repo::parse(config).is_err(), "{config}");
     }

@@ -4,11 +4,86 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, ensure};
+use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
 use crate::{model::Workspace, placeholders::render_os as render};
 
 pub type Commands = BTreeMap<String, Vec<String>>;
+
+/// The `[commands]` entries, by name.
+pub type CommandEntries = BTreeMap<String, CommandEntry>;
+
+/// A `[commands]` entry: the argument array it runs, and whether higher-ranked
+/// work or protection may pause its runs rather than stop them. An array alone
+/// pauses; a table with `cmd` and `pause = false` never does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "EntryForm", into = "EntryForm")]
+pub struct CommandEntry {
+    pub argv: Vec<String>,
+    pub pauses: bool,
+}
+
+impl CommandEntry {
+    /// An entry that runs `argv` and pauses.
+    pub fn new(argv: Vec<String>) -> Self {
+        Self { argv, pauses: true }
+    }
+}
+
+/// How the config file writes an entry.
+#[derive(Serialize, Deserialize)]
+#[serde(
+    untagged,
+    expecting = "an argument array, or a table with cmd and pause"
+)]
+enum EntryForm {
+    Argv(Vec<String>),
+    Table(EntryTable),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EntryTable {
+    cmd: Vec<String>,
+    #[serde(default = "pauses_by_default")]
+    pause: bool,
+}
+
+fn pauses_by_default() -> bool {
+    true
+}
+
+impl From<EntryForm> for CommandEntry {
+    fn from(form: EntryForm) -> Self {
+        match form {
+            EntryForm::Argv(argv) => Self::new(argv),
+            EntryForm::Table(EntryTable { cmd, pause }) => Self {
+                argv: cmd,
+                pauses: pause,
+            },
+        }
+    }
+}
+
+impl From<CommandEntry> for EntryForm {
+    fn from(entry: CommandEntry) -> Self {
+        match entry.pauses {
+            true => Self::Argv(entry.argv),
+            false => Self::Table(EntryTable {
+                cmd: entry.argv,
+                pause: false,
+            }),
+        }
+    }
+}
+
+/// The argument array of each of `entries`.
+pub fn argvs(entries: &CommandEntries) -> Commands {
+    (entries.iter())
+        .map(|(name, entry)| (name.clone(), entry.argv.clone()))
+        .collect()
+}
 
 pub(crate) fn validate(commands: &Commands) -> Result<()> {
     for (name, argv) in commands {

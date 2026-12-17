@@ -56,7 +56,7 @@ pub use terminal::*;
 #[options(resolved = Settings)]
 pub struct RepoConfig {
     #[option(named)]
-    pub commands: crate::named_commands::Commands,
+    pub commands: crate::named_commands::CommandEntries,
     pub git_profile: Option<String>,
     #[option(section)]
     pub agents: AgentConfig,
@@ -175,7 +175,7 @@ impl RepoConfig {
     pub(crate) fn validate(&self) -> Result<()> {
         at(
             &["commands"],
-            crate::named_commands::validate(&self.commands),
+            crate::named_commands::validate(&crate::named_commands::argvs(&self.commands)),
         )?;
         at(&["agents"], self.agents.validate())?;
         at(&["modes"], crate::config::modes::validate(self))?;

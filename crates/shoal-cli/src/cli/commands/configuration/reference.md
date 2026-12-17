@@ -1458,14 +1458,20 @@ check = ["cargo", "test"]
 edit = ["zed", "{path}"]
 review = ["tuicr", "-r", "{diff_base}..HEAD"]
 review-worktree = ["tuicr", "-w"]
+deploy = { cmd = ["scripts/deploy.sh"], pause = false }
 ```
 
 Each entry is a shortcut that `shoal run <name>` runs. It is an argument
 array whose executable resolves through `PATH`. It runs in the workspace,
-without shell expansion. A higher layer replaces the whole array. Each run
+without shell expansion. A higher layer replaces the whole entry. Each run
 waits until the memory the entry's earlier runs used is free, and a
 workspace's agent is told to build and test through these entries; see
 [waiting for memory](../../../../../../docs/reference/run.md#waiting-for-memory).
+
+An entry may be a table instead, whose `cmd` is the argument array.
+`pause = false` there says that its runs never pause: where higher-ranked
+work or memory pressure would pause one, Shoal stops it and runs it again
+once it fits.
 
 These placeholders expand once: `{workspace}`, `{branch}`, `{path}`, and
 `{diff_base}`, the fork point `shoal diff` compares against. A standalone

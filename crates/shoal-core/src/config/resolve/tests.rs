@@ -801,8 +801,8 @@ fn named_tables_report_replacement_by_name() {
     // Only the configured names: agents' launchers sit under [agents].
     assert_eq!(commands.len(), 3);
     let effective = stack.resolve().unwrap();
-    assert_eq!(effective.commands["review"], ["saved", "two words"]);
-    assert_eq!(effective.commands["check"], ["check"]);
+    assert_eq!(effective.commands["review"].argv, ["saved", "two words"]);
+    assert_eq!(effective.commands["check"].argv, ["check"]);
     assert!(!effective.commands.contains_key("claude"));
 }
 

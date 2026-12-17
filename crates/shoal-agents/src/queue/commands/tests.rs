@@ -781,3 +781,25 @@ async fn a_command_run_again_after_a_stop_waits_ahead_of_work_that_arrived_since
     assert_eq!(commands, [Some("test"), Some("lint")]);
     drop((later, again));
 }
+
+#[tokio::test]
+async fn a_command_whose_entry_never_pauses_runs_unpausable() {
+    let config = "[commands]\ntest = { cmd = [\"cargo\", \"test\"], pause = false }\n\
+        [machine.overload.disk]\nenabled = false";
+    let fixture = Fixture::with_config(config).await;
+    let workspace = fixture.workspace("api").await;
+    let mut wrapper = admit(&fixture, &workspace, false).await;
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
+    let queue = &fixture.agents.agent_queue;
+    let running = queue.running_measured();
+    let [run] = running.as_slice() else {
+        panic!("{} runs admitted, not one", running.len());
+    };
+
+    let hold = queue.measured_hold(&run.id);
+
+    assert_eq!(hold.map(|hold| hold.pausable), Some(false));
+}
