@@ -1,5 +1,3 @@
-//! A watch's polls of the items it follows, and what the background poll
-//! shares with them.
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -30,15 +28,9 @@ use super::{
 };
 use crate::{Links, daemon::Daemon, space::LinkSpace};
 
-/// How long a watch waits between polls of the forge.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
 
 impl Links {
-    /// The activity of the items of `space` that `selection` names, as
-    /// [`Self::poll_item_activity`] finds it, an item of the registered
-    /// `repository` for a chat without a repository. A space without a
-    /// repository has no items of its own to look up, and reads what is
-    /// queued for it and the spaces below it of the selected kind.
     pub(super) async fn poll_space_activity(
         &self,
         daemon: &dyn Daemon,
@@ -55,9 +47,6 @@ impl Links {
         }
     }
 
-    /// The activity of `kind`, or of every kind, queued for `space` and the
-    /// spaces below it whose activity its agent receives, refusing a kind
-    /// none of them links as a watch of a space's own items does.
     async fn queued_kind_activity(
         &self,
         daemon: &dyn Daemon,
@@ -68,9 +57,6 @@ impl Links {
         self.queued_activity(daemon, space, kind).await
     }
 
-    /// The activity of the items of the space `id` that `selection` names:
-    /// the updates already queued for its agent, or else those a poll of
-    /// the forge and of its branch finds now.
     pub async fn poll_item_activity(
         &self,
         daemon: &dyn Daemon,
@@ -78,7 +64,6 @@ impl Links {
         selection: &Selection,
         repository: Option<&RepositoryId>,
     ) -> Result<Vec<Update>> {
-        // A selected item is the workspace's own.
         let children = match selection.input {
             Some(_) => Vec::new(),
             None => self.delegated_spaces(daemon, id).await?,
@@ -135,10 +120,10 @@ impl Links {
         }
     }
 
-    /// The updates `pending` names that fit one response. Most polls find
-    /// none, and a read that finds none claims nothing: what queues an
-    /// update later wakes the waits again. Otherwise it reads them again
-    /// under the item claims, since fitting a large batch writes its split.
+    /// Most polls find none, and a read that finds none claims nothing: what
+    /// queues an update later wakes the waits again. Otherwise it reads them
+    /// again under the item claims, since fitting a large batch writes its
+    /// split.
     async fn claimed_pending(&self, pending: Pending<'_>) -> Result<Vec<Update>> {
         if self.pending_batch(&pending).await?.is_empty() {
             return Ok(Vec::new());
@@ -150,8 +135,6 @@ impl Links {
             .await
     }
 
-    /// The updates `pending` names, on the space's own cursor, then on
-    /// those of the spaces below it.
     async fn pending_batch(&self, pending: &Pending<'_>) -> Result<Batch> {
         let own = self.pending_activity(pending.id, pending.keys).await?;
         let mut batch = own_batch(pending.id, own);
@@ -160,8 +143,6 @@ impl Links {
         Ok(batch)
     }
 
-    /// Record `observations` and return the updates that fit one response;
-    /// the rest stay pending for the next.
     async fn deliver_observed(
         &self,
         daemon: &dyn Daemon,
@@ -177,12 +158,9 @@ impl Links {
         self.fit_response(own_batch(id, updates), 0).await
     }
 
-    /// The local check of the workspace `space`'s `branch` as `report` keeps
-    /// it, or none when it could report nothing: its assignment is done, so
-    /// its work is finished and a failed check must not wake its agent, or an
-    /// assigned PR leaves conflicts to the forge and the repository lists no
-    /// sensitive files. A check of a head an assigned PR merged at finds
-    /// nothing.
+    /// None once the assignment is done, so a failed check of finished work
+    /// does not wake its agent, or when an assigned PR leaves conflicts to the
+    /// forge and the repository lists no sensitive files.
     pub async fn branch_observation(
         &self,
         daemon: &dyn Daemon,
@@ -203,8 +181,7 @@ impl Links {
         Some((branch, branch_conflicts(check, report)))
     }
 
-    /// `check`, settled where an assigned PR of the space `id` merged at its
-    /// head: the default branch has that head's work, though under new
+    /// The default branch has the merged head's work, though under new
     /// commits where the merge rebased or squashed it.
     fn settled_by_merge(&self, id: &SpaceId, mut check: ConflictCheck) -> Result<ConflictCheck> {
         if merged_at(&self.store.state(), id, &check.head)? {
@@ -232,12 +209,10 @@ impl Links {
     }
 }
 
-/// When a watch with a timeout of `seconds` started now ends.
 pub fn watch_deadline(seconds: Option<u64>) -> Option<tokio::time::Instant> {
     seconds.map(|seconds| tokio::time::Instant::now() + Duration::from_secs(seconds))
 }
 
-/// Resolves at `deadline`, or never without one.
 pub(super) async fn until(deadline: Option<tokio::time::Instant>) {
     match deadline {
         Some(deadline) => tokio::time::sleep_until(deadline).await,
@@ -245,9 +220,6 @@ pub(super) async fn until(deadline: Option<tokio::time::Instant>) {
     }
 }
 
-/// The updates queued for a watch's poll of the space `id`: those of `keys`
-/// on its own cursor, and those of `kind` on the cursors of `children`,
-/// the spaces below it whose activity it receives.
 struct Pending<'a> {
     id: &'a SpaceId,
     keys: &'a [String],
@@ -255,8 +227,6 @@ struct Pending<'a> {
     kind: Option<LinkKind>,
 }
 
-/// Poll every [`POLL_INTERVAL`], or once a forge's rate limit ends, and at
-/// once whenever `queued` changes, until `deadline`.
 pub async fn wait_for_updates<F: std::future::Future<Output = Result<Vec<Update>>>>(
     deadline: Option<tokio::time::Instant>,
     queued: &mut tokio::sync::watch::Receiver<u64>,
@@ -300,9 +270,6 @@ pub async fn wait_for_updates<F: std::future::Future<Output = Result<Vec<Update>
     }
 }
 
-/// The updates of a poll and how long to wait before the next one at `now`:
-/// the poll interval, or until a forge that refused the
-/// poll accepts requests.
 fn limited_poll(polled: Result<Vec<Update>>, now: UnixTime) -> Result<(Vec<Update>, Duration)> {
     match polled {
         Ok(updates) => Ok((updates, POLL_INTERVAL)),

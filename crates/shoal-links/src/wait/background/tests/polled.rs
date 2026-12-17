@@ -18,7 +18,6 @@ use shoal_protocol::{
 
 use crate::stand_in::fixture::{Fixture, commented, stored, unserved_item};
 
-/// A workspace that watches the PR `pr`, all on a forge that serves nothing.
 async fn watching(pr: &str) -> (Fixture, SpaceId) {
     let mut fixture = Fixture::new("").await;
     let id = fixture.workspace("workspace", "fix").await.id;
@@ -26,14 +25,12 @@ async fn watching(pr: &str) -> (Fixture, SpaceId) {
     (fixture, id)
 }
 
-/// An open item titled `title`.
 fn titled(title: &str) -> Snapshot {
     let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {},
         "details": {"title": title, "body": "", "labels": [], "assignees": []}});
     stored(SnapshotState::Open, record)
 }
 
-/// An item in `state` with nothing on it.
 fn ended(state: SnapshotState) -> Snapshot {
     let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
     stored(state, record)
@@ -84,8 +81,6 @@ async fn a_linked_item_takes_the_title_the_forge_reports() {
         (links.prs[0].title.clone(), links.issues[0].title.clone())
     };
 
-    // The background poll's first read of a PR linked without a title gives
-    // it one, and a watch's read of a renamed one renames it.
     let observed = vec![(pr.clone(), titled("Fix")), (issue, titled("Bug"))];
     fixture.record_background(&id, observed).await;
     assert_eq!(titles(), (Some("Fix".into()), Some("Bug".into())));
@@ -149,7 +144,6 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
         .links
         .record_items(&id, vec![(Relation::Related, related)]);
     recorded.await.unwrap();
-    // Nothing serves the items, so looking one up fails.
     let unfiltered = Selection::default();
     let poll = async |fixture: &Fixture| {
         let (links, daemon) = (&fixture.links, &fixture.daemon);
@@ -164,7 +158,6 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
         (issue, ended(SnapshotState::Closed)),
         (run, ended(SnapshotState::Failed)),
     ];
-    // The background poll stops only once its baseline records the ends too.
     let (observed, baseline) = (id.clone(), ends.clone());
     let save = move |tx: &shoal_store::Write<'_>| {
         for (url, read) in &baseline {
@@ -196,12 +189,10 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
         .unwrap();
 }
 
-/// A run in `state`, as a poll observes it.
 fn run_snapshot(state: SnapshotState) -> Snapshot {
     ended(state)
 }
 
-/// A workspace that relates the run `run`.
 async fn relating(run: &str) -> (Fixture, SpaceId) {
     let mut fixture = Fixture::new("").await;
     let id = fixture.workspace("workspace", "runs").await.id;
@@ -223,7 +214,6 @@ async fn background_activity_records_a_run_finish_a_watch_delivered_first() {
     let running = vec![(run.clone(), run_snapshot(SnapshotState::Running))];
     fixture.record_background(&id, running).await;
 
-    // A watch sees the run finish and delivers it before the background poll.
     let runs = Selection {
         kind: Some(LinkKind::Ci),
         input: None,
@@ -238,7 +228,6 @@ async fn background_activity_records_a_run_finish_a_watch_delivered_first() {
     let delivery = vec![delivered[0].delivery.clone()];
     let acknowledged = (fixture.links).acknowledge_pr_updates(&fixture.daemon, &selector, delivery);
     acknowledged.await.unwrap();
-    // The background poll still records the finish on its own baseline.
     fixture.record_background(&id, finished()).await;
     let events = fixture.events(&id).await;
     let completed = events.iter().any(|details| {
@@ -276,7 +265,6 @@ async fn a_watch_reports_each_attempt_of_a_linked_run() {
         observe(SnapshotState::Failed).await,
         [UpdateKind::CiCompleted]
     );
-    // A rerun opens the same run again, and its finish is reported anew.
     assert!(observe(SnapshotState::Running).await.is_empty());
     assert_eq!(
         observe(SnapshotState::Finished).await,
@@ -288,8 +276,6 @@ async fn a_watch_reports_each_attempt_of_a_linked_run() {
 async fn the_background_poll_reads_spaces_together() {
     use crate::issue::Assignment;
 
-    // Once linked, each workspace's issue is answered only once both are
-    // being read.
     let arrived = shoal_forge::test_support::together(2);
     let polling = Arc::new(AtomicBool::new(false));
     let polled = polling.clone();
@@ -301,7 +287,6 @@ async fn the_background_poll_reads_spaces_together() {
         if number.contains("/comments") || number.contains("/dependencies") {
             return (200, Vec::new(), "[]".into());
         }
-        // A refusal that is not sent again, so a read alone fails the poll.
         if polled.load(Ordering::SeqCst) && !arrived() {
             return (400, Vec::new(), Vec::new());
         }

@@ -14,8 +14,6 @@ use crate::{
     wait::changes::queue_update,
 };
 
-/// A workspace that watches the PR `pr`, whose unlinks forget its ready
-/// marks.
 async fn watching(pr: &str) -> (Fixture, SpaceId) {
     let records = StandInRecords {
         ready_marks: Box::new(Unmarked),
@@ -186,7 +184,6 @@ async fn cursors_survive_restart_are_workspace_owned_and_clear_on_unwatch() {
     };
     assert!(wait(0).await.is_err());
     assert!(wait(3601).await.is_err());
-    // The longest timeout passes validation and reaches the missing links.
     let error = wait(3600).await.unwrap_err().to_string();
     assert!(error.contains("no linked items"), "{error}");
 }

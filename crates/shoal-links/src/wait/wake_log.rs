@@ -44,19 +44,13 @@ impl Links {
     }
 }
 
-/// How a wake hook's wait ended without updates.
 #[derive(Debug, PartialEq, Eq)]
 enum Ending {
-    /// A newer delivery or watch took the updates, and the hook ends.
     Superseded,
-    /// The wait failed, and the hook tries again.
     Failed(String),
-    /// No answer: the hook hung up, or the daemon stopped.
     Unanswered,
 }
 
-/// Logs how the wait of the wake hook of the space `name` ended, unless it
-/// answered with updates.
 pub struct WakeWaitLog {
     name: String,
     answered: bool,
@@ -70,7 +64,6 @@ impl WakeWaitLog {
         }
     }
 
-    /// Log the wait's `answer`, unless it holds updates.
     pub fn answered(mut self, answer: &Result<Updates>) {
         self.answered = true;
         if let Some(ending) = ending(answer) {
@@ -102,7 +95,6 @@ impl Drop for WakeWaitLog {
     }
 }
 
-/// How a wait that gave `answer` ended, unless with updates.
 fn ending(answer: &Result<Updates>) -> Option<Ending> {
     match answer {
         Err(error) => Some(Ending::Failed(format!("{error:#}"))),

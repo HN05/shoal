@@ -1,6 +1,3 @@
-//! Cancelling a PR's CI at a head the background poll reported conflicting
-//! with its base, under `[ci] cancel_on_conflict`: the PR must be rebased
-//! before it merges, so nobody uses those runs' results.
 use anyhow::{Context, Result};
 use shoal_daemon_base::{events, log};
 use shoal_forge::{
@@ -21,7 +18,6 @@ use shoal_refs::CommitId;
 
 use crate::{Links, daemon::Daemon};
 
-/// A PR head the background poll newly reported conflicting with its base.
 #[derive(Debug, PartialEq)]
 pub struct Conflict {
     pub pr: ItemRef,
@@ -29,11 +25,8 @@ pub struct Conflict {
 }
 
 impl Links {
-    /// Cancel the waiting and running CI runs at each of `conflicts`, PRs
-    /// the workspace `id` owns, where its repository sets
-    /// `[ci] cancel_on_conflict`, and record those it cancelled in the
-    /// space's log. A failure is logged: the poll reports each conflict
-    /// once, and the runs it leaves only cost runner time.
+    /// A failure is logged: the poll reports each conflict once, and the runs
+    /// it leaves only cost runner time.
     pub(crate) async fn cancel_conflicting_runs(
         &self,
         daemon: &dyn Daemon,
@@ -69,8 +62,6 @@ impl Links {
         Ok(settings.ci.cancel_on_conflict)
     }
 
-    /// Cancel the PR's unfinished runs at the conflicting head, as the
-    /// user, and record them in the space `id`'s log.
     async fn cancel_at_conflict(&self, id: &SpaceId, conflict: &Conflict) -> Result<()> {
         let forge = self.forges.item_forge(&conflict.pr).await?;
         if !forge.cancels_listed_runs() {
@@ -97,10 +88,8 @@ impl Links {
     }
 }
 
-/// The PR's unfinished runs at the conflicting head, among the newest runs
-/// `account` lists on `forge`. The listing takes no commit, since Forgejo
-/// lists a force-pushed PR's run under an earlier commit than the head it
-/// checks.
+/// The listing takes no commit, since Forgejo lists a force-pushed PR's run
+/// under an earlier commit than the head it checks.
 async fn plan_cancels(
     forge: &ForgeRepo,
     account: &Account,
@@ -120,9 +109,8 @@ async fn plan_cancels(
     Ok(PlannedCancels::new(cancelled.collect()))
 }
 
-/// Whether `conflict` cancels `run`: one the forge says ran for the PR on
-/// its conflicting head that has not finished. A push or tag run on the
-/// same commit names no PR, and its result may still count.
+/// A push or tag run on the same commit names no PR, and its result may still
+/// count.
 fn cancelled_on_conflict(run: &Run, conflict: &Conflict) -> bool {
     let for_pr = (conflict.pr.pull()).is_ok_and(|number| run.pull == Some(number));
     for_pr && run.commit.as_ref() == Some(&conflict.head) && run.state.unfinished()

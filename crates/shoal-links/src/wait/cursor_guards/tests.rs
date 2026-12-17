@@ -2,7 +2,6 @@ use super::*;
 
 const ISSUE: &str = "https://forge.example/o/r/issues/1";
 
-/// Guards of a daemon that started at `now`, and the time `seconds` after.
 fn guards() -> (CursorGuards, impl Fn(i64) -> UnixTime) {
     let now = UnixTime::now();
     let guards = CursorGuards::new(Arc::default(), Arc::default());
@@ -15,8 +14,6 @@ fn poll(at: UnixTime, read: u64) -> PollStart {
     PollStart { at, read }
 }
 
-/// Whether `guards` keep an observation of the issue for the space, from a
-/// poll that began at `start`, taken from a read that began at `taken`.
 fn kept(guards: &CursorGuards, start: PollStart, taken: Option<UnixTime>) -> bool {
     let id = SpaceId::from("space");
     let taken: HashMap<_, _> = taken

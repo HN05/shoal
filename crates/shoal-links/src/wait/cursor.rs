@@ -1,6 +1,3 @@
-//! An item's record on a space's watch cursor. Unacknowledged updates are
-//! stored apart from what the watch saw, so reading them reads none of the
-//! item's history.
 use anyhow::Result;
 use shoal_forge::updates::WatchRecord;
 use shoal_forge_types::items::reference::ItemRef;
@@ -13,8 +10,6 @@ use super::records::{
     StoredPending, key,
 };
 
-/// The item's record on the workspace's watch cursor, if it has one: what
-/// its watch saw of the item, or updates queued from it before any watch did.
 pub fn cursor_record(state: &State, id: &SpaceId, url: &str) -> Option<WatchRecord> {
     let stored = state.get::<CursorKind>(&key(id, url));
     let pending = pending_updates(state, id, url);
@@ -28,9 +23,8 @@ pub fn cursor_record(state: &State, id: &SpaceId, url: &str) -> Option<WatchReco
     Some(record)
 }
 
-/// The spaces whose watch cursors follow the item at `url`, each with the
-/// URL its cursor names it by: any URL with the item's identity, whatever
-/// its scheme or letter case, or else `url` itself.
+/// A cursor names the item by any URL with the item's identity, whatever its
+/// scheme or letter case, or else by `url` itself.
 pub fn item_cursors(state: &State, url: &str) -> Vec<(SpaceId, String)> {
     let identity = |url: &str| url.parse::<ItemRef>().ok().map(|item| item.identity());
     let wanted = identity(url);
@@ -43,7 +37,6 @@ pub fn item_cursors(state: &State, url: &str) -> Vec<(SpaceId, String)> {
         .collect()
 }
 
-/// Store `record` as the item's record on the workspace's watch cursor.
 pub fn save_cursor_record(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -64,15 +57,11 @@ pub fn save_cursor_record(
     Ok(())
 }
 
-/// Forget the space `id`'s watch cursor of the item at `url`, with its
-/// pending updates.
 pub(crate) fn forget_cursor(tx: &Write<'_>, id: &SpaceId, url: &str) {
     tx.remove(&CursorWriter::new(), &key(id, url));
     tx.remove(&PendingWriter::new(), &key(id, url));
 }
 
-/// The updates delivered from the item on the workspace's watch cursor that
-/// are not acknowledged yet.
 pub fn pending_updates(state: &State, id: &SpaceId, url: &str) -> Vec<Update> {
     let pending = state.get::<PendingKind>(&key(id, url));
     pending
@@ -80,8 +69,6 @@ pub fn pending_updates(state: &State, id: &SpaceId, url: &str) -> Vec<Update> {
         .unwrap_or_default()
 }
 
-/// Store `updates` as the pending updates of the item on the workspace's
-/// watch cursor.
 pub fn save_pending(tx: &Write<'_>, id: &SpaceId, url: &str, updates: &[Update]) {
     if updates.is_empty() {
         tx.remove(&PendingWriter::new(), &key(id, url));
@@ -95,8 +82,6 @@ pub fn save_pending(tx: &Write<'_>, id: &SpaceId, url: &str, updates: &[Update])
     }
 }
 
-/// The pending updates of every item on the cursors of the spaces `ids`,
-/// with their space and URL.
 pub fn all_pending(state: &State, ids: &[SpaceId]) -> Vec<(SpaceId, String, Vec<Update>)> {
     let mut pending = Vec::new();
     for id in ids {

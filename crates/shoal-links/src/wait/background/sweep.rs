@@ -18,14 +18,10 @@ use crate::{
     },
 };
 
-/// How many spaces the background poll reads at once: a slow forge must not
-/// hold back every other space's poll.
+/// A slow forge must not hold back every other space's poll.
 const POLLED_SPACES_AT_ONCE: usize = 4;
 
 impl Links {
-    /// Poll the linked items of every polled space and queue the changes on
-    /// each space's cursor. Announce what this machine follows and polls to
-    /// the hub's other machines, and read the items it polls for them.
     pub async fn poll_linked_item_activity(self: &Arc<Self>, daemon: &dyn Daemon) -> Result<()> {
         let now = UnixTime::now();
         let hosts = self.announce_polled_hosts(now);
@@ -101,9 +97,6 @@ impl Links {
         Ok(spaces)
     }
 
-    /// Link the runs of the space's merges, then read the activity of its
-    /// polled items, and record and queue what changed. A failed lookup of
-    /// either holds back neither.
     pub async fn poll_space_item_activity(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -134,10 +127,6 @@ impl Links {
         polled
     }
 
-    /// Read the activity of the space's polled items, and of the opened PRs
-    /// whose merges it follows, and record and queue what changed. Takes
-    /// the reads other machines of the hub share where it is their turn to
-    /// read.
     async fn poll_space_items(
         &self,
         daemon: &dyn Daemon,
@@ -155,9 +144,6 @@ impl Links {
         SpacePoll { follows, outcome }
     }
 
-    /// The items the background poll looks up for `space`: those it follows
-    /// whose activity is still to come, and the open PRs it opened, read
-    /// for their merges, conflicts and review statuses.
     fn space_lookups(&self, space: &LinkSpace) -> Result<SpaceLookups> {
         let state = self.store.state();
         if !is_ready(space) {
@@ -177,8 +163,6 @@ impl Links {
         Ok(SpaceLookups { items, report, any })
     }
 
-    /// Read or take the activity of `lookups`, and record and queue what
-    /// changed of them and of the space's branch.
     async fn poll_lookups(
         &self,
         daemon: &dyn Daemon,
@@ -210,8 +194,8 @@ impl Links {
         looked_up
     }
 
-    /// The background poll's check of `space`'s branch, made only beside an
-    /// assigned PR: without one, a watch checks the branch.
+    /// Made only beside an assigned PR: without one, a watch checks the
+    /// branch.
     async fn background_branch_observation(
         &self,
         daemon: &dyn Daemon,
@@ -227,8 +211,6 @@ impl Links {
     }
 }
 
-/// What a background poll of one space found: the items it follows, which
-/// the machine announces, and whether it polled them.
 pub struct SpacePoll {
     pub follows: Vec<Follow>,
     pub outcome: Result<()>,
@@ -243,17 +225,12 @@ impl SpacePoll {
     }
 }
 
-/// The items a background poll looks up for a space, and what its check of
-/// the space's branch reports.
 struct SpaceLookups {
     items: Vec<Lookup>,
     report: Option<BranchReport>,
-    /// Whether the space follows any item, so its branch is checked.
     any: bool,
 }
 
-/// Whether `space` is ready for work: a worktree once its setup readied it;
-/// a space without one has no setup to wait for.
 fn is_ready(space: &Space) -> bool {
     (space.worktree()).is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
 }

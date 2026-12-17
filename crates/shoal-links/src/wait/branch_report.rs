@@ -1,4 +1,3 @@
-//! What a workspace branch's local merge checks report to its watch.
 use anyhow::Result;
 use shoal_daemon_base::file_access::stalled_check;
 use shoal_forge::updates::{MergeCheck, Snapshot};
@@ -14,13 +13,8 @@ use shoal_store::State;
 use super::changes::queue_update;
 use crate::{Links, daemon::Daemon};
 
-/// How many conflicting paths a branch conflict message names; `shoal
-/// conflicts` lists them all.
 const MAX_LISTED_FILES: usize = 10;
 
-/// What a workspace branch's local check reports: every conflict, or only
-/// sensitive files changed on both sides while an assigned PR's forge reports
-/// its conflicts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BranchReport {
     Conflicts,
@@ -35,8 +29,7 @@ pub(super) fn branch_report(state: &State, id: &SpaceId) -> BranchReport {
     }
 }
 
-/// A workspace branch's local merge check as `report` keeps it, observed
-/// like PR mergeability. A check its files' stall ended reports nothing.
+/// A check its files' stall ended reports nothing.
 pub fn branch_conflicts(check: Result<ConflictCheck>, report: BranchReport) -> Snapshot {
     match check {
         Err(error) if stalled_check(&error) => Snapshot::merge_check_put_off(),
@@ -48,8 +41,6 @@ pub fn branch_conflicts(check: Result<ConflictCheck>, report: BranchReport) -> S
     }
 }
 
-/// The conflicts `report` keeps of the check, naming the first paths of
-/// each kind; `None` when there are none.
 fn conflict_message(check: &ConflictCheck, report: BranchReport) -> Option<String> {
     let conflicts = (report == BranchReport::Conflicts && check.conflicts)
         .then(|| format!("Conflicts with {}: {}", check.target, listed(&check.files)));
@@ -62,7 +53,6 @@ fn conflict_message(check: &ConflictCheck, report: BranchReport) -> Option<Strin
     (!parts.is_empty()).then(|| parts.join("; "))
 }
 
-/// The first of `files`, and how many more there are.
 fn listed(files: &[String]) -> String {
     let mut listed = files[..files.len().min(MAX_LISTED_FILES)].join(", ");
     if files.len() > MAX_LISTED_FILES {
@@ -71,16 +61,11 @@ fn listed(files: &[String]) -> String {
     listed
 }
 
-/// Whether a wait also reports the workspace branch's local conflicts with
-/// its base, as [`branch_report`] decides: only an unfiltered wait.
 pub fn watches_branch(selection: &Selection) -> bool {
     selection.input.is_none() && selection.kind.is_none()
 }
 
 impl Links {
-    /// Queue a merge conflict of the workspace `id`'s `branch` that a check
-    /// outside its watch found, such as one against another space's branch,
-    /// telling `message`.
     pub async fn queue_branch_conflict(
         &self,
         daemon: &dyn Daemon,

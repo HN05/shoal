@@ -1,5 +1,3 @@
-//! Watches of linked items: the polls that read them, the cursors that
-//! record what each space saw, and what they deliver.
 pub mod activity;
 pub mod background;
 pub mod branch_report;
@@ -29,8 +27,6 @@ pub use waits::{ActiveWait, ActiveWaits};
 
 use shoal_protocol::{alerts::Alert, links::Updates};
 
-/// The responses a watch gives without updates: one a newer wait
-/// superseded, one that timed out, and one with only messages.
 pub trait UpdatesExt {
     fn superseded() -> Self;
 

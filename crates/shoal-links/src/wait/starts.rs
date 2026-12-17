@@ -1,5 +1,3 @@
-//! When polls of item activity began, and the latest reads each watch's
-//! cursor took.
 use std::{
     collections::HashMap,
     sync::{
@@ -14,35 +12,29 @@ use shoal_protocol::time::UnixTime;
 
 use crate::Links;
 
-/// When a poll of item activity began: its time, which the space's own
-/// changes are compared with, and its place among the daemon's reads,
-/// which tells it from another read made in the same second.
+/// Its place among the daemon's reads tells it from another read made in the
+/// same second.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PollStart {
     pub at: UnixTime,
     pub(crate) read: u64,
 }
 
-/// A read a watch's cursor took: one of the daemon's own, by its start, or
-/// one a poll took from another read, by when that read began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorRead {
     Own(PollStart),
     Taken(UnixTime),
 }
 
-/// The latest reads a cursor took of each kind. A taken read tells only
-/// the second it began in, so it orders against the daemon's own reads by
-/// time.
+/// A taken read tells only the second it began in, so it orders against the
+/// daemon's own reads by time.
 #[derive(Clone, Copy, Default)]
 struct Latest {
     own: Option<PollStart>,
     taken: Option<UnixTime>,
-    /// Where the daemon's reads stood when the cursor last took one.
     noted: ReadMark,
 }
 
-/// A point in the daemon's sequence of reads.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ReadMark(u64);
 
@@ -58,9 +50,8 @@ impl Latest {
         }
     }
 
-    /// Whether the cursor took a read that began after `read`, which may
-    /// then show the item as it was before. A read that began in the same
-    /// second as a read compared by time counts as later.
+    /// A read that began in the same second as a read compared by time counts
+    /// as later.
     fn after(&self, read: CursorRead) -> bool {
         match read {
             CursorRead::Own(poll) => {
@@ -75,10 +66,7 @@ impl Latest {
     }
 }
 
-/// The daemon's reads of items for watches, numbered in the order they
-/// began, and the latest reads each watch's cursor took, from its start or
-/// a poll. A read in flight ends with the daemon, so none of this outlives
-/// it.
+/// A read in flight ends with the daemon, so none of this outlives it.
 #[derive(Default)]
 pub struct WatchStarts {
     reads: AtomicU64,
@@ -86,13 +74,10 @@ pub struct WatchStarts {
 }
 
 impl WatchStarts {
-    /// The number of a read beginning now.
     fn begin(&self) -> u64 {
         self.reads.fetch_add(1, Ordering::SeqCst)
     }
 
-    /// A mark that every read noted before it is below, and every read
-    /// noted after it is at or above.
     pub fn mark(&self) -> ReadMark {
         ReadMark(self.reads.fetch_add(1, Ordering::SeqCst) + 1)
     }
@@ -101,8 +86,6 @@ impl WatchStarts {
         ReadMark(self.reads.load(Ordering::SeqCst))
     }
 
-    /// Note that the cursors of the space `id` took each read of an item
-    /// in `reads`, as a watch's start or a poll.
     pub fn took<'a>(&self, id: &SpaceId, reads: impl Iterator<Item = (&'a String, CursorRead)>) {
         let mut latest = self.lock();
         let noted = self.current();
@@ -113,10 +96,8 @@ impl WatchStarts {
         }
     }
 
-    /// Which of `urls` the cursors of the space `id` took a read of that
-    /// began after the poll that began at `poll`, so the poll may show them
-    /// before it. An item in `taken`, which the poll took from another
-    /// read, compares when that read began instead.
+    /// An item in `taken`, which the poll took from another read, compares
+    /// when that read began instead.
     pub fn stale<'a>(
         &self,
         id: &SpaceId,
@@ -137,9 +118,8 @@ impl WatchStarts {
         .collect()
     }
 
-    /// Forget the reads of the spaces other than `spaces`, which were
-    /// present at `listed`, except those noted since: a space created after
-    /// the list may have taken a read already.
+    /// Keeps those noted since `listed`: a space created after the list may
+    /// have taken a read already.
     pub fn keep_spaces(&self, spaces: &[Space], listed: ReadMark) {
         let present = |id: &SpaceId| spaces.iter().any(|space| space.id == *id);
         (self.lock()).retain(|(id, _), latest| present(id) || latest.noted >= listed);
@@ -151,12 +131,10 @@ impl WatchStarts {
 }
 
 impl Links {
-    /// The start of a poll of item activity beginning now.
     pub fn poll_start(&self) -> PollStart {
         self.poll_start_at(UnixTime::now())
     }
 
-    /// The start of a poll beginning now as if at `at`.
     pub fn poll_start_at(&self, at: UnixTime) -> PollStart {
         PollStart {
             at,
@@ -164,8 +142,6 @@ impl Links {
         }
     }
 
-    /// The daemon's reads of items for watches, and the latest reads each
-    /// watch's cursor took.
     pub fn watch_starts(&self) -> &WatchStarts {
         &self.watch_starts
     }

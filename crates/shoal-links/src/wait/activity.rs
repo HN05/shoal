@@ -1,5 +1,3 @@
-//! Recording activity on watch cursors, and acknowledging the updates
-//! delivered from them.
 use std::collections::HashMap;
 
 use anyhow::{Result, ensure};
@@ -33,10 +31,6 @@ use crate::{
 };
 
 impl Links {
-    /// Record `change`, which the space `id` made, on its cursor and on
-    /// those of the spaces below it whose activity its agent receives and
-    /// that follow the item, within the caller's transaction, so none of
-    /// its deliveries reports the change back.
     pub fn record_received_change(
         &self,
         db: &Write<'_>,
@@ -47,9 +41,6 @@ impl Links {
         record_received_change(&*self.records, db, id, change, agents)
     }
 
-    /// Record `observations` from a poll that began at `start`, which
-    /// checked the branch for `report`, returning the updates for the wait
-    /// that polled.
     pub async fn record_observed(
         &self,
         daemon: &dyn Daemon,
@@ -69,9 +60,6 @@ impl Links {
         self.record_poll(daemon, id, observations, polled).await
     }
 
-    /// Record `observations` from `polled`, returning the updates its
-    /// watch reports, and note the items whose observations the space's
-    /// cursor took.
     pub(super) async fn record_poll(
         &self,
         daemon: &dyn Daemon,
@@ -109,9 +97,8 @@ impl Links {
         Ok(recorded.updates)
     }
 
-    /// A poll of the space `id` for `selection` that observed nothing
-    /// records nothing, so it claims nothing: it only refuses what recording
-    /// would, in a read.
+    /// It records nothing, so it claims nothing: it only refuses what
+    /// recording would, in a read.
     async fn check_unobserved(
         &self,
         daemon: &dyn Daemon,
@@ -139,7 +126,6 @@ impl Links {
         selector: &SpaceSelector,
         deliveries: Vec<String>,
     ) -> Result<()> {
-        // A chat without a repository has no checkout, but its own deliveries.
         let id = daemon.spaces().space(selector).await?.id.to_owned();
         // Without the item claim: an agent's hook acknowledges within its timeout.
         // One transaction removes exactly the acknowledged deliveries, so
@@ -153,8 +139,6 @@ impl Links {
             // before the acknowledgement lands.
             .write_committing(move |tx| {
                 shoal_store::require_ready_space(&tx.state(), &id)?;
-                // The agent also received the updates of the spaces below it
-                // that it works on.
                 let delivered = records.tree().receiving_paths(&tx.read(), &id, &agents)?;
                 // A delivering wait has ended, so a wait running in one of
                 // these spaces, or in one receiving their activity above them,
@@ -172,50 +156,38 @@ impl Links {
     }
 }
 
-/// A poll whose observations a watch records, as its caller describes it.
 pub(super) struct Polled<'a> {
     pub selection: &'a Selection,
-    /// What the poll's check of the workspace branch reports.
     pub report: BranchReport,
     pub start: PollStart,
-    /// When the read of each item the poll took from another read began,
-    /// by this machine's clock, by the item's URL.
     pub taken: HashMap<String, UnixTime>,
     pub delivery: Delivery,
 }
 
-/// Who receives the updates a poll records.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Delivery {
-    /// The wait that polled, which returns them.
     Caller,
-    /// The watches that wait for them, which the poll wakes.
     Queued,
 }
 
-/// What a poll whose observations a watch records looked at.
 struct Poll {
     selection: Selection,
-    /// What the poll's check of the workspace branch reports.
     report: BranchReport,
     start: PollStart,
-    /// When the read of each item taken from another read began, which it
-    /// was observed at instead.
+    /// The time each read began; an item taken from another read is observed
+    /// at that read's time instead.
     taken: HashMap<String, UnixTime>,
     delivery: Delivery,
-    /// Where the merges the poll saw are followed, when they are.
     merges: Option<MergeTarget>,
 }
 
 impl Poll {
-    /// The reads the observations of the items at `urls` came from.
     fn reads(&self, urls: &[String]) -> Vec<(String, CursorRead)> {
         (urls.iter())
             .map(|url| (url.clone(), self.read_of(url)))
             .collect()
     }
 
-    /// The read the poll's observation of the item at `url` came from.
     fn read_of(&self, url: &str) -> CursorRead {
         match self.taken.get(url) {
             Some(began) => CursorRead::Taken(*began),
@@ -224,10 +196,6 @@ impl Poll {
     }
 }
 
-/// Record `observations` from `poll` on the cursor of the space `id` in one
-/// transaction, and return the updates its watch reports, waking the
-/// watches that wait for those it queues. Observations of items the watch
-/// no longer follows are dropped.
 fn record_observations(
     records: &dyn Records,
     tx: &Write<'_>,
@@ -247,7 +215,6 @@ fn record_observations(
         }
         let observed_at = (poll.taken.get(&url).copied()).unwrap_or(poll.start.at);
         let mut record = cursor_record(&tx.state(), id, &url).unwrap_or_default();
-        // Recorded as the spaces' own once changed.
         if super::start::shoal_changing(&tx.state(), &url) {
             record.own_change_running(observed_at);
         }
@@ -269,19 +236,14 @@ fn record_observations(
     Ok((Recorded { updates, applied }, follow_ups))
 }
 
-/// What recording a poll's observations on a cursor did.
 struct Recorded {
-    /// The updates the cursor's watch reports.
     updates: Vec<Update>,
-    /// The URLs of the observations the cursor took, which leaves out
-    /// those it dropped and those it held back behind pending updates.
+    /// Leaves out the observations the cursor dropped and those it held back
+    /// behind pending updates.
     applied: Vec<String>,
 }
 
-/// The URLs whose observations a watch of `poll`'s selection records on the
-/// cursor of the space `id`: the items it follows, and the workspace branch
-/// when it watches that. `None` for a watch of an explicit item, which
-/// records every observation.
+/// `None` for a watch of an explicit item, which records every observation.
 fn recorded_urls(
     records: &dyn Records,
     db: &Write<'_>,
@@ -310,10 +272,6 @@ fn recorded_urls(
     ))
 }
 
-/// The items of the space `id` that a watch of `selection` follows, or
-/// `None` for a watch of an explicit item. Refuses a selection of a kind
-/// that neither the space nor a space below it whose activity it receives
-/// links.
 fn selected_items(
     records: &dyn Records,
     read: &Read,
@@ -334,8 +292,6 @@ fn selected_items(
     Ok(Some(items))
 }
 
-/// The branch of the workspace `id` while its conflicts are checked: none
-/// for a chat, a workspace at a commit and one whose assignment is done.
 fn checked_branch(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<String>> {
     if records.spaces().space_done(&db.state(), id) {
         return Ok(None);
@@ -344,11 +300,8 @@ fn checked_branch(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result
     Ok(workspace.and_then(|workspace| Some(workspace.branch()?.as_str().to_owned())))
 }
 
-/// Record `change`, which the space `id` made, on its cursor and on those of
-/// the spaces below it whose activity its agent receives and that follow the
-/// item, so none of its deliveries reports the change back. A space below
-/// with an agent of its own still hears about it. The caller holds the item
-/// claims of these spaces from before the change.
+/// A space below with an agent of its own still hears about it. The caller
+/// holds the item claims of these spaces from before the change.
 pub(crate) fn record_received_change(
     records: &dyn Records,
     db: &Write<'_>,
@@ -364,8 +317,6 @@ pub(crate) fn record_received_change(
     record_own_change(db, id, change)
 }
 
-/// Whether the workspace, or a child workspace whose activity its agent
-/// receives, links an item of `kind`; every workspace has items of no kind.
 pub(crate) fn links_kind(
     records: &dyn Records,
     read: &Read,

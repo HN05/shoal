@@ -1,5 +1,3 @@
-//! The stored lookups of the default branch's CI runs for the merges a
-//! space follows.
 use shoal_store::among::Among;
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
@@ -30,8 +28,6 @@ use crate::{Links, daemon::Daemon};
 pub(super) mod owned;
 
 shoal_store::stored_record! {
-    /// A space's lookup of the default branch's runs for one merge, which
-    /// goes with the space.
     pub(crate) LookupKind(StoredLookup) kind merge_runs {
         const REFERENCES: &'static [Reference<StoredLookup>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |lookup| Some(Key::new(lookup.space_id.as_str())),
@@ -41,8 +37,6 @@ shoal_store::stored_record! {
         const LIFECYCLE: Option<Lifecycle<StoredLookup>> = Some(Lifecycle {
             field: "state",
             state: |lookup| lookup.state.as_str(),
-            // An ended lookup stays ended, and one that stopped listing
-            // lists no more.
             moves: &[
                 (LookupState::Looking.as_str(), LookupState::Following.as_str()),
                 (LookupState::Looking.as_str(), LookupState::Ended.as_str()),
@@ -63,20 +57,15 @@ shoal_store::stored_record! {
     samples = tests::lookups();
 }
 
-/// The lookups of each space.
 const BY_SPACE: Index<StoredLookup> = Index {
     name: "by_space",
     key: |lookup| Some(Key::new(lookup.space_id.as_str())),
 };
 
-/// The key of the space `id`'s lookup of the merge `commit`.
 fn lookup_key(id: &SpaceId, commit: &CommitId) -> Key {
     Key::of(&[id.as_str(), commit.as_str()])
 }
 
-/// A merge's lookup with its space, its merge, its commit and where it
-/// stands: the branch, the time of the merge and the default branch's
-/// runs the lookup found.
 #[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub(crate) struct StoredLookup {
     space_id: SpaceId,
@@ -88,28 +77,20 @@ pub(crate) struct StoredLookup {
     runs: Vec<ItemRef>,
 }
 
-/// What a stored lookup follows the merge of.
 #[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum StoredMerged {
     Pr(ItemRef),
-    /// The remote's URL.
     Push(String),
 }
 
-/// Where a lookup stands.
 #[derive(
     Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 enum LookupState {
-    /// It lists the default branch's runs for the merge.
     Looking,
-    /// It no longer lists, and follows the runs it linked until they
-    /// finish.
     Following,
-    /// It is over, and stays so that a later read of the merge starts no
-    /// other.
     Ended,
 }
 
@@ -124,7 +105,6 @@ impl LookupState {
 }
 
 impl StoredLookup {
-    /// The record of the space `id`'s `lookup`.
     fn of(id: &SpaceId, lookup: &MergeLookup) -> Self {
         let merged = match &lookup.merged {
             Merged::Pr(pr) => StoredMerged::Pr(pr.clone()),
@@ -144,7 +124,6 @@ impl StoredLookup {
         }
     }
 
-    /// The lookup the record holds.
     fn lookup(&self) -> MergeLookup {
         let merged = match &self.merged {
             StoredMerged::Pr(pr) => Merged::Pr(pr.clone()),
@@ -161,39 +140,28 @@ impl StoredLookup {
     }
 }
 
-/// How long after a merge Shoal looks for the default branch's runs for its
-/// commit. A run that has not started by then is not coming.
+/// A run that has not started by then is not coming.
 pub const LOOKUP_WINDOW: Duration = Duration::from_secs(10 * 60);
 
-/// How long after a merge a lookup under `[ci] cancel_superseded` keeps
-/// listing while the checkout lacks a listed run's commit, so that a sync
-/// fetches it and the run's ancestry is known. A commit that never comes,
-/// such as one force-pushed away, holds the space no longer.
+/// Long enough for a sync to fetch a listed run's commit so the run's
+/// ancestry is known. A commit that never comes, such as one force-pushed
+/// away, holds the space no longer.
 pub const UNFETCHED_WAIT: Duration = Duration::from_secs(60 * 60);
 
-/// What a lookup's listing found: the runs to link, and whether a listed
-/// run's commit is missing from the checkout, so whether it contains the
-/// merge is unknown until a sync fetches it.
 #[derive(Default)]
 pub struct Listed {
     pub runs: Vec<Run>,
     pub unfetched: bool,
 }
 
-/// What the merge update of a PR whose merge commit the forge did not
-/// report adds.
 pub const UNFOLLOWED_MERGE: &str = "Shoal cannot follow the default branch's CI runs \
     for this merge: the forge reported no merge commit";
 
-/// The branch whose runs a space's merges are followed on: its repository's
-/// default branch, where `[pr] watch_merge_runs` is on.
 #[derive(Clone)]
 pub struct MergeTarget {
     pub default_branch: BranchName,
 }
 
-/// A merge of a space's branch that `shoal merge` pushed to the default
-/// branch's upstream.
 pub struct PushedMerge {
     pub space: SpaceId,
     pub remotes: Vec<String>,
@@ -201,15 +169,12 @@ pub struct PushedMerge {
     pub commit: CommitId,
 }
 
-/// What a lookup follows the merge of, whose forge lists its runs.
 pub enum Merged {
     Pr(ItemRef),
-    /// A merge `shoal merge` pushed to the remote at this URL.
     Push(String),
 }
 
 impl Merged {
-    /// The merged PR's URL, none for a push.
     pub(crate) fn pr(&self) -> Option<&str> {
         match self {
             Self::Pr(pr) => Some(pr.url()),
@@ -218,22 +183,18 @@ impl Merged {
     }
 }
 
-/// A space's lookup of the runs of one merge, as the store records it.
 pub struct MergeLookup {
     pub merged: Merged,
     pub commit: CommitId,
     pub branch: BranchName,
     pub merged_at: UnixTime,
-    /// Whether no listing has run since the lookup's window ended.
     pub looking: bool,
     pub runs: Vec<ItemRef>,
 }
 
 impl Links {
-    /// Where the merges among `observations` of the space `id`'s items are
-    /// followed, when one shows a PR merged and its repository follows
-    /// merge runs. A failure to tell fails the recording of the
-    /// observations, so the next read follows the merge it shows.
+    /// A failure to tell fails the recording of the observations, so the
+    /// next read follows the merge it shows.
     pub async fn merge_target(
         &self,
         daemon: &dyn Daemon,
@@ -267,9 +228,6 @@ impl Links {
     }
 }
 
-/// Follow the merge `record` newly reports for the PR at `url`, as
-/// [`follow_merge`] does, and say in the merge's update when the forge
-/// reported no merge commit to follow.
 pub fn follow_reported_merge(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -288,21 +246,13 @@ pub fn follow_reported_merge(
     Ok(())
 }
 
-/// How a space follows the merge of a PR.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Following {
-    /// It does not: the space neither has the PR assigned nor links it as
-    /// opened, or it merged into another branch.
     Not,
-    /// It looks up the runs of the merge commit.
     Runs,
-    /// It cannot: the forge reported no merge commit.
     NoMergeCommit,
 }
 
-/// Look up the runs of the merge commit `snapshot` shows for the PR at
-/// `url` from `now`, when the space `id` owns the PR, it merged into
-/// `target`'s branch and no lookup already does.
 pub fn follow_merge(
     db: &Write<'_>,
     id: &SpaceId,
@@ -357,8 +307,6 @@ fn owned_prs(state: &State, id: &SpaceId) -> Result<impl Iterator<Item = (Relati
     Ok(assigned.chain(opened))
 }
 
-/// Look up the runs of `commit` on `branch`, which `merged` left there at
-/// `now`, for the space `id`, unless a lookup of that commit already does.
 pub fn start_lookup(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -400,14 +348,11 @@ pub fn merge_update_pending(state: &State, id: &SpaceId) -> bool {
         })
 }
 
-/// Whether the space `id` looks for the runs of a merge or follows one it
-/// linked that has not finished.
 pub fn awaits_merge_runs(state: &State, id: &SpaceId) -> bool {
     (merge_lookups(state, id).iter())
         .any(|lookup| lookup.looking || any_running(state, id, &lookup.runs))
 }
 
-/// The spaces `among` covers for which [`awaits_merge_runs`] holds.
 pub fn awaiting_merge_runs(state: &State, among: &Among) -> HashSet<SpaceId> {
     (among.ids().iter())
         .filter(|id| awaits_merge_runs(state, id))
@@ -415,19 +360,15 @@ pub fn awaiting_merge_runs(state: &State, among: &Among) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// The spaces with a lookup that has not ended.
 pub(crate) fn looking_spaces(state: &State) -> impl Iterator<Item = SpaceId> {
     (state.all::<LookupKind>())
         .filter(|lookup| lookup.state != LookupState::Ended)
         .map(|lookup| lookup.space_id.clone())
 }
 
-/// Link the `listed` runs of `lookup` the space `id` has not linked, and
-/// end the lookup at `now` once its window and the runs it linked are
-/// over. Where a newer head may have `superseded` a linked run, the lookup
-/// goes on listing until the runs it linked are over, to link the run that
-/// follows a cancelled one, and for [`UNFETCHED_WAIT`] while a listed run's
-/// commit is unfetched.
+/// Where a newer head may have `superseded` a linked run, the lookup goes on
+/// listing until the runs it linked are over, to link the run that follows a
+/// cancelled one.
 pub fn record_merge_runs(
     links: &Links,
     tx: &Write<'_>,
@@ -454,8 +395,6 @@ pub fn record_merge_runs(
     end_lookup(tx, id, &lookup, looked && lookup.runs.is_empty())
 }
 
-/// Link each of `runs` that `lookup` has not linked to the space `id`, and
-/// record it as the lookup's.
 fn link_new_runs(
     links: &Links,
     db: &Write<'_>,
@@ -475,10 +414,8 @@ fn link_new_runs(
     Ok(())
 }
 
-/// End the space `id`'s `lookup`, recording that no run started for its
-/// merge when it `found_none`. The ended lookup stays, so a read that sees
-/// the merge later, such as a cursor that held older updates back, starts
-/// none again.
+/// The ended lookup stays, so a read that sees the merge later, such as a
+/// cursor that held older updates back, starts none again.
 fn end_lookup(tx: &Write<'_>, id: &SpaceId, lookup: &MergeLookup, found_none: bool) -> Result<()> {
     if found_none {
         let merge = MergeEvent {
@@ -495,8 +432,6 @@ fn end_lookup(tx: &Write<'_>, id: &SpaceId, lookup: &MergeLookup, found_none: bo
     Ok(())
 }
 
-/// Link the run at `url` of `workflow` to the space `id` as related, unless
-/// it links the run already.
 fn link_merge_run(
     service: &Links,
     tx: &Write<'_>,
@@ -511,17 +446,12 @@ fn link_merge_run(
     Ok(())
 }
 
-/// Whether the space `id` still links one of `runs` that it has not seen
-/// finish.
 fn any_running(state: &State, id: &SpaceId, runs: &[ItemRef]) -> bool {
     (runs.iter()).any(|run| {
         !run_finished(state, id, run) && crate::records::items::records_url(state, id, run.url())
     })
 }
 
-/// Whether a read of the space `id` saw the run at `url` finish: its watch
-/// cursor's, or the background poll's own, which no delivery the agent has
-/// not taken holds back.
 fn run_finished(state: &State, id: &SpaceId, run: &ItemRef) -> bool {
     let watched = cursor_record(state, id, run.url());
     if watched.is_some_and(|record| record.snapshot.run_finished()) {
@@ -531,7 +461,6 @@ fn run_finished(state: &State, id: &SpaceId, run: &ItemRef) -> bool {
     polled.is_some_and(|read| read.run_finished())
 }
 
-/// The lookups of the space `id` that have not ended, oldest merge first.
 pub fn merge_lookups(state: &State, id: &SpaceId) -> Vec<MergeLookup> {
     let mut lookups: Vec<_> = (state.find::<LookupKind>(&BY_SPACE, &Key::new(id.as_str())))
         .filter(|lookup| lookup.state != LookupState::Ended)
@@ -541,7 +470,6 @@ pub fn merge_lookups(state: &State, id: &SpaceId) -> Vec<MergeLookup> {
     lookups
 }
 
-/// Order `lookups` by their merges' times, then by their commits.
 fn in_merge_order(lookups: &mut [MergeLookup]) {
     lookups.sort_by(|a, b| {
         (a.merged_at.cmp(&b.merged_at)).then_with(|| a.commit.as_str().cmp(b.commit.as_str()))
@@ -552,7 +480,6 @@ fn save_lookup(tx: &Write<'_>, id: &SpaceId, lookup: &MergeLookup) {
     tx.put(&LookupWriter::new(), StoredLookup::of(id, lookup));
 }
 
-/// Move the start of each lookup of the space `id` to `merged_at`.
 #[cfg(any(test, feature = "test-support"))]
 pub fn backdate_lookups(tx: &Write<'_>, id: &SpaceId, merged_at: UnixTime) {
     for mut lookup in merge_lookups(&tx.state(), id) {

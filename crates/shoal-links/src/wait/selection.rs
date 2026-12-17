@@ -1,4 +1,3 @@
-//! The items a request selects among a space's links.
 use anyhow::{Context, Result, ensure};
 use shoal_forge_types::items::{
     link::{LinkKind, Selection},
@@ -18,8 +17,6 @@ pub const NO_LINKED_ITEMS: &str =
     "no linked items of the selected kind; register one with shoal link";
 
 impl Links {
-    /// The explicitly selected item, linked or not, of the repository whose
-    /// origin `checkout` has, or of a CI run of any.
     pub async fn explicit_item(
         &self,
         checkout: &std::path::Path,
@@ -33,7 +30,6 @@ impl Links {
             .context("item lookup needs an origin remote")?;
         let forge = self.forges.forge(&remote).await?;
         let kind = selection.kind.context("explicit items need a kind")?;
-        // A run's URL may name another repository.
         let named = match kind {
             LinkKind::Ci => forges::of_input(&self.forges, input).await?,
             LinkKind::Issue | LinkKind::Pr => None,
@@ -42,10 +38,6 @@ impl Links {
         Ok(Some(item))
     }
 
-    /// The registered repository in which `space` watches the item
-    /// `selection` names: none for a space with a repository, which watches
-    /// its own, and for a chat without one, which reads only registered
-    /// repositories, the one the item's URL names, or else `named`.
     pub async fn watched_repository(
         &self,
         daemon: &dyn Daemon,
@@ -85,7 +77,6 @@ impl Links {
         Ok(Some(repository))
     }
 
-    /// The registered repository of `item`.
     async fn item_repository(&self, daemon: &dyn Daemon, item: &ItemRef) -> Result<RepositoryId> {
         let repository = self.forges.item_forge(item).await?.repository_url();
         let registered = self.registered_named(daemon, Some(&repository)).await?;
@@ -95,8 +86,6 @@ impl Links {
         Ok(registered.id)
     }
 
-    /// The explicitly selected item, or the space's linked items of the
-    /// selected kind, with every linked run.
     pub async fn selected_items(
         &self,
         space: &LinkSpace,
@@ -110,9 +99,6 @@ impl Links {
         Ok(items)
     }
 
-    /// The space's own items a watch selects. A kind it links none of is
-    /// still watched when a child workspace whose activity its agent receives
-    /// links one.
     pub async fn watched_items(
         &self,
         daemon: &dyn Daemon,
@@ -129,8 +115,6 @@ impl Links {
         Ok(items)
     }
 
-    /// Refuse a watch of `kind` that neither the space `id` nor a space
-    /// below it whose activity its agent receives links an item of.
     pub async fn ensure_links_kind(
         &self,
         daemon: &dyn Daemon,
@@ -144,8 +128,6 @@ impl Links {
         Ok(())
     }
 
-    /// The explicitly selected item, or the space's linked items of the
-    /// selected kind that `linked` lists.
     pub async fn selection_items(
         &self,
         space: &LinkSpace,

@@ -1,7 +1,3 @@
-//! This machine's part in the polls a hub's machines share, as
-//! [shared polls](../../../../docs/design/links.md#shared-polls) describes:
-//! what it announces, which items it reads in a background poll, and the
-//! reads it shares and makes for the other machines.
 use std::{collections::HashMap, sync::Mutex};
 
 use futures_util::{StreamExt, stream};
@@ -27,43 +23,30 @@ use shoal_daemon_base::{
     shared_polls::{Failure, Latest, Unsent},
 };
 
-/// How many items a machine reads at once for the other machines.
 const READ_FOR_OTHERS_AT_ONCE: usize = 4;
 
-/// What a background poll does about a space's items: those it reads, and
-/// the reads it takes of the others.
 #[derive(Default)]
 pub struct Turns {
     pub read: Vec<Lookup>,
-    /// The observation of each read it takes onto the background baseline.
     pub baseline: Vec<(String, Snapshot)>,
-    /// The observation of each read it takes onto the space's cursor.
     pub cursor: Vec<(String, Snapshot)>,
-    /// When each taken read began by this machine's clock, by its item's
-    /// URL.
     pub began: HashMap<String, UnixTime>,
 }
 
 impl Links {
-    /// Announce the forge hosts this machine polls items on for the other
-    /// machines at `now`, and return them.
     pub fn announce_polled_hosts(&self, now: UnixTime) -> Vec<String> {
         let hosts = self.forges.user_account().polled_hosts(now);
         self.shared_polls.announce_hosts(hosts.clone());
         hosts
     }
 
-    /// Announce that this machine's spaces follow `follows`.
     pub fn announce_follows(&self, follows: Vec<Follow>) {
         self.shared_polls.announce_follows(follows);
     }
 
-    /// What a background poll of `space` does about `lookups`: it
-    /// reads those whose turn is this machine's, and takes the latest read
-    /// of the others: the failure a read met since the latest whole read,
-    /// or else that whole read. It leaves out an item another machine reads
-    /// that no read of came yet, and one whose latest read began before the
-    /// space last recorded the item.
+    /// Leaves out an item another machine reads that no read of came yet,
+    /// and one whose latest read began before the space last recorded the
+    /// item.
     pub(super) fn take_turns(&self, space: &SpaceId, lookups: Vec<Lookup>, pass: &Pass) -> Turns {
         let mut turns = Turns::default();
         for lookup in lookups {
@@ -95,9 +78,6 @@ impl Links {
         turns
     }
 
-    /// Read the items other machines follow on `hosts`, which this machine
-    /// polls for them, whose turn is this machine's at `now`. Each read
-    /// shares itself; a failed one shares its failure.
     pub(super) async fn poll_for_others(&self, hosts: &[String], now: UnixTime, pass: &Pass) {
         let due = (self.shared_polls.followed_elsewhere(hosts).into_iter())
             .filter(|follow| {
@@ -121,16 +101,12 @@ impl Links {
         reads.collect::<()>().await;
     }
 
-    /// Share `snapshot`, the activity of `item` from a read that began at
-    /// `began`, with the machines that follow it or poll its forge.
     pub(super) fn share_read(&self, item: &ItemRef, snapshot: &Snapshot, began: Instant) {
         let read = Unsent::new(item.to_string(), shared_outcome(snapshot), began);
         self.shared_polls.share(read, UnixTime::now());
     }
 }
 
-/// What this machine announces of `item`'s follow: the poll's interval,
-/// since every follower polls alike.
 pub fn follow(item: &ItemRef) -> Follow {
     Follow {
         url: item.to_string(),
@@ -147,8 +123,6 @@ struct Shared<T> {
     local_head_branch: Option<shoal_refs::BranchName>,
 }
 
-/// What a read that found `snapshot` shares: the whole item, or the
-/// failures of the sources it could not read.
 fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
     let whole = !snapshot.unread() && snapshot.errors().next().is_none();
     let encoded = whole
@@ -174,8 +148,6 @@ fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
 }
 
 impl Turns {
-    /// Take `taken` onto the baseline and the cursor, as `on` says it is
-    /// new to each.
     fn take(&mut self, url: String, taken: Taken, on: (bool, bool)) {
         let (baseline, cursor) = on;
         if baseline || cursor {
@@ -190,15 +162,12 @@ impl Turns {
     }
 }
 
-/// A read a space takes: the snapshot the space observes, and when the
-/// read began by this machine's clock.
 struct Taken {
     snapshot: Snapshot,
     began: UnixTime,
 }
 
 impl Taken {
-    /// The snapshot `latest` holds; none when this release cannot read it.
     fn whole(latest: Latest) -> Option<Self> {
         let Shared {
             mut snapshot,
@@ -211,7 +180,6 @@ impl Taken {
         })
     }
 
-    /// The failed lookup of the `kind` item that `failure` reports.
     fn failure(kind: LinkKind, failure: Failure) -> Self {
         Self {
             snapshot: Snapshot::failed_elsewhere(kind, failure.errors),
@@ -220,23 +188,18 @@ impl Taken {
     }
 }
 
-/// What a space records an item's reads on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Record {
-    /// Its watch cursor, which watches and background polls record on.
     Cursor,
-    /// The background poll's baseline.
     Baseline,
 }
 
-/// When each space last recorded each item it follows on each record. A
-/// space takes a read onto a record only when it began since: a read it
+/// A space takes a read onto a record only when it began since: a read it
 /// recorded, which may come again, as when a link reopens, began before it
 /// recorded it, and observing one read twice would confirm what only that
 /// read saw, such as a passing merge conflict.
 pub struct Observed {
-    /// When this daemon started: a read that began before may be one its
-    /// previous run recorded.
+    /// A read that began before may be one the previous run recorded.
     since: UnixTime,
     noted: Mutex<HashMap<(SpaceId, String, Record), UnixTime>>,
 }
@@ -251,8 +214,6 @@ impl Default for Observed {
 }
 
 impl Observed {
-    /// Note that `space` records its observations of the items at `urls`
-    /// on `record`, as of `at`, after every read they came from began.
     pub fn note<'a>(
         &self,
         space: &SpaceId,
@@ -268,19 +229,12 @@ impl Observed {
         }
     }
 
-    /// Whether a read of the item at `url` that began at `began` began
-    /// after `space` last recorded the item on `record`, and after this
-    /// daemon started.
     fn began_since(&self, space: &SpaceId, url: &str, record: Record, began: UnixTime) -> bool {
         let key = (space.to_owned(), url.to_owned(), record);
         let noted = self.lock().get(&key).copied();
         began > noted.map_or(self.since, |noted| noted.max(self.since))
     }
 
-    /// Which of `urls` `space` recorded on `record` since the read of each
-    /// began, as `began` gives it, or before this daemon started: their
-    /// observations would observe a read twice, or one older than the
-    /// record holds.
     pub(super) fn recorded_since<'a>(
         &self,
         space: &SpaceId,
@@ -293,9 +247,8 @@ impl Observed {
             .collect()
     }
 
-    /// Forget what the spaces other than `spaces` recorded. A present space
-    /// keeps what it recorded of every item, even one its polls leave out
-    /// for a while, since the item's records stay.
+    /// A present space keeps what it recorded of every item, even one its
+    /// polls leave out for a while, since the item's records stay.
     pub fn keep_spaces(&self, spaces: &[Space]) {
         let kept = |taker: &SpaceId| spaces.iter().any(|space| space.id == *taker);
         (self.lock()).retain(|(taker, _, _), _| kept(taker));

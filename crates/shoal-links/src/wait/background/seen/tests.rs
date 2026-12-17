@@ -102,7 +102,6 @@ fn a_pr_that_closed_in_a_space_with_its_own_agent_tells_its_coordinator() {
 
 #[test]
 fn a_pr_that_ended_in_a_space_without_its_own_agent_tells_nobody() {
-    // Its coordinator receives the PR's activity itself.
     let space = PolledSpace {
         own_agent: false,
         ..workspace()

@@ -1,6 +1,3 @@
-//! Following the default branch's CI runs for a space's merges under
-//! `[pr] watch_merge_runs`. Each background poll runs a lookup for
-//! [`LOOKUP_WINDOW`] and links the runs it finds as related.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -45,10 +42,8 @@ struct PendingMerges {
 }
 
 impl Links {
-    /// Look up the runs of the commit a space's `shoal merge` pushed, where
-    /// `[pr] watch_merge_runs` is on. It follows the first URL the merge was
-    /// pushed to on a network host, since a local repository has no forge to
-    /// list runs on.
+    /// It follows the first URL the merge was pushed to on a network host,
+    /// since a local repository has no forge to list runs on.
     pub async fn follow_pushed_merge(
         &self,
         daemon: &dyn Daemon,
@@ -74,10 +69,6 @@ impl Links {
             .await
     }
 
-    /// Run each lookup of the runs of the space's merges: list the runs of
-    /// a merge commit while its window is open, link the new ones, and end
-    /// the lookup once the window and the runs it linked are over. A lookup
-    /// that fails is tried again by the next poll; the others go on.
     pub async fn follow_merge_runs(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -105,8 +96,6 @@ impl Links {
         failure.map_or(Ok(()), Err)
     }
 
-    /// Run the lookup, returning whether its listing named a commit the
-    /// checkout lacks.
     async fn follow_merge_lookup(
         self: &Arc<Self>,
         id: &SpaceId,
@@ -126,10 +115,6 @@ impl Links {
         Ok(unfetched)
     }
 
-    /// The default branch's runs for the lookup's merge, read as the user at
-    /// `now`; none where the forge reads no runs. Those are the runs of the
-    /// merge commit, or under `superseding` each workflow's first run that
-    /// counts on a commit that contains it.
     async fn merge_runs(
         &self,
         lookup: &MergeLookup,
@@ -203,25 +188,18 @@ impl Links {
         })
     }
 
-    /// Whether the space `id` looks for the runs of a merge or follows one
-    /// it linked that has not finished.
     pub fn awaits_merge_runs(&self, id: &SpaceId) -> bool {
         awaits_merge_runs(&self.store.state(), id)
     }
 }
 
-/// How a space follows its merges where `[ci] cancel_superseded` cancels
-/// the default branch's runs that a newer head superseded: the registered
-/// checkout of `repository`, whose history tells the commits that contain a
-/// merge.
 struct Superseding {
     repository: RepositoryId,
     checkout: PathBuf,
 }
 
-/// How the space `id` follows its merges past superseded runs, where its
-/// repository cancels them. The sync that cancels reads the registered
-/// checkout's settings, never the space's, so this reads them too.
+/// The sync that cancels reads the registered checkout's settings, never the
+/// space's, so this reads them too.
 async fn superseding(daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Superseding>> {
     let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
     let Some(repository) = space.repository_id().cloned() else {
@@ -238,11 +216,10 @@ async fn superseding(daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Superse
     }))
 }
 
-/// Each workflow's first run among `runs`, listed newest first, on a
-/// commit whose history in `checkout` holds `merge`. A cancelled run that a
-/// later one follows is passed over, since a newer head superseded it; the
-/// last one stands, as how its workflow's runs ended. A run on a commit the
-/// checkout lacks is left for a later listing, once a sync fetched it.
+/// A cancelled run that a later one follows is passed over, since a newer
+/// head superseded it; the last one stands, as how its workflow's runs ended.
+/// A run on a commit the checkout lacks is left for a later listing, once a
+/// sync fetched it.
 async fn first_containing(checkout: &Path, merge: &CommitId, runs: Vec<Run>) -> Result<Listed> {
     let mut contains: HashMap<CommitId, Option<bool>> = HashMap::new();
     let mut by_workflow: BTreeMap<Option<String>, Vec<Run>> = BTreeMap::new();
@@ -276,8 +253,7 @@ async fn first_containing(checkout: &Path, merge: &CommitId, runs: Vec<Run>) -> 
     })
 }
 
-/// Whether the history of `commit` in `checkout` holds `merge`; `None`
-/// while the checkout lacks `commit`.
+/// `None` while the checkout lacks `commit`.
 async fn ancestry(checkout: &Path, commit: &CommitId, merge: &CommitId) -> Result<Option<bool>> {
     if !git::has_commit(checkout, commit.as_str()).await? {
         return Ok(None);
@@ -285,10 +261,9 @@ async fn ancestry(checkout: &Path, commit: &CommitId, merge: &CommitId) -> Resul
     Ok(Some(git::contains(checkout, commit, merge).await?))
 }
 
-/// The forge that lists the lookup's runs at `now`. Finding a pushed
-/// remote's forge that fails is tried again by the next poll until the
-/// lookup's window ends; after that there is none, so a remote on a host
-/// that serves no forge ends the lookup instead of keeping the space.
+/// Finding a pushed remote's forge that fails is tried again by the next poll
+/// until the lookup's window ends; after that there is none, so a remote on a
+/// host that serves no forge ends the lookup instead of keeping the space.
 async fn lookup_forge(
     forges: &ForgeAccess,
     lookup: &MergeLookup,

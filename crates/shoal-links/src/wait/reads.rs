@@ -1,6 +1,3 @@
-//! The reads of item activity that watches and polls make with the user's
-//! own logins, which they share with the hub's other machines, and the
-//! alert when a forge limits them.
 use anyhow::Result;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use shoal_daemon_base::alerts::{About, NewAlert};
@@ -18,21 +15,14 @@ use tokio::time::Instant;
 use super::background::history::{Previous, Reuse};
 use crate::Links;
 
-/// Who reads an item: whether a space links it, so a failure leaves an
-/// unread snapshot, and whether the read is shared with the machines that
-/// follow it.
 #[derive(Clone, Copy)]
 struct Reader<'a> {
     linked: bool,
     previous: Option<&'a Previous>,
 }
 
-/// How many of one space's items a poll reads at once, each with several
-/// requests, which bounds the requests a poll has in flight.
 pub(super) const ITEMS_READ_AT_ONCE: usize = 4;
 
-/// An item a poll reads, with the activity its space already recorded of
-/// it, which spares the read what that holds.
 pub struct Lookup {
     pub item: ItemRef,
     pub known: Option<Snapshot>,
@@ -70,8 +60,8 @@ impl Reader<'_> {
 }
 
 impl Links {
-    /// The activity of `items`, each read from the forge its URL names, so
-    /// a worktree Git cannot read holds none of it back.
+    /// Each item is read from the forge its URL names, so a worktree Git
+    /// cannot read holds none of it back.
     pub async fn item_activity(
         &self,
         items: Vec<Lookup>,
@@ -105,8 +95,6 @@ impl Links {
             .await
     }
 
-    /// The activity of each of `items` the forge reads in full, leaving out
-    /// the others.
     pub async fn complete_reads(&self, items: Vec<ItemRef>) -> Vec<(String, Snapshot)> {
         let account = &self.forges.user_account();
         stream::iter(items.into_iter().map(Lookup::from))
@@ -128,12 +116,12 @@ impl Links {
             .await
     }
 
-    /// The activity of `lookup`'s item. The forge failing to read a linked
-    /// item leaves an unread snapshot, so a watch reports the failure as it
-    /// reports one of the item's sources; an item named on the command line
-    /// still fails, so a mistyped number does not wait silently. A shared
-    /// read tells the machines that follow the item of each failure, even
-    /// one to find its forge, which fails this machine's read.
+    /// The forge failing to read a linked item leaves an unread snapshot, so
+    /// a watch reports the failure as it reports one of the item's sources;
+    /// an item named on the command line still fails, so a mistyped number
+    /// does not wait silently. A shared read tells the machines that follow
+    /// the item of each failure, even one to find its forge, which fails this
+    /// machine's read.
     async fn read_item_activity(
         &self,
         account: &Account,
@@ -162,9 +150,6 @@ impl Links {
         read
     }
 
-    /// The forge of `item`. A `reader` that shares its read shares a
-    /// failure to find it with the item's followers, as the failure of the
-    /// read that began at `began`.
     async fn linked_forge(
         &self,
         item: &ItemRef,
@@ -181,7 +166,6 @@ impl Links {
         forge
     }
 
-    /// Tell the user when `error` is a forge's rate limit, and whether it is.
     pub async fn notify_rate_limit(&self, error: &anyhow::Error) -> bool {
         let Some(limit) = rate_limited(error) else {
             return false;

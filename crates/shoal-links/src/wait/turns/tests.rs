@@ -28,8 +28,6 @@ fn latest(received: u64) -> Latest {
     }
 }
 
-/// What `own` knows of the item, which `pollers` poll and `followers`
-/// follow.
 fn share(own: &str, pollers: &[&str], followers: &[&str]) -> ItemShare {
     ItemShare {
         own: machine(own),
@@ -42,7 +40,6 @@ fn share(own: &str, pollers: &[&str], followers: &[&str]) -> ItemShare {
     }
 }
 
-/// The poller of each rank, first to last.
 fn ranked(pollers: &[&str], followers: &[&str]) -> Vec<String> {
     let pollers: Vec<_> = pollers.iter().copied().map(machine).collect();
     let followers: Vec<_> = followers.iter().copied().map(machine).collect();
@@ -133,7 +130,6 @@ fn pollers_that_follow_the_item_rank_first() {
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// Every machine ranks the pollers alike, whatever order it lists them in.
     #[test]
     fn every_machine_ranks_the_pollers_alike(
         names in proptest::collection::btree_set("[a-f]{1,3}", 1..6),
@@ -155,8 +151,6 @@ proptest! {
         prop_assert!(follows.windows(2).all(|pair| pair[0] || !pair[1]), "{:?}", follows);
     }
 
-    /// Within an interval of its being due, only the item's poller reads it,
-    /// so a hub reads each item once per interval while its poller answers.
     #[test]
     fn only_the_items_poller_reads_within_an_interval_of_its_turn(
         names in proptest::collection::btree_set("[a-f]{1,3}", 1..6),
@@ -178,9 +172,6 @@ proptest! {
         prop_assert_eq!(readers, vec![first.as_str()]);
     }
 
-    /// However many reads failed, and whichever failures each machine
-    /// heard of, every poller reads once as many intervals passed as there
-    /// are pollers, so no item waits on pollers that wait on each other.
     #[test]
     fn every_poller_reads_by_its_last_turn_whichever_failures_it_heard_of(
         names in proptest::collection::btree_set("[a-f]{1,3}", 1..6),
