@@ -27,6 +27,7 @@ mod curves;
 mod estimates;
 mod history;
 mod job_model;
+use job_model::uncleared_stops;
 mod jobs;
 mod lower_bounds;
 #[cfg(test)]
@@ -486,6 +487,7 @@ pub fn median(sorted: &[u64]) -> u64 {
 /// from `demand_since` reads: runs an estimate reads before the latest
 /// [`OBSERVED_RUNS`], and the others once the key has one it reads.
 fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<usize> {
+    let floors = holding_floors(runs);
     let estimated: Vec<usize> = (runs.iter().enumerate())
         .filter(|(_, run)| run.observation(Measure::Memory).is_some())
         .take(OBSERVED_RUNS)
@@ -495,10 +497,26 @@ fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) ->
     let read_by_median = |run: &StoredRun| run.timed().is_some() && run.ended_at >= median_since;
     (runs.iter().enumerate())
         .filter(|(_, run)| run.ended_at < demand_since)
-        .filter(|(at, _)| !estimated.contains(at))
+        .filter(|(at, _)| !estimated.contains(at) && !floors.contains(at))
         .filter(|(_, run)| !read_by_median(run))
         .filter(|(_, run)| run.observation(Measure::Memory).is_some() || has_observed)
         .map(|(at, _)| at)
+        .collect()
+}
+
+/// The places in `runs`, one key's latest first, of the stops whose floors
+/// no later whole run cleared, which a model reads however old.
+fn holding_floors(runs: &[StoredRun]) -> Vec<usize> {
+    let earliest_first: Vec<(Option<u32>, Observation)> = (runs.iter().rev())
+        .map(|run| (run.curve.most_jobs(), run.observation(Measure::Memory)))
+        .filter_map(|(jobs, observation)| Some((jobs, observation?)))
+        .collect();
+    let observed: Vec<usize> = (runs.iter().enumerate().rev())
+        .filter(|(_, run)| run.observation(Measure::Memory).is_some())
+        .map(|(at, _)| at)
+        .collect();
+    (uncleared_stops(&earliest_first).into_iter())
+        .map(|at| observed[at])
         .collect()
 }
 

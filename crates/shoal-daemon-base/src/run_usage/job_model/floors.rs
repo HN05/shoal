@@ -108,6 +108,30 @@ impl Floors {
     }
 }
 
+/// The places in `runs`, the earliest first, each with the jobs it ran,
+/// of the stops no later whole run of as many jobs or more cleared: those
+/// whose floors still hold.
+pub(in crate::run_usage) fn uncleared_stops(runs: &[(Option<u32>, Observation)]) -> Vec<usize> {
+    let mut most_jobs_since: Option<u32> = None;
+    let mut stops = Vec::new();
+    for (at, (jobs, observation)) in runs.iter().enumerate().rev() {
+        match (observation, jobs) {
+            (Observation::AtLeast(_), jobs) => {
+                let from = jobs.unwrap_or(1).max(1);
+                if most_jobs_since.is_none_or(|most| most < from) {
+                    stops.push(at);
+                }
+            }
+            (Observation::Exact(_), Some(jobs)) => {
+                most_jobs_since = Some(most_jobs_since.map_or(*jobs, |most| most.max(*jobs)));
+            }
+            (Observation::Exact(_), None) => {}
+        }
+    }
+    stops.reverse();
+    stops
+}
+
 impl FromIterator<JobFloor> for Floors {
     /// The floors of runs stopped as `floors` say, in that order.
     fn from_iter<I: IntoIterator<Item = JobFloor>>(floors: I) -> Self {

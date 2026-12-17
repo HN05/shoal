@@ -265,6 +265,38 @@ fn only_the_latest_runs_an_estimate_reads_are_kept_whatever_their_age() {
     assert_eq!(kept_runs(db), OBSERVED_RUNS);
 }
 
+/// `run` with a curve of one read at its peak that ran `jobs`.
+fn at_jobs(run: RunUsage, jobs: u32) -> RunUsage {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(Reading {
+        at: Duration::ZERO,
+        memory: run.peak_memory,
+        cpu: None,
+        concurrency: Some(jobs),
+        programs: Default::default(),
+        fifo: shoal_curves::FifoUse::Unknown,
+    });
+    RunUsage {
+        curve: recording.curve(),
+        ..run
+    }
+}
+
+#[test]
+fn a_stop_no_whole_run_cleared_is_kept_and_holds_its_floor_whatever_its_age() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, [at_jobs(stopped(1, 20 * GIB), 8)]);
+    let later = MEDIAN_WINDOW.as_secs() as i64;
+    let runs = OBSERVED_RUNS as i64 + 5;
+    record(db, (2..=runs).map(|n| at_jobs(run(later + n, GIB), 1)));
+
+    let jobs = expected_jobs(&db.state(), &repository(), &job("rust"));
+
+    let floors = jobs.model.expect("its runs at one job fit").floors;
+    assert_eq!((floors.at(1), floors.at(8)), (0, 20 * GIB));
+}
+
 #[test]
 fn a_key_that_has_not_run_for_the_kept_period_is_forgotten() {
     let mut db = database();

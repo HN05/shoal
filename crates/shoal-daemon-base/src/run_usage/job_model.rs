@@ -8,6 +8,7 @@ use shoal_protocol::runs::EstimateSource;
 
 mod floors;
 pub use floors::Floors;
+pub(super) use floors::uncleared_stops;
 
 use super::{
     RunKey,
@@ -78,9 +79,10 @@ impl JobModel {
 /// none while no number of jobs has [`FITTED_RUNS`] whole runs or no run
 /// of its repository says how far a fit misses.
 pub(super) fn job_model<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<JobModel> {
-    let observed = latest(runs.observed(Scope::Key(key), Measure::Memory));
+    let observed = runs.observed(Scope::Key(key), Measure::Memory);
+    // A floor lasts until a whole run clears it, however many runs follow.
     let floors = Floors::of(observed.iter().map(|run| (run.jobs, run.observation)));
-    let own = at_jobs(observed);
+    let own = at_jobs(latest(observed));
     let fit = Fit::of(&own)?;
     let (errors, source) = match errors(&own) {
         own if own.len() >= ENOUGH_ERRORS => (own, EstimateSource::Own),

@@ -943,7 +943,8 @@ its jobs. From those jobs on, the build counts at no less than that peak,
 and the run's miss joins the margin where it passed the fit. A stop says
 nothing of fewer jobs, so it holds back no smaller grant, and two stops at
 different jobs each hold from their own. A whole run at as many jobs or more
-ends a stop's floor; one at fewer jobs leaves it. A stop whose jobs Shoal did
+ends a stop's floor; one at fewer jobs leaves it. A floor outlasts the runs
+the fit reads, and the store keeps a stop until a whole run clears it. A stop whose jobs Shoal did
 not record, such as the lower bound a CI job carries from another machine,
 holds from one job, whatever floors its own runs set at more jobs. A model
 keeps two floors. Past that, the two of the most jobs merge into one floor at

@@ -171,6 +171,31 @@ fn merged_floors_clear_only_past_the_most_jobs_they_hold_for() {
 }
 
 #[test]
+fn only_a_later_whole_run_of_as_many_jobs_or_more_clears_a_stop() {
+    let runs = [
+        stopped(8, 20.0),
+        exact(1, 1.0),
+        stopped(2, 9.0),
+        exact(4, 5.0),
+    ];
+    let runs: Vec<_> = runs
+        .iter()
+        .map(|run| (Some(run.jobs), run.observation))
+        .collect();
+    assert_eq!(uncleared_stops(&runs), vec![0]);
+}
+
+#[test]
+fn a_floor_outlasts_the_runs_a_fit_reads() {
+    let mut runs = vec![("rust", Some(8), Observation::AtLeast(20 * GIB))];
+    runs.extend((0..OBSERVED_RUNS + 5).map(|_| ("rust", Some(1), Observation::Exact(GIB))));
+
+    let model = job_model(&Keys(runs), &command("rust")).unwrap();
+
+    assert_eq!(model.floors.at(8), 20 * GIB);
+}
+
+#[test]
 fn a_stop_whose_jobs_shoal_did_not_record_holds_from_one_job() {
     let floors = Floors::of([
         (Some(4), Observation::Exact(8 * GIB)),
