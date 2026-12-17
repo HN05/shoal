@@ -4,6 +4,7 @@ use serde_json::json;
 use shoal_curves::{Cpu, FifoUse, Reading};
 
 use super::*;
+use shoal_protocol::rank::Tier;
 
 /// Jobs as rows keep them, which take every part of their shape.
 fn jobs() -> Vec<StoredJob> {
@@ -53,6 +54,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             oom_killed: true,
             taken: true,
             may_use: None,
+            band: None,
         },
         StoredClaim {
             id: "job-1".into(),
@@ -72,6 +74,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             oom_killed: false,
             taken: false,
             may_use: None,
+            band: None,
         },
         StoredClaim {
             id: "job-2".into(),
@@ -91,6 +94,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             oom_killed: false,
             taken: false,
             may_use: None,
+            band: None,
         },
     ];
     // A run of each other cause Shoal stops one for, of the first job.
@@ -113,6 +117,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
         oom_killed: false,
         taken: true,
         may_use: None,
+        band: None,
     });
     claims.extend(stopped);
     claims.push(StoredClaim {
@@ -133,8 +138,54 @@ pub(super) fn claims() -> Vec<StoredClaim> {
         oom_killed: false,
         taken: false,
         may_use: None,
+        band: None,
     });
+    claims.extend(admitted_claims());
     claims
+}
+
+/// Claims kept since runner migration 23, which keep what admission let
+/// their job start with: the room it may use and each shape of band.
+fn admitted_claims() -> Vec<StoredClaim> {
+    let ranked = |tier| Band::Ranked {
+        priority: shoal_protocol::priority::Priority::NORMAL,
+        tier,
+    };
+    let bands = [Band::Unranked, Band::First].into_iter().chain(
+        [
+            Tier::Conflicting,
+            Tier::New,
+            Tier::Started,
+            Tier::Finishing,
+            Tier::Checking,
+        ]
+        .map(ranked),
+    );
+    (bands.enumerate())
+        .map(|(n, band)| {
+            let n = n as i64 + 10;
+            StoredClaim {
+                id: format!("job-{n}").into(),
+                number: n + 1,
+                repository_id: "repo".into(),
+                workspace_id: format!("ci-{n}").into(),
+                job: jobs().remove(1),
+                handle: "attempt-1".to_owned(),
+                started_at: UnixTime::from_seconds(1_700_000_100),
+                launched_at: None,
+                execution_id: None,
+                runner_id: None,
+                peak_memory: None,
+                curve: read_then_ignored(),
+                usage_recorded: false,
+                stop: None,
+                oom_killed: false,
+                taken: false,
+                may_use: (n == 10).then_some(21 << 30),
+                band: Some(band),
+            }
+        })
+        .collect()
 }
 
 /// A job's curve whose first sample saw a client hold a token, and whose

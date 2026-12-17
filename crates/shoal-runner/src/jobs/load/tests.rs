@@ -97,3 +97,40 @@ fn what_a_container_job_s_end_frees_no_ram_of_counts_its_containers_swap_and_cac
     // Where no slice reads the job's scopes, nothing is known.
     assert_eq!(outlasting(None, Some(4 << 30)), None);
 }
+
+/// The stop order ranks no running job, so its load carries the band its
+/// claim kept from admission, for its jobs' grants.
+#[tokio::test]
+async fn a_claimed_job_loads_with_the_band_admission_let_it_start_in() {
+    use shoal_protocol::{
+        priority::Priority,
+        rank::{Band, Tier},
+    };
+    let fixture = Fixture::supplying("", stand_in::unsampled).await;
+    let execution = ExecutionId::generate();
+    let claim = fixture
+        .record_claim(
+            "ranked",
+            &queued(),
+            Some(UnixTime::now()),
+            Some(execution.clone()),
+        )
+        .await;
+    record_execution(&fixture, &execution, &claim.workspace_id);
+    let band = Band::Ranked {
+        priority: Priority::NORMAL,
+        tier: Tier::Checking,
+    };
+    let id = claim.id.clone();
+    (fixture.runner.store)
+        .write(move |tx| {
+            crate::jobs::claimed::records::amend(tx, &id, |claim| claim.band = Some(band))
+        })
+        .await
+        .unwrap();
+
+    let loads = fixture.runner.job_loads(&*fixture.daemon()).await.unwrap();
+
+    let bands: Vec<_> = loads.iter().map(|load| load.band).collect();
+    assert_eq!(bands, [Some(band)]);
+}

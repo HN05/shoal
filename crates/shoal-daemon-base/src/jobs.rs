@@ -6,6 +6,17 @@ use shoal_protocol::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, Signa
 use shoal_protocol::protocol::SessionSignal;
 use shoal_protocol::state::QueueState;
 
+/// What admission let a CI job start with, which its claim keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdmittedJob {
+    /// The bytes an idle machine let it use as its margin gave way to
+    /// memory outside Shoal, none where its whole estimate fit.
+    pub may_use: Option<u64>,
+    /// The band it ranked in, which its jobs' grants compare with a
+    /// booking's: the stop order ranks no running job.
+    pub band: shoal_protocol::rank::Band,
+}
+
 /// What a CI job is expected to use, as its earlier runs estimate it,
 /// `None` while its estimate is unknown.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

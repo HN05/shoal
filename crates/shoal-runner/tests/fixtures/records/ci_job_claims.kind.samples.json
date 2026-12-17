@@ -1,5 +1,6 @@
 [
   {
+    "band": null,
     "curve": {
       "read_ms": 0,
       "step_seconds": 10,
@@ -48,6 +49,7 @@
     "workspace_id": "ci-0"
   },
   {
+    "band": null,
     "curve": {
       "read_ms": 10000,
       "step_seconds": 10,
@@ -97,6 +99,7 @@
     "workspace_id": "ci-1"
   },
   {
+    "band": null,
     "curve": {
       "read_ms": 0,
       "step_seconds": 10,
@@ -135,6 +138,7 @@
     "workspace_id": "ci-2"
   },
   {
+    "band": null,
     "curve": {
       "read_ms": 0,
       "step_seconds": 10,
@@ -183,6 +187,7 @@
     "workspace_id": "ci-3"
   },
   {
+    "band": null,
     "curve": {
       "read_ms": 0,
       "step_seconds": 10,
@@ -231,6 +236,7 @@
     "workspace_id": "ci-4"
   },
   {
+    "band": null,
     "curve": {
       "read_ms": 0,
       "step_seconds": 10,
@@ -279,6 +285,7 @@
     "workspace_id": "ci-5"
   },
   {
+    "band": null,
     "curve": {
       "read_ms": 20000,
       "step_seconds": 10,
@@ -336,5 +343,450 @@
     "taken": false,
     "usage_recorded": false,
     "workspace_id": "ci-9"
+  },
+  {
+    "band": "unranked",
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-10",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "may_use": 22548578304,
+    "number": 11,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-10"
+  },
+  {
+    "band": "first",
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-11",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "may_use": null,
+    "number": 12,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-11"
+  },
+  {
+    "band": {
+      "ranked": {
+        "priority": 50,
+        "tier": "conflicting"
+      }
+    },
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-12",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "may_use": null,
+    "number": 13,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-12"
+  },
+  {
+    "band": {
+      "ranked": {
+        "priority": 50,
+        "tier": "new"
+      }
+    },
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-13",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "may_use": null,
+    "number": 14,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-13"
+  },
+  {
+    "band": {
+      "ranked": {
+        "priority": 50,
+        "tier": "started"
+      }
+    },
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-14",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "may_use": null,
+    "number": 15,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-14"
+  },
+  {
+    "band": {
+      "ranked": {
+        "priority": 50,
+        "tier": "finishing"
+      }
+    },
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-15",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "may_use": null,
+    "number": 16,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-15"
+  },
+  {
+    "band": {
+      "ranked": {
+        "priority": 50,
+        "tier": "checking"
+      }
+    },
+    "curve": {
+      "read_ms": 20000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "read",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        },
+        {
+          "concurrency": 2,
+          "counted_ms": 0,
+          "cpu_ms": 0,
+          "fifo": "ignored",
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
+    "execution_id": null,
+    "handle": "attempt-1",
+    "id": "job-16",
+    "job": {
+      "job": {
+        "id": 8,
+        "labels": [],
+        "name": "docs",
+        "run": 4
+      },
+      "run": {
+        "commit": "def",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://forge.example/team/repo/actions/runs/4"
+      }
+    },
+    "launched_at": null,
+    "may_use": null,
+    "number": 17,
+    "oom_killed": false,
+    "peak_memory": null,
+    "repository_id": "repo",
+    "runner_id": null,
+    "started_at": 1700000100,
+    "stop": null,
+    "taken": false,
+    "usage_recorded": false,
+    "workspace_id": "ci-16"
   }
 ]

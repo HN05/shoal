@@ -1,1 +1,0 @@
--- Earlier claims kept no room that an idle machine cut their estimate to.

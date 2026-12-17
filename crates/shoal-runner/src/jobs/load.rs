@@ -9,6 +9,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::{
     byte_counts::ByteCount,
     model::{QueuedJob, Reservation, RunningBuild},
+    rank::Band,
     state::QueueKind,
 };
 
@@ -34,6 +35,8 @@ pub struct JobLoad {
     /// What of that its end frees no RAM of: what its workspace holds in
     /// swap and its active page cache; none where no slice reads it.
     pub outlasting: Option<u64>,
+    /// The band it ranked in as admission let it start, once claimed.
+    pub band: Option<Band>,
 }
 
 /// A job starting or running, as the records hold it.
@@ -46,6 +49,8 @@ struct ActiveJob {
     job: QueuedJob,
     /// Its claim's entry and its curve so far, once claimed.
     claimed: Option<(QueueEntryId, Curve)>,
+    /// The band its claim keeps.
+    band: Option<Band>,
 }
 
 impl Runner {
@@ -80,6 +85,7 @@ impl Runner {
                 memory: (job.workspace_id.as_ref()).and_then(|id| workspace_memory(daemon, id)),
                 outlasting: (job.workspace_id.as_ref())
                     .and_then(|id| workspace_outlasting(daemon, id)),
+                band: job.band,
             };
             loads.push((job, load));
         }
@@ -97,7 +103,7 @@ impl Runner {
         let claimed: Vec<_> = (super::claimed::records::claims(&state).into_iter())
             .map(|claim| {
                 let claiming = super::claiming(&state, &claim.job.id);
-                (claim.job, claim.curve.curve(), claiming)
+                (claim.job, (claim.curve.curve(), claim.band), claiming)
             })
             .collect();
         let claimed_ids: std::collections::HashSet<_> =
@@ -110,17 +116,19 @@ impl Runner {
                 launched_at: None,
                 job,
                 claimed: None,
+                band: None,
             });
         let running = (claimed.into_iter())
             .filter(|(job, _, claiming)| {
                 job.has_runner(&executions) || (job.execution_id.is_none() && *claiming)
             })
-            .map(|(job, curve, _)| ActiveJob {
+            .map(|(job, (curve, band), _)| ActiveJob {
                 repository_id: job.repository_id,
                 workspace_id: Some(job.workspace_id),
                 launched_at: job.launched_at,
                 job: job.job,
                 claimed: Some((job.id, curve)),
+                band,
             });
         Ok(starting.chain(running).collect())
     }

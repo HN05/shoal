@@ -8,6 +8,7 @@ use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
 };
+use shoal_protocol::rank::Band;
 use shoal_store::jobs::StoredJob;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::repositories::RepositoryKind;
@@ -74,6 +75,7 @@ pub(crate) struct StoredClaim {
     oom_killed: bool,
     taken: bool,
     may_use: Option<u64>,
+    band: Option<Band>,
 }
 
 /// A job the runner claimed, with what its row keeps of its run.
@@ -95,6 +97,9 @@ pub struct Claim {
     /// The bytes an idle machine let it use as its margin gave way to
     /// memory outside Shoal, none where its whole estimate fit.
     pub may_use: Option<u64>,
+    /// The band it ranked in as admission let it start, none where a
+    /// restart lost that before its claim.
+    pub band: Option<Band>,
 }
 
 impl Claim {
@@ -109,6 +114,7 @@ impl Claim {
             stop: None,
             oom_killed: false,
             may_use: None,
+            band: None,
         }
     }
 
@@ -132,6 +138,7 @@ impl Claim {
             oom_killed: self.oom_killed,
             taken: job.taken,
             may_use: self.may_use,
+            band: self.band,
         }
     }
 }
@@ -156,6 +163,7 @@ impl StoredClaim {
             stop: self.stop,
             oom_killed: self.oom_killed,
             may_use: self.may_use,
+            band: self.band,
         }
     }
 }

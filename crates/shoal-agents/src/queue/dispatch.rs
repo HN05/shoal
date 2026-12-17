@@ -42,6 +42,7 @@ use crate::follow_ups::{Call, FollowUps};
 use crate::model::{EntryWait, HeldBy, QueueEntry};
 use crate::state::QueueKind;
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::rank::Band;
@@ -414,7 +415,7 @@ impl Agents {
             return Ok(false);
         };
         self.mark_backfilled(&granted, &admission.backfilled);
-        self.rank_granted_jobs(&work, &granted);
+        self.admit_granted_jobs(&work, &granted, &admission.margin_given_way);
         self.limit_to_room(&granted, &admission.margin_given_way);
         let now = clock();
         let waits = self.leaving_waits(&work, &granted, agent_memory, now);
@@ -535,18 +536,24 @@ impl Agents {
         self.agent_queue.mark_backfilled(&passed);
     }
 
-    /// Keep the band each granted CI job of `work` ranks in, by the space
-    /// it runs in, which its jobs' grants compare with a booking's.
-    fn rank_granted_jobs(&self, work: &WaitingWork, granted: &Granted) {
+    /// Keep what admission let each granted CI job of `work` start with:
+    /// the band it ranks in, which its jobs' grants compare with a
+    /// booking's, and the bytes it may use where its margin gave way.
+    fn admit_granted_jobs(
+        &self,
+        work: &WaitingWork,
+        granted: &Granted,
+        margin_given_way: &HashMap<QueueEntryId, u64>,
+    ) {
         let jobs = (work.entries.iter())
             .filter(|entry| matches!(entry.work, Work::Job { .. } | Work::PooledJob { .. }))
             .filter(|entry| granted.entries.contains(&entry.id));
-        let spaces = (jobs.filter_map(|entry| {
-            let (space, _) = (work.spaced.iter()).find(|(_, (id, _))| *id == entry.id)?;
-            Some((space.clone(), entry.band))
-        }))
-        .collect::<Vec<_>>();
-        self.agent_queue.rank_granted_jobs(spaces);
+        let admitted = jobs.map(|entry| {
+            let may_use = margin_given_way.get(&entry.id).copied();
+            let band = entry.band;
+            (entry.id.clone(), AdmittedJob { may_use, band })
+        });
+        self.agent_queue.admit_jobs(admitted);
     }
 
     /// Record the bytes each granted run that started only as its margin
@@ -555,7 +562,6 @@ impl Agents {
     /// where it was stopped.
     fn limit_to_room(&self, granted: &Granted, margin_given_way: &HashMap<QueueEntryId, u64>) {
         let may_use: Vec<_> = (granted.oneshots.iter())
-            .chain(&granted.entries)
             .filter_map(|id| Some((id.clone(), *margin_given_way.get(id)?)))
             .collect();
         self.agent_queue.limit_to_room(&may_use);
@@ -679,7 +685,7 @@ impl Agents {
         let shedding = (self.agent_queue.controlled_runs().iter())
             .chain(&jobs.controlled)
             .any(|(_, build)| build.sheds());
-        limits.jobs_of_builds = self.jobs_of_builds(sample, &ranked, jobs.controlled);
+        limits.jobs_of_builds = self.jobs_of_builds(sample, &ranked, (jobs.controlled, jobs.bands));
         limits.givers = ranked.givers_in_stop_order;
         let agent = limits.budget.map_or(0, |budget| budget.agent);
         limits.timeline = self.timeline(daemon, &jobs.activities, (agent, limits.cap), now);
@@ -697,16 +703,13 @@ impl Agents {
         &self,
         sample: crate::capacity::HostSample,
         ranked: &Ranked,
-        jobs: Vec<(Build, Controlled)>,
+        (jobs, mut bands): (Vec<(Build, Controlled)>, HashMap<Build, Band>),
     ) -> JobsOfBuilds {
         let healthy = sample.memory == crate::capacity::MemoryState::Healthy;
         let builds = (self.agent_queue.controlled_runs().into_iter()).chain(jobs);
         let memory = self.agent_queue.memory_reading(healthy);
         let starting = self.agent_queue.starting_runs();
         let ordered = in_rank_order(builds.collect(), &ranked.builds_highest_first);
-        // The stop order ranks no running CI job, so each keeps the band it
-        // started in.
-        let mut bands = self.agent_queue.running_job_bands();
         bands.extend(ranked.build_bands.clone());
         JobsOfBuilds {
             bands,

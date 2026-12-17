@@ -1,13 +1,12 @@
 //! The jobserver of each admitted command and running CI job, and the jobs
 //! a command's tools took as it started, as the daemon keeps them.
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use shoal_daemon_base::run_usage::predicted_memory;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{rank::Band, runs::Tokens};
+use shoal_protocol::runs::Tokens;
 
 use super::{AgentQueue, OneShot, OneShotAdmission, OneShotWork, oneshot_id, oneshot_number};
 use crate::queue::concurrency::{
@@ -275,22 +274,6 @@ impl AgentQueue {
 
     pub fn job_ended(&self, space: &SpaceId) {
         self.job_jobservers.lock().unwrap().remove(space);
-        self.job_bands.lock().unwrap().remove(space);
-    }
-
-    /// Keep the band each CI job of `granted` ranked in as admission let it
-    /// start, by the space it runs in.
-    pub fn rank_granted_jobs(&self, granted: impl IntoIterator<Item = (SpaceId, Band)>) {
-        self.job_bands.lock().unwrap().extend(granted);
-    }
-
-    /// The bands the running CI jobs ranked in as they started, by the
-    /// build each runs as.
-    pub fn running_job_bands(&self) -> HashMap<Build, Band> {
-        let bands = self.job_bands.lock().unwrap();
-        (bands.iter())
-            .map(|(space, band)| (Build::Job(space.clone()), *band))
-            .collect()
     }
 
     /// The CI job `run` in `space`, as the control law counts it, where

@@ -178,6 +178,10 @@ the booked build, and a build passing it, at its whole margin, since the
 builds that end by the booking leave a smaller pool, beside which a margin
 adds more.
 
+A running CI job takes no rank in the stop order, since it stops last. Its
+claim keeps the band admission let it start in, so its jobs' grants weigh
+it against a booking after a daemon restart as before.
+
 Pooling lets a machine partly busy with long builds start more beside them,
 and grants their jobservers more tokens. A replay of a day on a 24 GiB
 machine cut the time work waited for memory or behind a booking by 7% and

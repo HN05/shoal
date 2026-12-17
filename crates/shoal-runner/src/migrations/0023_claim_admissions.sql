@@ -1,0 +1,2 @@
+-- Earlier claims kept neither the room an idle machine cut their estimate to
+-- nor the band their job ranked in as it started.

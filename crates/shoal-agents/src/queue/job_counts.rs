@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{byte_counts::ByteCount, model::RunningBuild};
+use shoal_protocol::{byte_counts::ByteCount, model::RunningBuild, rank::Band};
 
 use super::concurrency::{Build, Controlled, PerJob};
 use super::held_jobs::HeldJob;
@@ -21,6 +21,9 @@ use crate::{
 pub struct JobActivity {
     pub space: Option<SpaceId>,
     pub activity: Activity,
+    /// The band it ranked in as admission let it start, once claimed: the
+    /// stop order ranks no running job.
+    pub band: Option<Band>,
 }
 
 /// The CI jobs in use, and those among them whose jobs the daemon grants.
@@ -28,6 +31,8 @@ pub struct JobActivity {
 pub struct JobsInUse {
     pub activities: Vec<Activity>,
     pub controlled: Vec<(Build, Controlled)>,
+    /// The band each claimed job ranked in as it started.
+    pub bands: HashMap<Build, Band>,
 }
 
 impl Agents {
@@ -36,6 +41,9 @@ impl Agents {
     pub async fn job_activities(&self, daemon: &dyn Daemon, held: &[HeldJob]) -> Result<JobsInUse> {
         let mut jobs = JobsInUse::default();
         for job in daemon.jobs().job_activities().await? {
+            if let (Some(space), Some(band)) = (&job.space, job.band) {
+                jobs.bands.insert(Build::Job(space.clone()), band);
+            }
             let controlled = self.controlled_job(&job);
             jobs.activities
                 .push(counted(job.activity, controlled.as_ref()));

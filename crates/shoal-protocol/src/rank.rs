@@ -62,7 +62,10 @@ pub struct CarriedRank {
 
 /// The variants keep their order, lowest first: work takes memory only from
 /// work of a lower band.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum Band {
     Unranked,
     Ranked {

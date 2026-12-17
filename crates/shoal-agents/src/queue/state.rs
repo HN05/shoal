@@ -22,9 +22,9 @@ use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::{Footprint, MachineCap};
 use shoal_curves::Forecast;
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
+use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_daemon_base::run_usage::Interruptions;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::rank::Band;
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
 
@@ -50,12 +50,9 @@ pub struct AgentQueue {
     oneshots: StdMutex<OneShots>,
     /// The jobservers of running CI jobs, by the space each runs in.
     job_jobservers: StdMutex<HashMap<SpaceId, jobs::RunJobs>>,
-    /// The bytes an idle machine let each admitted CI job use as its margin
-    /// gave way, by its entry, until its runner claims it.
-    job_rooms: StdMutex<HashMap<QueueEntryId, u64>>,
-    /// The band each admitted CI job ranked in, by the space it runs in,
-    /// until it ends: the stop order ranks no running job.
-    job_bands: StdMutex<HashMap<SpaceId, Band>>,
+    /// What admission let each granted CI job start with, by its entry,
+    /// until its runner claims it.
+    job_admissions: StdMutex<HashMap<QueueEntryId, AdmittedJob>>,
     /// What each waiting entry waited for at the last admission pass.
     entry_waits: StdMutex<EntryWaits>,
     /// What held back each waiting entry over the passes it waited
@@ -1025,27 +1022,28 @@ impl AgentQueue {
         }
     }
 
-    /// Let each run or CI job of `may_use` use no more than its bytes,
-    /// which its record counts as the estimate it was admitted at.
+    /// Let each run of `may_use` use no more than its bytes, which its
+    /// record counts as the estimate it was admitted at.
     pub fn limit_to_room(&self, may_use: &[(QueueEntryId, u64)]) {
         let mut oneshots = self.oneshots.lock().unwrap();
-        let mut jobs = self.job_rooms.lock().unwrap();
         for (id, bytes) in may_use {
-            match oneshot_number(id) {
-                Some(number) => {
-                    if let Some(run) = oneshots.runs.get_mut(&number) {
-                        run.may_use = Some(*bytes);
-                    }
-                }
-                None => drop(jobs.insert(id.clone(), *bytes)),
+            let run = oneshot_number(id).and_then(|number| oneshots.runs.get_mut(&number));
+            if let Some(run) = run {
+                run.may_use = Some(*bytes);
             }
         }
     }
 
-    /// The bytes the admitted CI job of `entry` may use, as
-    /// [`Self::limit_to_room`] recorded them, for its claim to keep.
-    pub fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64> {
-        self.job_rooms.lock().unwrap().remove(entry)
+    /// Keep what admission let each granted CI job of `granted` start with,
+    /// for its claim to keep.
+    pub fn admit_jobs(&self, granted: impl IntoIterator<Item = (QueueEntryId, AdmittedJob)>) {
+        self.job_admissions.lock().unwrap().extend(granted);
+    }
+
+    /// What admission let the CI job of `entry` start with, as
+    /// [`Self::admit_jobs`] kept it.
+    pub fn take_admitted_job(&self, entry: &QueueEntryId) -> Option<AdmittedJob> {
+        self.job_admissions.lock().unwrap().remove(entry)
     }
 
     /// Cancel the waiting command `id` for `reason`, returning whether it

@@ -13,6 +13,7 @@ use shoal_curves::Programs;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::Claim;
 use shoal_daemon_base::containers::{ContainerUsage, JobContainerRemoval, JobRuntime};
+use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
@@ -144,11 +145,9 @@ pub trait Queue: Send + Sync {
     /// jobserver, as its wrapper last reported them.
     fn job_tokens(&self, space: &SpaceId) -> Option<Tokens>;
 
-    /// The bytes an idle machine let the CI job of `entry` use as its
-    /// margin gave way to memory outside Shoal, which its run counts as the
-    /// estimate it was admitted at. None where its whole estimate fit, or
-    /// once taken.
-    fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64>;
+    /// What admission let the CI job of `entry` start with, which its
+    /// claim keeps; none once taken, or where a restart lost it.
+    fn take_admitted_job(&self, entry: &QueueEntryId) -> Option<AdmittedJob>;
 }
 
 /// The agents the daemon tracks.

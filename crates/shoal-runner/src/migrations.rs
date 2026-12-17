@@ -104,12 +104,19 @@ const MIGRATIONS: &[Migration] = &[
     ),
     (
         23,
-        include_str!("migrations/0023_claim_rooms.sql"),
-        Some(Step::Records(&[RecordEdit::Field {
-            kind: "ci_job_claims",
-            path: &["may_use"],
-            change: FieldChange::Insert("null"),
-        }])),
+        include_str!("migrations/0023_claim_admissions.sql"),
+        Some(Step::Records(&[
+            RecordEdit::Field {
+                kind: "ci_job_claims",
+                path: &["may_use"],
+                change: FieldChange::Insert("null"),
+            },
+            RecordEdit::Field {
+                kind: "ci_job_claims",
+                path: &["band"],
+                change: FieldChange::Insert("null"),
+            },
+        ])),
     ),
 ];
 

@@ -8,6 +8,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::queue::job_counts::JobActivity;
 use shoal_daemon_base::claims::Claim;
+use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{firing_ids::FiringId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::{Launch, LaunchSource};
@@ -77,8 +78,8 @@ impl Queue for Manager {
         self.agents.agent_queue().job_reported_tokens(space)
     }
 
-    fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64> {
-        self.agents.agent_queue().take_job_room(entry)
+    fn take_admitted_job(&self, entry: &QueueEntryId) -> Option<AdmittedJob> {
+        self.agents.agent_queue().take_admitted_job(entry)
     }
 }
 
@@ -112,6 +113,7 @@ impl Manager {
         Ok((loads.into_iter())
             .map(|load| JobActivity {
                 space: load.space,
+                band: load.band,
                 activity: Activity::Job {
                     age: load.age,
                     cost: load.cost,

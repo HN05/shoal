@@ -1,5 +1,43 @@
 {
   "$defs": {
+    "Band": {
+      "oneOf": [
+        {
+          "enum": [
+            "unranked"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ranked": {
+              "properties": {
+                "priority": {
+                  "$ref": "#/$defs/Priority"
+                },
+                "tier": {
+                  "$ref": "#/$defs/Tier"
+                }
+              },
+              "required": [
+                "priority",
+                "tier"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ranked"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "first",
+          "type": "string"
+        }
+      ]
+    },
     "CommitId": {
       "type": "string"
     },
@@ -102,6 +140,12 @@
         "trigger"
       ],
       "type": "object"
+    },
+    "Priority": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
     },
     "QueueEntryId": {
       "type": "string"
@@ -227,6 +271,16 @@
       ],
       "type": "object"
     },
+    "Tier": {
+      "enum": [
+        "conflicting",
+        "new",
+        "started",
+        "finishing",
+        "checking"
+      ],
+      "type": "string"
+    },
     "Trigger": {
       "oneOf": [
         {
@@ -279,6 +333,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "band": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Band"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "curve": {
       "$ref": "#/$defs/Recording"
     },
@@ -385,7 +449,8 @@
     "stop",
     "oom_killed",
     "taken",
-    "may_use"
+    "may_use",
+    "band"
   ],
   "title": "StoredClaim",
   "type": "object"

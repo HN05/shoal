@@ -7,6 +7,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_daemon_base::claims::Claim;
+use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::{model::QueueEntry, runs::Tokens};
@@ -58,7 +59,7 @@ impl Queue for Recorded {
         Absent.job_tokens(space)
     }
 
-    fn take_job_room(&self, entry: &QueueEntryId) -> Option<u64> {
-        Absent.take_job_room(entry)
+    fn take_admitted_job(&self, entry: &QueueEntryId) -> Option<AdmittedJob> {
+        Absent.take_admitted_job(entry)
     }
 }

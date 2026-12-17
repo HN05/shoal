@@ -307,26 +307,25 @@ fn disk_emergency_stops_running_seeds_and_holds_waiting_seeds() {
     assert_eq!(queue.admit_oneshot(&waiting.id()), Some(true));
 }
 
-/// The stop order ranks no running CI job, so the queue keeps the band each
-/// started in until it ends, for its jobs' grants.
+/// What admission let a CI job start with waits for its runner's claim,
+/// which takes it once.
 #[test]
-fn a_running_ci_job_keeps_the_band_it_started_in_until_it_ends() {
-    use crate::queue::concurrency::Build;
+fn a_granted_job_s_admission_waits_for_its_claim_to_take_it() {
+    use shoal_daemon_base::jobs::AdmittedJob;
     use shoal_protocol::{
         priority::Priority,
         rank::{Band, Tier},
     };
     let queue = AgentQueue::default();
-    let band = Band::Ranked {
-        priority: Priority::NORMAL,
-        tier: Tier::Checking,
+    let admitted = AdmittedJob {
+        may_use: Some(21 * GIB),
+        band: Band::Ranked {
+            priority: Priority::NORMAL,
+            tier: Tier::Checking,
+        },
     };
-    let space: SpaceId = "ci".into();
-    queue.rank_granted_jobs([(space.clone(), band)]);
-    assert_eq!(
-        queue.running_job_bands(),
-        HashMap::from([(Build::Job(space.clone()), band)])
-    );
-    queue.job_ended(&space);
-    assert!(queue.running_job_bands().is_empty());
+    let entry: QueueEntryId = "job".into();
+    queue.admit_jobs([(entry.clone(), admitted)]);
+    assert_eq!(queue.take_admitted_job(&entry), Some(admitted));
+    assert_eq!(queue.take_admitted_job(&entry), None);
 }
