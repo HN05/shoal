@@ -95,6 +95,7 @@ states!(AlertKind: Variants {
     Rollout => "rollout",
     RevertEnded => "revert_ended",
     ThreadInvited => "thread_invited",
+    PullOpeningEnded => "pull_opening_ended",
 });
 
 states!(Sender {

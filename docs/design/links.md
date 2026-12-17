@@ -124,6 +124,48 @@ lookup finds no match. A held push goes into the new PR proposal or gets
 its own approval request after linking an existing PR. When only the PR
 needs approval, the worker pushes before the daemon records the proposal.
 
+#### The recorded opening
+
+`pr open`'s push and PR opening is one of `shoal-links`'
+[operation records](daemon.md#operations-recorded-in-the-store). It keeps the
+workspace, the PR's options, the space that asked and whether the push was
+held. The daemon records each state before its step: `pushing` before the
+worker checks and pushes, `opening` before the daemon finds or opens the PR.
+The worker reports what each step did and takes the next step from the
+answer. The record keeps no copy of the files the options attach. The daemon
+reads them when the PR opens.
+
+Both steps are safe to repeat. A push of what the remote has sends nothing,
+and the opening links the branch's open PR before it opens one. The registry
+thus [replaces a worker](daemon.md#replacing-a-lost-worker) that exits before
+the opening ends, and the replacement takes the recorded step again under
+the same operation ID. The daemon keeps its answer to the worker's request to
+open the PR. An opening whose worker exits before reporting that answer ends
+with it, without a replacement.
+
+A restarted daemon starts a new operation for each opening an earlier run
+left, which takes the recorded step again. Its worker acts with the scope of
+the space that asked, in the daemon's environment, and the check before the
+push runs again with the permissions of that moment. No caller follows a
+resumed opening, so an alert tells the space that asked, or else its
+coordinator, how it ended, with the warnings of the PR it opened.
+
+A forge takes some of a new PR, such as its labels, only in an edit after the
+PR is posted. The record keeps the posted PR with that edit until the forge
+took it, so a repeated step finishes the PR instead of linking it as one that
+was open already. A daemon that exits between the forge's answer and that
+record leaves a PR that the repeated step links without the edit.
+
+The PR starting to open is the point of no return. A cancel during the push
+is recorded and interrupts the worker. The worker's next report ends the
+opening as cancelled, as does its exit or a restart before that report. A
+branch the push sent stays on its remote, and `shoal pr open` opens its PR
+later. A cancel once the PR opens changes nothing, and the opening finishes.
+
+`crates/shoal-links/specs/pull_openings.qnt` models the opening: its steps,
+cancels, restarts and replaced workers. Its invariants hold an opening to one
+PR, send nothing for a held push and open nothing once a cancel ended it.
+
 ## Chats' links
 
 A chat holds links as a workspace does. The link records name the space, a

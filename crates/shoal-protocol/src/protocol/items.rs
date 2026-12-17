@@ -61,6 +61,10 @@ pub enum ItemMethod {
         /// the PR runs first.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         push_held: bool,
+        /// The PR opening this request carries out, which records the PR
+        /// once it is posted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        opening: Option<i64>,
     },
     RevertPull {
         space: SpaceSelector,

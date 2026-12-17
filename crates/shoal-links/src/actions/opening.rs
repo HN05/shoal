@@ -23,9 +23,11 @@ use shoal_protocol::{
     model::Workspace,
     space_names::SpaceSelector,
 };
+use shoal_store::operations::OperationId;
 
 use super::{OpenOutcomeExt, proposer};
 use crate::pull_head::{PullHead, ensure_branch_head, pull_head};
+use crate::pull_opening::PostedPull;
 use crate::{Links, daemon::Daemon};
 
 impl Links {
@@ -78,6 +80,7 @@ impl Links {
         selector: &SpaceSelector,
         options: PullOptions,
         push_held: bool,
+        opening: Option<OperationId>,
         caller: &Caller,
     ) -> Result<OpenOutcome> {
         let proposer = proposer(daemon, caller).await;
@@ -85,9 +88,17 @@ impl Links {
         // workspace between opening the PR and linking it.
         let (workspace, _claim) = self.claim_workspace_items(daemon, selector).await?;
         let check = self.pull_checks(daemon, &workspace, caller).await?;
-        let plan = check
-            .plan(daemon, &workspace, &options.labels, push_held, caller)
-            .await?;
+        let (opening, posted) = self.carried_opening(opening, &workspace.id)?;
+        let plan = match (opening, posted) {
+            (Some(opening), Some(posted)) => PullPlan::Finish {
+                opening,
+                posted: Box::new(posted),
+            },
+            _ => {
+                let labels = &options.labels;
+                (check.plan(daemon, &workspace, labels, push_held, caller)).await?
+            }
+        };
         let push = if push_held {
             Some(crate::pushes::branch_push(&workspace, proposer.agent.clone()).await?)
         } else {
@@ -124,8 +135,14 @@ impl Links {
                         .await?;
                     return Ok(OpenOutcome::Proposed(proposed));
                 }
-                let created = forge.create_pull(&account, &pull).await?;
+                let created = (self.create_pull(&forge, &account, &pull, opening)).await?;
                 (created.item, Some(pull.body), created.unfinished)
+            }
+            PullPlan::Finish { opening, posted } => {
+                let body = posted.body.clone();
+                let resumed = self.resume_posted_pull(&forge, &account, opening, *posted);
+                let created = resumed.await?;
+                (created.item, Some(body), created.unfinished)
             }
         };
         let created = body.is_some();
@@ -182,7 +199,14 @@ struct PullChecks {
 #[derive(Debug, PartialEq, Eq)]
 enum PullPlan {
     Link(u64),
-    New { propose: bool },
+    New {
+        propose: bool,
+    },
+    /// An earlier attempt at the PR opening `opening` posted the PR.
+    Finish {
+        opening: OperationId,
+        posted: Box<PostedPull>,
+    },
 }
 
 impl PullChecks {

@@ -125,7 +125,7 @@ impl ForgeRepo {
 
     /// The posted item exists, so a failed finish returns it for the caller to
     /// record instead of failing, and a retry cannot open another.
-    pub(crate) async fn finish_posted(
+    pub async fn finish_posted(
         &self,
         account: &Account,
         posted: Item,

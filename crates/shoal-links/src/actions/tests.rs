@@ -153,6 +153,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
         &selector,
         PullOptions::default(),
         false,
+        None,
         Caller::root(),
     );
     let error = opened.await.unwrap_err();

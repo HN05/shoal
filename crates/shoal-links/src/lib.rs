@@ -21,6 +21,7 @@ pub mod place;
 pub mod pr;
 pub mod proposals;
 pub mod pull_head;
+mod pull_opening;
 pub mod pushes;
 mod raw;
 pub mod reads;
@@ -67,6 +68,7 @@ pub struct Links {
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
     reverts: revert::Active,
+    pull_openings: pull_opening::Active,
     records: Arc<dyn daemon::Records>,
     /// This machine's side of the polls the hub's machines share.
     shared_polls: Arc<SharedPolls>,
@@ -112,6 +114,7 @@ impl Links {
             forges,
             operations,
             reverts: Default::default(),
+            pull_openings: Default::default(),
             records,
             shared_polls,
             poll_history: Default::default(),

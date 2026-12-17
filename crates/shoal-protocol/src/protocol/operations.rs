@@ -161,6 +161,25 @@ pub enum OperationMethod {
         worker: String,
         event: crate::links::revert::RevertEvent,
     },
+    /// Push the branch of `workspace` and find or open its PR with
+    /// `options`, under the caller's scope, as an operation the daemon
+    /// records, so that it resumes after a restart. Its worker runs with
+    /// `env` as [`Self::StartOperation`] takes it. Answers with
+    /// [`super::Body::OperationStarted`].
+    StartPullOpening {
+        workspace: SpaceSelector,
+        options: PullOptions,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        env: Option<BTreeMap<String, String>>,
+    },
+    /// From the worker `worker` of the PR opening `opening`: record what
+    /// its last step did, and answer with the step to take next as
+    /// [`super::Body::PullOpeningAction`].
+    StepPullOpening {
+        opening: i64,
+        worker: String,
+        event: crate::links::pull_opening::PullOpeningEvent,
+    },
 }
 
 impl OperationMethod {
@@ -170,6 +189,8 @@ impl OperationMethod {
             Self::StartOperation { .. }
             | Self::StartRevert { .. }
             | Self::StepRevert { .. }
+            | Self::StartPullOpening { .. }
+            | Self::StepPullOpening { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
@@ -271,9 +292,10 @@ pub enum OperationSpec {
         #[serde(flatten)]
         steps: Preparation,
     },
+    /// Carry out the PR opening `opening` records, a step at a time, as
+    /// the daemon answers what each step did.
     OpenPull {
-        workspace: SpaceSelector,
-        options: PullOptions,
+        opening: i64,
     },
     Merge {
         workspace: SpaceSelector,
@@ -454,11 +476,13 @@ impl OperationSpec {
     pub fn workspace_mut(&mut self) -> Option<&mut SpaceSelector> {
         match self {
             Self::Prepare { workspace, .. }
-            | Self::OpenPull { workspace, .. }
             | Self::Merge { workspace, .. }
             | Self::Unmerge { workspace }
             | Self::Push { workspace, .. } => Some(workspace),
-            Self::Move { .. } | Self::FinishMove { .. } | Self::Revert { .. } => None,
+            Self::OpenPull { .. }
+            | Self::Move { .. }
+            | Self::FinishMove { .. }
+            | Self::Revert { .. } => None,
         }
     }
 
@@ -723,7 +747,9 @@ impl OperationMethod {
             | Self::ReportProgress { .. }
             | Self::StartMove { .. }
             | Self::StartRevert { .. }
-            | Self::StepRevert { .. } => false,
+            | Self::StepRevert { .. }
+            | Self::StartPullOpening { .. }
+            | Self::StepPullOpening { .. } => false,
         }
     }
 
@@ -738,7 +764,9 @@ impl OperationMethod {
             | Self::ReportProgress { .. }
             | Self::StartMove { .. }
             | Self::StartRevert { .. }
-            | Self::StepRevert { .. } => false,
+            | Self::StepRevert { .. }
+            | Self::StartPullOpening { .. }
+            | Self::StepPullOpening { .. } => false,
         }
     }
 }
@@ -759,7 +787,9 @@ impl OperationMethod {
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
-            | Self::StepRevert { .. } => Forwarding::Never,
+            | Self::StepRevert { .. }
+            | Self::StartPullOpening { .. }
+            | Self::StepPullOpening { .. } => Forwarding::Never,
             Self::StartRevert { .. } => Forwarding::Online,
         }
     }
@@ -777,7 +807,9 @@ impl OperationMethod {
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StartRevert { .. }
-            | Self::StepRevert { .. } => None,
+            | Self::StepRevert { .. }
+            | Self::StartPullOpening { .. }
+            | Self::StepPullOpening { .. } => None,
         }
     }
 
@@ -794,7 +826,9 @@ impl OperationMethod {
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
-            | Self::StepRevert { .. } => None,
+            | Self::StepRevert { .. }
+            | Self::StartPullOpening { .. }
+            | Self::StepPullOpening { .. } => None,
         }
     }
 }

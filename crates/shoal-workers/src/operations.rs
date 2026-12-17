@@ -109,10 +109,9 @@ async fn work(
                 .await
                 .map(|prepared| Outcome::Prepared(Box::new(prepared)))
         }
-        OperationSpec::OpenPull { workspace, options } => {
-            open_pull::push_and_open(caller, workspace, options, reporter)
-                .await
-                .map(Outcome::Opened)
+        OperationSpec::OpenPull { opening } => {
+            open_pull::open(caller, opening, reporter).await?;
+            return Ok(None);
         }
         OperationSpec::Merge { workspace, options } => {
             merge::merge_branch(caller, workspace, options, reporter)

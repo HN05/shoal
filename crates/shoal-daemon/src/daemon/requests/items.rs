@@ -220,12 +220,14 @@ pub(super) async fn handle(
             workspace,
             options,
             push_held,
-        } => Body::Opened(
-            manager
-                .links
-                .open_pull(&**manager, &workspace, options, push_held, caller)
-                .await?,
-        ),
+            opening,
+        } => {
+            let opening = opening.map(shoal_store::operations::OperationId::from);
+            let links = &manager.links;
+            let opened =
+                links.open_pull(&**manager, &workspace, options, push_held, opening, caller);
+            Body::Opened(opened.await?)
+        }
         ItemMethod::RevertPull {
             space: workspace,
             item,

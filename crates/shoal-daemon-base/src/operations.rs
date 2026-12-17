@@ -10,7 +10,9 @@ mod unrecorded;
 mod worker;
 
 pub use entry::Entry;
-pub use recorded::{MoveRecords, MoveWorker, PushRecords, Recorded, Records, RevertRecords};
+pub use recorded::{
+    MoveRecords, MoveWorker, PullOpeningRecords, PushRecords, Recorded, Records, RevertRecords,
+};
 pub use scopes::WorkerRequest;
 pub use unrecorded::Unrecorded;
 

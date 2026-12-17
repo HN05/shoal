@@ -3,7 +3,9 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_daemon_base::{
     claims::ClaimId,
-    operations::{MoveRecords, MoveWorker, PushRecords, Records, RevertRecords},
+    operations::{
+        MoveRecords, MoveWorker, PullOpeningRecords, PushRecords, Records, RevertRecords,
+    },
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::ApprovalRequest;
@@ -16,6 +18,7 @@ pub(super) fn records() -> Records {
         moves: Arc::new(WorkerRecords),
         pushes: Arc::new(WorkerRecords),
         reverts: Arc::new(WorkerRecords),
+        pull_openings: Arc::new(WorkerRecords),
     }
 }
 
@@ -34,6 +37,18 @@ impl RevertRecords for WorkerRecords {
         worker: &str,
     ) -> Result<()> {
         shoal_links::operations::assign_revert(tx, id, claim, worker)
+    }
+}
+
+impl PullOpeningRecords for WorkerRecords {
+    fn assign_pull_opening(
+        &self,
+        tx: &Write<'_>,
+        id: OperationId,
+        claim: ClaimId,
+        worker: &str,
+    ) -> Result<()> {
+        shoal_links::operations::assign_pull_opening(tx, id, claim, worker)
     }
 }
 

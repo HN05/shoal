@@ -25,6 +25,117 @@
     "CommitId": {
       "type": "string"
     },
+    "Edit": {
+      "properties": {
+        "add_assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "add_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "add_reviewers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "body": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "milestone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MilestoneChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remove_assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_reviewers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "base",
+        "add_labels",
+        "remove_labels",
+        "add_reviewers",
+        "remove_reviewers",
+        "add_assignees",
+        "remove_assignees",
+        "milestone",
+        "draft",
+        "attachments"
+      ],
+      "type": "object"
+    },
     "GitRevert": {
       "properties": {
         "base": {
@@ -68,12 +179,25 @@
             "revert"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pull_opening": {
+              "$ref": "#/$defs/PullOpeningRecord"
+            }
+          },
+          "required": [
+            "pull_opening"
+          ],
+          "type": "object"
         }
       ]
     },
     "LinkOperationKind": {
       "enum": [
-        "revert"
+        "revert",
+        "pull_opening"
       ],
       "type": "string"
     },
@@ -106,9 +230,102 @@
       ],
       "type": "object"
     },
+    "MilestoneChange": {
+      "oneOf": [
+        {
+          "enum": [
+            "clear"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "set": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "set"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "OperationId": {
       "format": "int64",
       "type": "integer"
+    },
+    "PostedPull": {
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unfinished": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "body"
+      ],
+      "type": "object"
+    },
+    "PullOpeningRecord": {
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        },
+        "options": {
+          "$ref": "#/$defs/PullOptions"
+        },
+        "posted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PostedPull"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "push_held": {
+          "type": "boolean"
+        },
+        "resumed": {
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace",
+        "scope",
+        "options"
+      ],
+      "type": "object"
     },
     "PullOptions": {
       "properties": {

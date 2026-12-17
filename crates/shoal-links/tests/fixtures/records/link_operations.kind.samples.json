@@ -155,5 +155,199 @@
     },
     "state": "removing",
     "subject": "repo-3"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 5,
+    "kind": "pull_opening",
+    "record": {
+      "pull_opening": {
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": null
+        },
+        "scope": "00000000-0000-0000-0000-000000000000",
+        "workspace": "work"
+      }
+    },
+    "state": "pushing",
+    "subject": "repo-4"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 6,
+    "kind": "pull_opening",
+    "record": {
+      "pull_opening": {
+        "cancelled": true,
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "labels": [
+            "type/bug"
+          ],
+          "milestone": null,
+          "reviewers": [],
+          "title": "Fix the login"
+        },
+        "scope": "agent",
+        "worker": "worker-1",
+        "workspace": "work"
+      }
+    },
+    "state": "pushing",
+    "subject": "repo-5"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 7,
+    "kind": "pull_opening",
+    "record": {
+      "pull_opening": {
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": null
+        },
+        "push_held": true,
+        "resumed": true,
+        "scope": "00000000-0000-0000-0000-000000000000",
+        "workspace": "work"
+      }
+    },
+    "state": "opening",
+    "subject": "repo-6"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 8,
+    "kind": "pull_opening",
+    "record": {
+      "pull_opening": {
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": null
+        },
+        "posted": {
+          "body": "Closes #4",
+          "number": 9,
+          "unfinished": {
+            "add_assignees": [],
+            "add_labels": [
+              "type/bug"
+            ],
+            "add_reviewers": [],
+            "attachments": [],
+            "base": "main",
+            "body": null,
+            "draft": null,
+            "milestone": {
+              "set": "v2"
+            },
+            "remove_assignees": [],
+            "remove_labels": [],
+            "remove_reviewers": [],
+            "title": null
+          }
+        },
+        "scope": "00000000-0000-0000-0000-000000000000",
+        "workspace": "work"
+      }
+    },
+    "state": "opening",
+    "subject": "repo-7"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 9,
+    "kind": "pull_opening",
+    "record": {
+      "pull_opening": {
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": null
+        },
+        "posted": {
+          "body": "Closes #4",
+          "number": 9,
+          "unfinished": {
+            "add_assignees": [],
+            "add_labels": [],
+            "add_reviewers": [],
+            "attachments": [],
+            "base": null,
+            "body": null,
+            "draft": null,
+            "milestone": "clear",
+            "remove_assignees": [],
+            "remove_labels": [],
+            "remove_reviewers": [],
+            "title": null
+          }
+        },
+        "scope": "00000000-0000-0000-0000-000000000000",
+        "workspace": "work"
+      }
+    },
+    "state": "opening",
+    "subject": "repo-8"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 10,
+    "kind": "pull_opening",
+    "record": {
+      "pull_opening": {
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": null
+        },
+        "posted": {
+          "body": "Closes #4",
+          "number": 9
+        },
+        "scope": "00000000-0000-0000-0000-000000000000",
+        "workspace": "work"
+      }
+    },
+    "state": "opening",
+    "subject": "repo-9"
   }
 ]

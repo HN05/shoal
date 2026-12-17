@@ -135,9 +135,10 @@ fn an_unmerge_and_a_preparation_start_on_their_workspace_s_machine_without_the_c
         };
         assert_eq!(env, None);
     }
-    let open_pull = start(OperationSpec::OpenPull {
+    let open_pull = Operation::Operations(OperationMethod::StartPullOpening {
         workspace: space,
         options: Default::default(),
+        env: None,
     });
     assert_eq!(open_pull.target(), None);
     assert_eq!(open_pull.forwarding(), Forwarding::Never);

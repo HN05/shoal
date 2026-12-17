@@ -7,6 +7,7 @@ use crate::connection::Stream;
 
 use crate::connection::{self, Daemon};
 use shoal_protocol::forge::items::{create::PullOptions, reference::ItemInput};
+use shoal_protocol::links::pull_opening::{PullOpeningAction, PullOpeningEvent};
 use shoal_protocol::links::revert::{RevertAction, RevertEvent};
 use shoal_protocol::protocol::{
     Body, OperationMethod, Responses,
@@ -135,6 +136,35 @@ pub async fn step_revert(
 ) -> Result<RevertAction> {
     let method = OperationMethod::StepRevert {
         revert,
+        worker,
+        event,
+    };
+    connection::request(daemon, method).await
+}
+
+/// Push the branch of `workspace` and open its PR with `options`, its
+/// worker running in `env`, answering with the operation to follow.
+pub fn start_pull_opening(
+    workspace: SpaceSelector,
+    options: PullOptions,
+    env: Option<BTreeMap<String, String>>,
+) -> connection::Prepared<Started> {
+    connection::Prepared::new(OperationMethod::StartPullOpening {
+        workspace,
+        options,
+        env,
+    })
+}
+
+/// From the worker `worker` of the PR opening `opening`: report `event`,
+/// what its last step did, and return the step it takes next.
+pub async fn step_pull_opening(
+    daemon: &impl Daemon,
+    (opening, worker): (i64, String),
+    event: PullOpeningEvent,
+) -> Result<PullOpeningAction> {
+    let method = OperationMethod::StepPullOpening {
+        opening,
         worker,
         event,
     };

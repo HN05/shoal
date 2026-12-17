@@ -34,13 +34,15 @@ fn starts_work(method: &OperationMethod) -> bool {
         OperationMethod::StartOperation { .. }
         | OperationMethod::StartMove { .. }
         | OperationMethod::StartRevert { .. }
+        | OperationMethod::StartPullOpening { .. }
         | OperationMethod::StartWorkspace { .. }
         | OperationMethod::StartCreation { .. }
         | OperationMethod::StartChild { .. } => true,
         OperationMethod::FollowOperation { .. }
         | OperationMethod::CancelOperation { .. }
         | OperationMethod::ReportProgress { .. }
-        | OperationMethod::StepRevert { .. } => false,
+        | OperationMethod::StepRevert { .. }
+        | OperationMethod::StepPullOpening { .. } => false,
     }
 }
 
@@ -195,13 +197,14 @@ pub(super) async fn handle(
         OperationMethod::CancelOperation { operation } => {
             let entry = entries::named_operation(manager, &operation, caller).await?;
             // Recorded first, so the end the interrupt brings finds the
-            // conversion or the revert cancelled. A revert whose PR opens
-            // finishes, so its worker goes on.
+            // conversion, the revert or the PR opening cancelled. A revert
+            // or an opening whose PR opens finishes, so its worker goes on.
             let revert = (manager.links).cancel_revert(&operation.id).await?;
+            let opening = (manager.links).cancel_pull_opening(&operation.id).await?;
             (manager.spaces)
                 .cancel_conversion_waiting_on(&**manager, &entry.workspace, &operation.id)
                 .await?;
-            if revert != Some(false) {
+            if revert.or(opening) != Some(false) {
                 entry.interrupt();
             }
             Body::Ok
@@ -225,6 +228,24 @@ pub(super) async fn handle(
                 .step_revert(&**manager, OperationId::from(revert), worker, event)
                 .await?,
         ),
+        OperationMethod::StartPullOpening {
+            workspace,
+            options,
+            env,
+        } => Body::OperationStarted(Started {
+            id: (manager.links)
+                .start_pull_opening(manager.clone(), &workspace, options, env, caller)
+                .await?,
+        }),
+        OperationMethod::StepPullOpening {
+            opening,
+            worker,
+            event,
+        } => Body::PullOpeningAction(
+            (manager.links)
+                .step_pull_opening(&**manager, OperationId::from(opening), worker, event)
+                .await?,
+        ),
         OperationMethod::ReportProgress { id, report } => {
             entries::report(manager, &id, report, caller).await?;
             Body::Ok
@@ -242,12 +263,11 @@ fn operation_check(spec: &OperationSpec) -> Option<TargetCheck> {
             true => TargetCheck::SetupWorkspace,
             false => TargetCheck::Workspace,
         }),
-        // Opening a PR pushes through a command run, as a push does.
         OperationSpec::Merge { .. }
         | OperationSpec::Unmerge { .. }
-        | OperationSpec::Push { .. }
-        | OperationSpec::OpenPull { .. } => Some(TargetCheck::AwaitedReadySpace),
-        OperationSpec::Move { .. }
+        | OperationSpec::Push { .. } => Some(TargetCheck::AwaitedReadySpace),
+        OperationSpec::OpenPull { .. }
+        | OperationSpec::Move { .. }
         | OperationSpec::FinishMove { .. }
         | OperationSpec::Revert { .. } => None,
     }
@@ -259,6 +279,8 @@ impl Checked for OperationMethod {
             Self::FollowOperation { .. }
             | Self::CancelOperation { .. }
             | Self::StartRevert { .. } => Some(TargetCheck::Space),
+            // Opening a PR pushes through a command run, as a push does.
+            Self::StartPullOpening { .. } => Some(TargetCheck::AwaitedReadySpace),
             // Its spec names its workspace, which only a picker judges.
             Self::StartOperation { spec, .. } => operation_check(spec),
             Self::StartWorkspace { .. }
@@ -266,7 +288,8 @@ impl Checked for OperationMethod {
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StartMove { .. }
-            | Self::StepRevert { .. } => None,
+            | Self::StepRevert { .. }
+            | Self::StepPullOpening { .. } => None,
         }
     }
 }
@@ -338,11 +361,13 @@ impl Scoped for OperationMethod {
                 }
             },
             OperationMethod::ReportProgress { id, .. }
-            | OperationMethod::StepRevert { worker: id, .. } => {
+            | OperationMethod::StepRevert { worker: id, .. }
+            | OperationMethod::StepPullOpening { worker: id, .. } => {
                 entries::authorize_worker(manager, id, caller).await?;
                 None
             }
             OperationMethod::StartRevert { space, .. } => Some(space),
+            OperationMethod::StartPullOpening { workspace, .. } => Some(workspace),
         })
     }
 

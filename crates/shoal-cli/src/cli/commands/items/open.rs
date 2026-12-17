@@ -17,7 +17,7 @@ use crate::{
         create::{NewIssue, PullOptions},
         item::Opened,
     },
-    protocol::operations::OperationSpec,
+    protocol::operations::OperationRef,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
@@ -53,19 +53,18 @@ pub(super) async fn open_pr(
     Ok(0)
 }
 
+/// Start pushing the branch of `workspace` and opening its PR with
+/// `options`, its worker in this process's environment without its
+/// secrets, and follow the operation to its end.
 pub(super) async fn publish(
     ctx: &Context,
     workspace: SpaceSelector,
     options: PullOptions,
 ) -> Result<OpenOutcome> {
-    operations::run(
-        ctx,
-        OperationSpec::OpenPull {
-            workspace: workspace.clone(),
-            options,
-        },
-    )
-    .await
+    let env = Some(crate::env::without_secrets(&ctx.env));
+    let starting = crate::client::operations::start_pull_opening(workspace, options, env);
+    let started = starting.send(&ctx.paths).await?;
+    operations::follow_started(ctx, OperationRef::here(started.id)).await
 }
 
 pub(super) async fn open_issue(
@@ -145,11 +144,7 @@ pub(super) fn pull_options(pull: OpenPullArgs) -> Result<PullOptions> {
 /// decides nothing of which workspaces it reaches.
 pub(in crate::cli::commands) fn opening_pull() -> Acting {
     Acting::request(|workspace| {
-        let spec = OperationSpec::OpenPull {
-            workspace,
-            options: Default::default(),
-        };
-        crate::client::operations::start_request(spec, None)
+        crate::client::operations::start_pull_opening(workspace, Default::default(), None)
     })
 }
 

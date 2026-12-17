@@ -15,10 +15,10 @@ impl TryFrom<OperationSpec> for Unrecorded {
     fn try_from(spec: OperationSpec) -> Result<Self> {
         match spec {
             OperationSpec::Prepare { .. }
-            | OperationSpec::OpenPull { .. }
             | OperationSpec::Merge { .. }
             | OperationSpec::Unmerge { .. } => Ok(Self(spec)),
-            OperationSpec::Push { .. }
+            OperationSpec::OpenPull { .. }
+            | OperationSpec::Push { .. }
             | OperationSpec::Move { .. }
             | OperationSpec::FinishMove { .. }
             | OperationSpec::Revert { .. } => {

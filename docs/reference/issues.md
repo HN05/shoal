@@ -200,6 +200,12 @@ existing PR or opens or proposes a new PR in the `origin` repository.
 If conditions change or the forge fails after a push, Shoal leaves the
 pushed branch on the remote.
 
+The daemon runs the push and the PR opening as one operation, which the
+command follows. Ctrl-C cancels it until its PR starts to open, and leaves a
+pushed branch on the remote. A second Ctrl-C stops following. An opening the
+daemon's restart cut off goes on once it is back, and the space that started
+it, or else its coordinator, hears how it ended.
+
 A push remote on the same forge host other than `origin` is a fork, and the PR
 comes from it. GitLab merge requests from a fork are refused.
 

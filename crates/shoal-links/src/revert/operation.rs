@@ -28,7 +28,9 @@ pub(super) struct Revert {
 impl Revert {
     /// Refuses a state the kind lacks, and a record of another kind.
     fn read(operation: &LinkOperationRecord) -> Result<Self> {
-        let LinkOperation::Revert(record) = &operation.record;
+        let LinkOperation::Revert(record) = &operation.record else {
+            bail!("operation {} is no revert", operation.id);
+        };
         Ok(Self {
             id: operation.id,
             repository: operation.subject.clone(),

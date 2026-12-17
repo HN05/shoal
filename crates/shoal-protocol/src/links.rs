@@ -11,6 +11,7 @@ use crate::{
 
 pub mod issue;
 pub mod pr;
+pub mod pull_opening;
 pub mod revert;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

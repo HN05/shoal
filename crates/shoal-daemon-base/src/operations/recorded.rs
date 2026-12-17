@@ -34,10 +34,22 @@ pub trait RevertRecords: Send + Sync {
     ) -> Result<()>;
 }
 
+#[interface]
+pub trait PullOpeningRecords: Send + Sync {
+    fn assign_pull_opening(
+        &self,
+        tx: &Write<'_>,
+        id: OperationId,
+        claim: ClaimId,
+        worker: &str,
+    ) -> Result<()>;
+}
+
 pub struct Records {
     pub moves: Arc<dyn MoveRecords>,
     pub pushes: Arc<dyn PushRecords>,
     pub reverts: Arc<dyn RevertRecords>,
+    pub pull_openings: Arc<dyn PullOpeningRecords>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -47,6 +59,7 @@ impl Default for Records {
             moves: Arc::new(crate::Absent),
             pushes: Arc::new(crate::Absent),
             reverts: Arc::new(crate::Absent),
+            pull_openings: Arc::new(crate::Absent),
         }
     }
 }
@@ -138,6 +151,30 @@ impl Operations {
         let records = self.records.reverts.clone();
         self.store
             .write(move |tx| records.assign_revert(tx, id, carrier, &worker))
+            .await?;
+        Ok(Recorded {
+            reservation,
+            spec,
+            claim,
+        })
+    }
+
+    /// Reserve the worker of the PR opening `id` in the space `workspace`,
+    /// which this run holds `claim` for, and record it as the opening's.
+    pub async fn record_pull_opening<'a>(
+        self: &'a Arc<Self>,
+        workspace: SpaceId,
+        id: OperationId,
+        claim: Claim,
+        caller: &'a Caller,
+    ) -> Result<Recorded<'a, Claim>> {
+        let spec = OperationSpec::OpenPull { opening: id.into() };
+        let reservation = self.reserve(workspace, spec.kind(), caller);
+        let worker = reservation.id().to_owned();
+        let carrier = claim.id();
+        let records = self.records.pull_openings.clone();
+        self.store
+            .write(move |tx| records.assign_pull_opening(tx, id, carrier, &worker))
             .await?;
         Ok(Recorded {
             reservation,

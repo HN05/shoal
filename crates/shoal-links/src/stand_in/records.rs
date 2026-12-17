@@ -84,9 +84,9 @@ impl SpaceRecords for StandInRecords {
     }
 }
 
-pub(super) struct Reverts;
+pub(super) struct WorkerRecords;
 
-impl shoal_daemon_base::operations::RevertRecords for Reverts {
+impl shoal_daemon_base::operations::RevertRecords for WorkerRecords {
     fn assign_revert(
         &self,
         tx: &shoal_store::Write<'_>,
@@ -95,5 +95,17 @@ impl shoal_daemon_base::operations::RevertRecords for Reverts {
         worker: &str,
     ) -> Result<()> {
         crate::operations::assign_revert(tx, id, claim, worker)
+    }
+}
+
+impl shoal_daemon_base::operations::PullOpeningRecords for WorkerRecords {
+    fn assign_pull_opening(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        id: shoal_store::operations::OperationId,
+        claim: shoal_daemon_base::claims::ClaimId,
+        worker: &str,
+    ) -> Result<()> {
+        crate::operations::assign_pull_opening(tx, id, claim, worker)
     }
 }

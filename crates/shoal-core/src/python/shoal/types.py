@@ -8550,6 +8550,7 @@ AlertKind = Literal[
     "rollout",
     "revert_ended",
     "thread_invited",
+    "pull_opening_ended",
 ]
 Allowed = Literal["deny", "direct"]
 Approvals = Union[ApprovalRequest, List[ApprovalRequest]]

@@ -1,5 +1,9 @@
-//! `shoal pr open`'s operation.
+//! `shoal pr open`'s operation. The daemon records where the PR opening
+//! stands before each step, and answers each report with the step to take
+//! next, so a worker a restarted daemon starts carries on from there.
 use anyhow::Result;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::links::pull_opening::{PullOpeningAction, PullOpeningEvent, PullOpeningStep};
 
 use super::Reporter;
 use crate::{
@@ -12,8 +16,61 @@ use crate::{
 };
 use shoal_protocol::{links::OpenOutcome, space_names::SpaceSelector};
 
+/// Carry out the PR opening `opening` a step at a time, as the daemon
+/// answers.
+pub(super) async fn open(caller: Caller<'_>, opening: i64, reporter: &Reporter<'_>) -> Result<()> {
+    let mut event = PullOpeningEvent::Begun;
+    loop {
+        let stepping = (opening, reporter.id.to_owned());
+        let action =
+            crate::client::operations::step_pull_opening(caller.paths, stepping, event).await?;
+        event = match action {
+            PullOpeningAction::Push { workspace, labels } => {
+                let pushing =
+                    push_unless_held(caller, SpaceSelector::Id(workspace), labels, reporter);
+                match pushing.await {
+                    Ok((_, held)) => PullOpeningEvent::Pushed { held },
+                    Err(error) => failed(PullOpeningStep::Push, error),
+                }
+            }
+            PullOpeningAction::Open {
+                workspace,
+                options,
+                held,
+            } => match find_or_open(caller, &workspace, options, held, Some(opening)).await {
+                Ok(outcome) => PullOpeningEvent::Opened { outcome },
+                Err(error) => failed(PullOpeningStep::Open, error),
+            },
+            PullOpeningAction::End => return Ok(()),
+        };
+    }
+}
+
+fn failed(step: PullOpeningStep, error: anyhow::Error) -> PullOpeningEvent {
+    PullOpeningEvent::Failed {
+        step,
+        failure: crate::following::failure(error),
+    }
+}
+
+/// Let the daemon find or open the PR of `workspace`'s branch and link it,
+/// or record what waits for the user, as `held` says of the branch's push,
+/// for the PR opening `opening`.
+async fn find_or_open(
+    caller: Caller<'_>,
+    workspace: &SpaceId,
+    options: PullOptions,
+    held: bool,
+    opening: Option<i64>,
+) -> Result<OpenOutcome> {
+    crate::client::items::open_pull(SpaceSelector::id(workspace), options, held, opening)
+        .send(caller.paths)
+        .await
+}
+
 /// Push the workspace's branch, then let the daemon find or open the PR and
-/// link it, or record what waits for the user.
+/// link it, or record what waits for the user, as a step of another
+/// operation.
 pub(super) async fn push_and_open(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -22,9 +79,7 @@ pub(super) async fn push_and_open(
 ) -> Result<OpenOutcome> {
     let (workspace, held) =
         push_unless_held(caller, workspace, options.labels.clone(), reporter).await?;
-    crate::client::items::open_pull(SpaceSelector::id(&workspace.id), options, held)
-        .send(caller.paths)
-        .await
+    find_or_open(caller, &workspace.id, options, held, None).await
 }
 
 /// Verify the worktree and ask the daemon whether a PR with `labels` may

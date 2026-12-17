@@ -3,6 +3,7 @@ use crate::support;
 mod agent_git;
 mod branches;
 mod issue_blockers;
+mod resumed_openings;
 
 use support::{
     fixture::Base,

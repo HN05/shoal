@@ -32,6 +32,7 @@ use crate::{
 };
 
 mod agents;
+pub mod alerts;
 mod conflicts;
 mod coordinators;
 pub mod fixture;
@@ -87,7 +88,8 @@ pub fn service_over(
             gates,
             store,
             shoal_daemon_base::operations::Records {
-                reverts: Arc::new(records::Reverts),
+                reverts: Arc::new(records::WorkerRecords),
+                pull_openings: Arc::new(records::WorkerRecords),
                 ..Default::default()
             },
         )),
@@ -138,6 +140,8 @@ pub struct StandIn {
     pub hub: Option<Result<Directory, String>>,
     /// The workspaces whose worktree moved away from its recorded path.
     pub moved: HashSet<SpaceId>,
+    /// The alerts sent, in order.
+    pub told: Mutex<Vec<alerts::Told>>,
 }
 
 impl StandIn {
@@ -248,7 +252,7 @@ impl Daemon for StandIn {
     }
 
     fn alerts(&self) -> &dyn Alerts {
-        &Absent
+        self
     }
 
     fn coordinators(&self) -> &dyn shoal_daemon_base::notifications::Coordinators {

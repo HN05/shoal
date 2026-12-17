@@ -136,16 +136,19 @@ pub async fn check_open_pull(
 }
 
 /// Open the PR of `workspace`'s branch with `options`; `push_held` says
-/// the `push` permission held the branch's push back for approval.
+/// the `push` permission held the branch's push back for approval, and
+/// `opening` names the PR opening that this carries out.
 pub fn open_pull(
     workspace: SpaceSelector,
     options: PullOptions,
     push_held: bool,
+    opening: Option<i64>,
 ) -> Prepared<OpenOutcome> {
     Prepared::new(ItemMethod::OpenPull {
         workspace,
         options,
         push_held,
+        opening,
     })
 }
 

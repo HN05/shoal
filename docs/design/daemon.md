@@ -259,10 +259,10 @@ operations. The daemon runs each in a worker process of its own, detached as a
 queued agent's start is. The work thus goes on when the CLI or app that asked
 for it goes.
 
-The general start path accepts preparation, opening a PR, merging and
-unmerging. Each new worker specification must say whether that path can
-start it. An approved push, a move, a move finisher and a revert require
-their own records.
+The general start path accepts preparation, merging and unmerging. Each new
+worker specification must say whether that path can start it. An approved
+push, a move, a move finisher, a revert and a PR opening require their own
+records.
 
 The registry reserves an ID that counts as running. It uses the record
 owner that the daemon supplied at startup to write the ID or claim.
@@ -273,7 +273,8 @@ together. The caller cannot substitute another order.
 A failed write or start drops the reservation and wakes its followers.
 A restart can leave a recorded ID the daemon does not know even if the
 worker never started. The owners recover [approved pushes](permissions.md#approval-runs-the-push),
-[moves](moves.md#recovery) and [reverts](forge.md#reverts) from their records.
+[moves](moves.md#recovery), [reverts](forge.md#reverts) and
+[PR openings](links.md#the-recorded-opening) from their records.
 
 A client follows an operation by its ID: its typed steps and output as they
 come, then a result or a typed failure. The CLI starts and follows operations
@@ -281,7 +282,9 @@ through `shoal_client`, as an app does, so the CLI and apps cannot drift.
 
 The daemon keeps an operation in memory until ten minutes after it ends, so a
 client follows it again by its ID from any event. A restart forgets it, and
-setup and merges fail with their daemon.
+setup and merges fail with their daemon. A revert and `pr open`'s push and PR
+opening go on from their [records](#operations-recorded-in-the-store) under a
+new operation, whose end reaches the caller as an alert.
 
 The worker acts with the caller's scope. From the CLI, it also takes the
 caller's environment, without the secrets an agent launch exported. The daemon
