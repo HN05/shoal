@@ -4,7 +4,7 @@ use anyhow::{Context as _, anyhow};
 use http_body_util::{BodyExt as _, LengthLimitError, Limited};
 use hyper::{
     Request, Response, StatusCode,
-    body::{Body as HttpBody, Incoming},
+    body::{Body as HttpBody, Bytes},
     header::CONTENT_RANGE,
 };
 use serde::Deserialize;
@@ -14,10 +14,11 @@ use tokio::io::{AsyncSeekExt as _, AsyncWriteExt as _};
 use super::{
     super::{
         Job,
+        access::{save_scope, writable},
         routes::chunk_start,
         selection::{Entry, EntryId},
     },
-    Body, Refusal, blocking, json_response, refuse,
+    Body, Refusal, blocking, denied, json_response, refuse,
 };
 use crate::time::UnixTime;
 
@@ -33,13 +34,12 @@ struct Reservation {
 
 /// Reserve an entry in the scope `job` saves to, for the key and version
 /// the request's body names.
-pub(super) async fn reserve(job: &Job, body: Incoming) -> Result<Response<Body>, Refusal> {
-    let Some(scope) = job.scopes.save.clone() else {
-        return Err(refuse(
-            StatusCode::FORBIDDEN,
-            "a run on no ref saves no entry",
-        ));
-    };
+pub(super) async fn reserve<B>(job: &Job, body: B) -> Result<Response<Body>, Refusal>
+where
+    B: HttpBody,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let scope = save_scope(&job.scopes).map_err(denied)?.to_owned();
     let reservation = read_reservation(body).await?;
     let now = UnixTime::now();
     let entry = Entry {
@@ -76,11 +76,15 @@ where
 
 /// Write a chunk of entry `id`'s archive at the offset its Content-Range
 /// names.
-pub(super) async fn upload(
+pub(super) async fn upload<B>(
     job: &Job,
     id: EntryId,
-    request: Request<Incoming>,
-) -> Result<Response<Body>, Refusal> {
+    request: Request<B>,
+) -> Result<Response<Body>, Refusal>
+where
+    B: HttpBody<Data = Bytes> + Unpin,
+    B::Error: Into<anyhow::Error>,
+{
     uploading(job, id).await?;
     let start = (request.headers().get(CONTENT_RANGE))
         .and_then(|range| range.to_str().ok())
@@ -97,7 +101,7 @@ pub(super) async fn upload(
     file.seek(SeekFrom::Start(start)).await?;
     let mut body = request.into_body();
     while let Some(frame) = body.frame().await {
-        if let Ok(data) = frame?.into_data() {
+        if let Ok(data) = frame.map_err(Into::<anyhow::Error>::into)?.into_data() {
             file.write_all(&data).await?;
         }
     }
@@ -116,15 +120,8 @@ pub(super) async fn commit(job: &Job, id: EntryId) -> Result<Response<Body>, Ref
 /// The entry `id` that `job` saves, which is still uploading.
 async fn uploading(job: &Job, id: EntryId) -> Result<Entry, Refusal> {
     let entries = job.entries.clone();
-    let entry = (blocking(move || entries.read(id)).await?)
-        .ok_or_else(|| refuse(StatusCode::NOT_FOUND, "no such entry"))?;
-    if job.scopes.save.as_ref() != Some(&entry.scope) {
-        return Err(refuse(StatusCode::FORBIDDEN, "the entry is another ref's"));
-    }
-    if entry.complete {
-        return Err(refuse(StatusCode::BAD_REQUEST, "the entry is complete"));
-    }
-    Ok(entry)
+    let entry = blocking(move || entries.read(id)).await?;
+    writable(&job.scopes, entry).map_err(denied)
 }
 
 #[cfg(test)]

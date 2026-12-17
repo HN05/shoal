@@ -9,8 +9,8 @@ use hyper::{
 use serde_json::json;
 
 use super::{
-    super::{Job, selection::EntryId, selection::restored, signed::Signer},
-    Body, Refusal, blocking, empty_response, json_response, refuse,
+    super::{Job, access::restorable, selection::EntryId, selection::restored, signed::Signer},
+    Body, Refusal, blocking, denied, empty_response, json_response,
 };
 use crate::time::UnixTime;
 
@@ -50,9 +50,8 @@ pub(super) async fn find(
 /// `job` restores.
 pub(super) async fn download(job: &Job, id: EntryId) -> Result<Response<Body>, Refusal> {
     let entries = job.entries.clone();
-    let entry = (blocking(move || entries.read(id)).await?)
-        .filter(|entry| entry.complete && job.scopes.restore.contains(&entry.scope))
-        .ok_or_else(|| refuse(StatusCode::NOT_FOUND, "no such entry"))?;
+    let entry = blocking(move || entries.read(id)).await?;
+    let entry = restorable(&job.scopes, entry).map_err(denied)?;
     let path = job.entries.archive(id);
     let file = tokio::fs::File::open(&path)
         .await
