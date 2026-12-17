@@ -68,6 +68,28 @@ fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
     }
 }
 
+/// The text of the alert the final message `message` of `caller`'s turn
+/// makes for `to`, and where it was written. One line up has its
+/// references written out before its lines are joined, since joining them
+/// can change what Markdown reads as code.
+async fn marked_text(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    to: &AlertTarget,
+    message: Option<&str>,
+) -> Result<(String, WrittenIn)> {
+    let AlertTarget::Up = to else {
+        return Ok((alert_text(to, message), WrittenIn::HERE));
+    };
+    let rendered = daemon.coordination().rendered_whole(
+        daemon.coordination_daemon(),
+        caller,
+        &WrittenIn::HERE,
+        message.unwrap_or_default(),
+    );
+    Ok((alert_text(to, Some(&rendered.await?)), WrittenIn::Elsewhere))
+}
+
 impl Spaces {
     /// Copies the attachments once the turn ends.
     pub async fn mark_chat_alert(
@@ -180,7 +202,7 @@ impl Spaces {
             .coordination()
             .scope_alert_target(daemon.coordination_daemon(), &caller, &mut to)
             .await?;
-        let text = alert_text(&to, message.as_deref());
+        let (text, written_in) = marked_text(daemon, &caller, &to, message.as_deref()).await?;
         let sent = held_as_sent(
             daemon
                 .coordination()
@@ -190,7 +212,7 @@ impl Spaces {
                     to,
                     text,
                     attachments,
-                    &WrittenIn::HERE,
+                    &written_in,
                 )
                 .await,
         )?;

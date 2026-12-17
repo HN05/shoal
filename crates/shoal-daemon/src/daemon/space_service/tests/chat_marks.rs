@@ -271,6 +271,22 @@ async fn a_marked_alert_goes_up_as_one_line_with_the_files_as_the_turn_ends() {
 }
 
 #[tokio::test]
+async fn a_marked_alert_up_keeps_a_code_example_of_a_reference_as_text() {
+    let tree = tree().await;
+    (tree.parent)
+        .mark_alert(&tree.manager, AlertTarget::Up, Vec::new())
+        .await;
+    (tree.parent)
+        .end_turn(&tree.manager, "Example:\n\n    [[selector]]")
+        .await;
+    let users = tree.users().await;
+    let [alert] = users.as_slice() else {
+        panic!("{users:?}");
+    };
+    assert_eq!(alert.message, "Example: [[selector]]");
+}
+
+#[tokio::test]
 async fn a_chat_s_marked_alert_reaches_its_coordinator() {
     let tree = tree().await;
     let helper = tree.chat_below().await;

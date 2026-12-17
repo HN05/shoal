@@ -77,7 +77,7 @@ impl Coordination {
                     caller.has_space_above(),
                     "the user has no space above; name a space to send to"
                 );
-                self.send_up(daemon, caller, message, attachments).await
+                (self.send_up(daemon, caller, message, attachments, written_in)).await
             }
             AlertTarget::Space { space } => {
                 let said = self.said(daemon, caller, written_in, message).await?;
@@ -98,22 +98,22 @@ impl Coordination {
     /// Send `message` from `caller`'s space up to its coordinator, or else
     /// the user, with copies of the files `attachments`, which the space's
     /// attached files keep for as long as its results; it may be empty
-    /// when the files are the message. A message to the user is one line,
-    /// since it may show as a terminal notification.
+    /// when the files are the message, its references resolving where
+    /// `written_in` says. A message to the user is one line, since it may
+    /// show as a terminal notification.
     async fn send_up(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         message: String,
         attachments: Vec<NewFile>,
+        written_in: &WrittenIn,
     ) -> Result<Sent> {
         if !message.is_empty() || attachments.is_empty() {
             crate::validate::message(&message)?;
         }
         shoal_protocol::files::check_sent(&attachments)?;
-        let mentions = self
-            .mentions(daemon, caller, &WrittenIn::HERE, &message)
-            .await?;
+        let mentions = self.mentions(daemon, caller, written_in, &message).await?;
         let space = daemon
             .spaces()
             .space(&SpaceSelector::id(&caller.space_id))

@@ -550,7 +550,9 @@ as code, and so carries no references to render again. A quoted post of
 several lines starts a block of its own after its author, and one whose
 backtick pairs with none ends its paragraph, so the alert's own text cannot
 make its references code. A reference to a post or review of an issue or PR
-is refused when that issue or PR cannot be read.
+is refused when that issue or PR cannot be read. A chat's final message sent
+up as one line has its references written out before its lines are joined,
+for the same reason.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their
