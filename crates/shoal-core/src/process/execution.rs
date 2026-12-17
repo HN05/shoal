@@ -2,7 +2,10 @@
 //! uncertainty permits repair, ordinary stopping, or explicit manual removal.
 use crate::process::identity::IdentityAge;
 use anyhow::Result;
-use std::path::Path;
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use crate::{model::Execution, process::identity as process, protocol::timing};
 
@@ -63,19 +66,25 @@ impl Processes {
     /// Whether the scan found a process carrying the execution's marker
     /// outside its process group, such as a background command an agent
     /// started, whose completion may start its next turn. Neither the wrapper
-    /// nor an agent hook waiting for the next update is one, nor what
-    /// another execution's agent runs, as `agents` tell.
+    /// nor what another execution's agent runs is one, as `agents` tell. Nor
+    /// is a process that only waits, such as an agent hook waiting for the
+    /// next update or a `shoal run` client following a run Shoal holds, nor
+    /// the shells that wait on it.
     pub fn runs_outside_group(
         execution: &Execution,
         scan: &process::Scan,
         agents: &process::AgentTrees,
     ) -> bool {
-        marked(execution, scan, agents).any(|owned| {
-            execution.wrapper.as_ref() != Some(owned)
-                && process::group_of(owned)
-                    .is_some_and(|group| execution.group_id.is_none_or(|own| group != own))
-                && !process::waiting_hook(owned)
-        })
+        let outside: HashMap<u32, &process::Identity> = marked(execution, scan, agents)
+            .filter(|owned| {
+                execution.wrapper.as_ref() != Some(*owned)
+                    && process::group_of(owned)
+                        .is_some_and(|group| execution.group_id.is_none_or(|own| group != own))
+            })
+            .map(|owned| (owned.pid, owned))
+            .collect();
+        let waiting = waiting_with_their_shells(&outside);
+        outside.keys().any(|pid| !waiting.contains(pid))
     }
 
     /// Leave out the processes of process group `group`, such as a demo's
@@ -170,6 +179,26 @@ fn marked<'a>(
         .filter(|p| p.owner == execution.id)
         .map(|p| &p.identity)
         .filter(move |p| !others.run(p.pid))
+}
+
+/// The processes of `outside` that only wait, with each of their ancestors
+/// among `outside`, such as the background shell that runs one.
+fn waiting_with_their_shells(outside: &HashMap<u32, &process::Identity>) -> HashSet<u32> {
+    let mut waiting = HashSet::new();
+    for process in outside
+        .values()
+        .filter(|owned| process::waiting_hook(owned))
+    {
+        let mut current = *process;
+        waiting.insert(current.pid);
+        while let Some(parent) = process::parent_of(current).and_then(|pid| outside.get(&pid)) {
+            if !waiting.insert(parent.pid) {
+                break;
+            }
+            current = parent;
+        }
+    }
+    waiting
 }
 
 fn pids(processes: &[process::Identity], separator: &str) -> String {

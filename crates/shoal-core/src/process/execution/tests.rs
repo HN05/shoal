@@ -253,6 +253,40 @@ async fn only_marked_processes_outside_the_group_run_outside_it() {
     hook.wait().await.unwrap();
 }
 
+#[tokio::test]
+async fn a_process_waiting_on_a_waiting_hook_does_not_run_outside_the_group() {
+    let shell = process::capture(std::process::id()).unwrap().unwrap();
+    let mut hook = crate::test_support::spawn_marked_child(
+        crate::test_support::marked_child()
+            .env(crate::env::WAITING_HOOK, "1")
+            .process_group(0),
+    );
+    let hook_identity = process::capture(hook.id().unwrap()).unwrap().unwrap();
+    let mut execution = agent_execution("agent", None);
+    // Neither the test process nor the hook leads this group.
+    execution.group_id = Some(1);
+    let none = process::AgentTrees::default();
+    let scan = |processes: &[&process::Identity]| process::Scan {
+        processes: (processes.iter())
+            .map(|identity| process::OwnedProcess {
+                owner: "agent".into(),
+                identity: (*identity).clone(),
+            })
+            .collect(),
+        ..Default::default()
+    };
+
+    assert!(Processes::runs_outside_group(
+        &execution,
+        &scan(&[&shell]),
+        &none
+    ));
+    let waiting = scan(&[&shell, &hook_identity]);
+    assert!(!Processes::runs_outside_group(&execution, &waiting, &none));
+    hook.kill().await.unwrap();
+    hook.wait().await.unwrap();
+}
+
 async fn agent_wrapper(script: &str) -> anyhow::Result<(tokio::process::Child, Vec<u32>)> {
     use anyhow::Context;
     use tokio::io::AsyncBufReadExt;
