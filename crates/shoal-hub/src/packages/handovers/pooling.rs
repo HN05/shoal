@@ -1,7 +1,3 @@
-//! Placing a space that leaves its machine, handed over or taken over: a
-//! heavy agent's workspace waits in the hub's pool until a machine wins it
-//! by a bid, and any other space goes where the placement policy sends it,
-//! as `docs/design/hub.md#hand-over` says.
 use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
@@ -33,8 +29,7 @@ impl Hub {
     }
 
     /// Keep the task of the space `space`, which leaves the machine `from`
-    /// for `start`, in the pool, unless it has one; refused for a space
-    /// whose task the pool takes none of, as [`pool_task`] says.
+    /// for `start`, in the pool unless it already has one.
     pub(in crate::packages) async fn pool_handover(
         &self,
         (from, space): (&MemberId, &SpaceId),
@@ -70,10 +65,6 @@ impl Hub {
     }
 }
 
-/// The pool's task of the space `listed`, which leaves the machine `from`
-/// for `start` at `now`: a workspace of a repository with an origin, as a
-/// pooled start is. None for a chat or a space outside such a repository,
-/// which placement sends to a machine at once.
 pub(super) fn pool_task(
     listed: &Listed,
     from: &MemberId,
@@ -81,7 +72,6 @@ pub(super) fn pool_task(
     now: UnixTime,
 ) -> Option<PooledTask> {
     let space = &listed.space;
-    space.worktree.as_ref()?;
     start.request.origin.as_ref()?;
     Some(PooledTask {
         space: space.id.clone(),

@@ -1292,11 +1292,12 @@ the same work.
 
 The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected
-machines, its own standing in for the caller's. A workspace of a repository
-with an origin whose agent is heavy goes to the [pool](#the-pool), as a heavy
-start does: the hub keeps it, and machines bid for it. Any other space, such
-as a chat or one whose agent is light, goes where the placement policy sends
-it, as a light start does. So under `balanced` the hub
+machines, its own standing in for the caller's. A space in a repository
+with an origin goes to the [pool](#the-pool) under a non-local policy when
+its agent's next mode is heavy on every machine that fits.
+This includes spaces without a worktree.
+The hub keeps the package while machines bid. The placement policy sends
+other spaces directly to a machine. So under `balanced` the hub
 takes what no other machine has room for, when it can launch the space's
 agent and, for a heavy agent, runs heavy agents. It writes the placement
 back: a machine, or that it keeps the space.

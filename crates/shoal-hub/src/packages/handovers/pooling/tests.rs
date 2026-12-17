@@ -65,11 +65,15 @@ fn a_workspace_waits_in_the_pool_keeping_its_rank() {
 }
 
 #[test]
-fn a_chat_goes_to_a_machine_at_once() {
+fn a_chat_keeps_its_identity_and_rank_when_the_target_mode_needs_the_pool() {
     let from = MemberId::from("laptop".to_owned());
     let start = start(Some("git.example.com/me/repo"));
-    let chat = listed(json!({"worktree": null}));
-    assert!(pool_task(&chat, &from, &start, UnixTime::from_seconds(0)).is_none());
+    let chat = listed(json!({"worktree": null, "mode": "plan"}));
+    let task = pool_task(&chat, &from, &start, UnixTime::from_seconds(0)).unwrap();
+    assert_eq!(task.space, chat.space.id);
+    assert_eq!(task.number, chat.space.number);
+    assert_eq!(task.handover(), Some((&from, &start.rank)));
+    assert_eq!(task.request, start.request);
 }
 
 #[test]
@@ -82,4 +86,42 @@ fn a_space_without_an_origin_goes_to_a_machine_at_once() {
         UnixTime::from_seconds(0),
     );
     assert!(task.is_none());
+}
+
+#[tokio::test]
+async fn handover_places_a_chat_by_the_mode_the_agent_will_run() {
+    use crate::packages::tests::{hub, report};
+    use crate::stand_in::{StandIn, launching};
+    use shoal_protocol::{hub::directory::Report, placement::snapshot::Capacity};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    report(&hub, "laptop", &["work"]).await;
+    let own = hub.own_member().await.unwrap();
+    let from = MemberId::from("laptop".to_owned());
+    let space = SpaceId::from("work".to_owned());
+    let daemon = StandIn::default();
+    let place = async |mode: &str, limit: u32| {
+        let room = Capacity {
+            launches: launching(&["claude"]),
+            max_heavy_agents: Some(limit),
+            heavy_free: limit,
+            light_free: true,
+            ..Capacity::default()
+        };
+        let link = (&own, hub.links.token(&own));
+        hub.capacities
+            .keep(link, &Report::Whole(Vec::new()), Some(room), None);
+        let mut start = start(Some("git.example.com/me/repo"));
+        start.request.agent.as_mut().unwrap().mode = Some(mode.into());
+        hub.place_elsewhere(&daemon, (&from, &space), &start)
+            .await
+            .unwrap()
+    };
+
+    assert_eq!(place("worker", 0).await, None);
+    let light = place("plan", 0).await;
+    assert!(matches!(light, Some(Placing::Machine(_))), "{light:?}");
+    let heavy = place("worker", 1).await;
+    assert!(matches!(heavy, Some(Placing::Pool(_))), "{heavy:?}");
 }
