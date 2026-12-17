@@ -100,6 +100,10 @@ impl shoal_spaces::daemon::Seeds for Manager {
         Box::pin(self.repositories.destroy_seed_outputs(self, workspace))
     }
 
+    fn stop_seed_wait(&self, id: &SpaceId) {
+        self.repositories.stop_seed_wait(id);
+    }
+
     fn verified_seed_worktree<'a>(
         &'a self,
         repo: &'a Repository,

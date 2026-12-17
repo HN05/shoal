@@ -858,6 +858,10 @@ pub trait Seeds: Send + Sync {
     /// worktree need not delete their files one by one.
     fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()>;
 
+    /// Ends the wait of the workspace `id`'s creation for its seed build,
+    /// so the worktree starts without the seed.
+    fn stop_seed_wait(&self, id: &SpaceId);
+
     /// None unless the worktree under `root` verifies as Shoal's.
     fn verified_seed_worktree<'a>(
         &'a self,

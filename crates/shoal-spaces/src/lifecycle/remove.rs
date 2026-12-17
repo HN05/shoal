@@ -405,6 +405,7 @@ impl Spaces {
         guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
         checked: impl FnOnce(&Space) -> Result<()> + Send,
     ) -> Result<SpaceRemoval> {
+        daemon.seeds().stop_seed_wait(id);
         let reservation = self.reserve_space_guarded(id, removal, guard).await?;
         let space = reservation.space.clone();
         let replaced = reservation.replaced();

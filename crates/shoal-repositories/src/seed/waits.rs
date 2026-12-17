@@ -161,35 +161,50 @@ impl Repositories {
         self.seeds.is_preparing(space)
     }
 
+    /// End the wait of the workspace `space`'s preparation for its seed's
+    /// pending build, so the worktree starts without the seed. Its removal
+    /// would otherwise wait for the build.
+    pub fn stop_seed_wait(&self, space: &SpaceId) {
+        self.seeds.stop_preparing(space);
+    }
+
     /// Wait while the seed's pending build brings the new worktree of
     /// `workspace`, under its own `plan`, build inputs that no snapshot it
-    /// may use has, so the worktree starts from that build's snapshot. A
-    /// failed check starts it at once.
+    /// may use has, so the worktree starts from that build's snapshot.
+    /// Returns whether the worktree starts from the seed: a failed check
+    /// starts it at once, and [`Self::stop_seed_wait`] without the seed.
     pub(super) async fn await_seed_build(
         &self,
         repo: &Repository,
         workspace: &Workspace,
         plan: &Plan,
-    ) {
+    ) -> bool {
+        let name = &workspace.name;
+        let preparing = self.seeds.preparing(&workspace.id);
         let mut moves = self.seeds.moves();
-        let mut preparing = None;
         loop {
             match self.preparation_awaits(repo, plan, &workspace.path).await {
                 Ok(true) => {}
-                Ok(false) => return,
+                Ok(false) => return true,
                 Err(error) => {
-                    let name = &workspace.name;
                     log!("{name} starts without waiting for its seed build: {error:#}");
-                    return;
+                    return true;
                 }
             }
-            if preparing.is_none() {
-                let name = &workspace.name;
+            if !preparing.is_waiting() {
                 log!("{name} waits for the seed build that brings its build inputs");
-                preparing = Some(self.seeds.preparing(&workspace.id));
+                preparing.wait();
             }
-            if moves.changed().await.is_err() {
-                return;
+            tokio::select! {
+                moved = moves.changed() => {
+                    if moved.is_err() {
+                        return true;
+                    }
+                }
+                () = preparing.stopped() => {
+                    log!("{name} stopped waiting for its seed build and starts without it");
+                    return false;
+                }
             }
         }
     }

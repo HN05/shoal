@@ -4,7 +4,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, Mutex},
 };
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock, watch};
@@ -52,9 +52,9 @@ pub struct Seeds {
     waits_due: tokio::sync::Notify,
     /// Told whenever a seed's snapshots or pending build may have changed.
     moved: Moved,
-    /// The workspaces whose preparation waits for their seed's pending
-    /// build.
-    preparing: Mutex<HashSet<SpaceId>>,
+    /// The workspaces whose preparation checks or waits for their seed's
+    /// pending build.
+    preparing: Mutex<HashMap<SpaceId, Preparation>>,
 }
 
 struct Moved(watch::Sender<()>);
@@ -178,20 +178,39 @@ impl Seeds {
         )
     }
 
-    /// Count the preparation of `space` as waiting for its seed's pending
+    /// Count the preparation of `space` as checking its seed's pending
     /// build until the returned guard drops.
     pub(crate) fn preparing(&self, space: &SpaceId) -> Preparing<'_> {
+        let stop = Arc::new(tokio::sync::Notify::new());
+        let preparation = Preparation {
+            waiting: false,
+            stop: stop.clone(),
+        };
         let mut preparing = self.preparing.lock().expect("seed preparations lock");
-        preparing.insert(space.clone());
+        preparing.insert(space.clone(), preparation);
         Preparing {
             seeds: self,
             space: space.clone(),
+            stop,
         }
     }
 
+    /// Whether the preparation of `space` waits for its seed's pending
+    /// build.
     pub(crate) fn is_preparing(&self, space: &SpaceId) -> bool {
         let preparing = self.preparing.lock().expect("seed preparations lock");
-        preparing.contains(space)
+        preparing
+            .get(space)
+            .is_some_and(|preparation| preparation.waiting)
+    }
+
+    /// Have the preparation of `space` stop checking or waiting for its
+    /// seed's pending build.
+    pub(crate) fn stop_preparing(&self, space: &SpaceId) {
+        let preparing = self.preparing.lock().expect("seed preparations lock");
+        if let Some(preparation) = preparing.get(space) {
+            preparation.stop.notify_one();
+        }
     }
 
     /// The repository's build that last failed.
@@ -374,11 +393,38 @@ impl Repositories {
     }
 }
 
-/// Counts a workspace's preparation as waiting for its seed's pending build
+/// A preparation that checks or waits for its seed's pending build.
+struct Preparation {
+    waiting: bool,
+    stop: Arc<tokio::sync::Notify>,
+}
+
+/// Counts a workspace's preparation as checking its seed's pending build
 /// while it lives.
 pub(crate) struct Preparing<'a> {
     seeds: &'a Seeds,
     space: SpaceId,
+    stop: Arc<tokio::sync::Notify>,
+}
+
+impl Preparing<'_> {
+    /// Count the preparation as waiting for the build from now on.
+    pub(crate) fn wait(&self) {
+        let mut preparing = self.seeds.preparing.lock().expect("seed preparations lock");
+        if let Some(preparation) = preparing.get_mut(&self.space) {
+            preparation.waiting = true;
+        }
+    }
+
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.seeds.is_preparing(&self.space)
+    }
+
+    /// Resolves once something asks the preparation to stop, even before
+    /// this is awaited.
+    pub(crate) async fn stopped(&self) {
+        self.stop.notified().await;
+    }
 }
 
 impl Drop for Preparing<'_> {

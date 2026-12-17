@@ -1223,9 +1223,10 @@ build runs already, and leaves the work waiting for it.
 
 A new workspace prepares its worktree before its launch reaches admission.
 So its preparation waits instead, once the worktree is made and before it
-takes a snapshot. Ranking counts its launch as waiting for the build, which
-goes ahead of it. `--now` skips the queue's limits, not this wait, as it
-skips no setup.
+takes a snapshot. Removing the workspace ends the wait, and its worktree
+starts without the seed. Ranking counts its launch as waiting for the
+build, which goes ahead of it. `--now` skips the queue's limits, not this
+wait, as it skips no setup.
 
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon

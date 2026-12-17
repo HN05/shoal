@@ -203,3 +203,38 @@ async fn a_new_worktree_whose_settings_the_pending_build_cannot_suit_starts_at_o
     };
     tokio::join!(repositories.refresh_seeds(daemon), preparing);
 }
+
+#[tokio::test]
+async fn a_removal_ends_the_seed_wait_of_a_new_worktree() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let workspace = fixture.record_workspace(&repo, "removed", None).await;
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    let settings = settings.unwrap();
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let preparing = async {
+        builds.asked_for(1).await;
+        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings);
+        tokio::pin!(applying);
+        let waiting = async {
+            while !repositories.prepares_for_seed_build(&workspace.id) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::select! {
+            () = &mut applying => panic!("the worktree did not wait for the seed build"),
+            () = waiting => {}
+        }
+        repositories.stop_seed_wait(&workspace.id);
+        let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
+        builds.release(&repo.id);
+        applied.expect("the removal did not end the seed wait");
+    };
+    tokio::join!(repositories.refresh_seeds(daemon), preparing);
+
+    assert!(!repositories.prepares_for_seed_build(&workspace.id));
+    assert!(!workspace.path.join("out").exists(), "it took no seed");
+}

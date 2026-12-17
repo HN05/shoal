@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{Repository, Workspace};
 
 use crate::config::Effective;
@@ -24,6 +25,8 @@ impl Seeds for Unseeded {
     fn destroy_seed_outputs<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
+
+    fn stop_seed_wait(&self, _: &SpaceId) {}
 
     fn verified_seed_worktree<'a>(
         &'a self,
@@ -55,6 +58,10 @@ impl Seeds for Paused {
 
     fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
         Unseeded.destroy_seed_outputs(workspace)
+    }
+
+    fn stop_seed_wait(&self, id: &SpaceId) {
+        Unseeded.stop_seed_wait(id);
     }
 
     fn verified_seed_worktree<'a>(
