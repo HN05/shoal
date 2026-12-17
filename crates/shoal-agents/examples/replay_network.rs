@@ -19,10 +19,8 @@ use shoal_agents::queue::replay::{
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::time::UnixTime;
 
-/// The schemas whose records the recording reads.
 const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agents::SCHEMA];
 
-/// What the command line asks for.
 struct Options {
     machines: Vec<MachineOption>,
     estimates: Estimates,
@@ -32,7 +30,6 @@ struct Options {
     json: bool,
 }
 
-/// A machine the command line names.
 struct MachineOption {
     name: String,
     memory: Memory,
@@ -40,7 +37,6 @@ struct MachineOption {
     always_on: bool,
 }
 
-/// What the replay printed as JSON.
 #[derive(Serialize)]
 struct Printed {
     left_out: BTreeMap<String, LeftOut>,
@@ -96,7 +92,6 @@ fn origins(state: &shoal_store::State) -> HashMap<RepositoryId, String> {
         .collect()
 }
 
-/// `printed` for people to read.
 fn text(printed: &Printed) -> String {
     let mut text = String::new();
     for (name, left_out) in &printed.left_out {
@@ -117,7 +112,6 @@ fn text(printed: &Printed) -> String {
     )
 }
 
-/// The options `args` give.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut machines = Vec::new();
     let mut intermittent = Vec::new();
