@@ -210,7 +210,8 @@ order decides alone.
 
 A run's end, stop or pause frees only what it holds in RAM, less its active
 page cache, which outlasts it. A CI job a bid only reserves room for frees
-nothing, and a build sheds only tokens beyond the jobs it started with.
+nothing, and neither does one whose swap and page cache cannot be read, as
+outside a scope. A build sheds only tokens beyond the jobs it started with.
 
 The monitor's thread reads no store. It reads the commands and seed builds
 from the queue's memory, and the CI jobs' predicted ends and whether a build

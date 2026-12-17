@@ -97,6 +97,7 @@ fn a_jobs_end_frees_what_it_holds_in_ram_not_its_reservation() {
 
     assert_eq!(freed, Some(ending(6, 2)));
     assert_eq!(job_ending(&job(None, None), 0), None);
+    assert_eq!(job_ending(&job(Some(3 * GIB), None), 0), None);
 }
 
 #[test]
