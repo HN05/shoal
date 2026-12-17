@@ -32,9 +32,10 @@ fn own(machine: &Base, id: &str) -> Option<Value> {
 
 pub(super) fn runs_agent(machine: &Base, id: &str) -> bool {
     let space = machine.space(id);
+    let chat = space["workdir"]["kind"] != "worktree";
     let usage = machine.section_here(id, "usage").unwrap_or_default();
     let executions = usage["executions"].as_array();
-    super::support::runs(&space)
+    (chat && super::support::runs(&space))
         || executions.is_some_and(|runs| runs.iter().any(|run| run["agent"] == "pi"))
 }
 
