@@ -182,7 +182,7 @@ impl Hub {
         member: &MemberId,
         id: &SpaceId,
         (ticket, takeover_through): (Option<&MoveTicket>, Option<u64>),
-        issued: u64,
+        last_issued_notice: u64,
     ) -> Result<(Option<SpaceNumber>, u64)> {
         let (member, id, ticket) = (member.clone(), id.clone(), ticket.cloned());
         let run = self.claims.run().as_str().to_owned();
@@ -206,7 +206,7 @@ impl Hub {
                         FollowUps::default()
                     }
                 };
-                crate::notices::ownership::returning(tx, &id, &member, issued);
+                crate::notices::ownership::returning(tx, &id, &member, last_issued_notice);
                 space_claims::claim(tx, &member, &id)?;
                 let number = numbers::keep_for_claim(tx, &member, &id)?;
                 Ok(((number, crate::notices::floor(&tx.state())), follow_ups))

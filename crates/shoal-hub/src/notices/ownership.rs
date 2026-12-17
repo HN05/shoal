@@ -28,21 +28,26 @@ fn intervals<'a>(state: &'a State, space: &SpaceId, member: &MemberId) -> &'a [(
     }
 }
 
-pub(crate) fn returning(tx: &Write<'_>, space: &SpaceId, member: &MemberId, issued: u64) {
+pub(crate) fn returning(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    member: &MemberId,
+    last_issued_notice: u64,
+) {
     let active = Channel::TakenOver(space.clone(), member.clone());
     let state = tx.state();
     let Some(cutoff) = state.get::<CursorKind>(&active.key()) else {
         return;
     };
-    if issued > cutoff.number {
+    if last_issued_notice > cutoff.number {
         let mut ranges = intervals(&state, space, member).to_vec();
-        ranges.push((cutoff.number, issued));
+        ranges.push((cutoff.number, last_issued_notice));
         let channel = Channel::Diverged(space.clone(), member.clone(), ranges);
         cursor::save(
             tx,
             Cursor {
                 channel,
-                number: issued,
+                number: last_issued_notice,
             },
         );
     }
