@@ -8,8 +8,8 @@ use super::Recorded;
 use crate::daemon::JobRecords;
 
 impl JobRecords for Recorded {
-    fn recorded_job_workspaces(&self, _: &shoal_store::State) -> HashSet<SpaceId> {
-        self.job_workspaces.lock().unwrap().clone()
+    fn recorded_job_spaces(&self, _: &shoal_store::State) -> HashSet<SpaceId> {
+        self.job_spaces.lock().unwrap().clone()
     }
 
     fn runners_registered(&self, state: &shoal_store::State) -> bool {

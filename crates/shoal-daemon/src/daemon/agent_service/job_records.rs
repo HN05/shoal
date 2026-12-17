@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::collections::HashSet;
 
 impl JobRecords for AgentRecords {
-    fn recorded_job_workspaces(&self, state: &shoal_store::State) -> HashSet<SpaceId> {
+    fn recorded_job_spaces(&self, state: &shoal_store::State) -> HashSet<SpaceId> {
         shoal_runner::jobs::claimed_spaces(state).cloned().collect()
     }
 

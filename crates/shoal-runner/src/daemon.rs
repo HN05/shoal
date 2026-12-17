@@ -260,18 +260,16 @@ pub trait Executions: Send + Sync {
         id: &'a ExecutionId,
     ) -> BoxFuture<'a, Result<bool>>;
 
-    /// An execution recorded in the workspace `id`, if any.
-    fn workspace_execution<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<ExecutionId>>>;
+    /// An execution recorded in the space `id`, if any.
+    fn space_execution<'a>(&'a self, id: &'a SpaceId)
+    -> BoxFuture<'a, Result<Option<ExecutionId>>>;
 
     /// Whether the daemon still records the execution `id`, running or
     /// awaiting reattachment.
     fn execution_recorded<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<bool>>;
 
-    /// Whether the workspace `id` has any recorded execution, in any state.
-    fn workspace_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+    /// Whether the space `id` has any recorded execution, in any state.
+    fn space_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Run `command` at `place` as a tracked execution that outlives the
     /// daemon, and the service it runs as, returning the execution's ID.

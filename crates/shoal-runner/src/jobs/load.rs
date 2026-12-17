@@ -42,7 +42,7 @@ pub struct JobLoad {
 /// A job starting or running, as the records hold it.
 struct ActiveJob {
     repository_id: RepositoryId,
-    /// The workspace it runs in, once claimed.
+    /// The space it runs in, once claimed.
     space_id: Option<SpaceId>,
     /// When its runner's execution started.
     launched_at: Option<UnixTime>,

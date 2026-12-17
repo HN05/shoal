@@ -41,8 +41,8 @@ impl Jobs for Manager {
         Box::pin(async move { self.runner.claimed_job_directory(id) })
     }
 
-    fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
-        Box::pin(self.runner.job_workspaces())
+    fn job_spaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
+        Box::pin(self.runner.job_spaces())
     }
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>> {

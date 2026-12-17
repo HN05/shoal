@@ -172,7 +172,7 @@ impl Agents {
             return StoppedSpaces::default();
         }
         // A CI job's runner stops with its job, which ends apart.
-        let left = daemon.jobs().job_workspaces().await;
+        let left = daemon.jobs().job_spaces().await;
         // Held before the plan reads the spaces, so no launch it finds
         // waiting starts here before the hand-over sends it.
         self.suspend_queue(true).await;

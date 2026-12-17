@@ -28,7 +28,7 @@ impl shoal_runner::daemon::Executions for Manager {
         Box::pin(std::future::ready(Ok(recorded)))
     }
 
-    fn workspace_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+    fn space_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.spaces.workspace_has_executions(id))
     }
 
@@ -40,7 +40,7 @@ impl shoal_runner::daemon::Executions for Manager {
         Box::pin(Manager::job_execution_runs(self, place, id))
     }
 
-    fn workspace_execution<'a>(
+    fn space_execution<'a>(
         &'a self,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<Option<ExecutionId>>> {

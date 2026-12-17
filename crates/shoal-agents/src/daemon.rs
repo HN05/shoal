@@ -718,7 +718,7 @@ pub trait Jobs: Send + Sync {
     /// job claimed in the space `id` runs; none where no claim names it.
     fn job_directory<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Option<PathBuf>>;
 
-    fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>>;
+    fn job_spaces(&self) -> BoxFuture<'_, HashSet<SpaceId>>;
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>>;
 
@@ -1112,7 +1112,7 @@ pub trait LeaseRecords: Send + Sync {
 /// The CI runner's records.
 #[interface]
 pub trait JobRecords: Send + Sync {
-    fn recorded_job_workspaces(&self, state: &shoal_store::State) -> HashSet<SpaceId>;
+    fn recorded_job_spaces(&self, state: &shoal_store::State) -> HashSet<SpaceId>;
 
     fn runners_registered(&self, state: &shoal_store::State) -> bool;
 }

@@ -33,7 +33,7 @@ impl Jobs for Recorded {
         Box::pin(async { None })
     }
 
-    fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
+    fn job_spaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
         Box::pin(async { HashSet::new() })
     }
 

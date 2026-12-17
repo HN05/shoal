@@ -85,7 +85,7 @@ fn persisted_slots(state: &State, records: &dyn Records) -> PersistedSlots {
             open.insert(space.id, space.repository);
         }
     }
-    let jobs = records.jobs().recorded_job_workspaces(state);
+    let jobs = records.jobs().recorded_job_spaces(state);
     let mut unknown: Vec<UnknownExecution> = (shoal_store::executions::all(state).into_iter())
         .filter(|execution| execution.state == ExecutionState::Unknown)
         .map(|execution| UnknownExecution {

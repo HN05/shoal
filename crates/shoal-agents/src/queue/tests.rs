@@ -496,7 +496,7 @@ async fn a_ci_jobs_runner_awaiting_reattachment_holds_no_agent_slot() {
         .write(move |db| seeds::bare_execution(db, "runner", &id, ExecutionState::Unknown))
         .await
         .unwrap();
-    (fixture.recorded.job_workspaces.lock().unwrap()).insert(workspace.id.clone());
+    (fixture.recorded.job_spaces.lock().unwrap()).insert(workspace.id.clone());
     assert!(occupied(&fixture).await.is_empty());
     assert!(admitted(&add(&fixture, "agent").await));
 }

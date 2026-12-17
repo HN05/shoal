@@ -168,7 +168,7 @@ pub(crate) struct State {
     /// The spaces with a request that waits for a decision.
     pub(crate) pending_requests: Mutex<HashSet<SpaceId>>,
     /// The workspaces a CI job runs in.
-    pub(crate) job_workspaces: Mutex<HashSet<SpaceId>>,
+    pub(crate) job_spaces: Mutex<HashSet<SpaceId>>,
     /// The pooled starts a test has the hub offer this machine.
     pub(crate) pool_offers: Mutex<Vec<crate::queue::pooled::PooledOffer>>,
     /// The claims of pooled starts this machine holds, the bids its

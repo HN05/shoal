@@ -50,7 +50,7 @@ impl Runner {
         // any execution of the space counts.
         let running = match &job.execution_id {
             Some(execution) => daemon.executions().execution_recorded(execution).await,
-            None => daemon.executions().workspace_has_executions(space_id).await,
+            None => daemon.executions().space_has_executions(space_id).await,
         };
         if !running.unwrap_or(true) {
             return true;
@@ -101,7 +101,7 @@ impl Runner {
     }
 
     /// The spaces of the claimed jobs, none when they cannot be read.
-    pub async fn job_workspaces(&self) -> HashSet<SpaceId> {
+    pub async fn job_spaces(&self) -> HashSet<SpaceId> {
         match self.claimed_jobs().await {
             Ok(jobs) => jobs.into_iter().map(|job| job.space_id).collect(),
             Err(error) => {

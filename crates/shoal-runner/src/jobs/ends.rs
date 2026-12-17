@@ -117,11 +117,7 @@ impl Runner {
     /// a restart cut short after its command started but before its
     /// execution was recorded, returning whether there is one.
     async fn adopt_job_execution(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<bool> {
-        let Some(execution) = daemon
-            .executions()
-            .workspace_execution(&job.space_id)
-            .await?
-        else {
+        let Some(execution) = daemon.executions().space_execution(&job.space_id).await? else {
             return Ok(false);
         };
         self.record_job_execution(&job.id, execution).await?;
