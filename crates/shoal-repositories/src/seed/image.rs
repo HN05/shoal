@@ -4,7 +4,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use shoal_core::config::Effective;
-use shoal_daemon_base::{containers::JobRuntime, log};
+use shoal_daemon_base::{
+    containers::{JobRuntime, RuntimeAnswer, WorkspaceContainerJobs},
+    log,
+};
 use shoal_ids::repository_ids::RepositoryId;
 
 use crate::{
@@ -39,30 +42,37 @@ pub(super) fn pull_due(pulled: Option<Instant>, now: Instant) -> bool {
     pulled.is_none_or(|pulled| now.duration_since(pulled) >= PULL_INTERVAL)
 }
 
+/// Where a repository's seed builds on this machine.
+#[derive(Debug)]
+pub(super) enum SeedPlace {
+    Host,
+    Image(SeedImage),
+    /// In an image whose ID is unknown now: the runtime or the runner did
+    /// not answer, or the runtime lacks the image while it is read as it is.
+    Unavailable,
+}
+
 impl Repositories {
-    /// The image the seed of `repository`, under `settings`, builds in on
-    /// this machine, if it builds in one: the configured image, where the
-    /// machine's runner runs the repository's `[shoal, docker]` jobs, with
-    /// its ID as the runtime has it after `fetch`. `None` for one the
-    /// runtime lacks while `fetch` reads it as it is.
+    /// Where the seed of `repository`, under `settings`, builds on this
+    /// machine: in the configured image where the machine's runner runs the
+    /// repository's `[shoal, docker]` jobs, with its ID as the runtime has
+    /// it after `fetch`, else on the host.
     pub(super) async fn seed_image(
         &self,
         daemon: &dyn Daemon,
         repository: &RepositoryId,
         settings: &Effective,
         fetch: Fetch,
-    ) -> Result<Option<SeedImage>> {
+    ) -> Result<SeedPlace> {
         let Some(name) = settings.setup.seed.image.as_deref() else {
-            return Ok(None);
+            return Ok(SeedPlace::Host);
         };
-        if !(daemon.job_workspaces())
-            .runs_workspace_containers(repository)
-            .await
-        {
-            return Ok(None);
+        if !settings.setup.builds_seed() {
+            return Ok(SeedPlace::Host);
         }
-        let Some(runtime) = daemon.containers().job_runtime().await else {
-            return Ok(None);
+        let runtime = match image_runtime(daemon, repository).await {
+            Ok(runtime) => runtime,
+            Err(place) => return Ok(place),
         };
         let containers = daemon.containers();
         let local = containers.image_id(&runtime, name).await?;
@@ -74,11 +84,35 @@ impl Repositories {
         } else {
             local
         };
-        Ok(id.map(|id| SeedImage {
-            runtime,
-            name: name.to_owned(),
-            id,
-        }))
+        Ok(match id {
+            Some(id) => SeedPlace::Image(SeedImage {
+                runtime,
+                name: name.to_owned(),
+                id,
+            }),
+            None => SeedPlace::Unavailable,
+        })
+    }
+}
+
+/// The runtime a seed of `repository` builds in on this machine, or where
+/// the seed builds without it.
+async fn image_runtime(
+    daemon: &dyn Daemon,
+    repository: &RepositoryId,
+) -> Result<JobRuntime, SeedPlace> {
+    let jobs = daemon
+        .job_workspaces()
+        .runs_workspace_containers(repository);
+    match jobs.await {
+        WorkspaceContainerJobs::Runs => {}
+        WorkspaceContainerJobs::RunsNone => return Err(SeedPlace::Host),
+        WorkspaceContainerJobs::Unanswered => return Err(SeedPlace::Unavailable),
+    }
+    match daemon.containers().job_runtime().await {
+        RuntimeAnswer::Serves(runtime) => Ok(runtime),
+        RuntimeAnswer::Absent => Err(SeedPlace::Host),
+        RuntimeAnswer::Unanswered => Err(SeedPlace::Unavailable),
     }
 }
 

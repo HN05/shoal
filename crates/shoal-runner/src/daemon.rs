@@ -12,7 +12,9 @@ use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_curves::Programs;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::Claim;
-use shoal_daemon_base::containers::{ContainerUsage, JobContainerRemoval, JobRuntime};
+use shoal_daemon_base::containers::{
+    ContainerUsage, JobContainerRemoval, JobRuntime, RuntimeAnswer,
+};
 use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
@@ -393,6 +395,9 @@ pub trait JobContainers: Send + Sync {
     /// The runtime that runs new jobs' containers, none where no runtime
     /// serves its API on this machine.
     fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>>;
+
+    /// The same runtime, or whether a runtime's API did not answer in time.
+    fn job_runtime_answer(&self) -> BoxFuture<'_, RuntimeAnswer>;
 
     /// What removing the containers of the CI job in `space` on the API at
     /// `docker_host` deletes, as it lists them now.

@@ -4,7 +4,12 @@ use shoal_core::test_support::{commit, git, native_cloning, repository};
 use shoal_protocol::model::Repository;
 
 use crate::{
-    seed::{Layout, Snapshot, builds::Plan, image::Fetch, tests::copy},
+    seed::{
+        Layout, Snapshot,
+        builds::{Plan, SeedPlan},
+        image::Fetch,
+        tests::copy,
+    },
     stand_in::Fixture,
 };
 
@@ -59,7 +64,9 @@ async fn a_worktree_starts_from_the_snapshot_that_has_its_build_inputs() {
     layout.claim().unwrap();
     let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
     let plan = (repositories.seed_plan(daemon, &repo, &layout, Fetch::Local)).await;
-    let plan = plan.unwrap().unwrap();
+    let SeedPlan::Build(plan) = plan.unwrap() else {
+        panic!("the repository builds a seed on the host");
+    };
     freeze_at(&layout, &plan, &old).await;
     fs::write(checkout.join("src.rs"), "fn main() {}\n").unwrap();
     commit(&checkout, "src.rs");

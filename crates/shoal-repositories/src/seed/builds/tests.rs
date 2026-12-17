@@ -452,6 +452,28 @@ async fn a_build_in_an_image_asks_for_its_whole_memory_and_one_on_the_host_for_g
 }
 
 #[tokio::test]
+async fn a_runtime_that_does_not_answer_keeps_the_seed_s_snapshot() {
+    let supplied = stand_in::containers::Unanswering;
+    let fixture = Fixture::supplying(move |daemon| daemon.containers = Box::new(supplied)).await;
+    let (checkout, _) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let builds = fixture.recorded.seed_builds.clone();
+    refresh(&fixture).await;
+    fixture.recorded.run_job_in_containers(&"ci".into());
+    fs::write(
+        checkout.join(".shoal.toml"),
+        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\nimage = 'rust:1'\n",
+    )
+    .unwrap();
+    commit(&checkout, ".shoal.toml");
+    refresh(&fixture).await;
+    // Only the build before the image: a build on the host now would be
+    // undone by a full rebuild in the image once the runtime answers.
+    let jobs = builds.jobs.lock().unwrap().clone();
+    assert_eq!(jobs, [SeedJobs::Granted]);
+    assert!(seed_failures(&fixture).await.is_empty());
+}
+
+#[tokio::test]
 async fn a_removed_seed_is_neither_applied_nor_kept() {
     let fixture = Fixture::new().await;
     let script = "#!/bin/sh\nmkdir -p out\ntouch out/built\n";

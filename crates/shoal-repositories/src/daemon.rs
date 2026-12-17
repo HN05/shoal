@@ -11,7 +11,7 @@ use futures_util::future::BoxFuture;
 use shoal_core::process::usage::TreeUsage;
 use shoal_core::shoal_dirs::ShoalDir;
 use shoal_curves::Cpu;
-use shoal_daemon_base::containers::JobRuntime;
+use shoal_daemon_base::containers::{JobRuntime, RuntimeAnswer, WorkspaceContainerJobs};
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::root_moves::{OutsideChat, Running};
 use shoal_daemon_base::run_usage::RunUsage;
@@ -172,8 +172,10 @@ pub trait Runner: Send + Sync {
 #[interface]
 pub trait JobWorkspaces: Send + Sync {
     /// Whether this machine's runner runs such jobs of `repository`.
-    fn runs_workspace_containers<'a>(&'a self, repository: &'a RepositoryId)
-    -> BoxFuture<'a, bool>;
+    fn runs_workspace_containers<'a>(
+        &'a self,
+        repository: &'a RepositoryId,
+    ) -> BoxFuture<'a, WorkspaceContainerJobs>;
 
     /// Whether the CI job the workspace `id` was made for is such a job.
     fn job_in_workspace_containers(&self, id: &SpaceId) -> bool;
@@ -260,8 +262,8 @@ pub trait Host: Send + Sync {
 /// image too.
 #[interface]
 pub trait Containers: Send + Sync {
-    /// The runtime that runs CI jobs' containers on this machine, if any.
-    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>>;
+    /// The runtime that runs CI jobs' containers on this machine.
+    fn job_runtime(&self) -> BoxFuture<'_, RuntimeAnswer>;
 
     /// The ID of `image` as `runtime` has it, or none while it lacks it.
     fn image_id<'a>(

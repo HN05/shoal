@@ -2,7 +2,10 @@
 //! for them, the host for every other.
 use anyhow::{Context, Result};
 use shoal_core::config::{Runner as RunnerSettings, repo::CONTAINER_LABEL};
-use shoal_daemon_base::containers::{JobRuntime, workspace_containers};
+use shoal_daemon_base::containers::{
+    JobRuntime, RuntimeAnswer, WorkspaceContainerJobs, workspace_containers,
+    workspace_containers_on,
+};
 use shoal_forge::ci::runner::RunnerRequests;
 use shoal_forge_types::ForgeRepo;
 use shoal_ids::repository_ids::RepositoryId;
@@ -88,28 +91,48 @@ impl Runner {
     /// Whether this machine's runner runs the jobs of `repository` that ask
     /// for a workspace's containers: the repository's runner is enabled and
     /// registered, and its labels on this machine, with its forge and
-    /// runtime, take such a job.
+    /// runtime, take such a job. A lookup that fails leaves it unanswered.
     pub async fn runs_workspace_containers(
         &self,
         daemon: &dyn Daemon,
         repository: &RepositoryId,
-    ) -> bool {
-        let Ok(Some(registration)) = self.runner_registration(repository).await else {
-            return false;
+    ) -> WorkspaceContainerJobs {
+        let registration = match self.runner_registration(repository).await {
+            Ok(Some(registration)) => registration,
+            Ok(None) => return WorkspaceContainerJobs::RunsNone,
+            Err(_) => return WorkspaceContainerJobs::Unanswered,
         };
         let Ok(forge) = self.forges.forge(&registration.forge_repository).await else {
-            return false;
+            return WorkspaceContainerJobs::Unanswered;
         };
         let config = self.config();
         let settings = daemon
             .settings()
             .repository_settings_from(&config, repository);
         let Ok(settings) = settings.await else {
-            return false;
+            return WorkspaceContainerJobs::Unanswered;
         };
-        let runtime = self.job_runtime(daemon, &forge).await;
+        // Answered before the runtime, which may not answer.
+        if !settings.runner.enabled || workspace_containers_on(std::env::consts::OS).is_err() {
+            return WorkspaceContainerJobs::RunsNone;
+        }
+        let runtime = match self.job_runtime_answer(daemon, &forge).await {
+            RuntimeAnswer::Serves(runtime) => Some(runtime),
+            RuntimeAnswer::Absent => None,
+            RuntimeAnswer::Unanswered => return WorkspaceContainerJobs::Unanswered,
+        };
         let labels = super::host_labels(&settings.runner.labels, runtime.as_ref());
-        takes_workspace_container_jobs(&forge, &settings.runner, &labels)
+        match takes_workspace_container_jobs(&forge, &settings.runner, &labels) {
+            true => WorkspaceContainerJobs::Runs,
+            false => WorkspaceContainerJobs::RunsNone,
+        }
+    }
+
+    async fn job_runtime_answer(&self, daemon: &dyn Daemon, forge: &ForgeRepo) -> RuntimeAnswer {
+        if !forge.runs_container_jobs() {
+            return RuntimeAnswer::Absent;
+        }
+        daemon.job_containers().job_runtime_answer().await
     }
 
     /// The runtime that runs `forge`'s container jobs here, none where its

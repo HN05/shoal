@@ -138,9 +138,11 @@ struct Refusing {
 }
 
 impl Containers for Refusing {
-    fn job_runtime(&self) -> futures_util::future::BoxFuture<'_, Option<JobRuntime>> {
+    fn job_runtime(
+        &self,
+    ) -> futures_util::future::BoxFuture<'_, shoal_daemon_base::containers::RuntimeAnswer> {
         let runtime = image().runtime;
-        Box::pin(async move { Some(runtime) })
+        Box::pin(async move { shoal_daemon_base::containers::RuntimeAnswer::Serves(runtime) })
     }
 
     fn image_id<'a>(

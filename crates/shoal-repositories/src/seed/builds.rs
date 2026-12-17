@@ -30,7 +30,7 @@ use super::{
     Layout, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
     container::StepContainer,
-    image::{Fetch, SeedImage},
+    image::{Fetch, SeedImage, SeedPlace},
     kept,
     starts::decide as decide_start,
     state::{Build as SeedBuild, SeedSlot},
@@ -47,6 +47,14 @@ mod decide;
 
 /// How often the daemon looks for a default branch that moved.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+
+/// What a repository's seed settings call for on this machine.
+pub(super) enum SeedPlan {
+    Build(Box<Plan>),
+    NoSeed,
+    /// The seed builds in an image whose ID is unknown now.
+    Unavailable,
+}
 
 /// What one repository's seed builds, from its resolved `[setup.seed]` table.
 pub(super) struct Plan {
@@ -214,11 +222,18 @@ impl Repositories {
             self.remove_earlier_daemons_container(daemon, repo).await;
         }
         let layout = Layout::of(repo);
-        let Some(plan) = self
-            .seed_plan(daemon, repo, &layout, Fetch::Refresh)
-            .await?
-        else {
-            return self.discard_seed(daemon, repo, &layout).await;
+        let plan = match (self.seed_plan(daemon, repo, &layout, Fetch::Refresh)).await? {
+            SeedPlan::Build(plan) => *plan,
+            SeedPlan::NoSeed => return self.discard_seed(daemon, repo, &layout).await,
+            SeedPlan::Unavailable => {
+                // Building on the host meanwhile would cost a full rebuild
+                // there and another once the image is back.
+                log!(
+                    "seed of {}: its image is unavailable here; the seed keeps its snapshot",
+                    repo.display_name()
+                );
+                return Ok(());
+            }
         };
         // Only whether to wait for an admission: the admitted build reads
         // the tip again.
@@ -288,9 +303,11 @@ impl Repositories {
         // A repository that no longer configures a seed loses it at the
         // next refresh, and a seed whose jobs changed meanwhile asks again
         // for the memory they take.
-        let Some(plan) = (self.seed_plan(daemon, repo, layout, Fetch::Refresh)).await? else {
+        let SeedPlan::Build(plan) = (self.seed_plan(daemon, repo, layout, Fetch::Refresh)).await?
+        else {
             return Ok(());
         };
+        let plan = *plan;
         if plan.jobs() != jobs {
             return Ok(());
         }
@@ -350,18 +367,24 @@ impl Repositories {
         }
     }
 
-    /// The repository's seed settings, its image read after `fetch`, or
-    /// `None` when it configures no seed.
+    /// The repository's seed settings, with its image read after `fetch`.
     pub(super) async fn seed_plan(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         layout: &Layout,
         fetch: Fetch,
-    ) -> Result<Option<Plan>> {
+    ) -> Result<SeedPlan> {
         let settings = self.repository_settings(&repo.id).await?;
-        let image = (self.seed_image(daemon, &repo.id, &settings, fetch)).await?;
-        Plan::new(repo, layout, &settings, image).await
+        let image = match (self.seed_image(daemon, &repo.id, &settings, fetch)).await? {
+            SeedPlace::Host => None,
+            SeedPlace::Image(image) => Some(image),
+            SeedPlace::Unavailable => return Ok(SeedPlan::Unavailable),
+        };
+        Ok(match Plan::new(repo, layout, &settings, image).await? {
+            Some(plan) => SeedPlan::Build(Box::new(plan)),
+            None => SeedPlan::NoSeed,
+        })
     }
 
     /// Delete the seed of a repository that no longer configures one.
@@ -544,9 +567,11 @@ impl Repositories {
         if layout.has_spare() || !self.seed_headroom(daemon, &layout) {
             return Ok(());
         }
-        let Some(plan) = (self.seed_plan(daemon, &repo, &layout, Fetch::Local)).await? else {
+        let SeedPlan::Build(plan) = (self.seed_plan(daemon, &repo, &layout, Fetch::Local)).await?
+        else {
             return Ok(());
         };
+        let plan = *plan;
         if decide_start::differences(&plan.settings, &snapshot.settings).is_empty() {
             snapshot.refill_spare(&layout).await?;
         }

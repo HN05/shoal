@@ -17,7 +17,12 @@ use shoal_protocol::model::{Repository, Workspace};
 use shoal_refs::CommitId;
 
 use super::{
-    Layout, build::Build, builds::Plan, image::Fetch, starts::decide, state::Progress,
+    Layout,
+    build::Build,
+    builds::{Plan, SeedPlan},
+    image::Fetch,
+    starts::decide,
+    state::Progress,
 };
 use crate::{Repositories, daemon::Daemon};
 
@@ -243,9 +248,10 @@ impl Repositories {
         }
         let layout = Layout::of(repo);
         let seed = self.seed_plan(daemon, repo, &layout, Fetch::Local);
-        let Some(seed) = seed.await? else {
+        let SeedPlan::Build(seed) = seed.await? else {
             return Ok(false);
         };
+        let seed = *seed;
         let head = git::seed::head(worktree).await?;
         self.awaits_pending_build(repo, (&seed, plan), &head).await
     }
@@ -283,9 +289,11 @@ impl Repositories {
     ) -> Result<bool> {
         let repo = self.repository(repository).await?;
         let layout = Layout::of(&repo);
-        let Some(plan) = (self.seed_plan(daemon, &repo, &layout, Fetch::Local)).await? else {
+        let SeedPlan::Build(plan) = (self.seed_plan(daemon, &repo, &layout, Fetch::Local)).await?
+        else {
             return Ok(false);
         };
+        let plan = *plan;
         if plan.place() != place {
             return Ok(false);
         }

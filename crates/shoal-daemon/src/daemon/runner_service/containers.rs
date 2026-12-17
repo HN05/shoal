@@ -2,7 +2,9 @@
 //! and the daemon's state directory marks as its own.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::containers::{ContainerOwner, JobContainerRemoval, JobRuntime};
+use shoal_daemon_base::containers::{
+    ContainerOwner, JobContainerRemoval, JobRuntime, RuntimeAnswer,
+};
 use shoal_ids::space_ids::SpaceId;
 use shoal_runner::daemon::JobContainers;
 
@@ -11,6 +13,10 @@ use crate::daemon::Manager;
 impl JobContainers for Manager {
     fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>> {
         Box::pin(self.leases.job_runtime())
+    }
+
+    fn job_runtime_answer(&self) -> BoxFuture<'_, RuntimeAnswer> {
+        Box::pin(self.leases.job_runtime_answer())
     }
 
     fn job_container_removal<'a>(

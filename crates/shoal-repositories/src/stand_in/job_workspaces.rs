@@ -1,6 +1,7 @@
 //! Job workspaces that run on the host until a test runs one's job in its
 //! containers, after which the runner runs such jobs.
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::containers::WorkspaceContainerJobs;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 
 use super::Recorded;
@@ -14,8 +15,14 @@ impl Recorded {
 }
 
 impl JobWorkspaces for Recorded {
-    fn runs_workspace_containers<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, bool> {
-        let runs = !self.container_jobs.lock().unwrap().is_empty();
+    fn runs_workspace_containers<'a>(
+        &'a self,
+        _: &'a RepositoryId,
+    ) -> BoxFuture<'a, WorkspaceContainerJobs> {
+        let runs = match self.container_jobs.lock().unwrap().is_empty() {
+            true => WorkspaceContainerJobs::RunsNone,
+            false => WorkspaceContainerJobs::Runs,
+        };
         Box::pin(async move { runs })
     }
 

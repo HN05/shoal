@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::containers::{JobContainerRemoval, JobRuntime, RuntimeMode};
+use shoal_daemon_base::containers::{JobContainerRemoval, JobRuntime, RuntimeAnswer, RuntimeMode};
 use shoal_ids::space_ids::SpaceId;
 
 use crate::daemon::JobContainers;
@@ -15,6 +15,10 @@ pub(super) struct NoRuntime;
 impl JobContainers for NoRuntime {
     fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>> {
         Box::pin(async { None })
+    }
+
+    fn job_runtime_answer(&self) -> BoxFuture<'_, RuntimeAnswer> {
+        Box::pin(async { RuntimeAnswer::Absent })
     }
 
     fn job_container_removal<'a>(
@@ -93,6 +97,15 @@ impl JobContainers for Runtime {
             mode: *self.mode.lock().unwrap(),
         };
         Box::pin(async move { Some(runtime) })
+    }
+
+    fn job_runtime_answer(&self) -> BoxFuture<'_, RuntimeAnswer> {
+        Box::pin(async move {
+            match self.job_runtime().await {
+                Some(runtime) => RuntimeAnswer::Serves(runtime),
+                None => RuntimeAnswer::Absent,
+            }
+        })
     }
 
     fn job_container_removal<'a>(

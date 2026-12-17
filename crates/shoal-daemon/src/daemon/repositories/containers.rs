@@ -3,15 +3,15 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::process::usage::TreeUsage;
-use shoal_daemon_base::containers::JobRuntime;
+use shoal_daemon_base::containers::{JobRuntime, RuntimeAnswer, WorkspaceContainerJobs};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_repositories::daemon::{Containers, JobWorkspaces};
 
 use crate::daemon::Manager;
 
 impl Containers for Manager {
-    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>> {
-        Box::pin(self.leases.job_runtime())
+    fn job_runtime(&self) -> BoxFuture<'_, RuntimeAnswer> {
+        Box::pin(self.leases.job_runtime_answer())
     }
 
     fn image_id<'a>(
@@ -59,7 +59,7 @@ impl JobWorkspaces for Manager {
     fn runs_workspace_containers<'a>(
         &'a self,
         repository: &'a RepositoryId,
-    ) -> BoxFuture<'a, bool> {
+    ) -> BoxFuture<'a, WorkspaceContainerJobs> {
         Box::pin(self.runner.runs_workspace_containers(self, repository))
     }
 

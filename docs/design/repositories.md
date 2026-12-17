@@ -367,6 +367,15 @@ on the host, for the machine's own workspaces. One machine keeps one seed per
 repository, so where the seed builds in an image, workspaces on the host
 start without one.
 
+A runtime whose socket accepts a connection but whose API is slow to answer,
+as while Podman's socket-activated service starts, or a runner lookup that
+fails, leaves that answer unknown. A refresh then keeps the seed's snapshot
+and builds nothing. Building on the host meanwhile would cost a full rebuild
+there, and another in the image once the runtime answers. A new job workspace
+starts without the seed meanwhile. A socket that refuses the connection, such
+as one a crashed daemon left, counts as no runtime, so the seed builds on the
+host.
+
 Once a job's container exists in a repository that builds a seed, Shoal
 compares the job's image with `[setup.seed] image` by name, in full, and tells the user of a difference
 once per pair of names while the daemon runs. It compares names, not IDs: a

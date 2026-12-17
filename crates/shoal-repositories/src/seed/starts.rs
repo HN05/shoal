@@ -15,7 +15,12 @@ use shoal_git as git;
 use shoal_protocol::model::{Repository, Workspace};
 
 use self::choice::Fit;
-use super::{Layout, Snapshot, build, builds::Plan, image::Fetch, state::SeedSlot};
+use super::{
+    Layout, Snapshot, build,
+    builds::Plan,
+    image::{Fetch, SeedPlace},
+    state::SeedSlot,
+};
 use crate::{Repositories, daemon::Daemon};
 
 mod choice;
@@ -84,17 +89,16 @@ impl Repositories {
         {
             return Plan::new(repo, layout, settings, None).await;
         }
-        match (self.seed_image(daemon, &repo.id, settings, Fetch::Local)).await? {
-            Some(image) => Plan::new(repo, layout, settings, Some(image)).await,
-            None => {
-                log!(
-                    "{} starts without the seed: its job runs in containers, and no seed \
-                     builds in an image here",
-                    workspace.name
-                );
-                Ok(None)
-            }
-        }
+        let unseeded = match (self.seed_image(daemon, &repo.id, settings, Fetch::Local)).await? {
+            SeedPlace::Image(image) => return Plan::new(repo, layout, settings, Some(image)).await,
+            SeedPlace::Host => "no seed builds in an image here",
+            SeedPlace::Unavailable => "the seed's image is unavailable here",
+        };
+        log!(
+            "{} starts without the seed: its job runs in containers, and {unseeded}",
+            workspace.name
+        );
+        Ok(None)
     }
 
     /// Give the new `worktree` the `chosen` snapshot's outputs among
