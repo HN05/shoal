@@ -583,9 +583,9 @@ stopped until `shoal resume`.
 shoal pr open [--title T] [--body-file F] [--label L] [--draft]
 shoal pr edit --title T --add-label L --no-draft
 shoal pr comment --body-file F [--attach FILE]
-shoal pr reply <comment-id> --body-file F
-shoal pr resolve <comment-id> --body-file F
-shoal pr react +1 [--comment <comment-id>] [--remove]
+shoal pr reply <post> --body-file F
+shoal pr resolve <post> --body-file F
+shoal pr react +1 [--post <post>] [--remove]
 shoal pr review [<number>] --comment --body-file F --line PATH:LINE 'text'
 shoal issue open --title T --body-file F [--link] [--repo OWNER/NAME] [--blocker ITEM]
 shoal issue edit [N] --add-blocker ITEM --remove-blocker ITEM
@@ -616,7 +616,7 @@ tells you the result. `edit` keeps what its options leave out, renames with
 
 `pr edit` also takes `--body-file`, `--add-reviewer`, `--add-assignee`,
 `--milestone` and `--draft`; `shoal pr reviewers` lists who can review.
-`pr comment --edit <comment-id>` changes a comment the agent wrote, and
+`pr comment --edit <post>` changes a comment the agent wrote, and
 `pr close` closes the PR. `open`, `edit` and `comment` take `--attach FILE`.
 The body shows an image or video where it references the file as
 `![alt](FILE)`, and links any other file there.
@@ -625,8 +625,9 @@ The body shows an image or video where it references the file as
 PR's diff as its forge serves it, which `git apply` accepts, in a workspace or a
 chat.
 
-`shoal view` shows each review comment's ID. `reply` answers in that
-comment's thread, and `resolve` replies and then resolves the thread.
+`shoal view` numbers each comment as a post. `reply` answers in the thread
+of a review comment's post, and `resolve` replies and then resolves the
+thread.
 `view --json` lists reactions.
 
 `pr review` comments on lines of the diff. Pass `--line`, repeated, or

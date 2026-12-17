@@ -17,7 +17,6 @@ use crate::{
             reaction::allowed::AllowedReactions,
             review::{reviewers::Reviewer, thread::Thread},
         },
-        numbers::CommentId,
         raw::RawRequest,
     },
 };
@@ -149,16 +148,8 @@ pub fn reviewers(target: RepoTarget, item: Option<ItemInput>) -> PreparedPages<R
     PreparedPages::new(ItemMethod::Reviewers { target, item })
 }
 
-pub fn review_thread(
-    target: RepoTarget,
-    item: Option<ItemInput>,
-    comment: CommentId,
-) -> Prepared<Thread> {
-    Prepared::new(ItemMethod::ReviewThread {
-        target,
-        item,
-        comment,
-    })
+pub fn review_thread(target: RepoTarget, item: Option<ItemInput>, post: u32) -> Prepared<Thread> {
+    Prepared::new(ItemMethod::ReviewThread { target, item, post })
 }
 
 /// The sensitive files merging the PR `item`, by default the linked one,

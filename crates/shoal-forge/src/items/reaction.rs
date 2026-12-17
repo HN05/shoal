@@ -74,6 +74,16 @@ pub(crate) enum Subject {
     ReviewComment(CommentId),
 }
 
+impl Subject {
+    /// The comment the subject is, none for the item itself.
+    pub(crate) fn comment(self) -> Option<CommentId> {
+        match self {
+            Self::Item => None,
+            Self::Comment(id) | Self::ReviewComment(id) => Some(id),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
     pub id: Value,
@@ -135,9 +145,9 @@ impl ForgeRepo {
         change: &ReactionChange,
     ) -> Result<Acted> {
         let item = self.read(account, kind, number).await?.item;
-        let subject = match change.comment {
-            Some(id) => self.find_comment(account, kind, number, id).await?.subject,
-            None => Subject::Item,
+        let subject = match change.post {
+            1 => Subject::Item,
+            post => self.find_post(account, kind, number, post).await?.subject,
         };
         let request = self
             .plan_reaction(account, kind, number, subject, change)
@@ -203,7 +213,7 @@ impl ForgeRepo {
 
 fn subjects(details: &Details) -> Vec<Subject> {
     std::iter::once(Subject::Item)
-        .chain(comment::comments(details).map(|shown| shown.subject))
+        .chain(comment::comment_subjects(details))
         .collect()
 }
 

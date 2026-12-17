@@ -141,9 +141,21 @@ pub fn changed_set(current: &[String], added: &[String], removed: &[String]) -> 
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadChange {
-    pub comment: CommentId,
+    pub thread: ThreadTarget,
     pub reply: Option<String>,
     pub resolve: Option<bool>,
+}
+
+/// A review thread, by a post of the PR in it or by one of its comments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadTarget {
+    /// The post a person names, numbered as
+    /// [`Details::number_posts`](crate::activity::view::Details::number_posts) does.
+    Post(u32),
+    /// A comment Shoal recorded by its forge ID, such as a published
+    /// finding's first comment.
+    Comment(CommentId),
 }
 
 states!(MergeMethod: ValueEnum {

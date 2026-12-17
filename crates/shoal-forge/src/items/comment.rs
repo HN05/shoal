@@ -14,16 +14,9 @@ use crate::{
 };
 use shoal_forge_types::{
     ForgeRepo,
-    activity::view::Details,
+    activity::{posts::Post, view::Details},
     items::{comment::CommentEdit, link::ItemKind},
-    numbers::CommentId,
 };
-
-pub(crate) struct Shown<'a> {
-    pub subject: Subject,
-    pub author: &'a str,
-    pub body: &'a str,
-}
 
 pub(crate) struct Found {
     pub subject: Subject,
@@ -33,14 +26,15 @@ pub(crate) struct Found {
 
 #[shoal_forge_derive::extension(pub(crate) CommentRequests)]
 impl ForgeRepo {
-    /// Forges number comments and inline comments apart, or let a comment
-    /// endpoint reach another item's, so the comment is found among the item's.
-    pub(crate) async fn find_comment(
+    /// The post `post` of the item: its body, post 1, or a comment in the
+    /// order [`Details::number_posts`] numbers them, which needs every
+    /// comment of the item.
+    pub(crate) async fn find_post(
         &self,
         account: &Account,
         kind: ItemKind,
         number: u64,
-        comment: CommentId,
+        post: u32,
     ) -> Result<Found> {
         let mut details = self
             .kind()
@@ -51,22 +45,33 @@ impl ForgeRepo {
             .kind()
             .view_discussion(self, account, kind, number, &mut details, &mut errors)
             .await?;
-        let found = comments(&details).find(|shown| {
-            matches!(shown.subject, Subject::Comment(id) | Subject::ReviewComment(id) if id == comment)
-        });
-        let item = kind.selector(number);
-        match (found, errors.as_slice()) {
-            (Some(shown), _) => Ok(Found {
-                subject: shown.subject,
-                author: shown.author.to_owned(),
-                body: shown.body.to_owned(),
-            }),
-            (None, []) => bail!("{item} has no comment {comment}"),
-            (None, errors) => bail!(
-                "{item} has no comment {comment} that Shoal could read: {}",
-                errors.join("; ")
-            ),
-        }
+        let selector = format!("{}/post{post}", kind.selector(number));
+        ensure!(
+            errors.is_empty(),
+            "Shoal could not read every comment of {}, so it cannot tell which is {selector}: {}",
+            kind.selector(number),
+            errors.join("; ")
+        );
+        details.number_posts();
+        let found = match details.post(post) {
+            Some(Post::Body) => Found {
+                subject: Subject::Item,
+                author: details.author.clone(),
+                body: details.body.clone(),
+            },
+            Some(Post::Comment(comment)) => Found {
+                subject: Subject::Comment(comment.id),
+                author: comment.author.clone(),
+                body: comment.body.clone(),
+            },
+            Some(Post::ReviewComment(comment)) => Found {
+                subject: Subject::ReviewComment(comment.id),
+                author: comment.author.clone(),
+                body: comment.body.clone(),
+            },
+            None => bail!("{selector} does not exist"),
+        };
+        Ok(found)
     }
 
     /// A comment that already says the new body is left unchanged, so its key
@@ -80,12 +85,19 @@ impl ForgeRepo {
         per_item: bool,
     ) -> Result<Acted> {
         let item = self.read(account, kind, number).await?.item;
-        let found = self
-            .find_comment(account, kind, number, edit.comment)
+        let found = self.find_post(account, kind, number, edit.post).await?;
+        let selector = format!("{}/post{}", kind.selector(number), edit.post);
+        let Some(comment) = found.subject.comment() else {
+            let item = kind.selector(number);
+            bail!("{selector} is the body of {item}, which shoal {kind} edit --body changes");
+        };
+        self.ensure_own(account, kind, number, &found, &selector)
             .await?;
-        self.ensure_own(account, kind, number, &found, edit.comment)
-            .await?;
-        let body = self.edited_body(account, &found, edit, per_item).await?;
+        let holder = match per_item {
+            true => Holder::Comment(comment),
+            false => Holder::Repository,
+        };
+        let body = self.edited_body(account, &found, edit, holder).await?;
         let authored = if found.body == body {
             Vec::new()
         } else {
@@ -104,17 +116,12 @@ impl ForgeRepo {
         account: &Account,
         found: &Found,
         edit: &CommentEdit,
-        per_item: bool,
+        holder: Holder,
     ) -> Result<String> {
         let body = edit.body.as_deref().unwrap_or(&found.body);
         if edit.attachments.is_empty() {
             return Ok(body.to_owned());
         }
-        let holder = if per_item {
-            Holder::Comment(edit.comment)
-        } else {
-            Holder::Repository
-        };
         self.attach(account, holder, body, &edit.attachments).await
     }
 
@@ -126,13 +133,13 @@ impl ForgeRepo {
         kind: ItemKind,
         number: u64,
         found: &Found,
-        comment: CommentId,
+        selector: &str,
     ) -> Result<()> {
         ensure!(
             self.kind()
                 .wrote(self, account, kind, number, found)
                 .await?,
-            "comment {comment} was written by {}, not by the login Shoal acts as",
+            "{selector} was written by {}, not by the login Shoal acts as",
             found.author
         );
         Ok(())
@@ -159,22 +166,12 @@ impl ForgeRepo {
     }
 }
 
-pub(crate) fn comments(details: &Details) -> impl Iterator<Item = Shown<'_>> {
-    let comments = details.comments.iter().flatten().map(|comment| Shown {
-        subject: Subject::Comment(comment.id),
-        author: &comment.author,
-        body: &comment.body,
-    });
-    let review_comments = details
-        .reviews
-        .iter()
-        .flatten()
+/// The comments of `details`, discussion comments before inline ones.
+pub(crate) fn comment_subjects(details: &Details) -> impl Iterator<Item = Subject> + '_ {
+    let comments = (details.comments.iter().flatten()).map(|comment| Subject::Comment(comment.id));
+    let review_comments = (details.reviews.iter().flatten())
         .flat_map(|review| &review.comments)
-        .map(|comment| Shown {
-            subject: Subject::ReviewComment(comment.id),
-            author: &comment.author,
-            body: &comment.body,
-        });
+        .map(|comment| Subject::ReviewComment(comment.id));
     comments.chain(review_comments)
 }
 

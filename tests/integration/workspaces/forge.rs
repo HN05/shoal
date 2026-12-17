@@ -1424,7 +1424,7 @@ fn view_shows_linked_items_with_status_and_discussion() {
     assert!(text.contains("Branch:   view → main"), "{text}");
     assert!(text.contains(", auto-merge (rebase)"), "{text}");
     assert!(
-        text.contains("src/a.rs:3 · bot · t3 · post2 · comment 21 · unresolved"),
+        text.contains("src/a.rs:3 · bot · t3 · post2 · unresolved"),
         "{text}"
     );
 

@@ -89,14 +89,10 @@ pub(super) async fn handle(
         ItemMethod::Reactions { target } => {
             Body::Reactions(manager.links.reactions(&**manager, &target, caller).await?)
         }
-        ItemMethod::ReviewThread {
-            target,
-            item,
-            comment,
-        } => Body::Thread(
+        ItemMethod::ReviewThread { target, item, post } => Body::Thread(
             manager
                 .links
-                .review_thread(&**manager, &target, item, comment, caller)
+                .review_thread(&**manager, &target, item, post, caller)
                 .await?,
         ),
         ItemMethod::NumberKind { target, number } => Body::LinkKind(

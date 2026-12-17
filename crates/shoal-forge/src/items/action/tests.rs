@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use shoal_forge_types::{
     backends::ForgeKind,
     items::{
-        action::{MergeMethod, MilestoneChange, ThreadChange, UpdateMethod},
+        action::{MergeMethod, MilestoneChange, ThreadChange, ThreadTarget, UpdateMethod},
         item::PrSummary,
     },
 };
@@ -81,7 +81,7 @@ fn posts_are_keyed_where_each_forge_records_their_activity() {
     };
     let reply = |reply: Option<&str>| {
         Action::Thread(ThreadChange {
-            comment: CommentId::new(5),
+            thread: ThreadTarget::Post(5),
             reply: reply.map(str::to_owned),
             resolve: Some(true),
         })

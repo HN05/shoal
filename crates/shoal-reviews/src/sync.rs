@@ -15,7 +15,7 @@ use crate::{
     forge::{
         activity::view::{Review as ForgeReview, ReviewComment},
         items::{
-            action::{ThreadChange, same_user},
+            action::{ThreadChange, ThreadTarget, same_user},
             reference::ItemRef,
             review::LineComment,
         },
@@ -222,7 +222,7 @@ impl Reviews {
             link.carried.push(number);
             self.record_link(link.clone()).await?;
             let change = ThreadChange {
-                comment: first,
+                thread: ThreadTarget::Comment(first),
                 reply: Some(text),
                 resolve: None,
             };
@@ -239,7 +239,7 @@ impl Reviews {
             }
             Some(Settle::Resolve(resolved)) => {
                 let change = ThreadChange {
-                    comment: first,
+                    thread: ThreadTarget::Comment(first),
                     reply: None,
                     resolve: Some(resolved),
                 };

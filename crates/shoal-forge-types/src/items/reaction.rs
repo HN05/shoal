@@ -4,11 +4,12 @@ use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::numbers::CommentId;
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReactionChange {
-    pub comment: Option<CommentId>,
+    /// The post of the issue or PR, numbered as
+    /// [`Details::number_posts`](crate::activity::view::Details::number_posts)
+    /// does: 1 for the item itself.
+    pub post: u32,
     pub content: String,
     pub remove: bool,
 }

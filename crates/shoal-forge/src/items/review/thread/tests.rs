@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::{Value, json};
+use shoal_forge_types::items::action::ThreadTarget;
 use shoal_forge_types::items::review::thread::Target;
 
 fn planned(
@@ -9,7 +10,7 @@ fn planned(
     resolve: Option<bool>,
 ) -> Result<Vec<(String, String, Value)>> {
     let change = ThreadChange {
-        comment: thread.first,
+        thread: ThreadTarget::Post(2),
         reply: reply.map(str::to_owned),
         resolve,
     };

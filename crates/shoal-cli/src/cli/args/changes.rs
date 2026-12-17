@@ -4,7 +4,6 @@ use clap::{Args, Subcommand};
 use shoal_refs::BranchName;
 
 use crate::cli::args::space_arg::SpaceArg;
-use crate::forge::numbers::CommentId;
 use crate::{
     agent::Agent,
     cli::args::{
@@ -478,9 +477,10 @@ pub struct PrCommentArgs {
     pub body: BodyArgs,
     #[command(flatten)]
     pub files: AttachArgs,
-    /// Replace the body of this comment or inline comment instead, by its ID as `shoal view` shows it.
-    #[arg(long, value_name = "ID")]
-    pub edit: Option<CommentId>,
+    /// Replace the body of this comment or inline comment instead, by
+    /// the post number `shoal view` shows for it.
+    #[arg(long, value_name = "POST")]
+    pub edit: Option<u32>,
 }
 
 #[derive(Debug, Args)]
@@ -504,8 +504,8 @@ pub struct PrReactArgs {
 #[derive(Debug, Args)]
 #[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrReplyArgs {
-    /// ID of any comment in the thread, as `shoal view` shows it.
-    pub comment: CommentId,
+    /// Post number of any comment in the thread, as `shoal view` shows it.
+    pub post: u32,
     #[command(flatten)]
     pub item: ItemSelector,
     #[command(flatten)]
@@ -515,8 +515,8 @@ pub struct PrReplyArgs {
 #[derive(Debug, Args)]
 #[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrResolveArgs {
-    /// ID of any comment in the thread, as `shoal view` shows it.
-    pub comment: CommentId,
+    /// Post number of any comment in the thread, as `shoal view` shows it.
+    pub post: u32,
     #[command(flatten)]
     pub item: ItemSelector,
     #[command(flatten)]
@@ -528,8 +528,8 @@ pub struct PrResolveArgs {
 #[derive(Debug, Args)]
 #[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrUnresolveArgs {
-    /// ID of any comment in the thread, as `shoal view` shows it.
-    pub comment: CommentId,
+    /// Post number of any comment in the thread, as `shoal view` shows it.
+    pub post: u32,
     #[command(flatten)]
     pub item: ItemSelector,
 }
@@ -647,9 +647,10 @@ pub struct IssueCommentArgs {
     pub body: BodyArgs,
     #[command(flatten)]
     pub files: AttachArgs,
-    /// Replace the body of this comment instead, by its ID as `shoal view` shows it.
-    #[arg(long, value_name = "ID")]
-    pub edit: Option<CommentId>,
+    /// Replace the body of this comment instead, by the post number
+    /// `shoal view` shows for it.
+    #[arg(long, value_name = "POST")]
+    pub edit: Option<u32>,
 }
 
 #[derive(Debug, Args)]
@@ -681,9 +682,10 @@ pub struct ReactArgs {
     /// name the forge has.
     #[arg(allow_negative_numbers = true)]
     pub reaction: String,
-    /// React to this comment or inline comment instead, by its ID as `shoal view` shows it.
-    #[arg(long, value_name = "ID")]
-    pub comment: Option<CommentId>,
+    /// React to this comment or inline comment instead, by the post
+    /// number `shoal view` shows for it.
+    #[arg(long, value_name = "POST")]
+    pub post: Option<u32>,
     /// Remove the reaction.
     #[arg(long)]
     pub remove: bool,

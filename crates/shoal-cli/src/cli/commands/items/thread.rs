@@ -8,19 +8,16 @@ use crate::{
         context::{CommandContext, Context},
         ui,
     },
-    forge::{
-        items::{
-            action::{Action, ThreadChange},
-            link::ItemKind,
-            reference::ItemInput,
-        },
-        numbers::CommentId,
+    forge::items::{
+        action::{Action, ThreadChange, ThreadTarget},
+        link::ItemKind,
+        reference::ItemInput,
     },
 };
 
-pub(super) fn reply(comment: CommentId, body: BodyArgs) -> Result<Action> {
+pub(super) fn reply(post: u32, body: BodyArgs) -> Result<Action> {
     let reply = read_body(body)?.context("a reply needs --body or --body-file")?;
-    Ok(thread(comment, Some(reply), None))
+    Ok(thread(post, Some(reply), None))
 }
 
 pub(super) async fn resolve(
@@ -29,8 +26,8 @@ pub(super) async fn resolve(
 ) -> Result<i32> {
     let reply = read_body(args.body)?;
     let ask = reply.is_none() && !args.confirmation.yes;
-    let comment = args.comment;
-    let action = thread(comment, reply, Some(true));
+    let post = args.post;
+    let action = thread(post, reply, Some(true));
     let kind = ItemKind::Pr;
     let outcome = "Thread resolved";
     if !ask {
@@ -38,16 +35,16 @@ pub(super) async fn resolve(
     }
     action.validate(kind)?;
     let (target, item) = item_target(ctx, args.item, move |target, item| {
-        client::review_thread(target, item, comment)
+        client::review_thread(target, item, post)
     })
     .await?;
-    confirm_unanswered(ctx, target.clone(), item.clone(), comment).await?;
+    confirm_unanswered(ctx, target.clone(), item.clone(), post).await?;
     super::act_in(ctx, target, item, kind, action, outcome).await
 }
 
-pub(super) fn thread(comment: CommentId, reply: Option<String>, resolve: Option<bool>) -> Action {
+pub(super) fn thread(post: u32, reply: Option<String>, resolve: Option<bool>) -> Action {
     Action::Thread(ThreadChange {
-        comment,
+        thread: ThreadTarget::Post(post),
         reply,
         resolve,
     })
@@ -59,9 +56,9 @@ async fn confirm_unanswered(
     ctx: &Context,
     target: crate::protocol::RepoTarget,
     item: Option<ItemInput>,
-    comment: CommentId,
+    post: u32,
 ) -> Result<()> {
-    let read = client::review_thread(target, item, comment).send(&ctx.paths);
+    let read = client::review_thread(target, item, post).send(&ctx.paths);
     let thread = ctx.progress("Reading thread", read).await?;
     if thread.replies == 0 {
         ensure!(

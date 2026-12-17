@@ -7,13 +7,10 @@ use crate::{
         BodyArgs,
         changes::{AttachArgs, EditArgs, PrChanges},
     },
-    forge::{
-        items::{
-            action::{Action, Edit, MilestoneChange},
-            attach::Attachment,
-            comment::CommentEdit,
-        },
-        numbers::CommentId,
+    forge::items::{
+        action::{Action, Edit, MilestoneChange},
+        attach::Attachment,
+        comment::CommentEdit,
     },
 };
 use shoal_forge::items::attach;
@@ -50,7 +47,7 @@ pub(super) fn edit_fields(edit: EditArgs) -> Result<Edit> {
 pub(super) fn comment(
     body: BodyArgs,
     files: AttachArgs,
-    edit: Option<CommentId>,
+    edit: Option<u32>,
     posted: &'static str,
 ) -> Result<(Action, &'static str)> {
     let (body, attachments) = read_content(body, files)?;
@@ -58,9 +55,9 @@ pub(super) fn comment(
         body.is_some() || !attachments.is_empty(),
         "a comment needs --body, --body-file or --attach"
     );
-    if let Some(comment) = edit {
+    if let Some(post) = edit {
         let edit = CommentEdit {
-            comment,
+            post,
             body,
             attachments,
         };

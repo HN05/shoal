@@ -14,10 +14,7 @@ use crate::{
         merging::Merging,
         milestone::MilestoneRequests,
         reaction::{ReactionRequests, Subject},
-        review::{
-            SubmitSteps,
-            thread::{ThreadRequests, ThreadSteps},
-        },
+        review::{SubmitSteps, thread::ThreadSteps},
     },
     transport::{
         account::Account,
@@ -324,7 +321,7 @@ impl ForgeRepo {
         match action {
             Action::Thread(change) => {
                 let number = PullNumber::new(current.item.number);
-                let thread = self.thread(account, number, change.comment).await?;
+                let thread = self.targeted_thread(account, number, change.thread).await?;
                 self.plan_thread(number, &thread, change)
             }
             Action::Edit(edit) => {

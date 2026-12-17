@@ -118,28 +118,34 @@ fn numbered_comments_name_their_posts() {
         submitted_at: "2026-12-03T10:00:00Z".into(),
         commit: None,
         body: String::new(),
-        comments: vec![ReviewComment {
-            id: CommentId::new(7),
-            post: None,
-            thread: CommentId::new(7),
-            author: "grace".into(),
-            created_at: "2026-12-03T10:00:00Z".into(),
-            path: "src/main.rs".into(),
-            line: Some(42),
-            body: "Rename this.".into(),
-            resolved: None,
-            resolver: None,
-            reactions: Vec::new(),
-        }],
+        comments: [(7, "2026-12-03T09:00:00Z"), (8, "2026-12-03T09:30:00Z")]
+            .map(|(id, created_at)| ReviewComment {
+                id: CommentId::new(id),
+                post: None,
+                thread: CommentId::new(7),
+                author: "grace".into(),
+                created_at: created_at.into(),
+                path: "src/main.rs".into(),
+                line: Some(42),
+                body: format!("Comment {id}."),
+                resolved: None,
+                resolver: None,
+                reactions: Vec::new(),
+            })
+            .into(),
     }]);
     pull.number_posts();
     let text = plain(&view(PR, ItemKind::Pr, pull));
     assert!(
-        text.contains("  ada · 2026-12-01T10:00:00Z · post2 · comment 1\n"),
+        text.contains("  ada · 2026-12-01T10:00:00Z · post2\n"),
         "{text}"
     );
     assert!(
-        text.contains("    src/main.rs:42 · grace · 2026-12-03T10:00:00Z · post3 · comment 7\n"),
+        text.contains("    src/main.rs:42 · grace · 2026-12-03T09:00:00Z · post3\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("2026-12-03T09:30:00Z · post4 in the thread of post3\n"),
         "{text}"
     );
 }

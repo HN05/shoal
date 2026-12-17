@@ -2,11 +2,13 @@ use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{items::attach::Attachment, numbers::CommentId};
+use crate::items::attach::Attachment;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentEdit {
-    pub comment: CommentId,
+    /// The post of the issue or PR, numbered as
+    /// [`Details::number_posts`](crate::activity::view::Details::number_posts) does.
+    pub post: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

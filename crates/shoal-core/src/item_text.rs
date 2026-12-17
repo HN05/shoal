@@ -1,4 +1,4 @@
-use std::fmt::Write as _;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 use crate::forge::{
     activity::{
@@ -13,6 +13,7 @@ use crate::forge::{
         job_failure::{FailedTests, JobEnding},
     },
     items::{reaction::Reaction, reference::ItemRef},
+    numbers::CommentId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,11 +177,10 @@ impl<P: Paint> Text<'_, P> {
             self.line(&format!("Comments: {}", comments.len()));
             for comment in comments {
                 self.line(&format!(
-                    "  {} · {}{} · comment {}",
+                    "  {} · {} · {}",
                     comment.author,
                     comment.created_at,
-                    post_label(comment.post),
-                    comment.id
+                    comment_label(comment.post, comment.id)
                 ));
                 self.indented(&comment.body, 4);
                 self.reactions(&comment.reactions, 4);
@@ -189,8 +189,12 @@ impl<P: Paint> Text<'_, P> {
         if let Some(reviews) = &details.reviews {
             self.blank();
             self.line(&format!("Reviews:  {}", reviews.len()));
+            let thread_posts: BTreeMap<CommentId, u32> = (reviews.iter())
+                .flat_map(|review| &review.comments)
+                .filter_map(|comment| Some((comment.id, comment.post?)))
+                .collect();
             for review in reviews {
-                self.review(review);
+                self.review(review, &thread_posts);
             }
         }
     }
@@ -272,7 +276,9 @@ impl<P: Paint> Text<'_, P> {
         }
     }
 
-    fn review(&mut self, review: &Review) {
+    /// `posts` holds the post number of each review comment that has one,
+    /// so that a reply names its thread by the thread's first post.
+    fn review(&mut self, review: &Review, posts: &BTreeMap<CommentId, u32>) {
         let commit = (review.commit.as_ref()).map_or_else(String::new, |commit| {
             format!(" · commit {}", commit.short())
         });
@@ -283,9 +289,10 @@ impl<P: Paint> Text<'_, P> {
         self.indented(&review.body, 4);
         for comment in &review.comments {
             let line = (comment.line).map_or_else(String::new, |line| format!(":{line}"));
-            let thread = match comment.thread == comment.id {
-                true => String::new(),
-                false => format!(" in thread {}", comment.thread),
+            let thread = match (comment.thread == comment.id, posts.get(&comment.thread)) {
+                (true, _) => String::new(),
+                (false, Some(first)) => format!(" in the thread of post{first}"),
+                (false, None) => format!(" in thread {}", comment.thread),
             };
             let resolved = match comment.resolved {
                 Some(true) => " · resolved",
@@ -293,12 +300,11 @@ impl<P: Paint> Text<'_, P> {
                 None => "",
             };
             self.line(&format!(
-                "    {}{line} · {} · {}{} · comment {}{thread}{resolved}",
+                "    {}{line} · {} · {} · {}{thread}{resolved}",
                 comment.path,
                 comment.author,
                 comment.created_at,
-                post_label(comment.post),
-                comment.id
+                comment_label(comment.post, comment.id)
             ));
             self.indented(&comment.body, 6);
             self.reactions(&comment.reactions, 6);
@@ -327,8 +333,13 @@ impl<P: Paint> Text<'_, P> {
     }
 }
 
-fn post_label(post: Option<u32>) -> String {
-    post.map_or_else(String::new, |post| format!(" · post{post}"))
+/// A comment by its post, which commands take, or by the forge's ID where
+/// a partial read left the posts unnumbered.
+fn comment_label(post: Option<u32>, id: CommentId) -> String {
+    match post {
+        Some(post) => format!("post{post}"),
+        None => format!("comment {id}"),
+    }
 }
 
 fn reactions_text(reactions: &[Reaction], emoji: bool) -> String {

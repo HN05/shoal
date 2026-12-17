@@ -137,7 +137,7 @@ async fn a_post_in_the_finding_replies_in_its_forge_thread() {
         .map(|change| change.reply.as_deref())
         .collect();
     assert_eq!(replies, [Some("**the user**: Only on empty input?")]);
-    assert_eq!(changes[0].comment, CommentId::new(10));
+    assert_eq!(changes[0].thread, ThreadTarget::Comment(CommentId::new(10)));
 }
 
 #[tokio::test]
