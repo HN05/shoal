@@ -60,6 +60,20 @@ pub(super) async fn acquire(
     )
 }
 
+/// The thread `thread` a hold command names, refused beside a selected
+/// space: the thread's selector names its space, as `s3/t2` does.
+pub(super) fn thread_alone(
+    space: Option<&SpaceSelector>,
+    thread: ThreadNumber,
+) -> Result<ThreadNumber> {
+    ensure!(
+        space.is_none(),
+        "--space, --pr and --issue select a space's own hold; name the thread with its \
+         space instead, as s3/t2 does, and drop the space selection"
+    );
+    Ok(thread)
+}
+
 /// Keep `thread` whatever its holders, as the caller's hold.
 pub(super) async fn hold_thread(
     ctx: &CommandContext<AcquireHoldArgs>,
@@ -172,3 +186,6 @@ fn render(holds: &[SpaceHold]) {
 pub(super) fn listing() -> Acting {
     Acting::request(crate::client::leases::holds)
 }
+
+#[cfg(test)]
+mod tests;

@@ -41,8 +41,9 @@ pub(super) async fn acquire(
     if let AcquireKind::Hold(args) = &kind
         && let Some(thread) = &args.thread
     {
+        let thread = super::holds::thread_alone(space.as_ref(), *thread)?;
         let reason = args.reason.clone();
-        return super::holds::hold_thread(&ctx.typed(args), *thread, reason).await;
+        return super::holds::hold_thread(&ctx.typed(args), thread, reason).await;
     }
     let holds = matches!(kind, AcquireKind::Hold(_));
     let workspace = select_target(&ctx, acquiring(&kind), holds, space).await?;
@@ -200,7 +201,8 @@ pub(super) async fn release(
     if let Some(ReleaseKind::Hold(args)) = &kind
         && let Some(thread) = &args.thread
     {
-        return super::holds::release_thread(&ctx.typed(args), *thread).await;
+        let thread = super::holds::thread_alone(space.as_ref(), *thread)?;
+        return super::holds::release_thread(&ctx.typed(args), thread).await;
     }
     let holds = matches!(kind, Some(ReleaseKind::Hold(_)));
     let workspace = select_target(&ctx, releasing(kind.as_ref()), holds, space).await?;
