@@ -112,12 +112,17 @@ enum Reviewed {
 }
 
 async fn select(ctx: &Context, space: Option<SpaceSelector>) -> Result<Reviewed> {
-    let selected = ui::select_space(ctx, space, Fallback::Picker(&showing())).await?;
+    let selected = selected(ctx, space).await?;
     let found = crate::client::spaces::present_space(&ctx.paths, &selected, Question::Read).await?;
     Ok(match found.filter(|space| space.worktree().is_none()) {
         Some(chat) => Reviewed::Chat(Box::new(chat)),
         None => Reviewed::Workspace(selected),
     })
+}
+
+/// The space `space` names, else the one this runs in, else one picked.
+async fn selected(ctx: &Context, space: Option<SpaceSelector>) -> Result<SpaceSelector> {
+    ui::select_space(ctx, space, Fallback::Picker(&showing())).await
 }
 
 /// The running chat `space` names, else the chat this runs in when `space`

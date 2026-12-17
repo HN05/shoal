@@ -3,13 +3,13 @@ use crate::cli::{
     context::CommandContext,
     leaf::{Effect, LeafCommand},
 };
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use crate::client::reviews;
 use crate::reviews::{Publication, Review};
 use shoal_protocol::space_names::SpaceSelector;
 
-use super::{Numbered, Reviewed};
+use super::Numbered;
 
 /// Publish `review`, else the newest review of the space named or this
 /// runs in, a chat's that of its linked PRs, with the rest of its series.
@@ -26,14 +26,7 @@ pub(super) async fn publish(
 ) -> Result<i32> {
     let publishing = match review {
         Some(review) => reviews::publish(review.workspace, Some(review.number)),
-        None => match super::select(ctx, space).await? {
-            Reviewed::Workspace(workspace) => reviews::publish(workspace, None),
-            Reviewed::Chat(chat) => {
-                let newest = (super::chat_reviews(ctx, &chat).await?.into_iter().next())
-                    .with_context(|| format!("{} has no reviews to publish", chat.name))?;
-                reviews::publish(SpaceSelector::id(&newest.workspace_id), Some(newest.number))
-            }
-        },
+        None => reviews::publish(super::selected(ctx, space).await?, None),
     };
     let published = publishing.send(&ctx.paths).await?;
     let lines: Vec<String> = published.iter().map(published_line).collect();

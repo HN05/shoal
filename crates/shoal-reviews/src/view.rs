@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{repository::Selector, space_names::SpaceSelector};
 use shoal_refs::CommitId;
@@ -8,7 +9,9 @@ use shoal_refs::CommitId;
 use crate::{
     Reviews,
     daemon::Daemon,
-    reviews::{Review, ReviewId},
+    forge::items::reference::ItemRef,
+    model::SpaceLinks,
+    reviews::{Review, ReviewId, ReviewTarget},
     store,
 };
 
@@ -33,6 +36,40 @@ impl Reviews {
         })?;
         annotate(daemon, std::slice::from_mut(&mut review)).await;
         Ok(review)
+    }
+
+    /// The newest review of the space `selector` names: a workspace's own,
+    /// else, for a chat, the newest review of a PR the chat links in a
+    /// workspace `caller` controls.
+    pub async fn newest(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        selector: &SpaceSelector,
+    ) -> Result<ReviewId> {
+        let space = daemon.spaces().selected_space(selector).await?;
+        if space.worktree().is_some() {
+            return Ok(self.latest(daemon, selector).await?.id);
+        }
+        let state = self.store.state();
+        let workspaces = (self.records.spaces()).workspaces(&state, space.repository_id());
+        let records = self.records.clone();
+        let reviews = (self.store)
+            .read(move |db| store::list(db, &*records, &workspaces))
+            .await?;
+        for review in of_linked_prs(&reviews, &space.links) {
+            if daemon
+                .scope()
+                .controls(caller, &review.workspace_id)
+                .await?
+            {
+                return Ok(review.id);
+            }
+        }
+        bail!(
+            "{} has no reviews of the PRs it links that it may publish",
+            space.name
+        )
     }
 
     pub async fn workspaces(
@@ -133,6 +170,16 @@ pub(crate) async fn annotate(daemon: &dyn Daemon, reviews: &mut [Review]) {
 /// A review of one commit of a series asked for the series' last commit.
 fn is_outdated(review: &Review, head: &CommitId) -> bool {
     review.asked_head() != Some(head)
+}
+
+/// The reviews among `reviews` of a PR that `links` holds, in their order.
+fn of_linked_prs<'a>(
+    reviews: &'a [Review],
+    links: &'a SpaceLinks,
+) -> impl Iterator<Item = &'a Review> {
+    let linked = |url: &ItemRef| links.prs.iter().any(|pr| pr.url == *url);
+    (reviews.iter())
+        .filter(move |review| matches!(&review.target, ReviewTarget::Pr { url, .. } if linked(url)))
 }
 
 #[cfg(test)]

@@ -43,3 +43,34 @@ async fn a_review_is_found_by_its_number_once_its_workspace_becomes_a_chat() {
     let found = (fixture.reviews).by_number(&*fixture.daemon, &chat, 1);
     assert_eq!(found.await.unwrap(), id);
 }
+
+#[test]
+fn a_chat_publishes_reviews_of_the_prs_it_links_newest_first() {
+    let linked = "https://forge.example/team/repo/pulls/7";
+    let of_pr = |id: i64, url: &str| {
+        let mut review = review("b", None);
+        review.id = ReviewId(id);
+        review.target = serde_json::from_value(serde_json::json!({
+            "kind": "pr", "url": url, "head": "topic", "base": "main", "publish": false,
+        }))
+        .unwrap();
+        review
+    };
+    let reviews = vec![
+        review("b", None),
+        of_pr(3, "https://forge.example/team/repo/pulls/8"),
+        of_pr(2, linked),
+        of_pr(1, linked),
+    ];
+    let links = SpaceLinks {
+        prs: vec![crate::model::LinkedItem {
+            url: linked.parse().unwrap(),
+            title: None,
+        }],
+        ..SpaceLinks::default()
+    };
+    let ids: Vec<ReviewId> = of_linked_prs(&reviews, &links)
+        .map(|review| review.id)
+        .collect();
+    assert_eq!(ids, [ReviewId(2), ReviewId(1)]);
+}

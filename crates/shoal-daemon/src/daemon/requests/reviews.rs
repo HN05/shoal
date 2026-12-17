@@ -94,7 +94,7 @@ pub(super) async fn handle(
                 let workspace = named(workspace)?;
                 let id = match number {
                     Some(number) => reviews.by_number(daemon, &workspace, number).await?,
-                    None => reviews.latest(daemon, &workspace).await?.id,
+                    None => reviews.newest(daemon, caller, &workspace).await?,
                 };
                 let mut seen = Vec::new();
                 for review in reviews.publish(daemon, id).await? {
