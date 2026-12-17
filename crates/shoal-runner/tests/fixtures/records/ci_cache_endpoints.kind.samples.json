@@ -1,0 +1,6 @@
+[
+  {
+    "port": 4100,
+    "secret": "kept-secret"
+  }
+]

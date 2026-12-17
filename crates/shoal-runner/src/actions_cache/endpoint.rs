@@ -1,25 +1,20 @@
-//! Where the machine's cache server listens and the secret its jobs'
-//! proxies sign with, kept across restarts so that a job the daemon left
-//! running still reaches the next daemon's server.
 use std::{
-    fmt, fs,
-    io::{ErrorKind, Write as _},
+    fmt,
     net::{Ipv4Addr, SocketAddr},
-    os::unix::fs::OpenOptionsExt,
-    path::Path,
 };
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use hmac::{Hmac, KeyInit, Mac};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use tokio::net::TcpListener;
 
-const FILE: &str = "actions-cache.json";
+pub mod records;
 
 /// The secret a job's cache proxy signs its requests with.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Secret(String);
 
@@ -51,7 +46,8 @@ impl fmt::Debug for Secret {
 
 /// The server's address on the loopback interface, which only the jobs'
 /// proxies on this machine reach, and their secret.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Endpoint {
     pub port: u16,
     pub secret: Secret,
@@ -66,12 +62,10 @@ impl Endpoint {
     }
 }
 
-/// A listener for the cache server, on the port and with the secret the
-/// state directory `state` kept, else on a free port with a new secret,
-/// which it then keeps.
-pub async fn bind(state: &Path) -> Result<(TcpListener, Endpoint)> {
-    let path = state.join(FILE);
-    let kept = read(&path)?;
+/// A listener for the cache server on the port of the endpoint the store
+/// `kept`, which a job the daemon left running still reaches, else on a
+/// free port. The endpoint keeps the kept secret, or gets a new one.
+pub async fn bind(kept: Option<Endpoint>) -> Result<(TcpListener, Endpoint)> {
     if let Some(kept) = kept.clone()
         && let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, kept.port)).await
     {
@@ -82,29 +76,7 @@ pub async fn bind(state: &Path) -> Result<(TcpListener, Endpoint)> {
         port: listener.local_addr()?.port(),
         secret: kept.map_or_else(Secret::generate, |kept| kept.secret),
     };
-    write(&path, &endpoint)?;
     Ok((listener, endpoint))
-}
-
-fn read(path: &Path) -> Result<Option<Endpoint>> {
-    match fs::read(path) {
-        Ok(text) => Ok(serde_json::from_slice(&text).ok()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error).with_context(|| format!("read {}", path.display())),
-    }
-}
-
-/// Written readable by the user alone, as it holds the secret.
-fn write(path: &Path, endpoint: &Endpoint) -> Result<()> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)
-        .with_context(|| format!("write {}", path.display()))?;
-    file.write_all(&serde_json::to_vec(endpoint)?)?;
-    Ok(())
 }
 
 #[cfg(test)]

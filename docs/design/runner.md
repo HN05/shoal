@@ -296,9 +296,9 @@ a request only from the claim of that run whose secret signed it. A container
 that reaches the server directly therefore cannot name another job, even one
 of another forge with the same repository path and run ID. A host job runs as
 the user and could read any job's configuration: its isolation is the user's
-account, as for every other file it writes. The port and the server's secret
-outlive a restart, so a job the daemon left running reaches the next daemon's
-server.
+account, as for every other file it writes. The runner's records keep the port
+and the server's secret across a restart, so a job the daemon left running
+reaches the next daemon's server.
 
 Entries are scoped by the ref of the job's run, as GitHub scopes them. A job
 restores its own ref's entries, then the default branch's, and saves under

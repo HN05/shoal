@@ -33,7 +33,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Serve the cache protocol to this machine's jobs until the daemon stops.
 pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
-    let (listener, endpoint) = match endpoint::bind(&runner.paths.state).await {
+    let (listener, endpoint) = match listen(&runner).await {
         Ok(bound) => bound,
         Err(error) => {
             log!("actions cache: jobs get no cache: {error:#}");
@@ -42,6 +42,21 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
     };
     runner.actions_cache.publish(endpoint.clone());
     accept(&runner, &daemon, &endpoint, &listener).await;
+}
+
+/// Listen where the store says the server listened before, and keep where
+/// it listens now.
+async fn listen(runner: &Runner) -> Result<(TcpListener, Endpoint)> {
+    let kept = endpoint::records::kept(&runner.store.state());
+    let (listener, endpoint) = endpoint::bind(kept).await?;
+    let listening = endpoint.clone();
+    (runner.store)
+        .write(move |tx| {
+            endpoint::records::keep(tx, &listening);
+            Ok(())
+        })
+        .await?;
+    Ok((listener, endpoint))
 }
 
 async fn accept(
