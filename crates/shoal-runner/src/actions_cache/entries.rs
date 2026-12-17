@@ -1,6 +1,10 @@
 //! A repository's `actions/cache` entries, a directory each: its record
 //! and its archive.
-use std::{fs, io::ErrorKind, path::PathBuf};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use shoal_core::fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically};
@@ -91,8 +95,7 @@ impl Entries {
         let (upload, archive) = (self.upload(id), self.archive(id));
         match fs::rename(&upload, &archive) {
             Ok(()) => {}
-            // An archive of no bytes gets no chunk.
-            Err(error) if error.kind() == ErrorKind::NotFound => fs::write(&archive, [])?,
+            Err(error) if error.kind() == ErrorKind::NotFound => ensure_archive(&archive)?,
             Err(error) => {
                 return Err(error).with_context(|| format!("commit {}", upload.display()));
             }
@@ -129,6 +132,21 @@ impl Entries {
 
     pub(super) fn entry_dir(&self, id: EntryId) -> PathBuf {
         self.dir.join(id.get().to_string())
+    }
+}
+
+/// Create an empty `archive` unless one exists: an archive of no bytes
+/// gets no chunk, and a commit retried after its rename already moved the
+/// upload there.
+fn ensure_archive(archive: &Path) -> Result<()> {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(archive)
+    {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("create {}", archive.display())),
     }
 }
 

@@ -36,6 +36,20 @@ fn an_upload_without_chunks_commits_an_empty_archive() {
 }
 
 #[test]
+fn a_commit_retried_after_its_rename_keeps_the_archive() {
+    let root = tempfile::tempdir().unwrap();
+    let entries = Entries::new(root.path().to_owned());
+    let id = entries.reserve(&reserved()).unwrap();
+    fs::write(entries.upload(id), b"archive").unwrap();
+    // A crash after the rename leaves the archive in place, the entry
+    // incomplete.
+    fs::rename(entries.upload(id), entries.archive(id)).unwrap();
+    entries.commit(id, reserved()).unwrap();
+    assert!(entries.read(id).unwrap().unwrap().complete);
+    assert_eq!(fs::read(entries.archive(id)).unwrap(), b"archive");
+}
+
+#[test]
 fn a_use_is_recorded_and_a_deleted_entry_is_gone() {
     let root = tempfile::tempdir().unwrap();
     let entries = Entries::new(root.path().to_owned());
