@@ -13,9 +13,8 @@ use crate::{
 
 impl Ranking for Recorded {
     /// The queue's waiting entries and the pooled starts a test offers,
-    /// with no space ranked of its own, nothing waiting on anything and no
-    /// PR conflicting, which the stand-in records none of. Its work waits
-    /// for a seed build while a test says so.
+    /// with no space ranked of its own, nothing waiting on anything, no PR
+    /// conflicting and no seed build, which the stand-in records none of.
     fn ranking_snapshot(&self) -> BoxFuture<'_, Result<Snapshot>> {
         let agents = self.service();
         Box::pin(async move {
@@ -23,7 +22,7 @@ impl Ranking for Recorded {
             let state = agents.store.state();
             let lookups = Lookups {
                 conflicting: &|_| Ok(false),
-                awaits_seed_build: &|_, _| Ok(self.awaits_seed_build()),
+                awaits_seed_build: &|_, _| Ok(false),
             };
             let entries = waiting(&state, &HashMap::new(), &lookups, &oneshots)?;
             let offers = self.pool_offers.lock().unwrap().clone();

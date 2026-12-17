@@ -184,15 +184,9 @@ pub(crate) struct State {
     pub(crate) attested: Mutex<Vec<shoal_daemon_base::attestations::Attestable>>,
     /// The commit a run that starts now attests, once a test sets one.
     pub(crate) attested_head: Mutex<Option<shoal_refs::CommitId>>,
-    /// Whether the queue's work waits for a seed build.
-    pub(crate) seed_building: std::sync::atomic::AtomicBool,
 }
 
 impl Recorded {
-    fn awaits_seed_build(&self) -> bool {
-        self.seed_building.load(std::sync::atomic::Ordering::SeqCst)
-    }
-
     fn find(&self, id: &SpaceId) -> Option<Space> {
         let spaces = self.spaces.lock().unwrap();
         spaces.iter().find(|space| space.id == *id).cloned()
