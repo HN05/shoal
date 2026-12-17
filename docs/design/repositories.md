@@ -326,7 +326,8 @@ daemon decides the work that ranking looked up and wakes the queue when an
 answer changes. Until the task decides, the work waits, so it never starts
 from a snapshot the build is about to replace. A failed decision lets the
 work start. A new build, a published snapshot or a failed build makes every
-answer of the repository stale, and the task decides each again. Answers
+answer of the repository stale, and the task decides each again. So does
+a minute's age, since a named revision may move while a build runs. Answers
 nobody looked up for a while go.
 
 ### Cloning into a new workspace

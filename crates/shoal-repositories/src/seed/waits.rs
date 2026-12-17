@@ -5,6 +5,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -35,27 +36,37 @@ pub(crate) fn awaits_build(
     shares_inputs(from_pending) && !from_snapshots.iter().any(shares_inputs)
 }
 
+/// How long a decision stands while its seed's generation stays. A named
+/// revision may move meanwhile, which no generation follows.
+const DECISION_LIFETIME: Duration = Duration::from_secs(60);
+
+/// A consumer's decision: the generation of its repository's seed and the
+/// time it was made at, and whether the consumer waits.
+type Decision = (u64, Instant, bool);
+
 /// What the daemon decided about each consumer, by the generation of its
 /// repository's seed it decided under. A seed's generation moves whenever
 /// its snapshots or its pending build may have changed.
 #[derive(Debug, Default)]
 pub(crate) struct SeedWaits {
-    decided: HashMap<Consumer, (u64, bool)>,
+    decided: HashMap<Consumer, Decision>,
     generations: HashMap<RepositoryId, u64>,
     /// The consumers to decide under their repository's current generation.
     due: HashSet<Consumer>,
 }
 
 impl SeedWaits {
-    /// Whether `consumer` waits, as last decided, marking it due when that
-    /// decision predates its seed's generation; none before any decision.
-    pub(crate) fn lookup(&mut self, consumer: Consumer) -> Option<bool> {
+    /// Whether `consumer` waits, as last decided, marking it due at `now`
+    /// when that decision predates its seed's generation or outlived
+    /// [`DECISION_LIFETIME`]; none before any decision.
+    pub(crate) fn lookup(&mut self, consumer: Consumer, now: Instant) -> Option<bool> {
         let generation = self.generation(&consumer.0);
         let decided = self.decided.get(&consumer).copied();
-        if decided.is_none_or(|(at, _)| at < generation) {
+        let stale = |(of, at, _): Decision| of < generation || now >= at + DECISION_LIFETIME;
+        if decided.is_none_or(stale) {
             self.due.insert(consumer);
         }
-        decided.map(|(_, awaits)| awaits)
+        decided.map(|(_, _, awaits)| awaits)
     }
 
     /// Move the repository's generation on, so each consumer is decided
@@ -66,7 +77,7 @@ impl SeedWaits {
         *generation += 1;
         let current = *generation;
         self.decided
-            .retain(|(of, _), (at, _)| of != repository || *at + 1 >= current);
+            .retain(|(of, _), (at, _, _)| of != repository || *at + 1 >= current);
     }
 
     /// The consumers due, each with the generation to decide it under.
@@ -80,16 +91,21 @@ impl SeedWaits {
             .collect()
     }
 
-    /// Keep that `consumer` `awaits` under `generation`, unless the
-    /// generation moved on meanwhile. Returns whether that changes what a
-    /// lookup answers, where an undecided consumer waits.
-    pub(crate) fn record(&mut self, consumer: Consumer, generation: u64, awaits: bool) -> bool {
+    /// Keep that `consumer` `awaits` under `generation` from `now`, unless
+    /// the generation moved on meanwhile. Returns whether that changes what
+    /// a lookup answers, where an undecided consumer waits.
+    pub(crate) fn record(
+        &mut self,
+        consumer: Consumer,
+        (generation, now): (u64, Instant),
+        awaits: bool,
+    ) -> bool {
         if generation < self.generation(&consumer.0) {
             self.due.insert(consumer);
             return false;
         }
-        let previous = self.decided.insert(consumer, (generation, awaits));
-        previous.is_none_or(|(_, was)| was) != awaits
+        let previous = self.decided.insert(consumer, (generation, now, awaits));
+        previous.is_none_or(|(_, _, was)| was) != awaits
     }
 
     pub(crate) fn has_due(&self) -> bool {

@@ -1,11 +1,11 @@
-use std::{collections::HashSet, fs};
+use std::{collections::HashSet, fs, time::Instant};
 
 use shoal_core::{
     presets::Preset,
     test_support::{commit, install_test_script, repository},
 };
 
-use super::{SeedWaits, awaits_build};
+use super::{DECISION_LIFETIME, SeedWaits, awaits_build};
 use crate::{seed::build::Build, stand_in::Fixture};
 
 fn changed(files: &[&str]) -> HashSet<String> {
@@ -45,36 +45,55 @@ fn consumer(revision: &str) -> (shoal_ids::repository_ids::RepositoryId, Option<
 #[test]
 fn a_decision_stands_until_its_seed_moves_on_and_is_then_due_again() {
     let mut waits = SeedWaits::default();
-    assert_eq!(waits.lookup(consumer("a")), None);
+    let now = Instant::now();
+    assert_eq!(waits.lookup(consumer("a"), now), None);
     let due = waits.take_due();
     assert_eq!(due, [(consumer("a"), 0)]);
     // An undecided consumer waits already.
-    assert!(!waits.record(consumer("a"), 0, true));
-    assert_eq!(waits.lookup(consumer("a")), Some(true));
+    assert!(!waits.record(consumer("a"), (0, now), true));
+    assert_eq!(waits.lookup(consumer("a"), now), Some(true));
     assert!(!waits.has_due());
 
     waits.forget(&"repo".into());
     // The stale decision answers meanwhile.
-    assert_eq!(waits.lookup(consumer("a")), Some(true));
+    assert_eq!(waits.lookup(consumer("a"), now), Some(true));
     let due = waits.take_due();
     assert_eq!(due, [(consumer("a"), 1)]);
     // A decision made under a generation that moved on is due again.
     waits.forget(&"repo".into());
-    assert!(!waits.record(consumer("a"), 1, false));
+    assert!(!waits.record(consumer("a"), (1, now), false));
     assert_eq!(waits.take_due(), [(consumer("a"), 2)]);
-    assert!(waits.record(consumer("a"), 2, false));
-    assert_eq!(waits.lookup(consumer("a")), Some(false));
+    assert!(waits.record(consumer("a"), (2, now), false));
+    assert_eq!(waits.lookup(consumer("a"), now), Some(false));
+}
+
+#[test]
+fn a_decision_is_due_again_once_it_outlives_its_lifetime() {
+    let mut waits = SeedWaits::default();
+    let decided = Instant::now();
+    waits.lookup(consumer("a"), decided);
+    waits.take_due();
+    waits.record(consumer("a"), (0, decided), false);
+
+    let soon = decided + DECISION_LIFETIME / 2;
+    assert_eq!(waits.lookup(consumer("a"), soon), Some(false));
+    assert!(!waits.has_due());
+    // A named revision may have moved by then.
+    let later = decided + DECISION_LIFETIME;
+    assert_eq!(waits.lookup(consumer("a"), later), Some(false));
+    assert_eq!(waits.take_due(), [(consumer("a"), 0)]);
 }
 
 #[test]
 fn a_consumer_nobody_looked_up_for_a_generation_is_forgotten() {
     let mut waits = SeedWaits::default();
-    waits.lookup(consumer("old"));
+    let now = Instant::now();
+    waits.lookup(consumer("old"), now);
     waits.take_due();
-    waits.record(consumer("old"), 0, true);
+    waits.record(consumer("old"), (0, now), true);
     waits.forget(&"repo".into());
     waits.forget(&"repo".into());
-    assert_eq!(waits.lookup(consumer("old")), None);
+    assert_eq!(waits.lookup(consumer("old"), now), None);
 }
 
 #[tokio::test]

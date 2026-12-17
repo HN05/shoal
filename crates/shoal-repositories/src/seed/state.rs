@@ -116,7 +116,7 @@ impl Seeds {
     /// wakes [`Self::waits_due`].
     pub(crate) fn lookup_wait(&self, consumer: (RepositoryId, Option<String>)) -> bool {
         let mut waits = self.waits.lock().expect("seed waits lock");
-        let awaits = waits.lookup(consumer);
+        let awaits = waits.lookup(consumer, std::time::Instant::now());
         if waits.has_due() {
             self.waits_due.notify_one();
         }
@@ -134,7 +134,7 @@ impl Seeds {
         awaits: bool,
     ) -> bool {
         let mut waits = self.waits.lock().expect("seed waits lock");
-        waits.record(consumer, generation, awaits)
+        waits.record(consumer, (generation, std::time::Instant::now()), awaits)
     }
 
     /// Resolves once a lookup found a consumer to decide since the last
