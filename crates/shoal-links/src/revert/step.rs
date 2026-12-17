@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use shoal_daemon_base::{
     log,
     operations::supervision::{Binding, RecordedStep},
@@ -23,7 +23,8 @@ impl Links {
         worker: String,
         event: RevertEvent,
     ) -> Result<RevertAction> {
-        let live = self.reverts.get(id)?;
+        let live =
+            (self.reverts.get(id)).with_context(|| format!("no worker carries out revert {id}"))?;
         let binding = Binding {
             claim: live.claim,
             worker,

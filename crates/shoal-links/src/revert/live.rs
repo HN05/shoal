@@ -1,58 +1,29 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
-};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
-use anyhow::{Context, Result};
 use shoal_daemon_base::{claims::ClaimId, operations::Operations};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::{OpenOutcome, revert::RevertAction},
     protocol::{Body, operations::OperationKind},
 };
-use shoal_store::operations::OperationId;
 
-#[derive(Default)]
-pub(crate) struct Active(Mutex<HashMap<OperationId, Arc<Live>>>);
+pub(crate) type Active = crate::operations::active::Active<Live>;
 
-impl Active {
-    pub(super) fn start(&self, id: OperationId, claim: ClaimId) -> Arc<Live> {
-        let live = Arc::new(Live {
-            claim,
-            opened: OnceLock::new(),
-            preparation: Mutex::default(),
-        });
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, live.clone());
-        live
-    }
-
-    pub(super) fn finish(&self, id: OperationId) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-    }
-
-    pub(super) fn get(&self, id: OperationId) -> Result<Arc<Live>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
-            .cloned()
-            .with_context(|| format!("no worker carries out revert {id}"))
-    }
-}
-
-pub(super) struct Live {
+pub(crate) struct Live {
     pub claim: ClaimId,
     pub opened: OnceLock<OpenOutcome>,
     preparation: Mutex<Option<String>>,
 }
 
 impl Live {
+    pub(super) fn of(claim: ClaimId) -> Self {
+        Self {
+            claim,
+            opened: OnceLock::new(),
+            preparation: Mutex::default(),
+        }
+    }
+
     pub fn answered(&self, body: &Body) {
         let preparation = match body {
             Body::WorkspaceStarted(started) => started.operation.clone(),

@@ -48,6 +48,7 @@ impl LinkOperation {
     }
 }
 
+pub(crate) mod active;
 pub(crate) mod resumed;
 
 #[cfg(test)]

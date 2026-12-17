@@ -31,7 +31,7 @@ impl RevertOwner {
         id: OperationId,
         claim: ClaimId,
     ) -> Arc<Self> {
-        let live = links.reverts.start(id, claim);
+        let live = links.reverts.start(id, Live::of(claim));
         Arc::new(Self {
             links: links.clone(),
             daemon,
