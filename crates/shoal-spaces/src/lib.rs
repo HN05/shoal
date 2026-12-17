@@ -61,6 +61,7 @@ mod operations;
 pub mod ownership;
 #[cfg(any(test, feature = "test-support"))]
 mod per_daemon;
+pub mod preparations;
 pub mod progress;
 pub mod quarantine;
 pub mod reads;
@@ -83,6 +84,8 @@ pub mod workspace;
 pub mod workspace_files;
 pub mod workspace_usage;
 
+#[cfg(test)]
+mod specs;
 #[cfg(test)]
 mod stand_in;
 

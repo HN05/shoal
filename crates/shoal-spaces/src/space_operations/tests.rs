@@ -1,17 +1,20 @@
 use super::*;
 use crate::conversions::steps::Step;
+use crate::preparations::record::PreparationState;
 use crate::time::UnixTime;
 use crate::transfer::MovePhase;
 
 /// The records of each kind of operation: the conversions, the moves under
-/// way and the moves that wait.
+/// way, the moves that wait and the preparations.
 fn records() -> Vec<SpaceOperation> {
     let conversions = crate::conversions::pending::tests::samples().into_iter();
     let moves = crate::spaces::export::records::tests::samples().into_iter();
     let waiting = crate::spaces::export::records::tests::waiting().into_iter();
+    let preparations = crate::preparations::tests::samples().into_iter();
     (conversions.map(SpaceOperation::Conversion))
         .chain(moves.map(|moved| SpaceOperation::Move(Box::new(moved))))
         .chain(waiting.map(|waits| SpaceOperation::Waiting(Box::new(waits))))
+        .chain(preparations.map(|preparing| SpaceOperation::Preparation(Box::new(preparing))))
         .collect()
 }
 
@@ -30,6 +33,10 @@ pub(super) fn operations() -> Vec<SpaceOperationRecord> {
                 SpaceOperation::Waiting(_) => {
                     (SpaceOperationKind::Move, MovePhase::Waiting.to_string())
                 }
+                SpaceOperation::Preparation(_) => (
+                    SpaceOperationKind::Preparation,
+                    PreparationState::Starting.to_string(),
+                ),
             };
             let space = SpaceId::from(format!("space-{index}"));
             let id = i64::try_from(index).unwrap() + 1;

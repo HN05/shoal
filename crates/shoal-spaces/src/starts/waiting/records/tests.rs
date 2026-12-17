@@ -4,7 +4,7 @@ use shoal_protocol::config::permissions::{PermissionKey, Permissions, Permission
 use super::*;
 
 /// Waiting preparations' steps, which take every part of their shape.
-fn steps() -> serde_json::Value {
+pub(crate) fn steps() -> serde_json::Value {
     json!([
         {
             "setup": true, "post_setup": true, "pr": "12",
@@ -106,7 +106,7 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
 /// permission key, then of spaces and none, across each shape of its agent
 /// and its other fields. The grant of `agent_tool_calls` comes last, after
 /// the samples the migration sample made before the key.
-fn vouched() -> impl Iterator<Item = serde_json::Value> {
+pub(crate) fn vouched() -> impl Iterator<Item = serde_json::Value> {
     let newest = PermissionKey::AgentToolCalls;
     let grants = (PermissionKey::ALL.iter())
         .filter(move |key| **key != newest)

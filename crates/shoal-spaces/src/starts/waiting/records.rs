@@ -141,17 +141,23 @@ impl From<StoredWait> for PreparationWait {
 /// The steps of a waiting preparation.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSteps {
-    setup: bool,
-    post_setup: bool,
+    pub(crate) setup: bool,
+    pub(crate) post_setup: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pr: Option<ItemInput>,
+    pub(crate) pr: Option<ItemInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    agent: Option<Box<QueuedLaunch>>,
+    pub(crate) agent: Option<Box<QueuedLaunch>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    waiting: Option<Box<QueuedLaunch>>,
+    pub(crate) waiting: Option<Box<QueuedLaunch>>,
 }
 
 impl StoredSteps {
+    /// The launch whose agent starts in the workspace: the one the
+    /// preparation queues, or else the one its caller starts itself.
+    pub(crate) fn launch(&self) -> Option<&QueuedLaunch> {
+        self.agent.as_deref().or(self.waiting.as_deref())
+    }
+
     /// Whether an agent they start comes from the launch of `firing`.
     fn launched_from(&self, firing: &FiringId) -> bool {
         [&self.agent, &self.waiting]
@@ -201,4 +207,4 @@ impl From<StoredSteps> for Preparation {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

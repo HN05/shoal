@@ -191,6 +191,14 @@ every worktree with a space that works there or holds it, every holder that
 no removal takes with its worktree, and each worktree that went in exactly
 one removal record.
 
+`crates/shoal-spaces/specs/preparations.qnt` models a workspace's
+[preparation](spaces.md#recorded-steps): its steps, the worker's reports,
+failures, cancels, daemon restarts, lost workers and their replacements,
+reports of a replaced worker and a workspace that becomes a chat. Its
+invariants keep a preparation to one queued agent,
+queue nothing after a recorded cancel, never queue an agent it also leaves
+waiting, and give a prepared workspace every step its request asked for.
+
 `crates/shoal-daemon/specs/machines.qnt` composes the operations that carry a
 space between machines: moves, packages on the hub, hand-overs and takeovers.
 It models one space on two machines and the hub, through link drops, daemon

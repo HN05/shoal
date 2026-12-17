@@ -160,11 +160,13 @@ impl Conversion {
             SpaceOperationKind::ToWorkspace => Step::ToWorkspace(operation.state()?),
             SpaceOperationKind::ToChat => Step::ToChat(operation.state()?),
             SpaceOperationKind::ToAgent => Step::ToAgent(operation.state()?),
-            SpaceOperationKind::Move => bail!("operation {} is no conversion", operation.id),
+            SpaceOperationKind::Move | SpaceOperationKind::Preparation => {
+                bail!("operation {} is no conversion", operation.id)
+            }
         };
         let (id, kind) = (operation.id, operation.kind);
         let SpaceOperation::Conversion(pending) = operation.record.clone() else {
-            bail!("the record of the {kind} operation {id} is a move's");
+            bail!("the record of the {kind} operation {id} is no conversion's");
         };
         if pending.kind() != kind {
             bail!(

@@ -84,6 +84,7 @@ states!(SpaceOperationKind {
     ToChat => "to_chat",
     ToAgent => "to_agent",
     Move => "move",
+    Preparation => "preparation",
 });
 states!(RepositoryOperationKind {
     Move => "move",
@@ -94,7 +95,7 @@ impl SpaceOperationKind {
     pub fn converts(self) -> bool {
         match self {
             Self::ToWorkspace | Self::ToChat | Self::ToAgent => true,
-            Self::Move => false,
+            Self::Move | Self::Preparation => false,
         }
     }
 }
