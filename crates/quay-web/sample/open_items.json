@@ -86,7 +86,12 @@
     "assignees": [],
     "milestone": null
    },
-   "spaces": [],
+   "spaces": [
+    {
+     "space_id": "s1",
+     "relation": "assigned"
+    }
+   ],
    "queued": [],
    "blocks": []
   }
@@ -107,7 +112,12 @@
     "assignees": [],
     "milestone": null
    },
-   "spaces": [],
+   "spaces": [
+    {
+     "space_id": "s3",
+     "relation": "assigned"
+    }
+   ],
    "queued": [],
    "blocks": []
   }

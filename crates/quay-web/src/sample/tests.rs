@@ -1,4 +1,5 @@
 use quay_core::{Msg, effects::DaemonEffect};
+use shoal_protocol::subscriptions::records::{LinkingSpace, OpenItem};
 
 use super::*;
 
@@ -45,4 +46,26 @@ fn open_items_come_only_for_their_repository() {
 
     assert!(records_for("r1") > 0);
     assert_eq!(records_for("r2"), 0);
+}
+
+#[test]
+fn an_open_item_names_the_spaces_the_sample_links_it_to() {
+    let sample = Sample::load().unwrap();
+    let linking = |open: &OpenItem| -> Vec<LinkingSpace> {
+        (sample.records.iter())
+            .filter_map(|record| match record {
+                Record::Link(link) if link.url == open.item.url => Some(LinkingSpace {
+                    space_id: link.space_id.clone(),
+                    relation: link.relation,
+                }),
+                _ => None,
+            })
+            .collect()
+    };
+
+    for record in &sample.open_items {
+        if let Record::OpenItem(open) = record {
+            assert_eq!(open.spaces, linking(open), "{}", open.item.title);
+        }
+    }
 }
