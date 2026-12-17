@@ -27,8 +27,6 @@ use crate::{
 };
 
 impl Links {
-    /// Record `issue` for the user's approval instead of opening it, in the
-    /// repository at the URL `repository` when it is not the space's.
     pub(crate) async fn propose_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -53,18 +51,14 @@ impl Links {
             follow_up: None,
         });
         let mut request = proposal(&space.id, Target::IssueOpen, ISSUE, specification);
-        // A chat without a repository proposes it for the one it acts in.
         request.repository_id = Some(space.repository_id().to_owned());
         self.record_proposal(daemon, request, ProposalKind::Issue, files)
             .await
     }
 
-    /// Open the proposed issue as the agent account, through the space while
-    /// it exists and otherwise through the repository, and post the findings
-    /// of its duplicates. The request keeps the issue once it is
-    /// posted and the work left after it, so approving again after a failure
-    /// finishes that work instead of opening another issue. Returns the issue
-    /// and whether it was linked.
+    /// The request keeps the issue once it is posted and the work left after
+    /// it, so approving again after a failure finishes that work instead of
+    /// opening another issue. Returns whether the issue was linked.
     pub(super) async fn open_proposed_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -126,8 +120,6 @@ impl Links {
         daemon.issue_blockers().change_issue_blockers(edit).await
     }
 
-    /// Post the issue, keep its URL and the edit that finishes it on the
-    /// request, and record it as the space's. Returns whether it was linked.
     async fn post_proposed_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -147,8 +139,6 @@ impl Links {
             .await)
     }
 
-    /// Comment the findings of the issue's duplicates, forgetting each once
-    /// it is posted.
     async fn post_findings(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -180,9 +170,8 @@ impl Links {
         Ok(())
     }
 
-    /// Record the opened issue as the space's and assign it when it was
-    /// proposed with `link`. The issue exists, so a failure only logs.
-    /// Returns whether it was linked.
+    /// The issue exists, so a failure only logs. Returns whether the issue
+    /// was linked.
     async fn record_proposed_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -190,11 +179,9 @@ impl Links {
         link: bool,
         item: &Item,
     ) -> bool {
-        // A chat without a repository records no items.
         let Some(space) = space.filter(|space| space.keeps_links()) else {
             return false;
         };
-        // Only a scoped caller proposes, and it acts as the agent account.
         let recorded = async {
             self.keep_created(daemon, &space.id, ItemKind::Issue, item, link, Actor::Agent)
                 .await
@@ -226,8 +213,6 @@ fn blocker_report(changed: Result<ChangedBlockers>, warnings: &mut Vec<String>) 
     lines
 }
 
-/// The branch and commit a space proposes an issue from: a workspace's; a
-/// chat works on neither.
 async fn proposed_from(space: &LinkSpace) -> Result<Option<ProposedAt>> {
     let Some(workspace) = space.worktree() else {
         return Ok(None);

@@ -1,4 +1,3 @@
-//! Moving stacked workspaces onto the branch their base's work merged into.
 use anyhow::{Result, ensure};
 use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 use shoal_daemon_base::signals::Wake;
@@ -27,10 +26,6 @@ use crate::{
 };
 
 impl Links {
-    /// Once every watched PR of `base` has merged, retarget the PRs of the
-    /// workspaces stacked on it that target the head branch of one of them
-    /// to the branch they merged into, stack them on
-    /// its own base, and queue a `base_merged` update for their next watch.
     /// A failed merge lookup returns its error as `Ok(Some(_))`: the base's
     /// cleanup waits for the next sweep without reporting a failure.
     pub async fn advance_stack(
@@ -74,7 +69,6 @@ impl Links {
         let Some(target) = merged_into(&pulls) else {
             return Ok(None);
         };
-        // A watched PR's head need not be the base workspace's branch.
         let merged_heads: Vec<BranchName> = pulls.into_iter().map(|pull| pull.head).collect();
         // Reload: they may have moved since. The caller holds the item claims of
         // those stacked when it read `base`, so one stacked since waits.
@@ -120,7 +114,6 @@ impl Links {
             .await
     }
 
-    /// The watched PRs `urls` of `base`, in order.
     async fn base_pulls(&self, base: &Workspace, urls: &[ItemRef]) -> Result<Vec<PullRequest>> {
         let mut pulls = Vec::new();
         for url in urls {
@@ -134,9 +127,6 @@ impl Links {
         Ok(pulls)
     }
 
-    /// Stack `stacked` past the base `restack` names: retarget its PRs that
-    /// still target a merged head, record its new base and queue a
-    /// `base_merged` update for its next watch.
     pub async fn restack(
         &self,
         daemon: &dyn Daemon,
@@ -173,8 +163,6 @@ impl Links {
             updates.push(base_merged_update(&url, restack, outcome));
         }
         self.ensure_base_unchanged(daemon, base, head).await?;
-        // Without a linked item to deliver an update with, its agent hears
-        // of the rebase as a message, queued with the base change.
         let message = updates.is_empty().then(|| base_merged_message(restack, ""));
         let stacked = Stacked {
             id: workspace.id,
@@ -195,9 +183,6 @@ impl Links {
         Ok(())
     }
 
-    /// Retarget a stacked PR that still targets the head branch of a merged
-    /// PR of the base; `None` when it targets another. Changed ownership or
-    /// base HEAD aborts the restack instead.
     async fn retarget_stacked(
         &self,
         daemon: &dyn Daemon,
@@ -241,9 +226,8 @@ impl Links {
         }))
     }
 
-    /// The daemon's check of `workspace`'s worktree, inspected under
-    /// `FileAccess::checked` since it may be in another directory than
-    /// the workspace the sweep is handling.
+    /// Under `FileAccess::checked`, since the worktree may be in another
+    /// directory than the workspace the sweep is handling.
     async fn verify_checked(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         self.file_access
             .checked(
@@ -254,7 +238,6 @@ impl Links {
             .await
     }
 
-    /// The rebase cutoff in the update is the base HEAD read before restacking.
     async fn ensure_base_unchanged(
         &self,
         daemon: &dyn Daemon,
@@ -276,58 +259,36 @@ impl Links {
     }
 }
 
-/// The branch the base's merged PRs `pulls` merged into: the base of the
-/// last one that targets no other's head branch, since PRs stacked among
-/// them merged into each other.
 fn merged_into(pulls: &[PullRequest]) -> Option<BranchName> {
     let outside = |pull: &&PullRequest| !pulls.iter().any(|other| other.head == pull.base);
     let last = pulls.iter().rev().find(outside).or(pulls.last());
     last.map(|pull| pull.base.clone())
 }
 
-/// Where the workspaces stacked on a base go once its work merged.
 pub struct Restack<'a> {
     pub base: &'a Workspace,
-    /// The base's HEAD, past which stacked branches rebase.
     pub head: &'a CommitId,
-    /// The branches a stacked PR may still target, which it retargets.
     pub merged_heads: &'a [BranchName],
-    /// The branch the base's work merged into, which stacked ones rebase
-    /// onto and their PRs target.
     pub target: &'a BranchName,
     pub onto: Onto,
-    /// The workspace stacked ones build on next; none for the default
-    /// branch.
     pub new_base: Option<SpaceId>,
     pub cause: EventCause,
-    /// The account retargeting goes out as: the user's for Shoal's own
-    /// sweeps and the user's requests, the agent account for an agent's.
     pub account: &'a Account,
 }
 
-/// Where the branch the base merged into is for a stacked branch to rebase
-/// onto.
 #[derive(Clone, Copy)]
 pub enum Onto {
-    /// On the remote, fetched first.
     Remote,
-    /// A local branch of the repository.
     Local,
-    /// The stacked branch has the base's work already, since its
-    /// workspace took that work, so it needs no rebase.
     Held,
 }
 
-/// What a restack tells a stacked workspace's agent: `updates` for its
-/// next watch, or else `message`, and the PRs Shoal `retargeted`, which it
-/// takes as changed already.
 struct Tell {
     updates: Vec<Update>,
     message: Option<String>,
     retargeted: Vec<(ItemRef, Edited)>,
 }
 
-/// A stacked workspace's new base, in place of `base`, recorded for `cause`.
 struct Stacked {
     id: SpaceId,
     base: SpaceId,
@@ -335,26 +296,17 @@ struct Stacked {
     cause: EventCause,
 }
 
-/// A linked PR of the stacked `workspace`, and the head branches of the
-/// base's merged PRs it may still target.
 struct StackedPr<'a> {
     workspace: &'a Workspace,
     url: &'a ItemRef,
     merged_heads: &'a [BranchName],
 }
 
-/// How retargeting a stacked PR to the branch its base merged into went.
 enum Retarget {
-    /// Retargeted from the branch `from`.
-    Done {
-        from: BranchName,
-    },
+    Done { from: BranchName },
     Failed(anyhow::Error),
 }
 
-/// The `base_merged` update telling a stacked workspace's agent to rebase
-/// past the base's HEAD onto the branch it merged into, with the outcome of
-/// retargeting its PR.
 fn base_merged_update(
     url: &ItemRef,
     restack: &Restack<'_>,
@@ -378,8 +330,6 @@ fn base_merged_update(
     }
 }
 
-/// What a `base_merged` update tells a stacked workspace's agent: where
-/// its base merged, `retargeted`, and how to rebase onto it.
 fn base_merged_message(restack: &Restack<'_>, retargeted: &str) -> String {
     let (target, head) = (restack.target, restack.head);
     let base = &restack.base.name;
@@ -395,12 +345,8 @@ fn base_merged_message(restack: &Restack<'_>, retargeted: &str) -> String {
     format!("Base workspace {base} merged into {target}{retargeted}. Rebase onto it: {rebase}")
 }
 
-/// Atomically record the new base of the workspace `stacked` names,
-/// journal the change, and tell its agent as `tell` says: queue its
-/// updates for its next watch, or its message, and take the PRs Shoal
-/// retargeted as changed already, since the updates say so, and wake the
-/// waits for what it queued. Does nothing once it no longer builds on its
-/// old base: another sweep or a manual change already moved it.
+/// Does nothing once the workspace no longer builds on its old base: another
+/// sweep or a manual change already moved it.
 fn record_restack(
     records: &dyn Records,
     tx: &Write<'_>,

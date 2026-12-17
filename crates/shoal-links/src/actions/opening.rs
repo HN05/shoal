@@ -1,5 +1,3 @@
-//! Opening or proposing a workspace's PR, behind the review a new PR waits
-//! for.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -161,7 +159,6 @@ impl Links {
             self.link_open_pull(daemon, &workspace, &item).await?;
             (true, Vec::new())
         };
-        // Shoal pushed the branch before this request.
         self.post_pushed_statuses(daemon, &workspace, &head).await;
         let checked = conventions::warnings(
             &forge,
@@ -202,7 +199,6 @@ enum PullPlan {
     New {
         propose: bool,
     },
-    /// An earlier attempt at the PR opening `opening` posted the PR.
     Finish {
         opening: OperationId,
         posted: Box<PostedPull>,
@@ -289,11 +285,6 @@ impl PullChecks {
     }
 }
 
-/// A PR from `head` with what the caller left unset filled in: the title
-/// from the first linked issue, then the last commit; a reference to the PR the branch builds on and a
-/// closing reference to each linked issue; the base
-/// workspace's branch, then the default branch; draft state from
-/// `default_draft`.
 async fn new_pull(
     workspace: &Workspace,
     head: PullHead,

@@ -1,4 +1,3 @@
-//! Opening or proposing an issue from a space or a registered checkout.
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -34,16 +33,12 @@ use shoal_protocol::{
 use super::{IssueOptions, OpenOutcomeExt, Proposer, proposer};
 use crate::{Links, daemon::Daemon, forges, space::LinkSpace};
 
-/// Why `--link` is refused outside a workspace or chat.
 const LINK_NEEDS_SPACE: &str =
     "--link needs a workspace or chat to assign the issue to; run this in one or pass --space";
-/// Why `--link` is refused in a chat without a repository.
 const LINK_NEEDS_REPOSITORY: &str =
     "a chat without a repository links no issues; open the issue without --link";
 
 impl Links {
-    /// Open an issue as the agent account in the `target` repository, and
-    /// assign it to the space when `link` is set.
     pub async fn open_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -84,10 +79,6 @@ impl Links {
         }
     }
 
-    /// The space `context` names, acting in the repository its issue opens
-    /// in: its own, or for a chat without one, the registered repository
-    /// `named` names, which counts as its own. None for such a chat naming
-    /// no registered repository.
     async fn issue_space(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -101,8 +92,6 @@ impl Links {
         }
     }
 
-    /// The space without a repository, a chat, that `context` names acting
-    /// in no registered repository, if it is one.
     async fn outside_repositories(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -119,12 +108,8 @@ impl Links {
         Ok(space.filter(|space| space.repository_id().is_none()))
     }
 
-    /// Open the issue in the unregistered repository the URL `repository`
-    /// names, for a request from no repository or from a chat without one.
-    /// A scoped `caller` opens it as its agent account under the global
-    /// config's `issue_other_repositories`, and is refused where that would
-    /// propose, since a proposal belongs to a registered repository. The
-    /// user opens it with their own logins.
+    /// A scoped `caller` is refused where its permission would propose,
+    /// since a proposal belongs to a registered repository.
     async fn open_outside_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -139,7 +124,6 @@ impl Links {
             forge,
             elsewhere: true,
         };
-        // No registered repository's config applies, so the global one does.
         let permissions = daemon
             .permissions()
             .caller_permissions(caller, None)
@@ -164,11 +148,6 @@ impl Links {
         }))
     }
 
-    /// Open the issue for the space and record it as opened there, or
-    /// assign it with `link`; a chat without a repository records nothing.
-    /// `caller`'s issue is recorded for approval instead when its
-    /// `issue_open` permission, or for another repository its
-    /// `issue_other_repositories` permission, says so.
     async fn open_space_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -216,9 +195,6 @@ impl Links {
         (self.keep_opened_issue(daemon, &space, item, warnings, link, caller)).await
     }
 
-    /// The issue the space just opened, recorded as opened there, or
-    /// assigned with `link`, after `warnings` and what linking it warns of;
-    /// a chat without a repository records nothing.
     async fn keep_opened_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -245,11 +221,7 @@ impl Links {
         }))
     }
 
-    /// The directory the space opens issues from, whose `origin` names its
-    /// repository and whose files give its conventions: a workspace's
-    /// worktree, verified and able to record what it opens, or the
-    /// registered checkout of the repository a chat acts in. A workspace is
-    /// read again, under the gate the caller holds.
+    /// A workspace is read again, under the gate the caller holds.
     async fn issue_directory(&self, daemon: &dyn Daemon, space: &LinkSpace) -> Result<PathBuf> {
         if space.worktree().is_none() {
             let checkout = daemon.repositories().repository(space.repository_id());
@@ -266,10 +238,6 @@ impl Links {
         Ok(workspace.path.clone())
     }
 
-    /// Record the issue for the user's approval instead of opening it in
-    /// `destination`, refusing it first for what opening it would refuse:
-    /// a label in `required` it leaves out, or a file the forge does not
-    /// take.
     #[expect(
         clippy::too_many_arguments,
         reason = "the issue and where it opens, beside the daemon and its proposer"
@@ -294,9 +262,7 @@ impl Links {
         Ok(OpenOutcome::Proposed(proposed))
     }
 
-    /// Open the issue from the repository's registered checkout, under the
-    /// repository's settings, as `account`. Only unscoped callers open from
-    /// a checkout, so nothing is proposed.
+    /// Only unscoped callers open from a checkout, so nothing is proposed.
     async fn open_checkout_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -322,8 +288,6 @@ impl Links {
         }))
     }
 
-    /// The repository `named` names for a new issue, or the workspace's
-    /// repository `own` without one.
     async fn issue_destination(
         self: &Arc<Self>,
         own: ForgeRepo,
@@ -335,16 +299,12 @@ impl Links {
     }
 }
 
-/// The repository a new issue opens in, and whether it is another than the
-/// workspace's, whose settings and conventions then do not apply.
 struct IssueDestination {
     forge: ForgeRepo,
     elsewhere: bool,
 }
 
 impl IssueDestination {
-    /// How a scoped caller with `permissions` opens the issue here,
-    /// refusing the issue where they deny it.
     fn opening(&self, permissions: &Permissions) -> Result<Opening> {
         if !self.elsewhere {
             return (permissions.issue_open).opening(PermissionKey::IssueOpen, "open issues");
@@ -362,7 +322,6 @@ impl IssueDestination {
         }
     }
 
-    /// The labels `settings` require of the new issue; none elsewhere.
     fn required<'a>(&self, settings: &'a Effective) -> &'a [String] {
         if self.elsewhere {
             &[]
@@ -371,9 +330,6 @@ impl IssueDestination {
         }
     }
 
-    /// Create `issue` here as `account`, from `directory`, refusing it
-    /// without a label in `required`, with the warnings of what it leaves
-    /// unfinished or out of the conventions.
     async fn create(
         &self,
         account: &Account,
@@ -391,9 +347,6 @@ impl IssueDestination {
         Ok((item, warnings))
     }
 
-    /// What the new `item`, opened from `worktree`, leaves out of the
-    /// conventions: the workspace's conventions do not apply to another
-    /// repository, and its item commands cannot change an issue there.
     async fn warnings(
         &self,
         account: &Account,
@@ -409,7 +362,6 @@ impl IssueDestination {
         conventions::warnings(&self.forge, account, worktree, item, body, required).await
     }
 
-    /// The URL a proposal records for another repository.
     fn repository(&self) -> Option<String> {
         self.elsewhere.then(|| self.forge.repository_url())
     }

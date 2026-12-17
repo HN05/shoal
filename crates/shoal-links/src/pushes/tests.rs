@@ -2,14 +2,10 @@ use super::*;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_protocol::{model::Head, state::WorkspaceState};
 
-/// A workspace on `pr-9`, whose remote maps it to `main`, and a request to
-/// push its HEAD there.
 fn mapped_push(root: &std::path::Path) -> (Workspace, ApprovalRequest) {
     push_to(root, "pr-9", "refs/heads/main")
 }
 
-/// A workspace on `pr-9`, whose remote `pr-9` maps it to `main`, and a
-/// request to push its HEAD to `destination` on `remote`.
 fn push_to(
     root: &std::path::Path,
     remote: &str,
@@ -88,8 +84,6 @@ async fn a_push_under_the_branchs_own_name_is_outdated_by_a_new_commit() -> Resu
     Ok(())
 }
 
-/// The reason a push to `destination` on `pr-9` gets from a workspace whose
-/// `pr-9` pushes to pr9's head, `main`.
 async fn reason_for(destination: &str) -> Result<String> {
     let root = tempfile::tempdir()?;
     let (mut workspace, request) = push_to(root.path(), "pr-9", destination);
@@ -121,7 +115,6 @@ async fn a_push_of_the_branch_is_outdated_once_the_workspace_takes_another() -> 
         push.source = Some("pr-9".into());
     }
     assert!(push_current(&workspace, &request).await?);
-    // shoal branch create fix, then a commit there.
     git(&workspace.path, &["switch", "-q", "-c", "fix"]);
     workspace.repository.worktree.head = Head::Branch("fix".into());
     std::fs::write(workspace.path.join("more"), "more\n")?;

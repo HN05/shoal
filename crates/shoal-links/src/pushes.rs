@@ -1,5 +1,3 @@
-//! Pushes that a space's `push` permission holds back for approval, and
-//! running the approved ones.
 use std::collections::BTreeMap;
 
 use std::sync::Arc;
@@ -34,7 +32,6 @@ use crate::{
     space::LinkSpace,
 };
 
-/// Why a scoped push is refused under a `push` permission of `"deny"`.
 fn denied(push: Permission<Pushes>) -> anyhow::Error {
     anyhow!(
         "agents cannot push to this repository's remotes: {}; ask the user to push",
@@ -43,10 +40,6 @@ fn denied(push: Permission<Pushes>) -> anyhow::Error {
 }
 
 impl Links {
-    /// Whether the push of the workspace's branch that `shoal pr open` runs
-    /// waits for approval: one from a scoped caller whose `push` permission
-    /// is `"propose"` or `"gate"`, unless the remote has the branch's commit
-    /// already. `"deny"` refuses it.
     pub async fn branch_push_held(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -69,7 +62,6 @@ impl Links {
         Ok(true)
     }
 
-    /// The `push` permission `caller` pushes from the workspace under.
     pub(crate) async fn caller_pushes(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -83,8 +75,6 @@ impl Links {
         Ok(permissions.push)
     }
 
-    /// Let `push` from the workspace go ahead, or record it for the user's
-    /// approval.
     pub async fn request_push(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -120,9 +110,7 @@ impl Links {
         ))
     }
 
-    /// Refuse to decide, withdraw or replace `request` while the push its
-    /// approval started runs: the push lands whatever happens to the
-    /// request, and its end decides it.
+    /// The push lands whatever happens to the request, and its end decides it.
     pub fn ensure_not_pushing(self: &Arc<Self>, request: &ApprovalRequest) -> Result<()> {
         if let Some(operation) = &request.operation
             && self.operations.runs(operation)
@@ -135,9 +123,8 @@ impl Links {
         Ok(())
     }
 
-    /// Refuse a new proposal from the workspace, which could replace a
-    /// request whose push runs. The caller holds the workspace's item claim,
-    /// under which approved pushes start.
+    /// The caller holds the workspace's item claim, under which approved
+    /// pushes start.
     pub async fn ensure_workspace_not_pushing(
         self: &Arc<Self>,
         workspace: &Workspace,
@@ -173,11 +160,6 @@ impl Links {
             .await
     }
 
-    /// Approve a request that pushes: start the operation that runs the
-    /// push in `env`, which decides the request once it is done. The request
-    /// stays pending meanwhile, with the user's edits kept. A branch that
-    /// moved since the request outdates it instead, and an exit that waits
-    /// for the work it would cut off refuses it, keeping it pending.
     pub(crate) async fn start_approved_push(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -206,8 +188,6 @@ impl Links {
         Ok(request)
     }
 
-    /// Outdate a request whose branch moved since it was requested and tell
-    /// the agent to ask again; the error refuses the approval.
     async fn outdate_push(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -237,11 +217,8 @@ impl Links {
         )
     }
 
-    /// The push that approval `key` started in `operation` has ended: a
-    /// failed one leaves the request pending and tells the user, a done one
-    /// decides it, opening the PR it proposed. Only the push the request
-    /// names decides it: one a restarted daemon lost track of, whose request
-    /// was approved again since, ends without it.
+    /// Only the push the request names decides it: one a restarted daemon
+    /// lost track of, whose request was approved again since, ends without it.
     pub async fn finish_approved_push(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -295,8 +272,6 @@ impl Links {
         finished
     }
 
-    /// Forget the ended push of request `key`, which waits for another
-    /// approval while still pending.
     async fn release_push_operation(self: &Arc<Self>, key: &str) -> Result<()> {
         let pending = self
             .approval_by_key(key)
@@ -309,8 +284,6 @@ impl Links {
         Ok(())
     }
 
-    /// Decide the request whose push is done: open the PR a proposal held
-    /// back, or approve the push, then forget the request and tell the agent.
     async fn decide_pushed(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -353,8 +326,6 @@ impl Links {
     }
 }
 
-/// The push of the workspace branch's current commit to where plain `git
-/// push` sends it, as `shoal pr open` runs it.
 pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<PushSpecification> {
     let branch = workspace.require_branch("pushing")?;
     let target = git::push_target(&workspace.path, branch).await?;
@@ -369,9 +340,6 @@ pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<
     })
 }
 
-/// Where a push to the head of the fork's PR that the workspace's branch
-/// pushes to goes, which its request names besides the remote and ref: one
-/// to that remote and that head branch; empty for any other push.
 async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> String {
     let Ok(Some(pull)) = git::fork_head::pull_pushed_to(workspace).await else {
         return String::new();
@@ -393,8 +361,6 @@ async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> St
     }
 }
 
-/// What a failed push of `request` adds to its reason when its workspace's
-/// branch pushes to a fork PR's head: how its agent goes on.
 async fn refused_hint(daemon: &dyn Daemon, request: &ApprovalRequest) -> String {
     let selector = SpaceSelector::id(&request.space_id);
     let Ok(workspace) = daemon.spaces().workspace(&selector).await else {
@@ -406,9 +372,6 @@ async fn refused_hint(daemon: &dyn Daemon, request: &ApprovalRequest) -> String 
     }
 }
 
-/// Whether the request still pushes what the workspace has: a push of its
-/// branch, under its own name or where its remote maps it, or a PR from
-/// it, needs the branch at the requested commit.
 async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Result<bool> {
     let Some(push) = request.pending_push() else {
         return Ok(false);
@@ -416,7 +379,6 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
     let Some(branch) = workspace.branch() else {
         return Ok(false);
     };
-    // A push of the branch the workspace had then needs that branch still.
     if push.source.as_ref().is_some_and(|source| source != branch) {
         return Ok(false);
     }
@@ -426,8 +388,6 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
     {
         return Ok(false);
     }
-    // A push of the branch goes under the name its remote maps it to, or
-    // under its own when named so explicitly.
     let of_branch = push.source.is_some()
         || [&pushed, branch]
             .map(git::local_ref)
@@ -440,14 +400,10 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
     }
 }
 
-/// The commit `push` published as the workspace's branch, if it did.
 fn published_head(push: &PushSpecification) -> Option<&CommitId> {
     push.commit.as_ref().filter(|_| push.source.is_some())
 }
 
-/// Make the remote branch the approved push created the workspace branch's
-/// upstream, as `git push --set-upstream` would have, when it has none.
-/// Failure only logs; the push is done.
 async fn track_pushed_branch(workspace: &Workspace, push: &PushSpecification) {
     let Some(branch) = workspace.branch() else {
         return;
@@ -466,7 +422,6 @@ async fn track_pushed_branch(workspace: &Workspace, push: &PushSpecification) {
 }
 
 impl Links {
-    /// The workspace `selector` names, read again once its item claim is held.
     pub(crate) async fn claim_workspace_items(
         self: &Arc<Self>,
         daemon: &dyn Daemon,

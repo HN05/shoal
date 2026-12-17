@@ -6,8 +6,6 @@ use crate::{
     stand_in::StandInRecords,
 };
 
-/// Bases whose change finds the workspace still on its old base, unless
-/// another change `moved` it first.
 struct Bases {
     moved: bool,
 }
@@ -25,7 +23,6 @@ impl BaseRecords for Bases {
     }
 }
 
-/// Alerts that take every queued alert.
 struct Alerts;
 
 impl AlertRecords for Alerts {
@@ -34,8 +31,6 @@ impl AlertRecords for Alerts {
     }
 }
 
-/// The follow-ups of restacking a workspace as `tell` says, whose base
-/// another change `moved` first or not.
 fn restack(moved: bool, tell: Tell) -> FollowUps {
     let records = StandInRecords {
         bases: Box::new(Bases { moved }),
