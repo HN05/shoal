@@ -39,7 +39,7 @@ impl Repositories {
             let Some(plan) = Plan::new(repo, &layout, settings).await? else {
                 return Ok(());
             };
-            self.await_seed_build(repo, workspace).await;
+            self.await_seed_build(repo, workspace, &plan).await;
             let slot = self.seeds.slot(&repo.id);
             let _snapshot = slot.snapshot().read().await;
             let snapshots = self.snapshots(&layout).await?;

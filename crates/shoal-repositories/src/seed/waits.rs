@@ -150,13 +150,19 @@ impl Repositories {
     }
 
     /// Wait while the seed's pending build brings the new worktree of
-    /// `workspace` build inputs that no snapshot has, so the worktree
-    /// starts from that build's snapshot. A failed check starts it at once.
-    pub(super) async fn await_seed_build(&self, repo: &Repository, workspace: &Workspace) {
+    /// `workspace`, under its own `plan`, build inputs that no snapshot it
+    /// may use has, so the worktree starts from that build's snapshot. A
+    /// failed check starts it at once.
+    pub(super) async fn await_seed_build(
+        &self,
+        repo: &Repository,
+        workspace: &Workspace,
+        plan: &Plan,
+    ) {
         let mut moves = self.seeds.moves();
         let mut preparing = None;
         loop {
-            match self.preparation_awaits(repo, &workspace.path).await {
+            match self.preparation_awaits(repo, plan, &workspace.path).await {
                 Ok(true) => {}
                 Ok(false) => return,
                 Err(error) => {
@@ -176,14 +182,23 @@ impl Repositories {
         }
     }
 
-    /// Whether the worktree at `worktree` waits for the seed's pending
-    /// build, as [`awaits_build`] decides for its HEAD.
-    async fn preparation_awaits(&self, repo: &Repository, worktree: &Path) -> Result<bool> {
+    /// Whether the worktree at `worktree`, under its own `plan`, waits for
+    /// the seed's pending build, as [`Self::awaits_pending_build`] decides
+    /// for its HEAD.
+    async fn preparation_awaits(
+        &self,
+        repo: &Repository,
+        plan: &Plan,
+        worktree: &Path,
+    ) -> Result<bool> {
         if !self.seeds.pending(&repo.id) {
             return Ok(false);
         }
+        let Some(seed) = self.seed_plan(repo, &Layout::of(repo)).await? else {
+            return Ok(false);
+        };
         let head = git::seed::head(worktree).await?;
-        self.seed_wait(&repo.id, Some(head.as_str())).await
+        self.awaits_pending_build(repo, (&seed, plan), &head).await
     }
 
     /// Decide each consumer due. Returns whether a decision changed.
@@ -205,25 +220,43 @@ impl Repositories {
     }
 
     /// Whether work at `revision` of `repository`, its default branch where
-    /// none, waits for its seed's pending build, as [`awaits_build`] decides.
+    /// none, waits for its seed's pending build under the seed's own
+    /// settings, since its worktree is yet to be made.
     async fn seed_wait(&self, repository: &RepositoryId, revision: Option<&str>) -> Result<bool> {
         let repo = self.repository(repository).await?;
         let layout = Layout::of(&repo);
         let Some(plan) = self.seed_plan(&repo, &layout).await? else {
             return Ok(false);
         };
-        let Some(pending) = self.pending_commit(&repo, &plan).await? else {
-            return Ok(false);
-        };
         let target = match revision {
             Some(revision) => git::resolve_commit(&repo.path, revision, git::run).await?,
             None => git::seed::branch_commit(&repo.path, &plan.branch).await?,
         };
+        self.awaits_pending_build(&repo, (&plan, &plan), &target)
+            .await
+    }
+
+    /// Whether work at `target` under the `consumer` plan waits for the
+    /// pending build of the seed under the `seed` plan, as [`awaits_build`]
+    /// decides: never where the consumer's settings may not use what the
+    /// seed builds.
+    async fn awaits_pending_build(
+        &self,
+        repo: &Repository,
+        (seed, consumer): (&Plan, &Plan),
+        target: &CommitId,
+    ) -> Result<bool> {
+        if !decide::differences(&consumer.settings, &seed.settings).is_empty() {
+            return Ok(false);
+        }
+        let Some(pending) = self.pending_commit(repo, seed).await? else {
+            return Ok(false);
+        };
         let from_pending =
             git::seed::changed_between(&repo.path, pending.as_str(), target.as_str()).await?;
-        let from_snapshots = self.changes_from_snapshots(&repo, &plan, &target).await?;
+        let from_snapshots = self.changes_from_snapshots(repo, consumer, target).await?;
         Ok(awaits_build(
-            &plan.settings.build,
+            &consumer.settings.build,
             &from_snapshots,
             &from_pending,
         ))

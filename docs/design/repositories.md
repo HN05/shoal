@@ -331,8 +331,9 @@ a minute's age, since a named revision may move while a build runs. Answers
 nobody looked up for a while go.
 
 A new worktree checks its own HEAD the same way before it chooses a
-snapshot, and waits while the pending build brings it build inputs no
-snapshot has. It checks again whenever the seed's snapshots or pending
+snapshot, under its own settings, and waits while the pending build brings
+it build inputs no snapshot it may use has. Where its settings may not use
+what the seed builds, it waits for nothing. It checks again whenever the seed's snapshots or pending
 build change, so a published, failed or discarded build ends the wait. The
 daemon log names the workspace that waits.
 

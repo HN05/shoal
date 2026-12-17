@@ -179,3 +179,27 @@ async fn a_new_worktree_waits_for_the_first_seed_build_before_it_takes_a_snapsho
         );
     }
 }
+
+#[tokio::test]
+async fn a_new_worktree_whose_settings_the_pending_build_cannot_suit_starts_at_once() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let workspace = fixture.record_workspace(&repo, "elsewhere", None).await;
+    let config = "[setup.seed]\ncommand = 'seed.sh'\npaths = ['elsewhere']\n";
+    fs::write(workspace.path.join(".shoal.toml"), config).unwrap();
+    commit(&workspace.path, ".shoal.toml");
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    let settings = settings.unwrap();
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let preparing = async {
+        builds.asked_for(1).await;
+        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings);
+        let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
+        builds.release(&repo.id);
+        applied.expect("the worktree waited for a build it could not use");
+    };
+    tokio::join!(repositories.refresh_seeds(daemon), preparing);
+}
