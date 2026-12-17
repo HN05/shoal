@@ -1,8 +1,8 @@
-//! An edit tool's edit. The hunks its hook passes are the agent's, of the
-//! file version on disk when the hook runs. A hunk whose lines the file no
-//! longer holds where it put them is mixed, since someone else edited the
-//! file too. That version then goes into the snapshot base, so a later diff
-//! takes neither for a new edit.
+//! The hunks an edit tool's hook passes are the agent's, of the file version
+//! on disk when the hook runs. A hunk whose lines the file no longer holds
+//! where it put them is mixed, since someone else edited the file too. That
+//! version then goes into the snapshot base, so a later diff takes neither
+//! for a new edit.
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 use std::path::Path;
 
@@ -16,20 +16,15 @@ use super::baselines;
 use super::records::{self, NewEdit};
 use crate::{code, git, model::Workspace};
 
-/// The version of a file an edit tool wrote, as it is on disk now.
 struct Version {
-    /// Its path, relative to the worktree's root.
     path: String,
     kind: EditKind,
     text: String,
     size: u64,
-    /// The blob it is, written into the repository.
     blob: String,
 }
 
 impl Coordination {
-    /// `workspace`'s agent's edit tool changed the file at `path` as
-    /// `hunks` say; nothing for a file outside its worktree.
     pub(super) async fn record_edit(
         &self,
         daemon: &dyn Daemon,
@@ -69,15 +64,12 @@ impl Coordination {
     }
 }
 
-/// The snapshot base `base` of `workspace` with `version` in it.
 async fn with_version(workspace: &Workspace, base: &str, version: &Version) -> Result<String> {
     git::changes::with_version(&workspace.path, base, &version.path, Some(&version.blob)).await
 }
 
-/// The edits `author` made to the text file of `version` since the base
-/// `base` of `workspace`: the base's version of it against the file before
-/// `hunks`, which the edit tool then made; none when the file no longer
-/// holds the hunks where they say, which leaves them mixed instead.
+/// None when the file no longer holds the hunks where they say, which leaves
+/// them mixed instead.
 async fn changed_before(
     workspace: &Workspace,
     base: &str,
@@ -110,9 +102,6 @@ async fn changed_before(
 }
 
 impl Version {
-    /// The file at `path` in `workspace`'s worktree as it is now; none
-    /// outside the worktree, for a file Git ignores, as snapshots do, or
-    /// once it is gone.
     async fn on_disk(workspace: &Workspace, path: &Path) -> Result<Option<Self>> {
         let root = code::canonical(&workspace.path);
         let Ok(relative) = code::relative(&root, &code::canonical(path)) else {
@@ -137,8 +126,6 @@ impl Version {
         }))
     }
 
-    /// The edits `hunks` made to it: one per hunk of a text file, mixed
-    /// where it no longer holds the hunk's lines, or one without hunks.
     fn edits(&self, hunks: Vec<Hunk>) -> Vec<NewEdit> {
         if self.kind != EditKind::Text {
             return vec![NewEdit {
@@ -166,7 +153,6 @@ impl Version {
     }
 }
 
-/// What a file holding `bytes` is to an edit.
 fn kind(bytes: &[u8], generated: bool) -> EditKind {
     if generated {
         EditKind::Generated
@@ -179,7 +165,6 @@ fn kind(bytes: &[u8], generated: bool) -> EditKind {
     }
 }
 
-/// Whether `text` holds the lines `hunk` added where it says it put them.
 fn holds(text: &str, hunk: &Hunk) -> bool {
     let lines = text.lines().skip(hunk.lines.start as usize);
     let added = hunk.added.iter().map(|line| line.trim_end_matches('\r'));

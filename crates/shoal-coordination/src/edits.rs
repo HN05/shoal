@@ -1,5 +1,3 @@
-//! Agents' edits: the hunks Shoal records as the agents it runs edit
-//! their worktrees, as `docs/design/coordination.md` describes them.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
@@ -23,11 +21,6 @@ pub use switching::{current_local_thread, current_thread_number};
 pub(crate) use told::ToldLeftOut;
 
 impl Coordination {
-    /// Record what `edit`, from a hook of the agent of `caller`'s space,
-    /// says a tool call changed. The agent is asked about the mixed edits
-    /// it recorded, and told what the snapshot after a command newly left
-    /// out. A chat edits no files of its own, so nothing is recorded for
-    /// one.
     pub async fn record_tool_edit(
         &self,
         daemon: &dyn Daemon,
@@ -65,8 +58,6 @@ impl Coordination {
         })
     }
 
-    /// The ready workspace of `caller`'s space, whose agent's edits
-    /// Shoal records.
     async fn recording_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -80,9 +71,8 @@ impl Coordination {
         Ok(workspace.filter(|workspace| workspace.state == WorkspaceState::Ready))
     }
 
-    /// The snapshot `workspace`'s next edit is diffed against, unless a
-    /// prune deleted it, which no ref keeps; the next command then takes a
-    /// new one.
+    /// None once a prune deleted it, which no ref keeps; the next command then
+    /// takes a new one.
     async fn edit_base(&self, workspace: &Workspace) -> Result<Option<String>> {
         let Some(base) = baselines::base(&self.store.state(), &workspace.id) else {
             return Ok(None);
@@ -91,7 +81,6 @@ impl Coordination {
         Ok(kept.then_some(base))
     }
 
-    /// Edits made in `workspace` now, at its HEAD.
     async fn made_in(&self, workspace: &Workspace) -> Result<Made> {
         let commit = (git::head_and_branch(&workspace.path).await)
             .ok()
@@ -105,9 +94,8 @@ impl Coordination {
     }
 }
 
-/// The edits of the files `changed`, each by `author` of its path: one
-/// per hunk of a text file, one without hunks for another file, which is
-/// never mixed, since nobody is asked about it.
+/// An edit of a file without hunks is never mixed, since nobody is asked
+/// about it.
 fn new_edits(
     changed: Vec<git::changes::Changed>,
     author: impl Fn(&str) -> EditAuthor,

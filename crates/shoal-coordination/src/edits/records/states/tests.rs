@@ -2,8 +2,6 @@ use shoal_protocol::code::Lines;
 
 use super::*;
 
-/// An edit in a thread that following moved into another file, one
-/// claimed where it was made, and one whose code is gone.
 pub(super) fn samples() -> Vec<StoredState> {
     vec![
         StoredState {

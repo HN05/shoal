@@ -1,5 +1,5 @@
-//! Saying who made an edit and which thread it is for. An edit belongs to
-//! at most one thread, an open one its space takes part in.
+//! An edit belongs to at most one thread, an open one its space takes part
+//! in.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::reach::Question;
@@ -17,8 +17,6 @@ use crate::threads::{LocatedThread, rechecks};
 use shoal_store::Write;
 
 impl Coordination {
-    /// The edits `numbers` names, of the space `space`, else `caller`'s,
-    /// for a bare number, are its agent's, and with `thread` for it.
     pub async fn claim_edits(
         &self,
         daemon: &dyn Daemon,
@@ -42,7 +40,6 @@ impl Coordination {
             .await
     }
 
-    /// The edits `numbers` names are someone else's, for no thread.
     pub async fn unclaim_edits(
         &self,
         daemon: &dyn Daemon,
@@ -54,8 +51,6 @@ impl Coordination {
         (self.store).write(move |tx| unclaim(tx, &named)).await
     }
 
-    /// Put the edits `numbers` names into the thread `number`, out of
-    /// any other.
     pub async fn add_edits(
         &self,
         daemon: &dyn Daemon,
@@ -72,8 +67,6 @@ impl Coordination {
         (self.store).write(move |tx| add(tx, &named, thread)).await
     }
 
-    /// Take the edits `numbers` names out of the thread `number`, which
-    /// each must be in.
     pub async fn remove_edits(
         &self,
         daemon: &dyn Daemon,
@@ -91,9 +84,6 @@ impl Coordination {
             .await
     }
 
-    /// The space and number of each edit `numbers` names for `caller`:
-    /// a bare number of `space`, else of the caller's own, and a full one
-    /// of the space numbered so, each a space the caller's scope reaches.
     pub async fn named_edits(
         &self,
         daemon: &dyn Daemon,
@@ -130,8 +120,6 @@ impl Coordination {
         Ok(named)
     }
 
-    /// The thread `number` names for `caller`, which may receive edits of
-    /// `spaces`: an open one each takes part in.
     pub(super) async fn receiving_thread(
         &self,
         daemon: &dyn Daemon,
@@ -146,8 +134,6 @@ impl Coordination {
     }
 }
 
-/// Make the edits `named` the agent's, and for `thread` when it names
-/// one, which must still take them.
 pub(super) fn claim(
     tx: &Write<'_>,
     named: &[(SpaceId, u32)],
@@ -164,7 +150,6 @@ pub(super) fn claim(
     })
 }
 
-/// Make the edits `named` someone else's, for no thread.
 fn unclaim(tx: &Write<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Edit>> {
     restate(tx, records::named(&tx.read(), named)?, |edit| {
         edit.author = EditAuthor::Others;
@@ -172,8 +157,6 @@ fn unclaim(tx: &Write<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Edit>> {
     })
 }
 
-/// Put the edits `named` into `thread`, which must still take them, out
-/// of any other.
 pub(super) fn add(
     tx: &Write<'_>,
     named: &[(SpaceId, u32)],
@@ -187,8 +170,6 @@ pub(super) fn add(
     })
 }
 
-/// Take the edits `named`, which each must be in the thread `thread`,
-/// labelled `label`, out of it.
 fn remove(
     tx: &Write<'_>,
     named: &[(SpaceId, u32)],
@@ -205,8 +186,6 @@ fn remove(
     restate(tx, found, |edit| edit.thread = None)
 }
 
-/// Change each of `edits` as `change` does, and record what changed; the
-/// edits as they are then.
 fn restate(
     tx: &Write<'_>,
     mut edits: Vec<records::Recorded>,
@@ -217,7 +196,6 @@ fn restate(
     records::protocol(&tx.read(), &edits)
 }
 
-/// The spaces of the edits `named`.
 fn spaces(named: &[(SpaceId, u32)]) -> impl Iterator<Item = &SpaceId> {
     named.iter().map(|(space, _)| space)
 }

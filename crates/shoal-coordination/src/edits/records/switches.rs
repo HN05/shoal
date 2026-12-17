@@ -1,5 +1,3 @@
-//! Which thread each space's agent works for, which its next edits are
-//! for.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,8 +11,6 @@ use crate::threads::ThreadStateKind;
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// The thread a space's agent works for, which goes with the space and
-    /// the thread.
     pub(crate) SwitchKind(StoredSwitch) kind space_current_thread {
         const REFERENCES: &'static [Reference<StoredSwitch>] = &[
             Reference::kind::<shoal_store::space_records::SpaceKind>("space",
@@ -54,7 +50,6 @@ shoal_store::stored_record! {
     ];
 }
 
-/// The spaces whose agents work for each thread.
 const BY_THREAD: Index<StoredSwitch> = Index {
     name: "by_thread",
     key: |switch| switch.thread_id.local().map(ids::key),
@@ -66,19 +61,15 @@ pub(crate) struct StoredSwitch {
     thread_id: EditThread,
 }
 
-/// The thread the space `space`'s agent works for now.
 pub(in crate::edits) fn current_thread(state: &State, space: &SpaceId) -> Option<EditThread> {
     let switch = state.get::<SwitchKind>(&Key::new(space.as_str()))?;
     Some(switch.thread_id.clone())
 }
 
-/// Whether the agent of the space `space` works for the thread `thread`.
 pub(crate) fn works_for(state: &State, space: &SpaceId, thread: i64) -> bool {
     current_thread(state, space) == Some(EditThread::Local(thread))
 }
 
-/// Record that the space `space`'s agent works for the thread `thread`,
-/// or none.
 pub(in crate::edits) fn switch(
     tx: &Write<'_>,
     space: &SpaceId,
@@ -99,8 +90,6 @@ pub(in crate::edits) fn switch(
     Ok(())
 }
 
-/// Stop the spaces whose agents work for the thread `thread` doing so once
-/// it is resolved, or once it is neither held nor opened by their space.
 pub(crate) fn drop_stale_switches(tx: &Write<'_>, thread: i64) -> Result<()> {
     let state = tx.state();
     let Some(stored) = crate::threads::stored_thread(&state, thread) else {

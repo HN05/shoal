@@ -103,8 +103,6 @@ pub(super) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<EditThread>
     records::switch(tx, space, thread)
 }
 
-/// The canonical number of the thread the agent of the space `space` works
-/// for, here or on another machine.
 pub fn current_thread_number(state: &State, space: &SpaceId) -> Option<ItemNumber> {
     match records::current_thread(state, space)? {
         EditThread::Local(id) => crate::threads::number_of(state, id).ok(),
@@ -112,8 +110,6 @@ pub fn current_thread_number(state: &State, space: &SpaceId) -> Option<ItemNumbe
     }
 }
 
-/// The record ID of the thread on this machine the agent of the space
-/// `space` works for.
 pub fn current_local_thread(state: &State, space: &SpaceId) -> Option<i64> {
     records::current_thread(state, space)?.local()
 }

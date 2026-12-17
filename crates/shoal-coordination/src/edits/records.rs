@@ -1,7 +1,3 @@
-//! Where edits are kept: each tool call's edits as one edit entry of the
-//! change log, an index of the entries by space, number and thread, and a
-//! state record for what changed about an edit since.
-//! `docs/design/coordination.md`, under Where edits are kept, says why.
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
@@ -48,8 +44,6 @@ pub(crate) use switches::drop_stale_switches;
 pub(super) use switches::switch;
 pub(crate) use switches::{SwitchKind, works_for};
 
-/// An edit to record: who made it, the file and its hunk, or its kind
-/// and size for a file without hunks, and the version it produced.
 #[derive(Debug, Clone)]
 pub(super) struct NewEdit {
     pub author: EditAuthor,
@@ -60,7 +54,6 @@ pub(super) struct NewEdit {
     pub size: Option<u64>,
 }
 
-/// The space, and HEAD of its worktree, edits are recorded in.
 #[derive(Debug, Clone)]
 pub(super) struct Made {
     pub space_id: SpaceId,
@@ -69,9 +62,6 @@ pub(super) struct Made {
     pub at: UnixTime,
 }
 
-/// Record `edits`, made in `made`, as one entry under the next numbers of
-/// its space, with the turn its agent is in, the agent's and mixed ones
-/// for the thread the agent works for; the edits as recorded.
 pub(super) fn insert(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -113,10 +103,8 @@ fn assign_remote(tx: &Write<'_>, edits: &mut [Recorded], remote: RemoteThread) {
     }
 }
 
-/// Record `edits`, made in `made` in the turn `turn` and its execution,
-/// under the next numbers of its space, the agent's and mixed ones for
-/// `thread`; the edits as recorded. They are one entry, or several in
-/// number order when their lines would not fit one.
+/// They are one entry, or several in number order when their lines would not
+/// fit one.
 pub(super) fn record(
     tx: &Write<'_>,
     made: &Made,
@@ -134,7 +122,6 @@ pub(super) fn record(
     Ok(recorded)
 }
 
-/// Record `edits`, numbered in order from `first`, as one entry.
 fn record_entry(
     tx: &Write<'_>,
     made: &Made,
@@ -173,14 +160,11 @@ fn record_entry(
     Ok(loaded.recorded(&HashMap::new()))
 }
 
-/// `edits` as the protocol shows them.
 pub(super) fn protocol(db: &Read<'_>, edits: &[Recorded]) -> Result<Vec<Edit>> {
     let mut names = Names::new(db);
     edits.iter().map(|edit| edit.edit(&mut names)).collect()
 }
 
-/// Each edit `named` names by its space and number, refusing one that
-/// does not exist.
 pub(super) fn named(read: &Read<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Recorded>> {
     (found(read, named)?.into_iter().zip(named))
         .map(|(edit, (_, number))| {
@@ -189,8 +173,6 @@ pub(super) fn named(read: &Read<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Rec
         .collect()
 }
 
-/// Each edit `named` names by its space and number, while it exists,
-/// reading each entry that holds one once.
 fn found(read: &Read<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Option<Recorded>>> {
     let mut holding = BTreeMap::new();
     for (space, number) in named {
@@ -205,19 +187,14 @@ fn found(read: &Read<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Option<Recorde
     Ok(named.iter().map(|key| loaded.get(key).cloned()).collect())
 }
 
-/// Record what changed about each of `edits`, such as its author or
-/// thread, in its state record.
 pub(super) fn restate(tx: &Write<'_>, edits: &[Recorded]) {
     for edit in edits {
         states::write(tx, &edit.space, edit.number, edit.stated());
     }
 }
 
-/// How many of a space's latest edits a listing of it returns.
 const LATEST: usize = 200;
 
-/// The latest edits of the space `space`, oldest first, as `map` shows
-/// each.
 pub(super) fn latest<T>(
     read: &Read<'_>,
     space: &SpaceId,
@@ -229,8 +206,6 @@ pub(super) fn latest<T>(
     shown(read, &edits[skipped..], map)
 }
 
-/// The edits of the thread `thread`, made at `since` or later, as `map`
-/// shows each.
 pub(super) fn of_thread<T>(
     read: &Read<'_>,
     thread: i64,
@@ -245,7 +220,6 @@ pub(super) fn of_thread<T>(
     shown(read, &made.collect::<Vec<_>>(), map)
 }
 
-/// The edits for one of the threads `threads`.
 fn of_threads(read: &Read<'_>, threads: &[i64], bodies: &mut dyn Bodies) -> Result<Vec<Recorded>> {
     let edits = loading::load_with(read, index::of_threads(read.state(), threads), bodies)?;
     let kept = edits
@@ -254,7 +228,6 @@ fn of_threads(read: &Read<'_>, threads: &[i64], bodies: &mut dyn Bodies) -> Resu
     Ok(kept.collect())
 }
 
-/// `edits` as `map` shows each.
 fn shown<T>(
     db: &Read<'_>,
     edits: &[Recorded],
@@ -264,19 +237,14 @@ fn shown<T>(
     edits.iter().map(|edit| map(edit, &mut names)).collect()
 }
 
-/// An edit as the protocol shows it.
 pub(super) fn edit(edit: &Recorded, names: &mut Names<'_>) -> Result<Edit> {
     edit.edit(names)
 }
 
-/// An edit with its lines, as the protocol shows it.
 pub(super) fn diff(edit: &Recorded, names: &mut Names<'_>) -> Result<EditDiff> {
     edit.diff(names)
 }
 
-/// The edit entries of each of the threads `threads` that has edits,
-/// split where one of its posts, made at the times `posts` gives by
-/// thread, falls inside a turn.
 pub(crate) fn entries(
     read: &Read<'_>,
     threads: &[i64],
@@ -300,8 +268,6 @@ pub(crate) fn entries(
         .collect())
 }
 
-/// A step following took the lines of the edit `number` of the space
-/// `space`: from `from` to `latest`, where they are `state`.
 pub(crate) struct EditStep {
     pub space: SpaceId,
     pub number: u32,
@@ -310,9 +276,8 @@ pub(crate) struct EditStep {
     pub state: CodeState,
 }
 
-/// Move the lines of each edit `steps` names where its step took them,
-/// unless they were followed from its `from` meanwhile; whether each
-/// moved, in order.
+/// Leaves an edit whose lines were followed from elsewhere meanwhile; whether
+/// each moved, in order.
 pub(crate) fn follow(tx: &Write<'_>, steps: &[EditStep]) -> Result<Vec<bool>> {
     let named: Vec<(SpaceId, u32)> = (steps.iter())
         .map(|step| (step.space.clone(), step.number))
@@ -336,30 +301,22 @@ pub(crate) fn follow(tx: &Write<'_>, steps: &[EditStep]) -> Result<Vec<bool>> {
     Ok(moved)
 }
 
-/// Every file version the edits of the space `space` keep: those they
-/// made and those following took them to, read without the log.
 pub(crate) fn kept_blobs(state: &State, space: &SpaceId) -> Vec<String> {
     let mut blobs = index::blobs_of_space(state, space);
     blobs.extend(states::blobs_of_space(state, space));
     blobs
 }
 
-/// The spaces whose edits keep file versions in the repository
-/// `repository`.
 pub(crate) fn spaces_in(state: &State, repository: &RepositoryId) -> Vec<SpaceId> {
     index::spaces_in(state, repository)
 }
 
-/// Every edit recorded, in the order it was recorded, for the tests of
-/// other crates.
 #[cfg(any(test, feature = "test-support"))]
 pub fn every(read: &Read<'_>) -> Result<Vec<Edit>> {
     let edits = loading::load(read, index::every(read.state()))?;
     protocol(read, &edits)
 }
 
-/// The range of edit numbers each entry of the space `space` holds, in
-/// number order, for tests.
 #[cfg(test)]
 pub(super) fn entry_ranges(state: &State, space: &SpaceId) -> Vec<(u32, u32)> {
     (index::of_space(state, space).into_iter())
@@ -367,8 +324,6 @@ pub(super) fn entry_ranges(state: &State, space: &SpaceId) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// Record every edit of the space `space` as made at `at` where expiry
-/// reads it, for the tests of other crates that let edits expire.
 #[cfg(any(test, feature = "test-support"))]
 pub fn backdate(tx: &Write<'_>, space: &SpaceId, at: UnixTime) -> Result<()> {
     for entry in index::of_space(&tx.state(), space) {

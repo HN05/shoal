@@ -1,4 +1,3 @@
-//! The edits posts point at, by the entry that holds each and its number.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -14,8 +13,6 @@ use crate::threads::PostKind;
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// A post's pointer at an edit, which goes with the post and keeps the
-    /// entry that holds the edit.
     pub(crate) PointerKind(Pointer) kind thread_post_edits {
         const REFERENCES: &'static [Reference<Pointer>] = &[
             Reference::kind::<PostKind>(
@@ -48,20 +45,16 @@ shoal_store::stored_record! {
     samples = vec![Pointer { post_id: 1, sequence: Sequence::new(1), number: 2 }];
 }
 
-/// The pointers of each post.
 const BY_POST: Index<Pointer> = Index {
     name: "by_post",
     key: |pointer| Some(crate::ids::key(pointer.post_id)),
 };
 
-/// The pointers at the edits of each entry.
 const BY_ENTRY: Index<Pointer> = Index {
     name: "by_entry",
     key: |pointer| Some(index::key(pointer.sequence)),
 };
 
-/// The edit `number` of the entry `sequence`, which the post `post_id`
-/// points at.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Pointer {
     post_id: i64,
@@ -69,7 +62,6 @@ pub(crate) struct Pointer {
     number: u32,
 }
 
-/// Record that the post `post` points at the edits `named` names.
 pub fn point(tx: &Write<'_>, post: i64, named: &[(SpaceId, u32)]) -> Result<()> {
     for edit in super::named(&tx.read(), named)? {
         let pointer = Pointer {
@@ -82,15 +74,12 @@ pub fn point(tx: &Write<'_>, post: i64, named: &[(SpaceId, u32)]) -> Result<()> 
     Ok(())
 }
 
-/// Whether a post points at an edit of the entry `sequence`.
 pub(super) fn points_at(state: &State, sequence: Sequence) -> bool {
     (state.find::<PointerKind>(&BY_ENTRY, &index::key(sequence)))
         .next()
         .is_some()
 }
 
-/// The edits each of the posts `posts` points at, by post, with their
-/// lines up to a snippet's length.
 pub(crate) fn of_posts(
     read: &Read<'_>,
     posts: &[i64],
@@ -113,8 +102,6 @@ pub(crate) fn of_posts(
     Ok(by_post)
 }
 
-/// What each of the posts `posts` points at, as its post, entry and
-/// number, in the order the edits were recorded.
 fn pointed(state: &State, posts: &[i64]) -> Vec<(i64, Sequence, u32)> {
     let mut found: Vec<(i64, Sequence, u32)> = (posts.iter())
         .flat_map(|post| state.find::<PointerKind>(&BY_POST, &crate::ids::key(*post)))
@@ -124,9 +111,6 @@ fn pointed(state: &State, posts: &[i64]) -> Vec<(i64, Sequence, u32)> {
     found
 }
 
-/// What a change of the state of the edit `number` of the space `space`
-/// affects: the thread its entry recorded it for, and the threads whose
-/// posts point at it, which each show it.
 pub(super) fn affected_by_edit(state: &State, space: &SpaceId, number: u32) -> Vec<Affected> {
     let Some(entry) = index::holding(state, space, number) else {
         return Vec::new();
