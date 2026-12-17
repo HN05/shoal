@@ -2472,3 +2472,55 @@ fn a_booking_counts_the_builds_the_pass_started_in_the_pool() {
         "{held:?}"
     );
 }
+
+/// A running command of the head's band holds 1 GiB beside an unused
+/// 6 GiB margin, the running builds' whole pool, and keeps it. The head
+/// needs 3 GiB beside a 6 GiB margin: beside that command's margin it needs
+/// about 5.5 GiB, and its booking at that command's end counts it whole, at
+/// 9 GiB, which leaves room beside it for a 1.5 GiB build.
+#[test]
+fn a_booking_behind_a_giver_of_its_band_counts_the_head_whole() {
+    let same = band(Priority::default(), Tier::New);
+    let giver = Giver {
+        margin: 6 * GIB,
+        ..command_giver("running", same, GIB)
+    };
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 4 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        givers: vec![giver],
+        margin_pool: 6 * GIB,
+        timeline: Timeline {
+            running: vec![crate::queue::timeline::Running {
+                holds: 7 * GIB,
+                margin: 6 * GIB,
+                ends_in: Some(Duration::from_secs(600)),
+            }],
+            ..Timeline::default()
+        },
+        ..dynamic(free(4 * GIB))
+    };
+    let head = Waiting {
+        work: Work::Measured {
+            expected: Some(9 * GIB),
+            footprint: Some(capacity::Footprint {
+                whole: 9 * GIB,
+                central: 3 * GIB,
+            }),
+            runs_for: None,
+            after_stop: false,
+        },
+        ..job("head", 0)
+    };
+    let queue = [head, command("beside", 3 * GIB / 2)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["beside"], "{:?}", pass.held);
+    let held = pass.held.get(&QueueEntryId::from("head"));
+    assert!(
+        matches!(held, Some(HeldBy::Booked { needed, .. }) if *needed < 6 * GIB),
+        "{held:?}"
+    );
+}

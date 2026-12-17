@@ -205,8 +205,18 @@ impl Budget {
 
     /// What `cost` takes of what is left, its margin beside what the
     /// reserve holds now.
-    pub fn needs(&self, cost: Cost) -> i128 {
+    fn needs(&self, cost: Cost) -> i128 {
         i128::from(cost.central) + self.reserve.cost_of([cost.margin])
+    }
+
+    /// What a claim of `cost` for work of `band` expected to take
+    /// `runs_for` needs once it has guarded and placed the givers it keeps,
+    /// as [`Self::claim_guarded`] checks it before it displaces any.
+    pub fn needs_beside(&self, band: Band, cost: Cost, runs_for: Option<Duration>) -> u64 {
+        let mut placed = self.clone();
+        placed.guard(runs_for);
+        placed.place_givers(|giver| giver.band >= band);
+        u64::try_from(placed.needs(cost)).unwrap_or(0)
     }
 
     /// Take `cost` for a pooled start's bid from what is left once every

@@ -601,7 +601,7 @@ impl<'a> AdmissionPass<'a> {
         }
         let whole = memory.map(|memory| memory + discount);
         let fit = (self.build_fit(entry, (discount, claim)))
-            .map_err(|held| (self.builds).held((whole, slotted, entry.band), discount, *held))?;
+            .map_err(|held| (self.builds).held((whole, slotted, entry.band), *held))?;
         self.builds.passed(fit.pass);
         self.rooms.start(memory, slotted);
         // A won job's claim counted it already.
@@ -933,12 +933,7 @@ impl<'a> Builds<'a> {
     /// for the first that waits for memory with an estimate. A build counts
     /// as waiting only for memory, which every build takes, rather than a
     /// limit of its kind, such as `machine.max_jobs`.
-    fn held(
-        &mut self,
-        (memory, job, band): (Option<u64>, bool, Band),
-        discount: u64,
-        held: Held,
-    ) -> Unfit {
+    fn held(&mut self, (memory, job, band): (Option<u64>, bool, Band), held: Held) -> Unfit {
         let for_memory = matches!(
             held.unfit,
             Some(HeldBy::Memory { .. } | HeldBy::Unestimated)
@@ -949,10 +944,10 @@ impl<'a> Builds<'a> {
         self.waiting = true;
         self.unestimated_waits |= memory.is_none();
         match (held.unfit, memory, self.booking) {
-            (Some(HeldBy::Memory { needed, left, .. }), Some(_), None) => {
+            (Some(HeldBy::Memory { needed, left, .. }), Some(whole), None) => {
                 self.booked_job = job;
                 self.booked_band = Some(band);
-                self.book((needed, discount), left, held.target)
+                self.book((needed, whole), left, held.target)
             }
             (unfit, ..) => unfit,
         }
@@ -961,9 +956,9 @@ impl<'a> Builds<'a> {
     /// Book the start of the highest-ranked build that waits for memory,
     /// which needs more than `needed` where `left` is left, as `target`
     /// says where its memory stands, and say what holds it back. Its
-    /// booking counts the `discount` that pooling its margin took off too,
-    /// since running builds that end by then leave a smaller pool.
-    fn book(&mut self, (needed, discount): (u64, u64), left: u64, target: InTarget) -> Unfit {
+    /// booking counts it `whole`, its margin as a whole too, since running
+    /// builds that end by then leave a smaller pool.
+    fn book(&mut self, (needed, whole): (u64, u64), left: u64, target: InTarget) -> Unfit {
         let free = match target {
             // Its start waits only for the memory displaced work gives back.
             InTarget::Claimed => {
@@ -977,8 +972,7 @@ impl<'a> Builds<'a> {
             InTarget::Short(free) => free,
             InTarget::Unweighed | InTarget::Outside => i128::from(left),
         };
-        let booking =
-            (self.timeline).booking_beside(needed + discount, free, &self.started_margins);
+        let booking = (self.timeline).booking_beside(whole, free, &self.started_margins);
         self.booking = Some(booking);
         let at = self.booked_at(booking);
         Some(HeldBy::Booked {
@@ -1224,8 +1218,9 @@ impl Target {
         let cost = cost.unwrap_or(Cost::from(self.agent));
         let first = self.first(entry.work);
         let budget = self.budget.as_mut()?;
-        let needed = u64::try_from(budget.needs(cost)).unwrap_or(0);
-        let claimed = budget.claim_guarded(entry.band, cost, entry.work.runs_for());
+        let runs_for = entry.work.runs_for();
+        let needed = budget.needs_beside(entry.band, cost, runs_for);
+        let claimed = budget.claim_guarded(entry.band, cost, runs_for);
         // A start that takes memory, or the exception, uses up the exceptions
         // of an idle machine; one that does neither leaves them to the next.
         // Either is a claimant.
@@ -1284,7 +1279,7 @@ impl Target {
         let Some(budget) = self.budget.as_mut() else {
             return Ok(false);
         };
-        let needed = u64::try_from(budget.needs(cost)).unwrap_or(0);
+        let needed = budget.needs_beside(entry.band, cost, entry.work.runs_for());
         let claim = (entry.band, cost);
         let displaces =
             (budget.claim_displaces(claim, entry.work.runs_for(), first)).map_err(|left| {
@@ -1313,7 +1308,7 @@ impl Target {
         let Some(budget) = self.budget.as_mut() else {
             return Ok(());
         };
-        let needed = u64::try_from(budget.needs(cost)).unwrap_or(0);
+        let needed = budget.needs_beside(won.band, cost, runs_for);
         let claimed = budget
             .claim_guarded(won.band, cost, runs_for)
             .map_err(|left| {
