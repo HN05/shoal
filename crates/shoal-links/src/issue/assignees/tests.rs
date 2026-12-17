@@ -15,7 +15,6 @@ use crate::{
     stand_in::{StandIn, StandInRecords, ready_marks::Unmarked, record, service_over},
 };
 
-/// Shoal's assignments as records keep them.
 pub(super) fn assignments() -> Vec<super::StoredAssignment> {
     vec![super::StoredAssignment {
         url: "https://forge.example/team/repo/issues/12".to_owned(),
@@ -23,24 +22,16 @@ pub(super) fn assignments() -> Vec<super::StoredAssignment> {
     }]
 }
 
-/// The config that assigns the user's own login.
 pub(in crate::issue) const USER: &str = "[issue]\nassign = \"user\"\n";
 
-/// The forge host's setting that gives the agent account a token.
 pub(in crate::issue) const AGENT_TOKEN: &str = "agent_token = \"agent\"\n";
 
-/// Which assignee edits the scripted forge refuses.
 #[derive(Clone, Copy, PartialEq)]
 enum Refuse {
     Nothing,
     Adding,
 }
 
-/// A Forgejo repository `team/repo` whose open issue 7 starts with the
-/// `assignees` and changes them as edits say, unless it refuses them, where
-/// the user's token signs in as `shoal-user` and the agent's as
-/// `shoal-agent`, and the links' service over a workspace whose origin it
-/// is, under `config`.
 pub(in crate::issue) struct Fixture {
     _root: tempfile::TempDir,
     pub(in crate::issue) links: Arc<Links>,
@@ -56,8 +47,6 @@ impl Fixture {
         Self::start(assignees, config, "").await
     }
 
-    /// [`Self::new`] with the forge host's `settings` beside the user's
-    /// token.
     pub(in crate::issue) async fn start(assignees: &[&str], config: &str, settings: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
         let store = shoal_store::test_support::unsynced_store_with(
@@ -78,7 +67,6 @@ impl Fixture {
         );
         let origin = format!("http://{host}/team/repo");
         git(&path, &["remote", "add", "origin", &origin]);
-        // Unlinking an issue forgets the ready marks its space holds on it.
         let records = StandInRecords {
             ready_marks: Box::new(Unmarked),
             ..StandInRecords::default()
@@ -100,17 +88,14 @@ impl Fixture {
         }
     }
 
-    /// Make `logins` the issue's assignees, as another Shoal or person does.
     fn assign_elsewhere(&self, logins: &[&str]) {
         *self.assignees.lock().unwrap() = self::logins(logins);
     }
 
-    /// Refuse the assignee edits of `change` from now on.
     fn refuse(&self, change: Refuse) {
         *self.refuse.lock().unwrap() = change;
     }
 
-    /// Link issue 7 to the workspace as assigned by `assigner`.
     async fn link_as(&self, assigner: Actor) -> Vec<String> {
         let selector = SpaceSelector::id(&self.workspace.id);
         let issue = "7".parse().unwrap();
@@ -120,7 +105,6 @@ impl Fixture {
         linked.await.unwrap()
     }
 
-    /// Link issue 7 to the workspace as the user's terminal does.
     pub(in crate::issue) async fn link(&self) -> Vec<String> {
         self.link_as(Actor::User).await
     }
@@ -131,7 +115,6 @@ impl Fixture {
         unlinked.await.unwrap()
     }
 
-    /// The token of each assignee edit the forge received, in order.
     pub(in crate::issue) fn change_tokens(&self) -> Vec<String> {
         let received = self.server.received();
         (received.iter())
@@ -140,7 +123,6 @@ impl Fixture {
             .collect()
     }
 
-    /// Each set of assignees the forge was asked to change to, in order.
     pub(in crate::issue) fn changes(&self) -> Vec<Value> {
         let received = self.server.received();
         (received.iter())
@@ -152,8 +134,6 @@ impl Fixture {
     }
 }
 
-/// The scripted forge whose issue 7 has `assigned`, refusing the edits
-/// `refuse` names.
 fn issue_forge(assigned: Arc<Mutex<Vec<Value>>>, refuse: Arc<Mutex<Refuse>>) -> Server {
     Server::start(move |request| {
         let body = match request.line.as_str() {
@@ -193,7 +173,6 @@ async fn linking_assigns_the_account_once() {
     let fixture = Fixture::new(&[], USER).await;
     assert!(fixture.link().await.is_empty());
     assert_eq!(fixture.changes(), [json!(["shoal-user"])]);
-    // Linking it again assigns nothing more.
     assert!(fixture.link().await.is_empty());
     assert_eq!(fixture.changes().len(), 1);
 }
@@ -248,7 +227,6 @@ async fn a_scoped_relink_checks_its_related_items_as_links_do() {
     let warnings = warnings.await;
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert_eq!(related(), 0);
-    // The user's relink, as a restore makes, records it as it was.
     let relinked = (fixture.links).relink_space(&fixture.daemon, id, &carried, Caller::root());
     assert!(relinked.await.is_empty());
     assert_eq!(related(), 1);
@@ -260,7 +238,6 @@ async fn a_refused_assignment_warns_and_keeps_the_link() {
     fixture.refuse(Refuse::Adding);
     let warnings = fixture.link().await;
     assert!(warnings[0].contains("forbidden"), "{warnings:?}");
-    // Linking it again tries again.
     let warnings = fixture.link().await;
     assert!(warnings[0].contains("forbidden"), "{warnings:?}");
     let registrations = fixture.links.issue_registrations(&fixture.workspace.id);
@@ -280,7 +257,6 @@ async fn assigning_off_leaves_assignees_alone() {
     let fixture = Fixture::new(&[], "[issue]\nassign = \"none\"\n").await;
     assert!(fixture.link().await.is_empty());
     fixture.unlink().await;
-    // Only the watch's first read of the issue.
     let lines: Vec<_> = (fixture.server.received().into_iter())
         .map(|request| request.line)
         .collect();
@@ -295,8 +271,6 @@ async fn a_scoped_relink_takes_on_no_assignment() {
     use shoal_forge_types::items::reference::ItemRef;
     use shoal_protocol::model::{IssueAssignee, LinkedItem, SpaceLinks};
     let fixture = Fixture::new(&["shoal-user"], USER).await;
-    // The links of a space whose issue 7 has the user's login, which Shoal
-    // added.
     let url: ItemRef = format!("http://{}/team/repo/issues/7", fixture.server.host)
         .parse()
         .unwrap();
@@ -317,19 +291,14 @@ async fn a_scoped_relink_takes_on_no_assignment() {
         (fixture.links).relink_space(&fixture.daemon, &fixture.workspace.id, &carried, &caller);
     let warnings = warnings.await;
     assert!(warnings.is_empty(), "{warnings:?}");
-    // The login was there already and the claim was ignored, so nothing
-    // takes it back.
     fixture.unlink().await;
     assert!(fixture.changes().is_empty());
 }
 
-/// A fixture whose agent account has a token, assigning it by default.
 async fn agents() -> Fixture {
     agents_with(&[], "").await
 }
 
-/// A fixture whose agent account has a token, whose issue starts with
-/// `assignees`, under `config`.
 async fn agents_with(assignees: &[&str], config: &str) -> Fixture {
     Fixture::start(assignees, config, AGENT_TOKEN).await
 }
@@ -447,8 +416,6 @@ async fn an_agent_starting_puts_the_agent_account_on_and_exiting_takes_it_off() 
     assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);
 }
 
-/// Record a watch's read of issue 7 with `assignees`, `seconds` from now,
-/// returning the updates it reports.
 async fn observe_issue(
     fixture: &Fixture,
     assignees: &[&str],
@@ -506,11 +473,9 @@ async fn a_poll_while_shoal_changes_an_issues_assignees_reports_none_of_it() {
     assert!(observe_issue(&fixture, &[], 1).await.is_empty());
     let url = format!("http://{}/team/repo/issues/7", fixture.server.host);
     let changing = fixture.links.claim_assignee_change(&url).await.unwrap();
-    // It may read the change before Shoal records it.
     let read = observe_issue(&fixture, &["shoal-agent"], 2).await;
     assert!(read.is_empty(), "{read:?}");
     changing.release().await.unwrap();
-    // A change Shoal never recorded is someone else's.
     let updates = observe_issue(&fixture, &["shoal-agent"], 3).await;
     let [edited] = &updates[..] else {
         panic!("{updates:?}");

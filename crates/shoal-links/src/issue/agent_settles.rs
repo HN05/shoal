@@ -1,5 +1,3 @@
-//! Settling the agent account on a space's issues in the background, so
-//! that a slow forge holds back no agent's start or stop.
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex, PoisonError},
@@ -10,7 +8,6 @@ use tokio::sync::Notify;
 
 use crate::{Links, daemon::Daemon};
 
-/// The spaces whose issues wait for the agent account to be settled.
 #[derive(Default)]
 pub struct AgentSettles {
     requested: Mutex<HashSet<SpaceId>>,
@@ -18,7 +15,6 @@ pub struct AgentSettles {
 }
 
 impl AgentSettles {
-    /// Settle the agent account on the issues of the space `id`.
     pub fn request(&self, id: &SpaceId) {
         self.lock().insert(id.clone());
         self.wake.notify_one();
@@ -35,7 +31,6 @@ impl AgentSettles {
     }
 }
 
-/// Settle each requested space as it is requested.
 pub async fn run(links: Arc<Links>, daemon: Arc<dyn Daemon>) {
     loop {
         links
@@ -51,8 +46,6 @@ impl Links {
         &self.agent_settles
     }
 
-    /// Settle the agent account on the issues of each space requested
-    /// since the last time.
     pub async fn settle_requested_agents(&self, daemon: &dyn Daemon) {
         for id in self.agent_settles.take() {
             self.settle_agent_assignees(daemon, &id).await;

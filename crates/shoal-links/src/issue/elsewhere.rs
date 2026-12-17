@@ -1,5 +1,3 @@
-//! The workers of an issue on the hub's other machines, which a claim on a
-//! joined machine counts besides this machine's. See `docs/design/hub.md`.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -14,21 +12,15 @@ use shoal_protocol::{
 use super::workers::{self, Claimant};
 use crate::{Links, daemon::Daemon};
 
-/// What the hub's directory tells a claim of the other machines.
 #[derive(Debug, Default)]
 pub(super) struct Elsewhere {
-    /// Why the claim counted this machine's spaces only.
     pub(super) warnings: Vec<String>,
-    /// The spaces of the claimant's ancestor line that only the directory
-    /// shows, which this machine's workers leave out too.
     pub(super) line: HashSet<SpaceId>,
 }
 
 impl Links {
-    /// Refuse a sole `claim` of `url` by `claimant` that a space of another
-    /// machine works, naming this machine's workers too. Returns the line's
-    /// spaces the directory shows, or why the claim counted this machine's
-    /// spaces only: the hub cannot be reached.
+    /// Returns the line's spaces the directory shows, or why the claim
+    /// counted this machine's spaces only: the hub cannot be reached.
     pub(super) async fn check_claim_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -95,9 +87,6 @@ impl Links {
         })
     }
 
-    /// The spaces of `claimant`'s ancestor line that only the hub's
-    /// directory shows, for a claim of `url` that goes ahead whoever else
-    /// works it; none while the hub cannot be reached.
     pub(super) async fn line_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -110,9 +99,6 @@ impl Links {
         Ok(self.tree(&directory).await?.line(claimant))
     }
 
-    /// The spaces of any machine that work `url`, besides those on
-    /// `claimant`'s ancestor line; this machine's only while the hub cannot
-    /// be reached.
     pub(crate) async fn issue_workers(
         &self,
         daemon: &dyn Daemon,
@@ -131,8 +117,6 @@ impl Links {
         Ok(workers)
     }
 
-    /// This machine's workers of `url` that `claimant` counts, besides
-    /// those of `line`.
     async fn local_workers(
         &self,
         url: &ItemRef,
@@ -146,8 +130,6 @@ impl Links {
             .await
     }
 
-    /// The tree of spaces across machines: this machine's parents and
-    /// those `directory` lists.
     async fn tree(&self, directory: &Directory) -> Result<Tree> {
         let local = local_parents(&self.store.state());
         let mut parents: HashMap<SpaceId, SpaceId> = local.into_iter().collect();
@@ -159,8 +141,6 @@ impl Links {
     }
 }
 
-/// The hub's directory for a claim of `url`, none on a machine that joined
-/// no hub, or why the claim counts this machine's spaces only.
 async fn directory(daemon: &dyn Daemon, url: &ItemRef) -> Result<Option<Directory>, String> {
     daemon.hub().other_machines().await.map_err(|error| {
         log!("cannot read the hub's directory for {url}: {error:#}");
@@ -170,8 +150,6 @@ async fn directory(daemon: &dyn Daemon, url: &ItemRef) -> Result<Option<Director
     })
 }
 
-/// The spaces of `directory` that work `url`, besides those of `line`: those
-/// another machine records, and the starts that wait in the hub's pool.
 fn remote_workers(directory: &Directory, url: &ItemRef, line: &HashSet<SpaceId>) -> Vec<Worker> {
     (directory.spaces.iter().chain(&directory.pooled))
         .filter(|listed| listed.space.worked_issues().any(|issue| issue == url))
@@ -180,14 +158,11 @@ fn remote_workers(directory: &Directory, url: &ItemRef, line: &HashSet<SpaceId>)
         .collect()
 }
 
-/// Each known space by the space above it, on any machine.
 struct Tree {
     parents: HashMap<SpaceId, SpaceId>,
 }
 
 impl Tree {
-    /// The spaces of `claimant`'s ancestor line: above it, and for an
-    /// existing space, itself and those below it.
     fn line(&self, claimant: Claimant<'_>) -> HashSet<SpaceId> {
         let (top, own) = match claimant {
             Claimant::Space(id) => (id, Some(id)),
@@ -202,7 +177,6 @@ impl Tree {
         line
     }
 
-    /// The spaces above `id`.
     fn above(&self, id: &SpaceId) -> HashSet<SpaceId> {
         let mut seen = HashSet::new();
         let mut next = self.parents.get(id);
@@ -216,7 +190,6 @@ impl Tree {
     }
 }
 
-/// A [`Claimant`] the store's thread takes.
 enum Owned {
     Space(SpaceId),
     Below(SpaceId),
@@ -238,15 +211,12 @@ impl Owned {
     }
 }
 
-/// Each space of this machine below another with the space above it, which
-/// may run on another machine.
 fn local_parents(state: &shoal_store::State) -> Vec<(SpaceId, SpaceId)> {
     (shoal_store::parent_records::links(state))
         .map(|link| (link.space_id.clone(), link.parent_id.clone()))
         .collect()
 }
 
-/// `listed` as a refusal names it, with its machine's name in `directory`.
 fn worker(listed: &Listed, directory: &Directory) -> Worker {
     let space = &listed.space;
     let machine = (directory.machines.iter())

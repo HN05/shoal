@@ -17,14 +17,12 @@ fn issue() -> ItemRef {
     ISSUE.parse().unwrap()
 }
 
-/// A ready workspace `id` in repository `repo`, which assigns issue 7.
 fn worker(db: &Write<'_>, id: &str) -> SpaceId {
     let workspace = seeds::ready_workspace(db, "repo", id, id).unwrap();
     assign(db, &workspace.id);
     workspace.id
 }
 
-/// A space `id` that assigns no issue.
 fn bystander(db: &shoal_store::Write<'_>, id: &str) -> SpaceId {
     seeds::ready_workspace(db, "repo", id, id).unwrap().id
 }
@@ -104,7 +102,6 @@ fn spaces_above_and_below_never_count() {
     seeds::parent(&db, &below, &middle).unwrap();
 
     assert!(names(&db, Claimant::Space(&middle)).is_empty());
-    // A new space below `middle` is a sibling of `below`.
     assert_eq!(names(&db, Claimant::Below(&middle)), ["below"]);
 }
 
