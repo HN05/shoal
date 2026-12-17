@@ -146,7 +146,7 @@ fn a_command_keeps_how_far_its_final_samples_used_more_than_its_prediction() {
     admission.forecasts_with(forecast(7, None));
     admission.admit_now();
     assert_eq!(admission.kept().shortfall, Some(0));
-    admission.ended_with(&late_peak());
+    admission.ended_with(&late_peak(), Duration::ZERO);
     assert_eq!(admission.kept().shortfall, Some(2 * GIB));
 }
 

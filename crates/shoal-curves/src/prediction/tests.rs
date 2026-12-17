@@ -220,6 +220,17 @@ fn a_doubled_step_compares_the_part_no_step_compared_before() {
 }
 
 #[test]
+fn a_final_curve_that_starts_late_is_compared_where_its_steps_fell() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, 10, None));
+    let mut late_peak = BUILD.to_vec();
+    late_peak[9] = 3 * GIB;
+    matcher.end(&curve(&late_peak[..10], None), Duration::from_secs(5));
+    assert_eq!(matcher.shortfall(), Some(2 * GIB));
+}
+
+#[test]
 fn a_prediction_adds_the_largest_shortfall_of_enough_predicted_runs() {
     let earlier = vec![curve(&BUILD, None); 3];
     let shortfalls = (1..=ENOUGH_SHORTFALLS as u64).map(|run| run * MIB);

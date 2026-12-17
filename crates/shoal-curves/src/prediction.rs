@@ -194,6 +194,19 @@ impl Matcher {
         }
     }
 
+    /// Compare each step of the run's final `curve`, which starts `lag`
+    /// after the curve it followed, that ends after the steps compared so
+    /// far, with what the run was predicted to need.
+    pub fn end(&mut self, curve: &Curve, lag: Duration) {
+        let length = curve.step();
+        for (index, step) in curve.steps().iter().enumerate() {
+            let Some(step) = step else { continue };
+            let index = u32::try_from(index).unwrap_or(u32::MAX);
+            self.shortfall
+                .compare_filling((lag + length * index, length), step);
+        }
+    }
+
     fn restart(&mut self, step: Duration) {
         self.step = step;
         self.matched = 0;

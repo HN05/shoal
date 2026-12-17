@@ -156,7 +156,7 @@ impl Runner {
     pub(super) fn shortfall(&self, id: &QueueEntryId, curve: &Curve) -> Option<u64> {
         let mut forecasts = self.jobs.forecasts.lock().unwrap();
         let matcher = forecasts.get_mut(id)?.as_mut()?;
-        matcher.follow(curve);
+        matcher.end(curve, Duration::ZERO);
         matcher.shortfall()
     }
 
