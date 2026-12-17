@@ -645,6 +645,59 @@ verified compatible executable hashes for that platform in preference
 order. A failed update can then select a verified older copy and report
 the staging error. The initial pin has no predecessors.
 
+### Native client
+
+The `shoal-rex` crate speaks Rex's protocol to the dedicated server over
+its Unix socket. It knows nothing of spaces, scope or the daemon.
+`shoal-terminal` keeps server management and placement, and terminal
+clients such as a viewer use the crate directly. Shoal's existing Rex
+operations still run the `rex` CLI until their consumers move to the
+client.
+
+A `Control` keeps one control connection. Its hello names the pinned API
+revision without a minimum, so any server answers with its own revision.
+The client refuses a server whose revision differs and names both
+revisions. `session.bootstrap` subscribes to an event scope and attaches
+the chosen sessions. The client delivers that snapshot first, then events
+in `seq` order, and skips events the snapshot already includes. A gap in
+`seq`, an `event_dropped` event, a malformed event, the server's close for
+lagging or a backlog the caller has not read makes the client distrust its
+state. It drops the connection and bootstraps again on a new one.
+
+A lost connection reconnects with the latest reconnect token and renews
+the subscription, including sessions attached since. Each new snapshot
+names its origin. `Refreshed` means the same client continues.
+`ClientReplaced` means the server forgot the client, which ended its block
+ownership and streams. `ServerRestarted` means a new `instance_id`
+answered, and blocks may have ended. Calls during a reconnect fail with
+`ControlLost` and the client never repeats them, so input is never
+replayed. The client never claims a block or resizes a terminal on its
+own.
+
+`BlockStream::open` is the stream's only operation. It yields a
+snapshot, output, metadata and the stream's end, so a later Rex
+`block stream` command that keeps these guarantees can replace the
+implementation behind it. It takes a ticket from a bootstrap or asks
+`data.connect`, and replaces a ticket that expired or was used. An
+incremental decoder finds the Ghostty snapshot's end and separates output
+from the channel's metadata at any message boundary. It counts the stream
+bytes it consumed, which a resume reports.
+
+| Failure | Recovery |
+| --- | --- |
+| Dropped connection or keepalive close | Resume from the consumed byte count on a new connection |
+| Refused resume, used ticket or close 1013 | New ticket and snapshot, marked as replacing the history |
+| Control connection lost | Wait for the control's fresh snapshot, then resume |
+| New server instance | End the stream as `ServerRestarted` |
+| Close 4000 or a block that no longer exists | End the stream as `BlockClosed` |
+| Close 1008 or 1011, a wrong subprotocol or a second stream | Fail with a typed error |
+
+Retries stop once the server's retention window, 60 seconds for the pinned
+release, has passed. Detaching closes the data connection with status
+1000, which ends this stream and leaves the block, its program and other
+viewers running. `shoal-terminal` tests the client against a disposable
+server, as [CI](../ci.md) describes.
+
 ## tmux and Zellij
 
 ### Opt-in multiplexers

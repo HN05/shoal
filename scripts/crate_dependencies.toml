@@ -383,6 +383,9 @@ dependencies = [
 [shoal-retry]
 dependencies = []
 
+[shoal-rex]
+dependencies = ["shoal-retry"]
+
 [shoal-reviews]
 dependencies = [
     "shoal-core",

@@ -1,0 +1,27 @@
+[package]
+name = "shoal-rex"
+version = "0.1.0"
+description = "A client for Shoal's dedicated Rex server: its control connection and block streams"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+backon.workspace = true
+base64.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
+serde.workspace = true
+serde_json.workspace = true
+shoal-retry.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
