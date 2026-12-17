@@ -1787,3 +1787,18 @@ fn an_item_completes_in_the_repository_repo_names() {
     let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
     assert_eq!(typed.repository.as_deref(), Some("other"));
 }
+
+#[test]
+fn a_space_an_item_names_completes_no_item_of_the_current_space() {
+    use shoal_selectors::Kind;
+    let words: Vec<OsString> = "shoal pr edit --space https://git.example.com/o/r/issues/3 pr"
+        .split(' ')
+        .map(OsString::from)
+        .collect();
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+    assert!(typed.item_target);
+    let known = super::candidates::selectors::known_without_context;
+    let kinds = vec![Kind::Space, Kind::Pr, Kind::Thread];
+    assert_eq!(known(kinds.clone(), false), [Kind::Space]);
+    assert_eq!(known(kinds, true), [Kind::Space, Kind::Pr]);
+}

@@ -75,6 +75,14 @@ impl Typed {
         owner: Option<Selector>,
     ) -> Result<Vec<CompletionCandidate>> {
         let alone = owner.is_none();
+        let named_repository = self.repository.is_some();
+        let kinds = match alone && self.item_target {
+            true => known_without_context(kinds, named_repository),
+            false => kinds,
+        };
+        if kinds.is_empty() {
+            return Ok(Vec::new());
+        }
         let context = match alone && kinds.iter().any(|kind| IN_CONTEXT.contains(kind)) {
             true => self.context_space(paths).await?,
             false => None,
@@ -98,6 +106,20 @@ impl Typed {
         let acting = self.acting_space(self.workspace.as_ref(), &spaces);
         Ok(acting.map(|space| SpaceSelector::id(&space.id)))
     }
+}
+
+/// The `kinds` that complete while an issue or PR names the space the
+/// command acts in, which only the daemon's item lookup resolves: those
+/// that need no space, and items of a repository the command names.
+pub(in crate::cli::completion) fn known_without_context(
+    kinds: Vec<Kind>,
+    named_repository: bool,
+) -> Vec<Kind> {
+    let known = |kind: &Kind| match kind {
+        Kind::Issue | Kind::Pr | Kind::Ci => named_repository,
+        kind => !IN_CONTEXT.contains(kind),
+    };
+    kinds.into_iter().filter(known).collect()
 }
 
 pub(in crate::cli::completion) fn word_candidate(word: &Word) -> CompletionCandidate {
