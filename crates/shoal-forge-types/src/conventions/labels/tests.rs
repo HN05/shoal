@@ -104,3 +104,23 @@ fn a_label_is_unchanged_while_its_id_and_fields_are() {
         );
     }
 }
+
+#[test]
+fn a_described_label_shows_exclusivity_and_a_description_only_when_set() {
+    let label = Label {
+        exclusive: true,
+        description: "Something is broken".into(),
+        color: "#d73a4a".into(),
+        ..listed(1, "type/bug", LabelSource::Repository).label
+    };
+    assert_eq!(
+        label.described(),
+        "type/bug (#d73a4a, exclusive): Something is broken"
+    );
+    let plain = Label {
+        exclusive: false,
+        description: String::new(),
+        ..label
+    };
+    assert_eq!(plain.described(), "type/bug (#d73a4a)");
+}

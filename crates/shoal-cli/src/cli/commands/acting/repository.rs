@@ -29,7 +29,7 @@ pub(super) fn acting(command: &RepositoryCommand) -> Option<Acting> {
                 | ForgeCommand::Download(_),
         }
         | RepositoryCommand::Label {
-            command: LabelCommand::Ls(_),
+            command: LabelCommand::Ls(_) | LabelCommand::Create(_) | LabelCommand::Edit(_),
         } => None,
     }
 }

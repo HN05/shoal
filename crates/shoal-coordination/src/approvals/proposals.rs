@@ -127,6 +127,23 @@ pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
     Ok((insert(tx, request)?, true))
 }
 
+/// Record the space's proposed change to a label. A pending one for the
+/// same label with the same change is returned; any other for that label is
+/// outdated.
+pub fn propose_label(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded> {
+    shoal_store::require_ready_space(&tx.state(), &request.space_id)?;
+    let target = Target::LabelChange;
+    if let Some(existing) = current(&tx.read(), &request.space_id, &target, &request.name)? {
+        if existing.status == DecisionStatus::Pending
+            && existing.specification == request.specification
+        {
+            return Ok((existing, false));
+        }
+        retire(tx, &existing.key)?;
+    }
+    Ok((insert(tx, request)?, true))
+}
+
 fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalRequest> {
     ensure_asks(&tx.read(), &request.space_id)?;
     request.space = Some(space_record(&tx.read(), &request.space_id)?.0);

@@ -591,6 +591,8 @@ shoal issue open --title T --body-file F [--link] [--repo OWNER/NAME] [--blocker
 shoal issue edit [N] --add-blocker ITEM --remove-blocker ITEM
 shoal issue ls <words> [--match keyword|meaning|both] [--state all] [--label L] [--author A] [--limit N]
 shoal label ls [--repo R]
+shoal label create NAME [--color d73a4a] [--description D] [--exclusive]
+shoal label edit NAME [--name NEW] [--color C] [--description D] [--no-exclusive]
 ```
 
 These commands act on the linked item, or on the number or URL given. Shoal
@@ -604,6 +606,13 @@ is. Opening refuses an item that lacks a label `required_labels` asks for.
 `pr open`, `issue open` and `ready` report `warnings` for missing labels or
 template headings. `label ls` lists the labels issues and PRs can take, with
 their meanings, and marks those inherited from an organization or group.
+
+`label create` and `label edit` change the repository's own labels, as the
+`labels` [permission](#permitted-actions) allows: `direct` changes the label,
+and `propose`, most modes' value, exits 0 with `proposed`. The approver may
+adjust the name, color and description, and approval makes the change and
+tells you the result. `edit` keeps what its options leave out, renames with
+`--name`, and clears the description with `--description ""`.
 
 `pr edit` also takes `--body-file`, `--add-reviewer`, `--add-assignee`,
 `--milestone` and `--draft`; `shoal pr reviewers` lists who can review.
@@ -751,7 +760,7 @@ The request goes to the space above whose own value is `direct`, or to the
 user. Once it is approved, the same command proceeds once. The `orchestrate`
 mode holds every key at `direct`, except `daemon`, `triggers`, `skills` and
 `api_writes`, which it proposes. Other modes propose `admin`, `skip_queue`,
-`ci_approve`, `pr_review`, `triggers`, `skills`, `read_store` and
+`ci_approve`, `pr_review`, `triggers`, `skills`, `labels`, `read_store` and
 `user_holds`, and are denied the rest.
 
 ### Approval requests

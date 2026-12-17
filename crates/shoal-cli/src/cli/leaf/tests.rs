@@ -147,6 +147,8 @@ pins! {
     issue_open: changes::IssueOpenArgs,
     issue_react: changes::IssueReactArgs,
     issue_reopen: changes::IssueReopenArgs,
+    label_create: repository::LabelCreateArgs,
+    label_edit: repository::LabelEditArgs,
     label_ls: repository::LabelLsArgs,
     leases: resources::LeasesArgs,
     link: items::LinkArgs,

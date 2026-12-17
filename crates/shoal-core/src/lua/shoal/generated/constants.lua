@@ -2,7 +2,7 @@
 ---The public API's protocol, its failure codes and events, and each
 ---enum's values, by the subject that uses it.
 return {
-    PROTOCOL = "0.6",
+    PROTOCOL = "0.7",
     errors = {
         ALREADY_INITIALIZED = "already_initialized",
         APPROVAL_DENIED = "approval_denied",
@@ -397,6 +397,10 @@ return {
             CONTAINERS = "containers",
             RESOURCE = "resource",
         },
+        label_source = {
+            REPOSITORY = "repository",
+            INHERITED = "inherited",
+        },
         last = {
             SEED_BUILD = "seed_build",
         },
@@ -499,6 +503,7 @@ return {
             PR_REVIEW = "pr_review",
             TRIGGERS = "triggers",
             SKILLS = "skills",
+            LABELS = "labels",
             READ_ANY_SPACE = "read_any_space",
             CONTROL_ANY_SPACE = "control_any_space",
             AGENT_TOOL_CALLS = "agent_tool_calls",

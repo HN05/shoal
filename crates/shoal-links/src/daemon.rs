@@ -535,6 +535,7 @@ pub enum ProposalKind {
     Issue,
     Pull,
     Push,
+    Label,
 }
 
 /// The approval requests and the proposals among them.

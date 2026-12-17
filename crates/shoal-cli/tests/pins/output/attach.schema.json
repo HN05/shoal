@@ -941,6 +941,16 @@
             }
           ]
         },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "merge": {
           "anyOf": [
             {

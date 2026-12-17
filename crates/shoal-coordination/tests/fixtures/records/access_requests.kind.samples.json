@@ -908,5 +908,92 @@
     },
     "status": "pending",
     "target": "hold/review-27"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-28",
+    "lifetime": "workspace",
+    "name": "area/quay",
+    "number": {
+      "item": 28,
+      "number": "3.28",
+      "space_number": 3
+    },
+    "order": 28,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "agent": "claude",
+      "change": {
+        "create": {
+          "color": "ededed",
+          "description": "",
+          "exclusive": null,
+          "name": "area/quay"
+        }
+      },
+      "repository": "https://forge.example/team/repo",
+      "result": {
+        "color": "#ededed",
+        "description": "",
+        "exclusive": false,
+        "name": "area/quay",
+        "source": "repository"
+      }
+    },
+    "status": "pending",
+    "target": "label"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-29",
+    "lifetime": "workspace",
+    "name": "type/bug",
+    "number": {
+      "item": 29,
+      "number": "3.29",
+      "space_number": 3
+    },
+    "order": 29,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "change": {
+        "edit": {
+          "current": {
+            "id": 4,
+            "label": {
+              "color": "#d73a4a",
+              "description": "Broken",
+              "exclusive": false,
+              "name": "type/bug",
+              "source": "inherited"
+            }
+          },
+          "edit": {
+            "color": "b60205",
+            "description": "",
+            "exclusive": true,
+            "name": "type/defect"
+          }
+        }
+      },
+      "repository": "https://forge.example/team/repo",
+      "result": {
+        "color": "#b60205",
+        "description": "",
+        "exclusive": true,
+        "name": "type/defect",
+        "source": "repository"
+      }
+    },
+    "status": "pending",
+    "target": "label"
   }
 ]

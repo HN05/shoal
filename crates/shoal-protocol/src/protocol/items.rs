@@ -128,6 +128,13 @@ pub enum ItemMethod {
         #[serde(flatten)]
         target: RepoTarget,
     },
+    /// Create or edit one of the target repository's own labels, or
+    /// propose the change where the `labels` permission asks approval.
+    ChangeLabel {
+        #[serde(flatten)]
+        target: RepoTarget,
+        change: crate::links::label::LabelChange,
+    },
     /// Who the PR `item` names in the target repository, or the space's
     /// linked PR, can ask for a review, answered in one or more `reviewers`
     /// frames and then `ok`.
@@ -326,6 +333,7 @@ impl ItemMethod {
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
             | Self::Labels { .. }
+            | Self::ChangeLabel { .. }
             | Self::Reviewers { .. }
             | Self::ViewItems { .. }
             | Self::ForgeApi { .. }
@@ -367,6 +375,7 @@ impl ItemMethod {
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
+            | Self::ChangeLabel { .. }
             | Self::EditIssueBlockers { .. }
             | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
@@ -402,6 +411,7 @@ impl ItemMethod {
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
+            | Self::ChangeLabel { .. }
             | Self::EditIssueBlockers { .. }
             | Self::EditSubIssues { .. }
             | Self::ItemAction { .. }
@@ -428,6 +438,7 @@ impl ItemMethod {
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
             | Self::Labels { .. }
+            | Self::ChangeLabel { .. }
             | Self::Reviewers { .. }
             | Self::ViewItems { .. }
             | Self::ForgeApi { .. }
@@ -463,6 +474,7 @@ impl ItemMethod {
             | Self::ItemAction { target, .. }
             | Self::ListItems { target, .. }
             | Self::Labels { target }
+            | Self::ChangeLabel { target, .. }
             | Self::Reviewers { target, .. }
             | Self::ViewItems { target, .. }
             | Self::ForgeApi { target, .. }

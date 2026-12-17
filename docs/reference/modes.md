@@ -324,6 +324,8 @@ apply only under a condition:
 - `skills` binds the source, the skill, whether it adds, replaces or removes
   it, a digest of the files it writes and the diff the request shows. A rerun
   with other files, or against a source that changed, asks again.
+- `labels` records a [label proposal](approvals.md#propose-a-label-change)
+  under `"propose"` instead. Approval makes the change, so nothing runs again.
 - `read_any_space` and `control_any_space` bind the command, the key and the
   ID of the space outside the agent's subtree that it names. The approved
   command reads, or controls, that space and those below it, on any machine,

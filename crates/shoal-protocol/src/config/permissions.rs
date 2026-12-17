@@ -181,6 +181,7 @@ permission_keys! {
     pr_review: PrReview => "pr_review", Acting;
     triggers: Triggers => "triggers", Acting;
     skills: Skills => "skills", Acting;
+    labels: Labels => "labels", Acting;
     read_any_space: ReadAnySpace => "read_any_space", Acting;
     control_any_space: ControlAnySpace => "control_any_space", Acting;
     agent_tool_calls: AgentToolCalls => "agent_tool_calls", ToolCalls;
@@ -219,6 +220,7 @@ impl PermissionsConfig {
         pr_review: Some(Acting::Propose),
         triggers: Some(Acting::Propose),
         skills: Some(Acting::Propose),
+        labels: Some(Acting::Propose),
         read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Deny),
         agent_tool_calls: Some(ToolCalls::Direct),
@@ -263,6 +265,7 @@ impl PermissionsConfig {
         ci_approve: Some(Acting::Direct),
         pr_review: Some(Acting::Direct),
         control_any_space: Some(Acting::Direct),
+        labels: Some(Acting::Direct),
         read_store: Some(Acting::Direct),
         ..Self::COORDINATING
     };
@@ -286,6 +289,7 @@ impl PermissionsConfig {
         pr_review: Some(Acting::Direct),
         triggers: Some(Acting::Direct),
         skills: Some(Acting::Direct),
+        labels: Some(Acting::Direct),
         read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Direct),
         agent_tool_calls: Some(ToolCalls::Direct),
@@ -312,6 +316,7 @@ impl PermissionsConfig {
         pr_review: Some(Acting::Deny),
         triggers: Some(Acting::Deny),
         skills: Some(Acting::Deny),
+        labels: Some(Acting::Deny),
         read_any_space: Some(Acting::Deny),
         control_any_space: Some(Acting::Deny),
         agent_tool_calls: Some(ToolCalls::Deny),

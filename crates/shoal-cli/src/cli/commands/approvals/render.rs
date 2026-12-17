@@ -1,5 +1,8 @@
 use serde_json::Value;
-use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, GateStep, Specification};
+use shoal_protocol::approvals::{
+    ApprovalRequest, DecisionStatus, GateStep, LabelSpecification, ProposedLabelChange,
+    Specification,
+};
 
 use crate::cli::{
     context::Context,
@@ -57,9 +60,15 @@ fn detail_rows(request: &ApprovalRequest) -> Vec<[Cell; 2]> {
     row("Space", space_label(request));
     row("Reason", request.reason.clone());
     row("Gate", gate_step(request));
-    match proposed_labels(request) {
-        Some(labels) => row("Labels", labels.join(", ")),
-        None => row("Settings", settings(&request.specification)),
+    if let Some(proposed) = request.proposed_label() {
+        for (label, value) in label_rows(proposed) {
+            row(label, value);
+        }
+    } else {
+        match proposed_labels(request) {
+            Some(labels) => row("Labels", labels.join(", ")),
+            None => row("Settings", settings(&request.specification)),
+        }
     }
     if let Some(blockers) = proposed_blockers(request) {
         row("Blockers", blockers);
@@ -68,6 +77,21 @@ fn detail_rows(request: &ApprovalRequest) -> Vec<[Cell; 2]> {
         "URL",
         (request.url.as_ref()).map_or_else(String::new, ToString::to_string),
     );
+    rows
+}
+
+/// What a proposed label change shows: where, what it changes, the label as
+/// it was read and as the change leaves it.
+fn label_rows(proposed: &LabelSpecification) -> Vec<(&'static str, String)> {
+    let mut rows = vec![("Repository", proposed.repository.clone())];
+    match &proposed.change {
+        ProposedLabelChange::Create(_) => rows.push(("Change", "create".to_owned())),
+        ProposedLabelChange::Edit { current, .. } => {
+            rows.push(("Change", "edit".to_owned()));
+            rows.push(("Current", current.label.described()));
+        }
+    }
+    rows.push(("Result", proposed.result.described()));
     rows
 }
 
@@ -192,6 +216,12 @@ pub(in crate::cli) fn space_label(request: &ApprovalRequest) -> String {
 }
 
 fn details(request: &ApprovalRequest) -> Vec<String> {
+    if let Some(proposed) = request.proposed_label() {
+        let rows = label_rows(proposed).into_iter();
+        return rows
+            .map(|(label, value)| format!("{label}: {value}"))
+            .collect();
+    }
     let (labels, body) = if let Some(proposed) = request.proposed_issue() {
         (&proposed.issue.labels, &proposed.issue.body)
     } else if let Some(proposed) = request.proposed_pull() {

@@ -257,6 +257,9 @@ impl Links {
         space: Option<&LinkSpace>,
         decision: &ProposalDecision,
     ) -> Result<(ApprovalRequest, String)> {
+        if request.target == Target::LabelChange {
+            return (self.approve_label_proposal(daemon, request, space, decision)).await;
+        }
         if decision.title.is_some() || decision.body.is_some() {
             ensure!(
                 request.url.is_none(),
@@ -517,6 +520,7 @@ impl Links {
         };
         let verb = match request.target {
             Target::Push => "push",
+            Target::LabelChange => "make",
             _ => "open",
         };
         let message = format!(
@@ -653,7 +657,7 @@ impl Links {
 
     /// The forge and agent account of the proposer: its space's while it
     /// exists, otherwise its repository's.
-    async fn proposer_forge_account(
+    pub(crate) async fn proposer_forge_account(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,

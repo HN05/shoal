@@ -10,6 +10,7 @@ pub mod follow_ups;
 pub mod forges;
 pub mod head_statuses;
 pub mod issue;
+pub mod labels;
 pub mod linked;
 mod linking;
 mod merge_path;

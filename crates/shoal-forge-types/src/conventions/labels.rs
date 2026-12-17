@@ -18,6 +18,19 @@ pub struct Label {
     pub source: LabelSource,
 }
 
+impl Label {
+    /// The label on one line: its name, then its color and exclusivity,
+    /// then its description.
+    pub fn described(&self) -> String {
+        let exclusive = if self.exclusive { ", exclusive" } else { "" };
+        let description = match self.description.as_str() {
+            "" => String::new(),
+            description => format!(": {description}"),
+        };
+        format!("{} ({}{exclusive}){description}", self.name, self.color)
+    }
+}
+
 shoal_states::states!(LabelSource {
     Repository => "repository",
     /// From the organization or group that owns the repository.

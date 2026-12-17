@@ -61,6 +61,7 @@ own effective permission is `"direct"` for every key that governs it:
 | A PR that pushes first           | `pr_open` and `push`       |
 | A push                           | `push`                     |
 | A merge or unmerge               | `merge` and `push`         |
+| A label change                   | `labels`                   |
 | A [permitted action](modes.md#permitted-actions) | the key that governs it |
 
 It approves any other request only where it holds an approved grant with the
@@ -167,6 +168,34 @@ open, with its defaults filled in, at the branch's current commit.
 
 Running it again at the same commit returns that request. At a newer commit it
 replaces the request, and the old one becomes [outdated](#outdated-requests).
+
+### Propose a label change
+
+Under a `labels` permission of `"propose"`, `shoal label create` and
+`shoal label edit` record the change instead of making it, once the forge
+shows they could make it now. The request shows the repository, whether it
+creates or edits, the label as Shoal read it and the label as the change
+leaves it, exclusivity included. Running the command again unchanged returns
+the same request. Another change of the same label replaces it, and the old
+one becomes [outdated](#outdated-requests).
+
+The approver may change the label's name, color and description with
+`--name`, `--color` and `--description`. The repository, the label the change
+targets and its exclusivity stay as proposed:
+
+```sh
+shoal approvals s3/ap2 --approve --name area/dock --color 0e8a16
+```
+
+Approval makes the change at once as the agent account and tells the agent the
+resulting label. Shoal first checks the label again. A label that changed or
+went since the proposal, or a proposed name another label took since,
+outdates the request: the approval is refused, and the agent is told to run
+the command again. When the repository already has the label as the change
+leaves it, as after an approval whose decision went unrecorded, the approval
+finds the change made and succeeds without writing. A name only the approver chose that another label holds
+refuses the approval and leaves the request pending. Denial and withdrawal
+change nothing. Removing the space deletes its label proposals.
 
 ### Attached files
 

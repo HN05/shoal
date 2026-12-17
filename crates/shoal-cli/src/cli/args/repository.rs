@@ -1,8 +1,11 @@
 use std::path::PathBuf;
 
-use clap::{Args, Subcommand};
+use clap::{ArgGroup, Args, Subcommand};
 
-use crate::cli::args::ConfirmationArgs;
+use crate::{
+    cli::args::{ConfirmationArgs, changes::TargetRepo},
+    forge::conventions::labels::change::LabelColor,
+};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -19,7 +22,7 @@ pub enum RepositoryCommand {
         #[command(subcommand)]
         command: ForgeCommand,
     },
-    /// List the labels a repository's issues and PRs can take.
+    /// List, create and edit the labels a repository's issues and PRs can take.
     Label {
         #[command(subcommand)]
         command: LabelCommand,
@@ -54,12 +57,86 @@ pub enum LabelCommand {
     /// colors and descriptions: the repository's own, then those it inherits
     /// from its organization or group.
     Ls(LabelLsArgs),
+    /// Create a label in the repository.
+    ///
+    /// Workspace processes create it as the agent account where their
+    /// space's `labels` permission is `direct`, and propose it for approval
+    /// where it is `propose`.
+    Create(LabelCreateArgs),
+    /// Rename or edit one of the repository's own labels, keeping what no
+    /// option changes.
+    ///
+    /// Config and filters that name the label keep its old name. Workspace
+    /// processes edit it as their space's `labels` permission allows.
+    Edit(LabelEditArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct LabelLsArgs {
     #[command(flatten)]
     pub repository: RepositoryArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct LabelCreateArgs {
+    /// Name of the new label.
+    pub name: String,
+    /// Color as six hexadecimal digits, with or without a leading `#`.
+    #[arg(long, default_value = "ededed", value_parser = label_color)]
+    pub color: LabelColor,
+    #[arg(long, default_value = "")]
+    pub description: String,
+    #[command(flatten)]
+    pub exclusivity: ExclusivityArgs,
+    #[command(flatten)]
+    pub repo: TargetRepo,
+}
+
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("change")
+        .required(true)
+        .multiple(true)
+        .args(["name", "color", "description", "exclusive", "no_exclusive"])
+))]
+pub struct LabelEditArgs {
+    /// Current name of the label.
+    pub label: String,
+    /// Rename the label.
+    #[arg(long)]
+    pub name: Option<String>,
+    /// New color as six hexadecimal digits, with or without a leading `#`.
+    #[arg(long, value_parser = label_color)]
+    pub color: Option<LabelColor>,
+    /// New description; an empty one clears it.
+    #[arg(long)]
+    pub description: Option<String>,
+    #[command(flatten)]
+    pub exclusivity: ExclusivityArgs,
+    #[command(flatten)]
+    pub repo: TargetRepo,
+}
+
+#[derive(Debug, Args)]
+pub struct ExclusivityArgs {
+    /// Make the label exclusive, so an item takes one label of its scope,
+    /// on forges that store the setting.
+    #[arg(long, conflicts_with = "no_exclusive")]
+    pub exclusive: bool,
+    /// Make the label non-exclusive.
+    #[arg(long)]
+    pub no_exclusive: bool,
+}
+
+impl ExclusivityArgs {
+    /// The exclusivity asked for, if either flag asks.
+    pub fn requested(&self) -> Option<bool> {
+        (self.exclusive || self.no_exclusive).then_some(self.exclusive)
+    }
+}
+
+pub(in crate::cli) fn label_color(text: &str) -> Result<LabelColor, String> {
+    LabelColor::parse(text).map_err(|error| error.to_string())
 }
 
 // `shoal repo` without a subcommand, which opens the repository menu. A doc

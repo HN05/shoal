@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 42,
+    version: 43,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -203,6 +203,11 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0042_read_store_permission.sql"),
         Some(Step::Records(READ_STORE)),
     ),
+    (
+        43,
+        include_str!("migrations/0043_labels_permission.sql"),
+        Some(Step::Records(LABELS_PERMISSION)),
+    ),
 ];
 
 /// The `read_store` permission in the permissions another machine vouched
@@ -216,6 +221,21 @@ const READ_STORE: &[RecordEdit] = &[
     RecordEdit::Field {
         kind: "space_operations",
         path: &["record", "vouched", "permissions", "read_store"],
+        change: FieldChange::Insert(r#"{"from": "mode", "value": "deny"}"#),
+    },
+];
+
+/// The `labels` key of what another machine vouched for a held start and
+/// for a preparation under way, as `deny`.
+const LABELS_PERMISSION: &[RecordEdit] = &[
+    RecordEdit::Field {
+        kind: "waiting_preparations",
+        path: &["vouched", "permissions", "labels"],
+        change: FieldChange::Insert(r#"{"from": "mode", "value": "deny"}"#),
+    },
+    RecordEdit::Field {
+        kind: "space_operations",
+        path: &["record", "vouched", "permissions", "labels"],
         change: FieldChange::Insert(r#"{"from": "mode", "value": "deny"}"#),
     },
 ];

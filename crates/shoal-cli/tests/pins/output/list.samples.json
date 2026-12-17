@@ -261,6 +261,7 @@
             "decide": "deny",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
+            "labels": "propose",
             "merge": "gate",
             "notifications": "direct",
             "pr_open": "direct",
@@ -357,6 +358,10 @@
           "value": "propose"
         },
         "issue_other_repositories": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "labels": {
           "from": "mode",
           "value": "deny"
         },
@@ -2135,6 +2140,85 @@
           "active": true,
           "created_at": 1795900000,
           "decided_at": null,
+          "item": 120,
+          "lifetime": "lease",
+          "name": "area/quay",
+          "reason": "Run the UI tests",
+          "selector": "s3/ap120",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "agent": "claude",
+            "change": {
+              "create": {
+                "color": "ededed",
+                "description": "",
+                "exclusive": null,
+                "name": "area/quay"
+              }
+            },
+            "repository": "https://git.example.com/owner/repo",
+            "result": {
+              "color": "#ededed",
+              "description": "",
+              "exclusive": false,
+              "name": "area/quay",
+              "source": "repository"
+            }
+          },
+          "status": "pending",
+          "target": "label"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 121,
+          "lifetime": "lease",
+          "name": "type/bug",
+          "reason": "Run the UI tests",
+          "selector": "s3/ap121",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "change": {
+              "edit": {
+                "current": {
+                  "id": 4,
+                  "label": {
+                    "color": "#d73a4a",
+                    "description": "Something is broken",
+                    "exclusive": false,
+                    "name": "type/bug",
+                    "source": "inherited"
+                  }
+                },
+                "edit": {
+                  "color": "b60205",
+                  "description": "",
+                  "exclusive": true,
+                  "name": "type/defect"
+                }
+              }
+            },
+            "repository": "https://git.example.com/owner/repo",
+            "result": {
+              "color": "#b60205",
+              "description": "",
+              "exclusive": true,
+              "name": "type/defect",
+              "source": "repository"
+            }
+          },
+          "status": "pending",
+          "target": "label"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
           "item": 20,
           "lifetime": "lease",
           "name": "hold/review",
@@ -2548,6 +2632,7 @@
             "decide": "deny",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
+            "labels": "propose",
             "merge": "gate",
             "notifications": "direct",
             "pr_open": "direct",
@@ -2625,6 +2710,10 @@
           "value": "propose"
         },
         "issue_other_repositories": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "labels": {
           "from": "mode",
           "value": "deny"
         },
@@ -4587,6 +4676,7 @@
             "decide": "deny",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
+            "labels": "propose",
             "merge": "gate",
             "notifications": "direct",
             "pr_open": "direct",
@@ -4664,6 +4754,10 @@
           "value": "propose"
         },
         "issue_other_repositories": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "labels": {
           "from": "mode",
           "value": "deny"
         },
@@ -6414,6 +6508,7 @@
             "pr_review",
             "triggers",
             "skills",
+            "labels",
             "read_any_space",
             "control_any_space",
             "agent_tool_calls",
@@ -6520,6 +6615,7 @@
             "pr_review",
             "triggers",
             "skills",
+            "labels",
             "read_any_space",
             "control_any_space"
           ]
@@ -6619,6 +6715,7 @@
             "pr_review",
             "triggers",
             "skills",
+            "labels",
             "read_any_space",
             "control_any_space"
           ]
@@ -6715,6 +6812,7 @@
             "pr_review",
             "triggers",
             "skills",
+            "labels",
             "read_any_space",
             "control_any_space"
           ]
@@ -10584,6 +10682,7 @@
             "decide": "deny",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
+            "labels": "propose",
             "merge": "gate",
             "notifications": "direct",
             "pr_open": "direct",
@@ -10677,6 +10776,10 @@
           "value": "propose"
         },
         "issue_other_repositories": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "labels": {
           "from": "mode",
           "value": "deny"
         },

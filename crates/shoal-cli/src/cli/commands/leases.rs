@@ -365,6 +365,7 @@ fn requested(request: ApprovalRequest) -> Option<Held> {
             | Target::IssueOpen
             | Target::PrOpen
             | Target::Push
+            | Target::LabelChange
             | Target::Hold(_)
             | Target::Action(_),
             _,

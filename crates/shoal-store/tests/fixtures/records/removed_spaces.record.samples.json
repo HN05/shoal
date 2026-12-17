@@ -32,6 +32,7 @@
             "decide": "direct",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
+            "labels": "direct",
             "merge": "direct",
             "notifications": "deny",
             "pr_open": "gate",

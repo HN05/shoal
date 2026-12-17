@@ -504,6 +504,23 @@
       ],
       "type": "string"
     },
+    "Identified": {
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "$ref": "#/$defs/Label"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "type": "object"
+    },
     "IssueSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -582,6 +599,112 @@
         "simulator"
       ],
       "type": "string"
+    },
+    "Label": {
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "exclusive": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/LabelSource"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "color",
+        "exclusive",
+        "source"
+      ],
+      "type": "object"
+    },
+    "LabelColor": {
+      "type": "string"
+    },
+    "LabelEdit": {
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabelColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exclusive": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "color",
+        "description",
+        "exclusive"
+      ],
+      "type": "object"
+    },
+    "LabelSource": {
+      "enum": [
+        "repository",
+        "inherited"
+      ],
+      "type": "string"
+    },
+    "LabelSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "change": {
+          "$ref": "#/$defs/ProposedLabelChange"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/Label"
+        }
+      },
+      "required": [
+        "repository",
+        "change",
+        "result"
+      ],
+      "type": "object"
     },
     "Lifetime": {
       "enum": [
@@ -757,6 +880,32 @@
         "assignees",
         "milestone",
         "attachments"
+      ],
+      "type": "object"
+    },
+    "NewLabel": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/LabelColor"
+        },
+        "description": {
+          "type": "string"
+        },
+        "exclusive": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "color",
+        "description",
+        "exclusive"
       ],
       "type": "object"
     },
@@ -1022,6 +1171,46 @@
         "commit"
       ],
       "type": "object"
+    },
+    "ProposedLabelChange": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "create": {
+              "$ref": "#/$defs/NewLabel"
+            }
+          },
+          "required": [
+            "create"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "edit": {
+              "properties": {
+                "current": {
+                  "$ref": "#/$defs/Identified"
+                },
+                "edit": {
+                  "$ref": "#/$defs/LabelEdit"
+                }
+              },
+              "required": [
+                "current",
+                "edit"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "edit"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "PullSpecification": {
       "additionalProperties": false,
@@ -1471,6 +1660,9 @@
         },
         {
           "$ref": "#/$defs/PushSpecification"
+        },
+        {
+          "$ref": "#/$defs/LabelSpecification"
         },
         {
           "$ref": "#/$defs/HoldSpecification"

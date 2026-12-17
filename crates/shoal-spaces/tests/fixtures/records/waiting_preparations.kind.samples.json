@@ -38,6 +38,7 @@
           "decide": "direct",
           "issue_open": "propose",
           "issue_other_repositories": "deny",
+          "labels": "deny",
           "merge": "direct",
           "notifications": "deny",
           "pr_open": "gate",
@@ -237,6 +238,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -362,6 +367,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -480,6 +489,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -596,6 +609,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -706,6 +723,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -820,6 +841,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -938,6 +963,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -1054,6 +1083,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -1164,6 +1197,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -1278,6 +1315,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -1396,6 +1437,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -1512,6 +1557,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -1622,6 +1671,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -1736,6 +1789,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -1854,6 +1911,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -1970,6 +2031,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -2080,6 +2145,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -2194,6 +2263,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -2323,6 +2396,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -2436,6 +2513,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -2546,6 +2627,10 @@
         "issue_other_repositories": {
           "from": "mode",
           "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
         },
         "merge": {
           "from": "parent",
@@ -2661,6 +2746,10 @@
           "from": "mode",
           "value": "direct"
         },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
         "merge": {
           "from": "parent",
           "value": "direct"
@@ -2720,6 +2809,127 @@
     "worktree_id": "work-26"
   },
   {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "claude",
+        "execution": "e1",
+        "kind": "agent",
+        "session": "s1"
+      },
+      "controls_every_space": false,
+      "granted": {
+        "key": "labels"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "labels": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "read_store": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "skills": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "skip_queue": {
+          "from": "given",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-27",
+    "worktree_id": "work-27"
+  },
+  {
     "steps": {
       "agent": {
         "agent": "claude",
@@ -2732,7 +2942,7 @@
       "for": "copy",
       "space": "api"
     },
-    "workspace_id": "work-27",
-    "worktree_id": "work-27"
+    "workspace_id": "work-28",
+    "worktree_id": "work-28"
   }
 ]

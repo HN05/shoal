@@ -10,6 +10,7 @@ use crate::{
 };
 
 pub mod issue;
+pub mod label;
 pub mod pr;
 pub mod pull_opening;
 pub mod revert;

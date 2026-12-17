@@ -112,15 +112,50 @@ impl ForgeRepo {
         edit: &LabelEdit,
     ) -> Result<(Identified, Label)> {
         let labels = self.identified_labels(account).await?;
-        let fold_case = self.kind().label_names_fold_case();
-        let current = target(&labels, name, fold_case)?;
-        let edited = self.edited_label(&current.label, edit)?;
-        if edited.name != current.label.name {
-            check_free(&labels, &edited.name, fold_case, Some(current.id))?;
-        }
-        let current_exclusive = current.label.exclusive;
-        (self.exclusive_field(account, edit.exclusive, &edited.name, current_exclusive)).await?;
+        let current = target(&labels, name, self.kind().label_names_fold_case())?;
+        let edited = (self.checked_edit(account, &labels, &current, edit)).await?;
         Ok((current, edited))
+    }
+
+    /// The label `edit` would make of `current`, refusing what editing it
+    /// now would refuse, including a change to `current` since it was read.
+    /// Changes nothing.
+    pub async fn planned_edit_of(
+        &self,
+        account: &Account,
+        current: &Identified,
+        edit: &LabelEdit,
+    ) -> Result<Label> {
+        let labels = self.identified_labels(account).await?;
+        check_unchanged(&labels, current)?;
+        (self.checked_edit(account, &labels, current, edit)).await
+    }
+
+    /// The repository's own label as creating `new` makes it, where the
+    /// forge has one.
+    pub async fn created_already(
+        &self,
+        account: &Account,
+        new: &NewLabel,
+    ) -> Result<Option<Label>> {
+        let labels = self.identified_labels(account).await?;
+        Ok((labels.into_iter())
+            .map(|identified| identified.label)
+            .find(|label| new.made(label)))
+    }
+
+    /// The label `current` names as `edit` leaves it, where the forge has
+    /// it so.
+    pub async fn edited_already(
+        &self,
+        account: &Account,
+        current: &Identified,
+        edit: &LabelEdit,
+    ) -> Result<Option<Label>> {
+        let labels = self.identified_labels(account).await?;
+        Ok((labels.into_iter())
+            .find(|listed| listed.id == current.id && edit.made(&current.label, &listed.label))
+            .map(|listed| listed.label))
     }
 
     /// The label `new` makes, refusing what creating it would refuse
@@ -134,6 +169,25 @@ impl ForgeRepo {
             exclusive: self.resulting_exclusivity(new.exclusive, &new.name, false)?,
             source: LabelSource::Repository,
         })
+    }
+
+    /// The label `edit` makes of `current`, refusing what editing it would
+    /// refuse among the repository's `labels`.
+    async fn checked_edit(
+        &self,
+        account: &Account,
+        labels: &[Identified],
+        current: &Identified,
+        edit: &LabelEdit,
+    ) -> Result<Label> {
+        let edited = self.edited_label(&current.label, edit)?;
+        if edited.name != current.label.name {
+            let fold_case = self.kind().label_names_fold_case();
+            check_free(labels, &edited.name, fold_case, Some(current.id))?;
+        }
+        let current_exclusive = current.label.exclusive;
+        (self.exclusive_field(account, edit.exclusive, &edited.name, current_exclusive)).await?;
+        Ok(edited)
     }
 
     /// The label `edit` makes of `current`, refusing what editing it would

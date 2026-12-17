@@ -569,6 +569,11 @@ class ChainedMode:
 
 
 @dataclass(frozen=True)
+class Changed:
+    label: Label
+
+
+@dataclass(frozen=True)
 class ChatMarkAlert:
     kind: Literal["alert"]
     to: MarkedRecipients
@@ -2661,6 +2666,12 @@ class HubUpdate:
 
 
 @dataclass(frozen=True)
+class Identified:
+    id: int
+    label: Label
+
+
+@dataclass(frozen=True)
 class Identity:
     pid: int
     birth: str
@@ -3784,6 +3795,22 @@ class Label:
     color: str
     exclusive: bool
     source: LabelSource
+
+
+@dataclass(frozen=True)
+class LabelEdit:
+    name: Optional[str]
+    color: Optional[LabelColor]
+    description: Optional[str]
+    exclusive: Optional[bool]
+
+
+@dataclass(frozen=True)
+class LabelSpecification:
+    repository: str
+    change: ProposedLabelChange
+    result: Label
+    agent: Optional[Agent] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -5331,6 +5358,14 @@ class NewIssue:
 
 
 @dataclass(frozen=True)
+class NewLabel:
+    name: str
+    color: LabelColor
+    description: str
+    exclusive: Optional[bool]
+
+
+@dataclass(frozen=True)
 class NewPull:
     title: str
     body: str
@@ -5629,6 +5664,7 @@ class Permissions:
     pr_review: Permission4
     triggers: Permission4
     skills: Permission4
+    labels: Permission4
     read_any_space: Permission4
     control_any_space: Permission4
     agent_tool_calls: Permission6
@@ -5653,6 +5689,7 @@ class PermissionsConfig:
     pr_review: Optional[Acting] = _runtime.field(absent=None)
     triggers: Optional[Acting] = _runtime.field(absent=None)
     skills: Optional[Acting] = _runtime.field(absent=None)
+    labels: Optional[Acting] = _runtime.field(absent=None)
     read_any_space: Optional[Acting] = _runtime.field(absent=None)
     control_any_space: Optional[Acting] = _runtime.field(absent=None)
     agent_tool_calls: Optional[ToolCalls] = _runtime.field(absent=None)
@@ -5949,6 +5986,22 @@ class Proposed:
 class ProposedAt:
     branch: Optional[BranchName]
     commit: CommitId
+
+
+@dataclass(frozen=True)
+class ProposedLabelChangeCreate:
+    create: NewLabel
+
+
+@dataclass(frozen=True)
+class ProposedLabelChangeEdit:
+    edit: ProposedLabelChangeEditEdit
+
+
+@dataclass(frozen=True)
+class ProposedLabelChangeEditEdit:
+    current: Identified
+    edit: LabelEdit
 
 
 @dataclass(frozen=True)
@@ -9130,6 +9183,8 @@ Kind3 = Literal[
     "post",
     "review",
 ]
+LabelColor = str
+LabelOutcome = Union[Proposed, Changed]
 LabelSource = Literal["repository", "inherited"]
 Last = Literal["seed_build"]
 LaunchBlocker = Union[ItemRef, LaunchBlockerVariant1]
@@ -9318,6 +9373,7 @@ PermissionKey = Literal[
     "pr_review",
     "triggers",
     "skills",
+    "labels",
     "read_any_space",
     "control_any_space",
     "agent_tool_calls",
@@ -9352,6 +9408,7 @@ PressureReading = Union[
     PressureReadingCriticalLevel,
 ]
 Priority = int
+ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit]
 Publication = Union[PublicationSending, PublicationPublished, PublicationFailed]
 Pushes = Literal["deny", "propose", "gate", "direct"]
 Queue = Union[ListingOfQueues, QueueEntry, PooledEntry, Granted]
@@ -9481,6 +9538,7 @@ Specification = Union[
     IssueSpecification,
     PullSpecification,
     PushSpecification,
+    LabelSpecification,
     HoldSpecification,
     ActionSpecification,
 ]

@@ -44,7 +44,7 @@ pub(super) async fn run(ctx: &CommandContext<ApprovalsArgs>, args: ApprovalsArgs
     }
     ensure!(
         details == ProposalDecision::default(),
-        "use --approve with a title or body"
+        "use --approve with a title, body, name, color or description"
     );
     match args.number {
         Some(number) if args.escalate => escalate(ctx, number, None).await,
@@ -61,6 +61,9 @@ fn decision_details(args: &ApprovalsArgs) -> Result<ProposalDecision> {
             body: args.body.body.clone(),
             body_file: args.body.body_file.clone(),
         })?,
+        name: args.name.clone(),
+        color: args.color.clone(),
+        description: args.description.clone(),
         reason: args.reason.clone(),
         duplicate_of: match (&args.duplicate_of, args.duplicate_of_approval) {
             (Some(issue), _) => Some(Duplicate::Issue(issue.clone())),

@@ -187,14 +187,18 @@ async fn an_edit_of_a_label_that_changed_since_it_was_read_is_refused() {
         description: Some("Broken".into()),
         ..LabelEdit::default()
     };
-    let refused = repo
-        .edit_label(&agent_on(&server, "agent"), &read, &edit)
-        .await;
-    let refused = refused.unwrap_err();
-    assert_eq!(
-        refusal(&refused),
-        Some(&LabelRefusal::Changed { name: "bug".into() })
-    );
+    let agent = agent_on(&server, "agent");
+    let planned = repo
+        .planned_edit_of(&agent, &read, &edit)
+        .await
+        .unwrap_err();
+    let refused = repo.edit_label(&agent, &read, &edit).await.unwrap_err();
+    for refused in [planned, refused] {
+        assert_eq!(
+            refusal(&refused),
+            Some(&LabelRefusal::Changed { name: "bug".into() })
+        );
+    }
     assert_eq!(writes(&server), 0);
 }
 

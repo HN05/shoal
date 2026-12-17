@@ -1,4 +1,8 @@
+mod change;
+
 use anyhow::Result;
+
+pub(super) use change::{create, edit};
 
 use crate::{
     cli::{

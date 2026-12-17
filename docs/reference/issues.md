@@ -759,6 +759,10 @@ the items with the fields every other item command reports.
 ```sh
 shoal label ls                        # the labels the repository's items can take
 shoal label ls --repo team/review-bot # another repository's
+shoal label create area/quay          # a new label, color ededed
+shoal label create type/bug --color d73a4a --description "Something is broken" --exclusive
+shoal label edit type/bug --name type/defect --no-exclusive
+shoal label edit area/quay --description ""
 ```
 
 ### Labels
@@ -788,6 +792,49 @@ Any space reads the labels, as does the user's terminal; listing them needs no
 permission to change labels. Reading a Forgejo organization's labels needs a
 token with the `read:organization` scope. Bitbucket has no labels, so
 `label ls` refuses there and says so.
+
+### Create and edit labels
+
+`shoal label create NAME` creates a label in the repository. Without options it
+gets the color `ededed`, no description and no exclusivity. `--color` takes six
+hexadecimal digits, with or without a leading `#`.
+
+`shoal label edit NAME` changes the repository's own label named `NAME`, as
+the forge matches names. It needs at least one of `--name`, `--color`,
+`--description`, `--exclusive` and `--no-exclusive`, and keeps what they leave
+out. `--name` renames the label in place, so the items that carry it keep it.
+Config and filters that name the old name, such as `required_labels`, keep
+it until you change them. `--description ""` clears the description.
+
+`--exclusive` and `--no-exclusive` set whether the label allows no other of
+its scope on an item. Forgejo and Gitea store the setting from the Gitea 1.19
+API on. GitLab derives it from a `key::value` name, so it takes the flag that
+matches the name and refuses the other. GitHub has no exclusive labels.
+Without either flag, a new label is exclusive only where GitLab's naming makes
+it so, and an edited one keeps its setting.
+
+Both commands refuse a name another label holds, the repository's own or an
+inherited one, and leave inherited labels as they are. An edit fails when the
+label changed after Shoal read it. Bitbucket has no labels, so both refuse
+there.
+
+The commands print the label as the forge reports it:
+
+```text
+Created label area/quay (#ededed)
+Edited label type/defect (#d73a4a): Something is broken
+```
+
+`--json` gives `{"label": ...}` with the fields `label ls` gives, or
+`{"proposed": ...}` with the approval request. `--repo` names another
+repository, which only the user's terminal changes.
+
+The space's [`labels` permission](modes.md#permitted-actions) decides how an
+agent changes labels. `"direct"` makes the change as the agent account. The
+default, `"propose"`, records a [label proposal](approvals.md#propose-a-label-change)
+and exits 0. `"deny"` refuses the change. Reading labels and putting existing
+ones on issues and PRs need no permission. The user's terminal changes labels
+directly.
 
 ### Required labels
 

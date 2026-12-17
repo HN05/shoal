@@ -817,6 +817,7 @@
         "pr_review",
         "triggers",
         "skills",
+        "labels",
         "read_any_space",
         "control_any_space",
         "agent_tool_calls",
@@ -860,6 +861,9 @@
         },
         "issue_other_repositories": {
           "$ref": "#/$defs/Permission2"
+        },
+        "labels": {
+          "$ref": "#/$defs/Permission4"
         },
         "merge": {
           "$ref": "#/$defs/Permission"
@@ -912,6 +916,7 @@
         "pr_review",
         "triggers",
         "skills",
+        "labels",
         "read_any_space",
         "control_any_space",
         "agent_tool_calls",
@@ -1006,6 +1011,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/OtherRepositories"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
             },
             {
               "type": "null"

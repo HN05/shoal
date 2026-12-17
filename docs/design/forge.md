@@ -269,6 +269,11 @@ exclusive when its name has the form `key::value`, and GitHub has no exclusive
 labels. A request for exclusivity that the name does not give is refused on
 those forges before anything is sent.
 
+A proposed change is planned the same way: the plan reads the labels, checks
+the name and exclusivity, and returns the label as it was read and as the
+change would leave it, without writing. Approval then makes the change through
+the same checks.
+
 Deleting a label is planned first. The plan reads the label and counts the open
 issues and PRs, drafts included, that carry it, and changes nothing. Deletion
 takes the plan, reads both again and deletes nothing when either differs. Each

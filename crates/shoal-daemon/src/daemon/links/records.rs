@@ -129,6 +129,7 @@ impl ApprovalRecords for LinkRecords {
             ProposalKind::Issue => proposals::propose_issue(tx, request),
             ProposalKind::Pull => proposals::propose_pull(tx, request),
             ProposalKind::Push => proposals::propose_push(tx, request),
+            ProposalKind::Label => proposals::propose_label(tx, request),
         }
     }
 

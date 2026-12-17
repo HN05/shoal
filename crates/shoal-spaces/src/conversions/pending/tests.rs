@@ -11,7 +11,7 @@ fn every_permission() -> serde_json::Value {
         "issue_open": "propose", "pr_open": "gate", "issue_other_repositories": "deny",
         "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
         "admin": "direct", "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
-        "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny", "skills": "propose",
+        "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny", "skills": "propose", "labels": "direct",
         "read_any_space": "deny", "control_any_space": "propose", "agent_tool_calls": "gate",
         "read_store": "propose",
     })

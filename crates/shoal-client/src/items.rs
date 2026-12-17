@@ -16,7 +16,11 @@ use crate::{
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    links::{OpenOutcome, Updates, issue::Claim},
+    links::{
+        OpenOutcome, Updates,
+        issue::Claim,
+        label::{LabelChange, LabelOutcome},
+    },
     model::Relation,
     protocol::{Body, ItemMethod, RepoTarget},
 };
@@ -165,6 +169,12 @@ pub fn open_issue(
         link,
         blockers,
     })
+}
+
+/// Create or edit a label of the `target` repository, or propose the
+/// change where the caller's `labels` permission asks approval.
+pub fn change_label(target: RepoTarget, change: LabelChange) -> Prepared<LabelOutcome> {
+    Prepared::new(ItemMethod::ChangeLabel { target, change })
 }
 
 /// Add and remove the blockers `changes` names of the issue `item` names in

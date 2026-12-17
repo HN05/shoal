@@ -21,6 +21,7 @@ fn every_kind() -> Vec<(Target, bool)> {
         (Target::IssueOpen, true),
         (Target::PrOpen, true),
         (Target::Push, true),
+        (Target::LabelChange, true),
         (Target::Hold("review".into()), false),
         (Target::Action(PermissionKey::Admin), false),
     ];
@@ -35,6 +36,7 @@ fn every_kind() -> Vec<(Target, bool)> {
             | Target::IssueOpen
             | Target::PrOpen
             | Target::Push
+            | Target::LabelChange
             | Target::Hold(_)
             | Target::Action(_) => {}
         }
@@ -43,7 +45,7 @@ fn every_kind() -> Vec<(Target, bool)> {
 }
 
 #[test]
-fn only_issue_pr_and_push_requests_are_proposals() {
+fn only_issue_pr_push_and_label_requests_are_proposals() {
     for (target, proposal) in every_kind() {
         assert_eq!(target.is_proposal(), proposal, "{target}");
     }
@@ -420,4 +422,48 @@ fn a_grant_takes_spaces_and_worktrees_under_each_question() {
     grant.drop_taken(Question::Read);
     assert!(!grant.takes_any(Question::Read));
     assert!(grant.takes_any(Question::Control));
+}
+
+#[test]
+fn an_approver_edit_of_a_label_edit_keeps_what_the_approver_leaves_out() {
+    let label = |name: &str| Label {
+        name: name.into(),
+        description: "Bugs".into(),
+        color: "#d73a4a".into(),
+        exclusive: false,
+        source: crate::forge::conventions::labels::LabelSource::Repository,
+    };
+    let current = Identified {
+        id: crate::forge::numbers::LabelId::new(4),
+        label: label("type/bug"),
+    };
+    let edit = LabelEdit {
+        name: Some("type/defect".into()),
+        description: Some("Defects".into()),
+        ..LabelEdit::default()
+    };
+    let specification = Specification::Label(LabelSpecification {
+        repository: "https://forge.example/team/repo".into(),
+        change: ProposedLabelChange::Edit { current, edit },
+        result: label("type/defect"),
+        agent: None,
+    });
+    let mut edited = request(Target::LabelChange, specification);
+    edited.edit(&ProposalDecision {
+        color: Some(LabelColor::parse("0052cc").unwrap()),
+        description: Some(String::new()),
+        ..ProposalDecision::default()
+    });
+    let Some(ProposedLabelChange::Edit { edit, .. }) =
+        edited.proposed_label().map(|label| &label.change)
+    else {
+        panic!("{:?}", edited.specification);
+    };
+    let expected = LabelEdit {
+        name: Some("type/defect".into()),
+        color: Some(LabelColor::parse("0052cc").unwrap()),
+        description: Some(String::new()),
+        exclusive: None,
+    };
+    assert_eq!(*edit, expected);
 }

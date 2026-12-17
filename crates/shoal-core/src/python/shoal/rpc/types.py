@@ -677,6 +677,11 @@ class KeptKind(str, enum.Enum):
     RESOURCE = "resource"
 
 
+class LabelSource(str, enum.Enum):
+    REPOSITORY = "repository"
+    INHERITED = "inherited"
+
+
 class Last(str, enum.Enum):
     """Work that ranks after every priority while no waiting work needs it,
     and starts only in memory nothing else takes."""
@@ -888,6 +893,7 @@ class PermissionKey(str, enum.Enum):
     PR_REVIEW = "pr_review"
     TRIGGERS = "triggers"
     SKILLS = "skills"
+    LABELS = "labels"
     READ_ANY_SPACE = "read_any_space"
     CONTROL_ANY_SPACE = "control_any_space"
     AGENT_TOOL_CALLS = "agent_tool_calls"
@@ -2958,6 +2964,14 @@ class HolderUser:
 
 
 @dataclasses.dataclass(frozen=True)
+class Identified:
+    """A label with the ID the forge gave it, so a later request can tell a
+    changed or replaced label from the one it read."""
+    id: _codec.Wide
+    label: Label
+
+
+@dataclasses.dataclass(frozen=True)
 class Identity:
     birth: str
     pid: int
@@ -3836,6 +3850,38 @@ class KeptLease:
     kind: KeptKind
     name: Optional[str] = None
     until: Optional[UnixTime] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Label:
+    color: str
+    """`#rrggbb`, or empty where the forge gives no color."""
+    description: str
+    exclusive: bool
+    name: str
+    source: LabelSource
+
+
+@dataclasses.dataclass(frozen=True)
+class LabelEdit:
+    """Each field left `None` keeps the label's current value. An empty
+    `description` clears it."""
+    color: Optional[LabelColor] = None
+    description: Optional[str] = None
+    exclusive: Optional[bool] = None
+    name: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class LabelSpecification:
+    """A change to one of the repository's own labels, which approval makes as
+    the agent account while the forge has the label as the proposal read it."""
+    change: ProposedLabelChange
+    repository: str
+    """The URL of the repository whose label changes."""
+    result: Label
+    """The label as the change leaves it."""
+    agent: Optional[Agent] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -4967,6 +5013,16 @@ class NewIssue:
 
 
 @dataclasses.dataclass(frozen=True)
+class NewLabel:
+    """`exclusive` asks for a setting explicitly; without it, a new label is
+    exclusive only where its forge derives that from the name."""
+    color: LabelColor
+    description: str
+    name: str
+    exclusive: Optional[bool] = None
+
+
+@dataclasses.dataclass(frozen=True)
 class NewPull:
     assignees: List[str]
     attachments: List[Attachment]
@@ -5089,6 +5145,7 @@ class Permissions:
     decide: Permission5
     issue_open: Permission
     issue_other_repositories: Permission2
+    labels: Permission4
     merge: Permission
     notifications: Permission5
     pr_open: Permission
@@ -5113,6 +5170,7 @@ class PermissionsConfig:
     decide: Optional[Allowed] = None
     issue_open: Optional[Opening] = None
     issue_other_repositories: Optional[OtherRepositories] = None
+    labels: Optional[Acting] = None
     merge: Optional[Opening] = None
     notifications: Optional[Allowed] = None
     pr_open: Optional[Opening] = None
@@ -5331,6 +5389,22 @@ class Progress:
 class ProposedAt:
     commit: CommitId
     branch: Optional[BranchName] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ProposedLabelChangeCreate:
+    create: NewLabel
+
+
+@dataclasses.dataclass(frozen=True)
+class ProposedLabelChangeEdit:
+    current: Identified
+    edit: LabelEdit
+
+
+@dataclasses.dataclass(frozen=True)
+class ProposedLabelChangeEdit2:
+    edit: ProposedLabelChangeEdit
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6834,6 +6908,7 @@ Holder = Union[HolderUser, HolderSpace]
 ItemInput = str
 ItemRef = str
 JournaledSpaceEvent = Union[JournaledSpaceEventCreated, JournaledSpaceEventReady, JournaledSpaceEventSetupFailed, JournaledSpaceEventCompleted, JournaledSpaceEventUndone, JournaledSpaceEventRemovalStarted, JournaledSpaceEventRemoved, JournaledSpaceEventRetained, JournaledSpaceEventBranchChanged, JournaledSpaceEventReviewReady, JournaledSpaceEventReviewCleared, JournaledSpaceEventBaseChanged, JournaledSpaceEventParentChanged, JournaledSpaceEventLinked, JournaledSpaceEventUnlinked, JournaledSpaceEventAgentState, JournaledSpaceEventItemChanged, JournaledSpaceEventItemActivity, JournaledSpaceEventDemoStarted, JournaledSpaceEventDemoStopped, JournaledSpaceEventSimulatorAcquired, JournaledSpaceEventSimulatorReleased, JournaledSpaceEventRenamed, JournaledSpaceEventRestored, JournaledSpaceEventAgentStarted, JournaledSpaceEventAgentStopped, JournaledSpaceEventAgentExited, JournaledSpaceEventWakeFailed, JournaledSpaceEventRestoreFailed, JournaledSpaceEventThreadOpened, JournaledSpaceEventThreadPosted, JournaledSpaceEventThreadForwarded, JournaledSpaceEventThreadResolved, JournaledSpaceEventApprovalRequested, JournaledSpaceEventApprovalDecided, JournaledSpaceEventGateDecided, JournaledSpaceEventAlertSent, JournaledSpaceEventOutputsReset, JournaledSpaceEventProgressChanged, JournaledSpaceEventBlockerAdded, JournaledSpaceEventBlockerRemoved, JournaledSpaceEventBlockerCleared, JournaledSpaceEventChildCreated, JournaledSpaceEventChildRemoved, JournaledSpaceEventAbsorbed, JournaledSpaceEventAbsorbedSpace, JournaledSpaceEventConverted, JournaledSpaceEventJobEnded, JournaledSpaceEventCommandRan, JournaledSpaceEventNoMergeRuns, JournaledSpaceEventCiCancelled]
+LabelColor = str
 LaunchSource = Union[LaunchSourceManual, LaunchSourceTrigger]
 LogEntryEvent = Union[LogEntryEventCreated, LogEntryEventReady, LogEntryEventSetupFailed, LogEntryEventCompleted, LogEntryEventUndone, LogEntryEventRemovalStarted, LogEntryEventRemoved, LogEntryEventRetained, LogEntryEventBranchChanged, LogEntryEventReviewReady, LogEntryEventReviewCleared, LogEntryEventBaseChanged, LogEntryEventParentChanged, LogEntryEventLinked, LogEntryEventUnlinked, LogEntryEventAgentState, LogEntryEventItemChanged, LogEntryEventItemActivity, LogEntryEventDemoStarted, LogEntryEventDemoStopped, LogEntryEventSimulatorAcquired, LogEntryEventSimulatorReleased, LogEntryEventRenamed, LogEntryEventRestored, LogEntryEventAgentStarted, LogEntryEventAgentStopped, LogEntryEventAgentExited, LogEntryEventWakeFailed, LogEntryEventRestoreFailed, LogEntryEventThreadOpened, LogEntryEventThreadPosted, LogEntryEventThreadForwarded, LogEntryEventThreadResolved, LogEntryEventApprovalRequested, LogEntryEventApprovalDecided, LogEntryEventGateDecided, LogEntryEventAlertSent, LogEntryEventOutputsReset, LogEntryEventProgressChanged, LogEntryEventBlockerAdded, LogEntryEventBlockerRemoved, LogEntryEventBlockerCleared, LogEntryEventChildCreated, LogEntryEventChildRemoved, LogEntryEventAbsorbed, LogEntryEventAbsorbedSpace, LogEntryEventConverted, LogEntryEventJobEnded, LogEntryEventCommandRan, LogEntryEventNoMergeRuns, LogEntryEventCiCancelled]
 LogEntry = Union[LogEntryEvent, LogEntryFile, LogEntryShoal, LogEntryTurn]
@@ -6846,6 +6921,7 @@ PreparationWait = Union[PreparationWaitBlockers, PreparationWaitBase, Preparatio
 Presence = Union[PresencePreparing, PresenceReady, PresenceStopping, PresenceUpdating, PresenceReconciling, PresenceRestoring, PresenceRemoving, PresenceFailed, PresenceMoving]
 PressureReading = Union[PressureReadingInUse, PressureReadingFullStall, PressureReadingCriticalLevel]
 Priority = int
+ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit2]
 Query = str
 QueueEntryId = str
 Record = Union[RecordRepository, RecordSpace, RecordLink, RecordSessions, RecordThread, RecordApproval, RecordAlert, RecordLogEntry, RecordOpenItems, RecordOpenItem]
@@ -6865,7 +6941,7 @@ SpaceName = str
 SpaceNumber = int
 SpaceSelector = str
 SpaceStatus = Union[SpaceStatusWorkspace, SpaceStatusChat]
-Specification = Union[ResourceSpecification, PortSpecification, SimulatorSpecification, SecretSpecification, MergeSpecification, UnmergeSpecification, IssueSpecification, PullSpecification, PushSpecification, HoldSpecification, ActionSpecification]
+Specification = Union[ResourceSpecification, PortSpecification, SimulatorSpecification, SecretSpecification, MergeSpecification, UnmergeSpecification, IssueSpecification, PullSpecification, PushSpecification, LabelSpecification, HoldSpecification, ActionSpecification]
 StatusReply = Union[StatusReplyLive, StatusReplyReported]
 StepNumber = int
 Surface = Any

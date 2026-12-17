@@ -68,6 +68,11 @@ pub(super) async fn handle(
             let labels = manager.links.labels(&**manager, &target, caller).await;
             return Ok(Answer::pages(labels, Body::Labels));
         }
+        ItemMethod::ChangeLabel { target, change } => Body::LabelChanged(
+            (manager.links)
+                .change_label(&**manager, &target, change, caller)
+                .await?,
+        ),
         ItemMethod::Reviewers { target, item } => {
             let reviewers = manager
                 .links
@@ -340,6 +345,7 @@ impl Checked for ItemMethod {
             | Self::WatchItems { .. }
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
+            | Self::ChangeLabel { .. }
             | Self::EditIssueBlockers { .. }
             | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
@@ -466,6 +472,7 @@ impl Scoped for ItemMethod {
                 read_context_space(manager, caller, context).await?
             }
             ItemMethod::OpenIssue { target, .. }
+            | ItemMethod::ChangeLabel { target, .. }
             | ItemMethod::EditIssueBlockers { target, .. }
             | ItemMethod::EditSubIssues { target, .. }
             | ItemMethod::ForgeApi { target, .. }
@@ -532,6 +539,7 @@ impl Scoped for ItemMethod {
             | ItemMethod::OpenPull { .. }
             | ItemMethod::RevertPull { .. }
             | ItemMethod::OpenIssue { .. }
+            | ItemMethod::ChangeLabel { .. }
             | ItemMethod::EditIssueBlockers { .. }
             | ItemMethod::EditSubIssues { .. }
             | ItemMethod::MergeWarning { .. }

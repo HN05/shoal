@@ -1,4 +1,5 @@
 use super::*;
+use shoal_forge_types::conventions::labels::change::LabelColor;
 use shoal_protocol::approvals::Target;
 
 #[test]
@@ -23,6 +24,29 @@ fn decisions_take_only_the_details_that_apply() {
         ..ProposalDecision::default()
     };
     assert!(blank.validate(&Target::IssueOpen, true).is_err());
+}
+
+#[test]
+fn only_an_approved_label_proposal_takes_a_name_color_or_description() {
+    let label = ProposalDecision {
+        name: Some("type/defect".into()),
+        color: Some(LabelColor::parse("d73a4a").unwrap()),
+        description: Some(String::new()),
+        ..ProposalDecision::default()
+    };
+    assert!(label.validate(&Target::LabelChange, true).is_ok());
+    assert!(label.validate(&Target::LabelChange, false).is_err());
+    assert!(label.validate(&Target::IssueOpen, true).is_err());
+    let titled = ProposalDecision {
+        title: Some("Fix".into()),
+        ..ProposalDecision::default()
+    };
+    assert!(titled.validate(&Target::LabelChange, true).is_err());
+    let blank = ProposalDecision {
+        name: Some(" ".into()),
+        ..ProposalDecision::default()
+    };
+    assert!(blank.validate(&Target::LabelChange, true).is_err());
 }
 
 fn pull_from(branch: &str) -> ApprovalRequest {

@@ -18,6 +18,10 @@ use crate::{
         permissions::PermissionKey,
         repo::{ConflictPolicy, Lifetime},
     },
+    forge::conventions::labels::{
+        Identified, Label,
+        change::{LabelColor, LabelEdit, NewLabel},
+    },
     forge::items::{
         action::Edit,
         attach::Attachment,
@@ -56,6 +60,9 @@ pub enum Target {
     IssueOpen,
     PrOpen,
     Push,
+    /// Creating or editing one of the repository's own labels, which the
+    /// request's name names.
+    LabelChange,
     Hold(String),
     Action(PermissionKey),
 }
@@ -74,6 +81,7 @@ impl fmt::Display for Target {
             Self::IssueOpen => f.write_str("issue_open"),
             Self::PrOpen => f.write_str("pr_open"),
             Self::Push => f.write_str("push"),
+            Self::LabelChange => f.write_str("label"),
             Self::Hold(name) => write!(f, "hold/{name}"),
             Self::Action(key) => write!(f, "action/{key}"),
         }
@@ -91,6 +99,7 @@ impl FromStr for Target {
             "issue_open" => return Ok(Self::IssueOpen),
             "pr_open" => return Ok(Self::PrOpen),
             "push" => return Ok(Self::Push),
+            "label" => return Ok(Self::LabelChange),
             _ => {}
         }
         if let Some(name) = text.strip_prefix("port/")
@@ -134,7 +143,10 @@ text_key!(Target);
 
 impl Target {
     pub fn is_proposal(&self) -> bool {
-        matches!(self, Self::IssueOpen | Self::PrOpen | Self::Push)
+        matches!(
+            self,
+            Self::IssueOpen | Self::PrOpen | Self::Push | Self::LabelChange
+        )
     }
 
     /// Whether a coordinator decides the request only while it holds a grant
@@ -160,6 +172,7 @@ pub enum Specification {
     Issue(IssueSpecification),
     Pull(PullSpecification),
     Push(PushSpecification),
+    Label(LabelSpecification),
     Hold(HoldSpecification),
     Action(ActionSpecification),
 }
@@ -509,7 +522,7 @@ impl ApprovalRequest {
     /// to approve the request, and the narrowest one sends it to the gate
     /// when it is `gate`.
     pub fn governing(&self) -> Vec<PermissionKey> {
-        use PermissionKey::{IssueOpen, IssueOtherRepositories, Merge, PrOpen, Push};
+        use PermissionKey::{IssueOpen, IssueOtherRepositories, Labels, Merge, PrOpen, Push};
         match self.target {
             Target::IssueOpen
                 if (self.proposed_issue()).is_some_and(|issue| issue.repository.is_some()) =>
@@ -520,6 +533,7 @@ impl ApprovalRequest {
             Target::PrOpen if self.pending_push().is_some() => vec![PrOpen, Push],
             Target::PrOpen => vec![PrOpen],
             Target::Push => vec![Push],
+            Target::LabelChange => vec![Labels],
             Target::Merge | Target::Unmerge => vec![Merge, Push],
             Target::Action(key) => vec![key],
             _ => Vec::new(),
@@ -543,6 +557,13 @@ impl ApprovalRequest {
     pub fn proposed_pull(&self) -> Option<&PullSpecification> {
         match &self.specification {
             Specification::Pull(pull) => Some(pull),
+            _ => None,
+        }
+    }
+
+    pub fn proposed_label(&self) -> Option<&LabelSpecification> {
+        match &self.specification {
+            Specification::Label(label) => Some(label),
             _ => None,
         }
     }
@@ -601,6 +622,7 @@ impl ApprovalRequest {
         let (title, body) = match &mut self.specification {
             Specification::Issue(issue) => (&mut issue.issue.title, &mut issue.issue.body),
             Specification::Pull(pull) => (&mut pull.pull.title, &mut pull.pull.body),
+            Specification::Label(label) => return label.change.edit(decision),
             _ => return,
         };
         if let Some(edited) = &decision.title {
@@ -736,6 +758,89 @@ impl PushSpecification {
     }
 }
 
+/// A change to one of the repository's own labels, which approval makes as
+/// the agent account while the forge has the label as the proposal read it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LabelSpecification {
+    /// The URL of the repository whose label changes.
+    pub repository: String,
+    pub change: ProposedLabelChange,
+    /// The label as the change leaves it.
+    pub result: Label,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::agent::Agent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposedLabelChange {
+    Create(NewLabel),
+    Edit {
+        current: Identified,
+        edit: LabelEdit,
+    },
+}
+
+impl ProposedLabelChange {
+    /// The name of the label the change targets: the new one's, or the
+    /// edited one's before the edit.
+    pub fn target_name(&self) -> &str {
+        match self {
+            Self::Create(label) => &label.name,
+            Self::Edit { current, .. } => &current.label.name,
+        }
+    }
+
+    /// The name the change gives the label.
+    pub fn new_name(&self) -> &str {
+        match self {
+            Self::Create(label) => &label.name,
+            Self::Edit { current, edit } => edit.name.as_deref().unwrap_or(&current.label.name),
+        }
+    }
+
+    fn edit(&mut self, decision: &ProposalDecision) {
+        match self {
+            Self::Create(label) => {
+                if let Some(name) = &decision.name {
+                    name.clone_into(&mut label.name);
+                }
+                if let Some(color) = &decision.color {
+                    label.color = color.clone();
+                }
+                if let Some(description) = &decision.description {
+                    description.clone_into(&mut label.description);
+                }
+            }
+            Self::Edit { edit, .. } => {
+                if decision.name.is_some() {
+                    edit.name.clone_from(&decision.name);
+                }
+                if decision.color.is_some() {
+                    edit.color.clone_from(&decision.color);
+                }
+                if decision.description.is_some() {
+                    edit.description.clone_from(&decision.description);
+                }
+            }
+        }
+    }
+
+    fn subject(&self) -> String {
+        match self {
+            Self::Create(label) => format!("create label \"{}\"", label.name),
+            Self::Edit { current, edit } => {
+                let name = &current.label.name;
+                match edit.name.as_ref().filter(|renamed| *renamed != name) {
+                    Some(renamed) => format!("rename label \"{name}\" to \"{renamed}\""),
+                    None => format!("edit label \"{name}\""),
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ProposalDecision {
@@ -743,6 +848,14 @@ pub struct ProposalDecision {
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    /// A proposed label's new name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<LabelColor>,
+    /// A proposed label's new description; empty clears it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -767,7 +880,19 @@ impl ProposalDecision {
             *target != Target::Push || (self.title.is_none() && self.body.is_none()),
             "a push has no title or body to edit"
         );
+        ensure!(
+            *target != Target::LabelChange || (self.title.is_none() && self.body.is_none()),
+            "a label has no title or body to edit; give its name, color or description"
+        );
+        ensure!(
+            *target == Target::LabelChange || !self.edits_label(),
+            "only a label proposal takes a name, color or description"
+        );
         Ok(())
+    }
+
+    pub fn edits_label(&self) -> bool {
+        self.name.is_some() || self.color.is_some() || self.description.is_some()
     }
 
     pub fn check(&self, approve: bool) -> Result<()> {
@@ -782,10 +907,16 @@ impl ProposalDecision {
                     .is_none_or(|title| !title.trim().is_empty()),
                 "the title cannot be empty"
             );
+            ensure!(
+                self.name
+                    .as_ref()
+                    .is_none_or(|name| !name.trim().is_empty()),
+                "a label name cannot be empty"
+            );
         } else {
             ensure!(
-                self.title.is_none() && self.body.is_none(),
-                "a title or body applies only when approving"
+                self.title.is_none() && self.body.is_none() && !self.edits_label(),
+                "a title, body, name, color or description applies only when approving"
             );
         }
         crate::validate::reason("denial", self.reason.as_deref())
@@ -823,6 +954,7 @@ impl ApprovalRequest {
                 )
             }
             (Target::Push, Specification::Push(push)) => push.subject(),
+            (Target::LabelChange, Specification::Label(label)) => label.change.subject(),
             (Target::Action(_), Specification::Action(action)) => action.action.clone(),
             _ => format!("{} ({})", self.access(), self.lifetime),
         }

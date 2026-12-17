@@ -1,0 +1,817 @@
+[
+  {
+    "label": {
+      "color": "#ededed",
+      "description": "",
+      "exclusive": false,
+      "name": "area/quay",
+      "source": "repository"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": 1795900060,
+      "decider": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "gate": {
+        "state": "deciding"
+      },
+      "item": 1,
+      "key": "a1b2",
+      "lifetime": "lease",
+      "name": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+      "operation": "op-1",
+      "reason": "Run the UI tests",
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+      "routed": true,
+      "selector": "s3/ap1",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "space_removed": true,
+      "specification": {
+        "definition": {
+          "capacity": 2,
+          "reason": "Two phones",
+          "resources": {
+            "iphone": {
+              "approval_lifetime": "lease",
+              "capacity": 1,
+              "kind": "semaphore",
+              "reason": null,
+              "repo": "shoal",
+              "requires_approval": true
+            }
+          }
+        },
+        "member": "iphone",
+        "mode": "permit",
+        "repository": {
+          "id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+          "path": "/src/shoal"
+        }
+      },
+      "status": "approved",
+      "target": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+      "url": "https://git.example.com/owner/repo/issues/12",
+      "warnings": [
+        "Attached no files"
+      ]
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 2,
+      "lifetime": "lease",
+      "name": "resource/global/builds",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap2",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "definition": {
+          "capacity": 1,
+          "reason": null,
+          "resources": {
+            "checkout": {
+              "approval_lifetime": "lease",
+              "capacity": 1,
+              "kind": "repo",
+              "reason": null,
+              "requires_approval": true
+            },
+            "lock": {
+              "approval_lifetime": "lease",
+              "capacity": 1,
+              "kind": "rwlock",
+              "reason": null,
+              "requires_approval": true
+            }
+          }
+        },
+        "member": "lock",
+        "mode": "read"
+      },
+      "status": "denied",
+      "target": "resource/global/builds"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decidable": true,
+      "decided_at": null,
+      "gate": {
+        "state": "allowed"
+      },
+      "item": 3,
+      "lifetime": "lease",
+      "name": "resource/global/builds",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap3",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "definition": {
+          "capacity": 1,
+          "reason": null,
+          "resources": {}
+        },
+        "member": "lock",
+        "mode": "write"
+      },
+      "status": "pending",
+      "target": "resource/global/builds"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "gate": {
+        "error": "the port is taken",
+        "state": "unapplied"
+      },
+      "item": 4,
+      "lifetime": "lease",
+      "name": "port/web",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap4",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "env": "PORT",
+        "on_conflict": "auto",
+        "preferred": 8080,
+        "range": [
+          8000,
+          9000
+        ]
+      },
+      "status": "outdated",
+      "target": "port/web"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "gate": {
+        "reason": "the space is gone",
+        "state": "unjudged"
+      },
+      "item": 5,
+      "lifetime": "workspace",
+      "name": "port/api",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap5",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "env": "API_PORT",
+        "on_conflict": "suggest",
+        "preferred": null,
+        "range": [
+          9000,
+          9100
+        ]
+      },
+      "status": "withdrawn",
+      "target": "port/api"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "gate": {
+        "reason": "it erases data",
+        "rule": "clean",
+        "state": "escalated"
+      },
+      "item": 6,
+      "lifetime": "lease",
+      "name": "simulator",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap6",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "clean": false,
+        "profile": {
+          "approval_lifetime": "workspace",
+          "device": "iPhone 16",
+          "requires_approval": true,
+          "runtime": "iOS 18.2"
+        }
+      },
+      "status": "pending",
+      "target": "simulator"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 7,
+      "lifetime": "lease",
+      "name": "secret/token",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap7",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "tools": [
+          "gh"
+        ],
+        "value": "literal"
+      },
+      "status": "pending",
+      "target": "secret/token"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 8,
+      "lifetime": "lease",
+      "name": "secret/token",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap8",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "tools": [
+          "gh"
+        ],
+        "value": {
+          "env": "GH_TOKEN"
+        }
+      },
+      "status": "pending",
+      "target": "secret/token"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 9,
+      "lifetime": "lease",
+      "name": "secret/token",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap9",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "tools": [],
+        "value": {
+          "cmd": [
+            "pass",
+            "gh"
+          ],
+          "on": "macos"
+        }
+      },
+      "status": "pending",
+      "target": "secret/token"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 10,
+      "lifetime": "lease",
+      "name": "secret/token",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap10",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "tools": [],
+        "value": {
+          "cmd": [
+            "pass",
+            "gh"
+          ]
+        }
+      },
+      "status": "pending",
+      "target": "secret/token"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 11,
+      "lifetime": "lease",
+      "name": "merge",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap11",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "branch": "fix-login",
+        "changed_on_both_sides": [
+          "migrations/0042.sql"
+        ],
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "message": "Fix login",
+        "method": "squash",
+        "push": {
+          "reference": "main",
+          "remote": "origin"
+        },
+        "unpushed": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "status": "pending",
+      "target": "merge"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 12,
+      "lifetime": "lease",
+      "name": "merge",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap12",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "branch": "fix-login",
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "method": "rebase"
+      },
+      "status": "pending",
+      "target": "merge"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 13,
+      "lifetime": "lease",
+      "name": "merge",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap13",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "branch": "fix-login",
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "method": "merge"
+      },
+      "status": "pending",
+      "target": "merge"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 14,
+      "lifetime": "lease",
+      "name": "unmerge",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap14",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "branch": "main",
+        "merge": 4,
+        "result": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "source": "4083579493ce993013b9bfcee66789b25d020efb"
+      },
+      "status": "pending",
+      "target": "unmerge"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 15,
+      "lifetime": "lease",
+      "name": "issue_open",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap15",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "agent": "claude",
+        "blockers": [
+          "20",
+          "https://git.example.com/owner/repo/pulls/30"
+        ],
+        "duplicates": [
+          {
+            "attachments": [
+              {
+                "alt": null,
+                "path": "log.txt"
+              }
+            ],
+            "body": "Same failure"
+          },
+          {
+            "body": "Seen on main"
+          }
+        ],
+        "follow_up": {
+          "add_assignees": [
+            "agent"
+          ],
+          "add_labels": [],
+          "add_reviewers": [],
+          "attachments": [
+            {
+              "alt": "Screenshot",
+              "path": "shot.png"
+            }
+          ],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "milestone": {
+            "set": "v1"
+          },
+          "remove_assignees": [],
+          "remove_labels": [],
+          "remove_reviewers": [],
+          "title": null
+        },
+        "issue": {
+          "assignees": [],
+          "attachments": [],
+          "body": "Login fails on Safari.",
+          "labels": [
+            "type/bug"
+          ],
+          "milestone": null,
+          "title": "Fix login"
+        },
+        "link": true,
+        "repository": "owner/repo",
+        "workspace": {
+          "branch": "fix-login",
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb"
+        }
+      },
+      "status": "pending",
+      "target": "issue_open"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 16,
+      "lifetime": "lease",
+      "name": "issue_open",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap16",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "issue": {
+          "assignees": [],
+          "attachments": [],
+          "body": "Login fails on Safari.",
+          "labels": [
+            "type/bug"
+          ],
+          "milestone": null,
+          "title": "Fix login"
+        },
+        "link": false
+      },
+      "status": "pending",
+      "target": "issue_open"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 17,
+      "lifetime": "lease",
+      "name": "pr_open",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap17",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "agent": "codex",
+        "branch": "fix-login",
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "follow_up": {
+          "add_assignees": [
+            "agent"
+          ],
+          "add_labels": [],
+          "add_reviewers": [],
+          "attachments": [
+            {
+              "alt": "Screenshot",
+              "path": "shot.png"
+            }
+          ],
+          "base": "main",
+          "body": null,
+          "draft": null,
+          "milestone": "clear",
+          "remove_assignees": [],
+          "remove_labels": [],
+          "remove_reviewers": [],
+          "title": null
+        },
+        "pull": {
+          "assignees": [],
+          "attachments": [],
+          "base": "main",
+          "body": "Closes #12",
+          "draft": false,
+          "head": "fix-login",
+          "head_repository": "fork/repo",
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": "Fix login"
+        },
+        "push": {
+          "agent": "codex",
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+          "destination": "fix-login",
+          "remote": "origin",
+          "replaces": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "source": "fix-login",
+          "url": "https://git.example.com/owner/repo"
+        }
+      },
+      "status": "pending",
+      "target": "pr_open"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 18,
+      "lifetime": "lease",
+      "name": "pr_open",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap18",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "branch": "fix-login",
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "pull": {
+          "assignees": [],
+          "attachments": [],
+          "base": "main",
+          "body": "Closes #12",
+          "draft": false,
+          "head": "fix-login",
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": "Fix login"
+        }
+      },
+      "status": "pending",
+      "target": "pr_open"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 19,
+      "lifetime": "lease",
+      "name": "push",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap19",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "destination": "fix-login",
+        "remote": "origin"
+      },
+      "status": "pending",
+      "target": "push"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 120,
+      "lifetime": "lease",
+      "name": "area/quay",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap120",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "agent": "claude",
+        "change": {
+          "create": {
+            "color": "ededed",
+            "description": "",
+            "exclusive": null,
+            "name": "area/quay"
+          }
+        },
+        "repository": "https://git.example.com/owner/repo",
+        "result": {
+          "color": "#ededed",
+          "description": "",
+          "exclusive": false,
+          "name": "area/quay",
+          "source": "repository"
+        }
+      },
+      "status": "pending",
+      "target": "label"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 121,
+      "lifetime": "lease",
+      "name": "type/bug",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap121",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "change": {
+          "edit": {
+            "current": {
+              "id": 4,
+              "label": {
+                "color": "#d73a4a",
+                "description": "Something is broken",
+                "exclusive": false,
+                "name": "type/bug",
+                "source": "inherited"
+              }
+            },
+            "edit": {
+              "color": "b60205",
+              "description": "",
+              "exclusive": true,
+              "name": "type/defect"
+            }
+          }
+        },
+        "repository": "https://git.example.com/owner/repo",
+        "result": {
+          "color": "#b60205",
+          "description": "",
+          "exclusive": true,
+          "name": "type/defect",
+          "source": "repository"
+        }
+      },
+      "status": "pending",
+      "target": "label"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 20,
+      "lifetime": "lease",
+      "name": "hold/review",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap20",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "hold": "review"
+      },
+      "status": "pending",
+      "target": "hold/review"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 21,
+      "lifetime": "lease",
+      "name": "action/admin",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap21",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "action": "admin",
+        "detail": "diff --git a/notes/SKILL.md b/notes/SKILL.md\n+Take notes\n",
+        "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "space": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca"
+      },
+      "status": "pending",
+      "target": "action/admin"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 22,
+      "lifetime": "lease",
+      "name": "action/admin",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap22",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "action": "admin",
+        "worktree": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d"
+      },
+      "status": "pending",
+      "target": "action/admin"
+    }
+  },
+  {
+    "proposed": {
+      "active": true,
+      "created_at": 1795900000,
+      "decided_at": null,
+      "item": 20,
+      "lifetime": "lease",
+      "name": "hold/review",
+      "reason": "Run the UI tests",
+      "selector": "s3/ap20",
+      "space": "Fix login",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_number": 3,
+      "specification": {
+        "hold": "review"
+      },
+      "status": "pending",
+      "target": "hold/review"
+    }
+  }
+]

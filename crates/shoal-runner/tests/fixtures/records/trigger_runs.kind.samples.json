@@ -115,6 +115,7 @@
           "decide": "deny",
           "issue_open": "direct",
           "issue_other_repositories": "deny",
+          "labels": "propose",
           "merge": "gate",
           "notifications": "direct",
           "pr_open": "propose",

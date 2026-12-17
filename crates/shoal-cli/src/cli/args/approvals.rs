@@ -1,8 +1,9 @@
 use clap::{Args, Subcommand, ValueEnum};
 
-use crate::cli::args::space_arg::SpaceArg;
+use crate::cli::args::{repository::label_color, space_arg::SpaceArg};
 use crate::{
     cli::args::{BodyArgs, issue_input},
+    forge::conventions::labels::change::LabelColor,
     forge::items::reference::ItemInput,
 };
 use shoal_protocol::approvals::ApprovalNumber;
@@ -19,7 +20,8 @@ pub struct ApprovalsArgs {
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
-    /// Approve the recorded settings, or open a proposed issue or PR.
+    /// Approve the recorded settings, open a proposed issue or PR, or make a
+    /// proposed label change.
     #[arg(long, group = "approval_action", conflicts_with = "ItemSpace")]
     pub approve: bool,
     /// Deny the request.
@@ -46,6 +48,16 @@ pub struct ApprovalsArgs {
     pub title: Option<String>,
     #[command(flatten)]
     pub body: BodyArgs,
+    /// Replace the name a proposed label change gives the label.
+    #[arg(long, requires = "approve")]
+    pub name: Option<String>,
+    /// Replace a proposed label's color: six hexadecimal digits, with or
+    /// without a leading `#`.
+    #[arg(long, requires = "approve", value_parser = label_color)]
+    pub color: Option<LabelColor>,
+    /// Replace a proposed label's description; an empty one clears it.
+    #[arg(long, requires = "approve")]
+    pub description: Option<String>,
     /// Tell the agent why its proposal was denied.
     #[arg(long, requires = "deny")]
     pub reason: Option<String>,

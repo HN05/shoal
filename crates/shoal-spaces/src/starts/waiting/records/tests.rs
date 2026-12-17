@@ -16,7 +16,7 @@ pub(crate) fn steps() -> serde_json::Value {
                     "api_writes": "deny", "daemon": "propose", "admin": "direct",
                     "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
                     "decide": "direct", "ci_approve": "direct", "pr_review": "propose",
-                    "triggers": "deny", "skills": "propose", "read_any_space": "deny",
+                    "triggers": "deny", "skills": "propose", "labels": "deny", "read_any_space": "deny",
                     "control_any_space": "propose", "agent_tool_calls": "gate",
                     "read_store": "propose",
                 },
@@ -109,7 +109,11 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
 /// last, in their migrations' order, after the samples the migration sample
 /// made before those keys.
 pub(crate) fn vouched() -> impl Iterator<Item = serde_json::Value> {
-    let newest = [PermissionKey::AgentToolCalls, PermissionKey::ReadStore];
+    let newest = [
+        PermissionKey::AgentToolCalls,
+        PermissionKey::ReadStore,
+        PermissionKey::Labels,
+    ];
     let grants = (PermissionKey::ALL.iter())
         .filter(move |key| !newest.contains(key))
         .map(|key| Some(json!({"key": key})))
@@ -145,17 +149,19 @@ pub(crate) fn vouched() -> impl Iterator<Item = serde_json::Value> {
 }
 
 /// Permissions that take each source in turn, by their keys' order, but
-/// for `skills`, `agent_tool_calls` and `read_store`, which keep the values
-/// the migrations that add them give older records.
+/// for `skills`, `agent_tool_calls`, `read_store` and `labels`, which keep
+/// the values the migrations that add them give older records.
 fn permissions() -> serde_json::Value {
     let mut permissions =
         serde_json::to_value(Permissions::of_mode(PermissionsConfig::ROOT)).unwrap();
+    let added = [
+        PermissionKey::AgentToolCalls,
+        PermissionKey::ReadStore,
+        PermissionKey::Labels,
+    ]
+    .map(PermissionKey::as_str);
     let mut keys: Vec<_> = (permissions.as_object().unwrap().keys())
-        .filter(|key| {
-            ![PermissionKey::AgentToolCalls, PermissionKey::ReadStore]
-                .iter()
-                .any(|newer| newer.as_str() == key.as_str())
-        })
+        .filter(|key| !added.contains(&key.as_str()))
         .cloned()
         .collect();
     keys.sort();
@@ -163,11 +169,12 @@ fn permissions() -> serde_json::Value {
     for (key, source) in keys.iter().zip(sources) {
         permissions[key]["from"] = json!(source);
     }
-    // The values spaces migrations 32, 38 and 42 gave the rows that lacked
-    // the keys.
+    // The values spaces migrations 32, 38, 42 and 43 gave the rows that
+    // lacked the keys.
     permissions["skills"] = json!({"from": "mode", "value": "deny"});
     permissions["agent_tool_calls"] = json!({"from": "mode", "value": "direct"});
     permissions["read_store"] = json!({"from": "mode", "value": "deny"});
+    permissions["labels"] = json!({"from": "mode", "value": "deny"});
     permissions
 }
 

@@ -2,7 +2,7 @@ use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::LabelRefusal;
+use super::{Label, LabelRefusal, LabelSource};
 
 /// Six lowercase hexadecimal digits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -71,6 +71,20 @@ impl NewLabel {
     pub fn check(&self) -> Result<(), LabelRefusal> {
         check_name(&self.name)
     }
+
+    /// Whether `label` is the repository's own label as creating this one
+    /// makes it.
+    pub fn made(&self, label: &Label) -> bool {
+        label.source == LabelSource::Repository
+            && label.name == self.name
+            && label
+                .color
+                .eq_ignore_ascii_case(&self.color.hash_prefixed())
+            && label.description == self.description
+            && self
+                .exclusive
+                .is_none_or(|exclusive| label.exclusive == exclusive)
+    }
 }
 
 /// Each field left `None` keeps the label's current value. An empty
@@ -91,6 +105,18 @@ impl LabelEdit {
             });
         }
         self.name.as_deref().map_or(Ok(()), check_name)
+    }
+
+    /// Whether `label` is `current` as this edit leaves it.
+    pub fn made(&self, current: &Label, label: &Label) -> bool {
+        let color = |color: &LabelColor| label.color.eq_ignore_ascii_case(&color.hash_prefixed());
+        label.name == *self.name.as_ref().unwrap_or(&current.name)
+            && self.color.as_ref().is_none_or(color)
+            && (self.description.as_ref())
+                .is_none_or(|description| label.description == *description)
+            && self
+                .exclusive
+                .is_none_or(|exclusive| label.exclusive == exclusive)
     }
 }
 

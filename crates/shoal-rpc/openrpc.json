@@ -5106,6 +5106,24 @@
         ],
         "type": "string"
       },
+      "Identified": {
+        "description": "A label with the ID the forge gave it, so a later request can tell a\nchanged or replaced label from the one it read.",
+        "properties": {
+          "id": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
       "Identity": {
         "properties": {
           "birth": {
@@ -6401,6 +6419,102 @@
         ],
         "type": "object"
       },
+      "Label": {
+        "properties": {
+          "color": {
+            "description": "`#rrggbb`, or empty where the forge gives no color.",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "exclusive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LabelSource"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "color",
+          "exclusive",
+          "source"
+        ],
+        "type": "object"
+      },
+      "LabelColor": {
+        "description": "Six lowercase hexadecimal digits.",
+        "type": "string"
+      },
+      "LabelEdit": {
+        "description": "Each field left `None` keeps the label's current value. An empty\n`description` clears it.",
+        "properties": {
+          "color": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LabelColor"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "exclusive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "LabelSource": {
+        "enum": [
+          "repository",
+          "inherited"
+        ],
+        "type": "string"
+      },
+      "LabelSpecification": {
+        "additionalProperties": false,
+        "description": "A change to one of the repository's own labels, which approval makes as\nthe agent account while the forge has the label as the proposal read it.",
+        "properties": {
+          "agent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Agent"
+              }
+            ]
+          },
+          "change": {
+            "$ref": "#/components/schemas/ProposedLabelChange"
+          },
+          "repository": {
+            "description": "The URL of the repository whose label changes.",
+            "type": "string"
+          },
+          "result": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Label"
+              }
+            ],
+            "description": "The label as the change leaves it."
+          }
+        },
+        "required": [
+          "repository",
+          "change",
+          "result"
+        ],
+        "type": "object"
+      },
       "Last": {
         "description": "Work that ranks after every priority while no waiting work needs it,\nand starts only in memory nothing else takes.",
         "enum": [
@@ -7459,6 +7573,29 @@
         ],
         "type": "object"
       },
+      "NewLabel": {
+        "description": "`exclusive` asks for a setting explicitly; without it, a new label is\nexclusive only where its forge derives that from the name.",
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/LabelColor"
+          },
+          "description": {
+            "type": "string"
+          },
+          "exclusive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color",
+          "description"
+        ],
+        "type": "object"
+      },
       "NewPull": {
         "properties": {
           "assignees": {
@@ -7859,6 +7996,7 @@
           "pr_review",
           "triggers",
           "skills",
+          "labels",
           "read_any_space",
           "control_any_space",
           "agent_tool_calls",
@@ -7902,6 +8040,9 @@
           },
           "issue_other_repositories": {
             "$ref": "#/components/schemas/Permission2"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Permission4"
           },
           "merge": {
             "$ref": "#/components/schemas/Permission"
@@ -7954,6 +8095,7 @@
           "pr_review",
           "triggers",
           "skills",
+          "labels",
           "read_any_space",
           "control_any_space",
           "agent_tool_calls",
@@ -8024,6 +8166,13 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/OtherRepositories"
+              }
+            ]
+          },
+          "labels": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Acting"
               }
             ]
           },
@@ -8737,6 +8886,46 @@
           "commit"
         ],
         "type": "object"
+      },
+      "ProposedLabelChange": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "$ref": "#/components/schemas/NewLabel"
+              }
+            },
+            "required": [
+              "create"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "edit": {
+                "properties": {
+                  "current": {
+                    "$ref": "#/components/schemas/Identified"
+                  },
+                  "edit": {
+                    "$ref": "#/components/schemas/LabelEdit"
+                  }
+                },
+                "required": [
+                  "current",
+                  "edit"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "edit"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Protection": {
         "properties": {
@@ -11356,6 +11545,9 @@
             "$ref": "#/components/schemas/PushSpecification"
           },
           {
+            "$ref": "#/components/schemas/LabelSpecification"
+          },
+          {
             "$ref": "#/components/schemas/HoldSpecification"
           },
           {
@@ -12831,7 +13023,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.6"
+    "version": "0.7"
   },
   "methods": [
     {

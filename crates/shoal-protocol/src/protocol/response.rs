@@ -341,6 +341,7 @@ response_bodies! {
     ApiResponse(Vec<String>),
     Downloaded(Vec<DownloadPiece>),
     Labels(Vec<crate::forge::conventions::labels::Label>),
+    LabelChanged(crate::links::label::LabelOutcome),
     Reviewers(Vec<crate::forge::items::review::reviewers::Reviewer>),
     Capabilities(crate::forge::capability::Capabilities),
     Reactions(crate::forge::items::reaction::allowed::AllowedReactions),

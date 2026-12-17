@@ -263,6 +263,7 @@ const REQUESTS: &[&str] = &[
     r#"{"item_action":{"space":{"space":"fix"},"kind":"pr","item":"7","action":{"action":"merge","method":"squash","delete_branch":false},"confirmed":{"warning":{"subject":"pr7","target":"main","files":["version"]}}}}"#,
     r#"{"list_items":{"repository":"https://forge.example/team/tool","kind":"issue","search":{"state":"open","labels":[],"author":null,"text":"crash","matching":"both","limit":30}}}"#,
     r#"{"labels":{"space":{"space":"fix"},"repository":"team/tool"}}"#,
+    r#"{"change_label":{"space":{"space":"fix"},"change":{"edit":{"name":"type/bug","edit":{"name":"type/defect","color":"d73a4a","description":null,"exclusive":true}}}}}"#,
     r#"{"reviewers":{"checkout":"repo","item":"12"}}"#,
     r#"{"capabilities":{"space":{"space":"talk"},"repository":"other/repo"}}"#,
     r#"{"reactions":{"space":{"space":"talk","repository":"r1"}}}"#,

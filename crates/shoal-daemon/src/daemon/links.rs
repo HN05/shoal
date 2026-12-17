@@ -4,6 +4,7 @@ mod approvals;
 mod elsewhere;
 mod interfaces;
 pub mod issue;
+mod labels;
 mod merge_path;
 mod merge_review;
 mod merge_warning;

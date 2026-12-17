@@ -123,6 +123,8 @@ pub(super) fn records() -> Vec<StoredRequest> {
             let (target, name) = match index {
                 23 => ("push", "refs/heads/main".to_owned()),
                 24 => ("pr_open", "pr".to_owned()),
+                27 => ("label", "area/quay".to_owned()),
+                28 => ("label", "type/bug".to_owned()),
                 _ => ("hold", format!("review-{}", index + 1)),
             };
             let target = match target {
@@ -286,6 +288,25 @@ fn specifications() -> Vec<serde_json::Value> {
         serde_json::json!({
             "action": "add skill notes to source mac (sha256 0123456789abcdef)",
             "detail": "+Take notes\n",
+        }),
+        serde_json::json!({
+            "repository": "https://forge.example/team/repo",
+            "change": {"create": {"name": "area/quay", "color": "ededed", "description": "",
+                "exclusive": null}},
+            "result": {"name": "area/quay", "description": "", "color": "#ededed",
+                "exclusive": false, "source": "repository"},
+            "agent": "claude",
+        }),
+        serde_json::json!({
+            "repository": "https://forge.example/team/repo",
+            "change": {"edit": {
+                "current": {"id": 4, "label": {"name": "type/bug", "description": "Broken",
+                    "color": "#d73a4a", "exclusive": false, "source": "inherited"}},
+                "edit": {"name": "type/defect", "color": "b60205", "description": "",
+                    "exclusive": true},
+            }},
+            "result": {"name": "type/defect", "description": "", "color": "#b60205",
+                "exclusive": true, "source": "repository"},
         }),
     ]
 }

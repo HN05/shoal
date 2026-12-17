@@ -209,7 +209,35 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
             }),
             json!({}),
         ),
+        request(26, "label", created_label(), json!({"name": "area/quay"})),
+        request(27, "label", edited_label(), json!({"name": "type/bug"})),
     ])
+}
+
+fn created_label() -> Value {
+    json!({
+        "repository": "https://git.example.com/owner/repo",
+        "change": {"create": {"name": "area/quay", "color": "ededed", "description": "",
+            "exclusive": null}},
+        "result": {"name": "area/quay", "description": "", "color": "#ededed",
+            "exclusive": false, "source": "repository"},
+        "agent": "claude",
+    })
+}
+
+fn edited_label() -> Value {
+    let current = json!({"name": "type/bug", "description": "Something is broken",
+        "color": "#d73a4a", "exclusive": false, "source": "inherited"});
+    json!({
+        "repository": "https://git.example.com/owner/repo",
+        "change": {"edit": {
+            "current": {"id": 4, "label": current},
+            "edit": {"name": "type/defect", "color": "b60205", "description": "",
+                "exclusive": true},
+        }},
+        "result": {"name": "type/defect", "description": "", "color": "#b60205",
+            "exclusive": true, "source": "repository"},
+    })
 }
 
 fn request(item: u32, target: &str, specification: Value, fields: Value) -> Value {

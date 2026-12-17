@@ -64,3 +64,40 @@ fn the_approval_list_picker_and_prompt_show_each_proposed_blocker() {
 fn an_issue_without_blockers_omits_the_blocker_field() {
     assert_eq!(proposed_blockers(&proposed_issue(&[])), None);
 }
+
+fn proposed_label_edit() -> ApprovalRequest {
+    serde_json::from_value(serde_json::json!({
+        "space_number": 1, "item": 2, "space_id": "workspace-id", "space": "worker",
+        "target": "label", "name": "type/bug", "reason": "",
+        "specification": {
+            "repository": "https://git.example.com/owner/repo",
+            "change": {"edit": {
+                "current": {"id": 4, "label": {"name": "type/bug", "description": "Broken",
+                    "color": "#d73a4a", "exclusive": false, "source": "repository"}},
+                "edit": {"name": "type/defect", "exclusive": true}
+            }},
+            "result": {"name": "type/defect", "description": "Broken", "color": "#d73a4a",
+                "exclusive": true, "source": "repository"}
+        },
+        "lifetime": "lease", "status": "pending", "created_at": 123, "active": true
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_label_proposal_shows_its_repository_the_current_label_and_the_result() {
+    let request = proposed_label_edit();
+    assert_eq!(
+        request.subject(),
+        "rename label \"type/bug\" to \"type/defect\""
+    );
+    assert_eq!(
+        details(&request),
+        [
+            "Repository: https://git.example.com/owner/repo",
+            "Change: edit",
+            "Current: type/bug (#d73a4a): Broken",
+            "Result: type/defect (#d73a4a, exclusive): Broken",
+        ]
+    );
+}

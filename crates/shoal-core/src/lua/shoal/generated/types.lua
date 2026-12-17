@@ -1226,6 +1226,12 @@
 
 ---@alias shoal.HostName "herdr"|"rex"|"zmx"|"tmux"|"zellij"|"terminal"
 
+---A label with the ID the forge gave it, so a later request can tell a
+---changed or replaced label from the one it read.
+---@class shoal.Identified
+---@field id string
+---@field label shoal.Label
+
 ---@class shoal.Identity
 ---@field birth string
 ---@field pid integer
@@ -1939,6 +1945,34 @@
 ---@field kind shoal.KeptKind
 ---@field name? string
 ---@field until? shoal.UnixTime
+
+---@class shoal.Label
+---@field color string `#rrggbb`, or empty where the forge gives no color.
+---@field description string
+---@field exclusive boolean
+---@field name string
+---@field source shoal.LabelSource
+
+---Six lowercase hexadecimal digits.
+---@alias shoal.LabelColor string
+
+---Each field left `None` keeps the label's current value. An empty
+---`description` clears it.
+---@class shoal.LabelEdit
+---@field color? shoal.LabelColor
+---@field description? string
+---@field exclusive? boolean
+---@field name? string
+
+---@alias shoal.LabelSource "repository"|"inherited"
+
+---A change to one of the repository's own labels, which approval makes as
+---the agent account while the forge has the label as the proposal read it.
+---@class shoal.LabelSpecification
+---@field agent? shoal.Agent
+---@field change shoal.ProposedLabelChange
+---@field repository string The URL of the repository whose label changes.
+---@field result shoal.Label The label as the change leaves it.
 
 ---Work that ranks after every priority while no waiting work needs it,
 ---and starts only in memory nothing else takes.
@@ -2857,6 +2891,14 @@
 ---@field milestone? string
 ---@field title string
 
+---`exclusive` asks for a setting explicitly; without it, a new label is
+---exclusive only where its forge derives that from the name.
+---@class shoal.NewLabel
+---@field color shoal.LabelColor
+---@field description string
+---@field exclusive? boolean
+---@field name string
+
 ---@class shoal.NewPull
 ---@field assignees string[]
 ---@field attachments shoal.Attachment[]
@@ -2951,7 +2993,7 @@
 ---@field dropped? shoal.PermissionKey[]
 ---@field set? shoal.PermissionsConfig
 
----@alias shoal.PermissionKey "issue_open"|"pr_open"|"issue_other_repositories"|"merge"|"push"|"api_writes"|"daemon"|"admin"|"skip_queue"|"user_holds"|"notifications"|"decide"|"ci_approve"|"pr_review"|"triggers"|"skills"|"read_any_space"|"control_any_space"|"agent_tool_calls"|"read_store"
+---@alias shoal.PermissionKey "issue_open"|"pr_open"|"issue_other_repositories"|"merge"|"push"|"api_writes"|"daemon"|"admin"|"skip_queue"|"user_holds"|"notifications"|"decide"|"ci_approve"|"pr_review"|"triggers"|"skills"|"labels"|"read_any_space"|"control_any_space"|"agent_tool_calls"|"read_store"
 
 ---@alias shoal.PermissionSource "mode"|"given"|"parent"
 
@@ -2965,6 +3007,7 @@
 ---@field decide shoal.Permission5
 ---@field issue_open shoal.Permission
 ---@field issue_other_repositories shoal.Permission2
+---@field labels shoal.Permission4
 ---@field merge shoal.Permission
 ---@field notifications shoal.Permission5
 ---@field pr_open shoal.Permission
@@ -2987,6 +3030,7 @@
 ---@field decide? shoal.Allowed
 ---@field issue_open? shoal.Opening
 ---@field issue_other_repositories? shoal.OtherRepositories
+---@field labels? shoal.Acting
 ---@field merge? shoal.Opening
 ---@field notifications? shoal.Allowed
 ---@field pr_open? shoal.Opening
@@ -3147,6 +3191,18 @@
 ---@class shoal.ProposedAt
 ---@field branch? shoal.BranchName
 ---@field commit shoal.CommitId
+
+---@alias shoal.ProposedLabelChange shoal.ProposedLabelChangeCreate|shoal.ProposedLabelChangeEdit2
+
+---@class shoal.ProposedLabelChangeCreate
+---@field create shoal.NewLabel
+
+---@class shoal.ProposedLabelChangeEdit
+---@field current shoal.Identified
+---@field edit shoal.LabelEdit
+
+---@class shoal.ProposedLabelChangeEdit2
+---@field edit shoal.ProposedLabelChangeEdit
 
 ---@class shoal.Protection
 ---@field between_turns? boolean
@@ -3972,7 +4028,7 @@
 ---The effective allocation settings a decision binds; a later request with
 ---different settings cannot reuse the grant. Each kind keeps the JSON shape
 ---its allocator has always recorded.
----@alias shoal.Specification shoal.ResourceSpecification|shoal.PortSpecification|shoal.SimulatorSpecification|shoal.SecretSpecification|shoal.MergeSpecification|shoal.UnmergeSpecification|shoal.IssueSpecification|shoal.PullSpecification|shoal.PushSpecification|shoal.HoldSpecification|shoal.ActionSpecification
+---@alias shoal.Specification shoal.ResourceSpecification|shoal.PortSpecification|shoal.SimulatorSpecification|shoal.SecretSpecification|shoal.MergeSpecification|shoal.UnmergeSpecification|shoal.IssueSpecification|shoal.PullSpecification|shoal.PushSpecification|shoal.LabelSpecification|shoal.HoldSpecification|shoal.ActionSpecification
 
 ---@alias shoal.StartKind "launch"|"restore"
 

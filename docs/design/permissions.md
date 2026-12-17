@@ -495,6 +495,29 @@ push still happens unless the `push` permission holds it back. A renamed
 branch or another commit, locally or where the push went, outdates the
 proposal. Shoal checks this at approval and when the agent proposes again.
 
+### Label proposals
+
+Every issue and PR of a repository can carry its labels, and the user filters
+and configures by them, so a change to a label reaches beyond the space that
+asks for it. The `labels` key governs creating, renaming and editing them,
+apart from `api_writes`, which binds raw requests. It proposes by default,
+since a coordinator can judge a label, and the `orchestrate` mode, which acts
+for the user, makes changes directly.
+
+A label proposal follows issue and PR proposals rather than permitted actions.
+The approver may adjust the name, color and description, which a rerun of
+the same command could not carry, and approval makes the change at once.
+The proposal binds the repository and the label it targets as the forge
+listed it, with its ID. Approval checks both again before it writes. A label
+that changed or a name taken since outdates the proposal rather than change a
+label the approver never saw. A label already as the change leaves it
+approves the proposal without a write, since an earlier approval may have
+written it before its decision was stored. Approval plans the approver's
+edits as a proposal is planned, so the forge refuses a bad edit before
+anything is stored. It then stores them before the write, so a retry makes
+the same change. The proposal belongs to its space, since its
+agent waits for the result, and goes with the space.
+
 ## Pushes
 
 ### Why pushes are held
