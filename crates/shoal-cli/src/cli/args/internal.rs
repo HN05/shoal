@@ -98,6 +98,14 @@ pub enum InternalCommand {
     /// Detached execution wrapper; reports the launch on stdout, then keeps tracking it.
     #[command(name = workers::DETACHED)]
     Detached(DetachedArgs),
+    /// Run a `shoal run` command its caller handed over, as the daemon
+    /// starts it.
+    #[command(name = workers::RUNNER)]
+    Runner(RunnerArgs),
+    /// Follow a run this `shoal run` handed over, printing its output and
+    /// exiting with its exit code.
+    #[command(name = workers::FOLLOW_RUN)]
+    FollowRun(FollowRunArgs),
     /// Run a tool with its configured secrets; an agent's secret launchers call it.
     #[command(name = workers::SECRET_TOOL)]
     SecretTool(SecretToolArgs),
@@ -387,6 +395,37 @@ pub struct DetachedArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct RunnerArgs {
+    pub run: shoal_ids::run_ids::RunId,
+    pub workspace: SpaceId,
+    /// The run's command key, as JSON.
+    #[arg(long, value_parser = command_key)]
+    pub key: shoal_protocol::runs::CommandKey,
+    /// What the configured command runs as, as JSON.
+    #[arg(long, value_parser = configured)]
+    pub configured: Option<shoal_protocol::runs::Configured>,
+    /// Run it at once, whatever the limits.
+    #[arg(long)]
+    pub now: bool,
+    /// The directory inside the worktree that a direct command runs in.
+    #[arg(long)]
+    pub directory: Option<PathBuf>,
+    #[arg(last = true, required = true)]
+    pub command: Vec<OsString>,
+}
+
+#[derive(Debug, Args)]
+pub struct FollowRunArgs {
+    pub run: shoal_ids::run_ids::RunId,
+    /// The file the run's standard output goes to.
+    #[arg(long)]
+    pub stdout: PathBuf,
+    /// The file the run's standard error goes to.
+    #[arg(long)]
+    pub stderr: PathBuf,
+}
+
+#[derive(Debug, Args)]
 pub struct SecretToolArgs {
     pub launchers: PathBuf,
     pub tool: String,
@@ -574,6 +613,14 @@ fn place(json: &str) -> Result<crate::sessions::Origin, String> {
     serde_json::from_str(json).map_err(|error| error.to_string())
 }
 
+fn command_key(json: &str) -> Result<shoal_protocol::runs::CommandKey, String> {
+    serde_json::from_str(json).map_err(|error| error.to_string())
+}
+
+fn configured(json: &str) -> Result<shoal_protocol::runs::Configured, String> {
+    serde_json::from_str(json).map_err(|error| error.to_string())
+}
+
 fn narrowing(json: &str) -> Result<crate::config::permissions::PermissionsConfig, String> {
     serde_json::from_str(json).map_err(|error| error.to_string())
 }
@@ -752,6 +799,18 @@ impl LeafCommand for DetachedArgs {
     const PATH: &'static [&'static str] = internal!(workers::DETACHED);
     const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::protocol::Launched;
+}
+
+impl LeafCommand for RunnerArgs {
+    const PATH: &'static [&'static str] = internal!(workers::RUNNER);
+    const EFFECT: Effect = Effect::Action;
+    type Output = Text;
+}
+
+impl LeafCommand for FollowRunArgs {
+    const PATH: &'static [&'static str] = internal!(workers::FOLLOW_RUN);
+    const EFFECT: Effect = Effect::Action;
+    type Output = Text;
 }
 
 impl LeafCommand for SecretToolArgs {

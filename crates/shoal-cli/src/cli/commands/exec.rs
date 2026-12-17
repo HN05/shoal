@@ -12,7 +12,7 @@ use shoal_workers::execution::CommandRun;
 pub(in crate::cli::commands) async fn exec(
     ctx: &Context,
     workspace: Option<SpaceSelector>,
-    now: bool,
+    (now, attached): (bool, bool),
     command: Vec<OsString>,
 ) -> Result<i32> {
     let (workspace, directory) = execution_target(ctx, workspace).await?;
@@ -24,7 +24,7 @@ pub(in crate::cli::commands) async fn exec(
         directory,
         now,
     };
-    shoal_workers::execution::run_command(ctx.caller(), workspace, command, Some(run)).await
+    shoal_workers::handed_runs::run_command(ctx.caller(), workspace, command, (run, attached)).await
 }
 
 pub(in crate::cli::commands) fn running() -> Acting {

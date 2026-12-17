@@ -156,6 +156,32 @@ pub(in crate::cli::commands) async fn run(
             )
             .await
         }
+        InternalCommand::Runner(RunnerArgs {
+            run,
+            workspace,
+            key,
+            configured,
+            now,
+            directory,
+            command,
+        }) => {
+            let command_run = shoal_workers::execution::CommandRun {
+                directory,
+                key,
+                configured,
+                now,
+            };
+            let ids = (run, workspace);
+            shoal_workers::handed_runs::serve(ctx.caller(), ids, command, command_run).await
+        }
+        InternalCommand::FollowRun(FollowRunArgs {
+            run,
+            stdout,
+            stderr,
+        }) => {
+            let output = shoal_protocol::handed_runs::RunOutput { stdout, stderr };
+            shoal_workers::handed_runs::follow(&ctx.paths, run, output).await
+        }
         InternalCommand::SecretTool(SecretToolArgs {
             launchers,
             tool,

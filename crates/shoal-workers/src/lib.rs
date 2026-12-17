@@ -10,6 +10,7 @@ pub mod demo_starts;
 pub mod execution;
 pub mod following;
 pub mod git_credential;
+pub mod handed_runs;
 pub mod history;
 pub mod homes;
 pub mod hosting;

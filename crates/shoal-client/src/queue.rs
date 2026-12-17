@@ -1,5 +1,7 @@
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::run_ids::RunId;
+use shoal_protocol::handed_runs::{HandedRun, Handing, RunResult};
 use shoal_protocol::queue::WorkerStart;
 
 use anyhow::Result;
@@ -177,3 +179,28 @@ pub async fn retry(
 
 #[cfg(test)]
 mod tests;
+
+/// Offer `run` in `space` to a runner the daemon starts, which runs it
+/// apart from this process's tree where this process is an agent's, and
+/// return where the daemon put it.
+pub async fn hand_run(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    run: HandedRun,
+) -> Result<Handing> {
+    let run = Box::new(run);
+    request(daemon, QueueMethod::HandRun { space, run }).await
+}
+
+/// Follow `run` until it ends, across daemon restarts, and return how it
+/// ended. Ending this process before cancels the run, unless Shoal stopped
+/// the agent that runs it.
+pub async fn follow_run(daemon: &impl Daemon, run: &RunId) -> Result<RunResult> {
+    let method = || QueueMethod::FollowRun { run: run.clone() };
+    RunResult::try_from(crate::connection::await_reply(daemon, method, false).await?)
+}
+
+/// From the runner of `run`: the run ended with `result`.
+pub async fn end_run(daemon: &impl Daemon, run: RunId, result: RunResult) -> Result<()> {
+    request(daemon, QueueMethod::EndRun { run, result }).await
+}

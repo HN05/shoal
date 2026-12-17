@@ -170,6 +170,72 @@ fn demo_round_trips_its_launch_and_literal_command() {
 }
 
 #[test]
+fn runner_round_trips_its_key_configuration_directory_and_literal_command() {
+    use shoal_protocol::runs::{CommandKey, Configured};
+
+    let key = CommandKey::Named("test".into());
+    let configured = Configured {
+        definition: vec!["cargo".into(), "test".into(), "{diff_base}".into()],
+        forwarded_arguments: true,
+    };
+    let (key_json, configured_json) = (
+        serde_json::to_string(&key).unwrap(),
+        serde_json::to_string(&configured).unwrap(),
+    );
+    let command: Vec<OsString> = vec!["--json".into(), "a b".into(), "--".into()];
+    for (configured_json, now, directory) in [
+        (
+            Some(configured_json.as_str()),
+            true,
+            Some(Path::new("crates/api")),
+        ),
+        (None, false, None),
+    ] {
+        let InternalCommand::Runner(args) = parse(
+            Worker::Runner {
+                run: &"run-id".into(),
+                workspace: &SpaceId::from("workspace-id"),
+                key: &key_json,
+                configured: configured_json,
+                now,
+                directory,
+                command: &command,
+            },
+            false,
+        ) else {
+            panic!("expected the runner");
+        };
+        assert_eq!(args.run.as_str(), "run-id");
+        assert_eq!(args.workspace, "workspace-id");
+        assert_eq!(args.key, key);
+        let parsed = configured_json.map(|_| configured.clone());
+        assert_eq!(args.configured, parsed);
+        assert_eq!(args.now, now);
+        assert_eq!(args.directory.as_deref(), directory);
+        assert_eq!(args.command, command);
+    }
+}
+
+#[test]
+fn follow_run_round_trips_its_run_and_output_files() {
+    let output = shoal_protocol::handed_runs::RunOutput {
+        stdout: "/tmp/space with spaces/shoal-runs/run-id.out".into(),
+        stderr: "/tmp/space with spaces/shoal-runs/run-id.err".into(),
+    };
+    let InternalCommand::FollowRun(args) = parse(
+        Worker::FollowRun {
+            run: &"run-id".into(),
+            output: &output,
+        },
+        true,
+    ) else {
+        panic!("expected the follower");
+    };
+    assert_eq!(args.run.as_str(), "run-id");
+    assert_eq!((args.stdout, args.stderr), (output.stdout, output.stderr));
+}
+
+#[test]
 fn placing_a_demo_round_trips_its_demo_and_literal_command() {
     let demo = r#"{"id":"launch","name":"web"}"#;
     let command = vec!["sh".into(), "-c".into(), "echo $PORT; --json".into()];

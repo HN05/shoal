@@ -107,12 +107,13 @@ async fn defining_workspaces(
     defining
 }
 
-/// Run `name` once the daemon admits it by its memory, at once with `now`.
+/// Run `name` once the daemon admits it by its memory, at once with `now`,
+/// in this process with `attached`.
 pub(crate) async fn run(
     ctx: &Context,
     name: &str,
     workspace: Option<SpaceSelector>,
-    now: bool,
+    (now, attached): (bool, bool),
     args: Vec<OsString>,
 ) -> Result<i32> {
     let selected = match ui::worktree_target(ctx, workspace).await? {
@@ -140,11 +141,11 @@ pub(crate) async fn run(
         directory: None,
         now,
     };
-    shoal_workers::execution::run_command(
+    shoal_workers::handed_runs::run_command(
         ctx.caller(),
         SpaceSelector::Id(inspection.workspace.id),
         command,
-        Some(run),
+        (run, attached),
     )
     .await
 }

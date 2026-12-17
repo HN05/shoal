@@ -11,8 +11,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, args: RunArgs) -> Result
     let ctx = ctx.typed(&args);
     let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
     match args.name {
-        Some(name) => configured::run(&ctx, &name, workspace, args.now, args.args).await,
+        Some(name) => {
+            let flags = (args.now, args.attached);
+            configured::run(&ctx, &name, workspace, flags, args.args).await
+        }
         None if args.args.is_empty() => configured::list(&ctx, workspace).await,
-        None => exec::exec(&ctx, workspace, args.now, args.args).await,
+        None => exec::exec(&ctx, workspace, (args.now, args.attached), args.args).await,
     }
 }

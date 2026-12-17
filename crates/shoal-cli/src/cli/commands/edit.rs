@@ -34,7 +34,9 @@ pub(in crate::cli::commands) async fn edit(
     let target = ConfigTarget::Space(workspace.clone());
     let named = crate::client::config::named_command(&ctx.paths, target, EDIT.to_owned());
     if let NamedCommand::Command { .. } = named.await? {
-        return configured::run(ctx, EDIT, Some(workspace.clone()), false, args).await;
+        // An editor works in the caller's terminal or window.
+        let (now, attached) = (false, true);
+        return configured::run(ctx, EDIT, Some(workspace.clone()), (now, attached), args).await;
     }
     let mut command =
         editor(["VISUAL", "EDITOR"].map(|name| ctx.env.var_os(name).map(ToOwned::to_owned)))?;

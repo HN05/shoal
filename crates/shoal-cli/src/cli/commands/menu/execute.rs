@@ -72,6 +72,7 @@ pub(super) async fn execute_command(
             workspace: workspace.map(SpaceArg::from),
             by_item: ItemSpace::default(),
             now: false,
+            attached: true,
             args: vec![
                 "sh".into(),
                 "-c".into(),

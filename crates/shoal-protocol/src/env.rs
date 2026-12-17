@@ -71,8 +71,9 @@ pub const SECRET_TOOLS: &str = "SHOAL_SECRET_TOOLS";
 /// set it.
 pub const PATH_PREFIX: &str = "SHOAL_PATH_PREFIX";
 pub const HOOK: &str = "SHOAL_HOOK";
-/// Set on an agent hook that waits in the background for the agent's next
-/// update, outside the agent's process group, without doing work.
+/// Set on a process that waits outside an agent's process group without
+/// doing work: an agent hook waiting for the agent's next update, or a
+/// `shoal run` client following a run it handed to a runner.
 pub const WAITING_HOOK: &str = "SHOAL_WAITING_HOOK";
 pub const WORKSPACE_PATH: &str = "SHOAL_WORKSPACE_PATH";
 /// JSON resource lease passed to permit hooks.

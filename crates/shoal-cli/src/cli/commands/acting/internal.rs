@@ -34,6 +34,8 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::PlaceWatch(_)
         | InternalCommand::HerdrWatch(_)
         | InternalCommand::Detached(_)
+        | InternalCommand::Runner(_)
+        | InternalCommand::FollowRun(_)
         | InternalCommand::SecretTool(_)
         | InternalCommand::PushGate(_)
         | InternalCommand::GitCredential(_)

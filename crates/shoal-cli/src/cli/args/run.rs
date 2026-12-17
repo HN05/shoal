@@ -15,6 +15,10 @@ pub struct RunArgs {
     /// Run immediately without waiting for memory to become available.
     #[arg(long)]
     pub now: bool,
+    /// Run the command in this process, ending with it, instead of in a
+    /// runner that Shoal starts.
+    #[arg(long)]
+    pub attached: bool,
     #[arg(last = true)]
     pub args: Vec<OsString>,
 }
