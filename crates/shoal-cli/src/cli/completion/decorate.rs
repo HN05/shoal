@@ -59,6 +59,9 @@ pub(super) enum Target {
     BlockingWork,
     /// The selectors a position accepts.
     Selectors(Accepts),
+    /// What a new blocker of a space names, but that space, which cannot
+    /// block itself.
+    NewBlockers,
 }
 
 pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> Command {
@@ -294,6 +297,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("ids", "files", "add" | "cp") => Some(Target::AttachedFileIds),
         ("remove_blocker", "", "progress" | "set") => Some(Target::Blockers),
         ("add_blocker", "", "start" | "set") => Some(Target::BlockingWork),
+        ("add_blocker", "", "progress") => Some(Target::NewBlockers),
         ("names", "cleanup", "branches") => Some(Target::KeptBranches),
         _ => None,
     }
@@ -349,7 +353,6 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
         },
         ("item", "", "watch") => one(&[Issue, Pr, Ci, Review]),
         ("item", "", "ready") => one(&[Issue, Pr, Ci]),
-        ("add_blocker", "", "progress") => one(&[Space, Issue, Pr, Ci]),
         ("blockers", "issue", "open") | ("add_blocker" | "remove_blocker", "issue", "edit") => {
             bare(&[Issue, Pr])
         }

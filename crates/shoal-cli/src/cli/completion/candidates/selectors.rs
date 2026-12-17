@@ -8,6 +8,7 @@ use shoal_selectors::{Accepts, Kind, Names, Selector, Typing, Word};
 use super::super::typed::Typed;
 use crate::client::connection::CommandPaths;
 use crate::model::Spaces;
+use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::repository::Selector as RepositorySelector;
 
 /// The kinds whose items, typed without their owner, take it from the
@@ -30,7 +31,28 @@ pub(in crate::cli::completion) fn words(
     words.iter().map(word_candidate).collect()
 }
 
+/// What a blocker argument takes, as its parser reads it.
+const BLOCKERS: Accepts = Accepts {
+    kinds: shoal_protocol::progress::NamedBlocker::POSITION.kinds(),
+    sets: false,
+    sections: false,
+    owned: true,
+};
+
 impl Typed {
+    /// What completes `current` as a new blocker of the space the command
+    /// acts on: the entities a blocker takes, but that space.
+    pub(super) async fn new_blockers(
+        &self,
+        paths: &CommandPaths,
+        current: &str,
+    ) -> Result<Vec<CompletionCandidate>> {
+        let found = self.selector_entities(paths, BLOCKERS, current).await?;
+        let spaces = crate::client::spaces::list(paths, Question::Read).await?;
+        let blocked = self.acting_space(self.workspace.as_ref(), &spaces);
+        Ok(without_space(found, blocked.map(|space| space.number)))
+    }
+
     /// The entities the daemon names that complete `current` at a position
     /// that `accepts`, with the machines of the hub where it takes them.
     pub(super) async fn selector_entities(
@@ -118,6 +140,19 @@ impl Typed {
         let launched = super::launch_repository(None, launch, spaces)?;
         Ok(launched.map(RepositorySelector::from))
     }
+}
+
+/// `candidates` without the space `blocked`, which cannot block itself.
+pub(in crate::cli::completion) fn without_space(
+    candidates: Vec<CompletionCandidate>,
+    blocked: Option<SpaceNumber>,
+) -> Vec<CompletionCandidate> {
+    let Some(blocked) = blocked else {
+        return candidates;
+    };
+    let blocked = Selector::Space(blocked).to_string();
+    let other = |candidate: &CompletionCandidate| candidate.get_value() != blocked.as_str();
+    candidates.into_iter().filter(other).collect()
 }
 
 /// The `kinds` that complete while an issue, PR or set names the space the

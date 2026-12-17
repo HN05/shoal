@@ -105,6 +105,7 @@ impl Typed {
             }
             Target::Machines => machines::members(&paths).await,
             Target::Selectors(accepts) => self.selector_entities(&paths, accepts, current).await,
+            Target::NewBlockers => self.new_blockers(&paths, current).await,
             Target::KeptBranches => {
                 repository::kept_branches(&paths, self.cleanup_repository.clone()).await
             }

@@ -1677,8 +1677,10 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
             );
         }
     }
-    let blockers = shoal_protocol::progress::NamedBlocker::POSITION.kinds();
-    assert_eq!(accepts(&["progress"], "add-blocker").kinds, blockers);
+    assert_eq!(
+        completion_for(&["progress"], "add-blocker"),
+        Some(Completion::Live(Target::NewBlockers))
+    );
     assert_eq!(
         accepts(&["link"], "args").kinds,
         accepts(&["unlink"], "args").kinds
@@ -1833,4 +1835,26 @@ fn a_launchs_items_complete_from_the_repository_it_goes_in() {
         matches!(&repository, Some(shoal_protocol::repository::Selector::Id(id)) if id.as_str() == "other"),
         "{repository:?}"
     );
+}
+
+#[test]
+fn a_space_completes_as_no_blocker_of_itself() {
+    let candidates = || {
+        ["s3", "s4", "i42"]
+            .map(CompletionCandidate::new)
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let without = super::candidates::selectors::without_space;
+    let values = |candidates: Vec<CompletionCandidate>| {
+        shown(candidates)
+            .into_iter()
+            .map(|(value, _)| value)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        values(without(candidates(), Some(SpaceNumber::from(3)))),
+        ["s4", "i42"]
+    );
+    assert_eq!(values(without(candidates(), None)), ["s3", "s4", "i42"]);
 }
