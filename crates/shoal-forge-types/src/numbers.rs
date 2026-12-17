@@ -84,6 +84,7 @@ forge_number!(
 forge_number!(JobId);
 forge_number!(RunnerId);
 forge_number!(CommentId);
+forge_number!(LabelId);
 
 macro_rules! item_selector {
     ($name:ident, $kind:ident) => {

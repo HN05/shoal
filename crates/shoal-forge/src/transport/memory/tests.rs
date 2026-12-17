@@ -162,3 +162,20 @@ fn a_limit_of_its_own_still_reads_the_host_for_others() {
     assert!(searches.is_err(), "the search limit holds");
     assert!(memory.reads_for_others("forge.example", now));
 }
+
+#[test]
+fn forgetting_an_endpoint_forgets_each_of_its_pages() {
+    let memory = Memory::default();
+    let validated = response(&[("etag", "\"1\"")]);
+    for url in [
+        "host/repos/o/r/labels?page=1",
+        "host/repos/o/r/labels?page=2",
+        "host/repos/o/r/milestones",
+    ] {
+        memory.remember(url, &validated, &json!([]));
+    }
+    memory.forget_under("host/repos/o/r/labels");
+    assert_eq!(memory.recall("host/repos/o/r/labels?page=1"), None);
+    assert_eq!(memory.recall("host/repos/o/r/labels?page=2"), None);
+    assert!(memory.recall("host/repos/o/r/milestones").is_some());
+}

@@ -243,6 +243,35 @@ exists. Missing labels or template headings come back as warnings, which never
 fail a change that already happened. Shoal never fills a template in, because an
 unfilled template says less than a closing reference.
 
+### Repository labels
+
+Shoal creates, edits and deletes only a repository's own labels. A label its
+organization or group defines belongs to every repository there, so a change
+for one repository would reach the others. A request names a label by name, as
+the forge matches names: exactly, or regardless of case on GitHub, which treats
+names alike regardless of case. Forgejo lets two labels share a name, so a name
+that matches two of the repository's labels is refused. A new or renamed label
+cannot take a name that another label the repository's items take already
+holds, its own or an inherited one, since an item could then carry two labels
+that look the same.
+
+A label is read with the ID the forge gave it. An edit or deletion carries the
+label as it was read and refuses to act when the forge lists it otherwise, so a
+change approved later never lands on a label that someone renamed, recolored or
+replaced meanwhile. An edit sends only the fields it changes, and the forge keeps
+the rest. GitHub names a label in its path by its name, Forgejo and GitLab by
+its ID. A new label is `ededed`, without a description, and not exclusive.
+
+Exclusivity follows the forge. Forgejo and Gitea store it as a setting from the
+Gitea 1.19 API on, so Shoal reads the server's version before it sends one, and
+an older server, which would ignore it, refuses it. GitLab makes a label
+exclusive when its name has the form `key::value`, and GitHub has no exclusive
+labels. A request for exclusivity that the name does not give is refused on
+those forges before anything is sent.
+
+After a change, the account that made it forgets its remembered reads of the
+label list, so its next read comes back in full.
+
 ### Comments and reactions
 
 A comment edit changes only a comment the acting login wrote. Shoal checks that

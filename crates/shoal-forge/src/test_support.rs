@@ -46,3 +46,24 @@ pub fn agent_on(server: &Server, token: &'static str) -> crate::transport::accou
     );
     crate::transport::account::Account::agent(logins, Default::default(), client())
 }
+
+/// One scripted reply: the request's method, a fragment of its path, and
+/// the reply.
+pub type Route = (&'static str, &'static str, Reply);
+
+/// Answers each request with the first route it matches, and 404 otherwise.
+pub fn routed(routes: Vec<Route>) -> Server {
+    Server::start(move |received| {
+        let route = routes.iter().find(|(method, path, _)| {
+            received.line.starts_with(&format!("{method} ")) && received.line.contains(path)
+        });
+        match route {
+            Some((_, _, reply)) => reply.clone(),
+            None => (404, Vec::new(), br#"{"message": "Not Found"}"#.to_vec()),
+        }
+    })
+}
+
+pub fn json_reply(body: serde_json::Value) -> Reply {
+    (200, Vec::new(), body.to_string().into())
+}

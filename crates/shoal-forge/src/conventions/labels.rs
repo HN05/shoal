@@ -1,12 +1,19 @@
+pub mod change;
+
 use anyhow::Result;
 use serde_json::Value;
 
 use crate::{
     capability::CapabilityRequests,
     conventions::{Conventions, Label},
-    transport::account::Account,
+    transport::{account::Account, api::TransportRequests},
 };
-use shoal_forge_types::{ForgeRepo, capability::Capability, conventions::labels::LabelSource};
+use shoal_forge_types::{
+    ForgeRepo,
+    capability::Capability,
+    conventions::labels::{Identified, LabelSource, target},
+    numbers::LabelId,
+};
 
 /// A label as the forge lists it. Forgejo marks an organization's labels only
 /// by the list that holds them, so the source travels with the label.
@@ -20,14 +27,47 @@ impl ForgeRepo {
     /// The labels the repository's issues and PRs can take: its own, and
     /// those of the organization or group that owns it.
     pub async fn labels(&self, account: &Account) -> Result<Vec<Label>> {
-        self.require(Capability::Labels)?;
-        // Boxed so a forge's further reads, such as a Forgejo organization's
-        // labels, do not grow the future of every action that checks labels.
-        let listed = Box::pin(self.kind().labels(self, account)).await?;
+        let listed = self.listed_labels(account).await?;
         Ok(listed
             .iter()
             .filter_map(|listed| self.label(listed))
             .collect())
+    }
+
+    /// The repository's own label that a change of `name` targets, under the
+    /// forge's rules for matching names.
+    pub async fn label_target(&self, account: &Account, name: &str) -> Result<Identified> {
+        let labels = self.identified_labels(account).await?;
+        Ok(target(&labels, name, self.kind().label_names_fold_case())?)
+    }
+
+    async fn identified_labels(&self, account: &Account) -> Result<Vec<Identified>> {
+        let listed = self.listed_labels(account).await?;
+        Ok(listed
+            .iter()
+            .filter_map(|listed| self.identified(listed))
+            .collect())
+    }
+
+    async fn listed_labels(&self, account: &Account) -> Result<Vec<Listed>> {
+        self.require(Capability::Labels)?;
+        // Boxed so a forge's further reads, such as a Forgejo organization's
+        // labels, do not grow the future of every action that checks labels.
+        Box::pin(self.kind().labels(self, account)).await
+    }
+
+    fn identified(&self, listed: &Listed) -> Option<Identified> {
+        Some(Identified {
+            id: LabelId::new(listed.label["id"].as_u64()?),
+            label: self.label(listed)?,
+        })
+    }
+
+    /// A forge that validates a remembered read by its modification time,
+    /// to the second, could confirm the list read in the second of a change.
+    fn forget_labels(&self, account: &Account) {
+        let list = format!("{}/{}", self.host, self.repo_endpoint("labels"));
+        account.memory().forget_under(&list);
     }
 
     fn label(&self, listed: &Listed) -> Option<Label> {

@@ -11,6 +11,7 @@ mod dependencies;
 mod diffs;
 mod graphql;
 mod items;
+mod labels;
 mod merging;
 mod reactions;
 mod repository;

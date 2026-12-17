@@ -22,6 +22,7 @@ mod conventions;
 mod dependencies;
 mod diffs;
 mod items;
+mod labels;
 mod merging;
 mod reactions;
 mod repository;

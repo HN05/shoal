@@ -119,6 +119,11 @@ impl Memory {
         Some((read.conditions.clone(), read.body.clone()))
     }
 
+    /// `prefix` covers every page and query of an endpoint.
+    pub(crate) fn forget_under(&self, prefix: &str) {
+        (self.lock().reads).retain(|url, _| !url.starts_with(prefix));
+    }
+
     pub(crate) fn remember(&self, url: &str, response: &Response, body: &Value) {
         let mut state = self.lock();
         let conditions = conditions(response);
