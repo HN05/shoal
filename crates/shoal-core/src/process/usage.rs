@@ -42,18 +42,32 @@ pub struct TreeUsage {
 /// scope's does.
 pub fn tree_usage(root: u32) -> Result<TreeUsage> {
     let tree = super::identity::tree(root)?;
-    let mut usage = TreeUsage {
-        programs: super::programs::programs(tree.iter().copied()),
-        ..TreeUsage::default()
-    };
+    let programs = super::programs::programs(tree.iter().copied());
+    let mut readings = Vec::with_capacity(tree.len());
     for pid in tree {
         if let Some(reading) = read(pid)? {
-            let memory = reading.memory.saturating_add(swapped(pid));
-            usage.memory = usage.memory.saturating_add(memory);
-            usage.cpu = (usage.cpu).saturating_add(Duration::from_nanos(reading.total()));
+            readings.push((reading, swapped(pid)));
         }
     }
-    Ok(usage)
+    Ok(summed_usage(programs, readings))
+}
+
+/// The usage of processes that run `programs`, given each one's reading with
+/// the bytes it swapped out.
+fn summed_usage(
+    programs: BTreeMap<String, u32>,
+    readings: impl IntoIterator<Item = (Reading, u64)>,
+) -> TreeUsage {
+    let mut usage = TreeUsage {
+        programs,
+        ..TreeUsage::default()
+    };
+    for (reading, swapped) in readings {
+        let memory = reading.memory.saturating_add(swapped);
+        usage.memory = usage.memory.saturating_add(memory);
+        usage.cpu = (usage.cpu).saturating_add(Duration::from_nanos(reading.total()));
+    }
+    usage
 }
 
 /// The bytes `pid` swapped out, zero where that cannot be read.

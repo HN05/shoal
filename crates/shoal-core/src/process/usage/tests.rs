@@ -25,6 +25,29 @@ fn a_process_s_swapped_pages_come_from_its_status() {
 }
 
 #[test]
+fn a_tree_sums_each_process_s_memory_with_its_swap_and_its_cpu_time() {
+    let reading = |memory, cpu, reaped| Reading {
+        parent: 1,
+        cpu,
+        reaped,
+        memory,
+    };
+    let programs = BTreeMap::from([("sh".to_owned(), 2)]);
+    let usage = summed_usage(
+        programs.clone(),
+        [(reading(100, 5, 1), 20), (reading(300, 7, 0), 0)],
+    );
+    assert_eq!(
+        usage,
+        TreeUsage {
+            memory: 420,
+            cpu: Duration::from_nanos(13),
+            programs,
+        }
+    );
+}
+
+#[test]
 fn a_tree_counts_its_live_processes_and_nothing_once_they_ended() {
     use std::os::unix::process::CommandExt as _;
     let mut child = std::process::Command::new("sh")
@@ -33,19 +56,18 @@ fn a_tree_counts_its_live_processes_and_nothing_once_they_ended() {
         .spawn()
         .unwrap();
     let pid = child.id();
-    let own = read(pid).unwrap().unwrap().memory;
     // The shell starts its sleep a moment after it starts itself.
     let started = std::time::Instant::now();
     let both = |usage: &TreeUsage| usage.programs.values().sum::<u32>() == 2;
     let usage = loop {
         let usage = tree_usage(pid).unwrap();
-        if (both(&usage) && usage.memory > own) || started.elapsed().as_secs() >= 30 {
+        if both(&usage) || started.elapsed().as_secs() >= 30 {
             break usage;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     };
-    assert!(usage.memory > own);
     assert!(both(&usage), "{:?}", usage.programs);
+    assert!(usage.memory > 0, "{usage:?}");
     let group = crate::process::pid(pid).unwrap();
     rustix::process::kill_process_group(group, rustix::process::Signal::KILL).unwrap();
     child.wait().unwrap();
