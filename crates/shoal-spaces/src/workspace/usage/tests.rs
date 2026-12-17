@@ -40,6 +40,7 @@ fn reaping(
                 cpu,
                 reaped,
                 memory: 1024,
+                resident: 1024,
             },
         ),
     )

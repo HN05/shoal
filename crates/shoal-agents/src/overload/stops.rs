@@ -169,14 +169,14 @@ impl Agents {
         pressure: Pressure,
         pressed: Pressed,
     ) -> bool {
-        let pause_swap = match pauses(pressure, pressed) {
-            true => (self.agent_queue).pause_room(daemon.memory().disk_swap_free()),
+        let pause_room = match pauses(pressure, pressed) {
+            true => (self.agent_queue).pause_room(daemon.memory().pause_room()),
             false => 0,
         };
         while !runs.is_empty() {
             let weighed = self
                 .agent_queue
-                .weighed(std::time::Instant::now(), pause_swap);
+                .weighed(std::time::Instant::now(), pause_room);
             let (candidates, others) = weighed.among(&runs);
             let overrun = Overrun {
                 bytes: pressed.over,

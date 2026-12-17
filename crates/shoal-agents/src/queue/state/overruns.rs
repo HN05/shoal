@@ -47,14 +47,14 @@ impl AgentQueue {
     }
 
     /// The running work as the overrun decision weighs it at `now`, where
-    /// swap on disk has `pause_swap` bytes free for paused commands, none
+    /// the machine has `pause_room` bytes of room for paused commands, none
     /// where a pause frees no memory.
-    pub fn weighed(&self, now: Instant, pause_swap: u64) -> Weighed {
+    pub fn weighed(&self, now: Instant, pause_room: u64) -> Weighed {
         let passed = standing(self.passed.lock().unwrap().clone(), now);
         let runs = (self.running_measured().into_iter())
             .filter_map(|run| {
                 let hold = self.measured_hold(&run.id)?;
-                Some(weighed_run(run, hold, pause_swap))
+                Some(weighed_run(run, hold, pause_room))
             })
             .collect();
         Weighed {
@@ -65,12 +65,12 @@ impl AgentQueue {
     }
 }
 
-/// `run`, which holds `hold`, as the overrun decision weighs it, where swap
-/// on disk has `pause_swap` bytes free for paused commands. Its active page
+/// `run`, which holds `hold`, as the overrun decision weighs it, where the
+/// machine has `pause_room` bytes of room for paused commands. Its active page
 /// cache outlasts it, so neither its stop nor its pause counts that.
-fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_swap: u64) -> Run {
+fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_room: u64) -> Run {
     let frees = hold.resident.saturating_sub(run.cached);
-    let pauses = hold.pausable && swap_takes(hold.resident, pause_swap);
+    let pauses = hold.pausable && swap_takes(hold.resident, pause_room);
     let interruptions = run.interruptions;
     Run {
         ends_in: Running::command(&run).and_then(|running| running.ends_in),

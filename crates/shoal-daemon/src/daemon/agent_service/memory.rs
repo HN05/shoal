@@ -37,4 +37,12 @@ impl Memory for Manager {
         }
         load::disk_swap_free().unwrap_or(0)
     }
+
+    fn pause_room(&self) -> u64 {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.operations.fakes() {
+            return 0;
+        }
+        load::pause_room().unwrap_or(0)
+    }
 }

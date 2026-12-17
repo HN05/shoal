@@ -243,6 +243,26 @@ pub fn disk_swap_free() -> Result<u64> {
     Ok(0)
 }
 
+/// The bytes a pause can push out of RAM now: the free swap on disk on
+/// Linux, as [`disk_swap_free`] reads it.
+#[cfg(target_os = "linux")]
+pub fn pause_room() -> Result<u64> {
+    disk_swap_free()
+}
+
+/// The bytes a pause can push out of RAM now: the free space of the volume
+/// macOS adds swap files on as it needs them.
+#[cfg(target_os = "macos")]
+pub fn pause_room() -> Result<u64> {
+    let swap_files = std::path::Path::new("/private/var/vm");
+    crate::fsutil::disk_space::available_bytes(swap_files).context("read the swap volume's space")
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn pause_room() -> Result<u64> {
+    Ok(0)
+}
+
 /// The bytes of swap on disk free now, beside any zram device, which
 /// memory running past admission's plan may fill without failing work:
 /// none without swap on disk, or off Linux. Zram holds its pages in RAM.

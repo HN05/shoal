@@ -818,10 +818,15 @@ pub trait Memory: Send + Sync {
     /// disk that paused commands hold, `set_aside`, unused.
     fn read_memory(&self, levels: &MemoryLevels, set_aside: u64) -> Result<MemoryReading>;
 
-    /// The free swap on disk, which a pause pushes a command's memory to
-    /// and which may hold admission's reserve for mispredictions: none
-    /// beside a zram device, or where it cannot be read.
+    /// The free swap on disk, which may hold admission's reserve for
+    /// mispredictions: none beside a zram device, or where it cannot be
+    /// read.
     fn disk_swap_free(&self) -> u64;
+
+    /// The bytes a pause can push a command's memory out of RAM to: the
+    /// free swap on disk, or on macOS the free space of its swap volume;
+    /// none where it cannot be read.
+    fn pause_room(&self) -> u64;
 }
 
 /// The hub, through which a machine hands its spaces over as its user walks

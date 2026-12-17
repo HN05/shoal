@@ -594,8 +594,7 @@ impl Agents {
     /// Have the running work that fell out of the target set give its
     /// memory back, as `admission` granted its claimants among the entries
     /// of `work`: [`give_back`] decides how, from what each displaced
-    /// command holds, the swap on disk free and what this machine's pauses
-    /// free.
+    /// command holds and the machine's room for paused commands.
     fn give_memory_back(&self, daemon: &dyn Daemon, work: &WaitingWork, admission: &Admission) {
         let (displaced, claimants) = (&admission.displaced, &admission.claimants);
         let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
@@ -606,7 +605,7 @@ impl Agents {
             .collect();
         let swap = match holds.is_empty() {
             true => 0,
-            false => (self.agent_queue).pause_room(daemon.memory().disk_swap_free()),
+            false => (self.agent_queue).pause_room(daemon.memory().pause_room()),
         };
         let plan = give_back(displaced, &holds, swap, claimants);
         let stops = self.displacements(&work.takers, &plan.stops);

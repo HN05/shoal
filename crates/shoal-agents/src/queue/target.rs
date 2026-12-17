@@ -417,9 +417,9 @@ pub struct GiveBack {
 
 /// How the `displaced` givers give their memory back, as admission granted
 /// the `claimants`: each command pauses, in the order displaced, where it
-/// can and swap on disk, `swap` bytes free, still has room for what it
-/// holds in RAM, as `holds` reads it, and stops otherwise; each idle agent
-/// sleeps.
+/// can and the machine's room for paused commands, `swap` bytes, still
+/// takes what it holds in RAM, as `holds` reads it, and stops otherwise;
+/// each idle agent sleeps.
 pub fn give_back(
     displaced: &[Giver],
     holds: &HashMap<QueueEntryId, CommandHold>,
@@ -470,8 +470,8 @@ fn displacer(claimants: &[(QueueEntryId, Band)], band: Band) -> Option<QueueEntr
         .map(|(id, _)| id.clone())
 }
 
-/// Whether swap on disk with `swap` bytes free takes a command that holds
-/// `holds` bytes in RAM. None does without eligible swap, as beside zram, or
+/// Whether `swap` bytes of room for paused commands take a command that
+/// holds `holds` bytes in RAM. None does without room, as beside zram, or
 /// before the command reported what it holds, which a pause might not free.
 pub fn swap_takes(holds: u64, swap: u64) -> bool {
     swap > 0 && holds > 0 && holds <= swap

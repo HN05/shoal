@@ -28,6 +28,11 @@ impl Memory for Recorded {
         0
     }
 
+    /// No room for pauses, so no test depends on the machine running it.
+    fn pause_room(&self) -> u64 {
+        0
+    }
+
     /// No work slice limits the agents' work.
     fn work_limit(&self) -> Option<WorkLimit> {
         None

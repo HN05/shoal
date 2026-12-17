@@ -11,6 +11,7 @@ fn linux_readings_count_waited_children_and_resident_pages() {
             cpu: 1_500_000_000,
             reaped: 500_000_000,
             memory: 25 * 4096,
+            resident: 25 * 4096,
         }
     );
     assert!(linux_reading(&Stat::parse(42, "42 (a) S 7 42"), 100, 4096).is_err());
@@ -25,12 +26,13 @@ fn a_process_s_swapped_pages_come_from_its_status() {
 }
 
 #[test]
-fn a_tree_sums_each_process_s_memory_with_its_swap_and_its_cpu_time() {
+fn a_tree_sums_each_process_s_memory_with_its_swap_its_resident_size_and_its_cpu_time() {
     let reading = |memory, cpu, reaped| Reading {
         parent: 1,
         cpu,
         reaped,
         memory,
+        resident: memory / 2,
     };
     let programs = BTreeMap::from([("sh".to_owned(), 2)]);
     let usage = summed_usage(
@@ -41,6 +43,7 @@ fn a_tree_sums_each_process_s_memory_with_its_swap_and_its_cpu_time() {
         usage,
         TreeUsage {
             memory: 420,
+            resident: 200,
             cpu: Duration::from_nanos(13),
             programs,
         }

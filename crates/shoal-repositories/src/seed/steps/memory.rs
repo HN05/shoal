@@ -278,8 +278,10 @@ fn sample(pid: u32, scope: Option<&Path>) -> Result<Sample> {
         && let Ok(Some(memory)) = control_group::working_set(path)
     {
         let processes = oom::scope_processes(path).unwrap_or_default();
+        let resident = control_group::resident(path)?.unwrap_or(memory);
         let usage = TreeUsage {
             memory,
+            resident,
             cpu: control_group::cpu_time(path)?.unwrap_or_default(),
             programs: programs(processes),
         };

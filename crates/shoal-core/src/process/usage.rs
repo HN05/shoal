@@ -16,6 +16,9 @@ pub struct Reading {
     /// Bytes of memory it holds: its resident size on Linux and its physical
     /// footprint on macOS, so pages shared with others count in each.
     pub memory: u64,
+    /// Bytes of it in RAM: its resident size, which leaves out what macOS
+    /// compressed or swapped and its physical footprint still counts.
+    pub resident: u64,
 }
 
 impl Reading {
@@ -29,6 +32,8 @@ impl Reading {
 pub struct TreeUsage {
     /// Bytes of memory its processes hold, with what they swapped out.
     pub memory: u64,
+    /// Bytes of it its processes hold in RAM.
+    pub resident: u64,
     /// CPU time its processes used, with that of the children they reaped.
     pub cpu: Duration,
     /// How many of its processes run each program, as
@@ -65,6 +70,7 @@ fn summed_usage(
     for (reading, swapped) in readings {
         let memory = reading.memory.saturating_add(swapped);
         usage.memory = usage.memory.saturating_add(memory);
+        usage.resident = usage.resident.saturating_add(reading.resident);
         usage.cpu = (usage.cpu).saturating_add(Duration::from_nanos(reading.total()));
     }
     usage
@@ -113,13 +119,15 @@ fn linux_reading(stat: &Stat, ticks_per_second: u64, page_size: u64) -> Result<R
             .try_into()
             .context("CPU time overflow")
     };
+    let resident = (stat.number::<u64>(Field::Resident)?)
+        .checked_mul(page_size)
+        .context("memory size overflow")?;
     Ok(Reading {
         parent: stat.number(Field::Parent)?,
         cpu: nanoseconds(Field::UserTime, Field::SystemTime)?,
         reaped: nanoseconds(Field::ChildrenUserTime, Field::ChildrenSystemTime)?,
-        memory: (stat.number::<u64>(Field::Resident)?)
-            .checked_mul(page_size)
-            .context("memory size overflow")?,
+        memory: resident,
+        resident,
     })
 }
 
@@ -154,6 +162,7 @@ pub fn read(pid: u32) -> Result<Option<Reading>> {
         cpu: nanoseconds(info.ri_user_time, info.ri_system_time)?,
         reaped: nanoseconds(info.ri_child_user_time, info.ri_child_system_time)?,
         memory: info.ri_phys_footprint,
+        resident: info.ri_resident_size,
     }))
 }
 
