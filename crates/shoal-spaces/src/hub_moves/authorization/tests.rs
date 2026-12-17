@@ -128,3 +128,24 @@ fn only_a_copy_of_the_caller_s_own_space_there_takes_a_permission() {
         &order(&[&child], ssh, false)
     ));
 }
+
+/// So that the request goes to the machine that runs the space, where its
+/// scope is checked.
+#[tokio::test]
+async fn a_move_of_a_space_neither_here_nor_kept_here_is_refused_as_absent() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("planner", "chat", None, None).await;
+    let elsewhere = SpaceId::from("elsewhere");
+    let caller = Caller::of_space(chat.id.clone());
+
+    let refused = (manager.spaces)
+        .authorize_move(&*manager, &caller, &order(&[&elsewhere], joined(), false))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        crate::refusal::Refusal::absent_space(&refused),
+        Some(&SpaceSelector::id(&elsewhere)),
+        "{refused:#}"
+    );
+}

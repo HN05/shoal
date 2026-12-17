@@ -49,7 +49,9 @@ impl Spaces {
 
     /// The spaces of `ids` here, refusing together those outside `caller`'s
     /// scope, so that its command asks to reach them all at once. One no
-    /// longer here must be a removed space it may restore.
+    /// longer here must be a removed space it may restore. One with neither
+    /// a space nor a record here is refused as absent, which sends the
+    /// request to the machine that runs it.
     pub(crate) async fn reached_move_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -70,7 +72,12 @@ impl Spaces {
                     );
                     spaces.push(space);
                 }
-                Err(_) => checks.push(self.ensure_restorable_by(daemon, &selector, caller).await),
+                Err(absent) => {
+                    let Ok(removed) = self.restorable_space(daemon, &selector).await else {
+                        return Err(absent);
+                    };
+                    checks.push(self.ensure_may_restore(daemon, &removed, caller).await);
+                }
             }
         }
         OutsideReach::together(checks)?;

@@ -265,6 +265,36 @@ fn a_space_s_agent_moves_the_spaces_below_it_with_no_permission() {
 }
 
 #[test]
+fn a_space_s_agent_moves_a_child_it_left_behind_to_its_new_machine() {
+    let (hub, laptop, desk, laptop_id, desk_id) = machines("");
+    give_origin(&laptop);
+    let work = workspace(&laptop, "work");
+    let repo = laptop.repo.to_str().unwrap().to_owned();
+    laptop.ok(&["create", &repo, "--branch", "child", "--parent", &work]);
+    let child = laptop.id("child");
+    let moved = laptop.ok(&["move", &work, "--machine", "desk"]);
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    listed(&hub, &work, &desk_id);
+    wait_for("the child below its moved parent", || {
+        let child = listed(&desk, &child, &laptop_id);
+        (child["parent"] == work.as_str()).then_some(())
+    });
+    let mut command = desk.command();
+    command.env("SHOAL_SCOPE_TOKEN", scope_of(&desk, &work));
+
+    let moved = desk.output(command.args(["move", &child, "--machine", "desk", "--json"]));
+
+    assert!(moved.status.success(), "{}", printed(&moved));
+    listed(&hub, &child, &desk_id);
+    let status = desk.ok(&["status", &child]);
+    assert_eq!(
+        status["workspace"]["parent"]["id"],
+        work.as_str(),
+        "{status}"
+    );
+}
+
+#[test]
 fn a_space_s_own_move_waits_for_its_agent_s_turn_then_goes() {
     let (hub, laptop, _desk, _laptop_id, desk_id) = machines("");
     give_origin(&laptop);

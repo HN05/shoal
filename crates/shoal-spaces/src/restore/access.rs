@@ -46,10 +46,16 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<()> {
         let removed = self.restorable_space(daemon, selector).await?;
-        match self
-            .scoped_restore_refusal(daemon, &removed, caller)
-            .await?
-        {
+        self.ensure_may_restore(daemon, &removed, caller).await
+    }
+
+    pub async fn ensure_may_restore(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        caller: &Caller,
+    ) -> Result<()> {
+        match self.scoped_restore_refusal(daemon, removed, caller).await? {
             Some(refusal) => Err(refusal),
             None => Ok(()),
         }

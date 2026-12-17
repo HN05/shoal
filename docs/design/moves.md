@@ -444,8 +444,10 @@ machine, as it renames or converts them. A copy of its own space is the
 exception: the copy opens beside the space, where a scoped caller creates
 nothing. So that copy takes the `admin` permission.
 
-A scoped caller's move of another machine's space to a file has its scope
-checked on that machine, as for a space of its own.
+A scoped caller's move of another machine's space, to a file or a joined
+machine, has its scope checked on that machine, as for a space of its own.
+The caller's machine, which has neither the space nor its removal record,
+checks nothing first.
 [Who moves spaces](../reference/move.md#who-moves-spaces) gives the
 permissions each destination takes.
 
