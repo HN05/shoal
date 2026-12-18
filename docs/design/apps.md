@@ -212,10 +212,17 @@ protocol, the failure codes, the events and each enum under the subject
 that uses it, such as `threads.kind`, and `methods.lua` a function that
 binds every method to a runtime.
 
+`selectors.lua` holds the rules of single-entity selectors, which
+`shoal-bindings` reads from `shoal-selectors`: each kind's prefix and
+owner, the kinds a post or review belongs to, which kinds may leave out
+their owner, and the largest number of each part. Its parser checks syntax
+only and keeps numbers as exact strings. Sets and filters, such as
+`s12/t:open`, stay on the server, through `shoal/spaces/resolve_set`.
+
 The tests drive both languages through a minimal test transport against an
 isolated session, and check that both send `shoal/threads/post` with the
 same params for the same call. The Lua tests run under `mlua` with a
-vendored Lua 5.1.
+vendored Lua 5.1, and compare the selector parser with the Rust one.
 
 ### Wire representation
 

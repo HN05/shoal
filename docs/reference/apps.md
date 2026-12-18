@@ -215,6 +215,8 @@ notification)` sends the request and passes the error and result through
 `decode` returns, `(err, result)`. Without one, it returns `result, err`,
 which a method's call returns in turn. A 64-bit integer stays an exact
 decimal string.
+`require("shoal.generated.selectors").parse("s12/t3")` reads a selector
+without a connection.
 
 Shoal ships no Lua runtime yet and installs no Lua files: the generated
 modules live in `crates/shoal-core/src/lua/` of the repository, and a host

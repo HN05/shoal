@@ -1,5 +1,6 @@
 //! Generates the files that the repository commits from Shoal's public API:
-//! the OpenRPC document and the Python and Lua bindings generated from it.
+//! the OpenRPC document, the Python and Lua bindings generated from it, and
+//! the rules of selectors that the Lua bindings read.
 //! See the [apps design](../../../docs/design/apps.md#the-committed-contract).
 pub mod coverage;
 pub mod document;
@@ -8,6 +9,7 @@ pub mod lua;
 pub mod model;
 pub mod names;
 pub mod python;
+pub mod selectors;
 
 use std::fmt;
 
@@ -54,6 +56,7 @@ pub fn generate() -> Result<Generated, Error> {
     for (path, text) in lua::files(&model)? {
         generated.insert(path, text);
     }
+    generated.insert(selectors::path(), selectors::module(&selectors::rules()));
     Ok(generated)
 }
 

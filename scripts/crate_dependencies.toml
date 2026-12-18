@@ -91,7 +91,7 @@ dependencies = [
 dev-dependencies = ["shoal-subprocess"]
 
 [shoal-bindings]
-dependencies = ["shoal-rpc"]
+dependencies = ["shoal-rpc", "shoal-selectors"]
 dev-dependencies = ["shoal-client", "shoal-core", "shoal-daemon", "shoal-protocol"]
 
 [shoal-client]

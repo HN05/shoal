@@ -15,6 +15,7 @@ imara-diff = { version = "0.2", default-features = false, features = ["unified_d
 serde.workspace = true
 serde_json.workspace = true
 shoal-rpc.workspace = true
+shoal-selectors.workspace = true
 
 [dev-dependencies]
 mlua = { version = "0.12", features = ["lua51", "vendored", "serde"] }
