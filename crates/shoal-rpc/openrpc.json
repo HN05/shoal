@@ -661,7 +661,8 @@
           "rollout",
           "revert_ended",
           "thread_invited",
-          "pull_opening_ended"
+          "pull_opening_ended",
+          "command_ended"
         ],
         "type": "string"
       },
@@ -4809,6 +4810,19 @@
             "type": "object"
           },
           {
+            "description": "Work that starts from its repository's seed, which waits until the\nseed build that brings its build inputs publishes its snapshot.",
+            "properties": {
+              "reason": {
+                "const": "seed_build",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
             "description": "A restore of an agent, or a run, that load or disk space stopped,\nwhich waits for the recovery interval's healthy readings.",
             "properties": {
               "reason": {
@@ -7635,7 +7649,8 @@
           "deferred",
           "duplicate",
           "withdrawn",
-          "closed"
+          "closed",
+          "dismissed"
         ],
         "type": "string"
       },
@@ -7809,7 +7824,8 @@
           "skills",
           "read_any_space",
           "control_any_space",
-          "agent_tool_calls"
+          "agent_tool_calls",
+          "read_store"
         ],
         "type": "string"
       },
@@ -7868,6 +7884,9 @@
           "read_any_space": {
             "$ref": "#/components/schemas/Permission4"
           },
+          "read_store": {
+            "$ref": "#/components/schemas/Permission4"
+          },
           "skills": {
             "$ref": "#/components/schemas/Permission4"
           },
@@ -7900,7 +7919,8 @@
           "skills",
           "read_any_space",
           "control_any_space",
-          "agent_tool_calls"
+          "agent_tool_calls",
+          "read_store"
         ],
         "type": "object"
       },
@@ -8006,6 +8026,13 @@
             ]
           },
           "read_any_space": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Acting"
+              }
+            ]
+          },
+          "read_store": {
             "allOf": [
               {
                 "$ref": "#/components/schemas/Acting"
@@ -9726,6 +9753,23 @@
               "cause"
             ],
             "type": "object"
+          },
+          {
+            "description": "`login` resolved the finding's conversation on the forge, which\ncounts as the user's agreement.",
+            "properties": {
+              "login": {
+                "type": "string"
+              },
+              "outcome": {
+                "const": "dismissed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "login"
+            ],
+            "type": "object"
           }
         ],
         "properties": {
@@ -10583,6 +10627,14 @@
           "id": {
             "$ref": "#/components/schemas/SpaceId"
           },
+          "job": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QueuedJob"
+              }
+            ],
+            "description": "The CI job the runner runs in it, where a list or status shows it."
+          },
           "links": {
             "allOf": [
               {
@@ -10669,6 +10721,14 @@
           },
           "tmp_dir": {
             "type": "string"
+          },
+          "usage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceUsage"
+              }
+            ],
+            "description": "What its processes used at the latest usage sample, where a list\nor status shows it: in a workspace, or in a CI job's task space."
           },
           "wake_at": {
             "allOf": [
@@ -10766,6 +10826,14 @@
           "id": {
             "$ref": "#/components/schemas/SpaceId"
           },
+          "job": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QueuedJob"
+              }
+            ],
+            "description": "The CI job the runner runs in it, where a list or status shows it."
+          },
           "links": {
             "allOf": [
               {
@@ -10845,6 +10913,14 @@
           },
           "tmp_dir": {
             "type": "string"
+          },
+          "usage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceUsage"
+              }
+            ],
+            "description": "What its processes used at the latest usage sample, where a list\nor status shows it: in a workspace, or in a CI job's task space."
           },
           "wake_at": {
             "allOf": [
@@ -11104,8 +11180,9 @@
             "type": "array"
           },
           "jobs": {
+            "description": "The spaces of the CI jobs running for the space's PR or branch.",
             "items": {
-              "$ref": "#/components/schemas/Space2"
+              "$ref": "#/components/schemas/Space"
             },
             "type": "array"
           },
@@ -12256,13 +12333,6 @@
           "error": {
             "type": "string"
           },
-          "job": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/QueuedJob"
-              }
-            ]
-          },
           "latest_review": {
             "allOf": [
               {
@@ -12296,13 +12366,6 @@
           },
           "state": {
             "$ref": "#/components/schemas/WorkspaceState"
-          },
-          "usage": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/WorkspaceUsage"
-              }
-            ]
           },
           "worktree_id": {
             "$ref": "#/components/schemas/WorktreeId"
@@ -12731,7 +12794,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.2"
+    "version": "0.3"
   },
   "methods": [
     {
