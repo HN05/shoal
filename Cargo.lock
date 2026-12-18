@@ -5814,6 +5814,7 @@ dependencies = [
  "futures-util",
  "hex",
  "lzma-rust2",
+ "proptest",
  "rustix",
  "serde",
  "serde_json",

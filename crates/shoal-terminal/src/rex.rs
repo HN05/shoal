@@ -2,6 +2,7 @@
 //! splitting the caller's block. Rex sets no environment for a new terminal,
 //! so the block runs Shoal's launch step and then the user's shell.
 mod opening;
+mod viewer;
 
 use opening::{MissingBlock, open_block, session, start_demo};
 use std::{ffi::OsString, path::Path};
@@ -116,6 +117,9 @@ impl Places for Rex {
                 .block(place.id())
                 .await?
                 .context("the Rex block is gone")?;
+            if let Some(socket) = viewed(&server, place, &block.session, env).await {
+                return viewer::show_here(socket, place.id(), name).await;
+            }
             reveal(&server, &block, place, name, env).await
         })
     }
@@ -190,6 +194,21 @@ impl Sessions for Rex {
     fn session_at<'a>(&'a self, place: &'a Origin) -> BoxFuture<'a, Result<Option<Session>>> {
         Box::pin(session_at(place))
     }
+
+    fn left_running_at<'a>(
+        &'a self,
+        place: &'a Origin,
+        _session: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move {
+            let server = Server::recorded(&place.data)?;
+            let Some(block) = server.block(place.id()).await? else {
+                return Ok(false);
+            };
+            Ok(viewed(&server, place, &block.session, env).await.is_some())
+        })
+    }
 }
 
 impl Demos for Rex {
@@ -261,18 +280,22 @@ async fn reveal(
     Ok(())
 }
 
-/// Bring `place`, `name`'s block, forward in the Rex app of a user on
-/// another machine, which connects to this machine's server as a client
-/// of its own: refused where that user has no Rex app, or one that does not
-/// connect here, naming the address to add.
+/// Bring `place`, `name`'s block, before a user on another machine. A
+/// block of Shoal's own server shows in the terminal Shoal made here for
+/// them. Another block comes forward in their Rex app, which connects to
+/// this machine's server as a client of its own: refused where that user has
+/// no Rex app, or one that does not connect here, naming the address to add.
 async fn reveal_elsewhere(place: &Origin, name: &str, viewer: &Elsewhere<'_>) -> Result<()> {
+    let server = Server::recorded(&place.data)?;
+    if let Some(socket) = server.managed_socket() {
+        return viewer::show_here(socket, place.id(), name).await;
+    }
     let machine = viewer.machine;
     let Some(label) = viewer.app else {
         bail!(
             "{name} runs in a Rex block on machine {machine}; open Rex on your machine, connected to that machine's Rex, to see it"
         );
     };
-    let server = Server::recorded(&place.data)?;
     let block = (server.block(place.id()).await?).context("the Rex block is gone")?;
     server.focus(&block.session, place.id()).await?;
     if server.show_in_app_labelled(label, &block).await? {
@@ -286,6 +309,27 @@ async fn reveal_elsewhere(place: &Origin, name: &str, viewer: &Elsewhere<'_>) ->
         None => bail!(
             "the Rex app on {label} is not connected to machine {machine}'s Rex, which serves no address other machines reach; set up Tailscale in Rex on {machine}"
         ),
+    }
+}
+
+/// The socket of Shoal's own server, whose block at `place` shows in the
+/// terminal of the process that inherited `env`, unless that terminal is a
+/// block of the same session, `session`, where the window comes forward
+/// instead. Another server's block shows in the Rex app.
+async fn viewed<'a>(
+    server: &'a Server,
+    place: &Origin,
+    session: &str,
+    env: &Environment,
+) -> Option<&'a Path> {
+    let socket = server.managed_socket()?;
+    let caller = origin(env).filter(|_| Rex.same_server(place, env));
+    let Some(caller) = caller else {
+        return Some(socket);
+    };
+    match server.block(caller.id()).await {
+        Ok(Some(own)) if own.session == session => None,
+        _ => Some(socket),
     }
 }
 

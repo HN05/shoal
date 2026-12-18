@@ -40,7 +40,7 @@ their places, as [Agents](agents.md#nested-zmx-sessions) describes.
 names the host for launches from a terminal no host serves. Each host's section
 says where its places open. A focused start, a chat or an agent launch then
 shows its place in your terminal, as `shoal attach` does, until you
-detach. Rex shows it in its app instead.
+detach. Rex shows a block of a personal server in its app instead.
 
 ## Queued starts
 
@@ -142,8 +142,29 @@ A new block runs one short command. It loads the worker and its variables from
 a private file and deletes the file, so neither shows on screen or in shell
 history.
 
-`shoal attach` makes a block's window active in Rex. From outside that
-server, including from a personal Rex block, focused starts and
+`shoal attach` shows a block of the dedicated server in your terminal:
+a plain terminal, a personal Rex block, another multiplexer or a terminal
+on another machine of the network. You see the agent's block alone, not
+the rest of its session. Ctrl-\ detaches and leaves the agent and other
+views running. Focused starts show their block the same way. From a block
+of the same session, the block's window becomes active instead.
+
+Several terminals can show one block. The block takes the size of the
+terminal that last typed, pasted or clicked in it. A terminal that only
+watches leaves the size alone. The key that takes the size reaches the
+program once, whether it is a letter, an arrow or Ctrl+X.
+
+A new view restores the screen, cursor, keyboard and mouse modes, the
+alternate screen and bracketed paste. While a program shows the alternate
+screen, the view restores only that screen, so leaving it shows a blank
+screen until the program draws again. Clipboard writes and images reach
+each view as the program prints them, and a new view replays neither.
+A view follows its block into another session. It ends when the block
+closes, and after a restart of the dedicated server, which may have ended
+the block.
+
+For a block of a personal Rex server, `shoal attach` makes its window
+active in Rex. From outside that server, focused starts and
 `shoal attach` also select the window in a connected Mac app. Without
 a connected app, Shoal tells you to open Rex. A block that is gone
 leaves nothing to attach.

@@ -333,6 +333,19 @@ pub trait Sessions: Sync {
         Box::pin(async { Ok(false) })
     }
 
+    /// Whether the session at `place`, called `session`, still runs after
+    /// this host showed it in the terminal of the process that inherited
+    /// `env`, for a host whose way of showing a place depends on that
+    /// terminal. Others answer as [`Self::left_running`] does.
+    fn left_running_at<'a>(
+        &'a self,
+        _place: &'a Origin,
+        session: &'a str,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, Result<bool>> {
+        self.left_running(session)
+    }
+
     /// Mark the session the process that inherited `env` runs in, when it
     /// runs in one, as `owner`'s, so cleanup closes it with `owner` rather
     /// than with the owner it was created for.

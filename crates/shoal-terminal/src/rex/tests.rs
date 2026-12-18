@@ -45,7 +45,7 @@ async fn a_block_whose_rex_is_gone_is_no_place_to_rerun_in() {
 }
 
 #[tokio::test]
-async fn a_focused_window_on_another_rex_server_selects_its_app() -> Result<()> {
+async fn a_dedicated_block_comes_forward_only_in_its_callers_session() -> Result<()> {
     let root = tempfile::tempdir()?;
     let binary = root
         .path()
@@ -56,17 +56,13 @@ async fn a_focused_window_on_another_rex_server_selects_its_app() -> Result<()> 
         &binary,
         r#"#!/bin/sh
 case "$*" in
+    *"block inspect block:other"*) echo '{"session_id":"session:2","block":{"window_id":"window:2"}}' ;;
     *"block inspect"*) echo '{"session_id":"session:1","block":{"window_id":"window:1"}}' ;;
-    *"client ls"*) echo '{"clients":[{"client_id":"app:1","connection_state":"connected","info":{"kind":"app","platform":"macos"}}]}' ;;
-    *"-C app:1 do session.select"*) echo "$*" >> "$HOME/selected" ;;
-    *focus*) ;;
+    *focus*) echo "$*" >> "$HOME/focused" ;;
     *) exit 9 ;;
 esac
 "#,
     );
-    let config = crate::config::Config::from_toml("terminal.default_host = 'rex'")?
-        .resolve(&Default::default())?;
-    let host = crate::Configured::named(&config, HostName::Rex);
     let socket = root.path().join("rex/control");
     let local = Environment::default().with([
         ("REX_SERVER", format!("unix://{}", socket.display())),
@@ -75,20 +71,17 @@ esac
     ]);
     let mut place = Origin::created(HostName::Rex, "block:target".into());
     place.data = Server::here(&local)?.data();
-    let selected = root.path().join("rex/selected");
-    crate::show_opened(&host, &Rex, (&place, "work"), &local).await?;
     Rex.show(&place, "work", &local).await?;
-    assert!(!selected.exists(), "{selected:?}");
+    let focused = std::fs::read_to_string(root.path().join("rex/focused"))?;
+    assert!(focused.contains("block:target"), "{focused}");
+    assert!(!Rex.left_running_at(&place, "work", &local).await?);
+
+    let server = Server::recorded(&place.data)?;
+    let other_session = local.with([("REX_BLOCK", "block:other")]);
     let personal = local.with([("REX_SERVER", "/personal")]);
-    crate::show_opened(&host, &Rex, (&place, "work"), &personal).await?;
-    Rex.show(&place, "work", &personal).await?;
-    let calls = std::fs::read_to_string(selected)?;
-    assert_eq!(calls.lines().count(), 2, "{calls}");
-    assert!(
-        calls
-            .lines()
-            .all(|line| line.contains("window_id=window:1")),
-        "{calls}"
-    );
+    for caller in [&other_session, &personal, &Environment::default()] {
+        let viewed = viewed(&server, &place, "session:1", caller).await;
+        assert_eq!(viewed, Some(socket.as_path()));
+    }
     Ok(())
 }

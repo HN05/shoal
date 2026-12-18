@@ -213,8 +213,10 @@ runs in its places. The session is named and labelled as
 
 The agent looks and works as before in its place. From a terminal that host
 does not serve, such as over ssh, `shoal attach` and opening the demo attach to
-the zmx session. For Rex they would otherwise select the block in the Mac app.
-A Rex app on another machine still selects the block. Once no zmx client is
+the zmx session. For a personal Rex server they would otherwise select the
+block in the Mac app, and a Rex app on another machine still selects the
+block. A block of the dedicated Rex server shows in the viewer's terminal from
+another machine, whether or not it has a Rex app. Once no zmx client is
 attached, as after a detach in the place, attaching from anywhere attaches to
 the session.
 
@@ -342,11 +344,13 @@ A zmx, tmux, Zellij or Herdr session takes a client of its host on that
 terminal. For tmux, Zellij and Herdr, the client switches the session's window
 or tab for its other clients, as an attach from a terminal outside it does.
 
-A Rex block is selected in your own Rex app, which connects to that machine's
-Rex server under the label your machine's Rex reports. Your terminal gets its
-shell back. When your app does not connect there, the attach is refused, naming
-the address to add in Rex. Without a Rex app here, the refusal says to open
-Rex.
+A block of that machine's dedicated Rex server shows in your terminal, as
+[on that machine](terminals.md#rex). Its server stays private to that machine.
+A block of a personal Rex server is selected in your own Rex app, which
+connects to that machine's Rex server under the label your machine's Rex
+reports. Your terminal gets its shell back. When your app does not connect
+there, the attach is refused, naming the address to add in Rex. Without a Rex
+app here, the refusal says to open Rex.
 
 When the link drops, that machine hangs up the terminal, so its client
 detaches and the session keeps running. Your terminal says so on one line and

@@ -37,8 +37,9 @@ Generic code decides the rest:
   already on the target server follows the focus change.
 
 Showing is the host's own. Herdr attaches the terminal to the session that holds
-the tab. Rex has no terminal client, so it selects the window in its app. zmx
-attaches the session. Across machines, a host callback decides how a place
+the tab. Rex shows a block of Shoal's [dedicated server](#dedicated-server) in
+the terminal through Shoal's [viewer](#terminal-view), and selects another
+server's window in its app. zmx attaches the session. Across machines, a host callback decides how a place
 shows, as [Attaching to another machine's session](hub.md#attaching-to-another-machines-session)
 says.
 
@@ -541,7 +542,8 @@ user left.
 
 `nested_zmx` runs what the user attaches to in a host's place in a zmx session
 attached there: agents, chats and demos. So any terminal reaches it, such as one
-over ssh. A Rex block, which has no terminal client, becomes reachable from one.
+over ssh. A block of a personal Rex server, which has no terminal client,
+becomes reachable from one.
 
 The option is off by default. A host that reads an agent's turn from its pane
 sees only zmx there.
@@ -650,9 +652,9 @@ the staging error. The initial pin has no predecessors.
 The `shoal-rex` crate speaks Rex's protocol to the dedicated server over
 its Unix socket. It knows nothing of spaces, scope or the daemon.
 `shoal-terminal` keeps server management and placement, and terminal
-clients such as a viewer use the crate directly. Shoal's existing Rex
-operations still run the `rex` CLI until their consumers move to the
-client.
+clients such as the [terminal view](#terminal-view) use the crate directly.
+Shoal's other Rex operations still run the `rex` CLI until their consumers
+move to the client.
 
 A `Control` keeps one control connection. Its hello names the pinned API
 revision without a minimum, so any server answers with its own revision.
@@ -700,6 +702,51 @@ release, has passed. Detaching closes the data connection with status
 1000, which ends this stream and leaves the block, its program and other
 viewers running. `shoal-terminal` tests the client against a disposable
 server, as [CI](../ci.md) describes.
+
+### Terminal view
+
+Showing a block of the dedicated server, locally or to another machine,
+runs a view in the terminal that shows it. It needs no Rex app and no nested
+zmx. A terminal that is a block of the same session makes the block's window
+active instead, so a focused start inside the server stays beside its caller
+rather than nested in it. The view connects its own control client, so Rex tells its size and
+input apart from other viewers'. Over the hub the view runs on the space's
+machine, in the terminal Shoal made there for the viewer, so the server's
+socket never leaves that machine.
+
+The stream's snapshot is in Ghostty's binary format, which only a Ghostty
+emulator can restore. The view instead draws the screen that Rex's `format`
+method writes as escape sequences, with the cursor, the modes programs turned
+on and the keyboard protocols. It leaves out the palette and the working
+directory, which would outlast the view. Rex formats the screen apart from
+the stream, so the view reads it during a pause in the output and drops the
+output it read before. Output during the read makes it read again, up to
+eight times. The format holds only the screen that shows, so a program on the
+alternate screen returns to a blank primary screen.
+
+Each view starts by watching. The block takes the size of its owner, so a
+view that a person types, pastes or clicks in first claims the block, then
+resizes it, then types the input once. Rex delivers input from every client,
+so the first key of a view never goes missing, as it can with zmx. A view
+takes a block nobody owns, as when it opens first or the owner's view
+closes. Rex answers a program's queries itself, so the view drops its own
+terminal's answers. Focus reports, mouse motion and releases reach the
+program only from the owner and never move ownership. A cursor position
+report looks like Shift-F3, so the view drops one only while a query it
+showed awaits an answer.
+
+Ctrl-\ detaches, as in zmx, also under the Kitty keyboard protocol and
+modifyOtherKeys. Detaching closes the stream and the control client, and
+returns the terminal to the primary screen without program or input modes.
+The block, its program and other views continue.
+
+A window that Rex moves to another session ends its streams. The view finds
+the block by its stable ID, as `target.resolve` reports its session, and
+opens the stream there. A block that stays gone for a second has closed, and
+the view ends without reviving anything. A new server instance ends the view
+with an error, since the block may have ended with the old one. A dropped
+link to another machine attaches again through the hub, which starts a new
+view.
 
 ## tmux and Zellij
 

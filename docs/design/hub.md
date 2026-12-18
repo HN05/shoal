@@ -897,8 +897,10 @@ user, on a terminal that machine makes at the viewer's size. So waking,
 restoring, choosing a session and the host's attach stay one code path.
 
 A [terminal host](terminals.md) callback decides how a place shows to another
-machine. By default it is a client of the host on that terminal. Rex has none,
-so it uses the viewer's own Rex app, found by the label it reports.
+machine. By default it is a client of the host on that terminal. A block of
+Shoal's dedicated Rex server shows through Shoal's
+[terminal view](terminals.md#terminal-view). Another Rex server has no terminal
+client, so it uses the viewer's own Rex app, found by the label it reports.
 
 On each connection, the CLI resets the viewer's keyboard protocol on both
 screens and starts the remote session on the primary screen. Ghostty keeps

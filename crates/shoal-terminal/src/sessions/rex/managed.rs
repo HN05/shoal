@@ -47,8 +47,13 @@ impl Rex {
         })
     }
 
+    /// The socket of Shoal's own server, when this is it.
+    pub(crate) fn managed_socket(&self) -> Option<&Path> {
+        managed_socket(self.server.as_deref()?)
+    }
+
     pub(super) fn managed_root(&self) -> Option<&Path> {
-        managed_socket(self.server.as_deref()?)?.parent()
+        self.managed_socket()?.parent()
     }
 
     pub(crate) async fn managed_session(&self, label: &str, association: &Path) -> Result<String> {

@@ -334,7 +334,7 @@ pub async fn attach(space: &str, session: &Session, env: &Environment) -> Result
     let (place, name) = shown(session, shown_place(&session.place, itself));
     let (places, sessions) = keeping(place)?;
     places.show(place, name, env).await?;
-    report_detach(sessions, space, name).await?;
+    report_detach_at(sessions, space, (place, name), env).await?;
     Ok(still_open(sessions, place).await)
 }
 
@@ -347,7 +347,7 @@ pub async fn show_elsewhere(
     let (place, name) = shown(session, shown_place(&session.place, itself));
     let (places, sessions) = keeping(place)?;
     places.show_elsewhere(place, name, viewer).await?;
-    report_detach(sessions, space, name).await?;
+    report_detach_at(sessions, space, (place, name), viewer.env).await?;
     Ok(still_open(sessions, place).await)
 }
 
@@ -424,10 +424,24 @@ fn keeping(place: &Origin) -> Result<(&'static dyn Places, &'static dyn Sessions
 
 pub async fn report_detach(host: &dyn Sessions, space: &str, session: &str) -> Result<bool> {
     let running = host.left_running(session).await?;
+    report_left(running, space);
+    Ok(running)
+}
+
+async fn report_detach_at(
+    host: &dyn Sessions,
+    space: &str,
+    (place, session): (&Origin, &str),
+    env: &Environment,
+) -> Result<()> {
+    report_left(host.left_running_at(place, session, env).await?, space);
+    Ok(())
+}
+
+fn report_left(running: bool, space: &str) {
     if running {
         eprintln!("shoal: detached; run `shoal attach {space}` to return");
     }
-    Ok(running)
 }
 
 /// Whether `place`, which its host showed here, still has a session there.
