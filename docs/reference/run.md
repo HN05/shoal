@@ -200,8 +200,9 @@ stops the command instead, and it prints
 A command paused for ten minutes stops instead, and runs again once it fits,
 since it may hold what the work it gave way to waits for, such as a file lock.
 Where its earlier runs failed after a longer pause than any of them survived,
-it stops once it was paused as long as that. A command whose paused runs fail
-more often than its other runs, or whose
+it stops once it was paused as long as that. A command whose paused runs
+failed more than one run beyond what its other runs' failure rate predicts,
+or whose
 [`[commands]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#commands)
 entry sets `pause = false`, never pauses: it stops instead.
 A paused command waits in [`shoal queue`](queue.md) for its resume, and

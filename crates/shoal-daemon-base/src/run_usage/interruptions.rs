@@ -10,14 +10,19 @@ use super::{RunKey, StoredRun, active, median};
 /// How many runs a share reads at least before it counts.
 const ENOUGH: usize = 3;
 
+/// How many paused runs may fail beyond what the key's other runs predict
+/// while its runs still pause: one such failure may be chance, and a key
+/// that no longer pauses adds no paused run that could show it was.
+const CHANCE_FAILURES: f64 = 1.0;
+
 /// What interrupting a run of a key costs, from the key's recorded runs.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Interruptions {
     /// The share of a whole run that a run after a stop no longer takes,
     /// since its build tool kept it; none before enough runs after a stop.
     pub kept_by_stop: Option<f64>,
-    /// How much more often a run fails after a pause than without one; none
-    /// before enough paused runs.
+    /// How many more paused runs failed than the failure rate of the key's
+    /// other runs predicts; none before enough paused runs.
     pub failed_by_pause: Option<f64>,
     /// The longest pause a whole run survived, where a run failed after a
     /// longer one; none before enough paused runs, or while no failure
@@ -27,10 +32,13 @@ pub struct Interruptions {
 
 impl Interruptions {
     /// How long a pause of a run may last, at most `fixed`: none where its
-    /// key's paused runs fail more often than its others, or survived no
-    /// pause, so the run stops rather than pauses.
+    /// key's paused runs failed more often than chance explains, or survived
+    /// no pause, so the run stops rather than pauses.
     pub fn pause_limit(&self, fixed: Duration) -> Option<Duration> {
-        if self.failed_by_pause.is_some_and(|risk| risk > 0.0) {
+        if self
+            .failed_by_pause
+            .is_some_and(|failures| failures > CHANCE_FAILURES)
+        {
             return None;
         }
         let limit = self
@@ -74,8 +82,8 @@ fn kept_by_stop(runs: &[StoredRun]) -> Option<f64> {
     (fresh > 0).then(|| (1.0 - after as f64 / fresh as f64).clamp(0.0, 1.0))
 }
 
-/// How much more often runs that ended on their own failed after a pause
-/// than without one.
+/// How many more of the runs that ended on their own after a pause failed
+/// than the failure rate of those without one predicts.
 fn failed_by_pause(runs: &[StoredRun]) -> Option<f64> {
     let ended = (runs.iter()).filter(|run| run.whole && !run.oom_killed);
     let (paused, unpaused): (Vec<&StoredRun>, Vec<&StoredRun>) =
@@ -83,11 +91,13 @@ fn failed_by_pause(runs: &[StoredRun]) -> Option<f64> {
     if paused.len() < ENOUGH {
         return None;
     }
-    let rate = |runs: &[&StoredRun]| match runs.len() {
+    let failures = |runs: &[&StoredRun]| runs.iter().filter(|run| run.failed).count() as f64;
+    let unpaused_rate = match unpaused.len() {
         0 => 0.0,
-        count => runs.iter().filter(|run| run.failed).count() as f64 / count as f64,
+        count => failures(&unpaused) / count as f64,
     };
-    Some((rate(&paused) - rate(&unpaused)).max(0.0))
+    let predicted = unpaused_rate * paused.len() as f64;
+    Some((failures(&paused) - predicted).max(0.0))
 }
 
 /// The longest pause that a whole run that succeeded survived, where a

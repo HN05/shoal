@@ -191,7 +191,7 @@ fn a_command_whose_paused_runs_fail_more_often_never_pauses() {
     let queue = AgentQueue::default();
     let (admission, _) = admitted_command(&queue, 8 * GIB, 6 * GIB);
     admission.interrupts_at(Interruptions {
-        failed_by_pause: Some(0.3),
+        failed_by_pause: Some(2.0),
         ..Interruptions::default()
     });
 

@@ -202,8 +202,8 @@ least work, or else the one that frees the most:
   limit](queue.md#which-commands-pause) stops there, losing that wait and its
   stop.
 
-A run whose key's paused runs fail more often than its others never pauses,
-as [Which commands pause](queue.md#which-commands-pause) says, so the
+A run whose key's paused runs fail more often than chance explains never
+pauses, as [Which commands pause](queue.md#which-commands-pause) says, so the
 decision only stops it or rides the overrun out.
 
 A run predicted to end within the margin left is neither paused nor stopped:

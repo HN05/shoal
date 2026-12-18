@@ -584,8 +584,10 @@ Shoal pauses a run only where its key's runs survive a pause, as the key's
 [record of runs](#runs) shows. Each run there keeps its pauses and whether it
 ended whole and failed. Of the runs that ended whole and without an OOM kill:
 
-- A key whose paused runs fail more often than its other runs never pauses.
-  Its runs stop instead, wherever a pause would have taken their memory.
+- A key whose paused runs failed more than one run beyond what its other
+  runs' failure rate predicts never pauses. Its runs stop instead, wherever
+  a pause would have taken their memory. One such failure may be chance, and
+  a key that never pauses adds no paused run that could show it was.
 - A key's pause limit is ten minutes, a fixed value. Where a paused run
   failed after a longer pause than any paused run of the key survived, the
   limit is the longest pause a run survived instead. A key whose paused runs
@@ -594,6 +596,10 @@ ended whole and failed. Of the runs that ended whole and without an OOM kill:
 Each holds once the key has three paused runs. Until then a pause risks
 nothing known, and lasts ten minutes. A key that stops pausing pauses again
 once its record of runs no longer keeps the paused runs that failed.
+
+A command whose
+[`[commands]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#commands)
+entry sets `pause = false` never pauses, whatever its runs show.
 
 `crates/shoal-agents/specs/pauses.qnt` models one command's pause across the
 daemon and its wrapper: the reclaim, resume, cancel, stop and a daemon

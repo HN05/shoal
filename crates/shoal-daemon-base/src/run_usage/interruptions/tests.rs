@@ -82,7 +82,7 @@ fn failed_runs_tell_nothing_of_what_a_stop_keeps() {
 }
 
 #[test]
-fn a_pause_risks_how_much_more_often_paused_runs_fail() {
+fn a_pause_counts_how_many_more_paused_runs_fail_than_the_others_predict() {
     let runs = [
         paused(failed(ran(60))),
         paused(failed(ran(60))),
@@ -94,7 +94,7 @@ fn a_pause_risks_how_much_more_often_paused_runs_fail() {
         ran(60),
     ];
 
-    assert_eq!(of_runs(&runs).failed_by_pause, Some(0.25));
+    assert_eq!(of_runs(&runs).failed_by_pause, Some(1.0));
 }
 
 #[test]
@@ -145,12 +145,27 @@ fn runs_pause_up_to_the_fixed_limit_while_no_failure_follows_a_longer_pause() {
 fn runs_that_fail_more_often_after_a_pause_never_pause() {
     let runs = [
         paused(failed(ran(60))),
-        paused(ran(60)),
+        paused(failed(ran(60))),
         paused(ran(60)),
         ran(60),
     ];
 
     assert_eq!(of_runs(&runs).pause_limit(TEN_MINUTES), None);
+}
+
+#[test]
+fn one_failure_after_a_pause_still_lets_runs_pause() {
+    let runs = [
+        paused(failed(ran(60))),
+        paused(ran(60)),
+        paused(ran(60)),
+        ran(60),
+    ];
+
+    let interruptions = of_runs(&runs);
+
+    assert_eq!(interruptions.failed_by_pause, Some(1.0));
+    assert_eq!(interruptions.pause_limit(TEN_MINUTES), Some(TEN_MINUTES));
 }
 
 #[test]
@@ -195,7 +210,7 @@ proptest::proptest! {
         };
         proptest::prop_assert!(limit <= TEN_MINUTES && !limit.is_zero(), "{limit:?}");
         proptest::prop_assert!(
-            interruptions.failed_by_pause.is_none_or(|risk| risk == 0.0),
+            interruptions.failed_by_pause.is_none_or(|failures| failures <= CHANCE_FAILURES),
             "{interruptions:?}"
         );
         if let Some(survived) = interruptions.survived_pause {
