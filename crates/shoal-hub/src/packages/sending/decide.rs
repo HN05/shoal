@@ -38,6 +38,9 @@ pub(super) enum Look {
     Sending,
     Send(String),
     Wait(Duration),
+    /// The hub refuses a package of a space it does not list under this
+    /// machine.
+    Unlisted,
 }
 
 /// A send a claim no longer carries out
@@ -94,11 +97,19 @@ pub(super) fn decide(standing: &Standing, event: Event<'_>) -> Standing {
     }
 }
 
-pub(super) fn look(standing: &Standing, state: String, now: UnixTime, spaced: bool) -> Look {
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Conditions {
+    /// Whether a changed space waits `SEND_EVERY` after its last try.
+    pub spaced: bool,
+    pub listed: bool,
+}
+
+pub(super) fn look(standing: &Standing, state: String, now: UnixTime, at: Conditions) -> Look {
     let spaced = match standing.state {
         SendState::Current => return Look::Current,
         SendState::Sending => return Look::Sending,
-        SendState::Changed => spaced,
+        _ if !at.listed => return Look::Unlisted,
+        SendState::Changed => at.spaced,
         SendState::Retrying => true,
     };
     match standing.sends.tried_at {

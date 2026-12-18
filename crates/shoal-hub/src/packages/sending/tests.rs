@@ -4,6 +4,11 @@ use shoal_daemon_base::claims::ClaimKind;
 use super::*;
 use crate::stand_in;
 
+const LISTED: Conditions = Conditions {
+    spaced: true,
+    listed: true,
+};
+
 async fn recorded_space(hub: &Hub, id: &str) -> SpaceId {
     let id = SpaceId::from(id.to_owned());
     let recorded = id.clone();
@@ -31,15 +36,24 @@ async fn an_unchanged_space_needs_no_package_and_a_change_records_since_when() {
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
     let id = recorded_space(&hub, "plan").await;
     let first = UnixTime::now();
-    let look = hub.record_look(&id, "a".into(), first, true).await.unwrap();
+    let look = hub
+        .record_look(&id, "a".into(), first, LISTED)
+        .await
+        .unwrap();
     assert_eq!(look, Look::Send("a".into()));
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, Some(first));
     record_sent(&hub, &id, "a").await;
-    let look = hub.record_look(&id, "a".into(), first, true).await.unwrap();
+    let look = hub
+        .record_look(&id, "a".into(), first, LISTED)
+        .await
+        .unwrap();
     assert_eq!(look, Look::Current);
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, None);
     let later = first + Duration::from_secs(1);
-    let look = hub.record_look(&id, "b".into(), later, true).await.unwrap();
+    let look = hub
+        .record_look(&id, "b".into(), later, LISTED)
+        .await
+        .unwrap();
     assert_eq!(look, Look::Send("b".into()));
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, Some(later));
 }
@@ -51,7 +65,7 @@ async fn only_an_intermittent_machine_reports_since_when_a_package_lacks_changes
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
     let id = recorded_space(&hub, "plan").await;
     let now = UnixTime::now();
-    hub.record_look(&id, "a".into(), now, true).await.unwrap();
+    hub.record_look(&id, "a".into(), now, LISTED).await.unwrap();
     assert!(hub.unsent_changes().await.unwrap().is_empty());
     hub.member.told(Classified {
         availability: Availability::Intermittent,
@@ -76,7 +90,7 @@ async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
     for (id, needs) in [("kept", Look::Current), ("dropped", Look::Send("a".into()))] {
         let id = SpaceId::from(id.to_owned());
         assert_eq!(
-            hub.record_look(&id, "a".into(), now, true).await.unwrap(),
+            hub.record_look(&id, "a".into(), now, LISTED).await.unwrap(),
             needs
         );
     }

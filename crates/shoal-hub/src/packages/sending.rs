@@ -26,8 +26,8 @@ use crate::{Hub, daemon::Daemon, log, session::Calls, time::UnixTime};
 mod decide;
 mod schedule;
 
-use decide::{Event, Look, look};
-use schedule::Wakes;
+use decide::{Conditions, Event, Look, look};
+use schedule::{HeldBack, Wakes};
 pub(crate) use states::Sends;
 #[cfg(test)]
 pub(crate) use states::sends_samples;
@@ -35,7 +35,11 @@ pub(super) use states::{sent_state, unsent};
 
 impl Hub {
     pub(crate) async fn keep_packaging(&self, daemon: &dyn Daemon, calls: &Calls) -> Infallible {
-        let mut wakes = Wakes::new(daemon.signals().watch_agents(), self.risk.watch());
+        let mut wakes = Wakes::new(
+            daemon.signals().watch_agents(),
+            self.risk.watch(),
+            self.reported.watch(),
+        );
         let mut turns = HashMap::new();
         // The availability changes counted at its last forgetting, since the
         // hub may drop packages while the machine is `always_on`.
@@ -63,8 +67,8 @@ impl Hub {
             let every_space = wakes.every_space(woke, at_risk, Instant::now()) || resynced;
             let looked = (every_space, !at_risk);
             let changed = self.package_changed(daemon, calls, looked, &mut turns);
-            let found = self.slow_record.pass("hub packages", changed).await;
-            wakes.held_back(found.map(|wait| Instant::now() + wait), every_space);
+            let held = self.slow_record.pass("hub packages", changed).await;
+            wakes.held_back(held, every_space);
         }
     }
 
@@ -101,12 +105,12 @@ impl Hub {
         calls: &Calls,
         (every_space, spaced): (bool, bool),
         turns: &mut HashMap<SpaceId, UnixTime>,
-    ) -> Option<Duration> {
+    ) -> HeldBack {
         match self.spaces_to_package(daemon, every_space, turns).await {
             Ok(spaces) => (self.send_changed_packages(daemon, calls, spaces, spaced)).await,
             Err(error) => {
                 log!("hub: could not look at the spaces to send: {error:#}");
-                None
+                HeldBack::default()
             }
         }
     }
@@ -141,15 +145,19 @@ impl Hub {
         calls: &Calls,
         spaces: Vec<Space>,
         spaced: bool,
-    ) -> Option<Duration> {
+    ) -> HeldBack {
         let now = UnixTime::now();
         let mut sending = Vec::new();
         let mut due: Option<Duration> = None;
+        let mut unlisted = HashSet::new();
         for space in spaces {
             match self.look_at_package(daemon, &space, now, spaced).await {
                 Ok(Look::Current | Look::Sending) => {}
                 Ok(Look::Send(state)) => sending.push((space, state)),
                 Ok(Look::Wait(wait)) => due = Some(due.map_or(wait, |due| due.min(wait))),
+                Ok(Look::Unlisted) => {
+                    unlisted.insert(space.id);
+                }
                 Err(error) => log!(
                     "hub: could not tell whether {} changed since its package: {error:#}",
                     space.name
@@ -159,7 +167,11 @@ impl Hub {
         let sends =
             (sending.iter()).map(|(space, state)| self.send_package(daemon, calls, space, state));
         let sent = futures_util::future::join_all(sends).await;
-        decide::retry_due(due, sent.contains(&false))
+        let due = decide::retry_due(due, sent.contains(&false));
+        HeldBack {
+            due: due.map(|wait| Instant::now() + wait),
+            unlisted,
+        }
     }
 
     async fn look_at_package(
@@ -170,7 +182,9 @@ impl Hub {
         spaced: bool,
     ) -> Result<Look> {
         let state = daemon.packages().package_state(space).await?;
-        self.record_look(&space.id, state, now, spaced).await
+        let listed = self.reported.lists(&space.id);
+        let at = Conditions { spaced, listed };
+        self.record_look(&space.id, state, now, at).await
     }
 
     async fn record_look(
@@ -178,13 +192,13 @@ impl Hub {
         id: &SpaceId,
         state: String,
         now: UnixTime,
-        spaced: bool,
+        at: Conditions,
     ) -> Result<Look> {
         let id = id.clone();
         let look = move |tx: &Write<'_>| {
             let looked = Event::Looked { state: &state, now };
             let standing = states::change(tx, &id, looked)?;
-            Ok(look(&standing, state, now, spaced))
+            Ok(look(&standing, state, now, at))
         };
         self.store.write(look).await
     }

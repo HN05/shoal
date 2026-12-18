@@ -204,6 +204,30 @@ fn batch_restore_checks_an_offline_space_against_the_local_repository() {
     }
 }
 
+fn keeps_package(hub: &Base, id: &str) -> bool {
+    let package = format!("state/hub/packages/{id}.shoal");
+    hub.root.path().join(package).exists()
+}
+
+#[test]
+fn the_hub_takes_over_a_space_whose_first_package_went_as_soon_as_it_started() {
+    let laptop = format!("{LAPTOP}machine.takeover_after_minutes = 0\n");
+    let (hub, mut laptop) = machines_with(&laptop);
+    let repo = laptop.repo.to_str().unwrap().to_owned();
+    let chat = running(&laptop, &["start", &repo, "--mode", "chat"], "plan");
+
+    wait_for("the hub to keep the chat's package", || {
+        keeps_package(&hub, &chat).then_some(())
+    });
+    shut_down(&mut laptop);
+    wait_for_laptop_offline(&hub);
+    alert(&hub, &chat);
+
+    wait_for("the hub to take the chat over", || {
+        own(&hub, &chat).is_some().then_some(())
+    });
+}
+
 fn keeps_removed(machine: &Base, id: &str) -> bool {
     let removed = machine.ok(&["restore"])["removed"].clone();
     (removed.as_array().unwrap().iter()).any(|record| record["workspace_id"] == id)

@@ -2,6 +2,11 @@ use super::*;
 
 const NOW: UnixTime = UnixTime::from_seconds(1_700_000_000);
 
+const UNLISTED: Conditions = Conditions {
+    spaced: true,
+    listed: false,
+};
+
 fn standing(state: SendState, sent: Option<&str>, tried: Option<UnixTime>) -> Standing {
     let unsent_since = (state != SendState::Current).then_some(NOW);
     Standing {
@@ -17,7 +22,15 @@ fn standing(state: SendState, sent: Option<&str>, tried: Option<UnixTime>) -> St
 
 fn looked(before: &Standing, state: &str, spaced: bool) -> (Standing, Look) {
     let after = decide(before, Event::Looked { state, now: NOW });
-    let look = look(&after, state.to_owned(), NOW, spaced);
+    let look = look(
+        &after,
+        state.to_owned(),
+        NOW,
+        Conditions {
+            spaced,
+            listed: true,
+        },
+    );
     (after, look)
 }
 
@@ -79,6 +92,34 @@ fn a_look_leaves_a_send_under_way_alone_and_resends_one_a_restart_cut_off() {
         (after.state, look),
         (SendState::Changed, Look::Send("b".into()))
     );
+}
+
+#[test]
+fn a_changed_space_the_hub_does_not_list_yet_waits_for_its_listing_rather_than_the_spacing() {
+    let refused = standing(
+        SendState::Retrying,
+        None,
+        Some(NOW - Duration::from_secs(1)),
+    );
+    for before in [Standing::default(), refused] {
+        let after = decide(
+            &before,
+            Event::Looked {
+                state: "b",
+                now: NOW,
+            },
+        );
+        assert_eq!(look(&after, "b".into(), NOW, UNLISTED), Look::Unlisted);
+    }
+    let current = standing(SendState::Current, Some("b"), Some(NOW));
+    let after = decide(
+        &current,
+        Event::Looked {
+            state: "b",
+            now: NOW,
+        },
+    );
+    assert_eq!(look(&after, "b".into(), NOW, UNLISTED), Look::Current);
 }
 
 #[test]

@@ -60,7 +60,7 @@ pub(crate) struct Reported {
 }
 
 #[derive(Default)]
-struct Taken {
+pub(crate) struct Taken {
     read: u64,
     spaces: Option<HashSet<SpaceId>>,
     renumbered: Renumbered,
@@ -69,12 +69,23 @@ struct Taken {
 type Renumbered = HashMap<SpaceId, SpaceNumber>;
 
 impl Taken {
+    #[cfg(test)]
+    pub(crate) fn listing(spaces: HashSet<SpaceId>) -> Self {
+        Self {
+            spaces: Some(spaces),
+            ..Self::default()
+        }
+    }
+
+    /// The hub answers a report once its directory recorded the report's
+    /// spaces, so it lists each under this machine unless another lists it.
+    pub(crate) fn lists(&self, id: &SpaceId) -> bool {
+        (self.spaces.as_ref()).is_some_and(|spaces| spaces.contains(id))
+    }
+
     fn settles(&self, id: &SpaceId, number: SpaceNumber) -> bool {
         let given = self.renumbered.get(id);
-        self.spaces
-            .as_ref()
-            .is_some_and(|spaces| spaces.contains(id))
-            && given.is_none_or(|given| *given == number)
+        self.lists(id) && given.is_none_or(|given| *given == number)
     }
 }
 
@@ -109,6 +120,14 @@ impl Reported {
 
     pub(crate) fn settled(&self, id: &SpaceId, number: SpaceNumber) -> bool {
         self.taken.borrow().settles(id, number)
+    }
+
+    pub(crate) fn lists(&self, id: &SpaceId) -> bool {
+        self.taken.borrow().lists(id)
+    }
+
+    pub(crate) fn watch(&self) -> watch::Receiver<Taken> {
+        self.taken.subscribe()
     }
 
     fn ask(&self) -> u64 {

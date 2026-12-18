@@ -1184,7 +1184,11 @@ A look decides each move from the state and what it found, and the send's end
 decides the next. A sending state that no claim of the daemon's run carries
 out was cut off, so a look finds its space changed. A failed send waits the
 spacing before it tries again, even at risk, since each try builds a whole
-package. A sleep's, a shutdown's and a hand-over's final packages go through
+package. A look holds back a space that the machine's last answered
+[report](#the-directory-of-spaces) does not list, as just after its start,
+since the hub refuses a package of a space it does not list under the machine.
+The next answered report that lists it wakes a look at once, rather than the
+spacing. A sleep's, a shutdown's and a hand-over's final packages go through
 the same states, so each waits for the send under way.
 
 A machine [at risk](#at-risk) sends a changed space's package at once, without

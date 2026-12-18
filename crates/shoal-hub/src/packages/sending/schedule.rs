@@ -1,11 +1,12 @@
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
+use shoal_ids::space_ids::SpaceId;
 use tokio::{
     sync::watch,
     time::{Instant, Interval, MissedTickBehavior},
 };
 
-use crate::risk::Causes;
+use crate::{reports::Taken, risk::Causes};
 
 const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 
@@ -17,40 +18,55 @@ pub(super) enum Woke {
     Held,
     Turn,
     Risk,
+    Listed,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct HeldBack {
+    pub due: Option<Instant>,
+    pub unlisted: HashSet<SpaceId>,
 }
 
 pub(super) struct Wakes {
     agents: watch::Receiver<u64>,
     risk: watch::Receiver<Causes>,
+    reports: watch::Receiver<Taken>,
     tick: Interval,
     passed: Option<Instant>,
-    due: Option<Instant>,
+    held: HeldBack,
 }
 
 impl Wakes {
-    pub(super) fn new(agents: watch::Receiver<u64>, risk: watch::Receiver<Causes>) -> Self {
+    pub(super) fn new(
+        agents: watch::Receiver<u64>,
+        risk: watch::Receiver<Causes>,
+        reports: watch::Receiver<Taken>,
+    ) -> Self {
         let mut tick = tokio::time::interval(AT_RISK_CHECK_EVERY);
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         Self {
             agents,
             risk,
+            reports,
             tick,
             passed: None,
-            due: None,
+            held: HeldBack::default(),
         }
     }
 
     pub(super) async fn next(&mut self) -> Woke {
-        let due = self.due;
+        let due = self.held.due;
         let held = async {
             match due {
                 Some(due) => tokio::time::sleep_until(due).await,
                 None => std::future::pending().await,
             }
         };
+        let listed = any_listed(&mut self.reports, &self.held.unlisted);
         tokio::select! {
             _ = self.tick.tick() => Woke::Tick,
             () = held => Woke::Held,
+            () = listed => Woke::Listed,
             changed = self.agents.changed() => {
                 if changed.is_err() {
                     std::future::pending::<()>().await;
@@ -72,7 +88,7 @@ impl Wakes {
             false => CHECK_EVERY,
         };
         let every = match woke {
-            Woke::Held | Woke::Risk => true,
+            Woke::Held | Woke::Risk | Woke::Listed => true,
             Woke::Tick => (self.passed).is_none_or(|passed| now - passed >= check_every),
             Woke::Turn => false,
         };
@@ -82,13 +98,27 @@ impl Wakes {
         every
     }
 
-    pub(super) fn held_back(&mut self, found: Option<Instant>, every_space: bool) {
-        self.due = next_due(self.due, found, every_space);
+    pub(super) fn held_back(&mut self, found: HeldBack, every_space: bool) {
+        self.held.due = next_due(self.held.due, found.due, every_space);
+        match every_space {
+            true => self.held.unlisted = found.unlisted,
+            false => self.held.unlisted.extend(found.unlisted),
+        }
     }
 
     pub(super) fn release(&mut self) {
-        self.due = None;
+        self.held = HeldBack::default();
     }
+}
+
+async fn any_listed(reports: &mut watch::Receiver<Taken>, unlisted: &HashSet<SpaceId>) {
+    if !unlisted.is_empty() {
+        let listed = reports.wait_for(|taken| unlisted.iter().any(|id| taken.lists(id)));
+        if listed.await.is_ok() {
+            return;
+        }
+    }
+    std::future::pending().await
 }
 
 fn next_due(due: Option<Instant>, found: Option<Instant>, every_space: bool) -> Option<Instant> {
