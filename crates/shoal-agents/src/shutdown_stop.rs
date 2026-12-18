@@ -177,6 +177,9 @@ impl Agents {
         // waiting starts here before the hand-over sends it.
         self.suspend_queue(true).await;
         let leave = self.plan_leaving(daemon, shutdown).await;
+        // Before the stop ends them, so their ends deliver nothing here.
+        let carried = leave.handed_ids();
+        self.carry_runs(carried.clone()).await;
         let stops = |space: &Space| {
             !left.contains(&space.id) && (shutdown.stops_every_space() || leave.hands_over(space))
         };
@@ -196,6 +199,7 @@ impl Agents {
         let latch = shutdown.ends_work().then_some(finished);
         let deadline = window.deadline(started);
         let handed = self.leave(daemon, deadline, leave).await;
+        self.uncarry_stayed(daemon, carried, &handed).await;
         (self.notify_shutdown_stop(daemon, shutdown, &stopped.spaces, &handed)).await;
         if let Some(mut finished) = latch {
             *finished = true;
@@ -229,6 +233,23 @@ impl Agents {
             log!("stop: the work it saved is unreadable: {error:#}");
             HashSet::new()
         })
+    }
+
+    /// Give the spaces of `carried` that `handed` shows went nowhere back the
+    /// runs the hand-over carried.
+    async fn uncarry_stayed(
+        &self,
+        daemon: &dyn Daemon,
+        carried: Vec<SpaceId>,
+        handed: &[(Space, Handed)],
+    ) {
+        let went: HashSet<&SpaceId> = (handed.iter())
+            .filter(|(_, handed)| !matches!(handed, Handed::Stayed(_)))
+            .map(|(space, _)| &space.id)
+            .collect();
+        for id in carried.iter().filter(|id| !went.contains(id)) {
+            self.uncarry_runs(daemon, id).await;
+        }
     }
 
     /// Do what `leave` says by `deadline`: hand spaces over, returning
@@ -488,6 +509,14 @@ impl Leave {
     /// Whether it hands `space` over.
     fn hands_over(&self, space: &Space) -> bool {
         matches!(self, Self::HandOver(handing, _) if handing.takes(space))
+    }
+
+    /// The spaces it hands over.
+    fn handed_ids(&self) -> Vec<SpaceId> {
+        match self {
+            Self::HandOver(Handing(spaces), _) => spaces.iter().cloned().collect(),
+            Self::ShutDown { .. } => Vec::new(),
+        }
     }
 }
 

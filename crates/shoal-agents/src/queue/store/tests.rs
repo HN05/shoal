@@ -24,6 +24,32 @@ async fn the_last_sequence_number_holds_after_the_newest_entry_leaves() {
 }
 
 #[tokio::test]
+async fn work_that_arrived_at_a_time_waits_behind_the_entries_queued_by_then() {
+    let fixture = Fixture::new().await;
+    let numbers = (fixture.agents.store)
+        .write(move |db| {
+            let mut numbers = Vec::new();
+            for (name, seconds) in [("earlier", 100), ("later", 300)] {
+                let entry = super::seeds::QueueEntry {
+                    created_at: crate::time::UnixTime::from_seconds(seconds),
+                    ..super::seeds::QueueEntry::new(name, QueueKind::Launch, EntryState::Queued)
+                };
+                super::seeds::queue_entry(db, &entry)?;
+                numbers.push(last_number(&db.state()));
+            }
+            Ok(numbers)
+        })
+        .await
+        .unwrap();
+    let state = fixture.agents.store.state();
+    let behind = |seconds| number_at(&state, crate::time::UnixTime::from_seconds(seconds));
+    assert_eq!(
+        [behind(50), behind(200), behind(300)],
+        [0, numbers[0], numbers[1]]
+    );
+}
+
+#[tokio::test]
 async fn the_waiting_launches_are_read_with_their_issues_labels() {
     let fixture = Fixture::new().await;
     crate::queue::tests::limit_globally(&fixture, 1);

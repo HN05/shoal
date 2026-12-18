@@ -47,6 +47,25 @@ impl Queue for Empty {
         Box::pin(async { Err(anyhow::anyhow!("an empty queue keeps no launch")) })
     }
 
+    fn kept_runs<'a>(
+        &'a self,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<shoal_protocol::handed_runs::KeptRun>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn keep_carried_runs<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        runs: Vec<shoal_protocol::handed_runs::KeptRun>,
+    ) -> BoxFuture<'a, Result<()>> {
+        let kept = runs.is_empty();
+        Box::pin(async move {
+            anyhow::ensure!(kept, "an empty queue keeps no runs");
+            Ok(())
+        })
+    }
+
     fn tell_launch_failed<'a>(&'a self, _: &'a SpaceId, _: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }

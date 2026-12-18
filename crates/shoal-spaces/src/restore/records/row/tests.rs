@@ -259,6 +259,24 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "access": "read"},
         ],
     }));
+    // A package of a workspace that goes on elsewhere, with the `shoal run`
+    // commands that wait or run there.
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 55, "mode": "worker",
+        "worktree": {"checkpoint": checkpoint(11, "removal", 220), "branch": "topic"},
+        "runs": [
+            {"command": ["cargo", "test"], "key": {"argv": ["cargo", "test"]},
+                "working_directory": "crates/a", "env": {"RUST_LOG": "debug"},
+                "arrived_at": 30},
+            {"command": ["cargo", "nextest", "run", "--nocapture"], "key": {"named": "test"},
+                "configured": {"definition": ["cargo", "nextest", "run"],
+                    "forwarded_arguments": true},
+                "now": true, "directory": "crates/a", "working_directory": "", "arrived_at": 31},
+            {"command": ["cargo", "nextest", "run"], "key": {"named": "test"},
+                "configured": {"definition": ["cargo", "nextest", "run"]},
+                "working_directory": "", "arrived_at": 32},
+        ],
+    }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {
         if sample.get("parent").is_none() {

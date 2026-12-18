@@ -912,6 +912,32 @@ their output files. The workspace's removal takes the rest.
 [`handed_runs.qnt`](../../crates/shoal-agents/specs/handed_runs.qnt) models
 the orders in which these events arrive.
 
+A run that waits or runs goes with its space when a
+[package](hub.md#hand-over) carries the space to another machine. The package
+keeps the run's command, its directory within the worktree, when it first
+arrived, and the variables its caller set beyond those every process of its
+machine and its space get. It leaves out the variables that name what only
+that machine has: its tools' `PATH`, the directories such as `PWD`, `HOME` and
+`TMPDIR`, the login session such as `SSH_AUTH_SOCK`, and any value naming a
+path in the worktree there.
+
+Before a hand-over's stop, the daemon marks the space's runs as carried, so
+the ends the stop causes tell no agent. A space that stays gets its runs back,
+and the results of those the stop ended go to its agent as updates. A daemon
+that starts gives back the runs an earlier daemon marked: a run lasts only as
+long as its space here, so a hand-over that went ahead took them with the
+space.
+
+The destination records each run it received. Once the space's worktree is
+ready, it starts the run's runner with that machine's variables beneath the
+caller's and the space's above them. A worktree still preparing, or whose
+preparation failed until `shoal setup` retries it, keeps the runs waiting. A
+run whose runner does not start, or whose variables there cannot be read,
+ends as failed, and its result goes to the agent as an update. The runner's admission keeps the run's first arrival: the
+queue places it after the entries that arrived before it, as a
+[kept place](#arrival) does. A recorded run that waits for its runner is not
+one a restart ends as failed.
+
 Only an agent's run in the agent's own workspace goes to a runner, as the
 daemon tells from the caller's execution: no stop of Shoal's ends another
 process, such as the user's shell, and the result of a run in another

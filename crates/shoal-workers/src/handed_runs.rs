@@ -14,7 +14,9 @@ use rustix::fs::FileType;
 use shoal_ids::{run_ids::RunId, space_ids::SpaceId};
 use shoal_protocol::{
     handed_runs::{HandedRun, Handing, RunOutput, RunResult, StartedRun},
+    runs::AdmitAs,
     space_names::SpaceSelector,
+    time::UnixTime,
 };
 use tokio::io::AsyncReadExt as _;
 
@@ -201,11 +203,13 @@ pub async fn serve(
     caller: Caller<'_>,
     (run, workspace): (RunId, SpaceId),
     command: Vec<OsString>,
-    command_run: CommandRun,
+    (command_run, arrived_at): (CommandRun, Option<UnixTime>),
 ) -> Result<i32> {
     let started = Instant::now();
     let workspace = SpaceSelector::Id(workspace);
-    let ran = crate::execution::run_command(caller, workspace, command, Some(command_run)).await;
+    let first = arrived_at.map_or(AdmitAs::New, |at| AdmitAs::Arrived { at });
+    let ran = crate::execution::run_command_as(caller, workspace, command, (command_run, first));
+    let ran = ran.await;
     let code = ran.unwrap_or_else(|error| {
         eprintln!("shoal: {error:#}");
         1

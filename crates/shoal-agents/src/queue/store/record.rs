@@ -329,6 +329,17 @@ pub fn last_number(state: &State) -> i64 {
     kind_ids::last::<AgentQueueKind>(state)
 }
 
+/// The number of the newest entry in the queue that joined it at or before
+/// `at`, so work that arrived then waits behind it and ahead of every later
+/// entry; 0, ahead of every entry, where none did.
+pub fn number_at(state: &State, at: UnixTime) -> i64 {
+    (entries(state).iter())
+        .filter(|entry| entry.queued.entry().created_at <= at)
+        .map(|entry| entry.core.number)
+        .max()
+        .unwrap_or(0)
+}
+
 /// Record the entry `row`, which starts as `queued` says.
 pub fn insert(tx: &Write<'_>, row: StoredQueueEntry, queued: StoredQueued) {
     let entry_id = row.id.clone();

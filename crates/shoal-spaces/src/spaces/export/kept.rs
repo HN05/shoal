@@ -17,8 +17,9 @@ use crate::{
 
 impl Spaces {
     /// Leaves out the spaces below. Carries the launch that waits to start
-    /// its agent, which the restore where it continues queues again. `file`
-    /// must be new.
+    /// its agent, which the restore where it continues queues again, and
+    /// the `shoal run` commands that wait or run, which run again there.
+    /// `file` must be new.
     pub async fn write_kept_package(
         &self,
         daemon: &dyn Daemon,
@@ -27,6 +28,9 @@ impl Spaces {
     ) -> Result<ExportedSpace> {
         let mut record = self.record_now(daemon, space, None).await?;
         record.progress = crate::progress::carried::blocked_plan(&self.store.state(), &space.id);
+        if space.worktree().is_some() {
+            record.runs = daemon.queue().kept_runs(&space.id).await?;
+        }
         let settings = self.agent_settings_of(daemon, std::iter::once(space)).await;
         let prepared = Prepared::of(daemon, record, Vec::new(), settings).await?;
         self.write_prepared(daemon, prepared, file).await
@@ -82,7 +86,8 @@ impl Spaces {
 
     /// Its name, mode, permissions, links, ready marks, holds, progress, wake
     /// timer and parent, a workspace's branch, what it builds on and its
-    /// pending review, its open threads and its queued work.
+    /// pending review, its open threads, its queued work and its `shoal run`
+    /// commands.
     pub async fn record_state(
         &self,
         daemon: &dyn Daemon,
@@ -100,6 +105,10 @@ impl Spaces {
         .filter(|entry| entry.space_id.as_ref() == Some(&space.id))
         .map(|entry| json!([entry.id, entry.kind, entry.state, entry.blockers]))
         .collect();
+        let runs = match space.worktree() {
+            Some(_) => daemon.queue().kept_runs(&space.id).await?,
+            None => Vec::new(),
+        };
         Ok(json!({
             "name": space.name,
             "mode": space.mode,
@@ -115,6 +124,7 @@ impl Spaces {
             "base_worktree": space.to_workspace().and_then(|workspace| workspace.base_worktree.clone()),
             "threads": threads,
             "queued": queued,
+            "runs": runs,
         }))
     }
 }

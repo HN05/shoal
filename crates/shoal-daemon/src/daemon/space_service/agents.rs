@@ -256,6 +256,21 @@ impl shoal_spaces::daemon::Queue for Manager {
         Box::pin(self.agents.keep_carried_launch(id, kept))
     }
 
+    fn kept_runs<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<shoal_protocol::handed_runs::KeptRun>>> {
+        Box::pin(self.agents.kept_runs(self, id))
+    }
+
+    fn keep_carried_runs<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        runs: Vec<shoal_protocol::handed_runs::KeptRun>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.keep_carried_runs(self, id, runs))
+    }
+
     fn tell_launch_failed<'a>(&'a self, id: &'a SpaceId, error: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(self.agents.tell_launch_failed(self, id, error))
     }

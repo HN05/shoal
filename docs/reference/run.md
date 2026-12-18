@@ -73,6 +73,14 @@ agent stopped while it was idle also receives the result of a run that ended
 after its turn, which a following process received but the agent did not
 read.
 
+When the space [moves to another machine](network.md#hand-over) as its
+machine hands its work over, or the hub takes it over, each run that waits or
+runs goes with it, with the variables you set that the other machine can use.
+The other machine queues the run at its first arrival once the space's
+worktree is ready there, and a run that ran starts over. Its result reaches
+the agent there as an update. When the space stays, each run the hand-over's
+stop ended reports its result to the agent here.
+
 A run stays attached, in the caller's process tree and ending with it:
 
 - with `--attached`;

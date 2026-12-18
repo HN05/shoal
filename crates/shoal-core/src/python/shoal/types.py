@@ -1178,6 +1178,12 @@ class ConfigInstalled:
 
 
 @dataclass(frozen=True)
+class Configured:
+    definition: List[str]
+    forwarded_arguments: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class ConflictCheck:
     workspace_id: SpaceId
     target: str
@@ -3751,6 +3757,18 @@ class KeptProgress:
     issue_waits: Optional[Dict[str, List[Tuple[BlockerKind, str]]]] = _runtime.field(absent=None)
     ignored_dependencies: Optional[List[str]] = _runtime.field(absent=None)
     updated_at: UnixTime
+
+
+@dataclass(frozen=True)
+class KeptRun:
+    command: List[str]
+    key: CommandKey
+    configured: Optional[Configured] = _runtime.field(absent=None)
+    now: Optional[bool] = _runtime.field(absent=None)
+    directory: Optional[str] = _runtime.field(absent=None)
+    working_directory: str
+    env: Optional[Dict[str, str]] = _runtime.field(absent=None)
+    arrived_at: UnixTime
 
 
 @dataclass(frozen=True)
@@ -6363,6 +6381,7 @@ class RemovedSpace:
     last_sessions: Optional[List[LastSession]] = _runtime.field(absent=None)
     session_files: Optional[List[SessionFile]] = _runtime.field(absent=None)
     launch: Optional[KeptLaunch] = _runtime.field(absent=None)
+    runs: Optional[List[KeptRun]] = _runtime.field(absent=None)
     progress: Optional[KeptProgress] = _runtime.field(absent=None)
     cause: EventCause
     removed_at: UnixTime

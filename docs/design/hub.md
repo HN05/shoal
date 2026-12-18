@@ -1332,6 +1332,11 @@ A launch that needs its caller's terminal, a local session to fork or a
 queue entry without a space ID keeps its space here. A workspace still
 preparing its worktree stays too, since its package needs the files.
 
+A package also carries each `shoal run` command of the space that runs apart
+from its caller and waits or runs, which starts over on the destination.
+[The queue design](queue.md#who-owns-a-command) says what the package keeps of
+it and when it starts.
+
 A package also carries the [progress](progress.md#what-a-blocker-is) of a
 space with blockers, including the steps and their keys. The destination
 restores the plan before it restores the agents, so the same blockers hold
@@ -1597,7 +1602,9 @@ A package carries the launch of the space's agent that had yet to start,
 which the machine it went to keeps as a
 [restore](../reference/removal.md#restore-a-removed-space) does. The dark
 machine keeps its own until it retires its copy, so it may start that
-launch on waking first, as it may restore its stopped agents.
+launch on waking first, as it may restore its stopped agents. A package
+of a space with `shoal run` commands carries those, as a
+[hand-over](#hand-over)'s does.
 
 The hub tries to take each space over once while its machine stays dark. Its
 store keeps the spaces it tried, so a restart of the hub tries none again.

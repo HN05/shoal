@@ -3,7 +3,11 @@
 //! each, whether Shoal's stop of its space's agent keeps it, and how its
 //! result reaches the space's agent. `docs/design/queue.md` says what ends
 //! a run.
+mod carried;
 mod service;
+
+#[cfg(test)]
+pub(crate) use carried::{carried, uncarried};
 
 use std::{path::PathBuf, time::Duration};
 
@@ -13,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::{run_ids::RunId, space_ids::SpaceId};
 use shoal_protocol::{
-    handed_runs::{RunOutput, RunResult},
+    handed_runs::{HandedRun, KeptRun, RunOutput, RunResult},
     processes::Identity,
     scope_tokens::ScopeToken,
     target_checks::idle_turn,
@@ -79,6 +83,18 @@ pub(crate) struct StoredRun {
     kept: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ended: Option<Ended>,
+    /// What its runner runs: what the caller handed, or for a run a
+    /// package brought here, what its runner started with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    handed: Option<HandedRun>,
+    /// The run as a package of its space brought it from another machine,
+    /// whose runner starts as the space's agents resume.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    carried_in: Option<KeptRun>,
+    /// A hand-over of its space to another machine carries it there, so
+    /// its end here delivers no result.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    carried: bool,
 }
 
 impl OfSpace for StoredRun {
@@ -102,17 +118,20 @@ states!(
         Follower => "follower",
         /// To its space's agent, as an update.
         Update => "update",
+        /// Nowhere: a hand-over carried the run on with its space.
+        Carried => "carried",
     }
 );
 
-/// Where the result of `run`, which ends now, goes: to the clients that
-/// follow it, else as an update. A run Shoal's stop of its agent kept goes
-/// as an update whatever follows it, since that stop ends the clients the
-/// agent ran.
+/// Where the result of `run`, which ends now, goes: nowhere for a run a
+/// hand-over carries on, else to the clients that follow it, else as an
+/// update. A run Shoal's stop of its agent kept goes as an update whatever
+/// follows it, since that stop ends the clients the agent ran.
 fn delivery(run: &StoredRun, followed: bool) -> Delivery {
-    match followed && !run.kept {
-        true => Delivery::Follower,
-        false => Delivery::Update,
+    match (run.carried, followed && !run.kept) {
+        (true, _) => Delivery::Carried,
+        (false, true) => Delivery::Follower,
+        (false, false) => Delivery::Update,
     }
 }
 
@@ -309,11 +328,20 @@ fn send_missed(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Fo
     Ok(follow_ups)
 }
 
+/// The spaces with a run that waits or runs, which a package carries.
+pub(crate) fn spaces_with_runs(state: &State) -> Vec<SpaceId> {
+    (state.all::<RunKind>())
+        .filter(|run| run.ended.is_none() && (run.handed.is_some() || run.carried_in.is_some()))
+        .map(|run| run.space_id.clone())
+        .collect()
+}
+
 /// The runs that have not ended, with their runners' processes where
-/// recorded.
+/// recorded. A run a package brought here that waits for its runner has
+/// none to watch.
 fn unended(state: &State) -> Vec<(RunId, Option<Identity>)> {
     (state.all::<RunKind>())
-        .filter(|run| run.ended.is_none())
+        .filter(|run| run.ended.is_none() && !carried::waits_to_start(run))
         .map(|run| (run.run_id.clone(), run.runner.clone()))
         .collect()
 }

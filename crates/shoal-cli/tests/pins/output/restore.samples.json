@@ -1668,6 +1668,67 @@
           },
           "removed_at": 1795900060,
           "repository_id": null,
+          "runs": [
+            {
+              "arrived_at": 30,
+              "command": [
+                "cargo",
+                "test"
+              ],
+              "env": {
+                "RUST_LOG": "debug"
+              },
+              "key": {
+                "argv": [
+                  "cargo",
+                  "test"
+                ]
+              },
+              "working_directory": "crates/a"
+            },
+            {
+              "arrived_at": 31,
+              "command": [
+                "cargo",
+                "nextest",
+                "run",
+                "--nocapture"
+              ],
+              "configured": {
+                "definition": [
+                  "cargo",
+                  "nextest",
+                  "run"
+                ],
+                "forwarded_arguments": true
+              },
+              "directory": "crates/a",
+              "key": {
+                "named": "test"
+              },
+              "now": true,
+              "working_directory": ""
+            },
+            {
+              "arrived_at": 32,
+              "command": [
+                "cargo",
+                "nextest",
+                "run"
+              ],
+              "configured": {
+                "definition": [
+                  "cargo",
+                  "nextest",
+                  "run"
+                ]
+              },
+              "key": {
+                "named": "test"
+              },
+              "working_directory": ""
+            }
+          ],
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
           "worktree": {
             "at": {

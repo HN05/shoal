@@ -43,10 +43,10 @@ use tokio::{
 use super::{
     concurrency::PerJob,
     state::{
-        Admitted, JobserverKnown, Measured, MeasuredKind, OneShotAdmission, Pausing, Place,
-        RunProcesses, Serving,
+        Admitted, Arrival, JobserverKnown, Measured, MeasuredKind, OneShotAdmission, Pausing,
+        Place, RunProcesses, Serving,
     },
-    store::last_number,
+    store::{last_number, number_at},
 };
 use crate::{
     Agents,
@@ -141,7 +141,9 @@ pub async fn admit_command(
     if admitting.jobserver() {
         let known = match request.admit_as {
             AdmitAs::Running { .. } => JobserverKnown::OnceReported,
-            AdmitAs::New | AdmitAs::AfterStop { .. } => JobserverKnown::Offered,
+            AdmitAs::New | AdmitAs::AfterStop { .. } | AdmitAs::Arrived { .. } => {
+                JobserverKnown::Offered
+            }
         };
         admission.grants_with(known, move |tokens| {
             let _ = grants.send(tokens);
@@ -187,12 +189,28 @@ pub async fn admit_command(
     Ok(())
 }
 
+/// Where a run a package carried here for `admitting` waits: as it arrived
+/// `at` on the machine it left, behind the entries here that joined the
+/// queue by then and ahead of those that joined later.
+fn arrived_place(state: &shoal_store::State, admitting: &Admitting, at: UnixTime) -> Place {
+    Place {
+        serving: Serving {
+            space: admitting.space.clone(),
+            queued_after: number_at(state, at),
+        },
+        arrival: Arrival {
+            number: 0,
+            requested_at: at,
+        },
+    }
+}
+
 /// The jobs the tools of a run that `admit_as` admits as running took from
 /// an earlier daemon.
 fn started_with(admit_as: &AdmitAs) -> Option<u32> {
     match admit_as {
         AdmitAs::Running { jobs_at_start, .. } => *jobs_at_start,
-        AdmitAs::New | AdmitAs::AfterStop { .. } => None,
+        AdmitAs::New | AdmitAs::AfterStop { .. } | AdmitAs::Arrived { .. } => None,
     }
 }
 
@@ -525,7 +543,7 @@ impl Agents {
                 admission.runs_as(Some(RunProcesses::Execution(execution.clone())));
             }
             // A daemon that missed the run's start cannot match its curve.
-            AdmitAs::New | AdmitAs::AfterStop { .. } => {
+            AdmitAs::New | AdmitAs::AfterStop { .. } | AdmitAs::Arrived { .. } => {
                 if let Some(forecast) = admitting.forecast.clone() {
                     admission.forecasts_with(forecast);
                 }
@@ -541,15 +559,15 @@ impl Agents {
 
     /// Where the run before the command `request` names, for `admitting`,
     /// waited, where protection stopped that run and the daemon still knows
-    /// it.
+    /// it, or where a run a package carried here arrived.
     fn kept_place(&self, admitting: &Admitting, request: &CommandRequest) -> Option<Place> {
-        let AdmitAs::AfterStop {
-            stopped: Some(stopped),
-        } = &request.admit_as
-        else {
-            return None;
-        };
-        (self.agent_queue).place_of(stopped, &admitting.space, &request.command)
+        match &request.admit_as {
+            AdmitAs::AfterStop {
+                stopped: Some(stopped),
+            } => (self.agent_queue).place_of(stopped, &admitting.space, &request.command),
+            AdmitAs::Arrived { at } => Some(arrived_place(&self.store.state(), admitting, *at)),
+            AdmitAs::New | AdmitAs::AfterStop { stopped: None } | AdmitAs::Running { .. } => None,
+        }
     }
 
     /// Admit the waiting work that fits now, as the queue's next pass would,

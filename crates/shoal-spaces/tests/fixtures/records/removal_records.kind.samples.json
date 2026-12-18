@@ -1922,5 +1922,98 @@
     },
     "removed_at": 54,
     "space_id": "space-20"
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "worker",
+    "name": "space-21",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 55,
+    "runs": [
+      {
+        "arrived_at": 30,
+        "command": [
+          "cargo",
+          "test"
+        ],
+        "env": {
+          "RUST_LOG": "debug"
+        },
+        "key": {
+          "argv": [
+            "cargo",
+            "test"
+          ]
+        },
+        "working_directory": "crates/a"
+      },
+      {
+        "arrived_at": 31,
+        "command": [
+          "cargo",
+          "nextest",
+          "run",
+          "--nocapture"
+        ],
+        "configured": {
+          "definition": [
+            "cargo",
+            "nextest",
+            "run"
+          ],
+          "forwarded_arguments": true
+        },
+        "directory": "crates/a",
+        "key": {
+          "named": "test"
+        },
+        "now": true,
+        "working_directory": ""
+      },
+      {
+        "arrived_at": 32,
+        "command": [
+          "cargo",
+          "nextest",
+          "run"
+        ],
+        "configured": {
+          "definition": [
+            "cargo",
+            "nextest",
+            "run"
+          ]
+        },
+        "key": {
+          "named": "test"
+        },
+        "working_directory": ""
+      }
+    ],
+    "space_id": "space-21",
+    "worktree": {
+      "branch": "topic",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "removal",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 220,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 11,
+        "repository_id": "repo",
+        "worktree_id": "work"
+      }
+    }
   }
 ]

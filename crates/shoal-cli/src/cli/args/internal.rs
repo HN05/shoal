@@ -410,6 +410,10 @@ pub struct RunnerArgs {
     /// The directory inside the worktree that a direct command runs in.
     #[arg(long)]
     pub directory: Option<PathBuf>,
+    /// When a run a package carried here first asked for admission on the
+    /// machine it left, in seconds since the Unix epoch.
+    #[arg(long, value_parser = unix_time)]
+    pub arrived_at: Option<shoal_protocol::time::UnixTime>,
     #[arg(last = true, required = true)]
     pub command: Vec<OsString>,
 }
@@ -615,6 +619,13 @@ fn place(json: &str) -> Result<crate::sessions::Origin, String> {
 
 fn command_key(json: &str) -> Result<shoal_protocol::runs::CommandKey, String> {
     serde_json::from_str(json).map_err(|error| error.to_string())
+}
+
+fn unix_time(seconds: &str) -> Result<shoal_protocol::time::UnixTime, String> {
+    let seconds = seconds
+        .parse()
+        .map_err(|error: std::num::ParseIntError| error.to_string())?;
+    Ok(shoal_protocol::time::UnixTime::from_seconds(seconds))
 }
 
 fn configured(json: &str) -> Result<shoal_protocol::runs::Configured, String> {

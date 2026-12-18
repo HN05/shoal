@@ -1,9 +1,58 @@
 {
   "$defs": {
+    "CommandKey": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "named"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "argv": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "argv"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Configured": {
+      "properties": {
+        "definition": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "forwarded_arguments": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "definition"
+      ],
+      "type": "object"
+    },
     "Delivery": {
       "enum": [
         "follower",
-        "update"
+        "update",
+        "carried"
       ],
       "type": "string"
     },
@@ -23,6 +72,54 @@
         "result",
         "at",
         "delivery"
+      ],
+      "type": "object"
+    },
+    "HandedRun": {
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "configured": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Configured"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "directory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "key": {
+          "$ref": "#/$defs/CommandKey"
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "working_directory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "key",
+        "working_directory",
+        "env"
       ],
       "type": "object"
     },
@@ -50,6 +147,57 @@
       "required": [
         "pid",
         "birth"
+      ],
+      "type": "object"
+    },
+    "KeptRun": {
+      "properties": {
+        "arrived_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "configured": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Configured"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "directory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "key": {
+          "$ref": "#/$defs/CommandKey"
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "working_directory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "key",
+        "working_directory",
+        "arrived_at"
       ],
       "type": "object"
     },
@@ -116,6 +264,19 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "carried": {
+      "type": "boolean"
+    },
+    "carried_in": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KeptRun"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "command": {
       "type": "string"
     },
@@ -123,6 +284,16 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Ended"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "handed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HandedRun"
         },
         {
           "type": "null"

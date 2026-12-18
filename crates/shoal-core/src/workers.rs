@@ -95,6 +95,9 @@ pub enum Worker<'a> {
         configured: Option<&'a str>,
         now: bool,
         directory: Option<&'a Path>,
+        /// When a run a package carried here first asked for admission on
+        /// the machine it left.
+        arrived_at: Option<shoal_protocol::time::UnixTime>,
         command: &'a [OsString],
     },
     /// The `shoal run` client that follows a run it handed over, printing
@@ -380,6 +383,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             configured,
             now,
             directory,
+            arrived_at,
             command,
         } => {
             args.extend([
@@ -397,6 +401,10 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             }
             if let Some(directory) = directory {
                 args.extend(["--directory".into(), directory.as_os_str().to_owned()]);
+            }
+            if let Some(arrived_at) = arrived_at {
+                let seconds = arrived_at.seconds().to_string();
+                args.extend(["--arrived-at".into(), seconds.into()]);
             }
             args.push("--".into());
             args.extend_from_slice(command);

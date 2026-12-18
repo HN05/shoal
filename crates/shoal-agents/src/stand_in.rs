@@ -28,6 +28,7 @@ mod pool;
 mod ranking;
 mod removals;
 mod repositories;
+mod runners;
 mod scope;
 mod scope_records;
 mod settings;
@@ -147,6 +148,14 @@ pub(crate) struct State {
     pub(crate) asleep_leases: std::sync::atomic::AtomicUsize,
     /// The spaces that watch an open PR.
     pub(crate) open_prs: Mutex<HashSet<SpaceId>>,
+    /// The run of each runner started, with the first arrival its
+    /// admission keeps.
+    pub(crate) runner_starts:
+        Mutex<Vec<(shoal_ids::run_ids::RunId, Option<crate::time::UnixTime>)>>,
+    /// Whether a runner fails to start.
+    pub(crate) fail_runners: std::sync::atomic::AtomicBool,
+    /// Whether reading a space's variables fails.
+    pub(crate) fail_space_environment: std::sync::atomic::AtomicBool,
     /// The spaces with a space below them, reached through another machine,
     /// whose reports reach them.
     pub(crate) awaiting_elsewhere: Mutex<HashSet<SpaceId>>,
@@ -338,7 +347,7 @@ impl Supplied {
             pool: Box::new(recorded.clone()),
             skills: Box::new(recorded.clone()),
             attestations: Box::new(recorded.clone()),
-            runners: Box::new(Absent),
+            runners: Box::new(recorded.clone()),
             preparations: Arc::new(Absent),
         }
     }

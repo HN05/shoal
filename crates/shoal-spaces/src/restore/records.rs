@@ -190,6 +190,7 @@ impl Spaces {
             last_sessions,
             session_files,
             launch,
+            runs: Vec::new(),
             progress: None,
             cause,
             removed_at: UnixTime::now(),

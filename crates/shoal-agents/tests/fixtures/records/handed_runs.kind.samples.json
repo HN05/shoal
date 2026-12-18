@@ -82,5 +82,149 @@
     "space_id": "space",
     "started_at": 1797027000,
     "token": "token"
+  },
+  {
+    "command": "test",
+    "ended": {
+      "at": 1797030600,
+      "delivery": "carried",
+      "result": {
+        "code": 0,
+        "seconds": 143
+      }
+    },
+    "output": {
+      "stderr": "/tmp/space/shoal-runs/run.err",
+      "stdout": "/tmp/space/shoal-runs/run.out"
+    },
+    "run_id": "run-5",
+    "space_id": "space",
+    "started_at": 1797027000,
+    "token": "token"
+  },
+  {
+    "carried": true,
+    "command": "test",
+    "handed": {
+      "command": [
+        "cargo",
+        "test"
+      ],
+      "env": {
+        "PATH": "/usr/bin",
+        "RUST_LOG": "debug",
+        "SHOAL_PORT_WEB": "4100"
+      },
+      "key": {
+        "argv": [
+          "cargo",
+          "test"
+        ]
+      },
+      "working_directory": "/w/crates/a"
+    },
+    "output": {
+      "stderr": "/tmp/space/shoal-runs/run.err",
+      "stdout": "/tmp/space/shoal-runs/run.out"
+    },
+    "run_id": "run-6",
+    "space_id": "space",
+    "started_at": 1797027000,
+    "token": "token"
+  },
+  {
+    "carried_in": {
+      "arrived_at": 1797027000,
+      "command": [
+        "cargo",
+        "test"
+      ],
+      "env": {
+        "RUST_LOG": "debug"
+      },
+      "key": {
+        "argv": [
+          "cargo",
+          "test"
+        ]
+      },
+      "working_directory": "crates/a"
+    },
+    "command": "test",
+    "output": {
+      "stderr": "/tmp/space/shoal-runs/run.err",
+      "stdout": "/tmp/space/shoal-runs/run.out"
+    },
+    "run_id": "run-7",
+    "space_id": "space",
+    "started_at": 1797027000,
+    "token": "token"
+  },
+  {
+    "command": "test",
+    "handed": {
+      "command": [
+        "cargo",
+        "test"
+      ],
+      "configured": {
+        "definition": [
+          "cargo",
+          "nextest",
+          "run"
+        ],
+        "forwarded_arguments": true
+      },
+      "directory": "crates/a",
+      "env": {
+        "PATH": "/usr/bin",
+        "RUST_LOG": "debug",
+        "SHOAL_PORT_WEB": "4100"
+      },
+      "key": {
+        "named": "test"
+      },
+      "now": true,
+      "working_directory": "/w/crates/a"
+    },
+    "output": {
+      "stderr": "/tmp/space/shoal-runs/run.err",
+      "stdout": "/tmp/space/shoal-runs/run.out"
+    },
+    "run_id": "run-8",
+    "space_id": "space",
+    "started_at": 1797027000,
+    "token": "token"
+  },
+  {
+    "carried_in": {
+      "arrived_at": 1797027000,
+      "command": [
+        "cargo",
+        "test"
+      ],
+      "configured": {
+        "definition": [
+          "cargo",
+          "nextest",
+          "run"
+        ]
+      },
+      "directory": "crates/a",
+      "key": {
+        "named": "test"
+      },
+      "now": true,
+      "working_directory": "crates/a"
+    },
+    "command": "test",
+    "output": {
+      "stderr": "/tmp/space/shoal-runs/run.err",
+      "stdout": "/tmp/space/shoal-runs/run.out"
+    },
+    "run_id": "run-9",
+    "space_id": "space",
+    "started_at": 1797027000,
+    "token": "token"
   }
 ]

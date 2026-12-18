@@ -33,6 +33,9 @@ pub struct RunnerStart<'a> {
     pub handed: &'a HandedRun,
     pub output: &'a RunOutput,
     pub token: &'a ScopeToken,
+    /// For a run a package brought here, when it first asked for admission
+    /// on the machine it left, which its admission keeps.
+    pub arrived_at: Option<UnixTime>,
 }
 
 /// A runner that started: its process, and its exit code once it exits.
@@ -148,6 +151,7 @@ impl Agents {
             handed: &handed,
             output: &output,
             token: &token,
+            arrived_at: None,
         };
         let runner = match daemon.runners().start_runner(start) {
             Ok(runner) => runner,
@@ -197,6 +201,7 @@ impl Agents {
     ) -> Result<ScopeToken> {
         let (run, space_id) = (run.clone(), workspace.clone());
         let (command, output) = (handed.key.to_string(), output.clone());
+        let handed = handed.clone();
         let records = self.records.clone();
         let now = UnixTime::now();
         let (token, expired) = (self.store)
@@ -212,15 +217,14 @@ impl Agents {
                     started_at: now,
                     kept: false,
                     ended: None,
+                    handed: Some(handed),
+                    carried_in: None,
+                    carried: false,
                 };
                 Ok((token, insert(tx, stored, now)))
             })
             .await?;
-        for output in expired {
-            if let Err(error) = tokio::fs::remove_file(&output).await {
-                log!("output of an expired run at {}: {error}", output.display());
-            }
-        }
+        remove_outputs(expired).await;
         Ok(token)
     }
 
@@ -294,7 +298,7 @@ impl Agents {
     }
 
     /// Record that `run` ended with `result`, and deliver the result.
-    async fn record_run_end(
+    pub(super) async fn record_run_end(
         &self,
         daemon: &dyn Daemon,
         run: RunId,
@@ -386,11 +390,24 @@ fn stop_runner(run: &StoredRun) {
 
 /// The files the output of `run` in `workspace` goes to, in the
 /// workspace's temporary directory, which goes with the workspace.
-fn output_files(repository: &Repository, workspace: &SpaceId, run: &RunId) -> Result<RunOutput> {
+pub(super) fn output_files(
+    repository: &Repository,
+    workspace: &SpaceId,
+    run: &RunId,
+) -> Result<RunOutput> {
     let runs = crate::tmp_dirs::directory(repository, workspace)?.join("shoal-runs");
     std::fs::create_dir_all(&runs).with_context(|| format!("create {}", runs.display()))?;
     Ok(RunOutput {
         stdout: runs.join(format!("{run}.out")),
         stderr: runs.join(format!("{run}.err")),
     })
+}
+
+/// Remove the output files of runs that expired.
+pub(super) async fn remove_outputs(expired: Vec<std::path::PathBuf>) {
+    for output in expired {
+        if let Err(error) = tokio::fs::remove_file(&output).await {
+            log!("output of an expired run at {}: {error}", output.display());
+        }
+    }
 }

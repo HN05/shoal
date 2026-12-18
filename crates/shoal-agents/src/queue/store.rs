@@ -17,7 +17,7 @@ pub mod record;
 pub mod seeds;
 
 pub use plans::{Planned, PlannedFields, PlannedItem, StoredSource};
-pub use record::{Entry, last_number, transition};
+pub use record::{Entry, last_number, number_at, transition};
 use record::{LaunchEntry, RestoreEntry, StoredEntry, StoredQueued};
 
 use super::blockers;

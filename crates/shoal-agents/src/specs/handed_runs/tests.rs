@@ -6,9 +6,10 @@ use std::{path::Path, time::Duration};
 use serde::{Deserialize, Serialize};
 use shoal_core::test_support::replay::{Action, REPLAY_TRACES, Replay, corpus};
 
-use crate::handed_runs::tests::{RESULT, observed, running};
+use crate::handed_runs::tests::{RESULT, hand_over_carries, observed, running};
 use crate::handed_runs::{
-    Delivery, StoredRun, cancelled_by_leaving, ended_with, kept_for_stop, missed_sent, released,
+    Delivery, StoredRun, cancelled_by_leaving, carried, ended_with, kept_for_stop, missed_sent,
+    released, uncarried,
 };
 use crate::time::UnixTime;
 
@@ -36,6 +37,7 @@ struct State {
     ended_idle: bool,
     agent: Agent,
     informed: bool,
+    carried: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +55,7 @@ enum SpecDelivery {
     Pending,
     ToFollower,
     ToAgent,
+    Carried,
 }
 
 /// The run's record, and what the replay plays around it: the spec's
@@ -84,6 +87,7 @@ impl Code {
                 ended_idle: false,
                 agent: Agent::Working,
                 informed: false,
+                carried: false,
             },
             run: running(),
             idle_since: None,
@@ -93,12 +97,21 @@ impl Code {
 
     /// The run ends now, as its runner reports or the daemon's watch
     /// decides. The agent reads a result a client passes on in a turn.
+    /// The run is its space's here again, as a stay or a restart gives it
+    /// back, and the agent receives a result the hand-over's stop ended.
+    fn give_back(&mut self) {
+        let sent = matches!(observed(&self.run).1, Some((Delivery::Carried, _)));
+        self.run = uncarried(&self.run).unwrap_or_else(|| self.run.clone());
+        self.played.informed |= sent;
+    }
+
     fn end(&mut self) {
         let followed = self.played.followers > 0;
         if let Some(ended) = ended_with(&self.run, RESULT, (followed, self.now)) {
             self.run = ended;
-            self.played.informed = matches!(observed(&self.run).1, Some((Delivery::Update, _)))
-                || self.played.agent == Agent::Working;
+            let delivered = observed(&self.run).1.map(|(delivery, _)| delivery);
+            self.played.informed = delivered == Some(Delivery::Update)
+                || (self.played.agent == Agent::Working && delivered != Some(Delivery::Carried));
         }
     }
 
@@ -108,6 +121,7 @@ impl Code {
             None => SpecDelivery::Pending,
             Some((Delivery::Follower, _)) => SpecDelivery::ToFollower,
             Some((Delivery::Update, _)) => SpecDelivery::ToAgent,
+            Some((Delivery::Carried, _)) => SpecDelivery::Carried,
         };
         let ended_idle = match (ended, self.idle_since) {
             (Some((_, at)), Some(since)) => at >= since,
@@ -119,6 +133,7 @@ impl Code {
                 kept,
                 delivery,
                 ended_idle,
+                carried: hand_over_carries(&self.run),
                 ..self.played.clone()
             },
         }
@@ -126,7 +141,7 @@ impl Code {
 }
 
 fn replay() -> Replay<Code, Spec> {
-    let actions: [(&str, Action<Code>); 14] = [
+    let actions: [(&str, Action<Code>); 16] = [
         ("init", |code, _| {
             *code = Code::start();
             Ok(())
@@ -219,12 +234,23 @@ fn replay() -> Replay<Code, Spec> {
         }),
         ("restart", |code, _| {
             tick(code);
+            code.give_back();
             if observed(&code.run).1.is_none() && code.played.handing {
                 code.end();
             } else {
                 code.played.watched = code.played.recorded;
             }
             code.played.handing = false;
+            Ok(())
+        }),
+        ("carry", |code, _| {
+            tick(code);
+            code.run = carried(&code.run).unwrap_or_else(|| code.run.clone());
+            Ok(())
+        }),
+        ("stay", |code, _| {
+            tick(code);
+            code.give_back();
             Ok(())
         }),
     ];

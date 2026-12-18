@@ -23,6 +23,17 @@ impl Spaces for Recorded {
         Box::pin(async { space })
     }
 
+    fn space_environment<'a>(
+        &'a self,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<std::collections::BTreeMap<String, String>>> {
+        let fails = (self.fail_space_environment).load(std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move {
+            anyhow::ensure!(!fails, "the space's variables are unreadable");
+            Ok(std::collections::BTreeMap::new())
+        })
+    }
+
     fn space_exists<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         let exists = self.find(id).is_some();
         Box::pin(async move { Ok(exists) })

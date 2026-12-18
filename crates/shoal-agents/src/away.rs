@@ -244,8 +244,9 @@ impl Agents {
 /// meanwhile shows in one of them: an agent that works on a turn or starts, a
 /// launch that waits in the queue as another machine could queue it, and an
 /// agent's restore that a wrapper requested, or that waits in the queue or
-/// starts. A space whose launch no package carries stays here with it. A
-/// hand-over holds the queue first, so nothing starts meanwhile.
+/// starts, and a `shoal run` command that waits or runs. A space whose
+/// launch no package carries stays here with it. A hand-over holds the
+/// queue first, so nothing starts meanwhile.
 fn spaces_with_work(state: &State, present: &[Space]) -> Result<HashSet<SpaceId>> {
     let starting = starting_agents(state);
     let (launching, held) = launches_here(state, &starting)?;
@@ -254,6 +255,7 @@ fn spaces_with_work(state: &State, present: &[Space]) -> Result<HashSet<SpaceId>
     spaces.extend(launches_to_hand_over(present, &launching));
     spaces.extend(restores_requested(state, present));
     spaces.extend(restoring(state).into_iter().map(|(id, _)| id));
+    spaces.extend(crate::handed_runs::spaces_with_runs(state));
     spaces.retain(|space| !held.contains(space));
     Ok(spaces)
 }

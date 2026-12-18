@@ -22,6 +22,16 @@ impl Spaces for Manager {
         Box::pin(self.spaces.space_by_id(id))
     }
 
+    fn space_environment<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<std::collections::BTreeMap<String, String>>> {
+        Box::pin(async move {
+            let selector = SpaceSelector::id(id);
+            self.spaces.space_environment(self, &selector).await
+        })
+    }
+
     fn space_exists<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.spaces.space_exists(id))
     }

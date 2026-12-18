@@ -654,7 +654,9 @@ async fn start(
     }
     let sessions = manager.agents.cleanup_orphan_sessions(&*manager);
     startup.step("cleaning up orphan sessions", sessions).await;
+    manager.agents.uncarry_earlier_runs(&*manager).await;
     manager.watch_earlier_runners();
+    manager.start_carried_runs();
     Ok(manager)
 }
 

@@ -90,7 +90,19 @@ pub async fn run_command(
         };
         return run_tracked(caller, workspace, command, mode, None).await;
     };
-    let mut admit_as = AdmitAs::New;
+    run_command_as(caller, workspace, command, (run, AdmitAs::New)).await
+}
+
+/// Run the `shoal run` command `run` as [`run_command`] does, asking for
+/// its first admission as `first` says.
+pub async fn run_command_as(
+    caller: Caller<'_>,
+    workspace: SpaceSelector,
+    command: Vec<OsString>,
+    (run, first): (CommandRun, AdmitAs),
+) -> Result<i32> {
+    let directory = run.directory.clone();
+    let mut admit_as = first;
     loop {
         let admission = Admission::wait(caller.paths, &workspace, &run, admit_as.clone()).await?;
         let mode = Mode::Admitted {

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::run_ids::RunId;
 
 use crate::runs::{CommandKey, Configured};
+use crate::time::UnixTime;
 
 /// What a runner runs, as its caller would have run it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -61,4 +62,29 @@ pub struct RunOutput {
 pub struct RunResult {
     pub code: i32,
     pub seconds: u64,
+}
+
+/// A run that waited or ran in a space whose package carries it, which
+/// the machine the space continues on runs again at its first arrival.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptRun {
+    /// The command line, its placeholders expanded.
+    pub command: Vec<String>,
+    pub key: CommandKey,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configured: Option<Configured>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub now: bool,
+    /// The directory inside the worktree that a direct command runs in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<PathBuf>,
+    /// The caller's working directory, relative to the worktree.
+    pub working_directory: PathBuf,
+    /// The variables the caller set beyond what every process of its
+    /// machine and its space gets, which another machine gives its own
+    /// values.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// When the run first asked for admission.
+    pub arrived_at: UnixTime,
 }

@@ -70,6 +70,27 @@ impl Manager {
         });
     }
 
+    /// Start the runs packages brought here, now and after each change of
+    /// the store, once their worktrees are ready, and watch their runners,
+    /// until the manager goes.
+    pub(crate) fn start_carried_runs(self: &Arc<Self>) {
+        let (manager, mut changed) = (Arc::downgrade(self), self.store.watch_log());
+        tokio::spawn(async move {
+            loop {
+                let Some(manager) = manager.upgrade() else {
+                    return;
+                };
+                for (run, exit) in manager.agents.start_carried_runs(&*manager).await {
+                    manager.watch_runner(run, exit);
+                }
+                drop(manager);
+                if changed.changed().await.is_err() {
+                    return;
+                }
+            }
+        });
+    }
+
     /// Watch the runners of the runs an earlier daemon started, which no
     /// process of this one waits on. A run whose runner is gone, or was
     /// never recorded, ends as failed at once.
@@ -107,6 +128,7 @@ fn runner_command(manager: &Manager, start: &RunnerStart<'_>) -> Result<tokio::p
         configured: configured.as_deref(),
         now: handed.now,
         directory: handed.directory.as_deref(),
+        arrived_at: start.arrived_at,
         command: &command,
     };
     Ok(detached_command(&internal_command(

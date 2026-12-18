@@ -163,6 +163,7 @@ pub(in crate::cli::commands) async fn run(
             configured,
             now,
             directory,
+            arrived_at,
             command,
         }) => {
             let command_run = shoal_workers::execution::CommandRun {
@@ -172,7 +173,8 @@ pub(in crate::cli::commands) async fn run(
                 now,
             };
             let ids = (run, workspace);
-            shoal_workers::handed_runs::serve(ctx.caller(), ids, command, command_run).await
+            let run = (command_run, arrived_at);
+            shoal_workers::handed_runs::serve(ctx.caller(), ids, command, run).await
         }
         InternalCommand::FollowRun(FollowRunArgs {
             run,

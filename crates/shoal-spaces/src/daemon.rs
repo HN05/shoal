@@ -589,6 +589,21 @@ pub trait Queue: Send + Sync {
         kept: KeptLaunch,
     ) -> BoxFuture<'a, Result<()>>;
 
+    /// The `shoal run` commands of the workspace `id` that wait or run, as a
+    /// package of the space carries them to another machine.
+    fn kept_runs<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<shoal_protocol::handed_runs::KeptRun>>>;
+
+    /// Keep `runs`, which a package of the workspace `id` brought, to run
+    /// again once its agents resume.
+    fn keep_carried_runs<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        runs: Vec<shoal_protocol::handed_runs::KeptRun>,
+    ) -> BoxFuture<'a, Result<()>>;
+
     /// Tell the coordinator of the space `id` that its agent's launch did not
     /// start, for `error`.
     fn tell_launch_failed<'a>(&'a self, id: &'a SpaceId, error: &'a str) -> BoxFuture<'a, ()>;

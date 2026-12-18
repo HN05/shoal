@@ -149,6 +149,13 @@ pub trait Spaces: Send + Sync {
 
     fn space_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
 
+    /// The variables the space `id` gives the processes it runs, as an
+    /// external caller's get them; its worktree must be ready.
+    fn space_environment<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<std::collections::BTreeMap<String, String>>>;
+
     fn space_exists<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// The spaces of this machine.

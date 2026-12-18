@@ -90,8 +90,56 @@
       "minimum": 0,
       "type": "integer"
     },
+    "CommandKey": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "named"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "argv": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "argv"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "CommitId": {
       "type": "string"
+    },
+    "Configured": {
+      "properties": {
+        "definition": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "forwarded_arguments": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "definition"
+      ],
+      "type": "object"
     },
     "Copied": {
       "properties": {
@@ -831,6 +879,57 @@
         "steps",
         "blockers",
         "updated_at"
+      ],
+      "type": "object"
+    },
+    "KeptRun": {
+      "properties": {
+        "arrived_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "configured": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Configured"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "directory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "key": {
+          "$ref": "#/$defs/CommandKey"
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "working_directory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "key",
+        "working_directory",
+        "arrived_at"
       ],
       "type": "object"
     },
@@ -2312,6 +2411,12 @@
         "string",
         "null"
       ]
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/KeptRun"
+      },
+      "type": "array"
     },
     "session_files": {
       "items": {

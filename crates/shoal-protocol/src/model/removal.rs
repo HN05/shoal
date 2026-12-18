@@ -73,6 +73,10 @@ pub struct RemovedSpace {
     pub session_files: Vec<crate::transcripts::SessionFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<KeptLaunch>,
+    /// The `shoal run` commands that waited or ran, which only a package of
+    /// a space that goes on elsewhere holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<crate::handed_runs::KeptRun>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<Box<crate::progress::KeptProgress>>,
     pub cause: EventCause,

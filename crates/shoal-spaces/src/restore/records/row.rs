@@ -7,6 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
+use shoal_protocol::handed_runs::KeptRun;
 use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
 use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
@@ -136,6 +137,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         last_sessions,
         session_files,
         launch,
+        runs,
         progress,
         cause,
         removed_at,
@@ -159,6 +161,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         last_sessions,
         session_files,
         launch,
+        runs,
         progress,
         cause,
         removed_at,
@@ -193,6 +196,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         last_sessions,
         session_files,
         launch,
+        runs,
         progress,
         cause,
         removed_at,
@@ -217,6 +221,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         last_sessions,
         session_files,
         launch,
+        runs,
         progress,
         cause,
         removed_at,
@@ -247,6 +252,10 @@ pub(super) struct StoredRemoval {
     session_files: Vec<SessionFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launch: Option<KeptLaunch>,
+    /// Only the record of a package of a space that goes on elsewhere
+    /// holds these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    runs: Vec<KeptRun>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     progress: Option<Box<shoal_protocol::progress::KeptProgress>>,
     cause: EventCause,

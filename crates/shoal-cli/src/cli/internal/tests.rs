@@ -183,13 +183,15 @@ fn runner_round_trips_its_key_configuration_directory_and_literal_command() {
         serde_json::to_string(&configured).unwrap(),
     );
     let command: Vec<OsString> = vec!["--json".into(), "a b".into(), "--".into()];
-    for (configured_json, now, directory) in [
+    let arrival = Some(shoal_protocol::time::UnixTime::from_seconds(1_700_000_000));
+    for (configured_json, now, directory, arrived_at) in [
         (
             Some(configured_json.as_str()),
             true,
             Some(Path::new("crates/api")),
+            arrival,
         ),
-        (None, false, None),
+        (None, false, None, None),
     ] {
         let InternalCommand::Runner(args) = parse(
             Worker::Runner {
@@ -199,6 +201,7 @@ fn runner_round_trips_its_key_configuration_directory_and_literal_command() {
                 configured: configured_json,
                 now,
                 directory,
+                arrived_at,
                 command: &command,
             },
             false,
@@ -212,6 +215,7 @@ fn runner_round_trips_its_key_configuration_directory_and_literal_command() {
         assert_eq!(args.configured, parsed);
         assert_eq!(args.now, now);
         assert_eq!(args.directory.as_deref(), directory);
+        assert_eq!(args.arrived_at, arrived_at);
         assert_eq!(args.command, command);
     }
 }

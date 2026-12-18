@@ -121,6 +121,9 @@ pub enum AdmitAs {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stopped: Option<ExecutionId>,
     },
+    /// A run a package carried from another machine, which keeps the
+    /// arrival `at` of its first request there.
+    Arrived { at: crate::time::UnixTime },
     /// The run of `execution`, running already, whose wrapper lost the
     /// daemon that admitted it: admitted at once, only to that wrapper.
     /// Its tools still run the `jobs_at_start` an earlier daemon granted.

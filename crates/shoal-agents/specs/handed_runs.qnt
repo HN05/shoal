@@ -1,10 +1,11 @@
 // One `shoal run` command its space's agent handed to a runner, as
 // docs/design/queue.md#who-owns-a-command says: the clients that follow it,
-// the agent's turns and Shoal's stops of it, the runner's end and daemon
-// restarts.
+// the agent's turns and Shoal's stops of it, the runner's end, daemon
+// restarts, and a hand-over that carries it to another machine with its
+// space, as docs/design/hub.md#hand-over says.
 module handed_runs {
   type Agent = Working | Idle | Stopping | Stopped
-  type Delivery = Pending | ToFollower | ToAgent
+  type Delivery = Pending | ToFollower | ToAgent | Carried
 
   type State = {
     running: bool,
@@ -29,6 +30,8 @@ module handed_runs {
     agent: Agent,
     // The agent read the result, or its next turn reads it.
     informed: bool,
+    // A hand-over of its space carries the run on.
+    carried: bool,
   }
   var s: State
 
@@ -36,19 +39,21 @@ module handed_runs {
     running: true, runner: true, handing: true, recorded: false, watched: false,
     followers: 0, kept: false, keptByStop: false, cancelled: false,
     stopCancelled: false, delivery: Pending, endedIdle: false, agent: Working,
-    informed: false,
+    informed: false, carried: false,
   }
 
   // handed_runs::cancelled_by_leaving
   pure def cancelledByLeaving(r: State): bool = r.running and not(r.kept)
 
   // handed_runs::end, where handed_runs::delivery says. A client's tool
-  // passes a result on in a turn.
+  // passes a result on in a turn. A carried run's result goes nowhere here.
   pure def ended(r: State): State =
-    val delivery = if (r.followers > 0 and not(r.kept)) ToFollower else ToAgent
+    val delivery = if (r.carried) Carried
+      else if (r.followers > 0 and not(r.kept)) ToFollower
+      else ToAgent
     r.with("running", false).with("delivery", delivery)
       .with("endedIdle", r.agent != Working)
-      .with("informed", delivery == ToAgent or r.agent == Working)
+      .with("informed", delivery == ToAgent or (r.agent == Working and delivery != Carried))
 
   // handed_runs::service::hand_run records the runner it started, and the
   // daemon waits on it.
@@ -120,24 +125,48 @@ module handed_runs {
   // Manager::watch_runner ends a run whose runner exited without reporting.
   action notice = all { s.running, not(s.runner), s.watched, s' = ended(s) }
 
-  // A daemon starts: Manager::watch_earlier_runners watches the recorded
-  // runners and ends a run whose runner was never recorded.
+  // handed_runs::carried::uncarried: the run is its space's here again, and
+  // a result the hand-over's stop ended goes to the agent as an update.
+  pure def uncarried(r: State): State =
+    val sent = r.delivery == Carried
+    r.with("carried", false)
+      .with("delivery", if (sent) ToAgent else r.delivery)
+      .with("informed", r.informed or sent)
+
+  // A daemon starts: Agents::uncarry_earlier_runs gives back the runs of a
+  // hand-over the earlier daemon did not finish, whose space is still here,
+  // then Manager::watch_earlier_runners watches the recorded runners and
+  // ends a run whose runner was never recorded.
   action restart = all {
-    s' = if (s.running and s.handing) ended(s).with("handing", false)
-      else s.with("handing", false).with("watched", s.recorded),
+    val here = uncarried(s)
+    s' = if (here.running and here.handing) ended(here).with("handing", false)
+      else here.with("handing", false).with("watched", here.recorded),
   }
+
+  // handed_runs::carried::carry, before a hand-over's stop ends the run.
+  action carry = all {
+    s.running, not(s.carried),
+    s' = s.with("carried", true),
+  }
+
+  // handed_runs::carried::uncarry, as the space stays here after all: a
+  // result the hand-over's stop ended goes to the agent as an update.
+  action stay = all { s.carried, s' = uncarried(s) }
 
   action step = any {
     record, follow, leave, turnEnds, turnStarts, stop, stopFails,
-    stopDelivered, restore, report, die, notice, restart,
+    stopDelivered, restore, report, die, notice, restart, carry, stay,
   }
 
   // A stopped agent receives every result, as an update where its clients
-  // could not pass the result on.
-  val noLostResult = (s.agent == Stopped and not(s.running)) implies s.informed
+  // could not pass the result on, unless a hand-over carries the run on.
+  val noLostResult =
+    (s.agent == Stopped and not(s.running) and not(s.carried)) implies s.informed
+  // Only a run a hand-over carries ends without a result here.
+  val carriedOn = s.delivery == Carried implies s.carried
   // A runner gone without reporting ends its run.
   val runsEnd = (s.running and not(s.runner) and not(s.handing)) implies s.watched
-  val invariants = and { noLostResult, runsEnd, not(s.stopCancelled) }
+  val invariants = and { noLostResult, carriedOn, runsEnd, not(s.stopCancelled) }
 
   run anAsleepAgentIsRestoredByItsRunsEndTest =
     init.then(record).then(follow).then(turnEnds).then(stop).then(stopDelivered)
@@ -166,6 +195,16 @@ module handed_runs {
   run aRestartedDaemonEndsARunWhoseRunnerDiedTest =
     init.then(record).then(restart).then(die).then(notice)
       .expect(not(s.running) and s.delivery == ToAgent)
+
+  run aCarriedRunEndsWithoutAResultUnlessItsSpaceStaysTest =
+    init.then(record).then(turnEnds).then(carry).then(stop).then(stopDelivered)
+      .then(report).expect(s.delivery == Carried and not(s.informed))
+      .then(stay).expect(s.delivery == ToAgent and s.informed and not(s.carried))
+
+  run aRestartGivesBackTheRunsOfAnUnfinishedHandOverTest =
+    init.then(record).then(turnEnds).then(carry).then(stop).then(stopDelivered)
+      .then(report).expect(s.delivery == Carried and not(s.informed))
+      .then(restart).expect(s.delivery == ToAgent and s.informed and not(s.carried))
 
   run anUnrecordedRunnerEndsItsRunAtRestartTest =
     init.then(restart).expect(not(s.running) and s.delivery == ToAgent)

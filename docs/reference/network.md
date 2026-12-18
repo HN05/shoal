@@ -1088,6 +1088,10 @@ The launch still waits for its blocking spaces, issues, PRs and CI runs.
 A launch waiting for a queue entry without a space ID stays on its machine.
 The space keeps the blockers on its progress and on individual plan steps.
 
+A package also carries each `shoal run` command of the space that waits or
+runs apart from its caller, as
+[`shoal run`](run.md#runs-apart-from-their-caller) describes.
+
 For each package that arrives whole, the hub chooses a machine among the other
 connected machines, by its
 [`[machine.hub] placement`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
@@ -1205,8 +1209,9 @@ The hub takes over a space whatever its package lacks. It places each space as
 a [hand-over](#hand-over) does. A workspace whose branch, as pushed, holds commits
 the package lacks continues from the pushed commit, and a checkpoint named
 `Takeover package` keeps the package's own commits and files. The machine it chose
-continues the space under its ID and queues its agents' restores, and the
-launch of an agent that had yet to start. A chat in a
+continues the space under its ID and queues its agents' restores, the
+launch of an agent that had yet to start and its `shoal run` commands. A
+chat in a
 workspace's worktree goes with that workspace, and only together.
 
 A `spaces_taken_over` alert names where each space went, and how much of the

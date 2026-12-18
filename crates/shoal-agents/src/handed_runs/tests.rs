@@ -1,12 +1,13 @@
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
-use shoal_protocol::handed_runs::{RunOutput, RunResult};
+use shoal_protocol::handed_runs::{HandedRun, KeptRun, RunOutput, RunResult};
 use shoal_protocol::processes::{Identity, UniqueId};
+use shoal_protocol::runs::{CommandKey, Configured};
 
 use super::{Delivery, Ended, RETAIN, StoredRun, cancelled_by_leaving, delivery, expired, missed};
 use crate::time::UnixTime;
 
-const STARTED: UnixTime = UnixTime::from_seconds(1_797_027_000);
+pub(crate) const STARTED: UnixTime = UnixTime::from_seconds(1_797_027_000);
 pub(crate) const RESULT: RunResult = RunResult {
     code: 0,
     seconds: 143,
@@ -28,6 +29,41 @@ pub(crate) fn running() -> StoredRun {
         started_at: STARTED,
         kept: false,
         ended: None,
+        handed: None,
+        carried_in: None,
+        carried: false,
+    }
+}
+
+/// What a caller in the worktree `/w` handed: `cargo test` in `crates/a`,
+/// with `PATH` as every process there gets it and `RUST_LOG` of its own.
+pub(crate) fn handed() -> HandedRun {
+    HandedRun {
+        command: vec!["cargo".into(), "test".into()],
+        key: CommandKey::Argv(vec!["cargo".into(), "test".into()]),
+        configured: None,
+        now: false,
+        directory: None,
+        working_directory: PathBuf::from("/w/crates/a"),
+        env: BTreeMap::from([
+            ("PATH".into(), "/usr/bin".into()),
+            ("RUST_LOG".into(), "debug".into()),
+            ("SHOAL_PORT_WEB".into(), "4100".into()),
+        ]),
+    }
+}
+
+/// `handed` as a package carries it, first arriving at [`STARTED`].
+pub(crate) fn carried_run() -> KeptRun {
+    KeptRun {
+        command: vec!["cargo".into(), "test".into()],
+        key: CommandKey::Argv(vec!["cargo".into(), "test".into()]),
+        configured: None,
+        now: false,
+        directory: None,
+        working_directory: PathBuf::from("crates/a"),
+        env: BTreeMap::from([("RUST_LOG".into(), "debug".into())]),
+        arrived_at: STARTED,
     }
 }
 
@@ -45,6 +81,10 @@ fn ended(at: UnixTime, delivery: Delivery) -> StoredRun {
 pub(crate) fn observed(run: &StoredRun) -> (bool, Option<(Delivery, UnixTime)>) {
     let ended = run.ended.map(|ended| (ended.delivery, ended.at));
     (run.kept, ended)
+}
+
+pub(crate) fn hand_over_carries(run: &StoredRun) -> bool {
+    run.carried
 }
 
 pub(super) fn samples() -> Vec<StoredRun> {
@@ -65,12 +105,53 @@ pub(super) fn samples() -> Vec<StoredRun> {
         }))),
         ..running()
     };
+    let handing = StoredRun {
+        handed: Some(handed()),
+        carried: true,
+        ..running()
+    };
+    let carried_in = StoredRun {
+        carried_in: Some(carried_run()),
+        ..running()
+    };
+    // `shoal run test -- --nocapture` of a configured command, run now in a
+    // directory of the worktree.
+    let configured = |forwarded_arguments| Configured {
+        definition: vec!["cargo".into(), "nextest".into(), "run".into()],
+        forwarded_arguments,
+    };
+    let named = StoredRun {
+        handed: Some(HandedRun {
+            key: CommandKey::Named("test".into()),
+            configured: Some(configured(true)),
+            now: true,
+            directory: Some(PathBuf::from("crates/a")),
+            ..handed()
+        }),
+        ..running()
+    };
+    let named_carried_in = StoredRun {
+        carried_in: Some(KeptRun {
+            key: CommandKey::Named("test".into()),
+            configured: Some(configured(false)),
+            now: true,
+            directory: Some(PathBuf::from("crates/a")),
+            env: BTreeMap::new(),
+            ..carried_run()
+        }),
+        ..running()
+    };
     let samples = [
         running(),
         started,
         kept,
         ended(STARTED + RETAIN, Delivery::Follower),
         ended(STARTED + RETAIN, Delivery::Update),
+        ended(STARTED + RETAIN, Delivery::Carried),
+        handing,
+        carried_in,
+        named,
+        named_carried_in,
     ];
     // Each sample is a record of its own.
     (samples.into_iter().enumerate())
