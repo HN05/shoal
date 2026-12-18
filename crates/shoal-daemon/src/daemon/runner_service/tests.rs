@@ -944,7 +944,7 @@ async fn a_jobs_workspace_names_its_job_and_lists_with_its_branchs_workspace() {
     assert_eq!(named.space_ids, std::slice::from_ref(&topic.id));
     let linked = manager
         .runner
-        .linked_job_workspaces(&**manager, &topic.id)
+        .linked_job_spaces(&**manager, &topic.id)
         .await
         .unwrap();
     assert_eq!(linked.len(), 1);
@@ -1084,7 +1084,7 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
     assert!(chat_status().await.jobs.is_empty());
     let linked = manager
         .runner
-        .linked_job_workspaces(&**manager, &pull.id)
+        .linked_job_spaces(&**manager, &pull.id)
         .await
         .unwrap();
     assert_eq!(linked.len(), 1);

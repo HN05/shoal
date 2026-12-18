@@ -40,7 +40,7 @@ use crate::{
     config::modes::ModeName,
     model::{
         AgentRestart, Asleep, MachineEntry, PreparationWait, QueueEntry, Queues, Repository,
-        ReviewMark, Space, Workspace, WorkspaceUsage,
+        RepositoryPart, ReviewMark, Space, Workspace, WorkspaceUsage,
     },
     state::{AgentState, QueueKind, QueueState},
 };
@@ -123,13 +123,9 @@ pub fn review_label(review: &crate::reviews::ReviewStatus) -> String {
     format!("review{} {}{by}", review.number, review.status)
 }
 
-fn usage_cell(workspace: &Workspace) -> Cell {
+fn usage_cell<R: RepositoryPart>(space: &Space<R>) -> Cell {
     (
-        workspace
-            .usage
-            .as_ref()
-            .map(usage_label)
-            .unwrap_or_default(),
+        space.usage.as_ref().map(usage_label).unwrap_or_default(),
         Some(Style::Muted),
     )
 }
@@ -240,17 +236,23 @@ fn chat_row(
             (String::new(), None),
             chat_mode_cell(chat),
             chat_status_cell(chat, status, entries),
-            (String::new(), None),
+            usage_cell(chat),
             progress_cell(chat.progress.as_ref()),
-            (
-                status_line(chat.progress.as_ref())
-                    .or(chat.agent.as_ref().map(|agent| agent.name()))
-                    .unwrap_or_default()
-                    .to_owned(),
-                None,
-            ),
+            (chat_text(chat), None),
         ],
     )
+}
+
+/// Its status line, else the CI job it runs, else its agent.
+fn chat_text(chat: &Space) -> String {
+    if let Some(status) = status_line(chat.progress.as_ref()) {
+        return status.to_owned();
+    }
+    match (&chat.job, &chat.agent) {
+        (Some(job), _) => job_subject(job),
+        (None, Some(agent)) => agent.name().to_owned(),
+        (None, None) => String::new(),
+    }
 }
 
 /// `with_markers` starts each row with its state marker, which multi-select

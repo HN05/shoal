@@ -43,7 +43,7 @@ impl Spaces {
         let cleanup_error = self.workspace_cleanup_problem(&workspace.id);
         let setup_finished = setup_finished(&self.store.state(), &workspace.id)?;
         workspace.usage = self.workspace_usage(&workspace.id);
-        workspace.job = daemon.runner().workspace_job(&workspace.id).await?;
+        workspace.job = daemon.runner().space_job(&workspace.id).await?;
         simulators.retain(|simulator| simulator.workspace_id.as_ref() == Some(&workspace.id));
         let containers = daemon.leases().container_project(&workspace.id).await?;
         let (leftover_count, leftovers) = self.leftovers.of(&workspace.id);

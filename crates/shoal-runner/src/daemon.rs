@@ -204,6 +204,9 @@ pub trait Spaces: Send + Sync {
 
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>>;
 
+    /// The space `id`, a task's included.
+    fn space_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
+
     fn select_space_id<'a>(&'a self, selector: &'a SpaceSelector)
     -> BoxFuture<'a, Result<SpaceId>>;
 }

@@ -9,7 +9,7 @@ use shoal_store::Read;
 use std::path::Path;
 
 use crate::{
-    model::{Space, Worktree},
+    model::Space,
     {chats, scope::Caller, workspace},
 };
 
@@ -77,9 +77,9 @@ impl Spaces {
             .await
     }
 
-    /// The spaces for which `caller` answers yes to `question`, with what
-    /// each workspace's processes use, the turn state of the coordinator
-    /// that does its work, and the job the runner runs there.
+    /// The spaces for which `caller` answers yes to `question`, with the
+    /// turn state of the coordinator that does its work, the job the runner
+    /// runs there, and what the processes of each workspace and job use.
     pub async fn listed_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -87,16 +87,20 @@ impl Spaces {
         question: Question,
     ) -> Result<Vec<Space>> {
         let mut spaces = daemon.shown_spaces(caller, question).await?;
-        self.load_usage(&mut spaces);
         self.load_coordinator_states(daemon, &mut spaces).await?;
         daemon.runner().attach_jobs(&mut spaces).await?;
+        self.load_usage(&mut spaces);
         Ok(spaces)
     }
 
-    /// From the latest sample.
+    /// From the latest sample, for each workspace and each space a job runs
+    /// in.
     fn load_usage(&self, spaces: &mut [Space]) {
-        for (id, worktree) in worktrees_mut(spaces) {
-            worktree.usage = self.workspace_usage(id);
+        let sampled = spaces
+            .iter_mut()
+            .filter(|space| space.worktree().is_some() || space.job.is_some());
+        for space in sampled {
+            space.usage = self.workspace_usage(&space.id);
         }
     }
 }
@@ -160,12 +164,4 @@ fn recorded_within(
         .collect::<Result<Vec<_>>>()?;
     recorded.extend(chats::recorded_within(read, records, owner, root)?);
     Ok(crate::spaces::sessions::with_agents(recorded))
-}
-
-pub fn worktrees_mut(spaces: &mut [Space]) -> impl Iterator<Item = (&SpaceId, &mut Worktree)> {
-    spaces
-        .iter_mut()
-        .filter_map(|Space { id, repository, .. }| {
-            Some((&*id, repository.as_mut()?.worktree.as_mut()?))
-        })
 }

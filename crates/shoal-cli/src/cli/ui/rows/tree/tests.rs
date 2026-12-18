@@ -90,6 +90,33 @@ fn a_ci_jobs_workspace_lists_under_the_workspace_its_run_links() {
 }
 
 #[test]
+fn a_ci_jobs_task_space_lists_under_the_workspace_its_run_links() {
+    let plain = Palette::stdout(true);
+    let pull = workspace("a", "pull", "pull", WorkspaceState::Ready);
+    let worktree_job = job_for(&pull);
+    let mut job = shoal_protocol::test_support::chat(
+        "ci-lint-5",
+        Some("a"),
+        "chat",
+        std::path::Path::new("/checkout"),
+    );
+    job.number = 5.into();
+    (job.parent, job.usage, job.job) = (worktree_job.parent, worktree_job.usage, worktree_job.job);
+    job.instead.task = Some(crate::model::SpaceTask::CiJob);
+    let rows = workspace_tree_rows(&[pull], &[job], &Statuses::default(), &[], plain, None);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[0].starts_with("○ s1  pull "), "{rows:?}");
+    assert!(rows[1].starts_with("○ s5  └ ci-lint-5 "), "{rows:?}");
+    assert!(rows[1].contains("250% CPU, 1.5 GiB"), "{rows:?}");
+    assert!(
+        rows[1]
+            .trim_end()
+            .ends_with("CI job ci.yml / rust for pr12"),
+        "{rows:?}"
+    );
+}
+
+#[test]
 fn a_ci_jobs_workspace_lists_under_the_system_space_where_that_is_listed() {
     let plain = Palette::stdout(true);
     let pull = workspace("a", "pull", "pull", WorkspaceState::Ready);

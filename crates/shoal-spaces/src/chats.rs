@@ -80,6 +80,8 @@ impl Spaces {
             instead: Default::default(),
             coordinator_state: None,
             space_state: SpaceState::of(&SpaceSnapshot::chat()),
+            usage: None,
+            job: None,
         };
         (self.record_in_workplace(daemon, chat, workplace, parent, priority, origin)).await
     }
@@ -537,6 +539,8 @@ fn chat(
         instead: crate::model::Instead { task: space.task },
         coordinator_state: None,
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        usage: None,
+        job: None,
     })
 }
 

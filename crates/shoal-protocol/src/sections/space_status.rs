@@ -45,10 +45,10 @@ impl Content {
             executions,
             tokens: status.tokens,
             jobs: (status.jobs.into_iter())
-                .map(|workspace| RunningJob {
-                    name: workspace.name,
-                    job: workspace.repository.worktree.job,
-                    usage: workspace.repository.worktree.usage,
+                .map(|space| RunningJob {
+                    name: space.name,
+                    job: space.job,
+                    usage: space.usage,
                 })
                 .collect(),
             waiting_jobs: status.waiting_jobs,

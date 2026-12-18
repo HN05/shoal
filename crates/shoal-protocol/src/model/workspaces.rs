@@ -1,6 +1,4 @@
-use super::{
-    QueuedJob, Space, SpaceLinks, SpaceRepository, Workdir, WorktreeRef, Writer, WrittenWorktree,
-};
+use super::{Space, SpaceLinks, SpaceRepository, Workdir, WorktreeRef, Writer, WrittenWorktree};
 use crate::space_names::SpaceName;
 use crate::space_state::{SpaceSnapshot, SpaceState};
 use crate::state::WorkspaceState;
@@ -44,10 +42,6 @@ pub struct Worktree {
     /// The worktrees that build on this one's branch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stacked_worktrees: Vec<WrittenWorktree>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage: Option<WorkspaceUsage>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub job: Option<Box<QueuedJob>>,
 }
 
 impl Worktree {
@@ -391,8 +385,6 @@ impl Workspace {
             base_worktree: None,
             builds_on: None,
             stacked_worktrees: Vec::new(),
-            usage: None,
-            job: None,
         };
         Self {
             id,
@@ -422,6 +414,8 @@ impl Workspace {
             accesses: Vec::new(),
             workdir: Workdir::Worktree(worktree.reference()),
             space_state: SpaceState::of(&SpaceSnapshot::workspace(state)),
+            usage: None,
+            job: None,
             repository: SpaceRepository {
                 id: repository_id,
                 worktree,

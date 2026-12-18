@@ -1165,9 +1165,11 @@ pub trait Claims: Send + Sync {
     ) -> BoxFuture<'a, Result<bool>>;
 }
 
-/// The CI jobs this machine's runner runs in workspaces.
+/// The CI jobs this machine's runner runs, each in a workspace or in its
+/// task space.
 #[interface]
 pub trait Runner: Send + Sync {
+    /// Name the job each of `spaces` runs, where it runs one.
     fn attach_jobs<'a>(&'a self, spaces: &'a mut [Space]) -> BoxFuture<'a, Result<()>>;
 
     /// Cancels the job before its runner stops, as `why` stops it.
@@ -1177,18 +1179,15 @@ pub trait Runner: Send + Sync {
         why: shoal_daemon_base::jobs::JobStop,
     ) -> BoxFuture<'a, ()>;
 
-    fn linked_job_workspaces<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<Workspace>>>;
+    /// The spaces of the jobs running for the PR, or a workspace's branch,
+    /// the space `id` links now, each with its job and what it uses.
+    fn linked_job_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Space>>>;
 
     fn linked_waiting_jobs<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Vec<QueueEntry>>>;
 
-    fn workspace_job<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<Box<QueuedJob>>>>;
+    /// The job the space `id` runs, if any.
+    fn space_job<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Box<QueuedJob>>>>;
 }
 
 /// The reviews of workspaces.

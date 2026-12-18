@@ -140,6 +140,8 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         disposable: false,
         hidden: false,
         space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(running)),
+        usage: None,
+        job: None,
         instead: Default::default(),
     };
     let candidates = stopped_chat_candidates(vec![chat("talk", false), chat("running", true)]);

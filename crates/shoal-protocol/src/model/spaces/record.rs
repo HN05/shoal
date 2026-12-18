@@ -80,6 +80,13 @@ pub struct Space<R: RepositoryPart = Option<SpaceRepository>> {
     pub workdir: Workdir,
     /// The worktree's own state is its `state` field.
     pub space_state: SpaceState,
+    /// What its processes used at the latest usage sample, where a list
+    /// or status shows it: in a workspace, or in a CI job's task space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<super::super::WorkspaceUsage>,
+    /// The CI job the runner runs in it, where a list or status shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<Box<super::super::QueuedJob>>,
     #[serde(flatten)]
     pub instead: R::Instead,
 }
@@ -205,6 +212,8 @@ impl<R: RepositoryPart> Space<R> {
             accesses,
             workdir,
             space_state,
+            usage,
+            job,
             instead: own_instead,
         } = self;
         let space = Space {
@@ -235,6 +244,8 @@ impl<R: RepositoryPart> Space<R> {
             accesses,
             workdir,
             space_state,
+            usage,
+            job,
             instead,
         };
         (space, own, own_instead)

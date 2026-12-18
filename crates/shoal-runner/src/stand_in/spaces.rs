@@ -26,6 +26,10 @@ impl Spaces for Recorded {
         Absent.workspace_by_id(id)
     }
 
+    fn space_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
+        Absent.space_by_id(id)
+    }
+
     /// A selector by ID names that space.
     fn select_space_id<'a>(
         &'a self,

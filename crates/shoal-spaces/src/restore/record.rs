@@ -96,5 +96,7 @@ fn restored_record(removed: &RemovedSpace, workdir: Workdir) -> Space {
         instead: Default::default(),
         coordinator_state: None,
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        usage: None,
+        job: None,
     }
 }

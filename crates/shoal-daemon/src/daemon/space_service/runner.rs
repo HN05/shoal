@@ -1,8 +1,8 @@
-//! The CI jobs the spaces' workspaces hold.
+//! The CI jobs the spaces hold.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{QueueEntry, QueuedJob, Space, Workspace};
+use shoal_protocol::model::{QueueEntry, QueuedJob, Space};
 
 use crate::daemon::Manager;
 
@@ -21,11 +21,8 @@ impl shoal_spaces::daemon::Runner for Manager {
         })
     }
 
-    fn linked_job_workspaces<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<Workspace>>> {
-        Box::pin(self.runner.linked_job_workspaces(self, id))
+    fn linked_job_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Space>>> {
+        Box::pin(self.runner.linked_job_spaces(self, id))
     }
 
     fn linked_waiting_jobs<'a>(
@@ -35,10 +32,7 @@ impl shoal_spaces::daemon::Runner for Manager {
         Box::pin(self.runner.linked_waiting_jobs(self, id))
     }
 
-    fn workspace_job<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<Box<QueuedJob>>>> {
-        Box::pin(self.runner.workspace_job(self, id))
+    fn space_job<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Box<QueuedJob>>>> {
+        Box::pin(self.runner.space_job(self, id))
     }
 }

@@ -51,6 +51,8 @@ fn spaces() -> Spaces {
         disposable: false,
         hidden: false,
         space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(running)),
+        usage: None,
+        job: None,
         instead: Default::default(),
     };
     Spaces(vec![

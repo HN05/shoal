@@ -51,8 +51,9 @@ pub struct SpaceStatus {
     pub cleanup_reason: CleanupReason,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleanup_at: Option<crate::time::UnixTime>,
+    /// The spaces of the CI jobs running for the space's PR or branch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub jobs: Vec<Workspace>,
+    pub jobs: Vec<Space>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_jobs: Vec<QueueEntry>,
     /// The launch or restore of the space's agent while it waits in the

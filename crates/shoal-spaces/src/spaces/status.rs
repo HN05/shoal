@@ -55,7 +55,7 @@ impl Spaces {
         let (prs, issue_states) = self.linked_states(daemon, &space, &records).await;
         let space = self.space_detail(daemon, space).await?;
         let attention = self.attention(daemon, &space).await?;
-        let jobs = daemon.runner().linked_job_workspaces(space.id()).await?;
+        let jobs = daemon.runner().linked_job_spaces(space.id()).await?;
         let waiting_jobs = daemon.runner().linked_waiting_jobs(space.id()).await?;
         let queued_agent = queued_agent(daemon, space.id()).await;
         let (turn_retry, proxy_retry) = self.agent_retries(daemon, space.id()).await?;
@@ -104,11 +104,24 @@ impl Spaces {
             Err(mut chat) => {
                 add_asleep_details(daemon, &mut chat).await;
                 self.add_tree_elsewhere(daemon, &mut chat).await;
+                self.add_job(daemon, &mut chat).await?;
                 SpaceDetail::Chat {
                     chat: Box::new(chat),
                 }
             }
         })
+    }
+
+    /// The job a CI job's task space runs, with what its processes use.
+    async fn add_job(&self, daemon: &dyn Daemon, space: &mut Space) -> Result<()> {
+        if space.task().is_none() {
+            return Ok(());
+        }
+        space.job = daemon.runner().space_job(&space.id).await?;
+        if space.job.is_some() {
+            space.usage = self.workspace_usage(&space.id);
+        }
+        Ok(())
     }
 
     async fn attention(&self, daemon: &dyn Daemon, space: &SpaceDetail) -> Result<Attention> {

@@ -2,7 +2,7 @@
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    model::{QueueEntry, QueuedJob, Space, Workspace},
+    model::{QueueEntry, QueuedJob, Space},
     state::{QueueKind, QueueState},
 };
 
@@ -10,22 +10,18 @@ use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon};
 
 impl Runner {
-    /// Name the job each workspace among `spaces` that runs one runs.
+    /// Name the job each space among `spaces` that runs one runs.
     pub async fn attach_jobs(&self, daemon: &dyn Daemon, spaces: &mut [Space]) -> Result<()> {
         let claimed = self.linked_claimed_jobs(daemon).await?;
         for space in spaces {
-            let worktree = (space.repository.as_mut()).and_then(|r| r.worktree.as_mut());
-            let Some(worktree) = worktree else {
-                continue;
-            };
-            worktree.job = (claimed.iter())
+            space.job = (claimed.iter())
                 .find(|job| job.space_id == space.id)
                 .map(|job| Box::new(job.job.clone()));
         }
         Ok(())
     }
 
-    pub async fn workspace_job(
+    pub async fn space_job(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
@@ -38,27 +34,23 @@ impl Runner {
             .map(|job| Box::new(job.job)))
     }
 
-    /// The workspaces of the jobs running for the PR, or a workspace's
-    /// branch, the space `id` links now, with their job and what they use.
-    pub async fn linked_job_workspaces(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-    ) -> Result<Vec<Workspace>> {
-        let mut workspaces = Vec::new();
+    /// The spaces of the jobs running for the PR, or a workspace's branch,
+    /// the space `id` links now, with their job and what they use.
+    pub async fn linked_job_spaces(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Vec<Space>> {
+        let mut spaces = Vec::new();
         for job in self.linked_claimed_jobs(daemon).await? {
             if !job.job.space_ids.contains(id) {
                 continue;
             }
-            // A job that ended meanwhile is gone with its workspace.
-            let Ok(mut workspace) = daemon.spaces().workspace_by_id(&job.space_id).await else {
+            // A job that ended meanwhile is gone with its space.
+            let Ok(mut space) = daemon.spaces().space_by_id(&job.space_id).await else {
                 continue;
             };
-            workspace.usage = daemon.usage().workspace_usage(&workspace.id);
-            workspace.job = Some(Box::new(job.job));
-            workspaces.push(workspace);
+            space.usage = daemon.usage().workspace_usage(&space.id);
+            space.job = Some(Box::new(job.job));
+            spaces.push(space);
         }
-        Ok(workspaces)
+        Ok(spaces)
     }
 
     /// The entries of the jobs waiting to start for the PR, or a

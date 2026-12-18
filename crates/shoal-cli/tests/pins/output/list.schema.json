@@ -5318,6 +5318,16 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedJob"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "links": {
           "$ref": "#/$defs/SpaceLinks",
           "default": {
@@ -5410,6 +5420,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceUsage"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "wake_at": {
@@ -6162,16 +6182,6 @@
             "null"
           ]
         },
-        "job": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/QueuedJob"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "latest_review": {
           "anyOf": [
             {
@@ -6210,16 +6220,6 @@
         },
         "state": {
           "$ref": "#/$defs/WorkspaceState"
-        },
-        "usage": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WorkspaceUsage"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "worktree_id": {
           "$ref": "#/$defs/WorktreeId"

@@ -96,8 +96,8 @@ impl<'a> Listed<'a> {
     }
 
     /// The space it lists under, of the `listed` ones: its parent, or for
-    /// a CI job's workspace whose parent, the system space, is not listed,
-    /// and a queued CI job, the first space its run is for.
+    /// a CI job's space whose parent, the system space, is not listed, and
+    /// a queued CI job, the first space its run is for.
     fn parent(&self, listed: &HashSet<&SpaceId>) -> Option<&'a SpaceId> {
         let parent = match self {
             Self::Workspace(workspace) => workspace.parent.as_ref(),
@@ -108,8 +108,9 @@ impl<'a> Listed<'a> {
         let parent = parent.map(|parent| &parent.id);
         let job = match self {
             Self::Workspace(workspace) => workspace.job.as_ref(),
+            Self::Chat(space) => space.job.as_ref(),
             Self::Queued(entry, _) => entry.job.as_ref(),
-            Self::Chat(_) | Self::Elsewhere(_) => None,
+            Self::Elsewhere(_) => None,
         };
         let Some(job) = job else {
             return parent;

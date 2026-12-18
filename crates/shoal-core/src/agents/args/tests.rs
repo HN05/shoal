@@ -127,6 +127,8 @@ fn chat(
             path: "/repo".into(),
         },
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        usage: None,
+        job: None,
         agent: Some("codex".into()),
         started_at: crate::time::UnixTime::from_seconds(0),
         tmp_dir,

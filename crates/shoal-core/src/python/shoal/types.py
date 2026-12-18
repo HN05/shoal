@@ -683,6 +683,8 @@ class ChildAt:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
     worktree_number: WorktreeNumber
@@ -697,8 +699,6 @@ class ChildAt:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
 
 
@@ -730,6 +730,8 @@ class ChildBranch:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
     worktree_number: WorktreeNumber
@@ -744,8 +746,6 @@ class ChildBranch:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
 
 
@@ -1465,6 +1465,8 @@ class ConvertedAt:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
     worktree_number: WorktreeNumber
@@ -1479,8 +1481,6 @@ class ConvertedAt:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
 
 
@@ -1513,6 +1513,8 @@ class ConvertedBranch:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
     worktree_number: WorktreeNumber
@@ -1527,8 +1529,6 @@ class ConvertedBranch:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
 
 
@@ -4075,6 +4075,8 @@ class ListedSpaceAt:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
@@ -4090,8 +4092,6 @@ class ListedSpaceAt:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
 
 
@@ -4124,6 +4124,8 @@ class ListedSpaceBranch:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
@@ -4139,8 +4141,6 @@ class ListedSpaceBranch:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
 
 
@@ -4173,6 +4173,8 @@ class ListedSpaceLinks:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     repository_id: Optional[RepositoryId]
 
@@ -7411,6 +7413,8 @@ class Space2At:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
@@ -7426,8 +7430,6 @@ class Space2At:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
 
 
@@ -7459,6 +7461,8 @@ class Space2Branch:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
@@ -7474,8 +7478,6 @@ class Space2Branch:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
 
 
@@ -7507,6 +7509,8 @@ class Space2Variant3:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     repository_id: Optional[RepositoryId]
 
@@ -7539,6 +7543,8 @@ class SpaceAt:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
     worktree_number: WorktreeNumber
@@ -7553,8 +7559,6 @@ class SpaceAt:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
 
 
@@ -7586,6 +7590,8 @@ class SpaceBranch:
     accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
     workdir: Workdir
     space_state: SpaceState
+    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
+    job: Optional[QueuedJob] = _runtime.field(absent=None)
     repository_id: RepositoryId
     worktree_id: WorktreeId
     worktree_number: WorktreeNumber
@@ -7600,8 +7606,6 @@ class SpaceBranch:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
 
 
@@ -8305,8 +8309,6 @@ class WithWorktreeAt:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
 
 
@@ -8326,8 +8328,6 @@ class WithWorktreeBranch:
     base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
 
 

@@ -2,7 +2,7 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{QueueEntry, QueuedJob, Space, Workspace};
+use shoal_protocol::model::{QueueEntry, QueuedJob, Space};
 
 use crate::daemon::Runner;
 
@@ -22,10 +22,7 @@ impl Runner for Idle {
         Box::pin(async {})
     }
 
-    fn linked_job_workspaces<'a>(
-        &'a self,
-        _: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<Workspace>>> {
+    fn linked_job_spaces<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Space>>> {
         Box::pin(async { Ok(Default::default()) })
     }
 
@@ -33,10 +30,7 @@ impl Runner for Idle {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn workspace_job<'a>(
-        &'a self,
-        _: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<Box<QueuedJob>>>> {
+    fn space_job<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Box<QueuedJob>>>> {
         Box::pin(async { Ok(Default::default()) })
     }
 }

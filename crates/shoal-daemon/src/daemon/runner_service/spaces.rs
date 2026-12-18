@@ -25,6 +25,10 @@ impl Spaces for Manager {
         Box::pin(self.spaces.workspace_by_id(id))
     }
 
+    fn space_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
+        Box::pin(self.spaces.space_by_id(id))
+    }
+
     fn select_space_id<'a>(
         &'a self,
         selector: &'a SpaceSelector,
