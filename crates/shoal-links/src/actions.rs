@@ -5,6 +5,7 @@ mod created;
 pub(crate) mod issue_blockers;
 mod open_issue;
 mod opening;
+mod sub_issues;
 
 use anyhow::{Context, Result};
 use shoal_core::config::Effective;
@@ -46,6 +47,7 @@ use crate::{
     forges,
     place::{Access, Place},
     space::LinkSpace,
+    target::ForgeTarget,
     wait::changes::OwnChange,
 };
 
@@ -100,16 +102,70 @@ impl Links {
         let (target, item) = targeted.await?;
         let mut action = action;
         configure_merge(daemon, target.own_place(), &mut action).await?;
+        (self.targeted_item_action(daemon, &target, kind, &item, action, caller)).await
+    }
+
+    /// Apply `action` to `item` of `target`'s forge: as the space's own
+    /// change in its own repository, and with the user's logins elsewhere.
+    async fn targeted_item_action(
+        &self,
+        daemon: &dyn Daemon,
+        target: &ForgeTarget,
+        kind: ItemKind,
+        item: &ItemRef,
+        action: Action,
+        caller: &Caller,
+    ) -> Result<Item> {
+        let rewrites_body = matches!(&action, Action::Edit(edit) if edit.rewrites_body());
+        let _claims = self.claim_item_action(target, item, rewrites_body).await?;
+        (self.apply_item_action(daemon, target, kind, item, action, caller)).await
+    }
+
+    /// The claims an action on `item` of `target`'s forge holds while it
+    /// applies: the space's items in its own repository, and the item's
+    /// body where the action rewrites it, which Shoal's own sections of the
+    /// body also do. A caller that reads the body to rewrite it holds them
+    /// from before that read.
+    pub(crate) async fn claim_item_action(
+        &self,
+        target: &ForgeTarget,
+        item: &ItemRef,
+        rewrites_body: bool,
+    ) -> Result<Vec<Claim>> {
+        let mut claims = Vec::new();
+        if let Some(Place::Space(space)) = target.own_place() {
+            // Held from before the change, so a poll that observes it
+            // records it after the cursors that take it as the space's own
+            // know it.
+            claims.push(self.claim_change_items(&space.id, &[]).await?);
+        }
+        if rewrites_body {
+            claims.push(self.claims.item_body(&item.identity()).await?);
+        }
+        Ok(claims)
+    }
+
+    /// [`Self::targeted_item_action`], while the caller holds the claims
+    /// [`Self::claim_item_action`] takes.
+    pub(crate) async fn apply_item_action(
+        &self,
+        daemon: &dyn Daemon,
+        target: &ForgeTarget,
+        kind: ItemKind,
+        item: &ItemRef,
+        action: Action,
+        caller: &Caller,
+    ) -> Result<Item> {
         let forge = target.forge()?;
         match target.own_place() {
             Some(Place::Space(space)) => {
                 let acted =
-                    self.space_item_action(daemon, space, forge, kind, &item, action, caller);
+                    self.space_item_action(daemon, space, forge, kind, item, action, caller);
                 acted.await
             }
             place => {
                 let repository = place.map(Place::repository_id);
-                (self.user_item_action(daemon, repository, forge, kind, &item, action)).await
+                (self.user_item_action(daemon, repository, forge, kind, item, action)).await
             }
         }
     }
@@ -139,27 +195,12 @@ impl Links {
             Actor::Agent if has_verdict(&action) => self.forges.review_account(),
             Actor::User | Actor::Agent => self.forges.agent_account(),
         };
-        // Held from before the change, so a poll that observes it records
-        // it after the cursors that take it as the space's own know it.
-        let _claim = self.claim_change_items(&space.id, &[]).await?;
-        let _body = self.claim_body(item, &action).await?;
         let target = Target { kind, number, url };
         let item = self
             .apply_own(daemon, &space.id, forge, &account, target, &action, caller)
             .await?;
         sync_after_merge(daemon, space.repository_id(), &action, &item);
         Ok(item)
-    }
-
-    /// The claim on the body of `item` while `action` rewrites it, which
-    /// Shoal's own sections of the body also do; none for another action.
-    async fn claim_body(&self, item: &ItemRef, action: &Action) -> Result<Option<Claim>> {
-        match action {
-            Action::Edit(edit) if edit.rewrites_body() => {
-                Ok(Some(self.claims.item_body(&item.identity()).await?))
-            }
-            _ => Ok(None),
-        }
     }
 
     /// Apply `action` to `item` with the user's own logins, from the
@@ -176,7 +217,6 @@ impl Links {
         action: Action,
     ) -> Result<Item> {
         let number = item.number().get();
-        let _body = self.claim_body(item, &action).await?;
         let changed = forge
             .apply(&self.forges.user_account(), kind, number, &action)
             .await

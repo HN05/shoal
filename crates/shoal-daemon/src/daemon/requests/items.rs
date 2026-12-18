@@ -261,6 +261,15 @@ pub(super) async fn handle(
         } => Body::IssueBlockers(
             (manager.edit_issue_blockers(&target, item, &changes, caller)).await?,
         ),
+        ItemMethod::EditSubIssues {
+            target,
+            item,
+            changes,
+        } => Body::SubIssues(
+            (manager.links)
+                .edit_sub_issues(&**manager, &target, item, &changes, caller)
+                .await?,
+        ),
         ItemMethod::SelectItems {
             target,
             selection,
@@ -332,6 +341,7 @@ impl Checked for ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
+            | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
@@ -457,6 +467,7 @@ impl Scoped for ItemMethod {
             }
             ItemMethod::OpenIssue { target, .. }
             | ItemMethod::EditIssueBlockers { target, .. }
+            | ItemMethod::EditSubIssues { target, .. }
             | ItemMethod::ForgeApi { target, .. }
             | ItemMethod::ForgeDownload { target, .. }
             | ItemMethod::ItemAction {
@@ -522,6 +533,7 @@ impl Scoped for ItemMethod {
             | ItemMethod::RevertPull { .. }
             | ItemMethod::OpenIssue { .. }
             | ItemMethod::EditIssueBlockers { .. }
+            | ItemMethod::EditSubIssues { .. }
             | ItemMethod::MergeWarning { .. }
             | ItemMethod::ItemAction { .. }
             | ItemMethod::ForgeApi { .. } => Need::Control,

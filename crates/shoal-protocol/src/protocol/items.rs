@@ -89,6 +89,14 @@ pub enum ItemMethod {
         item: Option<crate::forge::items::reference::ItemInput>,
         changes: crate::forge::items::dependency::BlockerChanges,
     },
+    /// Add and remove sub-issues of the issue `item` names in the target
+    /// repository, or of the space's linked issue.
+    EditSubIssues {
+        #[serde(flatten)]
+        target: RepoTarget,
+        item: Option<crate::forge::items::reference::ItemInput>,
+        changes: crate::forge::items::sub_issue::SubIssueChanges,
+    },
     MergeWarning {
         #[serde(flatten)]
         target: RepoTarget,
@@ -313,6 +321,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
+            | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
@@ -359,6 +368,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
+            | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ForgeApi { .. }
@@ -393,6 +403,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
+            | Self::EditSubIssues { .. }
             | Self::ItemAction { .. }
             | Self::ForgeApi { .. } => false,
         }
@@ -412,6 +423,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
+            | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
@@ -446,6 +458,7 @@ impl ItemMethod {
             | Self::OpenPull { workspace, .. } => Some(Target::Space(workspace)),
             Self::OpenIssue { target, .. }
             | Self::EditIssueBlockers { target, .. }
+            | Self::EditSubIssues { target, .. }
             | Self::MergeWarning { target, .. }
             | Self::ItemAction { target, .. }
             | Self::ListItems { target, .. }

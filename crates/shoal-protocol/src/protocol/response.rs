@@ -348,6 +348,7 @@ response_bodies! {
     LinkKind(crate::forge::items::link::LinkKind),
     Blockers(Vec<crate::progress::Blocker>),
     IssueBlockers(crate::forge::items::dependency::IssueBlockers),
+    SubIssues(crate::forge::items::sub_issue::SubIssueList),
     PullRequest(crate::forge::PullRequest),
     ViewPieces(Vec<ViewPiece>),
     Opened(crate::links::OpenOutcome),
