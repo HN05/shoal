@@ -281,6 +281,22 @@ pub trait Forge: Send + Sync {
         number: u64,
     ) -> BoxFuture<'a, Result<Vec<RunJob>>>;
 
+    /// The sub-issues of the issue `number`, as its forge records them.
+    fn sub_issues<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ItemRef>>>;
+
+    /// The issues whose sub-issue the issue `number` is.
+    fn parent_issues<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ItemRef>>>;
+
     /// The state, checks and review of the PR `number`.
     fn pr_status<'a>(
         &'a self,

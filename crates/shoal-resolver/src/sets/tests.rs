@@ -63,6 +63,12 @@ async fn a_pr_holds_the_prs_stacked_on_it_and_its_runs() {
 }
 
 #[tokio::test]
+async fn an_issue_holds_the_sub_issues_its_forge_records() {
+    assert_eq!(named(&["r12/i7/i"]).await, "r12/i9 r12/i8");
+    assert_eq!(named(&["r12/i7/i:open"]).await, "r12/i8");
+}
+
+#[tokio::test]
 async fn machines_reach_what_their_spaces_link() {
     assert_eq!(named(&["m1/pr"]).await, "r12/pr42");
     assert_eq!(named(&["m2/i"]).await, "r9/i7 r12/i7");

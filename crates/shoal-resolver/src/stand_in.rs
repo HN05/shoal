@@ -52,6 +52,8 @@ pub(crate) struct StandIn {
     pub repositories: Vec<RegisteredRepository>,
     pub numbered: HashMap<ItemNumber, ItemKind>,
     pub items: Vec<Item>,
+    /// Each issue's sub-issues by their numbers.
+    pub sub_issues: HashMap<u64, Vec<u64>>,
     pub runs: Vec<Run>,
     pub alerts: Vec<Alert>,
     /// Each workspace's reviews by their numbers there.
@@ -223,7 +225,8 @@ pub(crate) fn thread(number: (u32, u32), opener: &str, holder: &str) -> Thread {
 /// whose run 2765 failed, and PR 40 is merged. Space 3 numbers thread
 /// s3/t2 with space 6, and takes part in s4/t9; spaces 6 and 3 both number
 /// the thread s6/t1, which space 3 numbers s3/t8; space 5, on machine m2,
-/// reported its thread s5/t1.
+/// reported its thread s5/t1. Issue 7 has sub-issues 8 and 9, the closed
+/// one, and 9 has sub-issue 10, whose own sub-issue loops back to 7.
 pub(crate) fn stand_in() -> StandIn {
     let three = SpaceFacts {
         branch: Some("fix".into()),
@@ -326,7 +329,11 @@ pub(crate) fn stand_in() -> StandIn {
             pr(40, "merged", "old", "main"),
             pr(44, "open", "fix", "main"),
             issue(7, "open"),
+            issue(8, "open"),
+            issue(9, "closed"),
+            issue(10, "open"),
         ],
+        sub_issues: HashMap::from([(7, vec![8, 9]), (9, vec![10]), (10, vec![7])]),
         runs: vec![
             fork_run(2767, "fix"),
             run(2766, "running", "fix-ui", Some(43)),
@@ -745,6 +752,30 @@ impl Forge for StandIn {
             ])
         }
         .boxed()
+    }
+
+    fn sub_issues<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
+        let children = self.sub_issues.get(&number).into_iter().flatten();
+        let urls = children.map(|child| url(LinkKind::Issue, *child)).collect();
+        std::future::ready(Ok(urls)).boxed()
+    }
+
+    fn parent_issues<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
+        let parents = (self.sub_issues.iter())
+            .filter(|(_, children)| children.contains(&number))
+            .map(|(parent, _)| url(LinkKind::Issue, *parent))
+            .collect();
+        std::future::ready(Ok(parents)).boxed()
     }
 
     /// A PR's checks are its runs, each named for its workflow, and PR 42

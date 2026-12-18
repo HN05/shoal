@@ -251,7 +251,13 @@ async fn from_item(
         Relation::ClosingPrs | Relation::ClosedIssues => {
             bail!("Shoal does not read which PRs close which issues yet")
         }
-        Relation::SubIssues => bail!("Shoal does not read an issue's sub-issues yet"),
+        Relation::SubIssues => {
+            let registered = repository.ok_or_else(|| unregistered(url))?;
+            let id = forge_here(registered)?;
+            let number = url.number().get();
+            let children = at.daemon.forge().sub_issues(at.caller, id, number).await?;
+            linked_items(at, children).await?
+        }
         Relation::ReviewThreads => bail!("a PR's review threads are no entities Shoal numbers yet"),
         Relation::IssueAlerts | Relation::PrAlerts => bail!(unrecorded_subjects(url_kind(url))),
         other => bail!("no step {other:?} from an issue or PR"),
@@ -655,7 +661,6 @@ pub(crate) fn unrecorded(relation: Relation) -> bool {
         relation,
         Relation::ClosingPrs
             | Relation::ClosedIssues
-            | Relation::SubIssues
             | Relation::ReviewThreads
             | Relation::RunMachines
             | Relation::RepositoryAlerts

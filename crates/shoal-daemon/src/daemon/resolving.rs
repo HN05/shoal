@@ -532,6 +532,32 @@ impl Forge for Manager {
         })
     }
 
+    fn sub_issues<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
+        Box::pin(async move {
+            (self.links)
+                .sub_issues(self, &checkout(id), number, caller)
+                .await
+        })
+    }
+
+    fn parent_issues<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
+        Box::pin(async move {
+            (self.links)
+                .parent_issues(self, &checkout(id), number, caller)
+                .await
+        })
+    }
+
     fn pr_status<'a>(
         &'a self,
         caller: &'a Caller,

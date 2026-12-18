@@ -24,9 +24,10 @@ async fn a_space_counts_each_step_that_holds_entities_and_notes_blocked_children
 }
 
 #[tokio::test]
-async fn an_issue_counts_its_spaces_and_a_step_shoal_cannot_read_is_left_out() {
+async fn an_issue_counts_its_spaces_and_sub_issues_and_leaves_out_a_step_shoal_cannot_read() {
     let counts = counts("r12/i7").await;
     assert!(counts.contains(&(Kind::Space, 1, 0)), "{counts:?}");
+    assert!(counts.contains(&(Kind::Issue, 2, 0)), "{counts:?}");
     let steps: Vec<Kind> = counts.iter().map(|count| count.0).collect();
     assert!(!steps.contains(&Kind::Pr), "{counts:?}");
 }
