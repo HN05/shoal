@@ -278,11 +278,12 @@ and checks that entry when a local terminal host returns. If admission
 returns the launch to the queue, the caller receives the refusal. An attach that
 names no session also refuses a queued launch instead of selecting its empty shell.
 
-An attach that starts a queued restore or launch stops waiting once admission
-returns that entry to the queue under its ID, as disk protection does. The
-refusal names the machine whose queue holds the entry, what holds it and the
-command that shows the hold. The agent stays queued with its saved session, and
-an attach after the hold clears starts it again.
+An attach that starts a queued restore or launch stops waiting once disk
+protection returns that entry to the queue under its ID. The refusal names the
+machine whose queue holds the entry, the disk problem and the command that
+shows it. The agent stays queued with its saved session, and an attach after
+the hold clears starts it again. A return for a hold that passes on its own,
+such as a wait for the hub, leaves the attach waiting for the entry's next start.
 
 ### An agent that continues in its place
 

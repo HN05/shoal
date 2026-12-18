@@ -1,7 +1,7 @@
 //! Reporting a launch or restore that admission returned to the queue.
 use crate::{
     client::{connection::CommandPaths, queue},
-    model::QueueEntry,
+    model::{DiskStatus, QueueEntry},
     state::{QueueKind, QueueState},
 };
 use anyhow::Error;
@@ -51,25 +51,42 @@ pub(crate) async fn queued_start_refusal(
     paths: &CommandPaths,
     entry: &QueueEntry,
 ) -> anyhow::Error {
-    let disk = queue::on_machine(paths, shoal_protocol::hub::Location::Here)
-        .await
-        .ok()
-        .and_then(|queue| queue.disk);
-    match disk {
-        Some(disk) => anyhow::anyhow!(
-            "{} did not start: disk protection on {} holds this {}. The agent remains queued. {}. Run `shoal status` on {} outside a space to see the current disk problem",
-            entry.name,
-            disk.machine,
-            entry.kind,
-            disk.summary(),
-            disk.machine
-        ),
+    match disk_hold(paths).await {
+        Some(disk) => held_by_disk(entry, &disk),
         None => anyhow::anyhow!(
             "{} did not start; the agent remains queued. Run `shoal queue` on the machine that runs it to see what holds its {}",
             entry.name,
             entry.kind
         ),
     }
+}
+
+/// The refusal of `entry` while disk protection on this machine holds
+/// admission; none while nothing does, as when a hold already cleared.
+pub(crate) async fn disk_refusal(
+    paths: &CommandPaths,
+    entry: &QueueEntry,
+) -> Option<anyhow::Error> {
+    Some(held_by_disk(entry, &disk_hold(paths).await?))
+}
+
+/// The disk problem that holds admission on this machine, if any.
+async fn disk_hold(paths: &CommandPaths) -> Option<DiskStatus> {
+    queue::on_machine(paths, shoal_protocol::hub::Location::Here)
+        .await
+        .ok()
+        .and_then(|queue| queue.disk)
+}
+
+fn held_by_disk(entry: &QueueEntry, disk: &DiskStatus) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{} did not start: disk protection on {} holds this {}. The agent remains queued. {}. Run `shoal status` on {} outside a space to see the current disk problem",
+        entry.name,
+        disk.machine,
+        entry.kind,
+        disk.summary(),
+        disk.machine
+    )
 }
 
 #[cfg(test)]

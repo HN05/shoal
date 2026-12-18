@@ -7,7 +7,9 @@ use super::{POLL, Target, WAIT};
 use crate::{
     client::{connection::CommandPaths, queue},
     model::QueueEntry,
-    queued_starts::status::{queued_start_refusal, requeued_launch, returned_to_queue},
+    queued_starts::status::{
+        disk_refusal, queued_start_refusal, requeued_launch, returned_to_queue,
+    },
     state::QueueState,
 };
 
@@ -15,6 +17,8 @@ use crate::{
 enum Start {
     /// It waits or starts in the queue, in the workspace it names, if any.
     Queued(Option<SpaceId>),
+    /// Admission returned it to the queue after it started, as `Queued`.
+    Returned(Option<SpaceId>),
     /// Its agent registered in the workspace, which took the entry.
     Registered(SpaceId),
     /// It left the queue without an agent registering for it.
@@ -24,7 +28,7 @@ enum Start {
 impl Start {
     fn workspace(&self) -> Option<&SpaceId> {
         match self {
-            Self::Queued(workspace) => workspace.as_ref(),
+            Self::Queued(workspace) | Self::Returned(workspace) => workspace.as_ref(),
             Self::Registered(workspace) => Some(workspace),
             Self::Left => None,
         }
@@ -46,11 +50,22 @@ pub async fn entry_session(
 ) -> Result<(SpaceId, String)> {
     let deadline = tokio::time::Instant::now() + WAIT;
     let mut workspace = entry.space().cloned();
+    let mut returned = false;
     loop {
         // Read before the sessions: an entry that left without an agent
         // before they were read, with no agent session among them, did not
         // start in one.
         let start = entry_start(paths, entry).await?;
+        // Disk protection holds a returned entry until the user frees
+        // space. Other holds, such as a wait for the hub, pass on their own.
+        let returns = matches!(start, Start::Returned(_));
+        if returns
+            && !returned
+            && let Some(refusal) = disk_refusal(paths, entry).await
+        {
+            return Err(refusal);
+        }
+        returned = returns;
         if let Some(opened) = start.workspace() {
             workspace = Some(opened.to_owned());
         }
@@ -88,13 +103,12 @@ fn settled(
     match (found, start) {
         (Some(found), _) => Ok(Some(found)),
         (None, Start::Left) => bail!("{name} did not start; shoal alert list shows why"),
-        (None, Start::Queued(_) | Start::Registered(_)) => Ok(None),
+        (None, Start::Queued(_) | Start::Returned(_) | Start::Registered(_)) => Ok(None),
     }
 }
 
 /// Where the start of `entry` stands, refusing one that failed with its
-/// error, and one that admission returned to the queue with what holds it.
-/// The daemon records the workspace an agent took an entry in as the
+/// error. The daemon records the workspace an agent took an entry in as the
 /// entry goes, so an entry gone without that record left without an agent.
 async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> {
     let entries = queue::entries(paths).await?;
@@ -108,7 +122,7 @@ async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> 
             )
         }
         Some(queued) if returned_to_queue(entry, queued) => {
-            Err(queued_start_refusal(paths, queued).await)
+            Ok(Start::Returned(queued.space().cloned()))
         }
         Some(queued) => Ok(Start::Queued(queued.space().cloned())),
         None => Ok(

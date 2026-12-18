@@ -65,21 +65,33 @@ fn daemon(
     }))
 }
 
+/// The daemon's answers an attach reads: its queue's for `queue`, and the
+/// disk problem this machine reports, if any, for `disk`.
+struct Answers<Q> {
+    queue: Q,
+    disk: Option<DiskStatus>,
+    requests: usize,
+}
+
 /// What an unnamed attach to `chat`, which shows `sessions`, gives a
-/// daemon whose machine queue reports disk protection.
+/// daemon that gives `answers`.
 async fn unnamed_attach(
     temp: &std::path::Path,
     chat: shoal_protocol::model::Space,
     sessions: Vec<Session>,
-    queue: impl Fn(Method) -> Result<Body> + Send + 'static,
-    requests: usize,
+    answers: Answers<impl Fn(Method) -> Result<Body> + Send + 'static>,
     resumes: bool,
 ) -> Result<String> {
     let paths = CommandPaths::new(crate::paths::Paths::for_test(temp), None);
     paths.prepare()?;
+    let Answers {
+        queue,
+        disk,
+        requests,
+    } = answers;
     let daemon = daemon(&paths, requests, move |method| match method {
         Method::Operation(Operation::Queue(QueueMethod::ListMachineQueue(_))) => Ok((
-            Body::QueuesEverywhere(vec![QueuePart::Disk(reserve_unavailable())]),
+            Body::QueuesEverywhere(disk.clone().into_iter().map(QueuePart::Disk).collect()),
             true,
         )),
         method => Ok((queue(method)?, false)),
@@ -123,11 +135,25 @@ async fn an_unnamed_attach_refuses_a_queued_launch_instead_of_selecting_its_empt
         }
         method => anyhow::bail!("unexpected request: {method:?}"),
     };
-    let message = unnamed_attach(temp.path(), chat, vec![shell], queue, 3, false).await?;
+    let answers = Answers {
+        queue,
+        disk: Some(reserve_unavailable()),
+        requests: 3,
+    };
+    let message = unnamed_attach(temp.path(), chat, vec![shell], answers, false).await?;
     for expected in ["disk protection", "remains queued", "shoal status"] {
         assert!(message.contains(expected), "{message}");
     }
     Ok(())
+}
+
+/// The restore of `chat`, as the queue lists it in `state`.
+fn restore(chat: &shoal_protocol::model::Space, state: &str) -> Result<QueueEntry> {
+    Ok(serde_json::from_value(serde_json::json!({
+        "id": "restore", "kind": "restore", "name": "chat", "agent": "claude",
+        "state": state, "created_at": 0, "position": 1, "space_id": chat.id,
+        "execution": "e1", "error": "the agent exited",
+    }))?)
 }
 
 #[tokio::test]
@@ -136,14 +162,7 @@ async fn an_attach_refuses_a_restore_that_disk_protection_returns_to_the_queue()
     // agent its restore starts reserves its slot after the attach started it.
     let temp = tempfile::tempdir_in("/tmp")?;
     let chat = shoal_protocol::test_support::chat("chat", None, "chat", temp.path());
-    let restore = |state: &str| -> Result<QueueEntry> {
-        Ok(serde_json::from_value(serde_json::json!({
-            "id": "restore", "kind": "restore", "name": "chat", "agent": "claude",
-            "state": state, "created_at": 0, "position": 1, "space_id": chat.id,
-            "execution": "e1",
-        }))?)
-    };
-    let (queued, starting) = (restore("queued")?, restore("starting")?);
+    let (queued, starting) = (restore(&chat, "queued")?, restore(&chat, "starting")?);
     let queue = move |method| match method {
         Method::Operation(Operation::Queue(QueueMethod::ListQueue)) => {
             Ok(Body::QueueEntries(vec![queued.clone()]))
@@ -153,7 +172,12 @@ async fn an_attach_refuses_a_restore_that_disk_protection_returns_to_the_queue()
         }
         method => anyhow::bail!("unexpected request: {method:?}"),
     };
-    let message = unnamed_attach(temp.path(), chat, Vec::new(), queue, 4, true).await?;
+    let answers = Answers {
+        queue,
+        disk: Some(reserve_unavailable()),
+        requests: 4,
+    };
+    let message = unnamed_attach(temp.path(), chat, Vec::new(), answers, true).await?;
     for expected in [
         "disk protection on hub",
         "restore",
@@ -163,5 +187,49 @@ async fn an_attach_refuses_a_restore_that_disk_protection_returns_to_the_queue()
     ] {
         assert!(message.contains(expected), "{message}");
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_attach_keeps_waiting_for_a_start_returned_without_a_disk_hold() -> Result<()> {
+    // A passing hold, such as a wait for the hub, returns the start. The
+    // attach follows the entry to its next state, here a failure. With no
+    // space recorded, no session lookup comes between the reads.
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(temp.path()), None);
+    paths.prepare()?;
+    let chat = shoal_protocol::test_support::chat("chat", None, "chat", temp.path());
+    let without_space = |state| -> Result<QueueEntry> {
+        let mut entry = restore(&chat, state)?;
+        entry.space_id = None;
+        Ok(entry)
+    };
+    let listed = [without_space("queued")?, without_space("failed")?];
+    let reads = std::sync::atomic::AtomicUsize::new(0);
+    let daemon = daemon(&paths, 3, move |method| match method {
+        Method::Operation(Operation::Queue(QueueMethod::ListQueue)) => {
+            let read = reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let entry = listed
+                .get(read)
+                .context("the attach read the queue again")?;
+            Ok((Body::QueueEntries(vec![entry.clone()]), false))
+        }
+        Method::Operation(Operation::Queue(QueueMethod::ListMachineQueue(_))) => {
+            Ok((Body::QueuesEverywhere(Vec::new()), true))
+        }
+        method => anyhow::bail!("unexpected request: {method:?}"),
+    })?;
+    let starting = without_space("starting")?;
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        crate::attach::entry_session(&paths, &starting, None),
+    )
+    .await?;
+    daemon.await??;
+    let message = result
+        .err()
+        .ok_or_else(|| anyhow::anyhow!("found a session"))?
+        .to_string();
+    assert!(message.contains("the agent exited"), "{message}");
     Ok(())
 }
