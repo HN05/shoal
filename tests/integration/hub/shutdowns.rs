@@ -90,6 +90,20 @@ fn wait_for_starts(hub: &Base, laptop: &Base, spaces: &[&str]) {
     wait_for("the hub to remove the granted starts from its pool", || {
         (pooled(hub) == 0).then_some(())
     });
+    wait_for_hub_to_list_running(hub, spaces);
+}
+
+/// The hub takes over a space its directory last listed as queued, and the
+/// laptop's reports trail its own records.
+fn wait_for_hub_to_list_running(hub: &Base, spaces: &[&str]) {
+    for id in spaces {
+        wait_for("the hub to list the agent running on the laptop", || {
+            let listed = hub.ok(&["list"]);
+            let space = (listed.as_array()?.iter())
+                .find(|space| space["id"] == *id && !space["machine"].is_null())?;
+            (space["space_state"]["agent"]["state"] == "running").then_some(())
+        });
+    }
 }
 
 fn assert_only_on_laptop(hub: &Base, laptop: &Base, id: &str, name: &str) {
