@@ -10704,6 +10704,10 @@
           "from": "parent",
           "value": "direct"
         },
+        "read_store": {
+          "from": "mode",
+          "value": "deny"
+        },
         "skills": {
           "from": "mode",
           "value": "deny"
