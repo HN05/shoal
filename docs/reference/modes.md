@@ -376,8 +376,10 @@ does the same, once config gives the mode one, such as
 
 The agent:
 
-1. finds the sub-issues wherever the issue records them, such as its body, the
-   forge's dependencies or its comments;
+1. lists the sub-issues with `shoal status i<n>/i`, after recording any the
+   issue names another way, such as in its comments, as
+   [the forge design](../design/forge.md#sub-issues) describes: on GitHub as
+   the forge's own sub-issues, elsewhere in a `## Sub-issues` section;
 2. tells you which sub-issues need a plan and leaves their plan chats to you
 3. starts each sub-issue whose plan is settled with `shoal start --issue`
 4. orders work with [blockers](queue.md#blockers) and starts children from

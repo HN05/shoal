@@ -29,6 +29,7 @@ mod repository;
 mod reviews;
 mod runs;
 mod statuses;
+mod sub_issues;
 
 use super::rest;
 

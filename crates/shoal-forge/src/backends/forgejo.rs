@@ -18,6 +18,7 @@ mod repository;
 mod reviews;
 mod runners;
 mod runs;
+mod sub_issues;
 mod support;
 pub(crate) mod threads;
 mod version;

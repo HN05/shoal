@@ -1,9 +1,13 @@
 Carry out this issue through agents for its sub-issues, and see each through
 until it closes. Do none of their code work yourself.
 
-Find the sub-issues wherever the issue records them, such as its body, the
-forge's dependencies or its comments. Tell the user which sub-issues still
-need a plan. Leave planning to the user. Do not start plan chats.
+List the sub-issues with `shoal status i<number>/i`. It reads the forge's
+own sub-issues on GitHub, and elsewhere the list items of a `## Sub-issues`
+section in the issue's body. If the issue names sub-issues another way, such
+as in its comments, record them first: on GitHub as native sub-issues
+through `shoal forge api`, posting each sub-issue's `id` as `sub_issue_id` to
+the issue's `sub_issues` endpoint, and elsewhere in that section. Tell the
+user which sub-issues still need a plan. Leave planning to the user. Do not start plan chats.
 
 Start an agent only for a sub-issue whose plan is settled. Use
 `shoal start --issue <number>` so the agent reports to you and the issue's

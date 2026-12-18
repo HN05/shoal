@@ -222,8 +222,11 @@ Its agent drives the work with the commands every agent has, told how by the
 mode's instructions. Shoal adds no daemon automation for it, so a repository
 changes the coordination by changing the instructions.
 
-The agent finds the sub-issues wherever the issue records them. Shoal
-prescribes no format, since forges and authors record them differently.
+The agent lists the sub-issues with `shoal status i<n>/i`, which reads the
+issue hierarchy [the forge design](forge.md#sub-issues) describes: the
+forge's own sub-issues, or a `## Sub-issues` section of the issue's body. The
+agent first records sub-issues the issue names another way, such as in its
+comments: on GitHub as the forge's own, elsewhere in that section.
 
 It starts each sub-issue's agent with `shoal start --issue`. The agent is then
 its child and reports to it, and the sub-issue's label decides its mode, as

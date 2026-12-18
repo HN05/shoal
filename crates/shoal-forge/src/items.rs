@@ -17,6 +17,7 @@ pub mod reference;
 pub mod retarget;
 pub mod revert;
 pub mod review;
+pub mod sub_issue;
 
 use anyhow::{Context, Result};
 use serde_json::Value;

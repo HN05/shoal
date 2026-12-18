@@ -487,6 +487,22 @@ back only those requests, never the watches and reads the others serve. A pause
 the forge puts on the whole account, such as a `Retry-After`, holds back every
 request.
 
+### Sub-issues
+
+GitHub records sub-issues natively, and Shoal reads an issue's sub-issues
+through its REST API and its parent through GraphQL. Forgejo, GitLab and
+Bitbucket have no sub-issues Shoal reads, so a parent lists its sub-issues
+in a `## Sub-issues` section of its body, one list item per sub-issue,
+bulleted or numbered, that names it first: `#12`, `owner/repo#12` or its URL. GitLab names a project
+in the same group by its name alone, as in `lib#12`. GitLab's tasks are not
+counted. The section ends at the next heading of its level or above.
+
+A child names no parent, so Shoal finds one among the issues whose bodies
+reference the child and keeps each whose section lists it. Forgejo records
+those references in the child's timeline, and GitLab in its system notes.
+Bitbucket records none, so Shoal searches the repository's issues whose
+content holds `#<number>`, which finds only parents in the same repository.
+
 ### Lists of changes
 
 For the [background poll](links.md#choosing-what-to-read), Forgejo and

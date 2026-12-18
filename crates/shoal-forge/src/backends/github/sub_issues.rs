@@ -1,0 +1,74 @@
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+
+use super::GitHub;
+use crate::{
+    items::sub_issue::SubIssues,
+    transport::{
+        account::Account,
+        api::{Request, TransportRequests},
+        backend::LoginHint,
+    },
+};
+use shoal_forge_types::{
+    ForgeRepo,
+    items::{link::LinkKind, reference::ItemRef},
+    numbers::IssueNumber,
+    raw::HttpMethod,
+};
+
+const PARENT: &str = "query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { parent { url } } }
+}";
+
+impl SubIssues for GitHub {
+    async fn list_sub_issues(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Vec<ItemRef>> {
+        let endpoint = repo.repo_endpoint(&format!("issues/{number}/sub_issues"));
+        let issues = repo.pages(account, &endpoint).await.hint_login(self)?;
+        issues.iter().map(issue_url).collect()
+    }
+
+    async fn list_parents(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Vec<ItemRef>> {
+        let request = parent_request(repo, number)?;
+        let response = repo.send(account, &request).await.hint_login(self)?;
+        parent(&response)
+            .map(Option::into_iter)
+            .map(Iterator::collect)
+    }
+}
+
+fn parent_request(repo: &ForgeRepo, number: IssueNumber) -> Result<Request> {
+    let (owner, name) = (repo.path.split_once('/')).context("a GitHub repository is owner/name")?;
+    let variables = json!({ "owner": owner, "name": name, "number": number.get() });
+    let body = json!({ "query": PARENT, "variables": variables });
+    Ok(Request::new(HttpMethod::Post, "graphql".into(), Some(body)).reading())
+}
+
+fn parent(response: &Value) -> Result<Option<ItemRef>> {
+    let issue = &response["data"]["repository"]["issue"];
+    anyhow::ensure!(!issue.is_null(), "GitHub found no such issue");
+    match issue["parent"]["url"].as_str() {
+        Some(url) => ItemRef::parse_kind(LinkKind::Issue, url).map(Some),
+        None => Ok(None),
+    }
+}
+
+fn issue_url(issue: &Value) -> Result<ItemRef> {
+    let url = issue["html_url"]
+        .as_str()
+        .context("a listed sub-issue has no URL")?;
+    ItemRef::parse_kind(LinkKind::Issue, url)
+}
+
+#[cfg(test)]
+mod tests;

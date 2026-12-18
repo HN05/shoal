@@ -19,6 +19,7 @@ mod reviews;
 mod rulesets;
 mod runners;
 mod runs;
+mod sub_issues;
 pub(crate) mod threads;
 
 use super::github_rest;
