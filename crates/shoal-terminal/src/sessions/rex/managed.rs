@@ -32,8 +32,9 @@ impl Rex {
             let directory = directory.context("missing dedicated Rex binary directory")?;
             let root = socket.parent().unwrap();
             let binary = directory.join("rex");
+            let releases = crate::managed_rex::release_dir(&binary)?.parent();
             ensure!(
-                crate::managed_rex::release_dir(&binary)?.parent() == Some(&root.join("releases")),
+                releases.is_some_and(|releases| same_directory(releases, &root.join("releases"))),
                 "invalid dedicated Rex binary directory"
             );
             return Self::managed(Endpoint {
@@ -83,4 +84,14 @@ impl Rex {
 fn managed_socket(server: &str) -> Option<&Path> {
     let socket = Path::new(server.strip_prefix("unix://").unwrap_or(server));
     (socket.is_absolute() && socket.ends_with("rex/control")).then_some(socket)
+}
+
+/// Rex resolves symlinks in the binary directory it gives a block, such as
+/// `/tmp` to `/private/tmp` on macOS, but keeps the socket path it was given.
+fn same_directory(first: &Path, second: &Path) -> bool {
+    first == second
+        || matches!(
+            (fs::canonicalize(first), fs::canonicalize(second)),
+            (Ok(first), Ok(second)) if first == second
+        )
 }

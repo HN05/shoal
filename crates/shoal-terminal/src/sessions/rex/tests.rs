@@ -408,3 +408,26 @@ fn a_dedicated_server_never_substitutes_a_personal_binary() {
         Some(Path::new("/state"))
     );
 }
+
+#[test]
+fn a_dedicated_binary_is_found_through_a_symlinked_state_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("state");
+    let releases = state.join("rex/releases/pinned");
+    std::fs::create_dir_all(&releases).unwrap();
+    let linked = root.path().join("linked");
+    std::os::unix::fs::symlink(&state, &linked).unwrap();
+    let binary = releases.join(crate::managed_rex::PROGRAM);
+    let socket = linked.join("rex/control");
+    let env = Environment::default().with([
+        ("REX_SERVER", socket.as_os_str()),
+        ("REX_BIN_DIR", binary.parent().unwrap().as_os_str()),
+    ]);
+    let server = Rex::here(&env).unwrap();
+    assert_eq!(server.program, binary);
+    let outside = root.path().join("outside/rex/releases/pinned");
+    std::fs::create_dir_all(&outside).unwrap();
+    let binary = outside.join(crate::managed_rex::PROGRAM);
+    let env = env.with([("REX_BIN_DIR", binary.parent().unwrap().as_os_str())]);
+    assert!(Rex::here(&env).is_err());
+}
