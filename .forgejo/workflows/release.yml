@@ -202,6 +202,8 @@ jobs:
               cp "$CARGO_TARGET_DIR/$target/release/$binary" "dist/$binary-$RELEASE_TAG-$platform"
             done
           done 3< ../release-targets.txt
+      - name: Add the public API's OpenRPC document
+        run: cp source/crates/shoal-rpc/openrpc.json source/dist/openrpc.json
       - name: Attach to the Forgejo release
         env:
           RELEASE_AUTOMATION_TOKEN: ${{ secrets.RELEASE_AUTOMATION_TOKEN }}

@@ -39,6 +39,9 @@ the user. A process below an agent that cleared its scope token is refused. Diag
 
 `shoal rpc --schema` prints the API's [OpenRPC](https://spec.open-rpc.org/)
 1.4 description and exits. It needs no daemon. Bindings are generated from it.
+Without Shoal installed, download the same file as `openrpc.json` from a
+[release](https://github.com/HN05/shoal/releases), such as the latest one's
+`https://github.com/HN05/shoal/releases/latest/download/openrpc.json`.
 
 ### Messages
 

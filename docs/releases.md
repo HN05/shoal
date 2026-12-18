@@ -16,7 +16,9 @@ terminal client, are built for `linux` (static musl) and `macos` on `x86_64`
 and `arm64`, each on its own platform, as
 [CI](ci.md#where-each-platform-builds) says.
 `shoal-vX.Y.Z-macos-<arch>-app.tar.gz` holds only the signed binary as a signed
-`Shoal.app`. Each platform's job attaches its files to the Forgejo release, and
+`Shoal.app`. `openrpc.json` is the [public API](design/apps.md#the-public-api)'s
+OpenRPC document as the tag commits it. Each platform's job attaches its files
+to the Forgejo release, the Linux job with the document, and
 a `SHA256SUMS` file follows once all of them are there. The same release with
 the same files is created on GitHub once the push mirror carries the tag. Both Homebrew
 taps then use their host's published checksums to install the `shoal` binary

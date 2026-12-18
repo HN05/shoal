@@ -139,6 +139,8 @@ generation step. CI checks the document and what it generates:
   and the base branch name: during 0.x, a higher minor number. A PR that
   only falls behind a base that changed the contract passes.
 
+Each release attaches the document its tag commits as `openrpc.json`.
+
 ### Wire representation
 
 The methods reuse `shoal-protocol`'s types. Where their serialization breaks

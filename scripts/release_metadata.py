@@ -109,9 +109,14 @@ def app_archive(version, platform):
     return f"shoal-v{version}-{platform}-app.tar.gz"
 
 
+# The public API's OpenRPC document as the tag commits it, under one name in
+# every release, so its latest copy has a stable download URL.
+OPENRPC_ASSET = "openrpc.json"
+
+
 def release_assets(version):
     binaries = {binary_asset(version, platform, binary)
                 for binary in BINARIES for _, platform, _, _ in release_targets()}
     apps = {app_archive(version, platform)
             for _, platform, platform_os, _ in release_targets() if platform_os == "macos"}
-    return binaries | apps
+    return binaries | apps | {OPENRPC_ASSET}
