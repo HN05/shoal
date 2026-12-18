@@ -448,14 +448,13 @@ impl Pausing {
     }
 
     /// Report that the reclaim of `pause` pushed the command's memory to
-    /// swap, leaving it `memory` bytes in RAM of the `held` it held before,
-    /// and `swapped` in swap. The readings change first, so no usage report
-    /// after the reclaim's carries older ones.
-    pub(super) fn reclaimed(&self, held: u64, (memory, swapped): (u64, u64), pause: u64) {
+    /// swap, which `freed`, leaving it `memory` bytes in RAM and `swapped`
+    /// in swap. The readings change first, so no usage report after the
+    /// reclaim's carries older ones.
+    pub(super) fn reclaimed(&self, freed: Freed, (memory, swapped): (u64, u64), pause: u64) {
         self.using.send_replace(memory);
         self.swapped.send_replace(swapped);
         let outcome = PauseOutcome::Reclaimed { memory, swapped };
-        let freed = Freed::of(held, memory);
         self.reports.send_replace(Some(PauseReport {
             pause,
             outcome,

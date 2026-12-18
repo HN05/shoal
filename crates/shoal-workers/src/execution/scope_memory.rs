@@ -182,7 +182,8 @@ impl Reclaim {
         }
         match left {
             Some((resident, swapped)) if Freed::of(bytes, resident).is_enough() => {
-                pausing.reclaimed(bytes, (resident, swapped), self.asked.pause);
+                let freed = Freed::of(bytes, resident);
+                pausing.reclaimed(freed, (resident, swapped), self.asked.pause);
             }
             Some((resident, _)) => {
                 pausing.stop_instead(self.asked, Some(Freed::of(bytes, resident)));

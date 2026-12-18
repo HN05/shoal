@@ -57,6 +57,9 @@ struct Read {
     curve: CurveReads,
     /// What the tree held in RAM at the latest read, which a pause frees.
     resident: u64,
+    /// What the run's build tools held outside its tree at the latest read,
+    /// such as booted simulators, which a pause leaves in RAM.
+    outside: u64,
     /// Whether the tree's group is stopped for higher-ranked work.
     paused: bool,
     /// How many pauses and thaws the tree has taken, which tells a settling
@@ -178,10 +181,11 @@ impl Read {
     /// of it, and its curve holds no reading while it is paused.
     fn add(&mut self, at: Duration, usage: TreeUsage, outside: u64) -> (u64, u64) {
         self.resident = usage.resident;
+        self.outside = outside;
         let memory = usage.memory.saturating_add(outside);
         if self.paused {
             self.curve.skip(at, Some(usage.cpu));
-            return (usage.resident, memory.saturating_sub(usage.resident));
+            return self.paused_hold(&usage);
         }
         self.peak = self.peak.max(memory);
         (self.curve).read(at, memory, Some(usage.cpu), usage.programs);
@@ -218,6 +222,13 @@ impl Read {
     /// Whether the pause `pause` still stands.
     fn stands(&self, pause: u64) -> bool {
         self.paused && self.pause == pause
+    }
+
+    /// What the paused run holds in RAM, the tree's resident pages and all
+    /// it holds outside the tree, and what of its tree left RAM.
+    fn paused_hold(&self, usage: &TreeUsage) -> (u64, u64) {
+        let held = usage.resident.saturating_add(self.outside);
+        (held, usage.memory.saturating_sub(usage.resident))
     }
 }
 
@@ -260,8 +271,8 @@ impl Settle {
         }
         match left {
             Some(usage) if self.freed(&usage).is_enough() => {
-                let out_of_ram = usage.memory.saturating_sub(usage.resident);
-                pausing.reclaimed(self.held, (usage.resident, out_of_ram), self.asked.pause);
+                let freed = self.freed(&usage);
+                pausing.reclaimed(freed, read.paused_hold(&usage), self.asked.pause);
             }
             Some(usage) => {
                 let freed = self.freed(&usage);

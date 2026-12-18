@@ -534,6 +534,14 @@ group held left RAM, within ten seconds. Protection on macOS answers only
 critical pressure, and an overrun pauses only for memory in use past its stop
 level, so only higher-ranked work pauses commands there.
 
+A compressed page still takes the RAM it compresses to until macOS swaps it
+out, and the resident size counts none of it. A process's compressed bytes
+take its task port to read, which the wrapper does not hold. So a pause on
+macOS overstates what it freed by what the compressor keeps, and the paused
+command counts at less than it holds until its pages reach swap. What a run
+holds outside its group, such as the simulators an `xcodebuild` run boots,
+takes no `SIGSTOP` and counts as held in RAM all through the pause.
+
 A pause stops the command instead where it frees too little:
 
 - the machine has no room for what the command holds, as beside a zram

@@ -243,7 +243,8 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
         pauses: Arc::new(AtomicU64::new(3)),
         stops: false,
     };
-    pausing.reclaimed(6 << 30, (1 << 30, 5 << 30), pausing.pause());
+    let freed = Freed::of(6 << 30, 1 << 30);
+    pausing.reclaimed(freed, (1 << 30, 5 << 30), pausing.pause());
     // A usage report the holder sends from now on carries the reclaim's
     // readings, and the report names the pause it served.
     assert_eq!(*using_now.borrow(), 1 << 30);

@@ -144,7 +144,7 @@ fn a_tree_that_does_not_freeze_never_stops_its_group() {
 }
 
 #[test]
-fn a_paused_tree_holds_only_what_stays_in_ram_and_adds_no_peak() {
+fn a_paused_tree_holds_what_stays_in_ram_and_adds_no_peak() {
     let usage = TreeUsage {
         memory: 8 << 30,
         resident: 2 << 30,
@@ -155,8 +155,9 @@ fn a_paused_tree_holds_only_what_stays_in_ram_and_adds_no_peak() {
         ..Read::default()
     };
     assert_eq!(
-        read.add(Duration::from_secs(1), usage.clone(), 0),
-        (2 << 30, 6 << 30)
+        read.add(Duration::from_secs(1), usage.clone(), 1 << 30),
+        (3 << 30, 6 << 30),
+        "what the run holds outside its tree stays in RAM"
     );
     assert_eq!(read.peak, 0);
     read.paused = false;
