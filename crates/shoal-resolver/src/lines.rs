@@ -27,15 +27,10 @@ pub async fn status_lines(
     selectors: &[Query],
     page: &Page,
 ) -> Result<StatusLines> {
-    if let Some(line) = task_line(daemon, caller, selectors).await? {
-        return Ok(StatusLines {
-            lines: vec![line],
-            total: 1,
-            next: None,
-            partial: Vec::new(),
-        });
-    }
-    let mut paged = sets::paged(daemon, caller, context, selectors, page).await?;
+    let mut paged = match sets::paged(daemon, caller, context, selectors, page).await {
+        Ok(paged) => paged,
+        Err(refusal) => return task_line(daemon, caller, selectors, refusal).await,
+    };
     let graph = match paged.graph {
         Some(graph) => graph,
         None => {
@@ -67,17 +62,18 @@ pub async fn status_lines(
 }
 
 /// The line of the task's space that `selectors` name as their one
-/// selector; none for any other selectors, which resolve as sets do.
+/// selector, which sets refuse; `refusal` for any other selectors.
 async fn task_line(
     daemon: &dyn Daemon,
     caller: &Caller,
     selectors: &[Query],
-) -> Result<Option<StatusLine>> {
+    refusal: anyhow::Error,
+) -> Result<StatusLines> {
     let [Query::One(selector @ Selector::Space(number))] = selectors else {
-        return Ok(None);
+        return Err(refusal);
     };
     let Some(task) = daemon.spaces().task(*number).await? else {
-        return Ok(None);
+        return Err(refusal);
     };
     let message = format!("{selector} is not a space you read");
     daemon
@@ -89,10 +85,15 @@ async fn task_line(
         task: task.task,
         status: task.status,
     };
-    Ok(Some(StatusLine {
-        selector: *selector,
-        line: Line::Task(line),
-    }))
+    Ok(StatusLines {
+        lines: vec![StatusLine {
+            selector: *selector,
+            line: Line::Task(line),
+        }],
+        total: 1,
+        next: None,
+        partial: Vec::new(),
+    })
 }
 
 pub(crate) struct Describing<'a> {
