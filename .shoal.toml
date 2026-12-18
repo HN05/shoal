@@ -24,6 +24,15 @@ watch_merge_runs = true
 [ci]
 cancel_on_conflict = true
 
+[review]
+unit = "commit"
+
+[triggers.review]
+on = "pull_request"
+label = "review"
+consume = true
+mode = "review"
+
 [resources.main-broken]
 capacity = 1
 reason = "Searching for and opening the issue for a break of main, one agent at a time"
