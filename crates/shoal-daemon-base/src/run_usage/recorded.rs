@@ -10,30 +10,31 @@ use crate::time::UnixTime;
 
 /// A key's runs, the earliest first.
 #[derive(Deserialize)]
-pub(super) struct Fixture {
-    pub(super) runs: Vec<RecordedRun>,
+pub struct Fixture {
+    pub runs: Vec<FixtureRun>,
 }
 
 impl Fixture {
     /// The runs of the repository's `test` command on one machine.
-    pub(super) fn test_runs() -> Self {
+    pub fn test_runs() -> Self {
         let fixture = include_str!("../../tests/fixtures/test_curves.json");
         serde_json::from_str(fixture).expect("a fixture of run_curves.py")
     }
 }
 
 #[derive(Deserialize)]
-pub(super) struct RecordedRun {
-    ended_at: UnixTime,
-    pub(super) whole: bool,
-    pub(super) oom_killed: bool,
-    pub(super) peak_memory: u64,
-    duration: u64,
-    pub(super) curve: Curve,
+pub struct FixtureRun {
+    pub ended_at: UnixTime,
+    pub whole: bool,
+    pub oom_killed: bool,
+    pub peak_memory: u64,
+    /// In seconds.
+    pub duration: u64,
+    pub curve: Curve,
 }
 
-impl RecordedRun {
-    pub(super) fn usage(&self) -> RunUsage {
+impl FixtureRun {
+    pub fn usage(&self) -> RunUsage {
         RunUsage {
             ended_at: self.ended_at,
             peak_memory: self.peak_memory,

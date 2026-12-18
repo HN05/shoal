@@ -7,7 +7,7 @@ use shoal_curves::{Cpu, Forecast, Programs, READ_STEP, Reading, Step};
 use shoal_protocol::runs::CommandKey;
 
 use super::*;
-use crate::run_usage::recorded::{Fixture, RecordedRun};
+use crate::run_usage::recorded::{Fixture, FixtureRun};
 use crate::run_usage::{expected_memory, record_run};
 
 /// What one run's replay predicted at each step it predicted: the cost
@@ -50,7 +50,7 @@ fn reading(index: usize, step: &Step) -> Reading {
 
 /// `run`'s curve read step by step through `forecast`, counted within
 /// `estimate`.
-fn replay_run(mut forecast: Forecast, estimate: Estimate, run: &RecordedRun) -> Replayed {
+fn replay_run(mut forecast: Forecast, estimate: Estimate, run: &FixtureRun) -> Replayed {
     let steps: Vec<(usize, &Step)> = (run.curve.steps().iter().enumerate())
         .filter_map(|(index, step)| Some((index, step.as_ref()?)))
         .collect();

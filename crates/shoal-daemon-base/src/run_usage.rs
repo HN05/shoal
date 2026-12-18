@@ -31,8 +31,8 @@ mod job_model;
 use job_model::uncleared_stops;
 mod jobs;
 mod lower_bounds;
-#[cfg(test)]
-mod recorded;
+#[cfg(any(test, feature = "test-support"))]
+pub mod recorded;
 pub use calibration::{COVERED, overrun_bound};
 use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use curves::{Predicted, earlier_curves, earlier_shortfalls, predicted};
