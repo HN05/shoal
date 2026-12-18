@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
+use shoal_curves::Profile;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_schedule::stopping::{Stop, StopOrder, Work};
 
@@ -199,7 +200,7 @@ pub(crate) const SHOWS_SIZE: Duration = Duration::from_secs(60);
 
 /// An admitted command as higher-ranked work weighs giving its memory
 /// back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommandGiver {
     gives: Gives,
     ends_in: Option<Duration>,
@@ -234,38 +235,41 @@ impl CommandGiver {
             false => band,
         };
         Giver {
+            work: Giving::Run(id.clone()),
+            band,
+            cost: self.gives.beside_margin.clone(),
             margin: self.gives.margin,
             ends_in: self.ends_in,
             settling: self.settling,
-            ..Giver::new(Giving::Run(id.clone()), band, self.gives.beside_margin)
         }
     }
 }
 
-/// What a command gives back: beside its margin, and of the margin it has
-/// yet to use, which the running builds' pooled reserve holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a command gives back: beside its margin, in each step ahead, and
+/// of the margin it has yet to use, which the running builds' pooled
+/// reserve holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Gives {
-    pub(crate) beside_margin: u64,
+    pub(crate) beside_margin: Profile,
     pub(crate) margin: u64,
 }
 
 /// What the admitted command `run` gives back by a pause or a stop: what
-/// it holds and has yet to use while it runs, and what stays in RAM once
-/// paused. A command whose pause has yet to show what its reclaim freed
-/// gives nothing more meanwhile.
+/// it holds and has yet to use while it runs, in each step as its curve
+/// predicts, and what stays in RAM once paused. A command whose pause has
+/// yet to show what its reclaim freed gives nothing more meanwhile.
 pub(crate) fn command_gives(run: &RunningMeasured) -> Option<Gives> {
     match run.pause {
         PauseState::Running => {
             let margin = capacity::unused_margin(run.expected, run.margin, run.using);
             Some(Gives {
-                beside_margin: run.expected.max(run.using) - margin,
+                beside_margin: run.usage().map(|bytes| bytes.saturating_sub(margin)),
                 margin,
             })
         }
         PauseState::Reclaiming { .. } => None,
         PauseState::Paused { .. } => Some(Gives {
-            beside_margin: run.using,
+            beside_margin: Profile::flat(run.using),
             margin: 0,
         }),
     }

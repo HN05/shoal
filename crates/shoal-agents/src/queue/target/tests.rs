@@ -5,6 +5,20 @@ use std::time::Duration;
 
 const GIB: u64 = 1 << 30;
 
+fn flat(bytes: u64) -> Profile {
+    Profile::flat(bytes)
+}
+
+/// A budget of `free` memory, less `deficit`, and what the `givers` hold.
+fn budget_of((free, deficit): (u64, u64), givers: Vec<Giver>) -> Budget {
+    let room = BudgetRoom {
+        free,
+        deficit,
+        ..BudgetRoom::default()
+    };
+    Budget::new(&room, givers)
+}
+
 fn band(priority: Priority, tier: Tier) -> Band {
     Band::Ranked { priority, tier }
 }
@@ -34,24 +48,24 @@ fn agent(id: &str, band: Band, cost: u64) -> Giver {
 
 #[test]
 fn a_higher_band_takes_the_memory_of_lower_ranked_givers() {
-    let mut budget = Budget::new((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
+    let mut budget = budget_of((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
     // As admission, a claim needs more than its cost left.
-    let mut budget = Budget::new((4 * GIB, 0), Vec::new());
+    let mut budget = budget_of((4 * GIB, 0), Vec::new());
     assert_eq!(budget.claim(checking(), 4 * GIB), Err(4 * GIB));
 }
 
 #[test]
 fn work_of_one_band_never_takes_memory_from_running_work() {
-    let mut budget = Budget::new((GIB, 0), vec![run("build", checking(), 8 * GIB)]);
+    let mut budget = budget_of((GIB, 0), vec![run("build", checking(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
     assert_eq!(displaced(budget), []);
 }
 
 #[test]
 fn work_that_does_not_fit_leaves_its_memory_to_lower_ranked_work() {
-    let mut budget = Budget::new((2 * GIB, 0), vec![run("build", finishing(), 4 * GIB)]);
+    let mut budget = budget_of((2 * GIB, 0), vec![run("build", finishing(), 4 * GIB)]);
     assert_eq!(budget.claim(checking(), 20 * GIB), Err(6 * GIB));
     assert_eq!(budget.claim(finishing(), GIB), Ok(()));
     assert_eq!(displaced(budget), []);
@@ -64,7 +78,7 @@ fn of_one_band_the_giver_that_loses_least_goes_first() {
         agent("idle", finishing(), 2 * GIB),
         run("build", finishing(), 2 * GIB),
     ];
-    let mut budget = Budget::new((0, 0), givers);
+    let mut budget = budget_of((0, 0), givers);
     assert_eq!(budget.claim(checking(), GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Agent("idle".into())]);
 }
@@ -74,7 +88,7 @@ fn a_higher_band_takes_back_what_a_lower_claim_left_placed() {
     // A schedule put the new launch first; it placed the started build.
     let started = band(Priority::NORMAL, Tier::Started);
     let new = band(Priority::NORMAL, Tier::New);
-    let mut budget = Budget::new((GIB, 0), vec![run("build", started, 4 * GIB)]);
+    let mut budget = budget_of((GIB, 0), vec![run("build", started, 4 * GIB)]);
     assert_eq!(budget.claim(new, 6 * GIB), Err(GIB));
     assert_eq!(budget.claim(finishing(), 4 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
@@ -85,7 +99,7 @@ fn the_first_start_takes_back_what_a_lower_claim_left_placed() {
     // A lower claim that did not fit placed the idle agent first.
     let started = band(Priority::NORMAL, Tier::Started);
     let new = band(Priority::NORMAL, Tier::New);
-    let mut budget = Budget::new((GIB, 0), vec![agent("idle", started, 8 * GIB)]);
+    let mut budget = budget_of((GIB, 0), vec![agent("idle", started, 8 * GIB)]);
     assert_eq!(budget.claim(new, 20 * GIB), Err(GIB));
     // The first command, too large for all of it, takes it anyway.
     assert_eq!(budget.claim(finishing(), 10 * GIB), Err(GIB));
@@ -204,19 +218,19 @@ fn a_displacement_answers_only_to_claims_of_a_higher_band() {
 #[test]
 fn reservations_past_what_is_free_count_against_the_givers() {
     // 9 GiB of the command's 10 GiB is yet to use, 8 GiB more than is free.
-    let mut budget = Budget::new((0, 8 * GIB), vec![run("build", finishing(), 10 * GIB)]);
+    let mut budget = budget_of((0, 8 * GIB), vec![run("build", finishing(), 10 * GIB)]);
     assert_eq!(budget.claim(checking(), 9 * GIB), Err(2 * GIB));
     assert_eq!(displaced(budget), []);
 }
 
 #[test]
 fn free_memory_goes_to_waiting_work_before_any_giver_falls_out() {
-    let mut budget = Budget::new((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
+    let mut budget = budget_of((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 3 * GIB), Ok(()));
     assert_eq!(displaced(budget), []);
     // Admission needs more than a claim's cost free, which taking all the
     // free memory leaves only once the giver falls out.
-    let mut budget = Budget::new((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
+    let mut budget = budget_of((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 4 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
 }
@@ -267,7 +281,7 @@ proptest::proptest! {
         givers in givers(),
         claims in proptest::collection::vec((bands(), 0..8u64), 0..6),
     ) {
-        let mut budget = Budget::new((free * GIB, deficit * GIB), givers.clone());
+        let mut budget = budget_of((free * GIB, deficit * GIB), givers.clone());
         let granted: Vec<(Band, u64)> = (claims.into_iter())
             .filter(|(band, cost)| budget.claim(*band, cost * GIB).is_ok())
             .map(|(band, cost)| (band, cost * GIB))
@@ -275,9 +289,9 @@ proptest::proptest! {
         let displaced = displaced(budget);
         let kept = (givers.iter())
             .filter(|giver| !displaced.contains(&giver.work))
-            .map(|giver| giver.cost);
+            .map(|giver| giver.cost.highest());
         let used = (granted.iter().map(|(_, cost)| *cost)).chain(kept).sum::<u64>();
-        let held: u64 = givers.iter().map(|giver| giver.cost).sum();
+        let held: u64 = givers.iter().map(|giver| giver.cost.highest()).sum();
         proptest::prop_assert!(used <= free * GIB + held);
         for gone in givers.iter().filter(|giver| displaced.contains(&giver.work)) {
             proptest::prop_assert!(
@@ -293,7 +307,7 @@ fn a_won_claim_displaces_only_what_it_takes_back() {
     let low = band(Priority::LOW, Tier::New);
     let urgent = band(Priority::URGENT, Tier::New);
     let gib = 1 << 30;
-    let beside_an_agent = Budget::new((2 * gib, 0), vec![agent("idle", low, 4 * gib)]);
+    let beside_an_agent = budget_of((2 * gib, 0), vec![agent("idle", low, 4 * gib)]);
     assert_eq!(
         beside_an_agent.claim_displaces((urgent, (gib).into()), None, false),
         Ok(false)
@@ -316,7 +330,7 @@ fn a_won_claim_displaces_only_what_it_takes_back() {
             .claim_displaces((urgent, (8 * gib).into()), None, false)
             .is_err()
     );
-    let empty = Budget::new((2 * gib, 0), Vec::new());
+    let empty = budget_of((2 * gib, 0), Vec::new());
     assert_eq!(
         empty.claim_displaces((urgent, (4 * gib).into()), None, true),
         Ok(false)
@@ -335,7 +349,7 @@ fn ending(ends_in: Duration) -> Giver {
 
 #[test]
 fn a_run_near_its_end_is_not_paused_for_longer_work() {
-    let mut budget = Budget::new((GIB, 0), vec![ending(MINUTE)]);
+    let mut budget = budget_of((GIB, 0), vec![ending(MINUTE)]);
     budget.guard(Some(10 * MINUTE));
 
     assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
@@ -344,7 +358,7 @@ fn a_run_near_its_end_is_not_paused_for_longer_work() {
 
 #[test]
 fn a_run_far_from_its_end_gives_way_to_shorter_work() {
-    let mut budget = Budget::new((GIB, 0), vec![ending(30 * MINUTE)]);
+    let mut budget = budget_of((GIB, 0), vec![ending(30 * MINUTE)]);
     budget.guard(Some(10 * MINUTE));
 
     assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
@@ -353,11 +367,11 @@ fn a_run_far_from_its_end_gives_way_to_shorter_work() {
 
 #[test]
 fn an_agent_never_pauses_a_run_whose_end_is_predicted() {
-    let mut budget = Budget::new((GIB, 0), vec![ending(30 * MINUTE)]);
+    let mut budget = budget_of((GIB, 0), vec![ending(30 * MINUTE)]);
     budget.guard(None);
 
     assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
-    let mut unknown = Budget::new((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
+    let mut unknown = budget_of((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     unknown.guard(None);
     assert_eq!(
         unknown.claim(checking(), 6 * GIB),
@@ -372,7 +386,7 @@ fn a_run_too_young_to_have_shown_its_size_is_never_paused() {
         settling: true,
         ..run("build", finishing(), 8 * GIB)
     };
-    let mut budget = Budget::new((GIB, 0), vec![young]);
+    let mut budget = budget_of((GIB, 0), vec![young]);
     budget.guard(Some(10 * MINUTE));
 
     assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
@@ -385,7 +399,7 @@ fn a_guarded_run_keeps_its_memory_from_every_later_claim() {
         ends_in: Some(MINUTE),
         ..run("build", band(Priority::LOW, Tier::New), 8 * GIB)
     };
-    let mut budget = Budget::new((GIB, 0), vec![near]);
+    let mut budget = budget_of((GIB, 0), vec![near]);
     assert_eq!(budget.claim(finishing(), GIB / 2), Ok(()));
     budget.guard(Some(10 * MINUTE));
 
@@ -397,7 +411,7 @@ fn a_guarded_run_keeps_its_memory_from_every_later_claim() {
 fn a_claim_that_does_not_fit_leaves_the_runs_it_kept_to_later_claims() {
     // An agent's claim keeps the run due in 30 minutes but does not fit;
     // a 10-minute build after it takes the run's memory.
-    let mut budget = Budget::new((GIB, 0), vec![ending(30 * MINUTE)]);
+    let mut budget = budget_of((GIB, 0), vec![ending(30 * MINUTE)]);
 
     assert_eq!(budget.claim_guarded(checking(), 20 * GIB, None), Err(GIB));
     assert_eq!(
@@ -416,7 +430,7 @@ fn a_won_claim_that_swaps_which_giver_falls_out_displaces() {
         band(Priority::URGENT, Tier::New),
     );
     let givers = vec![run("large", normal, 4 * GIB), run("small", low, GIB)];
-    let mut budget = Budget::new((2 * GIB, 0), givers);
+    let mut budget = budget_of((2 * GIB, 0), givers);
     assert_eq!(budget.claim(between, 2 * GIB), Ok(()));
     assert_eq!(displaced(budget.clone()), vec![Giving::Run("small".into())]);
     assert_eq!(
@@ -436,7 +450,7 @@ fn givers_together_release_all_their_margins_free_of_the_pool() {
         ..run(id, finishing(), GIB)
     };
     let pool = crate::capacity::pooled_margin([6 * GIB, 6 * GIB]);
-    let budget = || Budget::new((GIB, 0), vec![with_margin("a"), with_margin("b")]).pooled(pool);
+    let budget = || budget_of((GIB, 0), vec![with_margin("a"), with_margin("b")]).pooled(pool);
 
     let mut both = budget();
     assert_eq!(both.claim(checking(), 9 * GIB), Ok(()));
@@ -462,13 +476,16 @@ fn a_claim_that_displaces_a_giver_reserves_its_margin_beside_what_stays() {
         margin: 6 * GIB,
         ..run("build", finishing(), GIB)
     };
-    let budget = |free| Budget::new((free, 0), vec![giver.clone()]).pooled(6 * GIB);
+    let budget = |free| budget_of((free, 0), vec![giver.clone()]).pooled(6 * GIB);
     let cost = Cost {
-        central: 3 * GIB,
+        central: flat(3 * GIB),
         margin: 6 * GIB,
     };
 
-    assert_eq!(budget(2 * GIB).claim(checking(), cost), Err(9 * GIB));
+    assert_eq!(
+        budget(2 * GIB).claim(checking(), cost.clone()),
+        Err(9 * GIB)
+    );
 
     let mut fits = budget(3 * GIB);
     assert_eq!(fits.claim(checking(), cost), Ok(()));
@@ -481,13 +498,157 @@ fn a_claim_that_displaces_a_giver_reserves_its_margin_beside_what_stays() {
 #[test]
 fn claims_of_one_pass_pool_their_margins() {
     let cost = Cost {
-        central: 3 * GIB,
+        central: flat(3 * GIB),
         margin: 6 * GIB,
     };
     let both = |free| {
-        let mut budget = Budget::new((free, 0), Vec::new()).pooled(0);
-        budget.claim(checking(), cost).is_ok() && budget.claim(checking(), cost).is_ok()
+        let mut budget = budget_of((free, 0), Vec::new()).pooled(0);
+        budget.claim(checking(), cost.clone()).is_ok()
+            && budget.claim(checking(), cost.clone()).is_ok()
     };
     assert!(!both(14 * GIB));
     assert!(both(15 * GIB));
+}
+
+fn curve(steps: &[u64], after: u64) -> Profile {
+    Profile::new(steps.iter().map(|gib| gib * GIB).collect(), after * GIB)
+}
+
+/// A budget of `free` memory, where the running work's curves leave
+/// `relief` beyond its reservations and claims may run past what is left
+/// by `allowance`.
+fn budget_over_time(free: u64, relief: Profile, allowance: Overrun) -> Budget {
+    let room = BudgetRoom {
+        free,
+        relief,
+        allowance,
+        ..BudgetRoom::default()
+    };
+    Budget::new(&room, Vec::new())
+}
+
+#[test]
+fn a_build_fits_where_a_running_builds_curve_falls_before_its_own_peak() {
+    // A running build holds 10 GiB more for a minute, then ends.
+    let relief = curve(&[0; 6], 10);
+    let mut budget = budget_over_time(4 * GIB, relief.clone(), Overrun::default());
+    // The waiting build needs 2 GiB at first and 12 GiB once the other ended.
+    assert_eq!(budget.claim(checking(), curve(&[2; 6], 12)), Ok(()));
+    let mut peaks = budget_over_time(4 * GIB, relief, Overrun::default());
+    assert_eq!(peaks.claim(checking(), 12 * GIB), Err(4 * GIB));
+}
+
+#[test]
+fn a_claim_runs_past_what_is_left_only_within_the_allowance() {
+    let allowance = Overrun {
+        bytes: 2 * GIB,
+        steps: 3,
+    };
+    let briefly = curve(&[1, 5, 5, 5, 1], 1);
+    assert_eq!(
+        budget_over_time(4 * GIB, Profile::default(), allowance).claim(checking(), briefly.clone()),
+        Ok(())
+    );
+    let too_long = curve(&[1, 5, 5, 5, 5, 1], 1);
+    assert_eq!(
+        budget_over_time(4 * GIB, Profile::default(), allowance)
+            .claim(checking(), too_long.clone()),
+        Err(4 * GIB)
+    );
+    let too_far = curve(&[1, 6, 1], 1);
+    assert_eq!(
+        budget_over_time(4 * GIB, Profile::default(), allowance).claim(checking(), too_far.clone()),
+        Err(4 * GIB)
+    );
+    let for_good = curve(&[1], 5);
+    assert_eq!(
+        budget_over_time(4 * GIB, Profile::default(), allowance)
+            .claim(checking(), for_good.clone()),
+        Err(4 * GIB)
+    );
+    let without = Overrun::default();
+    assert_eq!(
+        budget_over_time(4 * GIB, Profile::default(), without).claim(checking(), briefly.clone()),
+        Err(4 * GIB)
+    );
+}
+
+fn profiles() -> impl proptest::strategy::Strategy<Value = Profile> {
+    use proptest::prelude::*;
+    (proptest::collection::vec(0..8u64, 0..6), 0..8u64)
+        .prop_map(|(steps, after)| curve(&steps, after))
+}
+
+/// The bands claimed, the givers that fall out and what is left beside the
+/// running work as `budget` takes each of `claims`.
+fn outcome(mut budget: Budget, claims: &[(Band, Profile)]) -> (Vec<bool>, i128, Vec<Giving>) {
+    let granted = (claims.iter())
+        .map(|(band, cost)| budget.claim(*band, cost.clone()).is_ok())
+        .collect();
+    (granted, budget.kept_free(), displaced(budget))
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A curve that holds the same in every step decides as the flat
+    /// count it holds does.
+    #[test]
+    fn a_flat_curve_decides_as_its_flat_count(
+        free in 0..8u64,
+        deficit in 0..8u64,
+        givers in givers(),
+        claims in proptest::collection::vec((bands(), 0..8u64, 0..6usize), 0..6),
+    ) {
+        let flat_claims: Vec<(Band, Profile)> = (claims.iter())
+            .map(|(band, cost, _)| (*band, flat(cost * GIB)))
+            .collect();
+        let stepped: Vec<(Band, Profile)> = (claims.iter())
+            .map(|(band, cost, steps)| (*band, curve(&vec![*cost; *steps], *cost)))
+            .collect();
+        let room = (free * GIB, deficit * GIB);
+        proptest::prop_assert_eq!(
+            outcome(budget_of(room, givers.clone()), &flat_claims),
+            outcome(budget_of(room, givers), &stepped)
+        );
+    }
+
+    /// More running or waiting work never lets a claim fit that did not.
+    #[test]
+    fn more_work_never_makes_a_claim_fit(
+        free in 0..16u64,
+        relief in profiles(),
+        more in profiles(),
+        claim in profiles(),
+    ) {
+        let room = |relief: Profile| budget_over_time(free * GIB, relief, Overrun::default());
+        let alone = room(relief.clone()).claim(checking(), claim.clone()).is_ok();
+        let mut beside_waiting = room(relief.clone());
+        let _ = beside_waiting.claim(checking(), more.clone());
+        let beside_waiting = beside_waiting.claim(checking(), claim.clone()).is_ok();
+        let less_relief = relief.map(|bytes| bytes.saturating_sub(more.highest()));
+        let beside_running = room(less_relief).claim(checking(), claim.clone()).is_ok();
+        proptest::prop_assert!(alone || !beside_waiting, "fit only beside {more:?}");
+        proptest::prop_assert!(alone || !beside_running, "fit only beside less relief");
+    }
+
+    /// What the granted claims hold in any step stays below the room.
+    #[test]
+    fn granted_claims_stay_within_the_room_in_every_step(
+        free in 0..16u64,
+        relief in profiles(),
+        claims in proptest::collection::vec(profiles(), 0..6),
+    ) {
+        let mut budget = budget_over_time(free * GIB, relief.clone(), Overrun::default());
+        let granted: Vec<&Profile> = (claims.iter())
+            .filter(|claim| budget.claim(checking(), (*claim).clone()).is_ok())
+            .collect();
+        for step in 0..8 {
+            let held: u64 = granted.iter().map(|claim| claim.at(step)).sum();
+            proptest::prop_assert!(
+                held < free * GIB + relief.at(step) || granted.is_empty(),
+                "{held} in step {step} of {granted:?}"
+            );
+        }
+    }
 }

@@ -18,6 +18,7 @@ fn oneshot(id: &str, repository: &str, kind: MeasuredKind) -> WaitingOneShot {
         requested_at: crate::time::UnixTime::from_seconds(0),
         after_stop: false,
         resume: false,
+        profile: None,
     }
 }
 

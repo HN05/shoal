@@ -2,6 +2,7 @@
 //! running and waiting work take in rank order. Waiting work that fits may
 //! start, and running work that does not gives its memory back.
 //! `docs/design/queue.md` gives the rules and why.
+use shoal_curves::Profile;
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::rank::Band;
 use std::{
@@ -11,7 +12,9 @@ use std::{
 
 use reserve::Reserve;
 
+mod left;
 mod reserve;
+pub use left::{Left, Overrun};
 
 /// Running work that gives its memory back when it falls out of the target
 /// set.
@@ -19,8 +22,9 @@ mod reserve;
 pub struct Giver {
     pub work: Giving,
     pub band: Band,
-    /// What it holds now and has yet to use, beside its margin.
-    pub cost: u64,
+    /// What it holds now and has yet to use, beside its margin, in each
+    /// step ahead.
+    pub cost: Profile,
     /// What it has yet to use of its margin, which the running builds'
     /// pooled reserve holds: giving its memory back frees only what that
     /// releases of the pool.
@@ -39,7 +43,7 @@ impl Giver {
         Self {
             work,
             band,
-            cost,
+            cost: Profile::flat(cost),
             margin: 0,
             ends_in: None,
             settling: false,
@@ -67,13 +71,13 @@ pub enum Giving {
     Run(QueueEntryId),
 }
 
-/// The memory the target set has left, as admission walks the waiting
-/// entries in rank order.
+/// The memory the target set has left in each step ahead, as admission
+/// walks the waiting entries in rank order.
 #[derive(Debug, Clone)]
 pub struct Budget {
     /// What is left for waiting work, below nothing once givers took more
     /// than the budget held, which only an overrun from before allows.
-    left: i128,
+    left: Left,
     /// The overrun of running work's reservations past the free memory,
     /// which givers keep as they ran with it, and no waiting work gets.
     overrun: i128,
@@ -81,6 +85,8 @@ pub struct Budget {
     /// per claim, as it needs more than an estimate free; givers placed
     /// after them leave these too.
     headroom: i128,
+    /// How far the claims of waiting work may run past what is left.
+    allowance: Overrun,
     /// The givers not yet placed, the next first.
     givers: std::collections::VecDeque<Giver>,
     /// The givers that keep their memory so far, in the order placed.
@@ -94,43 +100,54 @@ pub struct Budget {
     reserve: Reserve,
 }
 
-/// What a claim takes of the target set: its central prediction, and the
-/// margin it adds to the reserve's pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a claim takes of the target set: its central prediction in each
+/// step ahead, and the margin it adds to the reserve's pool.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cost {
-    pub central: u64,
+    pub central: Profile,
     pub margin: u64,
 }
 
 impl From<u64> for Cost {
     fn from(bytes: u64) -> Self {
-        Self {
-            central: bytes,
-            margin: 0,
-        }
+        Profile::flat(bytes).into()
     }
 }
 
-/// The sum of `givers`' costs beside their margins.
-fn costs<'a>(givers: impl IntoIterator<Item = &'a Giver>) -> i128 {
-    (givers.into_iter())
-        .map(|giver| i128::from(giver.cost))
-        .sum()
+impl From<Profile> for Cost {
+    fn from(central: Profile) -> Self {
+        Self { central, margin: 0 }
+    }
+}
+
+/// What the target set fills: the `free` memory, the `deficit` by which
+/// running work's reservations pass what is free, what the running work's
+/// predicted curves leave beyond its reservations in each step ahead,
+/// `relief`, and how far waiting work may run past what is left,
+/// `allowance`.
+#[derive(Debug, Clone, Default)]
+pub struct BudgetRoom {
+    pub free: u64,
+    pub deficit: u64,
+    pub relief: Profile,
+    pub allowance: Overrun,
 }
 
 impl Budget {
-    /// A budget of the `free` memory, less the `deficit` by which running
-    /// work's reservations pass what is free, and what the `givers`, in
-    /// stop order, hold. Of the givers of one band, those that lose least
-    /// by a stop give their memory back first.
-    pub fn new((free, deficit): (u64, u64), mut givers: Vec<Giver>) -> Self {
-        let held = costs(&givers);
+    /// A budget of `room` and what the `givers`, in stop order, hold. Of
+    /// the givers of one band, those that lose least by a stop give their
+    /// memory back first.
+    pub fn new(room: &BudgetRoom, mut givers: Vec<Giver>) -> Self {
+        let mut left = Left::flat(i128::from(room.free) - i128::from(room.deficit));
+        left.add(&room.relief);
+        givers.iter().for_each(|giver| left.add(&giver.cost));
         givers.reverse();
         givers.sort_by_key(|giver| std::cmp::Reverse(giver.band));
         Self {
-            left: i128::from(free) + held - i128::from(deficit),
-            overrun: i128::from(deficit),
+            left,
+            overrun: i128::from(room.deficit),
             headroom: 0,
+            allowance: room.allowance,
             givers: givers.into(),
             placed: Vec::new(),
             kept: Vec::new(),
@@ -145,7 +162,7 @@ impl Budget {
     pub fn pooled(mut self, pool: u64) -> Self {
         let givers = self.givers.iter().map(|giver| giver.margin);
         self.reserve = Reserve::without(pool, givers);
-        self.left += self.reserve.spare();
+        self.left.add_flat(self.reserve.spare());
         self
     }
 
@@ -178,7 +195,9 @@ impl Budget {
         let (kept, givers): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.givers).into_iter())
             .partition(|giver| giver.guarded(runs_for));
         self.givers = givers.into();
-        self.left -= costs(&kept) + self.reserve.add(kept.iter().map(|giver| giver.margin));
+        kept.iter().for_each(|giver| self.left.sub(&giver.cost));
+        let margins = self.reserve.add(kept.iter().map(|giver| giver.margin));
+        self.left.add_flat(-margins);
         self.kept.extend(kept);
         let (kept, placed): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.placed).into_iter())
             .partition(|giver| giver.guarded(runs_for));
@@ -188,25 +207,39 @@ impl Budget {
 
     /// Take `cost` for a waiting entry of `band`, after the givers of its
     /// band and above, which work of its band never takes memory from. As
-    /// admission, it needs more than `cost` left. A schedule may put a
-    /// lower band first, so a claim takes back what givers below its band
-    /// kept, where that lets it fit. Fails with what is left when it does
-    /// not fit, so lower-ranked work may take that.
+    /// admission, it needs more than `cost` left in every step, or no less
+    /// than the allowance lets it. A schedule may put a lower band first,
+    /// so a claim takes back what givers below its band kept, where that
+    /// lets it fit. Fails with the least left in a step when it does not
+    /// fit, so lower-ranked work may take that.
     pub fn claim(&mut self, band: Band, cost: impl Into<Cost>) -> Result<(), u64> {
         let cost = cost.into();
         self.place_givers(|giver| giver.band >= band);
-        if self.needs(cost) >= self.left && !self.take_back(band, cost) {
+        if !self.fits(&cost) && !self.take_back(band, &cost) {
             return Err(self.left());
         }
-        self.left -= i128::from(cost.central) + self.reserve.add([cost.margin]);
+        self.take(&cost);
         self.headroom += 1;
         Ok(())
     }
 
-    /// What `cost` takes of what is left, its margin beside what the
-    /// reserve holds now.
-    fn needs(&self, cost: Cost) -> i128 {
-        i128::from(cost.central) + self.reserve.cost_of([cost.margin])
+    /// What `cost` takes of what is left in each step, its margin beside
+    /// what the reserve holds now.
+    fn needs(&self, cost: &Cost) -> Profile {
+        let margin = self.reserve.cost_of([cost.margin]);
+        cost.central.plus(&Profile::flat(bytes(margin)))
+    }
+
+    /// Whether `cost` fits what is left, as the allowance lets it.
+    fn fits(&self, cost: &Cost) -> bool {
+        self.left.fits(&self.needs(cost), self.allowance)
+    }
+
+    /// Take `cost` from what is left, its margin into the reserve.
+    fn take(&mut self, cost: &Cost) {
+        self.left.sub(&cost.central);
+        let margin = self.reserve.add([cost.margin]);
+        self.left.add_flat(-margin);
     }
 
     /// What a claim of `cost` for work of `band` expected to take
@@ -216,7 +249,7 @@ impl Budget {
         let mut placed = self.clone();
         placed.guard(runs_for);
         placed.place_givers(|giver| giver.band >= band);
-        u64::try_from(placed.needs(cost)).unwrap_or(0)
+        placed.needs(&cost).highest()
     }
 
     /// Take `cost` for a pooled start's bid from what is left once every
@@ -226,29 +259,31 @@ impl Budget {
     pub fn claim_free(&mut self, cost: impl Into<Cost>) {
         let cost = cost.into();
         self.place_givers(|_| true);
-        self.left = match self.needs(cost) < self.left {
-            true => self.left - i128::from(cost.central) - self.reserve.add([cost.margin]),
-            false => self.left.min(0),
-        };
+        match self.fits(&cost) {
+            true => self.take(&cost),
+            false => self.left.take_all(),
+        }
         self.headroom += 1;
     }
 
     /// Have the placed givers below `band` fall out, those of the lowest
-    /// band and least loss first, until more than `cost` is left, where
-    /// all of them together leave that much; returns whether they do. Each
-    /// giver's margin that leaves the reserve makes `cost`'s margin add
-    /// more to what stays.
-    fn take_back(&mut self, band: Band, cost: Cost) -> bool {
+    /// band and least loss first, until `cost` fits, where all of them
+    /// together let it; returns whether they do. Each giver's margin that
+    /// leaves the reserve makes `cost`'s margin add more to what stays.
+    fn take_back(&mut self, band: Band, cost: &Cost) -> bool {
         let below: Vec<&Giver> = (self.placed.iter())
             .filter(|giver| giver.band < band)
             .collect();
         let mut without = self.reserve;
         let gained = without.remove(below.iter().map(|giver| giver.margin));
-        let needs = i128::from(cost.central) + without.cost_of([cost.margin]);
-        if self.left + costs(below.iter().copied()) + gained <= needs {
+        let needs = (cost.central).plus(&Profile::flat(bytes(without.cost_of([cost.margin]))));
+        let mut freed = self.left.clone();
+        below.iter().for_each(|giver| freed.add(&giver.cost));
+        freed.add_flat(gained);
+        if !freed.fits(&needs, self.allowance) {
             return false;
         }
-        while self.left <= self.needs(cost) {
+        while !self.fits(cost) {
             let next = (self.placed.iter().enumerate().rev())
                 .filter(|(_, giver)| giver.band < band)
                 .min_by_key(|(_, giver)| giver.band)
@@ -257,7 +292,9 @@ impl Budget {
                 return false;
             };
             let giver = self.placed.remove(at);
-            self.left += i128::from(giver.cost) + self.reserve.remove([giver.margin]);
+            self.left.add(&giver.cost);
+            let margin = self.reserve.remove([giver.margin]);
+            self.left.add_flat(margin);
             self.displaced.push(giver);
         }
         true
@@ -274,7 +311,7 @@ impl Budget {
         self.placed = kept;
         self.reserve.remove(below.iter().map(|giver| giver.margin));
         self.displaced.extend(below);
-        self.left = self.left.min(0);
+        self.left.take_all();
     }
 
     /// Whether the claim of `cost` for work of `band` expected to take
@@ -290,7 +327,7 @@ impl Budget {
         first: bool,
     ) -> Result<bool, u64> {
         let mut won = self.clone();
-        if let Err(left) = won.claim_guarded(band, cost, runs_for) {
+        if let Err(left) = won.claim_guarded(band, cost.clone(), runs_for) {
             if !first {
                 return Err(left);
             }
@@ -310,16 +347,19 @@ impl Budget {
         self.displaced
     }
 
-    /// What is left once every giver not yet placed keeps its memory too:
-    /// what is free beside the running work, before any of it gives
-    /// memory back.
+    /// The least left in a step once every giver not yet placed keeps its
+    /// memory too: what is free beside the running work, before any of it
+    /// gives memory back.
     pub fn kept_free(&self) -> i128 {
+        let mut left = self.left.clone();
+        self.givers.iter().for_each(|giver| left.sub(&giver.cost));
         let margins = self.givers.iter().map(|giver| giver.margin);
-        self.left - costs(&self.givers) - self.reserve.cost_of(margins)
+        left.add_flat(-self.reserve.cost_of(margins));
+        left.least()
     }
 
     fn left(&self) -> u64 {
-        u64::try_from(self.left.max(0)).unwrap_or(u64::MAX)
+        bytes(self.left.least())
     }
 
     /// Place the next givers while `placing` takes them: each keeps its
@@ -331,16 +371,24 @@ impl Budget {
                 self.givers.push_front(giver);
                 return;
             }
-            let cost = i128::from(giver.cost) + self.reserve.cost_of([giver.margin]);
-            match cost <= self.left - self.headroom + self.overrun {
+            let margin = self.reserve.cost_of([giver.margin]);
+            let cost = giver.cost.plus(&Profile::flat(bytes(margin)));
+            match self.left.holds(&cost, self.headroom - self.overrun) {
                 true => {
-                    self.left -= i128::from(giver.cost) + self.reserve.add([giver.margin]);
+                    self.left.sub(&giver.cost);
+                    let margin = self.reserve.add([giver.margin]);
+                    self.left.add_flat(-margin);
                     self.placed.push(giver);
                 }
                 false => self.displaced.push(giver),
             }
         }
     }
+}
+
+/// `bytes`, none where it is below nothing.
+fn bytes(bytes: i128) -> u64 {
+    u64::try_from(bytes.max(0)).unwrap_or(u64::MAX)
 }
 
 /// What a displaced command holds in RAM, which a pause pushes to swap,

@@ -235,6 +235,7 @@ fn a_command_s_end_frees_only_what_it_holds_in_ram() {
         backfilled: false,
         by_hand: false,
         interruptions: Default::default(),
+        rest: None,
     };
 
     let running = Running::command(&run);
@@ -264,6 +265,7 @@ fn a_command_s_end_frees_none_of_its_active_cache() {
         backfilled: false,
         by_hand: false,
         interruptions: Default::default(),
+        rest: None,
     };
     let timeline = Timeline {
         running: Running::command(&run).into_iter().collect(),

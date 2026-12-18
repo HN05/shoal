@@ -118,6 +118,7 @@ fn a_commands_stop_and_pause_leave_its_page_cache_out() {
         backfilled: false,
         by_hand: false,
         interruptions: Default::default(),
+        rest: None,
     };
     let hold = CommandHold {
         resident: 5 * GIB,

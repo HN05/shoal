@@ -45,6 +45,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         requested_at: UnixTime::from_seconds(10),
         after_stop: false,
         resume: false,
+        profile: None,
     };
     let lookups = Lookups {
         conflicting: &|_| Ok(false),
@@ -83,6 +84,7 @@ fn a_seed_build_is_marked_as_one_of_its_repository_and_takes_no_priority() {
         requested_at: UnixTime::from_seconds(10),
         after_stop: false,
         resume: false,
+        profile: None,
     };
     let seed = waiting(OneShotWork::Measured(crate::queue::state::Measured {
         kind: MeasuredKind::SeedBuild("task".into()),

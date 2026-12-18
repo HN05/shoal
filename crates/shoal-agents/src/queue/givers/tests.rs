@@ -3,7 +3,9 @@ use std::time::Duration;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::TrackedAgent;
 
-use super::{CommandGiver, SHOWS_SIZE, SleepFacts, command_gives, sleep_gives};
+use shoal_curves::Profile;
+
+use super::{CommandGiver, Gives, SHOWS_SIZE, SleepFacts, command_gives, sleep_gives};
 use crate::executions::ExecutionKind;
 use crate::queue::state::{PauseState, RunningMeasured};
 use crate::stand_in::Fixture;
@@ -133,6 +135,7 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
         backfilled: false,
         by_hand: false,
         interruptions: Default::default(),
+        rest: None,
     }
 }
 
@@ -141,19 +144,39 @@ fn a_command_gives_what_it_holds_and_has_yet_to_use() {
     let gives = |run: &RunningMeasured| command_gives(run).map(|gives| gives.beside_margin);
     assert_eq!(
         gives(&command(8 * GIB, 2 * GIB, PauseState::Running)),
-        Some(8 * GIB)
+        Some(Profile::flat(8 * GIB))
     );
     // Past its estimate, it gives what it holds.
     assert_eq!(
         gives(&command(GIB, 3 * GIB, PauseState::Running)),
-        Some(3 * GIB)
+        Some(Profile::flat(3 * GIB))
     );
     // Paused, it gives what stays in RAM, once its reclaim showed that.
     let since = std::time::Instant::now();
     let paused = command(8 * GIB, GIB, PauseState::Paused { since });
-    assert_eq!(gives(&paused), Some(GIB));
+    assert_eq!(gives(&paused), Some(Profile::flat(GIB)));
     let reclaiming = command(8 * GIB, 6 * GIB, PauseState::Reclaiming { since });
     assert_eq!(command_gives(&reclaiming), None);
+}
+
+#[test]
+fn a_predicted_command_gives_what_its_rest_holds_in_each_step() {
+    let predicted = RunningMeasured {
+        margin: GIB,
+        cached: GIB / 2,
+        rest: Some(Profile::new(vec![2 * GIB, 9 * GIB, 3 * GIB], 0)),
+        ..command(8 * GIB, 4 * GIB, PauseState::Running)
+    };
+    // It holds 4 GiB now, counts at no more than 8 GiB, and leaves its
+    // margin and cache until it ends. The pooled reserve holds its unused
+    // margin.
+    let gives = Gives {
+        beside_margin: Profile::new(vec![3 * GIB, 7 * GIB, 2 * GIB], GIB / 2),
+        margin: GIB,
+    };
+    assert_eq!(command_gives(&predicted), Some(gives));
+    let relief = Profile::new(vec![4 * GIB, 0, 5 * GIB], 6 * GIB + GIB / 2);
+    assert_eq!(predicted.relief(), relief);
 }
 
 /// A running command that has run for `active` minutes of the `runs_for`
@@ -237,5 +260,8 @@ fn a_command_gives_its_unused_margin_apart() {
     };
     let gives = command_gives(&run).unwrap();
     // It has 2 GiB left to use, all of it its margin's.
-    assert_eq!((gives.beside_margin, gives.margin), (8 * GIB, 2 * GIB));
+    assert_eq!(
+        (gives.beside_margin, gives.margin),
+        (Profile::flat(8 * GIB), 2 * GIB)
+    );
 }

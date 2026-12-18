@@ -14,7 +14,7 @@ use super::{
     concurrency::{self, JobsOfBuilds},
     slots::Slot,
     state::{AdmittedOneShot, Counting, OneShotWork},
-    target::{Budget, Cost, Giver},
+    target::{Budget, BudgetRoom, Cost, Giver, Overrun},
     timeline::{Booking, Pass, Timeline},
 };
 use crate::Agents;
@@ -30,6 +30,7 @@ use crate::model::{HeldBy, HoldCause};
 use crate::outside_memory;
 use crate::time::UnixTime;
 use rooms::{Rooms, light_hold};
+use shoal_curves::Profile;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::rank::Band;
 
@@ -53,6 +54,15 @@ pub struct Limits {
     /// The memory the target set fills, where readings leave a number of
     /// bytes free.
     pub budget: Option<capacity::Budget>,
+    /// What the running work's predicted curves leave beyond its
+    /// reservations in each step ahead.
+    pub relief: Profile,
+    /// How far, and for how long, the work admission plans may run past
+    /// the memory free below the warning threshold.
+    pub allowance: Overrun,
+    /// What each waiting command or seed build whose key's runs predict it
+    /// is expected to hold in each step from its start.
+    pub profiles: HashMap<QueueEntryId, Profile>,
     /// The pooled starts and CI jobs the hub granted this machine that
     /// have yet to start, which take their memory of the target set ahead
     /// of the waiting entries, so running work below their band makes room
@@ -137,6 +147,9 @@ impl Limits {
             jobs: JobLimits::default(),
             givers: Vec::new(),
             budget: None,
+            relief: Profile::default(),
+            allowance: Overrun::default(),
+            profiles: HashMap::new(),
             won: Vec::new(),
             paced: true,
             timeline: Timeline::default(),
@@ -283,7 +296,7 @@ impl Work {
             _ => return None,
         };
         Some(Cost {
-            central: expected.saturating_sub(margin),
+            central: Profile::flat(expected.saturating_sub(margin)),
             margin,
         })
     }
@@ -544,7 +557,11 @@ impl<'a> AdmissionPass<'a> {
             total: occupied.len(),
             used,
             jobs: limits.jobs.running,
-            rooms: Rooms::new(limits.room.clone(), limits.measured.clone(), limits.paced),
+            rooms: Rooms::new(
+                (limits.room.clone(), limits.measured.clone()),
+                (&limits.relief, limits.allowance),
+                limits.paced,
+            ),
             target,
             won_fits,
             builds: Builds::new(&limits.timeline, limits.jobs.gates_jobs_beside()),
@@ -603,7 +620,8 @@ impl<'a> AdmissionPass<'a> {
         let fit = (self.build_fit(entry, (discount, claim)))
             .map_err(|held| (self.builds).held((whole, slotted, entry.band), *held))?;
         self.builds.passed(fit.pass);
-        self.rooms.start(memory, slotted);
+        let profile = memory.map(|memory| self.target.profile(entry, memory));
+        self.rooms.start((memory, profile.as_ref()), slotted);
         // A won job's claim counted it already.
         let won = self.admission.won.contains(&entry.id);
         self.jobs += u32::from(slotted && !won);
@@ -753,7 +771,7 @@ impl<'a> AdmissionPass<'a> {
             }
             self.total += 1 - own;
         }
-        self.rooms.start(None, true);
+        self.rooms.start((None, None), true);
         // Each healthy interval restarts one stopped agent or one-shot run.
         self.recovered &= !entry.work.waits_for_recovery();
         if displaces {
@@ -1042,7 +1060,8 @@ fn measured_fit(
     let pass = builds.fits(build)?;
     let may_use = outside_fit(rooms, footprint)?;
     claimed(target, entry, claim)?;
-    (rooms.fits_command(expected)).map_err(|unfit| target.held_after_claim(unfit))?;
+    let profile = target.profile(entry, expected.unwrap_or(target.agent));
+    (rooms.fits_command(expected, &profile)).map_err(|unfit| target.held_after_claim(unfit))?;
     Ok(BuildFit {
         pass,
         displaces: false,
@@ -1181,6 +1200,9 @@ struct Target {
     budget: Option<Budget>,
     /// What an agent's start is expected to use.
     agent: u64,
+    /// What each waiting command or seed build whose key's runs predict it
+    /// is expected to hold in each step from its start.
+    profiles: HashMap<QueueEntryId, Profile>,
     /// Whether a job, command or seed build that does not fit takes all
     /// that is left, as the first one starts whatever its estimate while no
     /// job, command or seed build runs.
@@ -1196,14 +1218,21 @@ impl Target {
     fn new(limits: &Limits) -> Self {
         let idle = |room: &capacity::Room| matches!(room, capacity::Room::Idle { .. });
         let budget = limits.budget.map(|budget| {
+            let room = BudgetRoom {
+                free: budget.free,
+                deficit: budget.deficit,
+                relief: limits.relief.clone(),
+                allowance: limits.allowance,
+            };
             let givers = limits.givers.clone();
             (
-                Budget::new((budget.free, budget.deficit), givers).pooled(limits.margin_pool),
+                Budget::new(&room, givers).pooled(limits.margin_pool),
                 budget.agent,
             )
         });
         Self {
             agent: budget.as_ref().map_or(0, |(_, agent)| *agent),
+            profiles: limits.profiles.clone(),
             budget: budget.map(|(budget, _)| budget),
             first_measured: idle(&limits.measured),
             first_agent: idle(&limits.room),
@@ -1215,11 +1244,11 @@ impl Target {
     /// start, returning what holds it back when it falls outside the
     /// target set.
     fn claim(&mut self, entry: &Waiting, cost: Option<Cost>) -> Option<HeldBy> {
-        let cost = cost.unwrap_or(Cost::from(self.agent));
+        let cost = self.over_time(entry, cost);
         let first = self.first(entry.work);
         let budget = self.budget.as_mut()?;
         let runs_for = entry.work.runs_for();
-        let needed = budget.needs_beside(entry.band, cost, runs_for);
+        let needed = budget.needs_beside(entry.band, cost.clone(), runs_for);
         let claimed = budget.claim_guarded(entry.band, cost, runs_for);
         // A start that takes memory, or the exception, uses up the exceptions
         // of an idle machine; one that does neither leaves them to the next.
@@ -1238,6 +1267,30 @@ impl Target {
             left,
             whole_machine: false,
         })
+    }
+
+    /// What `entry` claims, `cost` or else an agent's start, its central
+    /// part held in each step as its key's runs predict, where they do, and
+    /// no step above what it claims as one number.
+    fn over_time(&self, entry: &Waiting, cost: Option<Cost>) -> Cost {
+        let cost = cost.unwrap_or(Cost::from(self.agent));
+        match self.profiles.get(&entry.id) {
+            Some(profile) => Cost {
+                central: profile.capped(cost.central.highest()),
+                ..cost
+            },
+            None => cost,
+        }
+    }
+
+    /// What `entry`, counted at `needed`, is expected to hold in each step
+    /// from its start: its key's runs' profile where they predict one, no
+    /// step above `needed`, and `needed` throughout otherwise.
+    fn profile(&self, entry: &Waiting, needed: u64) -> Profile {
+        match self.profiles.get(&entry.id) {
+            Some(profile) => profile.capped(needed),
+            None => Profile::flat(needed),
+        }
     }
 
     /// Whether `work` that does not fit takes all that is left, as the
@@ -1272,15 +1325,12 @@ impl Target {
     /// claim once won would displace running work, or what holds it back
     /// where even that leaves no room.
     fn bid(&mut self, entry: &Waiting, cost: Option<Cost>) -> Result<bool, HeldBy> {
-        let (cost, first) = (
-            cost.unwrap_or(Cost::from(self.agent)),
-            self.first(entry.work),
-        );
+        let (cost, first) = (self.over_time(entry, cost), self.first(entry.work));
         let Some(budget) = self.budget.as_mut() else {
             return Ok(false);
         };
-        let needed = budget.needs_beside(entry.band, cost, entry.work.runs_for());
-        let claim = (entry.band, cost);
+        let needed = budget.needs_beside(entry.band, cost.clone(), entry.work.runs_for());
+        let claim = (entry.band, cost.clone());
         let displaces =
             (budget.claim_displaces(claim, entry.work.runs_for(), first)).map_err(|left| {
                 HeldBy::Memory {
@@ -1308,7 +1358,7 @@ impl Target {
         let Some(budget) = self.budget.as_mut() else {
             return Ok(());
         };
-        let needed = budget.needs_beside(won.band, cost, runs_for);
+        let needed = budget.needs_beside(won.band, cost.clone(), runs_for);
         let claimed = budget
             .claim_guarded(won.band, cost, runs_for)
             .map_err(|left| {
@@ -1497,6 +1547,7 @@ impl Agents {
                 cpu: (max_jobs == MachineLimit::Dynamic).then(|| self.job_cpu(overload)),
             },
             budget: capacity::budget(&sample, counted(), overload),
+            allowance: self.planned_overrun(daemon, counted().margin_reserve),
             paced: overload.memory.enabled,
             cap,
             margin_pool: counted().margin_reserve,
@@ -1584,6 +1635,16 @@ impl Agents {
             true => pool.min(self.reserve_swap(daemon)),
             false => 0,
         }
+    }
+
+    /// How far admission may plan the work's memory past the warning
+    /// threshold, and for how long: what the overrun margin leaves once
+    /// swap on disk holds the running work's margins, pooled into `pool`.
+    fn planned_overrun(&self, daemon: &dyn Daemon, pool: u64) -> Overrun {
+        let swap = daemon.memory().disk_swap_free();
+        let margin = self.config.current().machine.planned_overrun(swap);
+        let covered = self.covered_reserve(daemon, pool);
+        Overrun::of(margin.bytes.saturating_sub(covered), margin.lasts)
     }
 
     /// The free swap on disk that may hold the reserve for mispredictions,

@@ -20,7 +20,7 @@ use super::concurrency::PerJob;
 use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::{Footprint, MachineCap};
-use shoal_curves::Forecast;
+use shoal_curves::{Forecast, Profile};
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_daemon_base::run_usage::Interruptions;
@@ -486,9 +486,38 @@ pub struct RunningMeasured {
     pub by_hand: bool,
     /// What stopping or pausing it costs, as its key's runs show.
     pub interruptions: Interruptions,
+    /// What it is predicted to hold in each step from now, its margin
+    /// included, where its curve matches earlier runs of its key.
+    pub rest: Option<Profile>,
 }
 
 impl RunningMeasured {
+    /// What it is predicted to hold in each step from now: its predicted
+    /// rest, never above what it counts at, below what it holds now in the
+    /// first step, or below its margin and what its end leaves in RAM until
+    /// it ends; else what it counts at throughout.
+    pub fn usage(&self) -> Profile {
+        let counted = self.counted();
+        let Some(rest) = &self.rest else {
+            return Profile::flat(counted);
+        };
+        let leaves = (self.swapped.saturating_add(self.cached)).saturating_add(self.margin);
+        (rest.capped(counted).at_least(leaves.min(counted))).holding_now(self.using)
+    }
+
+    /// What its predicted rest leaves beyond what it counts at, in each step
+    /// from now.
+    pub fn relief(&self) -> Profile {
+        let counted = self.counted();
+        self.usage().map(|bytes| counted.saturating_sub(bytes))
+    }
+
+    /// What admission counts it at: what it is expected to use, or holds
+    /// where that is more.
+    fn counted(&self) -> u64 {
+        self.expected.max(self.using)
+    }
+
     /// The run as admission counts it under `cap`.
     pub fn capped(self, cap: MachineCap) -> Self {
         let (expected, margin) = cap.split((self.expected, self.margin));
@@ -546,6 +575,9 @@ pub struct WaitingOneShot {
     /// Whether it is a paused command's resume, which its run's record
     /// keeps rather than a wait's.
     pub resume: bool,
+    /// What a command or seed build that has yet to start is expected to
+    /// hold in each step from its start, where its key's runs say.
+    pub profile: Option<Profile>,
 }
 
 /// The work a one-shot run serves, which places it in the queue.
@@ -941,6 +973,7 @@ impl AgentQueue {
                 requested_at: run.arrival.requested_at,
                 after_stop: run.after_stop && !run.pause_state.paused(),
                 resume: run.pause_state.paused(),
+                profile: run.waiting_profile(),
             })
             .collect()
     }
@@ -1014,9 +1047,20 @@ impl AgentQueue {
                     backfilled: run.backfilled,
                     by_hand: run.by_hand,
                     interruptions: run.interruptions,
+                    rest: run.rest(),
                 })
             })
             .collect()
+    }
+
+    /// What the running commands' and seed builds' predicted curves leave
+    /// beyond what admission counts them at under `cap`, in each step from
+    /// now.
+    pub fn relief(&self, cap: MachineCap) -> Profile {
+        (self.running_measured().into_iter())
+            .filter(|run| run.pause == PauseState::Running)
+            .map(|run| run.capped(cap).relief())
+            .fold(Profile::default(), |sum, relief| sum.plus(&relief))
     }
 
     /// Record that the admitted commands and seed builds `passed` passed

@@ -52,6 +52,7 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
         requested_at: UnixTime::from_seconds(10),
         after_stop: false,
         resume: false,
+        profile: None,
     }
 }
 

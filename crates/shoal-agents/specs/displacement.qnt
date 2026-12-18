@@ -1,5 +1,6 @@
 // The target set of one machine's memory and its bookings, as
-// docs/design/queue.md (The target set, Bookings) describes them. Each
+// docs/design/queue.md (The target set, Memory over time, Bookings)
+// describes them. Each
 // action names the code it models in `crates/shoal-agents/src`: the budget
 // of `queue/target.rs` and the timeline of `queue/timeline.rs`, which an
 // admission pass of `queue/limits.rs` fills, and the memory that
@@ -29,7 +30,20 @@ module displacement {
 
   pure val bandOf = Map("job" -> 3, "lint" -> 3, "test" -> 2, "build" -> 1, "agent" -> 1, "merge" -> 1)
 
-  pure val costOf = Map("job" -> 8, "lint" -> 4, "test" -> 3, "build" -> 6, "agent" -> 3, "merge" -> 3)
+  // What each work holds in each step from its start, as admission predicts
+  // it; past its last step it holds what that step does until it ends. The
+  // lint is heavy at first and the build heavy later.
+  pure val curveOf = Map(
+    "job" -> [8, 8, 8, 8],
+    "lint" -> [6, 1],
+    "test" -> [3],
+    "build" -> [1, 6, 6, 6, 6, 6],
+    "agent" -> [3],
+    "merge" -> [3],
+  )
+
+  // The steps ahead admission plans, past which every curve holds its last.
+  pure val Steps = 0.to(6)
 
   pure val kindOf =
     Map("job" -> Keeps, "lint" -> Gives, "test" -> Gives, "build" -> Gives, "agent" -> Keeps, "merge" -> Keeps)
@@ -66,8 +80,47 @@ module displacement {
   pure def holding(st: str -> State, w: str): bool =
     st.get(w) == Running or st.get(w) == Giving
 
-  pure def used(st: str -> State): int =
-    Works.filter(w => holding(st, w)).fold(0, (sum, w) => sum + costOf.get(w))
+  // What `w` holds once it has run `at` steps.
+  pure def costAt(w: str, at: int): int =
+    val curve = curveOf.get(w)
+    if (at < curve.length()) curve[at] else curve[curve.length() - 1]
+
+  // The most `w` holds in any step: what a booking reads.
+  pure def peakOf(w: str): int = curveOf.get(w).foldl(0, (a, b) => if (a > b) a else b)
+
+  // What `w` holds `t` steps from now: a running work as its curve goes on,
+  // and one giving its memory back what it holds now, since it runs no
+  // further.
+  pure def ahead(st: str -> State, rn: str -> int, w: str, t: int): int =
+    if (st.get(w) == Running) costAt(w, rn.get(w) + t)
+    else if (st.get(w) == Giving) costAt(w, rn.get(w))
+    else 0
+
+  pure def used(st: str -> State, rn: str -> int): int =
+    Works.fold(0, (sum, w) => sum + ahead(st, rn, w, 0))
+
+  // Memory left in each step ahead.
+  type Room = int -> int
+
+  // What the running `w` holds in each step ahead: a giver's cost.
+  pure def runningCurve(rn: str -> int, w: str): Room = Steps.mapBy(t => costAt(w, rn.get(w) + t))
+
+  // What the waiting `w` holds in each step from its start: a claim's cost.
+  pure def waitingCurve(w: str): Room = Steps.mapBy(t => costAt(w, t))
+
+  pure def minus(room: Room, cost: Room): Room = Steps.mapBy(t => room.get(t) - cost.get(t))
+
+  pure def plus(room: Room, cost: Room): Room = Steps.mapBy(t => room.get(t) + cost.get(t))
+
+  // `Left::fits` without an allowance, as under `light` and `balanced`.
+  pure def fitsIn(room: Room, cost: Room): bool = Steps.forall(t => cost.get(t) <= room.get(t))
+
+  // `Left::least`.
+  pure def least(room: Room): int = Steps.fold(room.get(0), (a, t) => if (room.get(t) < a) room.get(t) else a)
+
+  // The memory free in each step ahead beside the running work.
+  pure def freeAhead(st: str -> State, rn: str -> int): Room =
+    Steps.mapBy(t => Memory - Works.fold(0, (sum, w) => sum + ahead(st, rn, w, t)))
 
   pure def isBuild(w: str): bool = not(Agents.contains(w))
 
@@ -93,12 +146,13 @@ module displacement {
 
   // `Timeline::booking`: the earliest predicted end of a running build
   // after which more than `cost` is free, where `free` is free now; else
-  // the last end, once every running build's end is known.
+  // the last end, once every running build's end is known. Bookings read
+  // one number for each build.
   pure def booking(st: str -> State, rn: str -> int, cost: int, free: int): Booking =
     val runs = Works.filter(w => st.get(w) == Running and isBuild(w))
     val known = runs.filter(w => remaining(rn, w) >= 0)
     pure def freeAt(t: int): int =
-      known.filter(w => remaining(rn, w) <= t).fold(free, (sum, w) => sum + costOf.get(w))
+      known.filter(w => remaining(rn, w) <= t).fold(free, (sum, w) => sum + peakOf(w))
     val fitting = 0.to(MaxRan).filter(t => cost <= freeAt(t))
     if (fitting.size() > 0) {
       val t = fitting.fold(MaxRan, (a, b) => if (a < b) a else b)
@@ -110,8 +164,8 @@ module displacement {
   // One admission pass, walked in rank order: `left` is the target set's
   // budget, `free` the memory free now.
   type Walk = {
-    left: int,
-    free: int,
+    left: Room,
+    free: Room,
     started: Set[str],
     displaced: Set[str],
     placed: Set[str],
@@ -136,13 +190,13 @@ module displacement {
     {
       ...walk,
       guarded: walk.guarded.union(keep),
-      left: walk.left - unplaced.fold(0, (sum, g) => sum + costOf.get(g)),
+      left: unplaced.fold(walk.left, (left, g) => minus(left, runningCurve(rn, g))),
     }
 
-  pure def placeGiver(walk: Walk, w: str, band: int): Walk =
+  pure def placeGiver(rn: str -> int, walk: Walk, w: str, band: int): Walk =
     if (walk.guarded.contains(w)) walk
-    else if (costOf.get(w) <= walk.left)
-      { ...walk, left: walk.left - costOf.get(w), placed: walk.placed.union(Set(w)) }
+    else if (fitsIn(walk.left, runningCurve(rn, w)))
+      { ...walk, left: minus(walk.left, runningCurve(rn, w)), placed: walk.placed.union(Set(w)) }
     else {
       ...walk,
       displaced: walk.displaced.union(Set(w)),
@@ -152,18 +206,19 @@ module displacement {
 
   // What the target set leaves free beside the running work that keeps
   // its memory: `Budget::kept_free`.
-  pure def keptFree(st: str -> State, hand: str -> bool, walk: Walk): int =
+  pure def keptFree(st: str -> State, hand: str -> bool, rn: str -> int, walk: Walk): int =
     val unplaced = givers(st, hand).exclude(walk.placed).exclude(walk.guarded).exclude(walk.displaced)
-    walk.left - unplaced.fold(0, (sum, g) => sum + costOf.get(g))
+    least(unplaced.fold(walk.left, (left, g) => minus(left, runningCurve(rn, g))))
 
   // The claim of waiting work `w`, which takes its memory of the target
-  // set and starts where that much is free now.
+  // set and starts where its curve fits what is free beside the running
+  // work's curves.
   pure def take(walk: Walk, w: str, band: int): Walk =
-    val starts = costOf.get(w) <= walk.free
+    val starts = fitsIn(walk.free, waitingCurve(w))
     {
       ...walk,
-      left: walk.left - costOf.get(w),
-      free: if (starts) walk.free - costOf.get(w) else walk.free,
+      left: minus(walk.left, waitingCurve(w)),
+      free: if (starts) minus(walk.free, waitingCurve(w)) else walk.free,
       started: if (starts) walk.started.union(Set(w)) else walk.started,
       top: if (walk.top > band) walk.top else band,
     }
@@ -175,7 +230,7 @@ module displacement {
     if (walk.buildWaits and not(passesBuilds(w))) walk
     else
       val guarded = guard(st, hand, rn, walk, -1)
-      if (costOf.get(w) <= guarded.left) take(guarded, w, band) else walk
+      if (fitsIn(guarded.left, waitingCurve(w))) take(guarded, w, band) else walk
 
   // `admit` for a build: below the head it passes only where it ends
   // before the booking or fits beside it; one that does not fit books,
@@ -184,37 +239,37 @@ module displacement {
     val runsFor = lengthOf.get(w)
     val booked = walk.head
     val endsFirst = booked.after >= 0 and runsFor <= booked.after
-    val beside = booked.after >= 0 and costOf.get(w) <= booked.spare
+    val beside = booked.after >= 0 and peakOf(w) <= booked.spare
     if (booked.after != NoBooking and not(endsFirst or beside)) walk
     else
       val guarded = guard(st, hand, rn, walk, runsFor)
-      if (costOf.get(w) <= guarded.left)
+      if (fitsIn(guarded.left, waitingCurve(w)))
         val taken = take(guarded, w, band)
         val passedHead = if (booked.after == NoBooking) taken
           else if (endsFirst) { ...taken, passedFirst: taken.passedFirst.union(Set(w)) }
-          else { ...taken, head: { ...booked, spare: booked.spare - costOf.get(w) } }
+          else { ...taken, head: { ...booked, spare: booked.spare - peakOf(w) } }
         if (taken.started.contains(w)) passedHead
         else if (booked.after == NoBooking)
           { ...passedHead, buildWaits: true, head: { after: 0, spare: 0 } }
         else { ...passedHead, buildWaits: true }
       else if (booked.after == NoBooking)
-        { ...walk, buildWaits: true, head: booking(st, rn, costOf.get(w), keptFree(st, hand, walk)) }
+        { ...walk, buildWaits: true, head: booking(st, rn, peakOf(w), keptFree(st, hand, rn, walk)) }
       else { ...walk, buildWaits: true }
 
   pure def walkBand(st: str -> State, hand: str -> bool, rn: str -> int, bf: str -> bool, walk: Walk, band: int): Walk =
     val inBand = Ranked.select(w => bandNow(rn, bf, w) == band)
     val placed = inBand.foldl(walk, (acc, w) =>
-      if (givers(st, hand).contains(w)) placeGiver(acc, w, band) else acc)
+      if (givers(st, hand).contains(w)) placeGiver(rn, acc, w, band) else acc)
     inBand.foldl(placed, (acc, w) =>
       if (st.get(w) != Queued) acc
       else if (isBuild(w)) claimBuild(st, hand, rn, acc, w, band)
       else claimAgent(st, hand, rn, acc, w, band))
 
   pure def target(st: str -> State, hand: str -> bool, rn: str -> int, bf: str -> bool): Walk =
-    val free = Memory - used(st)
-    val held = givers(st, hand).fold(0, (sum, w) => sum + costOf.get(w))
+    val free = freeAhead(st, rn)
+    val held = givers(st, hand).fold(free, (left, w) => plus(left, runningCurve(rn, w)))
     val empty = {
-      left: free + held,
+      left: held,
       free: free,
       started: Set(),
       displaced: Set(),
@@ -229,12 +284,13 @@ module displacement {
     }
     Bands.foldl(empty, (walk, band) => walkBand(st, hand, rn, bf, walk, band))
 
-  pure def fits(st: str -> State): bool = used(st) <= Memory
+  // The work holding memory fits the machine in every step ahead.
+  pure def fits(st: str -> State, rn: str -> int): bool = Steps.forall(t => freeAhead(st, rn).get(t) >= 0)
 
   action init = {
     nondet st = Works.setOfMaps(Set(Queued, Running, Done)).oneOf()
     all {
-      fits(st),
+      fits(st, Works.mapBy(w => 0)),
       state' = st,
       ran' = Works.mapBy(w => 0),
       backfilled' = Works.mapBy(w => false),
@@ -319,12 +375,13 @@ module displacement {
 
   // `start_oneshot` or `admit_now`: the user starts a waiting command
   // whatever its rank. The spec leaves out protection, which stops work
-  // past the machine's memory, so it starts one only where memory holds it.
+  // past the machine's memory, so it starts one only where memory holds it
+  // in every step ahead.
   action startByHand(w: str): bool = all {
     state.get(w) == Queued,
     kindOf.get(w) == Gives,
     isBuild(w),
-    used(state) + costOf.get(w) <= Memory,
+    fitsIn(freeAhead(state, ran), waitingCurve(w)),
     state' = state.set(w, Running),
     ran' = ran.set(w, 0),
     backfilled' = backfilled.set(w, false),
@@ -352,7 +409,7 @@ module displacement {
   }
 
   // The work holding memory never holds more than the machine has.
-  val withinMemory = used(state) <= Memory
+  val withinMemory = used(state, ran) <= Memory
 
   // Only work of a higher band than the one running work gives way in
   // takes its memory.
@@ -426,6 +483,19 @@ module displacement {
       .then(pass)
       .expect(state.get("job") == Queued and state.get("test") == Running
         and state.get("agent") == Queued and invariants)
+
+  // A build whose heavy part comes after a running command's starts
+  // beside that command's light tail, where their peaks alone never fit.
+  run aBuildStartsBesideARunningCommandsLightTailTest =
+    init
+      .then(startFrom(
+        Map("job" -> Done, "lint" -> Running, "test" -> Done, "build" -> Queued, "agent" -> Done, "merge" -> Done),
+        fresh,
+      ))
+      .then(all { assert(peakOf("lint") + peakOf("build") > Memory), pass })
+      .then(tick)
+      .then(tick)
+      .expect(state.get("build") == Running and invariants)
 
   // A build longer than the booking it would pass waits behind it.
   run aLongBuildWaitsBehindTheBookingTest =

@@ -248,6 +248,20 @@ impl Machine {
         (self.overload.memory).overrun_margin(self.load, swap_free)
     }
 
+    /// How far admission may plan the work's memory past the warning
+    /// threshold, and for how long, where `swap_free` bytes of swap on disk
+    /// are free: the overrun margin where `load` lets admission plan
+    /// overruns, and none otherwise.
+    pub fn planned_overrun(&self, swap_free: u64) -> overload::OverrunMargin {
+        match self.load.plans_overruns() {
+            true => self.overrun_margin(swap_free),
+            false => overload::OverrunMargin {
+                bytes: 0,
+                lasts: std::time::Duration::ZERO,
+            },
+        }
+    }
+
     /// `[machine]` of this machine's own global file over the shared
     /// file's, with each `same_as` reference followed and the overload
     /// thresholds the files leave out following `load`.

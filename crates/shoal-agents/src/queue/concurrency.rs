@@ -184,6 +184,11 @@ impl Controlled {
         self.freed_by_cutting_to(self.granted) > 0
     }
 
+    /// The jobs it runs now.
+    pub fn jobs(&self) -> u32 {
+        self.jobs_with(self.tokens_in_use())
+    }
+
     /// Tokens beyond a smaller grant run jobs until they come back.
     fn tokens_in_use(&self) -> u32 {
         self.granted.max(self.reported.circulating)

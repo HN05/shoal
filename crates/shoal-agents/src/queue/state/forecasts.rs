@@ -1,7 +1,7 @@
 //! What each admitted command or seed build is predicted to need from now
 //! on, from its curve so far matched against its key's earlier runs.
 //! `docs/design/queue.md` gives the rule under Prediction.
-use shoal_curves::{Cpu, Curve, FifoUse, Forecast, Prediction, Programs, Reading};
+use shoal_curves::{Cpu, Curve, FifoUse, Forecast, Prediction, Profile, Programs, Reading};
 use shoal_daemon_base::run_usage::Interruptions;
 use shoal_protocol::{byte_counts::ByteCount, runs::Predicted};
 
@@ -13,6 +13,26 @@ impl OneShot {
     pub(super) fn prediction(&self) -> Option<Prediction> {
         self.admitted.borrow().as_ref()?;
         self.forecast.as_ref()?.prediction()
+    }
+
+    /// What the running run is predicted to hold in each step from now at
+    /// the jobs it runs, its margin included, none where
+    /// [`Self::prediction`] is none.
+    pub(super) fn rest(&self) -> Option<Profile> {
+        self.prediction()?;
+        let rest = self.forecast.as_ref()?.rest()?;
+        let jobs = self.controlled().map_or(1, |held| held.jobs());
+        Some(rest.memory(jobs, self.margin()))
+    }
+
+    /// What the run is expected to hold in each step from its start, while
+    /// it waits to start, none for a paused command's resume or a run its
+    /// key's runs predict nothing of.
+    pub(super) fn waiting_profile(&self) -> Option<Profile> {
+        if !self.waits() {
+            return None;
+        }
+        self.forecast.as_ref()?.waiting_profile().cloned()
     }
 
     fn keep_least_predicted(&mut self) {

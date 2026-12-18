@@ -1,4 +1,8 @@
+use shoal_curves::Profile;
+
 use crate::capacity::{self, JobCost, Room, Unfit};
+use crate::model::HeldBy;
+use crate::queue::target::{Left, Overrun};
 
 /// What measured memory and disk leave for the starts of one admission
 /// pass, as each start it admits takes its share.
@@ -6,6 +10,12 @@ pub(super) struct Rooms {
     agent: Room,
     /// What is left for a job's, a command's or a seed build's start.
     measured: Room,
+    /// What `measured` leaves in each step ahead, with what the running
+    /// work's predicted curves leave beyond their reservations, where it
+    /// leaves a number of bytes.
+    ahead: Option<Left>,
+    /// How far a command's or seed build's start may run past `ahead`.
+    allowance: Overrun,
     /// Whether the pass waits for the next reading after a start, as it does
     /// while it reads memory.
     paced: bool,
@@ -19,11 +29,28 @@ pub(super) struct Rooms {
 }
 
 impl Rooms {
-    /// Rooms filled one start a pass where `paced`, or else start by start.
-    pub(super) fn new(agent: Room, measured: Room, paced: bool) -> Self {
+    /// Rooms filled one start a pass where `paced`, or else start by start,
+    /// where the running work's predicted curves leave `relief` beyond
+    /// their reservations and a start may run past what is left by
+    /// `allowance`.
+    pub(super) fn new(
+        (agent, measured): (Room, Room),
+        (relief, allowance): (&Profile, Overrun),
+        paced: bool,
+    ) -> Self {
+        let ahead = match measured {
+            Room::Free { memory, .. } => {
+                let mut ahead = Left::flat(i128::from(memory));
+                ahead.add(relief);
+                Some(ahead)
+            }
+            _ => None,
+        };
         Self {
             agent,
             measured,
+            ahead,
+            allowance,
             paced,
             started: false,
             unmeasured: false,
@@ -54,11 +81,28 @@ impl Rooms {
         self.measured.fits_without_more_memory()
     }
 
-    pub(super) fn fits_command(&self, expected: Option<u64>) -> Result<(), Unfit> {
+    /// Whether a command or seed build expected to use `expected`, and to
+    /// hold `profile` in each step from its start, fits, or an agent's
+    /// start while its estimate is unknown.
+    pub(super) fn fits_command(
+        &self,
+        expected: Option<u64>,
+        profile: &Profile,
+    ) -> Result<(), Unfit> {
         if self.paced && self.unmeasured {
             return Err(None);
         }
-        self.measured.fits_measured(expected)
+        match (&self.ahead, expected) {
+            (Some(ahead), Some(needed)) => match ahead.fits(profile, self.allowance) {
+                true => Ok(()),
+                false => Err(Some(HeldBy::Memory {
+                    needed,
+                    left: u64::try_from(ahead.least().max(0)).unwrap_or(u64::MAX),
+                    whole_machine: false,
+                })),
+            },
+            _ => self.measured.fits_measured(expected),
+        }
     }
 
     pub(super) fn measured_left(&self) -> Option<u64> {
@@ -83,10 +127,24 @@ impl Rooms {
     }
 
     /// Take a start expected to use `memory`, or an agent's start without
-    /// it, from both rooms. `slotted` says it is an agent or a job.
-    pub(super) fn start(&mut self, memory: Option<u64>, slotted: bool) {
+    /// it, from both rooms, where it holds `profile` in each step from its
+    /// start, else what it is expected to use throughout. `slotted` says it
+    /// is an agent or a job.
+    pub(super) fn start(
+        &mut self,
+        (memory, profile): (Option<u64>, Option<&Profile>),
+        slotted: bool,
+    ) {
         self.agent = self.agent.clone().after_start(memory);
         self.measured = self.measured.clone().after_start(memory);
+        self.ahead = match (self.ahead.take(), &self.measured) {
+            (Some(mut ahead), Room::Free { agent, .. }) => {
+                let flat = Profile::flat(memory.unwrap_or(*agent));
+                ahead.sub(profile.unwrap_or(&flat));
+                Some(ahead)
+            }
+            _ => None,
+        };
         self.started = true;
         self.unmeasured |= slotted;
     }

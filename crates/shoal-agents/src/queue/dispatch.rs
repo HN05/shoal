@@ -149,6 +149,9 @@ struct WaitingWork {
     spaced: HashMap<SpaceId, (QueueEntryId, Band)>,
     /// What each waiting entry is, which a command it displaces names.
     takers: HashMap<QueueEntryId, Taker>,
+    /// What each waiting command or seed build whose key's runs predict it
+    /// is expected to hold in each step from its start.
+    profiles: HashMap<QueueEntryId, shoal_curves::Profile>,
 }
 
 impl WaitingWork {
@@ -688,6 +691,8 @@ impl Agents {
             .measured_limits(daemon, repositories, &slots, &jobs.activities)
             .await?;
         limits.won = work.won(&slots, &held);
+        limits.profiles = work.profiles.clone();
+        limits.relief = self.agent_queue.relief(limits.cap);
         let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
             let counted = (budget.agent, limits.cap);
@@ -936,6 +941,9 @@ impl Agents {
                 band: Band::Unranked,
             });
         }
+        let profiles = (oneshots.iter())
+            .filter_map(|oneshot| Some((oneshot.id.clone(), oneshot.profile.clone()?)))
+            .collect();
         let oneshots = oneshots.into_iter().map(|oneshot| Waiting {
             work: oneshot_work(&oneshot),
             id: oneshot.id,
@@ -951,6 +959,7 @@ impl Agents {
         let spaced = waiting_in_spaces(entry_spaces, &waiting);
         Ok(WaitingWork {
             entries: waiting,
+            profiles,
             restores,
             updates,
             held_out,

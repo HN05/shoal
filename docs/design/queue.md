@@ -279,7 +279,8 @@ pieces for that job leaves the machine idle until lower-ranked work ends.
 Each admission pass therefore walks running and waiting work together, in rank
 order, and fills a budget: the memory left free below the warning threshold,
 plus what the running work that can give memory back holds. Running work
-counts what it holds and has yet to use. Waiting work counts its estimate. The
+counts what it holds and has yet to use, and waiting work its estimate, each
+over the steps ahead, as [Memory over time](#memory-over-time) says. The
 work that fits is the target set. Waiting work in it starts once it fits the
 memory actually free. Running work outside it gives its memory back.
 
@@ -315,6 +316,54 @@ The rule holds machine-wide, since memory is the machine's, and for every
 entry, launches a coordinator queues included, since it decides who takes the
 machine's resources, not what work would conflict. It applies under every
 limit, since every start but a light agent's measures memory.
+
+### Memory over time
+
+A build needs much while it compiles and little while its tests run, so two
+builds whose peaks never meet fit where their peaks alone do not. The budget
+is therefore a curve over the steps ahead, ten seconds each and two hours in
+all, rather than one number, and each claim takes a curve from it.
+
+A running command or seed build whose curve matches earlier runs of its key
+counts, in each step ahead, at what [Prediction](#prediction) predicts of
+that step: the median of its neighbours' widened costs per job then, from
+the step each reached, times its jobs, plus the margin
+[Shortfalls](#shortfalls) gives. No step passes what it counts at as one
+number. Its first step holds at least what it holds
+now, and every step until it ends its margin and the page cache and swap its
+end leaves, since it may run longer than its neighbours. Once every
+neighbour ended, it counts only those. Running work without a prediction
+counts at one number throughout, as before.
+
+A waiting command or seed build whose key has three whole runs with curves
+counts, in each step from its start, at the 95th percentile of what those
+runs held then. Each run is widened in time as a neighbour is, and one that
+ended by then holds nothing. No step passes its estimate beside its margin.
+A full seed build
+after a dependency change thus raises only the steps where more than one run
+in twenty held as much, and its run counts at its own size once its curve
+matches the incremental runs. Agents, CI jobs and a paused command's resume
+count at one number. Each margin stays one number in
+[the reserve's pool](#the-reserve): only what work counts beside its margin
+follows a curve.
+
+A claim fits only where more than its curve is left in every step. A build
+thus starts while another runs its test tail, or before another's heavy
+part ends where its own heavy part comes later. Waiting work then starts
+once its curve fits the memory free beside the running work's curves. A
+curve that holds one number counts as that number does, and more running or
+waiting work never lets other work fit.
+
+Under `load = "full"`, the planned memory may run past the room by the
+[overrun margin](protection.md#the-margin), less the swap that holds the
+running work's margins, for no more than the margin's time in a row, and
+never past the curves' end. Under `light` and `balanced`, and on a machine
+without swap on disk, it never does. The room is RAM below the warning
+level, less [the reserve](#the-reserve).
+
+Bookings, the jobs a build is granted and the hold of a build beside memory
+outside Shoal read the curves' one-number counts. A running CI job's curve
+stays in its runner, so it counts at one number too.
 
 ### Work that gives memory back
 
@@ -1806,7 +1855,8 @@ those is the cost per job the run is predicted to reach. The run counts at
 that cost times its jobs, plus the margin [Shortfalls](#shortfalls) gives,
 so it reserves that less what it holds now, and never less than nothing.
 That margin is also what swap on disk may hold of the run's reservation,
-and what its booking keeps. A prediction only lowers
+and what its booking keeps. The target set reads the same prediction step
+by step, as [Memory over time](#memory-over-time) says. A prediction only lowers
 what a run counts at: a run without a jobserver counts at no more than its
 estimate, and a run under one costs each job no more than its key's runs
 say of any job.

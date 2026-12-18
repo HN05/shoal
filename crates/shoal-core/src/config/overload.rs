@@ -40,6 +40,13 @@ impl Load {
         self != Self::Light
     }
 
+    /// Whether admission may plan work past the memory free below the
+    /// warning threshold, within the overrun margin: only on a machine that
+    /// runs nothing but Shoal's work.
+    pub(super) fn plans_overruns(self) -> bool {
+        self == Self::Full
+    }
+
     /// The share of the free swap on disk, in percent, that memory may run
     /// past admission's plan by, and for how long, before the overrun
     /// hurts: none on a machine the user sits at, a misprediction now and
