@@ -33,7 +33,7 @@ impl Packages for Unchanged {
         &'a self,
         space: &'a Space,
         changed: bool,
-    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retired>> {
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retirement>> {
         Absent.retire_space(space, changed)
     }
 
