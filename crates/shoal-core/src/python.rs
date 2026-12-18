@@ -8,6 +8,7 @@ use std::{
 use crate::fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically};
 
 mod files;
+mod rpc_files;
 
 /// The file beside the package that names its release, which the runtime
 /// reads when what `shoal` prints does not read as the package expects.
@@ -57,14 +58,14 @@ pub struct Installation {
 impl Installation {
     /// Compare `package` with this release's files, changing nothing.
     pub fn plan(package: &Path) -> io::Result<Self> {
-        let embedded = files::FILES.iter().chain([&RELEASE]);
+        let embedded = || files::FILES.iter().chain(&rpc_files::RPC_FILES);
         let mut write = Vec::new();
-        for (file, text) in embedded {
+        for (file, text) in embedded().chain([&RELEASE]) {
             if installed(&package.join(file))?.as_deref() != Some(text.as_bytes()) {
                 write.push((*file, *text));
             }
         }
-        let known: BTreeSet<&str> = files::FILES.iter().map(|(file, _)| *file).collect();
+        let known: BTreeSet<&str> = embedded().map(|(file, _)| *file).collect();
         let remove = (modules(package)?.into_iter())
             .filter(|file| !known.contains(file.to_string_lossy().as_ref()))
             .map(|file| package.join(file))

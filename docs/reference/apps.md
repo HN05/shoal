@@ -176,6 +176,32 @@ agent and cancelling a request are separate.
 `shoal/subscriptions/unsubscribe` stops one, and no update follows its
 reply. After reconnecting, subscribe again for a fresh snapshot.
 
+### Generated bindings
+
+Shoal generates Python bindings from the OpenRPC description. Each method
+is a function at `<subject>.<operation>`. It takes the entity it acts on
+first and its other parameters by name, and sends one request through the
+request function of the runtime it runs on. This call sends
+`shoal/threads/post` with `{"thread": "s12/t3", "text": "Looks good!"}`:
+
+```python
+shoal.rpc.threads.post("s12/t3", text="Looks good!")
+```
+
+Every enumerated value has a name that keeps its wire spelling, a string
+enum such as `shoal.rpc.types.ThreadKind.REQUEST`. Failure codes are
+`FailureCode.NOT_FOUND`, and the events a subscription reports
+`shoal.rpc.events.Event.SPACE_CHANGED`. `PROTOCOL` is the version
+`shoal/initialize` names.
+
+A runtime passes its request function to `shoal.rpc.install`. The function
+takes the method, the params as a dict and, for a subscription, the
+notification's method with a handler of its params. It returns the result
+or raises `shoal.rpc.ResponseError`. A call returns
+frozen dataclasses and raises `shoal.rpc.RpcError`, whose `code` is the
+failure's code and whose `details` carry what a client acts on. A 64-bit
+integer is an `int`.
+
 ## Python
 
 A Python script uses Shoal through the package `shoal`, which runs the CLI

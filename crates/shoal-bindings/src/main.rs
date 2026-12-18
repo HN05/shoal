@@ -66,7 +66,7 @@ fn requests() -> Vec<shoal_rpc::coverage::Request> {
 }
 
 fn write(root: &Path) -> Result<ExitCode, String> {
-    let generated = shoal_bindings::generate();
+    let generated = shoal_bindings::generate().map_err(|error| error.to_string())?;
     let differences = files::compare(root, &generated).map_err(|error| error.to_string())?;
     files::apply(root, &generated, &differences).map_err(|error| error.to_string())?;
     for difference in &differences {
@@ -76,8 +76,9 @@ fn write(root: &Path) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 fn check(root: &Path) -> Result<ExitCode, String> {
-    let generated = shoal_bindings::generate();
-    let nondeterministic = generated.nondeterministic(&shoal_bindings::generate());
+    let generated = shoal_bindings::generate().map_err(|error| error.to_string())?;
+    let again = shoal_bindings::generate().map_err(|error| error.to_string())?;
+    let nondeterministic = generated.nondeterministic(&again);
     if !nondeterministic.is_empty() {
         let paths: Vec<String> = (nondeterministic.iter())
             .map(|path| path.display().to_string())

@@ -165,6 +165,50 @@ describes, change the request's entry to `Exposed` with the method's name,
 give the method parameters in the coverage test of `session/tests`, raise
 `PROTOCOL` and run `shoal run generate`.
 
+### Bindings
+
+`shoal-bindings` generates the bindings from the committed
+`openrpc.json` alone: the standard method and schema fields and the
+`x-shoal-*` extensions. It refuses a dangling reference or a schema keyword
+it does not read, naming the method, param or schema and field. It reads
+the document into one model of records, string enums and unions, and each
+language's module renders that model by its own naming rules.
+
+The bindings are the declarative layer. Each method is a function that
+turns idiomatic arguments into the method's name and named params, calls
+the one request function its runtime supplies, and decodes the result or
+the failure. The required parameter that `x-shoal-target` names comes first
+and by position; the others go by name. A method that starts notifications
+also takes their handler, which receives each notification decoded.
+Transports, `shoal/initialize`, cancellation, reconnection and sharing
+subscriptions belong to the runtimes.
+
+The model follows the [wire representation](#wire-representation):
+
+- An object with alternatives, from `oneOf`, `anyOf` or a flattened union,
+  becomes a union of one record per alternative. A record takes the name of
+  its tag's value, else of a required field the other alternatives lack.
+- A union whose records share a field of distinct constant values is
+  tagged by it. Decoding picks the record by that tag, and an enum of the
+  tags, such as `EntityKind`, names them.
+- A 64-bit integer is an `int` in Python.
+- An absent field stays absent: Python reads it as `None` and sends none.
+
+Every enumerated value gets a name that keeps its wire spelling: each
+enum's values, each union's tags, the failure codes that the failure's
+`code` lists, and the events. The events combine each update variant of a
+notification with the kinds of record it carries or names by a key, such as
+`space.changed`, or are the variant alone, such as `ended`. Two values that
+take one name in the same namespace fail the generation.
+
+Python's package `shoal.rpc` lives inside the package that shoal-core
+installs, and `rpc_files.rs` embeds its files. Its types are frozen
+dataclasses and string enums, its type hints run on Python 3.9, and a
+runtime passes its request function to `shoal.rpc.install`.
+
+The tests drive the bindings through a minimal test transport against an
+isolated session.
+
 ### Wire representation
 
 The methods reuse `shoal-protocol`'s types. Where their serialization breaks

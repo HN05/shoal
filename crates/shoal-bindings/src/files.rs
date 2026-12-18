@@ -8,6 +8,9 @@ use std::{
 
 use imara_diff::{Algorithm, BasicLineDiffPrinter, Diff, InternedInput, UnifiedDiffConfig};
 
+/// Where Python keeps compiled modules beside their sources.
+const PYTHON_CACHE: &str = "__pycache__";
+
 /// The command that regenerates the files, which every report names.
 pub const REGENERATE: &str = "shoal run generate";
 
@@ -107,7 +110,9 @@ fn files_below(root: &Path, directory: &Path) -> io::Result<Vec<PathBuf>> {
             let entry = entry?;
             let path = directory.join(entry.file_name());
             if entry.file_type()?.is_dir() {
-                pending.push(path);
+                if entry.file_name() != PYTHON_CACHE {
+                    pending.push(path);
+                }
             } else {
                 files.push(path);
             }

@@ -20,6 +20,10 @@ const HANDWRITTEN: [&str; 3] = ["_parse.py", "_runtime.py", "_stream.py"];
 /// The package's directory below `src/python`.
 const PACKAGE: &str = "shoal";
 
+/// The subpackage that `shoal run generate` writes from the public API,
+/// which these tests leave alone.
+const RPC: &str = "rpc";
+
 /// The Rust list that embeds each of the package's files in shoal-core.
 const EMBEDDED: &str = "files.rs";
 
@@ -271,7 +275,9 @@ fn generated_files(dir: &Path) -> Result<BTreeSet<String>> {
         for entry in entries {
             let path = entry?.path();
             if path.is_dir() {
-                pending.push(path);
+                if path != package.join(RPC) {
+                    pending.push(path);
+                }
                 continue;
             }
             let relative = path.strip_prefix(&package)?.to_string_lossy().into_owned();

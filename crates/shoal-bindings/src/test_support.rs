@@ -86,3 +86,30 @@ pub fn post_params() -> Value {
     ])
 }
 
+/// The package's directory, read at run time, as CI moves the built tests.
+pub fn manifest_dir() -> std::path::PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(std::path::PathBuf::from)
+        .expect("cargo sets CARGO_MANIFEST_DIR")
+}
+
+/// Serve a `shoal rpc` session, as the user of `daemon`, to each connection
+/// on `socket`.
+pub fn serve_sessions(daemon: &shoal_daemon::test_daemon::TestDaemon, socket: &std::path::Path) {
+    let listener = tokio::net::UnixListener::bind(socket).unwrap();
+    let connector = shoal_client::connection::Connector {
+        paths: daemon.manager.paths.clone(),
+        scope: None,
+    };
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let (input, output) = stream.into_split();
+            tokio::spawn(shoal_rpc::session::serve(
+                connector.clone(),
+                "0.0.0",
+                input,
+                output,
+            ));
+        }
+    });
+}

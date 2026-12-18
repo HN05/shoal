@@ -4851,8 +4851,13 @@ dependencies = [
  "imara-diff",
  "serde",
  "serde_json",
+ "shoal-client",
+ "shoal-core",
+ "shoal-daemon",
+ "shoal-protocol",
  "shoal-rpc",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

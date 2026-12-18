@@ -1,11 +1,12 @@
 //! Generates the files that the repository commits from Shoal's public API:
-//! the OpenRPC document and the bindings generated from it.
+//! the OpenRPC document and the Python bindings generated from it.
 //! See the [apps design](../../../docs/design/apps.md#the-committed-contract).
 pub mod coverage;
 pub mod document;
 pub mod files;
 pub mod model;
 pub mod names;
+pub mod python;
 
 use std::fmt;
 
@@ -36,13 +37,23 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Every generated file, from the checked-out source.
-pub fn generate() -> Generated {
+/// Every generated file, from the checked-out source: the OpenRPC document,
+/// then the bindings read from that document alone.
+pub fn generate() -> Result<Generated, Error> {
     let mut generated = Generated::default();
-    let document = shoal_rpc::openrpc::text();
-    generated.insert(shoal_rpc::openrpc::COMMITTED_PATH, document);
-    generated
+    let text = shoal_rpc::openrpc::text();
+    let document = document::Document::parse(&text)?;
+    generated.insert(shoal_rpc::openrpc::COMMITTED_PATH, text);
+    let model = model::Model::build(&document)?;
+    generated.own(python::PACKAGE);
+    for (path, text) in python::files(&model)? {
+        generated.insert(path, text);
+    }
+    Ok(generated)
 }
 
 #[cfg(test)]
 mod test_support;
+
+#[cfg(test)]
+shoal_core::prepare_test_process!();
