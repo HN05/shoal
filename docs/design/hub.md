@@ -1194,13 +1194,15 @@ the same states, so each waits for the send under way.
 A machine [at risk](#at-risk) sends a changed space's package at once, without
 the spacing, so the hub's copy lags its work as little as it can. While it
 announces a sleep or a shutdown, the announcement sends them, and the regular
-look stands aside so no package goes twice in the platform's short window. An
-`always_on` machine keeps packages on the hub only while it is at risk or dark,
-since it otherwise stays reachable. The hub forgets them once the machine
-reports it is out of risk, by what its store records, so a reconnect or a
-restart of the hub changes nothing. A package of a space a hand-over sent
-stays, as do the later ones of that space, since a pause leaves the machine out
-of risk while the hub may still continue the space from it.
+look stands aside so no package goes twice in the platform's short window. For
+a space the hub does not list yet, the announcement first asks for a report
+that lists it, and sends no package the hub would refuse. An `always_on`
+machine keeps packages on the hub only while it is at risk or dark, since it
+otherwise stays reachable. The hub forgets them once the machine reports it is
+out of risk, by what its store records, so a reconnect or a restart of the hub
+changes nothing. A package of a space a hand-over sent stays, as do the later
+ones of that space, since a pause leaves the machine out of risk while the hub
+may still continue the space from it.
 
 The hub keeps one package per space, the latest, with the start its agent would
 make, which places a takeover. So frequent packages leave its disk as it was.

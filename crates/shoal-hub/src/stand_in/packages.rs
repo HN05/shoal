@@ -13,6 +13,52 @@ use crate::daemon::Packages;
 
 pub(super) struct ContinuesNone;
 
+/// Writes no package, so a send fails once it began.
+pub(super) struct Unchanged(pub &'static str);
+
+impl Packages for Unchanged {
+    fn package_state<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async { Ok(self.0.to_owned()) })
+    }
+
+    fn write_package<'a>(
+        &'a self,
+        space: &'a Space,
+        _: &'a Path,
+    ) -> BoxFuture<'a, Result<RemovedSpace>> {
+        Box::pin(async move { bail!("the stand-in daemon packages no space {}", space.id) })
+    }
+
+    fn retire_space<'a>(
+        &'a self,
+        space: &'a Space,
+        changed: bool,
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retired>> {
+        Absent.retire_space(space, changed)
+    }
+
+    fn discard_cut_off_pooled<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Absent.discard_cut_off_pooled(id)
+    }
+
+    fn package_start<'a>(
+        &'a self,
+        space: &'a Space,
+        packaged: &'a RemovedSpace,
+    ) -> BoxFuture<'a, Result<PackageStart>> {
+        Absent.package_start(space, packaged)
+    }
+
+    fn continue_handed_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        name: &'a str,
+        departure: (Departure, bool),
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.continue_handed_over(id, name, departure)
+    }
+}
+
 impl Packages for ContinuesNone {
     fn package_state<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>> {
         Absent.package_state(space)

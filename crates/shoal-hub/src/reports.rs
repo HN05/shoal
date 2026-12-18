@@ -96,7 +96,7 @@ impl Reported {
 
     /// A report another
     /// link began before it changes nothing.
-    fn took(&self, read: u64, spaces: HashSet<SpaceId>, renumbered: Renumbered) {
+    pub(crate) fn took(&self, read: u64, spaces: HashSet<SpaceId>, renumbered: Renumbered) {
         self.taken.send_if_modified(|taken| {
             let newer = read > taken.read;
             if newer {

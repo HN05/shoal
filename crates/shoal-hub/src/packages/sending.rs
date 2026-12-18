@@ -297,6 +297,12 @@ impl Hub {
         every: bool,
     ) {
         let sends = spaces.iter().map(|space| async move {
+            if !self.listed_on_hub(&space.id).await {
+                return log!(
+                    "hub: the hub does not list {} under this machine, so it would refuse its package",
+                    space.name
+                );
+            }
             let state = match daemon.packages().package_state(space).await {
                 Ok(state) => state,
                 Err(error) => {
@@ -312,6 +318,10 @@ impl Hub {
             }
         });
         futures_util::future::join_all(sends).await;
+    }
+
+    async fn listed_on_hub(&self, id: &SpaceId) -> bool {
+        self.reported.lists(id) || self.listed(id).await
     }
 
     pub(crate) async fn unsent_changes(&self) -> Result<HashMap<SpaceId, UnixTime>> {

@@ -174,3 +174,33 @@ async fn a_send_ends_only_on_the_sends_it_began() {
         .unwrap();
     assert_eq!(recorded_of(&hub, &plan).await, Sends::default());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_final_package_waits_for_a_report_that_lists_its_space() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let daemon = stand_in::StandIn::default().package_state("a");
+    let link = crate::test_support::linked();
+    let path = std::path::Path::new("/repo");
+    let [plan, other] = ["plan", "other"]
+        .map(|id| shoal_protocol::test_support::chat(id, Some("repo"), "chat", path));
+    for space in [&plan, &other] {
+        recorded_space(&hub, space.id.as_str()).await;
+    }
+    let tried = async |space: &Space| recorded_of(&hub, &space.id).await.tried_at.is_some();
+
+    let mut sent =
+        std::pin::pin!(hub.send_current_packages(&daemon, &link.opener, vec![plan.clone()], false));
+    tokio::select! {
+        () = &mut sent => panic!("sent a package of a space the hub does not list"),
+        () = tokio::time::sleep(crate::reports::LISTED_WAIT / 2) => {}
+    }
+    assert!(!tried(&plan).await);
+    let listing = HashSet::from([plan.id.clone()]);
+    hub.reported.took(1, listing, Default::default());
+    sent.await;
+    assert!(tried(&plan).await);
+
+    (hub.send_current_packages(&daemon, &link.opener, vec![other.clone()], false)).await;
+    assert!(!tried(&other).await);
+}

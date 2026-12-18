@@ -279,6 +279,13 @@ impl StandIn {
         }
     }
 
+    pub(crate) fn package_state(self, state: &'static str) -> Self {
+        Self {
+            packages: Box::new(packages::Unchanged(state)),
+            ..self
+        }
+    }
+
     pub(crate) fn resumed(&self) -> Vec<SpaceId> {
         self.recorded.resumed.lock().unwrap().clone()
     }
