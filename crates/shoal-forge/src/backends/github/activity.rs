@@ -7,7 +7,7 @@ use crate::{
         Activity,
         status::{StatusRecords, Statuses, github_reviews},
     },
-    backends::rest::{CheckRead, fingerprints, read_pull},
+    backends::rest::{CheckRead, fingerprints, read_pull, review_fingerprints},
     items::{
         dependency::DependencyRequests,
         discussion::{Views, login},
@@ -18,7 +18,7 @@ use crate::{
         api::{Request, TransportRequests},
         backend::LoginHint,
     },
-    updates::{Check, DISCUSSION, Entry, Snapshot},
+    updates::{Check, DISCUSSION, Entry, ReviewPart, Snapshot},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -184,7 +184,7 @@ async fn inline_comments(
     number: PullNumber,
 ) -> Result<Vec<(String, Entry)>> {
     let endpoint = repo.repo_endpoint(&format!("pulls/{number}/comments"));
-    comment_entries(&repo.pages(account, &endpoint).await?)
+    line_entries(&repo.pages(account, &endpoint).await?)
 }
 
 async fn checks(
@@ -285,7 +285,26 @@ fn comment_entries(comments: &[Value]) -> Result<Vec<(String, Entry)>> {
 }
 
 fn review_entries(reviews: &[Value]) -> Result<Vec<(String, Entry)>> {
-    fingerprints(reviews, &["body", "state"], |review| login(&review["user"]))
+    review_fingerprints(
+        reviews,
+        &["body", "state"],
+        |review| login(&review["user"]),
+        |_| Some(ReviewPart::Review),
+    )
+}
+
+/// A reply names the thread's first comment as `in_reply_to_id`.
+fn line_entries(comments: &[Value]) -> Result<Vec<(String, Entry)>> {
+    review_fingerprints(
+        comments,
+        &["body"],
+        |comment| login(&comment["user"]),
+        |comment| {
+            let id = comment["id"].as_u64()?;
+            let thread = comment["in_reply_to_id"].as_u64().unwrap_or(id);
+            Some(ReviewPart::line(id, thread))
+        },
+    )
 }
 
 #[cfg(test)]

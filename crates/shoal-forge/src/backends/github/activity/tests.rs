@@ -222,3 +222,24 @@ async fn merged_prs_report_head_checks_and_inline_comments_without_conflicts() -
     assert_eq!(updates[1].check.as_ref().unwrap().name, "rust");
     Ok(())
 }
+
+#[test]
+fn line_comments_name_their_thread_and_reviews_are_reviews() {
+    let comments = [
+        json!({"id": 10, "body": "Why?", "user": {"login": "ann"}}),
+        json!({"id": 11, "in_reply_to_id": 10, "body": "Because", "user": {"login": "bob"}}),
+    ];
+    let parts: Vec<_> = (line_entries(&comments).unwrap().into_iter())
+        .map(|(key, entry)| (key, entry.part))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("10".into(), Some(ReviewPart::line(10, 10))),
+            ("11".into(), Some(ReviewPart::line(11, 10)))
+        ]
+    );
+    let review = json!({"id": 2, "body": "", "state": "APPROVED"});
+    let reviews = review_entries(&[review]).unwrap();
+    assert_eq!(reviews[0].1.part, Some(ReviewPart::Review));
+}

@@ -85,7 +85,7 @@ pub(crate) fn thread(reviews: &[(Value, Value)], comment: CommentId) -> Option<T
     })
 }
 
-fn inline_comments(reviews: &[(Value, Value)]) -> Vec<(u64, &Value)> {
+pub(crate) fn inline_comments(reviews: &[(Value, Value)]) -> Vec<(u64, &Value)> {
     reviews
         .iter()
         .flat_map(|(review, comments)| {

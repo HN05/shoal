@@ -4,13 +4,13 @@ use serde_json::Value;
 use super::{Bitbucket, listed, roots};
 use crate::{
     activity::status::Verdict,
-    backends::rest::{self, RestReads, fingerprints},
+    backends::rest::{self, RestReads, review_fingerprints},
     items::{
         discussion::Views,
         item::{ItemSteps, text},
     },
     transport::{account::Account, api::TransportRequests, backend::LoginHint},
-    updates::{Entry, HeadCheck},
+    updates::{Entry, HeadCheck, ReviewPart},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -59,11 +59,7 @@ impl RestReads for Bitbucket {
     ) -> Result<Vec<(String, Entry)>> {
         let endpoint = format!("{}/comments", repo.item_endpoint(kind, number));
         let comments = repo.pages(account, &endpoint).await?;
-        fingerprints(
-            &comments,
-            &["content", "updated_on", "deleted", "resolution"],
-            |comment| nickname(&comment["user"]),
-        )
+        comment_entries(&comments)
     }
 
     async fn checks(
@@ -193,6 +189,27 @@ fn verdicts(pull: &Value) -> Result<Vec<(String, Verdict)>> {
         verdicts.push((nickname(&participant["user"]), verdict));
     }
     Ok(verdicts)
+}
+
+/// Each comment in a thread that starts with an inline comment is a line
+/// comment of that thread.
+fn comment_entries(comments: &[Value]) -> Result<Vec<(String, Entry)>> {
+    let all: Vec<&Value> = comments.iter().collect();
+    let root = roots(&all);
+    let line = |comment: &Value| {
+        let id = comment["id"].as_u64()?;
+        let thread = root(id);
+        let start = comments.iter().find(|start| start["id"] == thread)?;
+        start["inline"]
+            .is_object()
+            .then(|| ReviewPart::line(id, thread))
+    };
+    review_fingerprints(
+        comments,
+        &["content", "updated_on", "deleted", "resolution"],
+        |comment| nickname(&comment["user"]),
+        line,
+    )
 }
 
 fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {

@@ -2,11 +2,17 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::review_sync::ReviewPart;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Entry {
     pub(crate) fingerprint: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) author: String,
+    /// Only the read that made the entry says, since only a new reading
+    /// of the entry is tested against it.
+    #[serde(skip)]
+    pub(crate) part: Option<ReviewPart>,
 }
 
 impl From<String> for Entry {
@@ -14,6 +20,7 @@ impl From<String> for Entry {
         Self {
             fingerprint,
             author: String::new(),
+            part: None,
         }
     }
 }
@@ -29,10 +36,15 @@ impl Entry {
         Self {
             fingerprint,
             author,
+            part: None,
         }
     }
 
-    fn recorded(&self) -> bool {
+    pub(crate) fn of_review(self, part: Option<ReviewPart>) -> Self {
+        Self { part, ..self }
+    }
+
+    pub(crate) fn recorded(&self) -> bool {
         !self.fingerprint.is_empty()
     }
 }
@@ -138,6 +150,6 @@ pub(crate) fn summary(
     })
 }
 
-fn recorded<'a>(entries: &'a BTreeMap<String, Entry>, key: &str) -> Option<&'a Entry> {
+pub(crate) fn recorded<'a>(entries: &'a BTreeMap<String, Entry>, key: &str) -> Option<&'a Entry> {
     entries.get(key).filter(|entry| entry.recorded())
 }

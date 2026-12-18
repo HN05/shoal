@@ -46,3 +46,27 @@ fn forgejo_statuses_need_every_status_and_known_states() {
     let unknown = json!({"total_count": 1, "statuses": [{"context": "x", "status": "later"}]});
     assert!(statuses(&unknown).is_err());
 }
+
+#[test]
+fn line_comments_join_the_thread_of_their_review_on_the_same_line() {
+    let comment = |id: u64, line: u64| json!({"id": id, "path": "a.rs", "position": line, "body": "", "user": {"login": "ann"}});
+    let reviews = [
+        (
+            json!({"id": 1}),
+            json!([comment(10, 2), comment(12, 2), comment(13, 5)]),
+        ),
+        (json!({"id": 2}), json!([comment(11, 2)])),
+    ];
+    let parts: Vec<_> = (line_entries(&reviews).unwrap().into_iter())
+        .map(|(key, entry)| (key, entry.part))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("10".into(), Some(ReviewPart::line(10, 10))),
+            ("12".into(), Some(ReviewPart::line(12, 10))),
+            ("13".into(), Some(ReviewPart::line(13, 13))),
+            ("11".into(), Some(ReviewPart::line(11, 11))),
+        ]
+    );
+}

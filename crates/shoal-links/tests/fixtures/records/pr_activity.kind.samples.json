@@ -555,5 +555,27 @@
     "space_id": "work",
     "state": "cancelled",
     "url": "https://forge.example/team/repo/pulls/10"
+  },
+  {
+    "checks": {},
+    "comments": {
+      "reviews:3": {
+        "author": "ann",
+        "fingerprint": "{\"body\":\"Fix it\",\"dismissed\":false,\"stale\":false,\"state\":\"REQUEST_CHANGES\"}"
+      }
+    },
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "kind": "pr",
+    "reported": {},
+    "space_id": "work",
+    "unread_sources": [
+      "inline"
+    ],
+    "url": "https://forge.example/team/repo/pulls/11"
   }
 ]
