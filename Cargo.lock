@@ -5620,6 +5620,7 @@ dependencies = [
  "shoal-ids",
  "shoal-protocol",
  "shoal-selectors",
+ "tempfile",
  "tokio",
 ]
 

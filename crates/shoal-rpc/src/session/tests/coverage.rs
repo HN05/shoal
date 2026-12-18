@@ -1,0 +1,88 @@
+//! Each public method sends the daemon request whose coverage names it.
+use shoal_protocol::protocol::{self, Body, ErrorCode, Method as DaemonRequest, Response};
+use tokio::{net::UnixListener, sync::mpsc};
+
+use super::*;
+use crate::{
+    coverage::{self, Coverage},
+    declaration::{Declaration, Visit},
+};
+
+/// Parameters each method that calls a `shoal-client` operation accepts.
+fn params(method: &str) -> Value {
+    match method {
+        "shoal/spaces/list" | "shoal/agents/list" | "shoal/threads/inbox" => json!({}),
+        "shoal/spaces/status" | "shoal/agents/interrupt" => json!({"space": "s1"}),
+        "shoal/spaces/resolve" => json!({"selector": "s1"}),
+        "shoal/spaces/resolve_set" => json!({"selectors": ["s"]}),
+        "shoal/threads/list" | "shoal/edits/list" | "shoal/approvals/list" => {
+            json!({"space": "s1"})
+        }
+        "shoal/threads/show" => json!({"thread": "s1/t1"}),
+        "shoal/threads/open" => json!({"name": "Question", "body": "Why?", "to": "s1"}),
+        "shoal/threads/post" => json!({"thread": "s1/t1", "text": "Because."}),
+        "shoal/threads/resolve" => json!({"thread": "s1/t1", "outcome": "answered"}),
+        "shoal/threads/await_post" => json!({"thread": "s1/t1", "after": "1"}),
+        "shoal/subscriptions/subscribe" => json!({"topics": ["spaces"]}),
+        _ => panic!("give {method} parameters here"),
+    }
+}
+
+#[derive(Default)]
+struct Clients(Vec<&'static str>);
+
+impl Visit for Clients {
+    fn declared<M: Declaration>(&mut self) {
+        if M::CLIENT.is_some() {
+            self.0.push(M::NAME);
+        }
+    }
+}
+
+/// Refuse every request on `listener`, sending each to `sent`.
+async fn refuse(listener: UnixListener, sent: mpsc::UnboundedSender<DaemonRequest>) {
+    while let Ok((mut stream, _)) = listener.accept().await {
+        let sent = sent.clone();
+        tokio::spawn(async move {
+            while let Ok(request) = protocol::read::<protocol::Request>(&mut stream).await {
+                let _ = sent.send(request.method);
+                let refused = Body::error(ErrorCode::NotFound, "recorded");
+                let response = Response::new(request.id, refused);
+                if protocol::write(&mut stream, &response).await.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+}
+
+fn exposes(request: &DaemonRequest, method: &str) -> bool {
+    matches!(coverage::of(request), Coverage::Exposed(methods) if methods.contains(&method))
+}
+
+#[tokio::test]
+async fn each_method_sends_a_request_whose_coverage_names_it() {
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let paths = Paths::for_test(root.path());
+    paths.prepare().unwrap();
+    let listener = UnixListener::bind(&paths.socket).unwrap();
+    let (sent, mut received) = mpsc::unbounded_channel();
+    tokio::spawn(refuse(listener, sent));
+    let mut client = Client::connect(Connector { paths, scope: None });
+    client.initialize().await;
+    let mut methods = Clients::default();
+    crate::methods::each(&mut methods);
+
+    let mut unsent = Vec::new();
+    for method in methods.0 {
+        let response = client.call(method, params(method)).await;
+        let requests: Vec<DaemonRequest> =
+            std::iter::from_fn(|| received.try_recv().ok()).collect();
+        if !requests.iter().any(|request| exposes(request, method)) {
+            let names: Vec<String> = requests.iter().map(DaemonRequest::name).collect();
+            unsent.push(format!("{method} sent {names:?}: {response}"));
+        }
+    }
+
+    assert!(unsent.is_empty(), "{unsent:#?}");
+}

@@ -11,6 +11,7 @@ use tokio::{
 
 use super::*;
 
+mod coverage;
 mod daemon;
 
 const RELEASE: &str = "0.28.4";

@@ -1,0 +1,584 @@
+//! Which of the daemon's requests the public API covers. One exhaustive
+//! match decides each request's coverage, so a new request fails to compile
+//! until its entry says whether a public method sends it. See the
+//! [apps design](../../../docs/design/apps.md#coverage).
+use shoal_protocol::protocol::{
+    AgentMethod, AlertMethod, AppMethod, ApprovalMethod, AssignmentMethod, BranchMethod,
+    ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod, DaemonMethod,
+    DemoMethod, DeviceMethod, DiffMethod, EditMethod, ExecutionMethod, FileMethod, HoldMethod,
+    HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, Method, Operation,
+    OperationMethod, OverviewMethod, PermissionMethod, PlaceMethod, PortMethod, QueueMethod,
+    RecoveryMethod, RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod,
+    SimulatorMethod, SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, WorkspaceMethod,
+};
+
+use Coverage::{Excluded, Exposed, Planned};
+
+/// Whether a public method sends a daemon request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coverage {
+    /// The public methods that send it.
+    Exposed(&'static [&'static str]),
+    /// No public method sends it yet, though one may.
+    Planned,
+    /// No public method will send it, for this reason.
+    Excluded(&'static str),
+}
+
+/// A daemon request, by its Rust path, such as `ThreadMethod::Post`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Request {
+    pub name: &'static str,
+    pub coverage: Coverage,
+}
+
+const HOOKS: &str = "the agent hooks and wrapper that Shoal runs with each agent send it";
+const WORKERS: &str = "Shoal's own workers send it while they start, set up or run a space";
+const TERMINALS: &str = "it needs a terminal host or carries a terminal stream";
+const DAEMONS: &str = "one daemon sends it to another, as a move or the hub does";
+const CONNECTION: &str = "it manages the CLI's connection, not a request a client makes";
+const SUPERVISION: &str = "the CLI sends it to ask the user for approval of its own command";
+const SCOPES: &str = "it mints or revokes scope tokens, which a client receives instead";
+const GATEWAY: &str = "only the gateway sends it, for the devices it serves";
+
+/// Every daemon request with its coverage, in the order [`of`] matches them.
+pub fn requests() -> impl Iterator<Item = Request> {
+    (METHODS.iter().chain(OPERATIONS)).copied()
+}
+
+/// Declares [`of`], whose match the compiler checks for every request
+/// outside an operation, and [`METHODS`], which lists the same entries.
+macro_rules! methods {
+    ($($variant:ident => $coverage:expr,)*) => {
+        /// The coverage of `method`.
+        pub fn of(method: &Method) -> Coverage {
+            match method {
+                Method::Operation(operation) => of_operation(operation),
+                $(Method::$variant { .. } => $coverage,)*
+            }
+        }
+
+        const METHODS: &[Request] = &[
+            $(Request {
+                name: concat!("Method::", stringify!($variant)),
+                coverage: $coverage,
+            },)*
+        ];
+    };
+}
+
+methods! {
+    Reattach => Excluded(CONNECTION),
+    Exit => Excluded(CONNECTION),
+    HubLink => Excluded(DAEMONS),
+}
+
+/// Declares [`of_operation`], whose match the compiler checks for every
+/// request, and [`OPERATIONS`], which lists the same entries.
+macro_rules! coverage {
+    ($($operation:ident($method:ident) { $($request:ident => $coverage:expr,)* })*) => {
+        fn of_operation(operation: &Operation) -> Coverage {
+            match operation {
+                $(Operation::$operation(method) => match method {
+                    $($method::$request { .. } => $coverage,)*
+                },)*
+            }
+        }
+
+        const OPERATIONS: &[Request] = &[
+            $($(Request {
+                name: concat!(stringify!($method), "::", stringify!($request)),
+                coverage: $coverage,
+            },)*)*
+        ];
+    };
+}
+
+coverage! {
+    Daemon(DaemonMethod) {
+        Status => Planned,
+        ReloadConfig => Planned,
+        SlowUnits => Planned,
+        ChangeLog => Planned,
+        ChangeLogRecords => Planned,
+        CopyStore => Excluded(DAEMONS),
+    }
+    Repository(RepositoryMethod) {
+        ListRepositories => Planned,
+        RepositoriesElsewhere => Planned,
+        RepositoryListing => Planned,
+        RegisterRepository => Planned,
+        RegisterContribution => Planned,
+        WorktreeRepository => Planned,
+        HoldContribution => Excluded(CONNECTION),
+        RenameRepository => Planned,
+        ShareRepository => Planned,
+        LocalConfigPath => Planned,
+        EditLocalConfig => Planned,
+        RemoveRepository => Planned,
+        PreviewRepositoryRemoval => Planned,
+        PlanRepositoryMoves => Planned,
+        MoveRepositories => Planned,
+        SyncRepository => Planned,
+        FailingSyncs => Planned,
+        ListBranches => Planned,
+        KeptBranches => Planned,
+        DeleteKeptBranches => Planned,
+        KeepRepositoryAgentEnvironment => Excluded(WORKERS),
+        ReceiveCommits => Excluded(DAEMONS),
+    }
+    Workspace(WorkspaceMethod) {
+        OpenBranch => Planned,
+        CreateWorkspace => Planned,
+        ReopenWorkspace => Planned,
+        CreateChild => Planned,
+        CreateCommitWorkspace => Planned,
+        OpenPullHead => Planned,
+        AdoptWorkspace => Planned,
+        RenameBranch => Planned,
+        CreateBranch => Planned,
+        UntrackedWorktrees => Planned,
+        CheckBaseWorkspace => Planned,
+        SetBaseWorkspace => Planned,
+        InspectWorkspace => Planned,
+        CopyOrigin => Planned,
+        VerifyWorkspace => Planned,
+        FastForwardWorkspace => Planned,
+        RevertMerge => Planned,
+        RefreshWorkspace => Planned,
+        KeepAgentEnvironment => Excluded(WORKERS),
+        CreatePendingWorktree => Excluded(WORKERS),
+        WorkspaceHook => Excluded(WORKERS),
+    }
+    Space(SpaceMethod) {
+        ListSpaces => Exposed(&["shoal/spaces/list"]),
+        JudgeSpaces => Planned,
+        ListSpacesEverywhere => Planned,
+        FindSpaces => Planned,
+        LocateSpace => Planned,
+        Resolve => Exposed(&["shoal/spaces/resolve"]),
+        ContainingWorktree => Planned,
+        ResolveCurrent => Planned,
+        ResolveSet => Exposed(&["shoal/spaces/resolve_set"]),
+        StatusLines => Planned,
+        SelectorCandidates => Planned,
+        SelectSpaces => Planned,
+        ReadWorktrees => Planned,
+        UnreadWorktrees => Planned,
+        SetSpace => Planned,
+        ReparentSpace => Planned,
+        IssueScope => Excluded(SCOPES),
+        RevokeScope => Excluded(SCOPES),
+        SpaceEnvironment => Excluded(WORKERS),
+        SpaceStatus => Exposed(&["shoal/spaces/status"]),
+        EnterSpace => Excluded(TERMINALS),
+        SpaceSessions => Planned,
+        FollowSession => Planned,
+        FollowSessionEvents => Planned,
+        ReadSessionPage => Planned,
+        ReadSessionBody => Planned,
+        ReadSessionFile => Planned,
+        AttachSession => Excluded(TERMINALS),
+        WatchSpaceEvents => Planned,
+        SpaceLog => Planned,
+    }
+    Place(PlaceMethod) {
+        SpacePlaces => Excluded(TERMINALS),
+        RecordOwnedPlace => Excluded(TERMINALS),
+        OwnedPlaces => Excluded(TERMINALS),
+        CloseOwnedPlace => Excluded(TERMINALS),
+        PlaceOwnership => Excluded(TERMINALS),
+        WatchPlace => Excluded(TERMINALS),
+        UnwatchPlace => Excluded(TERMINALS),
+    }
+    Permission(PermissionMethod) {
+        LaunchPermissions => Excluded(WORKERS),
+        HeldPermissions => Planned,
+    }
+    Config(ConfigMethod) {
+        TrackedConfig => Planned,
+        LayeredConfig => Planned,
+        ConfigValue => Planned,
+        AgentAbilities => Planned,
+        NamedCommand => Planned,
+        Commands => Planned,
+        Report => Planned,
+        ConfigFiles => Planned,
+        Demos => Planned,
+        InstalledAgents => Planned,
+    }
+    Diff(DiffMethod) {
+        DiffBase => Planned,
+        Conflicts => Planned,
+        Diff => Planned,
+        PullDiff => Planned,
+    }
+    Merging(MergingMethod) {
+        MergePath => Planned,
+        PreviewMerge => Planned,
+    }
+    Removal(RemovalMethod) {
+        StopTargets => Planned,
+        StopSpace => Planned,
+        CheckStop => Planned,
+        StopProcesses => Planned,
+        CheckRemoval => Planned,
+        RemoveSpace => Planned,
+        StartRemoval => Planned,
+        AbsorbSpace => Planned,
+        Cleanup => Planned,
+        RemovedSpaces => Planned,
+        RemovedSpace => Planned,
+        LocateRemovedSpace => Planned,
+        RestoreSpace => Planned,
+        DropRestoredSessions => Excluded(WORKERS),
+        ExportRemovedSpace => Excluded(DAEMONS),
+        CopySpace => Excluded(DAEMONS),
+        ExportMovingSpace => Excluded(DAEMONS),
+        EndMovedSpace => Excluded(DAEMONS),
+        AbandonMove => Excluded(DAEMONS),
+        ImportPackage => Excluded(DAEMONS),
+        DeliverMove => Excluded(DAEMONS),
+        DeliverCopy => Excluded(DAEMONS),
+        ReadHeldPackage => Excluded(DAEMONS),
+        ReleaseHeldMove => Excluded(DAEMONS),
+        SettleMove => Excluded(DAEMONS),
+        TakenRecords => Excluded(DAEMONS),
+        DeliverRemovedSpace => Excluded(DAEMONS),
+        SettleRemovedMove => Excluded(DAEMONS),
+        ReceiveMove => Excluded(DAEMONS),
+    }
+    Recovery(RecoveryMethod) {
+        Checkpoint => Planned,
+        Checkpoints => Planned,
+        RestoreCheckpoint => Planned,
+        Saved => Excluded(WORKERS),
+        ClaimSaved => Excluded(WORKERS),
+        ReleaseSaved => Excluded(WORKERS),
+        TakeCommands => Excluded(WORKERS),
+        SavedSummaries => Excluded(WORKERS),
+        Reconcile => Excluded(WORKERS),
+        ReceiveCheckpoint => Excluded(DAEMONS),
+    }
+    Execution(ExecutionMethod) {
+        Execute => Excluded(WORKERS),
+        CheckMerge => Excluded(WORKERS),
+        CheckUnmerge => Excluded(WORKERS),
+        SessionSignalled => Excluded(WORKERS),
+    }
+    Assignment(AssignmentMethod) {
+        MarkDone => Planned,
+        UndoDone => Planned,
+        MarkReady => Planned,
+        ClearReady => Planned,
+        DiscardStoppedAgent => Planned,
+        ChangeStoppedPermissions => Planned,
+    }
+    Agent(AgentMethod) {
+        SetAgentState => Excluded(HOOKS),
+        SetProgress => Planned,
+        Progress => Planned,
+        Sleep => Planned,
+        StartWokenTurn => Excluded(HOOKS),
+        ReportTurnFailure => Excluded(HOOKS),
+        ReportSubagent => Excluded(HOOKS),
+        ReportSubagentRequest => Excluded(HOOKS),
+        ReportWakeEnd => Excluded(HOOKS),
+        ReportProxyRetry => Excluded(HOOKS),
+        ReportUpstreamReset => Excluded(HOOKS),
+        ReportUpstreamLimit => Excluded(HOOKS),
+        ReportUpstreamAnswered => Excluded(HOOKS),
+        ReportInput => Excluded(HOOKS),
+        ReportTyping => Excluded(HOOKS),
+        ReportAttach => Excluded(HOOKS),
+        AwaitAgentWake => Excluded(HOOKS),
+        ListAgents => Exposed(&["shoal/agents/list"]),
+        SpaceAgents => Planned,
+        CheckInterrupt => Excluded(HOOKS),
+        InterruptTurns => Exposed(&["shoal/agents/interrupt"]),
+        RestartAgent => Planned,
+        CancelRestart => Planned,
+        ResumeAgent => Planned,
+        AgentSession => Planned,
+        AgentUpdates => Excluded(HOOKS),
+        WaitAgentUpdates => Excluded(HOOKS),
+        UpdatesWaiting => Excluded(HOOKS),
+        GitCredential => Excluded(HOOKS),
+        AcknowledgePrUpdates => Excluded(HOOKS),
+    }
+    Chat(ChatMethod) {
+        ChatRoot => Planned,
+    }
+    Conversion(ConversionMethod) {
+        ConvertToWorkspace => Planned,
+        ConvertToChat => Planned,
+        ConvertAgent => Planned,
+    }
+    Launch(LaunchMethod) {
+        Launch => Planned,
+        Settle => Planned,
+        LaunchModes => Planned,
+        ReceiveSession => Excluded(DAEMONS),
+        Entering => Excluded(TERMINALS),
+    }
+    Queue(QueueMethod) {
+        QueueAgent => Planned,
+        ListQueue => Planned,
+        ListQueueEverywhere => Planned,
+        ListMachineQueue => Planned,
+        QueuedPlan => Excluded(WORKERS),
+        QueueTarget => Planned,
+        OpenStart => Excluded(WORKERS),
+        QueueRemove => Planned,
+        QueueStart => Planned,
+        QueueClaim => Excluded(WORKERS),
+        StartedLaunch => Excluded(WORKERS),
+        QueueHold => Planned,
+        QueueAttach => Excluded(TERMINALS),
+        QueueFail => Excluded(WORKERS),
+        QueueRetry => Planned,
+        AdmitCommand => Excluded(WORKERS),
+        CancelPooled => Excluded(DAEMONS),
+        BlockerDone => Excluded(DAEMONS),
+        GrantPooled => Excluded(DAEMONS),
+        HandRun => Planned,
+        FollowRun => Planned,
+        EndRun => Excluded(WORKERS),
+    }
+    Hold(HoldMethod) {
+        HoldAcquire => Planned,
+        HoldRelease => Planned,
+        HoldList => Planned,
+    }
+    Overview(OverviewMethod) {
+        ViewOverview => Planned,
+        ViewSection => Planned,
+    }
+    Demo(DemoMethod) {
+        ListDemos => Planned,
+        ReadDemoScreen => Planned,
+        StopDemos => Planned,
+        StartDemo => Planned,
+        RecordDemoPlace => Excluded(TERMINALS),
+        FailDemoStart => Excluded(WORKERS),
+        OpenDemoStream => Excluded(TERMINALS),
+    }
+    File(FileMethod) {
+        ListFiles => Planned,
+        ReadFile => Planned,
+        FileRecord => Planned,
+        FetchedDirectory => Excluded(DAEMONS),
+        AddFiles => Planned,
+        AddFilesFrom => Planned,
+        ReceiveFile => Excluded(DAEMONS),
+        RemoveFiles => Planned,
+    }
+    Item(ItemMethod) {
+        LinkItem => Planned,
+        RelinkSpace => Planned,
+        UnlinkItems => Planned,
+        SetPr => Planned,
+        PrWait => Planned,
+        WatchItems => Planned,
+        CheckOpenPull => Planned,
+        OpenPull => Planned,
+        RevertPull => Planned,
+        OpenIssue => Planned,
+        EditIssueBlockers => Planned,
+        MergeWarning => Planned,
+        ItemAction => Planned,
+        ListItems => Planned,
+        Labels => Planned,
+        Reviewers => Planned,
+        ViewItems => Planned,
+        ForgeApi => Planned,
+        ForgeDownload => Planned,
+        Capabilities => Planned,
+        Reactions => Planned,
+        ReviewThread => Planned,
+        NumberKind => Planned,
+        IssueDetails => Planned,
+        IssueBlockers => Planned,
+        PullRequest => Planned,
+        SelectItems => Planned,
+    }
+    Ci(CiMethod) {
+        CheckLog => Planned,
+        CiAction => Planned,
+        CiRunAction => Planned,
+        ViewCiRun => Planned,
+        CiRunJobs => Planned,
+        CiRunJobLog => Planned,
+        ListCiRuns => Planned,
+        ApproveCiRuns => Planned,
+        StartCiRun => Planned,
+    }
+    Branch(BranchMethod) {
+        ListForgeBranches => Planned,
+        PlanMergedBranchDeletion => Planned,
+        DeleteForgeBranches => Planned,
+    }
+    Alert(AlertMethod) {
+        ListAlerts => Planned,
+        MarkAlertsRead => Planned,
+        ClearAlerts => Planned,
+        WatchAlerts => Planned,
+        SendAlert => Planned,
+        AlertInChat => Excluded(HOOKS),
+        WithdrawAlert => Planned,
+    }
+    Operations(OperationMethod) {
+        StartOperation => Planned,
+        FollowOperation => Planned,
+        CancelOperation => Planned,
+        StartWorkspace => Planned,
+        StartCreation => Planned,
+        StartChild => Planned,
+        ReportProgress => Excluded(WORKERS),
+        StartMove => Planned,
+        StartRevert => Planned,
+        StepRevert => Excluded(WORKERS),
+        StartPullOpening => Planned,
+        StepPullOpening => Excluded(WORKERS),
+        StepPreparation => Excluded(WORKERS),
+    }
+    Thread(ThreadMethod) {
+        OpenThread => Exposed(&["shoal/threads/open"]),
+        OpenComment => Planned,
+        CloseOpened => Excluded(DAEMONS),
+        ReopenOpened => Excluded(DAEMONS),
+        Post => Exposed(&["shoal/threads/post"]),
+        PostInChat => Excluded(HOOKS),
+        RepliedInChat => Excluded(HOOKS),
+        ForwardThread => Planned,
+        InviteToThread => Planned,
+        HoldThread => Planned,
+        ReleaseThread => Planned,
+        ResolveThread => Exposed(&["shoal/threads/resolve"]),
+        ListThreads => Exposed(&["shoal/threads/list", "shoal/threads/inbox"]),
+        ShowThread => Exposed(&["shoal/threads/show"]),
+        AnsweredOffer => Planned,
+        LinkThread => Planned,
+        UnlinkThread => Planned,
+        SwitchThread => Planned,
+        CurrentThread => Planned,
+        AddEdits => Planned,
+        RemoveEdits => Planned,
+        AwaitPost => Exposed(&["shoal/threads/await_post"]),
+    }
+    Edit(EditMethod) {
+        RecordEdit => Excluded(HOOKS),
+        ListEdits => Exposed(&["shoal/edits/list"]),
+        EditDiffs => Planned,
+        ClaimEdits => Planned,
+        ReportEdits => Excluded(HOOKS),
+        UnclaimEdits => Planned,
+    }
+    Review(ReviewMethod) {
+        RequestReview => Planned,
+        PendingReviews => Planned,
+        SubmitReview => Planned,
+        CancelReview => Planned,
+        PublishReview => Planned,
+        ListReviews => Planned,
+        ShowReview => Planned,
+        AwaitReview => Planned,
+        VouchReview => Planned,
+    }
+    Approval(ApprovalMethod) {
+        ListApprovals => Exposed(&["shoal/approvals/list"]),
+        ShowApproval => Planned,
+        DecideApproval => Planned,
+        EscalateApproval => Planned,
+        WithdrawApproval => Planned,
+        RequestPush => Excluded(HOOKS),
+        AuthorizeAction => Excluded(SUPERVISION),
+        AskToolCall => Excluded(HOOKS),
+        AuthorizeReach => Excluded(SUPERVISION),
+        FinishPush => Excluded(HOOKS),
+        PassOnMoved => Excluded(DAEMONS),
+    }
+    Port(PortMethod) {
+        PortAcquire => Planned,
+        PortRelease => Planned,
+        PortOverview => Planned,
+        PortCatalog => Planned,
+    }
+    Secret(SecretMethod) {
+        SecretAcquire => Planned,
+        SecretRelease => Planned,
+        SecretCatalog => Planned,
+    }
+    Resource(ResourceMethod) {
+        ResourceAcquire => Planned,
+        ResourceRelease => Planned,
+        ResourceOverview => Planned,
+        ResourceCatalog => Planned,
+    }
+    Simulator(SimulatorMethod) {
+        SimCatalog => Planned,
+        SimOverview => Planned,
+        SimList => Planned,
+        SimAcquire => Planned,
+        SimRelease => Planned,
+        SimHistory => Planned,
+    }
+    Container(ContainerMethod) {
+        ContainerCatalog => Planned,
+        ContainerOverview => Planned,
+        ContainerAcquire => Planned,
+        ContainerRelease => Planned,
+        ContainerSetUp => Excluded(WORKERS),
+        ContainerAgentStart => Excluded(WORKERS),
+    }
+    Subscription(SubscriptionMethod) {
+        Subscribe => Exposed(&["shoal/subscriptions/subscribe"]),
+    }
+    Trigger(TriggerMethod) {
+        ListTriggers => Planned,
+        PauseTrigger => Planned,
+        RunTrigger => Planned,
+    }
+    Hub(HubMethod) {
+        PairHub => Planned,
+        JoinHub => Planned,
+        LeaveHub => Planned,
+        HubMembers => Planned,
+        UpdateHub => Planned,
+        Revoke => Planned,
+        RenameHubMember => Planned,
+        ServePlacement => Excluded(DAEMONS),
+        AnswerPlacement => Excluded(DAEMONS),
+    }
+    App(AppMethod) {
+        ReadAppConfig => Planned,
+        ReadAppEntry => Planned,
+        ListAppEntries => Planned,
+        WriteAppEntry => Planned,
+        DeleteAppEntry => Planned,
+        WatchAppEntries => Planned,
+    }
+    Machine(MachineMethod) {
+        CleanMachine => Planned,
+        SelectMachine => Planned,
+        PauseMachine => Planned,
+        UnpauseMachine => Planned,
+        CaffeinateMachine => Planned,
+        ReadKeepAwake => Planned,
+        ListSkills => Planned,
+        ChangeSkill => Planned,
+    }
+    Device(DeviceMethod) {
+        GatewayClient => Excluded(GATEWAY),
+        ApproveClient => Planned,
+        SignInDevice => Planned,
+        RenewDevice => Planned,
+        RenewConnection => Excluded(GATEWAY),
+        SignOutDevice => Planned,
+        ListDevices => Planned,
+        RevokeDevices => Planned,
+    }
+}
+
+#[cfg(test)]
+mod tests;

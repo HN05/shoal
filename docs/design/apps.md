@@ -141,6 +141,30 @@ generation step. CI checks the document and what it generates:
 
 Each release attaches the document its tag commits as `openrpc.json`.
 
+### Coverage
+
+`shoal_rpc::coverage` says, for each request of `shoal-protocol`'s method
+enums, whether the public API covers it:
+
+- `Exposed` names the public methods that send it.
+- `Planned` marks a request no method sends yet.
+- `Excluded` gives the reason no method will, such as a report that the
+  agent hooks send or a transfer between daemons.
+
+One exhaustive match decides each request's coverage, so a new request
+fails to compile until its entry says. A test checks that each `Exposed`
+entry names declared methods, and another sends each method's request to a
+recording daemon to check that its `shoal-client` operation sends a request
+whose entry names it.
+
+`shoal run generate` prints how many requests have each coverage, and
+`shoal run generate -- --coverage` lists them.
+
+To expose a request, declare its method as [Declarations](#declarations)
+describes, change the request's entry to `Exposed` with the method's name,
+give the method parameters in the coverage test of `session/tests`, raise
+`PROTOCOL` and run `shoal run generate`.
+
 ### Wire representation
 
 The methods reuse `shoal-protocol`'s types. Where their serialization breaks

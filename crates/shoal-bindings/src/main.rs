@@ -1,5 +1,7 @@
 //! `shoal run generate` writes the generated files from the checked-out
-//! source; `-- --check` reports how the working tree differs from them.
+//! source and sums up which daemon requests the public API covers;
+//! `-- --check` reports how the working tree differs from those files, and
+//! `-- --coverage` lists the requests by coverage.
 use std::{
     env,
     fmt::Display,
@@ -8,13 +10,14 @@ use std::{
     process::ExitCode,
 };
 
-use shoal_bindings::files;
+use shoal_bindings::{coverage, files};
 
-const USAGE: &str = "usage: shoal-bindings [--check]";
+const USAGE: &str = "usage: shoal-bindings [--check | --coverage]";
 
 enum Mode {
     Write,
     Check,
+    Coverage,
 }
 
 fn main() -> ExitCode {
@@ -22,6 +25,7 @@ fn main() -> ExitCode {
     let mode = match arguments.as_slice() {
         [] => Mode::Write,
         [flag] if flag == "--check" => Mode::Check,
+        [flag] if flag == "--coverage" => Mode::Coverage,
         _ => return fail(USAGE),
     };
     let root = match env::current_dir().map(|directory| repository_root(&directory)) {
@@ -32,6 +36,9 @@ fn main() -> ExitCode {
     let result = match mode {
         Mode::Write => write(&root),
         Mode::Check => check(&root),
+        Mode::Coverage => {
+            say(coverage::listing(&requests()).trim_end()).map(|()| ExitCode::SUCCESS)
+        }
     };
     result.unwrap_or_else(|message| fail(&message))
 }
@@ -54,6 +61,10 @@ fn repository_root(directory: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+fn requests() -> Vec<shoal_rpc::coverage::Request> {
+    shoal_rpc::coverage::requests().collect()
+}
+
 fn write(root: &Path) -> Result<ExitCode, String> {
     let generated = shoal_bindings::generate();
     let differences = files::compare(root, &generated).map_err(|error| error.to_string())?;
@@ -61,9 +72,9 @@ fn write(root: &Path) -> Result<ExitCode, String> {
     for difference in &differences {
         say(format_args!("updated {}", difference.path().display()))?;
     }
+    say(coverage::summary(&requests()))?;
     Ok(ExitCode::SUCCESS)
 }
-
 fn check(root: &Path) -> Result<ExitCode, String> {
     let generated = shoal_bindings::generate();
     let nondeterministic = generated.nondeterministic(&shoal_bindings::generate());

@@ -3,6 +3,7 @@
 //! OpenRPC description, and the session that serves them through
 //! `shoal-client`. See the [apps design](../../../docs/design/apps.md#the-public-api).
 pub mod catalog;
+pub mod coverage;
 pub mod declaration;
 pub mod failures;
 pub mod framing;

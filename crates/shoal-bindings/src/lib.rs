@@ -1,6 +1,7 @@
 //! Generates the files that the repository commits from Shoal's public API:
 //! the OpenRPC document and the client bindings generated from it. See the
 //! [apps design](../../../docs/design/apps.md#the-committed-contract).
+pub mod coverage;
 pub mod files;
 
 use files::Generated;
