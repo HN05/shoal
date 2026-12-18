@@ -123,23 +123,17 @@ impl Agents {
 
     /// Why the `candidate` agent sleeps at `now`, if it does: its space is
     /// blocked and neither an alert nor an engaged user waits for it; or,
-    /// for a heavy agent in a space nothing blocks, its wait for the user
-    /// has passed.
+    /// for a heavy agent in a space nothing blocks, its idle sleep is due.
     async fn idle_stop(
         &self,
         daemon: &dyn Daemon,
         candidate: &Candidate,
         now: UnixTime,
     ) -> Result<Option<Chosen>> {
-        let id = &candidate.workspace_id;
         let protection = match self.blocked_stop(daemon, candidate, now).await? {
             BlockedStop::Stops => Protection::idle(EndCause::Blocked),
             BlockedStop::Answers | BlockedStop::WaitsForUser => return Ok(None),
-            BlockedStop::Unblocked
-                if !candidate.light
-                    && (self.sleeps_at(daemon, id, candidate.turn.since).await?)
-                        .is_some_and(|at| at <= now) =>
-            {
+            BlockedStop::Unblocked if self.idle_sleep_due(daemon, candidate, now).await? => {
                 Protection::idle(EndCause::IdleSleep)
             }
             BlockedStop::Unblocked => return Ok(None),
@@ -149,6 +143,26 @@ impl Agents {
             turn: candidate.turn,
             interacted_at: candidate.interacted_at,
         }))
+    }
+
+    /// Whether the heavy `candidate` agent sleeps at `now` for being idle:
+    /// its wait for the user has passed, and no update it waits for is due
+    /// soon.
+    async fn idle_sleep_due(
+        &self,
+        daemon: &dyn Daemon,
+        candidate: &Candidate,
+        now: UnixTime,
+    ) -> Result<bool> {
+        let id = &candidate.workspace_id;
+        if candidate.light {
+            return Ok(false);
+        }
+        let sleeps_at = self.sleeps_at(daemon, id, candidate.turn.since).await?;
+        if !sleeps_at.is_some_and(|at| at <= now) {
+            return Ok(false);
+        }
+        Ok(!self.update_holds_sleep(daemon, id, now).await?)
     }
 
     /// What the idle `candidate` agent does at `now` while its space is

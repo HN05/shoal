@@ -722,6 +722,9 @@ pub trait Jobs: Send + Sync {
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>>;
 
+    /// The claimed jobs, each with when its runner started.
+    fn claimed_jobs(&self) -> BoxFuture<'_, Result<Vec<crate::control::due_updates::RunnerJob>>>;
+
     /// The running jobs, each with what it holds, and what admission would
     /// reserve for it at its own cost, which a job under a jobserver
     /// replaces with what its jobs count at.

@@ -9,6 +9,9 @@ use crate::model::{EntryWait, HeldBy};
 use crate::queue::timeline::remaining;
 use crate::state::QueueState;
 
+mod gather;
+pub use gather::RunnerJob;
+
 /// How soon an update must be predicted to arrive to hold an idle agent's
 /// sleep.
 pub const SLEEP_HOLD: Duration = Duration::from_secs(5 * 60);

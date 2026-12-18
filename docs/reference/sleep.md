@@ -91,6 +91,28 @@ agent, as [Agent stops and exits](alerts.md#agent-stops-and-exits) says. An
 update for the agent restores it, even when its assignment is done and
 whatever `[machine.overload.recovery]` says.
 
+### Updates due soon
+
+An idle agent keeps running while an update its space waits for is predicted
+within 5 minutes, and sleeps once that prediction passes. Shoal predicts when:
+
+- a `shoal run` command of the space ends. A running command takes its
+  expected duration less the time it has run. A queued one takes its expected
+  duration from the start admission booked for it, or from now when nothing
+  holds it.
+- a CI run of a PR the space links ends, from the run's jobs that this
+  machine's runner queued or runs. Each job takes its expected duration from
+  its start. A waiting job starts when admission booked it, and one that
+  admission let start, now. The run ends with its last job.
+
+Shoal predicts no arrival for reviews, comments and other activity. Nor does
+it for a paused command, a queued command or CI job without a booking, a
+command or job whose duration Shoal never measured, or one that ran past its
+expected duration. Such a wait keeps no agent running. An agent that ran
+`shoal sleep` sleeps as it asked. [Making room](#making-room) and
+[protection](load.md#protection-stops) still stop an agent an update keeps
+running.
+
 ### Interaction
 
 You interact with an agent when you:

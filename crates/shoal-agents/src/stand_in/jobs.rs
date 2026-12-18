@@ -10,6 +10,7 @@ use shoal_protocol::model::RunningBuild;
 use shoal_schedule::stopping::RunningJob;
 
 use super::Recorded;
+use crate::control::due_updates::RunnerJob;
 use crate::daemon::Jobs;
 use crate::queue::job_counts::JobActivity;
 
@@ -47,5 +48,9 @@ impl Jobs for Recorded {
 
     fn job_executions(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, ExecutionId>>> {
         Absent.job_executions()
+    }
+
+    fn claimed_jobs(&self) -> BoxFuture<'_, Result<Vec<RunnerJob>>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 }

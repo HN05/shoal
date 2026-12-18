@@ -543,7 +543,10 @@ turn, it gets no idle wakes.
 
 Shoal stops an idle agent that is not light seconds after its turn ends, and
 keeps its session. When the user is engaged with the agent, Shoal waits
-instead twice as long as the user usually takes to come back to it. The agent takes no queue slot until an update, a message,
+instead twice as long as the user usually takes to come back to it. It keeps
+the agent running while the space's `shoal run` command or its PR's CI run is
+predicted to end within 5 minutes, unless the agent ran `shoal sleep` or other
+work needs its memory. The agent takes no queue slot until an update, a message,
 an answer or the user wakes it.
 
 `--for` or `--until` sets the space's timer, replacing any earlier one. When

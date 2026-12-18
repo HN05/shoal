@@ -2,6 +2,7 @@
 use crate::daemon::Manager;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_agents::control::due_updates::RunnerJob;
 use shoal_agents::daemon::Jobs;
 use shoal_agents::queue::job_counts::JobActivity;
 use shoal_ids::execution_ids::ExecutionId;
@@ -51,5 +52,19 @@ impl Jobs for Manager {
 
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(self.runner.running_builds(self))
+    }
+
+    fn claimed_jobs(&self) -> BoxFuture<'_, Result<Vec<RunnerJob>>> {
+        Box::pin(async {
+            let jobs = self.runner.claimed_jobs().await?;
+            Ok((jobs.into_iter())
+                .map(|job| RunnerJob {
+                    entry: job.id,
+                    repository: job.repository_id,
+                    job: job.job,
+                    started: job.launched_at,
+                })
+                .collect())
+        })
     }
 }

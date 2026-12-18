@@ -280,6 +280,26 @@ execution and none collapse. The space's log and `shoal list` show every
 sleep. [Agent stops and exits](../reference/alerts.md#agent-stops-and-exits)
 says which stops and exits alert.
 
+### Updates due soon
+
+An idle agent's sleep waits while an update its space waits for is predicted
+within five minutes, as [Updates due soon](../reference/sleep.md#updates-due-soon)
+lists. A restore costs a process start and a session resume, which a few
+minutes of an idle agent's memory do not repay. The hold is fixed, since no
+user setting would tune that trade better.
+
+The predictions read what admission already predicts: each command's and CI
+job key's expected duration, and the booking of the build that waits for
+memory. Only the CI jobs this machine's runner knows count, since only those
+carry a start and a key Shoal measures. A wait Shoal cannot predict holds
+nothing, so an agent that waits for a review sleeps as before.
+
+The hold covers only idle sleep. A blocked space's agent receives its updates
+only once the space clears, so an update would not restore it. Making room and
+protection still stop a held agent, since short memory outranks the cost of a
+restore. `shoal sleep` says the agent has nothing to do, so it sleeps.
+`shoal-agents`' `control::due_updates` makes the decision.
+
 ### Interaction
 
 [Interaction](../reference/sleep.md#interaction) is what the user does with an
