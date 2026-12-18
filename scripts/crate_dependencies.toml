@@ -221,6 +221,9 @@ dependencies = [
     "shoal-store",
 ]
 
+[shoal-engine-proxy]
+dependencies = []
+
 [shoal-forge]
 dependencies = [
     "shoal-forge-derive",
