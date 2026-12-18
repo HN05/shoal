@@ -325,3 +325,18 @@ async fn a_seed_step_s_container_is_read_by_its_name() {
     let gone = tree_usage(&engine, "shoal-seed-r2").await.unwrap();
     assert!(gone.is_none(), "{gone:?}");
 }
+
+#[tokio::test]
+async fn a_container_s_resident_memory_leaves_out_swap_and_inactive_cache() {
+    let step = r#"{"cpu_stats": {"cpu_usage": {"total_usage": 0}, "system_cpu_usage": 0},
+        "precpu_stats": {"cpu_usage": {"total_usage": 0}, "system_cpu_usage": 0},
+        "memory_stats": {"usage": 300, "stats": {"total_inactive_file": 50, "total_swap": 100}}}"#;
+    let engine = StandIn::serve(&[(
+        "/containers/shoal-seed-r1/stats?stream=false&one-shot=true",
+        200,
+        step,
+    )]);
+    let engine = engine.engine().await;
+    let read = tree_usage(&engine, "shoal-seed-r1").await.unwrap().unwrap();
+    assert_eq!((read.memory, read.resident), (350, 250), "{read:?}");
+}

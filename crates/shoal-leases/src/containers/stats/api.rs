@@ -91,6 +91,7 @@ pub(in crate::containers) async fn tree_usage(
     let usage = with_cgroup_swap(engine, &id, &sample).await;
     Ok(Some(TreeUsage {
         memory: usage.memory_bytes,
+        resident: sample::resident_bytes(&sample),
         cpu: sample.cpu_time(),
         programs: Default::default(),
     }))

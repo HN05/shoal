@@ -81,15 +81,24 @@ fn cpu_percent(now: &Cpu, before: &Cpu) -> f64 {
     }
 }
 
-/// cgroup v1 names the inactive cache `total_inactive_file`, and v2
-/// `inactive_file`. What the container swapped out counts at full size, as
-/// a job's peak counts it.
+/// What the container swapped out counts at full size, as a job's peak
+/// counts it.
 fn memory_bytes(memory: &Memory) -> u64 {
+    resident(memory).saturating_add(swap_bytes(memory).unwrap_or(0))
+}
+
+/// What the container holds in RAM, as `sample` reports it.
+pub(super) fn resident_bytes(sample: &Sample) -> u64 {
+    resident(&sample.memory_stats)
+}
+
+/// cgroup v1 names the inactive cache `total_inactive_file`, and v2
+/// `inactive_file`.
+fn resident(memory: &Memory) -> u64 {
     let below_usage =
         |name| (memory.stats.get(name).copied()).filter(|inactive| *inactive < memory.usage);
     let inactive = below_usage("total_inactive_file").or_else(|| below_usage("inactive_file"));
-    let resident = memory.usage - inactive.unwrap_or(0);
-    resident.saturating_add(swap_bytes(memory).unwrap_or(0))
+    memory.usage - inactive.unwrap_or(0)
 }
 
 /// The container's removal frees no RAM of what it swapped out or of its
