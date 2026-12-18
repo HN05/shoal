@@ -454,15 +454,26 @@ File an issue for Shoal bugs and workflow improvements you discover.
 
 ### Reviews
 
-Use only classification labels at opening. Verify findings against the
-code and callers. Fix valid findings. Reject others with evidence in the
-thread.
+A Shoal reviewer reviews each commit of a branch. A push requests no
+review. Once the commits are ready, run `shoal review request`, and again
+after each change to them, including rebases. Use only
+classification labels at opening. Adding the `review` label requests a
+review from the forge.
 
-A rebase preserves review coverage only if `git range-diff origin/main
-<reviewed> HEAD` shows unchanged patches, context changes or conflict
-resolutions that simply retain both sides. Check the reviewed commit with
-`shoal view`. Run `shoal ready` only after a clean review covers the current
-head. Resolving threads or passing CI alone is insufficient.
+Verify each finding against the code and callers. Run `shoal thread switch`
+for a valid finding, fix it with `git commit --fixup` into the commit that
+introduced it, and squash it with `git rebase --autosquash` onto the base,
+such as `origin/main`. Then resolve its thread as `fixed`. Settle other
+findings in their threads with evidence and the reviewer's agreement. Push
+the fixes and request a review again.
+
+When a fixed finding reopens, or findings keep hitting one code path, ask
+the reviewer in the thread whether the design causes them before patching
+again. A design finding against the issue's Plan waits for the user, whom
+the reviewer invites into its thread. Work on the other findings meanwhile.
+
+Run `shoal ready` once the head's `shoal/review` status is success and CI
+passes. Resolving threads or passing CI alone is insufficient.
 
 ### Finishing
 

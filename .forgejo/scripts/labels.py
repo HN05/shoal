@@ -2,7 +2,7 @@
 """Create or update the repository's label scheme.
 
 Run it as the owner from the registered checkout: a workspace's agent account
-can only read.
+can only read. The review trigger in .shoal.toml consumes the `review` label.
 """
 import json
 import subprocess
@@ -32,6 +32,7 @@ LABELS = [  # name, colour, exclusive, description
     ("type/chore",        "64748b", True,  "Maintenance, performance, dependency and tooling work"),
     ("type/refactor",     "ca8a04", True,  "Restructures code to make it easier to read or change, without changing behaviour"),
     ("type/test",         "0369a1", True,  "Tests, regression coverage, test fixtures and the test suite's speed"),
+    ("review",            "0075ca", False, "Request a Shoal review of the PR; Shoal removes the label once a reviewer takes the request"),
 ]
 
 
