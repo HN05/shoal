@@ -186,6 +186,39 @@ async fn observer(socket: &Path) -> Result<Control> {
     Ok(Control::connect(socket, client, subscription).await?.0)
 }
 
+/// Waits until the block's screen, as text, passes `check`.
+async fn screen_until(
+    control: &Control,
+    block: &BlockRef,
+    check: impl Fn(&str) -> bool,
+) -> Result<()> {
+    let args = json!({
+        "session_id": block.session,
+        "block_id": block.block,
+        "args": { "format": "text" },
+    });
+    let mut text = String::new();
+    let waiting = async {
+        loop {
+            let reply: shoal_rex::control::Reply<serde_json::Value> = control
+                .call("com.superlogical.terminal.format", args.clone())
+                .await?;
+            text = reply.value["content"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            if check(&text) {
+                return Ok::<_, anyhow::Error>(());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    match tokio::time::timeout(WAIT, waiting).await {
+        Ok(done) => done,
+        Err(_) => bail!("the screen never passed the check: {text}"),
+    }
+}
+
 async fn recorded(server: &Pinned) -> Result<Recorded<'_>> {
     let log = server.state.join("read.log");
     let script = recorder(&log);
@@ -336,5 +369,102 @@ async fn closing_the_block_ends_the_view(recorded: &Recorded<'_>, viewer: Viewer
         .await?;
     let (ended, _) = viewer.ends().await?;
     assert_eq!(ended, Ended::Closed);
+    Ok(())
+}
+
+type ScreenCheck = fn(&str) -> bool;
+
+/// An editor the block runs, which the test finds on this process's `PATH`.
+struct Editor {
+    program: &'static str,
+    args: &'static [&'static str],
+    /// Keys that start inserting text.
+    insert: &'static str,
+    /// What the editor shows once it reads keys.
+    ready: &'static str,
+    /// Keys that save the file and quit after `hello` was typed, each with a check of the
+    /// screen once the editor read them.
+    save: &'static [(&'static str, ScreenCheck)],
+}
+
+fn any_screen(_: &str) -> bool {
+    true
+}
+
+const EDITORS: &[Editor] = &[
+    Editor {
+        program: "nano",
+        args: &[],
+        insert: "",
+        ready: "Exit",
+        save: &[
+            (CTRL_X, |screen| screen.contains("Save modified buffer")),
+            // Pico and older nano ask for the "File Name to Write", nano 9 to "Write to File".
+            ("y", |screen| {
+                screen.contains("ile Name to ") || screen.contains("Write to File")
+            }),
+            ("\r", any_screen),
+        ],
+    },
+    Editor {
+        program: "nvim",
+        args: &["--clean", "-n"],
+        insert: "i",
+        ready: "~",
+        save: &[
+            ("\x1b", |screen| !screen.contains("-- INSERT --")),
+            (":wq\r", any_screen),
+        ],
+    },
+];
+
+#[tokio::test]
+async fn editors_take_keys_from_each_viewer_in_turn() -> Result<()> {
+    let Some(server) = fixture::pinned().await? else {
+        return Ok(());
+    };
+    for editor in EDITORS {
+        let Some(program) = crate::fsutil::executables::find_executable(
+            editor.program.as_ref(),
+            crate::env::inherited_path(),
+        ) else {
+            eprintln!("skipped {}: not installed", editor.program);
+            continue;
+        };
+        let file = server.state.join(format!("{}.txt", editor.program));
+        let program = program.to_str().context("program path")?;
+        let file_name = file.to_str().context("file path")?;
+        let mut command = vec![program];
+        command.extend(editor.args);
+        command.push(file_name);
+        let block = fixture::new_block(&server.endpoint, editor.program, &command).await?;
+        let socket = &server.endpoint.socket;
+        let mut first = Viewer::open(socket, &block, 80, 24);
+        first.shows(editor.ready).await?;
+        let second = Viewer::open(socket, &block, 100, 30);
+        let control = observer(socket).await?;
+        first.types(&format!("{}hel", editor.insert)).await?;
+        screen_until(&control, &block, |screen| screen.contains("hel")).await?;
+        second.types("lo").await?;
+        screen_until(&control, &block, |screen| screen.contains("hello")).await?;
+        let size = control.terminal_size(&block).await?;
+        assert_eq!((size.columns, size.rows), (100, 30), "{}", editor.program);
+        for (keys, check) in editor.save {
+            second.types(keys).await?;
+            screen_until(&control, &block, check).await?;
+        }
+        let saved = async {
+            loop {
+                match std::fs::read_to_string(&file) {
+                    Ok(text) if text.trim_end() == "hello" => return,
+                    _ => tokio::time::sleep(Duration::from_millis(50)).await,
+                }
+            }
+        };
+        tokio::time::timeout(WAIT, saved).await.with_context(|| {
+            format!("{} did not save hello: {:?}", editor.program, second.text())
+        })?;
+        drop((first, second));
+    }
     Ok(())
 }
