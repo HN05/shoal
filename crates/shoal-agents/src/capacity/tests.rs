@@ -153,6 +153,7 @@ fn a_starting_agent_counts_at_the_memory_settled_agents_use() {
         room(&[Activity::Starting(MINUTE)]),
         Room::Free {
             memory: 18 * GIB,
+            deficit: 0,
             agent: 2 * GIB,
         }
     );
@@ -166,6 +167,7 @@ fn a_starting_agent_counts_at_the_memory_settled_agents_use() {
         room(&learned),
         Room::Free {
             memory: 16 * GIB,
+            deficit: 0,
             agent: 4 * GIB,
         }
     );
@@ -175,6 +177,7 @@ fn a_starting_agent_counts_at_the_memory_settled_agents_use() {
         room(&idle),
         Room::Free {
             memory: 19 * GIB,
+            deficit: 0,
             agent: GIB,
         }
     );
@@ -185,6 +188,7 @@ fn a_starting_agent_counts_at_the_memory_settled_agents_use() {
         room(&jobs),
         Room::Free {
             memory: 15 * GIB,
+            deficit: 0,
             agent: 2 * GIB,
         }
     );
@@ -239,6 +243,7 @@ fn a_job_without_runs_reserves_an_agents_start_less_its_use() {
         room(&sample(20 * GIB), agents, &settings),
         Room::Free {
             memory: 17 * GIB,
+            deficit: 0,
             agent: 4 * GIB,
         }
     );
@@ -631,6 +636,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
         room(&[Activity::Starting(Duration::ZERO), building]),
         Room::Free {
             memory: 10 * GIB,
+            deficit: 0,
             agent: 2 * GIB,
         }
     );

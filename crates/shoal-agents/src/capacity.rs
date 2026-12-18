@@ -212,8 +212,13 @@ pub enum Room {
     Idle { beside: Option<u64> },
     /// The bytes of memory left below the warning threshold once each
     /// warming agent uses what it is expected to and each job what it has
-    /// yet to use, and what an agent's start is expected to use.
-    Free { memory: u64, agent: u64 },
+    /// yet to use, or by how much that passes it, and what an agent's start
+    /// is expected to use.
+    Free {
+        memory: u64,
+        deficit: u64,
+        agent: u64,
+    },
 }
 
 /// The machine's busy CPU, niced time included, averaged over the CPU
@@ -292,11 +297,16 @@ impl Room {
         match self {
             Self::Free {
                 memory: left,
+                deficit,
                 agent,
-            } => Self::Free {
-                memory: left.saturating_sub(memory.unwrap_or(agent)),
-                agent,
-            },
+            } => {
+                let started = memory.unwrap_or(agent);
+                Self::Free {
+                    memory: left.saturating_sub(started),
+                    deficit: deficit.saturating_add(started.saturating_sub(left)),
+                    agent,
+                }
+            }
             Self::Idle { .. } => Self::Staggered,
             room => room,
         }
@@ -309,7 +319,7 @@ impl Room {
             Self::Held(ref held) => return Err(Some(held.clone())),
             Self::Idle { .. } => return Ok(()),
             Self::Unhealthy { agent } => (0, agent),
-            Self::Free { memory, agent } => (memory, agent),
+            Self::Free { memory, agent, .. } => (memory, agent),
         };
         let needed = memory.unwrap_or(agent);
         match needed < left {
@@ -874,8 +884,10 @@ fn free_room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
     if sample.memory != MemoryState::Healthy {
         return Room::Unhealthy { agent };
     }
+    let reserved = agents.reserved_memory(agent);
     Room::Free {
-        memory: free.saturating_sub(agents.reserved_memory(agent)),
+        memory: free.saturating_sub(reserved),
+        deficit: reserved.saturating_sub(free),
         agent,
     }
 }

@@ -25,6 +25,7 @@ fn unread() -> HeldBy {
 fn free(memory: u64) -> capacity::Room {
     capacity::Room::Free {
         memory,
+        deficit: 0,
         agent: 2 * GIB,
     }
 }
@@ -233,6 +234,7 @@ fn jobs_count_only_against_their_own_limits_and_share_the_pass_start() {
     // Room too small for an agent's memory still starts a smaller job.
     let big_agents = capacity::Room::Free {
         memory: 5 * GIB,
+        deficit: 0,
         agent: 6 * GIB,
     };
     assert_eq!(admit(&[], &queue, &dynamic(big_agents), false), ["j1"]);
@@ -537,6 +539,7 @@ fn a_light_agent_needs_no_memory_room_but_waits_out_critical_readings_and_low_di
     let admitted = |limits: &Limits| !admit(&["a".into()], &queue, limits, false).is_empty();
     assert!(admitted(&room(capacity::Room::Free {
         memory: 0,
+        deficit: 0,
         agent: 2 * GIB,
     })));
     assert!(admitted(&room(capacity::Room::Staggered)));
@@ -2539,6 +2542,27 @@ fn a_booking_behind_a_giver_of_its_band_counts_the_head_whole() {
         matches!(held, Some(HeldBy::Booked { needed, .. }) if *needed < 6 * GIB),
         "{held:?}"
     );
+}
+
+#[test]
+fn running_work_frees_nothing_ahead_its_reservations_pass_free_memory_by() {
+    // Running work reserves 9 GiB more than is free, and its curves leave
+    // 10 GiB of that unused ahead: 1 GiB is left, short of a 4 GiB command.
+    let short = Limits {
+        relief: shoal_curves::Profile::flat(10 * GIB),
+        ..dynamic(capacity::Room::Free {
+            memory: 0,
+            deficit: 9 * GIB,
+            agent: 2 * GIB,
+        })
+    };
+    let queue = [command("next", 4 * GIB)];
+    assert!(admit(&[], &queue, &short, false).is_empty());
+    let ample = Limits {
+        relief: shoal_curves::Profile::flat(10 * GIB),
+        ..dynamic(free(0))
+    };
+    assert_eq!(admit(&[], &queue, &ample, false), ["next"]);
 }
 
 mod recorded;

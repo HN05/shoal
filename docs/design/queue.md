@@ -350,7 +350,9 @@ follows a curve.
 A claim fits only where more than its curve is left in every step. A build
 thus starts while another runs its test tail, or before another's heavy
 part ends where its own heavy part comes later. Waiting work then starts
-once its curve fits the memory free beside the running work's curves. A
+once its curve fits the memory free beside the running work's curves. That
+measured room counts reservations that pass free memory as less than
+nothing, so their curves free only what lies beyond them. A
 curve that holds one number counts as that number does, and more running or
 waiting work never lets other work fit.
 

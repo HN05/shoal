@@ -39,8 +39,10 @@ impl Rooms {
         paced: bool,
     ) -> Self {
         let ahead = match measured {
-            Room::Free { memory, .. } => {
-                let mut ahead = Left::flat(i128::from(memory));
+            Room::Free {
+                memory, deficit, ..
+            } => {
+                let mut ahead = Left::flat(i128::from(memory) - i128::from(deficit));
                 ahead.add(relief);
                 Some(ahead)
             }

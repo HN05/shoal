@@ -104,6 +104,7 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
     };
     let ample = Room::Free {
         memory: 32 << 30,
+        deficit: 0,
         agent: 2 << 30,
     };
     assert_eq!(
@@ -116,6 +117,7 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
     );
     let no_memory = Room::Free {
         memory: 0,
+        deficit: 0,
         agent: 2 << 30,
     };
     assert_eq!(
@@ -133,6 +135,7 @@ fn a_machine_without_memory_readings_reports_each_start_its_count_leaves() {
         ..Limits::new(
             Room::Free {
                 memory: u64::MAX,
+                deficit: 0,
                 agent: 2 << 30,
             },
             Room::Idle { beside: None },
