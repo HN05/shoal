@@ -564,7 +564,9 @@ async fn unmerge_refuses_to_overwrite_an_ignored_file_the_merge_untracked() {
     let main = f.main();
     let error = f.unmerge("first").await.unwrap_err();
     assert!(
-        error.to_string().contains("overwrite ignored files")
+        error
+            .to_string()
+            .contains("overwrite files no checkpoint keeps")
             && error.to_string().contains("notes"),
         "{error:#}"
     );

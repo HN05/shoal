@@ -1658,6 +1658,33 @@ async fn removal_checkpoints_what_is_left_of_a_kept_worktree_git_disowned() {
     remove_kept_leftover(&manager, &workspace).await;
 }
 
+/// A checkpoint of what is left keeps the files beside one too large for it,
+/// as a live worktree's does, and says it omits that one.
+#[tokio::test]
+async fn a_checkpoint_of_a_worktree_git_disowned_keeps_the_files_beside_a_large_one() {
+    let (manager, workspace) = disowned_workspace(false).await;
+    fs::write(workspace.path.join("notes.md"), "notes\n").unwrap();
+    let large = fs::File::create(workspace.path.join("dump.bin")).unwrap();
+    large
+        .set_len(shoal_protocol::edits::MAX_SNAPSHOT_FILE_BYTES + 1)
+        .unwrap();
+
+    let removal = crate::model::CheckpointCause::Removal;
+    let checkpoint = (manager.spaces)
+        .checkpoint(&*manager, &workspace, removal, None)
+        .await
+        .unwrap();
+
+    assert!(checkpoint.files_omitted);
+    let repo = manager
+        .find_repository(workspace.repository_id())
+        .await
+        .unwrap();
+    let commit = checkpoint.commit.as_str();
+    let kept = git(&repo.path, &["show", &format!("{commit}:notes.md")]);
+    assert_eq!(kept, "notes\n");
+}
+
 /// Without its `.git` link, the directory a removal of it began deleting
 /// proves what is left the kept workspace's, as it does a disposable one's.
 #[tokio::test]

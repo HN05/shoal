@@ -245,6 +245,18 @@ not ignore. Shoal builds it with a temporary index, keeps it under
 worktree, whose numbering outlives the worktree, so a number never names a
 second checkpoint.
 
+Every snapshot, a checkpoint or an [edit snapshot](coordination.md#snapshots),
+leaves out two kinds of untracked files that Git does not ignore. One is build
+output in a directory holding a valid `CACHEDIR.TAG`, which Cargo writes into
+every target directory whatever its name. The other is a file over 100 MiB.
+Each rebuild changes build output, so storing it would grow the repository's
+object store on every pass. Returning to a checkpoint leaves both kinds in
+place, as it leaves ignored files, and refuses to overwrite a large file with
+a version the checkpoint holds. Removing the worktree deletes build output.
+A large file is no one's to rebuild, so a checkpoint that leaves one out
+counts as omitting files: automatic removal keeps the workspace, and a copy
+refuses it.
+
 A ref is named by its commit, so it belongs to whichever records keep that
 commit. Moving checkpoints to another worktree therefore changes only records.
 Shoal deletes a ref that no record keeps. It writes the ref before the record,
@@ -257,7 +269,9 @@ a new commit and whether it can keep the files. A deletion or an empty
 untracked file needs a commit even though it adds no bytes.
 
 A checkpoint keeps HEAD only when the unsaved files include an untracked nested
-repository or a changed submodule, whose files it cannot hold. A snapshot fails
+repository or a changed submodule, whose files it cannot hold. It keeps the
+other unsaved files beside an untracked file too large for a snapshot, and
+counts as omitting files. A snapshot fails
 when HEAD or the branch moves while Shoal takes it, so its record's HEAD always
 matches its files.
 A snapshot also fails when the repository lacks the commit HEAD names, since a
@@ -277,7 +291,7 @@ loses nothing. Above the cap it keeps HEAD only, unless the files are a copy's
 starting ones. The cap bounds the time each agent stop spends hashing large
 untracked files, and the versions a large changing file would pile up. Every
 other checkpoint was asked for or may hold the files' last copy, so it keeps
-them whatever their size.
+them whatever their total size.
 
 ### Expiry
 

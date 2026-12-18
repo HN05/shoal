@@ -298,17 +298,17 @@ impl Spaces {
             branch_label(checkpoint.branch.as_ref()),
             branch_label(branch.as_ref())
         );
-        let ignored = git::checkpoint::ignored_collisions(
+        let unkept = git::checkpoint::unkept_collisions(
             path,
             checkpoint.head.as_str(),
             checkpoint.commit.as_str(),
         )
         .await?;
         ensure!(
-            ignored.is_empty(),
-            "checkpoint {} would overwrite ignored files no checkpoint keeps; move them first: {}",
+            unkept.is_empty(),
+            "checkpoint {} would overwrite files no checkpoint keeps; move them first: {}",
             checkpoint.number,
-            ignored.join(", ")
+            unkept.join(", ")
         );
         Ok(())
     }

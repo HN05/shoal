@@ -34,7 +34,7 @@ pub(in crate::cli::commands) async fn checkpoint(
     let taking = recovery::checkpoint(workspace.clone(), name).send(&ctx.paths);
     let checkpoint: Checkpoint = ctx.progress("Taking checkpoint", taking).await?;
     let files = if checkpoint.files_omitted {
-        "; unsaved files include a repository or a changed submodule and were not kept"
+        "; it could not keep all the unsaved files, which include a nested repository, a changed submodule or an untracked file too large for a checkpoint"
     } else {
         ""
     };

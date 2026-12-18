@@ -173,10 +173,12 @@ An automatic checkpoint that would keep what the newest one keeps extends that
 one instead.
 
 A checkpoint keeps HEAD only when the unsaved files include an untracked nested
-repository or a changed submodule, whose files it cannot hold. The checkpoint
+repository or a changed submodule, whose files it cannot hold. A checkpoint
+never holds build output, in a directory with a `CACHEDIR.TAG`, or an untracked
+file over 100 MiB. Automatic removal keeps a workspace with such a large file. The checkpoint
 of an agent's exit or stop also keeps HEAD only when the unsaved files exceed
 `archive_max_mb`, unless they are a copy's starting files. Every other
-checkpoint keeps the files whatever their size.
+checkpoint keeps the files whatever their total size.
 
 Checkpoints expire after `retention_days`. A copy's starting checkpoint expires
 only once the copy is gone. Shoal never reuses a checkpoint's number, so a

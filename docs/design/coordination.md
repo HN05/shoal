@@ -568,7 +568,8 @@ holds where the tool put it is mixed.
 
 A tool whose payload carries no lines is snapshotted before and after it runs.
 Shell commands, Claude Code's NotebookEdit and Codex's `apply_patch` are such
-tools. A snapshot is the tree of the worktree's files that Git does not ignore.
+tools. A snapshot is the tree of the worktree's files that Git does not ignore,
+without the [untracked files no checkpoint holds](cleanup.md#what-a-checkpoint-holds).
 Shoal writes it through a temporary index, as it writes a checkpoint.
 
 What changed between the two snapshots is the agent's. It is mixed in a file an

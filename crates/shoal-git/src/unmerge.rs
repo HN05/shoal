@@ -364,10 +364,10 @@ async fn move_default(plan: &UnmergePlan, target: &CommitId) -> Result<()> {
     };
     clean_branch(checkout, default).await?;
     let collisions =
-        crate::checkpoint::ignored_collisions(checkout, target.as_str(), target.as_str()).await?;
+        crate::checkpoint::unkept_collisions(checkout, target.as_str(), target.as_str()).await?;
     ensure!(
         collisions.is_empty(),
-        "undoing the merge would overwrite ignored files in {default}'s checkout: {}; move them away first, nothing changed",
+        "undoing the merge would overwrite files no checkpoint keeps in {default}'s checkout: {}; move them away first, nothing changed",
         collisions.join(", ")
     );
     ensure_unchanged(plan).await?;

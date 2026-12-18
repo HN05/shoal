@@ -237,7 +237,8 @@ impl Spaces {
     }
 
     /// Includes what is left of a worktree Git disowned. None may be a nested
-    /// repository or a changed submodule, and a capped checkpoint's must be
+    /// repository, a changed submodule or an untracked file too large for a
+    /// snapshot, and a capped checkpoint's must be
     /// within the archive limit. A copy's starting files always count, since
     /// its starting checkpoint already holds them.
     pub async fn checkpoint_keeps_unsaved_files(
@@ -256,6 +257,18 @@ impl Spaces {
         let Some(bytes) = bytes else {
             return Ok(false);
         };
+        self.within_archive_limit(daemon, workspace, cause, bytes)
+            .await
+    }
+
+    /// Whether a checkpoint of `cause` keeps `bytes` of unsaved files.
+    pub(crate) async fn within_archive_limit(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        cause: CheckpointCause,
+        bytes: u64,
+    ) -> Result<bool> {
         if !cause.capped() {
             return Ok(true);
         }

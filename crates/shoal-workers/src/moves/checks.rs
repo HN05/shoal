@@ -141,7 +141,7 @@ async fn check_space_export(
 fn ensure_worktree_exportable(worktree: &RemovalCheck, file: Option<&Path>) -> Result<()> {
     ensure!(
         !worktree.dirty || worktree.unsaved_files_archived,
-        "a checkpoint cannot keep the uncommitted files (they include a repository or a changed submodule); commit or remove them before moving it"
+        "a checkpoint cannot keep the uncommitted files (they include a nested repository, a changed submodule or an untracked file too large for a checkpoint); commit or remove them before moving it"
     );
     if let Some(file) = file {
         ensure!(

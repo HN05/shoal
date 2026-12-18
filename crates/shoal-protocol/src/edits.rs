@@ -53,6 +53,28 @@ pub enum ToolEdit {
     },
 }
 
+/// The size above which a snapshot leaves an untracked file out: GitHub's
+/// limit on a pushed file.
+pub const MAX_SNAPSHOT_FILE_BYTES: u64 = 100 * 1024 * 1024;
+
+/// The untracked files a snapshot of a worktree leaves out, by path from
+/// its root.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LeftOut {
+    /// Directories holding a cache tag, such as Cargo's target directories.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cache_dirs: Vec<String>,
+    /// Files over [`MAX_SNAPSHOT_FILE_BYTES`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub large_files: Vec<String>,
+}
+
+impl LeftOut {
+    pub fn is_empty(&self) -> bool {
+        self.cache_dirs.is_empty() && self.large_files.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Edit {
     pub number: u32,

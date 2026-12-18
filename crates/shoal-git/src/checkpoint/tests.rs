@@ -131,6 +131,99 @@ async fn rewind_replaces_head_and_unsaved_files_but_keeps_ignored_ones() {
 }
 
 #[tokio::test]
+async fn snapshots_and_rewinds_leave_build_output_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    crate::left_out::tag_as_cache(&repo.join("target-opt1"));
+    fs::create_dir(repo.join("target-opt1/debug")).unwrap();
+    fs::write(repo.join("target-opt1/debug/app"), "built app\n").unwrap();
+    let built = snapshot(&repo, "build output", Files::All).await.unwrap();
+    assert_eq!(
+        (built.commit.as_str(), built.files_omitted),
+        (head.trim(), false)
+    );
+
+    fs::write(repo.join("notes"), "notes\n").unwrap();
+    assert_eq!(unsaved_bytes(&repo).await.unwrap(), Some(6));
+    let checkpoint = snapshot(&repo, "checkpoint", Files::All)
+        .await
+        .unwrap()
+        .commit;
+    let files = git(
+        &repo,
+        &["ls-tree", "-r", "--name-only", checkpoint.as_str()],
+    );
+    assert_eq!(files, "notes\ntracked\n");
+    let app = git(&repo, &["hash-object", "target-opt1/debug/app"]);
+    assert!(!crate::changes::exists(&repo, app.trim()).await.unwrap());
+    assert!(matches(&repo, checkpoint.as_str()).await.unwrap());
+
+    fs::remove_file(repo.join("notes")).unwrap();
+    rewind(&repo, head.trim(), checkpoint.as_str())
+        .await
+        .unwrap();
+    assert!(repo.join("notes").exists());
+    assert!(repo.join("target-opt1/debug/app").exists());
+}
+
+#[tokio::test]
+async fn an_untracked_file_too_large_for_snapshots_omits_files_and_survives_a_rewind() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    fs::write(repo.join("notes"), "notes\n").unwrap();
+    let large = fs::File::create(repo.join("dump.bin")).unwrap();
+    large
+        .set_len(shoal_protocol::edits::MAX_SNAPSHOT_FILE_BYTES + 1)
+        .unwrap();
+
+    assert_eq!(unsaved_bytes(&repo).await.unwrap(), None);
+    let archivable = Files::Archivable { max_bytes: None };
+    for files in [Files::All, archivable] {
+        let checkpoint = snapshot(&repo, "checkpoint", files).await.unwrap();
+        assert!(checkpoint.files_omitted);
+        let commit = checkpoint.commit.as_str();
+        let files = git(&repo, &["ls-tree", "-r", "--name-only", commit]);
+        assert_eq!(files, "notes\ntracked\n");
+    }
+    let checkpoint = snapshot(&repo, "checkpoint", Files::All).await.unwrap();
+    let commit = checkpoint.commit.as_str();
+    assert!(!matches(&repo, commit).await.unwrap());
+    assert_eq!(large_untracked_files(&repo).await.unwrap(), ["dump.bin"]);
+
+    rewind(&repo, head.trim(), commit).await.unwrap();
+    assert!(repo.join("dump.bin").exists());
+}
+
+#[tokio::test]
+async fn a_file_grown_too_large_for_snapshots_collides_with_its_checkpointed_version() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    fs::write(repo.join("dump.bin"), "small\n").unwrap();
+    let checkpoint = snapshot(&repo, "checkpoint", Files::All)
+        .await
+        .unwrap()
+        .commit;
+    let collisions = async || {
+        unkept_collisions(&repo, head.trim(), checkpoint.as_str())
+            .await
+            .unwrap()
+    };
+    assert!(collisions().await.is_empty());
+
+    let large = fs::OpenOptions::new()
+        .write(true)
+        .open(repo.join("dump.bin"))
+        .unwrap();
+    large
+        .set_len(shoal_protocol::edits::MAX_SNAPSHOT_FILE_BYTES + 1)
+        .unwrap();
+    assert_eq!(collisions().await, ["dump.bin"]);
+}
+
+#[tokio::test]
 async fn rewind_keeps_files_ignored_only_after_the_checkpoint() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");
@@ -148,7 +241,7 @@ async fn rewind_keeps_files_ignored_only_after_the_checkpoint() {
     fs::create_dir(repo.join("build")).unwrap();
     fs::write(repo.join("build/out"), "output\n").unwrap();
     let collisions = async || {
-        ignored_collisions(&repo, head.trim(), checkpoint.as_str())
+        unkept_collisions(&repo, head.trim(), checkpoint.as_str())
             .await
             .unwrap()
     };

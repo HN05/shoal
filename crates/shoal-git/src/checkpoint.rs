@@ -2,9 +2,10 @@ use std::path::Path;
 
 use anyhow::Result;
 use shoal_refs::CommitId;
+use tokio::process::Command;
 
 use super::{
-    isolated_command_without_submodules, run_isolated, run_without_submodules,
+    isolated_command_without_submodules, left_out, run_isolated, run_without_submodules,
     temporary_index::TemporaryIndex,
 };
 
@@ -34,8 +35,14 @@ async fn refs(repo: &Path, prefix: &str) -> Result<Vec<(String, CommitId)>> {
         .collect())
 }
 
+/// A worktree with an untracked file too large for any snapshot never
+/// matches, since `snapshot` cannot hold that file.
 pub async fn matches(worktree: &Path, snapshot: &str) -> Result<bool> {
-    let tree = TemporaryIndex::copy_of(worktree).await?.tree().await?;
+    let index = TemporaryIndex::copy_of(worktree).await?;
+    let (tree, left_out) = index.tree_leaving_out().await?;
+    if !left_out.large_files.is_empty() {
+        return Ok(false);
+    }
     let kept = super::revision(worktree, &format!("{snapshot}^{{tree}}"), run_isolated).await?;
     Ok(tree == kept.trim())
 }
@@ -77,9 +84,10 @@ pub async fn apply(worktree: &Path, snapshot: &str) -> Result<()> {
 
 /// Untracked files are cleaned under the
 /// current ignore rules, before the reset can change them, so ignored files
-/// stay; [`ignored_collisions`] finds those the rewind would replace.
+/// and those no snapshot keeps stay; [`unkept_collisions`] finds those the
+/// rewind would replace.
 pub async fn rewind(worktree: &Path, head: &str, snapshot: &str) -> Result<()> {
-    run_without_submodules(worktree, &["clean", "--quiet", "--force", "-d", "--", ":/"]).await?;
+    clean_unsaved(worktree).await?;
     run_without_submodules(worktree, &["reset", "--quiet", "--hard", head, "--"]).await?;
     if snapshot != head {
         apply(worktree, snapshot).await?;
@@ -87,13 +95,31 @@ pub async fn rewind(worktree: &Path, head: &str, snapshot: &str) -> Result<()> {
     Ok(())
 }
 
-/// Rewinding to them would delete or overwrite those files, and no
-/// checkpoint keeps ignored files.
-pub async fn ignored_collisions(
-    worktree: &Path,
-    head: &str,
-    snapshot: &str,
-) -> Result<Vec<String>> {
+async fn clean_unsaved(worktree: &Path) -> Result<()> {
+    let left_out = left_out::untracked(worktree, git_in(worktree))
+        .await?
+        .left_out;
+    let mut args = vec!["clean", "--quiet", "--force", "-d"];
+    let patterns = left_out::ignore_patterns(&left_out);
+    for pattern in &patterns {
+        args.extend(["-e", pattern]);
+    }
+    args.extend(["--", ":/"]);
+    run_without_submodules(worktree, &args).await?;
+    Ok(())
+}
+
+/// The untracked files no checkpoint holds, since each is too large for a
+/// snapshot.
+pub async fn large_untracked_files(worktree: &Path) -> Result<Vec<String>> {
+    let untracked = left_out::untracked(worktree, git_in(worktree)).await?;
+    Ok(untracked.left_out.large_files)
+}
+
+/// The paths of `head` and `snapshot` whose files a rewind to them would
+/// delete or overwrite although no checkpoint keeps them: ignored files and
+/// untracked ones too large for a snapshot.
+pub async fn unkept_collisions(worktree: &Path, head: &str, snapshot: &str) -> Result<Vec<String>> {
     let mut paths = std::collections::BTreeSet::new();
     for commit in [head, snapshot] {
         let tree = run_isolated(
@@ -107,7 +133,22 @@ pub async fn ignored_collisions(
                 .map(str::to_owned),
         );
     }
-    ignored_among(worktree, paths).await
+    let large_files = large_untracked_files(worktree).await?;
+    let ignores_case = super::config::ignores_case(worktree).await?;
+    let (large, rest): (Vec<_>, Vec<_>) = paths
+        .into_iter()
+        .partition(|path| (large_files.iter()).any(|large| collides(large, path, ignores_case)));
+    let mut collisions = ignored_among(worktree, rest).await?;
+    collisions.extend(large);
+    Ok(collisions)
+}
+
+fn git_in(worktree: &Path) -> impl Fn(&[&str]) -> Command + '_ {
+    move |args| {
+        let mut command = isolated_command_without_submodules(worktree);
+        command.args(args);
+        command
+    }
 }
 
 pub(crate) async fn ignored_among(

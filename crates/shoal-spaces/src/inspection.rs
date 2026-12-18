@@ -204,6 +204,20 @@ async fn holds_starting_files_with(workspace: &Workspace, unmerged: Option<bool>
     )
 }
 
+/// What in the worktree at `path` no checkpoint can keep: the untracked
+/// files too large for one, by name, or else a nested repository or a
+/// changed submodule.
+pub(crate) async fn unkept_files(path: &Path) -> Result<String> {
+    let large = git::checkpoint::large_untracked_files(path).await?;
+    Ok(match large.is_empty() {
+        true => "an untracked nested repository or a changed submodule".to_owned(),
+        false => format!(
+            "untracked files too large for a checkpoint: {}",
+            large.join(", ")
+        ),
+    })
+}
+
 /// What keeps a workspace's commits besides the remotes: the local default
 /// branch, and for a workspace at a commit that is still `detached` the
 /// commit it started at, such as a fork PR's head or a local commit no

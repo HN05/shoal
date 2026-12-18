@@ -39,9 +39,9 @@ pub struct Checkpoint {
     pub head: CommitId,
     /// HEAD, or a commit on top of it with the unsaved files.
     pub commit: CommitId,
-    /// Unsaved files were not kept: they exceeded the archive limit of a
-    /// capped checkpoint, or included a nested repository or a changed
-    /// submodule.
+    /// Some unsaved files were not kept: they exceeded the archive limit of
+    /// a capped checkpoint, or included a nested repository, a changed
+    /// submodule or an untracked file too large for a snapshot.
     pub files_omitted: bool,
     pub created_at: crate::time::UnixTime,
     pub expires_at: crate::time::UnixTime,

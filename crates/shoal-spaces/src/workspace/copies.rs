@@ -12,7 +12,7 @@ use shoal_store::Read;
 use shoal_store::workspace_records::{StoredCopy, StoredHead};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use shoal_refs::{BranchName, CommitId};
 
 use super::super::workspace::{
@@ -743,20 +743,20 @@ fn checkpoint_files(head: &CommitId, commit: &CommitId) -> RestoredFiles {
     }
 }
 
-/// As returning to a checkpoint does. Refuses ignored files it would
-/// overwrite, which no checkpoint keeps.
+/// As returning to a checkpoint does. Refuses files no checkpoint keeps
+/// that it would overwrite.
 async fn rewind_copy(workspace: &Workspace, files: &RestoredFiles) -> Result<()> {
     let (path, head, snapshot) = (
         &workspace.path,
         files.head.as_str(),
         files.snapshot.as_str(),
     );
-    let ignored = git::checkpoint::ignored_collisions(path, head, snapshot).await?;
+    let unkept = git::checkpoint::unkept_collisions(path, head, snapshot).await?;
     ensure!(
-        ignored.is_empty(),
-        "copying the checkpoint into {} again would overwrite ignored files no checkpoint keeps; move them first: {}",
+        unkept.is_empty(),
+        "copying the checkpoint into {} again would overwrite files no checkpoint keeps; move them first: {}",
         workspace.name,
-        ignored.join(", ")
+        unkept.join(", ")
     );
     git::checkpoint::rewind(path, head, snapshot).await
 }
@@ -769,10 +769,10 @@ async fn ensure_copyable(workspace: &Workspace, git_dir: &Path) -> Result<()> {
         !git::status::operation_in_progress_at(path, git_dir).await?,
         "a Git operation is under way in {name}; copy it once it is finished or aborted"
     );
-    ensure!(
-        git::checkpoint::unsaved_bytes(path).await?.is_some(),
-        "{name} has an untracked nested repository or a changed submodule, whose files a copy cannot record"
-    );
+    if git::checkpoint::unsaved_bytes(path).await?.is_none() {
+        let unkept = crate::inspection::unkept_files(path).await?;
+        bail!("{name} holds {unkept}, whose files a copy cannot record");
+    }
     let shared = git::copy::shared_metadata(path).await?;
     ensure!(
         shared.is_empty(),

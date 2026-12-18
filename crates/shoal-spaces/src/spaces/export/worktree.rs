@@ -2,7 +2,7 @@
 //! has one.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use std::collections::BTreeMap;
 
 use crate::{
@@ -55,16 +55,18 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &Space,
     ) -> Result<Option<Checkpoint>> {
-        if space.worktree().is_none() {
+        let Some(worktree) = space.worktree() else {
             return Ok(None);
-        }
+        };
         let checkpoint =
             (self.take_checkpoint(daemon, &SpaceSelector::id(&space.id), None)).await?;
-        ensure!(
-            !checkpoint.files_omitted,
-            "a checkpoint cannot keep the uncommitted files of {} (they include a repository or a changed submodule); commit or remove them before moving it",
-            space.name
-        );
+        if checkpoint.files_omitted {
+            let unkept = crate::inspection::unkept_files(&worktree.path).await?;
+            bail!(
+                "a checkpoint cannot keep the uncommitted files of {}, which include {unkept}; commit or remove them before moving it",
+                space.name
+            );
+        }
         Ok(Some(checkpoint))
     }
 

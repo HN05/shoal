@@ -4,6 +4,7 @@ use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::git::checkpoint::{self, Files, Snapshot};
+use crate::git::worktree::left::LeftFiles;
 use crate::model::{Checkpoint, CheckpointCause, Workspace};
 use crate::time::UnixTime;
 
@@ -81,10 +82,14 @@ impl Spaces {
         let Some(left) = self.left_files(daemon, workspace).await? else {
             return Ok(None);
         };
-        let commit = if files_omitted {
-            left.head().clone()
-        } else {
+        let commit = if !files_omitted
+            || self
+                .keeps_beside_large_files(daemon, workspace, cause, &left)
+                .await?
+        {
             left.snapshot(message).await?
+        } else {
+            left.head().clone()
         };
         Ok(Some(Snapshot {
             files_omitted,
@@ -92,5 +97,21 @@ impl Spaces {
             head: left.head().clone(),
             commit,
         }))
+    }
+
+    /// Whether a checkpoint keeps the files `left` beside untracked ones too
+    /// large for it, as a live worktree's does.
+    async fn keeps_beside_large_files(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        cause: CheckpointCause,
+        left: &LeftFiles,
+    ) -> Result<bool> {
+        let Some(unsaved) = left.unsaved().await? else {
+            return Ok(false);
+        };
+        Ok(!unsaved.large_files.is_empty()
+            && (self.within_archive_limit(daemon, workspace, cause, unsaved.bytes)).await?)
     }
 }

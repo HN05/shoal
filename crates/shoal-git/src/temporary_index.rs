@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use shoal_protocol::edits::LeftOut;
+use tokio::process::Command;
 
-use super::isolated_command_without_submodules;
+use super::{isolated_command_without_submodules, left_out};
 
 pub(super) struct TemporaryIndex<'a> {
     worktree: &'a Path,
@@ -31,13 +33,22 @@ impl<'a> TemporaryIndex<'a> {
     }
 
     /// The tree of every file in the worktree, ignored ones excepted unless
-    /// staged.
+    /// staged, and those [`left_out`](super::left_out) leaves out.
     pub(super) async fn tree(&self) -> Result<String> {
-        self.run(&["add", "--all", "--", ":/"]).await?;
-        Ok(self.run(&["write-tree"]).await?.trim().to_owned())
+        Ok(self.tree_leaving_out().await?.0)
+    }
+
+    pub(super) async fn tree_leaving_out(&self) -> Result<(String, LeftOut)> {
+        let left_out = left_out::stage(self.worktree, |args| self.command(args)).await?;
+        let tree = self.run(&["write-tree"]).await?.trim().to_owned();
+        Ok((tree, left_out))
     }
 
     pub(super) async fn run(&self, args: &[&str]) -> Result<String> {
+        super::output(self.command(args)).await
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
         let mut command = isolated_command_without_submodules(self.worktree);
         command
             .env("GIT_INDEX_FILE", &self.index)
@@ -46,6 +57,6 @@ impl<'a> TemporaryIndex<'a> {
             .env("GIT_COMMITTER_NAME", "Shoal")
             .env("GIT_COMMITTER_EMAIL", "shoal@localhost")
             .args(args);
-        super::output(command).await
+        command
     }
 }

@@ -1,20 +1,26 @@
 //! The size of the files a checkpoint would add to HEAD, read from one
-//! `git status` where it tells which files `git diff HEAD` lists.
+//! `git status` where it tells which files `git diff HEAD` lists, without
+//! the untracked files every snapshot leaves out.
 use std::path::Path;
 
 use anyhow::Result;
+use shoal_protocol::edits::MAX_SNAPSHOT_FILE_BYTES;
 
-use crate::fsutil::off_runtime;
+use crate::{fsutil::off_runtime, left_out};
 
 use super::run_isolated;
 
 /// `None` when an untracked directory
 /// is a nested repository or a submodule changed, since a snapshot records
-/// only the commit of either, not its files.
+/// only the commit of either, not its files, or when an untracked file is
+/// too large for any snapshot to hold.
 pub async fn unsaved_bytes(worktree: &Path) -> Result<Option<u64>> {
     let Some(unsaved) = read_status(worktree).await? else {
         return Ok(None);
     };
+    if !unsaved.large_files.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(unsaved.bytes(worktree).await?))
 }
 
@@ -23,6 +29,8 @@ pub(super) struct Unsaved {
     changed: Vec<String>,
     undecided: Vec<String>,
     untracked: Vec<String>,
+    /// The untracked files too large for a snapshot, which none holds.
+    pub(super) large_files: Vec<String>,
 }
 
 pub(super) async fn read_status(worktree: &Path) -> Result<Option<Unsaved>> {
@@ -38,7 +46,14 @@ pub(super) async fn read_status(worktree: &Path) -> Result<Option<Unsaved>> {
         ],
     )
     .await?;
-    Ok(parse_status(&status))
+    let Some(mut unsaved) = parse_status(&status) else {
+        return Ok(None);
+    };
+    let untracked = std::mem::take(&mut unsaved.untracked);
+    let untracked = left_out::split(worktree, untracked, MAX_SNAPSHOT_FILE_BYTES).await?;
+    unsaved.untracked = untracked.kept;
+    unsaved.large_files = untracked.left_out.large_files;
+    Ok(Some(unsaved))
 }
 
 fn parse_status(status: &str) -> Option<Unsaved> {

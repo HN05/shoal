@@ -7,7 +7,15 @@ use anyhow::{Context, Result};
 use shoal_refs::CommitId;
 use tokio::process::Command;
 
-use crate::fsutil::off_runtime;
+use crate::{fsutil::off_runtime, left_out};
+
+/// The unsaved files left that a snapshot keeps, by their total size, and
+/// the untracked ones too large for it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Unsaved {
+    pub bytes: u64,
+    pub large_files: Vec<String>,
+}
 
 /// A temporary index holds the commit's files, those missing from the
 /// directory marked skip-worktree, so Git takes them as unchanged and reads
@@ -74,39 +82,52 @@ impl LeftFiles {
         Ok(changed.chain(untracked).collect())
     }
 
-    /// `None` when a directory left is a nested repository or a submodule
-    /// changed, since a snapshot records only the commit of either.
+    /// [`Self::unsaved`]'s bytes, or `None` when a snapshot cannot keep
+    /// every unsaved file.
     pub async fn unsaved_bytes(&self) -> Result<Option<u64>> {
+        let unsaved = self.unsaved().await?;
+        Ok(unsaved
+            .filter(|unsaved| unsaved.large_files.is_empty())
+            .map(|unsaved| unsaved.bytes))
+    }
+
+    /// `None` when a directory left is a nested repository or a submodule
+    /// changed, since a snapshot records only the commit of either. Build
+    /// output [left out](crate::left_out) counts for nothing.
+    pub async fn unsaved(&self) -> Result<Option<Unsaved>> {
         let changed = self.changed().await?;
-        let untracked = self.untracked().await?;
+        let untracked = left_out::untracked(&self.dir, |args| self.command(args)).await?;
         // Git lists a nested repository as its directory, without descending.
-        if untracked.iter().any(|file| file.ends_with('/'))
+        if untracked.kept.iter().any(|file| file.ends_with('/'))
             || changed.iter().any(|file| file.submodule)
         {
             return Ok(None);
         }
         let paths: Vec<PathBuf> = (changed.into_iter().map(|file| file.path))
-            .chain(untracked)
+            .chain(untracked.kept)
             .map(|path| self.dir.join(path))
             .collect();
-        off_runtime::run(move || {
+        let bytes = off_runtime::run(move || {
             // A file deleted meanwhile adds nothing.
-            Ok(Some(
-                (paths.iter())
-                    .filter_map(|path| std::fs::symlink_metadata(path).ok())
-                    .map(|metadata| metadata.len())
-                    .sum(),
-            ))
+            Ok((paths.iter())
+                .filter_map(|path| std::fs::symlink_metadata(path).ok())
+                .map(|metadata| metadata.len())
+                .sum())
         })
-        .await
+        .await?;
+        let large_files = untracked.left_out.large_files;
+        Ok(Some(Unsaved { bytes, large_files }))
     }
 
     pub async fn snapshot(&self, message: &str) -> Result<CommitId> {
         if self.status().await?.is_empty() {
             return Ok(self.head.clone());
         }
-        self.run(&["add", "--all", "--", ":/"]).await?;
+        left_out::stage(&self.dir, |args| self.command(args)).await?;
         let tree = self.run(&["write-tree"]).await?;
+        if tree.trim() == self.head_tree().await? {
+            return Ok(self.head.clone());
+        }
         let commit = self
             .run(&[
                 "commit-tree",
@@ -135,9 +156,10 @@ impl LeftFiles {
         Ok(changed)
     }
 
-    async fn untracked(&self) -> Result<Vec<String>> {
-        let listed = (self.run(&["ls-files", "-z", "--others", "--exclude-standard"])).await?;
-        Ok(listed.split_terminator('\0').map(str::to_owned).collect())
+    async fn head_tree(&self) -> Result<String> {
+        let revision = format!("{}^{{tree}}", self.head);
+        let tree = self.run(&["rev-parse", &revision]).await?;
+        Ok(tree.trim().to_owned())
     }
 
     async fn run(&self, args: &[&str]) -> Result<String> {

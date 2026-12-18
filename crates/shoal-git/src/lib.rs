@@ -21,6 +21,7 @@ pub mod files;
 pub mod fold;
 pub mod fork_head;
 pub mod ignored;
+pub mod left_out;
 pub mod merge;
 pub mod merge_into;
 mod origins;

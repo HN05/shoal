@@ -75,6 +75,27 @@ async fn nothing_left_that_differs_snapshots_as_the_commit() {
 }
 
 #[tokio::test]
+async fn a_snapshot_leaves_out_build_output() {
+    let root = tempfile::tempdir().unwrap();
+    let (repo, dir, head) = disowned(root.path()).await;
+    std::fs::remove_file(dir.join("notes.md")).unwrap();
+    std::fs::write(dir.join("src/a.txt"), "a\n").unwrap();
+    crate::left_out::tag_as_cache(&dir.join("target-opt1"));
+    std::fs::write(dir.join("target-opt1/app"), "built\n").unwrap();
+    let left = LeftFiles::read(&repo, &dir, &head).await.unwrap();
+    assert_eq!(left.unsaved_bytes().await.unwrap(), Some(0));
+    assert_eq!(left.snapshot("checkpoint").await.unwrap(), head);
+
+    let large = std::fs::File::create(dir.join("dump.bin")).unwrap();
+    large
+        .set_len(shoal_protocol::edits::MAX_SNAPSHOT_FILE_BYTES + 1)
+        .unwrap();
+    assert_eq!(left.unsaved_bytes().await.unwrap(), None);
+    let unsaved = left.unsaved().await.unwrap().unwrap();
+    assert_eq!(unsaved.large_files, ["dump.bin"]);
+}
+
+#[tokio::test]
 async fn the_status_quotes_paths() {
     let root = tempfile::tempdir().unwrap();
     let (repo, dir, head) = disowned(root.path()).await;
