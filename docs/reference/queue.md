@@ -610,8 +610,8 @@ machine's first. Each machine admits its own entries, so an entry's position
 counts the waiting entries of its machine. Each line starts with the number
 of the entry's space, which `queue start` and `queue cancel` take, and its
 space's name. A seed build's and a waiting CI job's space is a task space,
-which lasts while the build or job waits or runs, and which `shoal log`
-reads. Then it shows its machine, once an entry waits on another
+which lasts while the build or job waits or runs, and which `shoal status`
+and `shoal log` read. Then it shows its machine, once an entry waits on another
 machine, and:
 
 - the state: `queued, position N` or `starting`;

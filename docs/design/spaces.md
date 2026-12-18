@@ -104,15 +104,19 @@ for, as it lists a job's workspace. A claim that gives way hides it again.
 A task space owns nothing the task works in. A seed build's space never owns
 the seed worktree or its snapshot, so removing it leaves both.
 
-Only `shoal log` acts on a task space, and `shoal queue` on its entry. While a
-CI job's claim names the space, `shoal stop` and `shoal rm` act on it too, as
-on a job's workspace, and so does the start of the job's runner. Every other
-request refuses it, naming its task, wherever it names the space: the selector
-resolver refuses a task's space unless a claim names it, and the request's
-check refuses a claimed one for any other request, so `shoal status` prints no
-line for it. Only the log and the queue's lookup of an entry resolve through
-the resolver that takes any task's space. No space takes it as its parent. The
-daemon records it [hidden](#hidden-spaces). It sits below [the system
+Only `shoal status` and `shoal log` read a task space, and `shoal queue`
+acts on its entry. While a CI job's claim names the space, `shoal stop` and
+`shoal rm` act on it too, as on a job's workspace, and so does the start of
+the job's runner. Every other request refuses it, naming its task, wherever
+it names the space. Selection refuses a task's space unless a claim names it,
+and the request's check refuses a claimed one for any other request. The
+selector resolver takes a claimed task space, which its claim shows, as any
+space. It refuses a hidden one in every set, relation and selector but one:
+a status of that space's number alone, which prints a task line with the
+state of the queue entry or build that names the space. The log and
+the queue's lookup of an entry resolve the space through the one lookup that
+takes it. No space takes it as its parent. The daemon records it
+[hidden](#hidden-spaces). It sits below [the system
 space](#the-system-space), as the machine's own work.
 
 A seed build's task space stays on its machine and never enters the hub's

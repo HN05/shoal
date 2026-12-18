@@ -662,9 +662,9 @@ A waiting job has a space of its own, with a number, from the time the
 runner queues it. `shoal queue` and the queue part of `shoal list` show that
 number on the job's row, and `shoal queue start <n>` and
 `shoal queue cancel <n>` take it, and `shoal log <n>` reads its space while
-it waits and runs. `shoal status <n>` refuses that task space, naming its
-task. The job runs in that same space, so it keeps its
-number until it ends. A job that leaves the queue unclaimed, as another
+it waits and runs. `shoal status <n>` prints the waiting job's
+[status line](workspaces.md#status-lines). The job runs in that same space,
+so it keeps its number until it ends. A job that leaves the queue unclaimed, as another
 runner took it, its run was cancelled or superseded, or it was passed over,
 frees its number at once.
 

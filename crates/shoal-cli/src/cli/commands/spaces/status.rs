@@ -15,6 +15,7 @@ use crate::{
     forge::IssueInput,
     model::SpaceTarget,
 };
+use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for StatusArgs {
@@ -44,8 +45,7 @@ pub(in crate::cli::commands) async fn status(
                 None => return service::shoal_status(ctx).await,
             },
         };
-        let located = crate::client::spaces::locate(&ctx.paths, space).await?;
-        let query = Query::One(Selector::Space(located.number()));
+        let query = Query::One(Selector::Space(space_number(ctx, space).await?));
         lines::show(ctx, query, None, page).await?;
         return Ok(0);
     };
@@ -60,6 +60,18 @@ async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Re
         for line in ui::found_lines(spaces, Palette::stdout(ctx.json)) {
             outln!("{line}");
         }
+    })
+}
+
+/// The number of the space `space` names. The resolver reads a number as
+/// given, and gives a task's space a line too; another selector names a
+/// space that the daemon locates first.
+async fn space_number(ctx: &Context, space: SpaceSelector) -> Result<SpaceNumber> {
+    Ok(match space {
+        SpaceSelector::Number(number) => number,
+        space => crate::client::spaces::locate(&ctx.paths, space)
+            .await?
+            .number(),
     })
 }
 
