@@ -1346,7 +1346,9 @@ wait, as it skips no setup.
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon
 restart it asks again as its running execution's, which only that execution's
-wrapper may.
+wrapper may. After a restart between admission and the run's registration,
+the wrapper waits for that registration, which comes before the command
+starts, so it never asks again as a new command.
 
 The wrapper sends the run's end until the daemon says it recorded it, as
 [Reports sent again](daemon.md#reports-sent-again) describes.

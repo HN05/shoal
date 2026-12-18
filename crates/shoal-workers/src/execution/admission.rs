@@ -947,15 +947,14 @@ impl Holding {
         shoal_retry::until_ok(retries(), attempt).await
     }
 
-    /// Ask for the running command's admission again, as its execution's
-    /// once it registered one.
+    /// Ask for the running command's admission again, as its execution's.
     async fn request_again(&self) -> Result<CommandAdmission> {
+        let execution = self.registered().await?;
         let shared = self.shared.upgrade().context("the run ended")?;
-        let execution = shared.execution.borrow().clone();
-        let admit_as = execution.map_or(AdmitAs::New, |execution| AdmitAs::Running {
+        let admit_as = AdmitAs::Running {
             execution,
             jobs_at_start: shared.jobs_at_start,
-        });
+        };
         let request = CommandAdmission::request(
             &self.paths,
             self.space.clone(),
@@ -965,6 +964,19 @@ impl Holding {
             admit_as,
         );
         request.await
+    }
+
+    /// The execution the run registered, once it does. The command starts
+    /// only after its execution registered, so nothing runs while this
+    /// waits, and the daemon checks the renewal against that execution.
+    async fn registered(&self) -> Result<ExecutionId> {
+        let mut registered = (self.shared.upgrade())
+            .context("the run ended")?
+            .execution
+            .subscribe();
+        let execution = registered.wait_for(Option::is_some).await;
+        let execution = execution.ok().and_then(|execution| execution.clone());
+        execution.context("the run ended before it registered")
     }
 }
 
