@@ -8654,6 +8654,7 @@ AlertKind = Literal[
     "command_ended",
     "seed_image_differs",
     "worktree_removed",
+    "command_runs_long",
 ]
 Allowed = Literal["deny", "direct"]
 Approvals = Union[ApprovalRequest, List[ApprovalRequest]]

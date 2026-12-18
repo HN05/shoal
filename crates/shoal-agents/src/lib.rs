@@ -41,6 +41,7 @@ pub mod idle_wakes;
 pub mod keep_awake;
 mod kind_references;
 pub mod lease_holders;
+pub mod long_run_alerts;
 pub mod lost_reports;
 pub mod machine_sleep;
 pub mod messages;

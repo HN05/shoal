@@ -2,7 +2,7 @@
 ---The public API's protocol, its failure codes and events, and each
 ---enum's values, by the subject that uses it.
 return {
-    PROTOCOL = "0.5",
+    PROTOCOL = "0.6",
     errors = {
         ALREADY_INITIALIZED = "already_initialized",
         APPROVAL_DENIED = "approval_denied",
@@ -792,6 +792,7 @@ return {
             COMMAND_ENDED = "command_ended",
             SEED_IMAGE_DIFFERS = "seed_image_differs",
             WORKTREE_REMOVED = "worktree_removed",
+            COMMAND_RUNS_LONG = "command_runs_long",
         },
         attacher_kind = {
             USER = "user",

@@ -152,6 +152,7 @@ class AlertKind(str, enum.Enum):
     COMMAND_ENDED = "command_ended"
     SEED_IMAGE_DIFFERS = "seed_image_differs"
     WORKTREE_REMOVED = "worktree_removed"
+    COMMAND_RUNS_LONG = "command_runs_long"
 
 
 class Allowed(str, enum.Enum):

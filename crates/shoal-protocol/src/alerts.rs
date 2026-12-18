@@ -99,6 +99,7 @@ states!(AlertKind: Variants {
     CommandEnded => "command_ended",
     SeedImageDiffers => "seed_image_differs",
     WorktreeRemoved => "worktree_removed",
+    CommandRunsLong => "command_runs_long",
 });
 
 states!(Sender {

@@ -183,6 +183,8 @@ struct OneShot {
     interruptions: Interruptions,
     /// Whether its configuration lets it pause at all.
     configured_to_pause: bool,
+    /// Whether its space's agent heard that it runs long.
+    long_run_reported: bool,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -293,8 +295,14 @@ impl OneShot {
     /// How long it has run of its own time since admission let it start,
     /// its pauses left out; none before.
     fn active(&self) -> Option<Duration> {
-        let admitted = self.admitted.borrow().as_ref()?.elapsed();
-        let paused = self.kept().pauses.into_iter().sum::<Duration>();
+        self.active_at(Instant::now())
+    }
+
+    /// How long it has run of its own time at `now`, as [`Self::active`].
+    fn active_at(&self, now: Instant) -> Option<Duration> {
+        let admitted = now.saturating_duration_since((*self.admitted.borrow())?);
+        let pausing = (self.pause_state.since()).map(|since| now.saturating_duration_since(since));
+        let paused = self.pauses.iter().chain(&pausing).sum::<Duration>();
         Some(admitted.saturating_sub(paused))
     }
 
@@ -945,6 +953,7 @@ impl AgentQueue {
                 interruptions: Interruptions::default(),
                 configured_to_pause: true,
                 least_predicted: None,
+                long_run_reported: false,
             },
         );
         drop(oneshots);
@@ -1589,11 +1598,13 @@ impl Drop for RestoreLink<'_> {
 mod arrivals;
 mod forecasts;
 mod jobs;
+mod long_runs;
 mod overruns;
 mod pause_yields;
 mod running;
 pub use arrivals::Place;
 pub use jobs::{JobRun, JobserverKnown};
+pub use long_runs::LongRun;
 pub use overruns::{Passed, Weighed, job_ending};
 pub use running::{Counting, RunningOneShot};
 #[cfg(test)]

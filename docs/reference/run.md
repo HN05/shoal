@@ -87,6 +87,20 @@ A run stays attached, in the caller's process tree and ending with it:
 
 An attached run sends no update. `shoal edit` runs its editor attached.
 
+## Commands that run long
+
+A command that has run three times its expected duration, and at least 5
+minutes beyond it, sends the space's agent one alert, attached or not. The
+alert names the command, its expected duration and how long it has run, and
+wakes an asleep agent. The time leaves out the command's pauses. The alert
+names the run's queue entry, so runs of one command can be told apart. Shoal
+leaves the command running. To stop it, end the `shoal run` process that
+follows it. A run that no process follows, such as one kept while Shoal
+stopped the agent, ends only as [Runs apart from their
+caller](#runs-apart-from-their-caller) lists. A command whose
+runs set no expected duration sends no alert. The
+[design](../design/queue.md#commands-that-run-long) gives the rule.
+
 ## Waiting for memory
 
 `shoal run <name>` and `shoal run -- <command>` wait until the memory the

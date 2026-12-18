@@ -1556,6 +1556,9 @@ and tests this way, a long one in the background, since one may wait longer
 than your tool's timeout. `--now` follows the space's `skip_queue`
 [permission](#permitted-actions); a run it or `shoal queue start` started keeps
 its memory from higher-ranked work. `shoal log` shows each run's peak memory.
+A command that runs three times its expected duration, and 5 minutes beyond
+it, alerts you once. Shoal leaves it running; end the `shoal run` process
+that follows it to stop it.
 
 A run in your own workspace belongs to the workspace, not to the
 `shoal run` process: Shoal runs it in a runner of its own, and the process

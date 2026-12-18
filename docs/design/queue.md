@@ -816,7 +816,8 @@ duration leaves out its pauses,
 and only a whole run that the OOM killer did not hit says how long its key
 takes. A key without errors has no expected duration.
 
-[Bookings](#bookings) read it. A run that admission counts at an agent's start
+[Bookings](#bookings) and [Commands that run long](#commands-that-run-long)
+read it. A run that admission counts at an agent's start
 has no expected duration either.
 
 ### Reservation
@@ -1356,6 +1357,19 @@ The wrapper sends the run's end until the daemon says it recorded it, as
 A `shoal run` inside an admitted command or a CI job takes no admission of its
 own. The enclosing run's reads count what it holds, and waiting for memory the
 enclosing run holds would never end.
+
+### Commands that run long
+
+A hung command holds its memory while the work behind it waits. A command
+that has run three times its [expected duration](#expected-duration), and at
+least 5 minutes beyond it, therefore sends its space's agent one alert. The
+alert names the command, its expected duration and how long it has run, and
+wakes an asleep agent. Both thresholds are fixed. The time counts the
+command's own time, its pauses left out, as its expected duration does.
+
+Shoal stops nothing for it: only the agent knows whether its command can
+hang. A command without an expected duration sends no alert, nor does a seed
+build. A daemon restart counts the time again from the run's new admission.
 
 ### Agents count at their base
 

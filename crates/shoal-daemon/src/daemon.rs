@@ -316,6 +316,9 @@ pub async fn run(
         idle_wakes::run(manager.agents.clone(), manager)
     });
     spawn_supervised(&mut background, &manager, "idle sleep", idle_sleep::run);
+    spawn_supervised(&mut background, &manager, "long run alerts", |manager| {
+        shoal_agents::long_run_alerts::run(manager.agents.clone(), manager)
+    });
     spawn_supervised(&mut background, &manager, "wake timers", |manager| {
         wake_timers::run(manager.agents.clone(), manager.clone())
     });

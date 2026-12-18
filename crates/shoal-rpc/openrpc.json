@@ -664,7 +664,8 @@
           "pull_opening_ended",
           "command_ended",
           "seed_image_differs",
-          "worktree_removed"
+          "worktree_removed",
+          "command_runs_long"
         ],
         "type": "string"
       },
@@ -12830,7 +12831,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.5"
+    "version": "0.6"
   },
   "methods": [
     {

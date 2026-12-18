@@ -187,7 +187,8 @@
         "pull_opening_ended",
         "command_ended",
         "seed_image_differs",
-        "worktree_removed"
+        "worktree_removed",
+        "command_runs_long"
       ],
       "type": "string"
     },
