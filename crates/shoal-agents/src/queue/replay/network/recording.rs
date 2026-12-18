@@ -94,11 +94,12 @@ fn split(
     (built, pooled, left_out)
 }
 
-/// When the earliest wait of any of `machines` was queued, where the replay
-/// of each begins; none without any.
+/// When the earliest wait of any of `machines` was queued, of those its
+/// store keeps or its runs stand in for, where the replay of each begins;
+/// none without any.
 fn first_wait(machines: &[MachineRecorded]) -> Option<UnixTime> {
     (machines.iter())
-        .flat_map(|machine| &machine.recorded.waits)
+        .flat_map(|machine| machine.recorded.starts())
         .map(|started| started.wait.queued_at)
         .min()
 }
@@ -154,10 +155,11 @@ fn seed_runs(runs: &[RecordedRun]) -> HashMap<RepositoryId, Vec<SeedRun>> {
     let mut seeds: HashMap<RepositoryId, Vec<SeedRun>> = HashMap::new();
     let whole = (runs.iter()).filter(|run| run.key == RunKey::SeedBuild && run.usage.whole);
     for run in whole {
-        let usage = &run.usage;
-        let start = usage.ended_at - usage.duration;
         let runs = seeds.entry(run.repository.clone()).or_default();
-        runs.push(SeedRun::ended(start, usage.ended_at));
+        runs.push(SeedRun::ended(
+            recording::run_start(run),
+            run.usage.ended_at,
+        ));
     }
     seeds
 }

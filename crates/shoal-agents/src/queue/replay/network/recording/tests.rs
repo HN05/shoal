@@ -1,7 +1,9 @@
 use super::*;
 use crate::queue::replay::Recording;
+use crate::queue::replay::recording::Unwaited;
 use crate::queue::waits::{QueueWait, Started};
 use shoal_daemon_base::run_usage::RunUsage;
+use shoal_protocol::runs::CommandKey;
 
 const GIB: u64 = 1 << 30;
 const ORIGIN: &str = "app";
@@ -101,6 +103,7 @@ fn ran_pooled_work() -> Recorded {
             run("ran-app", RunKey::SeedBuild, -3000, 600),
             run("ran-app", ci_job(), 0, 1800),
         ],
+        unwaited: Unwaited::default(),
         agent_ends: Vec::new(),
         origins: Vec::new(),
         seed_requests: vec![("ran-app".into(), at(-1200))],
@@ -183,4 +186,32 @@ fn a_later_recording_knows_only_the_runs_before_the_network_s_first_wait() {
     assert!(knows_the_job(&alone), "{alone:?}");
     let late = &network.machines[1];
     assert!(!knows_the_job(&late.recording), "{late:?}");
+}
+
+#[test]
+fn a_network_of_a_machine_that_kept_no_waits_replays_its_runs() {
+    let command = RunKey::Command(CommandKey::Named("test".into()));
+    let mut stand_in = started(
+        WaitKind::Command,
+        ("unwaited-app", "work"),
+        (-500, -500),
+        false,
+    );
+    stand_in.wait.run = Some(command.clone());
+    let recorded = Recorded {
+        unwaited: Unwaited {
+            runs: vec![stand_in],
+            ..Unwaited::default()
+        },
+        runs: vec![run("unwaited-app", command, -500, 60)],
+        ..Recorded::default()
+    };
+
+    let (network, _) = network(vec![machine("unwaited", recorded)]);
+
+    let arrivals: Vec<_> = (network.machines.iter())
+        .flat_map(|machine| &machine.recording.arrivals)
+        .map(|arrival| arrival.at)
+        .collect();
+    assert_eq!(arrivals, [at(-500)]);
 }

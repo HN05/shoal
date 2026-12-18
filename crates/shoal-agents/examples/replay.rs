@@ -25,6 +25,7 @@ struct Options {
 #[derive(Serialize)]
 struct Printed {
     recorded: Waits,
+    without_waits: recording::WithoutWaits,
     left_out: recording::LeftOut,
     estimates: Estimates,
     replay: Report,
@@ -38,9 +39,11 @@ fn main() -> Result<()> {
     let db = shoal_store::test_support::read_with(&db, RECORDED)?;
     let recorded = recording::read(&db, options.window)?;
     let waits = Waits::recorded(&recorded.waits);
+    let without_waits = recorded.without_waits();
     let (recording, left_out) = recording::recording(recorded, options.memory);
     let printed = Printed {
         recorded: waits,
+        without_waits,
         left_out,
         estimates: options.estimates,
         replay: replay::replay(&recording, replay::HORIZON, options.estimates),
@@ -55,6 +58,10 @@ fn main() -> Result<()> {
 /// `printed` for people to read.
 fn text(printed: &Printed) -> String {
     let mut text = format!("Recorded waits\n{}", printed.recorded.render());
+    let without_waits = printed.without_waits.render();
+    if !without_waits.is_empty() {
+        text += &format!("\n{without_waits}");
+    }
     let left_out = printed.left_out;
     if left_out.lost > 0 {
         text += &format!("\nLeft out, their runs lost: {} waits\n", left_out.lost);

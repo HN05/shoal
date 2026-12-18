@@ -1,18 +1,19 @@
 //! The recording a replay runs, read from a copy of a machine's store: the
 //! waits its queue recorded, each joined to the run it started, or for an
-//! agent to the stop or exit that ended it.
+//! agent to the stop or exit that ended it. Before the first wait the store
+//! keeps, each run stands in for the wait it ran after.
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
 use serde::Serialize;
-use shoal_daemon_base::run_usage::{RecordedRun, RunHistory, RunStop, runs_since};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_daemon_base::run_usage::{RecordedRun, RunHistory, RunKey, RunStop, runs_since};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_store::Read;
 
 use super::{Arrival, Memory, Outside, Recording, RunOf};
 use crate::outside_memory::{self, Origin};
-use crate::queue::waits::{Started, WaitKind, store::waits_since};
+use crate::queue::waits::{QueueWait, Started, WaitKind, store::waits_since};
 
 /// How far apart a run's start, its end less its duration, and the start of
 /// the wait it ran after may lie: the run starts once the wrapper hears of
@@ -23,6 +24,8 @@ const RUN_START_TOLERANCE: Duration = Duration::from_secs(30 * 60);
 #[derive(Debug, Clone, Default)]
 pub struct Recorded {
     pub waits: Vec<Started>,
+    /// The work that started before the first wait the store keeps.
+    pub unwaited: Unwaited,
     /// The earliest ended first.
     pub runs: Vec<RecordedRun>,
     /// When an agent of each space stopped or exited, the earliest first.
@@ -35,34 +38,189 @@ pub struct Recorded {
     pub seed_requests: Vec<(RepositoryId, UnixTime)>,
 }
 
+/// The work a store started before the first wait it keeps, of which it
+/// keeps only the runs of CI jobs, commands and seed builds.
+#[derive(Debug, Clone, Default)]
+pub struct Unwaited {
+    /// Each run's start, the earliest first, as a wait of no rank that
+    /// waited for nothing.
+    pub runs: Vec<Started>,
+    /// The agents the journal saw start, whose memory no record keeps.
+    pub agent_starts: usize,
+    /// The first wait the store keeps; none where it keeps none.
+    pub until: Option<UnixTime>,
+}
+
+/// What a recording could not know of the work its store keeps no waits
+/// of: the runs' ranks and waits, and the agents.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct WithoutWaits {
+    /// The runs that arrive as they started, at the default priority and
+    /// the new tier.
+    pub runs: usize,
+    /// The agent starts the recording leaves out.
+    pub agent_starts: usize,
+    /// The first wait the store keeps.
+    pub until: Option<UnixTime>,
+}
+
+impl WithoutWaits {
+    /// The lines that say what the replay could not know, none where every
+    /// start kept its wait.
+    pub fn render(&self) -> String {
+        if self.runs == 0 && self.agent_starts == 0 {
+            return String::new();
+        }
+        let mut text = match self.until {
+            Some(until) => format!("Without recorded waits, before {}\n", until.local_minutes()),
+            None => "Without recorded waits\n".to_owned(),
+        };
+        if self.runs > 0 {
+            text += &format!(
+                "  {} runs arrive as they started, at the default priority and the new tier,\n  \
+                 since the store keeps neither their ranks nor how long they waited\n",
+                self.runs
+            );
+        }
+        if self.agent_starts > 0 {
+            text += &format!(
+                "  {} agent starts are left out, since no record keeps their memory\n",
+                self.agent_starts
+            );
+        }
+        text
+    }
+}
+
+impl Recorded {
+    /// The waits the store keeps and those its runs stand in for, the
+    /// earliest started first.
+    pub fn starts(&self) -> impl Iterator<Item = &Started> {
+        self.unwaited.runs.iter().chain(&self.waits)
+    }
+
+    /// What its recording cannot know of the work it keeps no waits of.
+    pub fn without_waits(&self) -> WithoutWaits {
+        WithoutWaits {
+            runs: self.unwaited.runs.len(),
+            agent_starts: self.unwaited.agent_starts,
+            until: self.unwaited.until,
+        }
+    }
+}
+
 /// What `db` holds of the work that started in the `window` before the
 /// latest start it recorded.
 pub fn read(db: &Read<'_>, window: Duration) -> Result<Recorded> {
-    let since = latest_start(db).map_or(UnixTime::EPOCH, |latest| latest - window);
+    let since = latest_start(db)?.map_or(UnixTime::EPOCH, |latest| latest - window);
     read_since(db, since)
 }
 
-/// The latest start of work `db` recorded, none where it recorded none.
-pub fn latest_start(db: &Read<'_>) -> Option<UnixTime> {
+/// The latest start of work `db` recorded, of a wait or a run; none where
+/// it recorded none.
+pub fn latest_start(db: &Read<'_>) -> Result<Option<UnixTime>> {
     let waits = waits_since(db.state(), UnixTime::EPOCH);
-    waits.last().map(|last| last.at)
+    let runs = runs_since(db.state(), UnixTime::EPOCH)?;
+    let wait = waits.last().map(|last| last.at);
+    Ok(wait.max(runs.iter().map(run_start).max()))
 }
 
 /// What `db` holds of the work that started from `since` on.
 pub fn read_since(db: &Read<'_>, since: UnixTime) -> Result<Recorded> {
-    let mut waits = waits_since(db.state(), UnixTime::EPOCH);
-    let seed_requests = (waits.iter())
+    let waits = waits_since(db.state(), UnixTime::EPOCH);
+    let runs = runs_since(db.state(), UnixTime::EPOCH)?;
+    let agent_starts = shoal_daemon_base::events::agent_starts(db, since)?;
+    let starts = starts_since(waits, &runs, &agent_starts, since);
+    Ok(Recorded {
+        waits: starts.waits,
+        unwaited: starts.unwaited,
+        runs,
+        agent_ends: shoal_daemon_base::events::agent_ends(db, since)?,
+        origins: outside_memory::origins(db.state()),
+        seed_requests: starts.seed_requests,
+    })
+}
+
+/// The starts of work a store recorded since a moment.
+struct Starts {
+    waits: Vec<Started>,
+    unwaited: Unwaited,
+    /// Those of [`Recorded::seed_requests`].
+    seed_requests: Vec<(RepositoryId, UnixTime)>,
+}
+
+/// The `waits` from `since` on, the `runs` from then until the first of
+/// `waits` as stand-ins, and the count of `agent_starts` in that time.
+fn starts_since(
+    mut waits: Vec<Started>,
+    runs: &[RecordedRun],
+    agent_starts: &[(SpaceId, UnixTime)],
+    since: UnixTime,
+) -> Starts {
+    let until = waits.first().map(|first| first.at);
+    let mut stand_ins = stand_ins(runs, until);
+    let seed_requests = (stand_ins.iter().chain(&waits))
         .filter(|started| started.wait.kind == WaitKind::SeedBuild)
         .filter_map(|started| Some((started.wait.repository.clone()?, started.wait.queued_at)))
         .collect();
     waits.retain(|started| started.at >= since);
-    Ok(Recorded {
+    stand_ins.retain(|started| started.at >= since);
+    let agent_starts = (agent_starts.iter())
+        .filter(|(_, at)| until.is_none_or(|until| *at < until))
+        .count();
+    Starts {
         waits,
-        runs: runs_since(db.state(), UnixTime::EPOCH)?,
-        agent_ends: shoal_daemon_base::events::agent_ends(db, since)?,
-        origins: outside_memory::origins(db.state()),
+        unwaited: Unwaited {
+            runs: stand_ins,
+            agent_starts,
+            until,
+        },
         seed_requests,
-    })
+    }
+}
+
+/// A wait for each of `runs` that started before `until`, queued as the
+/// run started, at the estimate the run records.
+fn stand_ins(runs: &[RecordedRun], until: Option<UnixTime>) -> Vec<Started> {
+    let mut stand_ins: Vec<Started> = (runs.iter())
+        .filter(|run| until.is_none_or(|until| run_start(run) < until))
+        .map(|run| {
+            let at = run_start(run);
+            Started {
+                at,
+                wait: QueueWait {
+                    entry: QueueEntryId::from("run".to_owned()),
+                    kind: run_kind(&run.key),
+                    repository: Some(run.repository.clone()),
+                    space: None,
+                    run: Some(run.key.clone()),
+                    rank: None,
+                    light: false,
+                    memory: run.usage.estimate,
+                    queued_at: at,
+                    holds: Vec::new(),
+                    pooled: false,
+                },
+            }
+        })
+        .collect();
+    stand_ins.sort_by_key(|started| started.at);
+    stand_ins
+}
+
+/// What a queue entry of a run of `key` starts.
+fn run_kind(key: &RunKey) -> WaitKind {
+    match key {
+        RunKey::CiJob { .. } => WaitKind::Job,
+        RunKey::Command(_) => WaitKind::Command,
+        RunKey::SeedBuild => WaitKind::SeedBuild,
+    }
+}
+
+/// When `run` started, as its end less its duration, which leaves its
+/// pauses out.
+pub(in crate::queue::replay) fn run_start(run: &RecordedRun) -> UnixTime {
+    run.usage.ended_at - run.usage.duration
 }
 
 /// The recording of the work `recorded` holds, on a machine of `memory`,
@@ -89,11 +247,13 @@ fn recording_from(
 ) -> (Recording, LeftOut) {
     let Recorded {
         waits,
+        unwaited,
         runs,
         agent_ends,
         origins,
         seed_requests: _,
     } = recorded;
+    let waits: Vec<Started> = unwaited.runs.into_iter().chain(waits).collect();
     let first = start.or_else(|| waits.iter().map(|started| started.wait.queued_at).min());
     let (before, mut runs): (Vec<_>, Vec<_>) =
         (runs.into_iter()).partition(|run| first.is_some_and(|first| run.usage.ended_at < first));
@@ -220,10 +380,7 @@ fn agent_runs_for(
 fn take_run(runs: &mut Vec<RecordedRun>, started: &Started) -> Option<RecordedRun> {
     let wait = &started.wait;
     let (repository, key) = (wait.repository.as_ref()?, wait.run.as_ref()?);
-    let gap = |run: &RecordedRun| {
-        let start = run.usage.ended_at - run.usage.duration;
-        start.abs_diff(started.at)
-    };
+    let gap = |run: &RecordedRun| run_start(run).abs_diff(started.at);
     let (index, _) = (runs.iter().enumerate())
         .filter(|(_, run)| run.repository == *repository && run.key == *key)
         .map(|(index, run)| (index, gap(run)))

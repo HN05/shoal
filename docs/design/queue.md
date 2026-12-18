@@ -2038,6 +2038,16 @@ higher-ranked work, since the replay makes those stops itself. An agent holds
 the memory admission counted it at until its space's next agent stop or exit,
 as the journal records them, or else until the replay ends.
 
+A store keeps no waits from before the first wait it kept, such as those of
+a release that recorded none, or those its retention dropped. There, each run
+of a CI job, command or seed build stands in for its wait. It arrives as its
+run started, at the estimate the run records, the default priority and the
+`new` tier, since the store keeps neither its rank nor how long it waited.
+Agents that started then are absent, since no record keeps their memory. The
+replay says how many runs stood in, and how many agent starts the journal
+holds from then. The window of a replay ends at the latest start of a wait or
+a run.
+
 The simulated machine has the memory below the warning threshold that the
 replay is given, and the level past which memory is critical, since the store
 records neither. It reads its memory as the peaks of the work it runs, each

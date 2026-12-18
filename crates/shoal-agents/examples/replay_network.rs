@@ -14,7 +14,7 @@ use serde::Serialize;
 use shoal_agents::queue::replay::{
     self, Estimates, Memory,
     network::{self, Comparison, recording::MachineRecorded},
-    recording::{self, LeftOut},
+    recording::{self, LeftOut, WithoutWaits},
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::time::UnixTime;
@@ -39,6 +39,7 @@ struct MachineOption {
 
 #[derive(Serialize)]
 struct Printed {
+    without_waits: BTreeMap<String, WithoutWaits>,
     left_out: BTreeMap<String, LeftOut>,
     estimates: Estimates,
     replay: Comparison,
@@ -58,21 +59,28 @@ fn main() -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     let latest = dbs
         .iter()
-        .filter_map(|db| recording::latest_start(db))
+        .map(|db| recording::latest_start(db))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .flatten()
         .max();
     let since = latest.map_or(UnixTime::EPOCH, |latest| latest - options.window);
     let mut machines = Vec::new();
+    let mut without_waits = BTreeMap::new();
     for (machine, db) in options.machines.iter().zip(&dbs) {
+        let recorded = recording::read_since(db, since)?;
+        without_waits.insert(machine.name.clone(), recorded.without_waits());
         machines.push(MachineRecorded {
             name: machine.name.clone(),
             always_on: machine.always_on,
             memory: machine.memory,
-            recorded: recording::read_since(db, since)?,
+            recorded,
             origins: origins(db.state()),
         });
     }
     let (machines, left_out) = network::recording::network(machines);
     let printed = Printed {
+        without_waits,
         left_out,
         estimates: options.estimates,
         replay: network::compare(&machines, replay::HORIZON, options.estimates),
@@ -94,6 +102,12 @@ fn origins(state: &shoal_store::State) -> HashMap<RepositoryId, String> {
 
 fn text(printed: &Printed) -> String {
     let mut text = String::new();
+    for (name, without_waits) in &printed.without_waits {
+        let lines = without_waits.render();
+        if !lines.is_empty() {
+            text += &format!("{name}: {lines}");
+        }
+    }
     for (name, left_out) in &printed.left_out {
         if left_out.lost + left_out.stopped > 0 {
             text += &format!(
