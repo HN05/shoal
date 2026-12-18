@@ -861,3 +861,20 @@ fn a_stop_that_keeps_the_place_keeps_it_whether_it_saves_or_not() {
     };
     assert!(stop.keeps_place(), "{stop:?}");
 }
+
+#[tokio::test]
+async fn a_stop_continues_a_paused_group_so_its_command_takes_the_signal() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let mut child = tokio::process::Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = Pid::from_raw(child.id().unwrap().cast_signed()).unwrap();
+    let group = ProcessGroup(pid);
+    group.send(Signal::STOP);
+
+    let status = stop(&mut child, &group, Signal::TERM).await.unwrap();
+
+    assert_eq!(status.signal(), Some(Signal::TERM.as_raw()), "{status:?}");
+}

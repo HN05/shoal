@@ -623,9 +623,11 @@ impl Drop for ProcessGroup {
 
 async fn stop(child: &mut Child, group: &ProcessGroup, signal: Signal) -> Result<ExitStatus> {
     // A command that higher-ranked work paused takes the signal only once
-    // thawed; thawing one that runs changes nothing.
+    // thawed, or continued where a pause stopped its group; neither changes
+    // one that runs.
     thaw(group.pid());
     group.send(signal);
+    group.send(Signal::CONT);
     let graceful_exit = async {
         let status = child.wait().await?;
         group.wait_for_exit().await?;
