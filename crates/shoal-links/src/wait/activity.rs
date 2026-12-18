@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use anyhow::{Result, ensure};
 use shoal_daemon_base::signals::Wake;
-use shoal_forge::updates::Snapshot;
+use shoal_forge::updates::{ReviewSync, Snapshot};
 use shoal_forge_types::{
     items::{
         link::{LinkKind, Selection},
@@ -23,6 +23,7 @@ use super::{
     merge_lookups::{MergeTarget, follow_reported_merge},
     selection::NO_LINKED_ITEMS,
     starts::{CursorRead, PollStart},
+    synced::synced_activity,
 };
 use crate::{
     Links,
@@ -80,6 +81,7 @@ impl Links {
             taken: polled.taken,
             delivery: polled.delivery,
             merges,
+            synced: synced_activity(daemon, id, &observations),
         };
         let (owned, records, guards) = (id.to_owned(), self.records.clone(), self.cursor_guards());
         let agents = daemon.agents().own_agents().await?;
@@ -179,6 +181,8 @@ struct Poll {
     taken: HashMap<String, UnixTime>,
     delivery: Delivery,
     merges: Option<MergeTarget>,
+    /// What the review sync delivers of each PR, by its URL.
+    synced: HashMap<String, ReviewSync>,
 }
 
 impl Poll {
@@ -220,6 +224,9 @@ fn record_observations(
         }
         // Updates still pending are observed again, not anew.
         let replayed = !record.pending.is_empty();
+        if let Some(synced) = poll.synced.get(&url) {
+            record.snapshot.adopt_synced(&snapshot, synced);
+        }
         record.observe(snapshot, &url, observed_at);
         // A cursor with updates pending keeps its snapshot, not this one.
         if !replayed {

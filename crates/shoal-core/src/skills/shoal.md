@@ -841,7 +841,9 @@ its failed tests and whether its runner stopped mid-step, and passed
 checks once none on the PR's head is pending. A dependency names
 the item that blocks the issue. Edit the issue to change its dependencies.
 Shoal leaves out what the space itself did through Shoal, and the assignees
-it adds or removes on its own. Watches treat earlier comments and edits as
+it adds or removes on its own. A workspace gets people's forge reviews of its
+PR as written reviews, and replies in their threads as posts there, rather
+than as PR activity. Watches treat earlier comments and edits as
 seen when a space links an item or an agent starts a new session.
 
 After the agent starts, each new assignment delivers the whole issue or PR

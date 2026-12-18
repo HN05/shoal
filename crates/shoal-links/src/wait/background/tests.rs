@@ -15,8 +15,17 @@ use crate::{
 mod changes;
 mod polled;
 mod related;
+mod synced;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
+
+fn unsynced(agents: &OwnAgents) -> BaselineRead<'_> {
+    BaselineRead {
+        merges: None,
+        agents,
+        synced: HashMap::new(),
+    }
+}
 
 async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
     last_read_of(Relation::Opened, &OwnAgents::default(), reads).await
@@ -62,7 +71,8 @@ async fn last_read_after(
         }
         let mut follow_ups = FollowUps::default();
         for read in reads {
-            follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], None, &agents)?;
+            let polled = unsynced(&agents);
+            follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], &polled)?;
         }
         Ok(follow_ups)
     });
@@ -253,7 +263,7 @@ async fn a_space_acts_only_on_the_assigned_pr_when_it_also_follows_a_related_pr(
         let agents = OwnAgents::new([id.clone()], []);
         let poll = |read: Snapshot| {
             let observations = vec![(PR.to_owned(), read.clone()), (related.to_owned(), read)];
-            record_baseline(tx, &id, observations, None, &agents)
+            record_baseline(tx, &id, observations, &unsynced(&agents))
         };
         drop(poll(at_base('b', false))?);
         drop(poll(at_base('c', true))?);

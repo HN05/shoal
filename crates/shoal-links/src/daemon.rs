@@ -11,6 +11,7 @@ use shoal_daemon_base::{
     notifications::Coordinators,
     permitted_actions::Action,
 };
+use shoal_forge::updates::ReviewSync;
 use shoal_forge_types::{
     ci::commit_status::CommitStatus,
     items::{link::Selection, reference::ItemRef},
@@ -321,6 +322,9 @@ pub trait Reviews: Send + Sync {
         owner: &'a Workspace,
         head: &'a CommitId,
     ) -> BoxFuture<'a, Result<Option<CommitStatus>>>;
+
+    /// None while the space imports none of the PR's reviews.
+    fn synced_activity(&self, id: &SpaceId, pull: &ItemRef) -> Option<ReviewSync>;
 
     /// Also imports the reviews people wrote on the forge.
     fn sync_published<'a>(

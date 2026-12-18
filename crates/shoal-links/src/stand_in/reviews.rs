@@ -2,6 +2,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::Effective;
 use shoal_daemon_base::{Absent, callers::Caller};
+use shoal_forge::updates::ReviewSync;
 use shoal_forge_types::{ci::commit_status::CommitStatus, items::reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Workspace;
@@ -45,6 +46,10 @@ impl Reviews for StandIn {
         _: &'a CommitId,
     ) -> BoxFuture<'a, Result<Option<CommitStatus>>> {
         Box::pin(async { Ok(None) })
+    }
+
+    fn synced_activity(&self, id: &SpaceId, _: &ItemRef) -> Option<ReviewSync> {
+        self.synced.get(id).cloned()
     }
 
     fn sync_published<'a>(&'a self, _: &'a SpaceId, _: &'a ItemRef) -> BoxFuture<'a, Result<()>> {

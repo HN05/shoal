@@ -19,6 +19,7 @@ pub mod selection;
 pub mod sharing;
 pub mod start;
 pub mod starts;
+mod synced;
 mod turns;
 mod waits;
 pub mod wake_log;

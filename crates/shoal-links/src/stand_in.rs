@@ -120,6 +120,8 @@ pub struct StandIn {
     pub hub: Option<Result<Directory, String>>,
     pub moved: HashSet<SpaceId>,
     pub told: Mutex<Vec<alerts::Told>>,
+    /// What the review sync delivers of each space's PRs.
+    pub synced: HashMap<SpaceId, shoal_forge::updates::ReviewSync>,
 }
 
 impl StandIn {
