@@ -76,7 +76,7 @@ async fn an_agent_ends_once_whether_a_stop_or_its_exit_reports_it() {
 }
 
 #[tokio::test]
-async fn each_stop_or_exit_of_an_agent_reads_back_with_its_space() {
+async fn each_start_and_end_of_an_agent_reads_back_with_its_space() {
     let (_temp, store) = store().await;
     let agent = AgentEvent {
         source: None,
@@ -92,6 +92,7 @@ async fn each_stop_or_exit_of_an_agent_reads_back_with_its_space() {
         ("w", EventKind::AgentStopped),
         ("v", EventKind::AgentStarted),
         ("v", EventKind::AgentExited),
+        ("w", EventKind::AgentStarted),
     ];
     let events = store
         .write(move |db| {
@@ -105,15 +106,16 @@ async fn each_stop_or_exit_of_an_agent_reads_back_with_its_space() {
         .await;
     events.unwrap();
 
-    let ends = (store.read(|db| agent_ends(db, UnixTime::EPOCH)))
-        .await
-        .unwrap();
+    let starts = store.read(|db| agent_starts(db, UnixTime::EPOCH)).await;
+    let ends = store.read(|db| agent_ends(db, UnixTime::EPOCH)).await;
 
-    let spaces: Vec<String> = ends
-        .into_iter()
-        .map(|(space, _)| space.to_string())
-        .collect();
-    assert_eq!(spaces, ["w", "v"]);
+    let spaces = |events: Vec<(SpaceId, UnixTime)>| -> Vec<String> {
+        (events.into_iter())
+            .map(|(space, _)| space.to_string())
+            .collect()
+    };
+    assert_eq!(spaces(starts.unwrap()), ["w", "v", "w"]);
+    assert_eq!(spaces(ends.unwrap()), ["w", "v"]);
 }
 
 #[test]

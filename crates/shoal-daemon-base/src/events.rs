@@ -354,10 +354,29 @@ pub fn agent_stopped_at(db: &Connection, id: &SpaceId) -> Result<Option<UnixTime
 /// Each stop or exit of an agent since `since`, with its space, the
 /// earliest first, as the journal keeps them.
 pub fn agent_ends(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, UnixTime)>> {
-    let ended = [EventKind::AgentStopped, EventKind::AgentExited];
+    agent_events(
+        db,
+        since,
+        &[EventKind::AgentStopped, EventKind::AgentExited],
+    )
+}
+
+/// Each start of an agent since `since`, with its space, the earliest
+/// first, as the journal keeps them.
+pub fn agent_starts(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, UnixTime)>> {
+    agent_events(db, since, &[EventKind::AgentStarted])
+}
+
+/// Each event of `kinds` since `since`, with its space, the earliest
+/// first.
+fn agent_events(
+    db: &Connection,
+    since: UnixTime,
+    kinds: &[EventKind],
+) -> Result<Vec<(SpaceId, UnixTime)>> {
     let query = Query {
         since: Some(since),
-        ..journal_query(None, Some(&ended), Query::after(Sequence::START, u32::MAX))
+        ..journal_query(None, Some(kinds), Query::after(Sequence::START, u32::MAX))
     };
     Ok((change_log::headers(db, &query)?.into_iter())
         .filter_map(|header| Some((header.space?, header.at)))
