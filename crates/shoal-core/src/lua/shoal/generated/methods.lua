@@ -1,0 +1,340 @@
+-- Generated from crates/shoal-rpc/openrpc.json by `shoal run generate`.
+---@class shoal.Error
+---@field code? string The failure code of a Shoal failure, such as `not_found`.
+---@field message string
+---@field details? shoal.Details What a client acts on, such as the approval request.
+---@field rpc_code integer The JSON-RPC error code.
+
+---What a host supplies to send requests. `request` sends one and passes
+---the JSON-RPC error and result through `decode`. With a callback, it
+---calls the callback with what `decode` returns, `(err, result)`, and
+---returns nothing. Without one, it returns `result, err`, as a call
+---without a callback does.
+---@class shoal.Runtime
+---@field request fun(method: string, params: table, decode: fun(err: table?, result: any): (shoal.Error?, any), callback?: function, notification?: {method: string, handler: function}): any?, shoal.Error?
+
+---Turn a JSON-RPC error into a `shoal.Error`.
+---@param err table
+---@return shoal.Error
+local function failure(err)
+    local data = err.data
+    if type(data) ~= "table" or err.code ~= 1 then
+        data = {}
+    end
+    return { code = data.code, message = err.message, details = data.details, rpc_code = err.code }
+end
+
+---@param err table?
+---@param result any
+local function decode(err, result)
+    if err ~= nil then
+        return failure(err), nil
+    end
+    return nil, result
+end
+
+---Bind each method to `runtime`, whose `request` sends one request and
+---delivers what `decode` makes of its response.
+---@param runtime shoal.Runtime
+return function(runtime)
+    local request = runtime.request
+    local api = {}
+
+    ---Agree on the public protocol before any other request. A protocol other
+    ---than the server's fails with `protocol_mismatch`, naming both.
+    ---@param opts {client: string, protocol: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Initialized?)
+    ---@return shoal.Initialized? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.initialize = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            client = opts.client,
+            protocol = opts.protocol,
+        }
+        return request("shoal/initialize", params, decode, callback)
+    end
+    api.agents = {}
+
+    ---List the agents running on this machine in the spaces the caller reads,
+    ---with the turn state each reported last.
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.RunningAgent[]?)
+    ---@return shoal.RunningAgent[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.agents.list = function(opts, callback)
+        opts = opts or {}
+        local params = {
+        }
+        return request("shoal/agents/list", params, decode, callback)
+    end
+
+    ---Cancel the running turn of a space's agent, which keeps running and
+    ---waits for its next prompt. With `expected`, only while the agent still
+    ---runs that turn for that thread; otherwise fail with `not_found` and leave
+    ---the agent running. Stopping the agent and cancelling a request are other
+    ---operations.
+    ---@param space shoal.SpaceSelector
+    ---@param opts? {expected?: shoal.Expected}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.InterruptedTurns?)
+    ---@return shoal.InterruptedTurns? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.agents.interrupt = function(space, opts, callback)
+        opts = opts or {}
+        local params = {
+            space = space,
+            expected = opts.expected,
+        }
+        return request("shoal/agents/interrupt", params, decode, callback)
+    end
+    api.approvals = {}
+
+    ---List the pending approval requests the caller decides, or those of a
+    ---space.
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest[]?)
+    ---@return shoal.ApprovalRequest[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.approvals.list = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            space = opts.space,
+        }
+        return request("shoal/approvals/list", params, decode, callback)
+    end
+    api.edits = {}
+
+    ---List the edits Shoal attributed in a space's worktree, the latest
+    ---first, with the agent, command or person that made each and the thread
+    ---it was for.
+    ---@param opts? {since?: integer, space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
+    ---@return shoal.Edit2[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.edits.list = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            since = opts.since,
+            space = opts.space,
+            thread = opts.thread,
+        }
+        return request("shoal/edits/list", params, decode, callback)
+    end
+    api.spaces = {}
+
+    ---List the spaces on this machine the caller reads, or with `question`
+    ---`control` those it controls, its own first, workspaces and chats alike.
+    ---@param opts? {question?: shoal.Question}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Space[]?)
+    ---@return shoal.Space[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.spaces.list = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            question = opts.question,
+        }
+        return request("shoal/spaces/list", params, decode, callback)
+    end
+
+    ---Inspect a space: its links, agents, leases and assignment, from the
+    ---machine that runs it, or what that machine last reported while it is
+    ---offline.
+    ---@param space shoal.SpaceSelector
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.StatusReply?)
+    ---@return shoal.StatusReply? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.spaces.status = function(space, opts, callback)
+        opts = opts or {}
+        local params = {
+            space = space,
+        }
+        return request("shoal/spaces/status", params, decode, callback)
+    end
+
+    ---Resolve one selector, such as `s12/t3` or `pr42`, to the entity it names
+    ---that the caller reads.
+    ---@param selector shoal.Selector
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Resolved?)
+    ---@return shoal.Resolved? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.spaces.resolve = function(selector, opts, callback)
+        opts = opts or {}
+        local params = {
+            selector = selector,
+            space = opts.space,
+        }
+        return request("shoal/spaces/resolve", params, decode, callback)
+    end
+
+    ---Resolve a page of what several selectors name together, such as
+    ---`s12/t:open` and `pr`, each entity once.
+    ---@param selectors shoal.Query[]
+    ---@param opts? {after?: shoal.Selector, limit?: integer, space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Members?)
+    ---@return shoal.Members? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.spaces.resolve_set = function(selectors, opts, callback)
+        opts = opts or {}
+        local params = {
+            selectors = selectors,
+            after = opts.after,
+            limit = opts.limit,
+            space = opts.space,
+        }
+        return request("shoal/spaces/resolve_set", params, decode, callback)
+    end
+    api.subscriptions = {}
+
+    ---Follow the records of `topics`: the reply gives the subscription's ID,
+    ---then `shoal/subscriptions/update` notifications bring a snapshot of
+    ---every record and each change after it, in order. Spaces, their links and
+    ---sessions are those the caller reads; threads, approval requests and
+    ---alerts those of the spaces it controls.
+    ---@param opts {topics: shoal.Topic[]}
+    ---@param on_update fun(params: shoal.SubscriptionUpdate)
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Subscribed?)
+    ---@return shoal.Subscribed? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.subscriptions.subscribe = function(opts, on_update, callback)
+        opts = opts or {}
+        local params = {
+            topics = opts.topics,
+        }
+        return request("shoal/subscriptions/subscribe", params, decode, callback, { method = "shoal/subscriptions/update", handler = on_update })
+    end
+
+    ---Stop a subscription. No update for it follows the reply.
+    ---@param subscription string
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: nil?)
+    ---@return nil? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.subscriptions.unsubscribe = function(subscription, opts, callback)
+        opts = opts or {}
+        local params = {
+            subscription = subscription,
+        }
+        return request("shoal/subscriptions/unsubscribe", params, decode, callback)
+    end
+    api.threads = {}
+
+    ---List the threads of a space, else those of the spaces the caller
+    ---controls.
+    ---@param opts? {space?: shoal.SpaceSelector, state?: shoal.ThreadState}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Listing?)
+    ---@return shoal.Listing? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.list = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            space = opts.space,
+            state = opts.state,
+        }
+        return request("shoal/threads/list", params, decode, callback)
+    end
+
+    ---Read the inbox: the open threads that wait for the user.
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Listing?)
+    ---@return shoal.Listing? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.inbox = function(opts, callback)
+        opts = opts or {}
+        local params = {
+        }
+        return request("shoal/threads/inbox", params, decode, callback)
+    end
+
+    ---Read a thread with its posts and the edits made for it.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.show = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+        }
+        return request("shoal/threads/show", params, decode, callback)
+    end
+
+    ---Open a thread with the space `to`, else with the caller's coordinator,
+    ---such as a request on code with `kind` `request` and `code`.
+    ---@param opts {name: string, body?: string, code?: shoal.NewCodeRef[], from?: shoal.SpaceSelector, kind?: shoal.ThreadKind, severity?: shoal.FindingSeverity, to?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.open = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            name = opts.name,
+            body = opts.body,
+            code = opts.code,
+            from = opts.from,
+            kind = opts.kind,
+            severity = opts.severity,
+            to = opts.to,
+        }
+        return request("shoal/threads/open", params, decode, callback)
+    end
+
+    ---Post in a thread: text, and optionally the code it points at, a surface
+    ---for the other side to answer, or an answer to the other side's latest
+    ---surface.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts {text: string, answer?: shoal.Answer, code?: shoal.NewCodeRef[], from?: shoal.SpaceSelector, ui?: shoal.Surface}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.post = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            text = opts.text,
+            answer = opts.answer,
+            code = opts.code,
+            from = opts.from,
+            ui = opts.ui,
+        }
+        return request("shoal/threads/post", params, decode, callback)
+    end
+
+    ---Resolve a thread the caller opened, or one it holds as a review finding.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts {outcome: shoal.Outcome, from?: shoal.SpaceSelector, issue?: string, of?: shoal.ThreadSelector, reason?: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.resolve = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            outcome = opts.outcome,
+            from = opts.from,
+            issue = opts.issue,
+            of = opts.of,
+            reason = opts.reason,
+        }
+        return request("shoal/threads/resolve", params, decode, callback)
+    end
+
+    ---Wait until the other side posts after the post `after`, or the thread
+    ---is resolved; the thread then.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts {after: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.await_post = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            after = opts.after,
+        }
+        return request("shoal/threads/await_post", params, decode, callback)
+    end
+    return api
+end

@@ -167,7 +167,7 @@ give the method parameters in the coverage test of `session/tests`, raise
 
 ### Bindings
 
-`shoal-bindings` generates the bindings from the committed
+`shoal-bindings` generates the Python and Lua bindings from the committed
 `openrpc.json` alone: the standard method and schema fields and the
 `x-shoal-*` extensions. It refuses a dangling reference or a schema keyword
 it does not read, naming the method, param or schema and field. It reads
@@ -191,7 +191,7 @@ The model follows the [wire representation](#wire-representation):
 - A union whose records share a field of distinct constant values is
   tagged by it. Decoding picks the record by that tag, and an enum of the
   tags, such as `EntityKind`, names them.
-- A 64-bit integer is an `int` in Python.
+- A 64-bit integer is an `int` in Python and an exact decimal string in Lua.
 - An absent field stays absent: Python reads it as `None` and sends none.
 
 Every enumerated value gets a name that keeps its wire spelling: each
@@ -206,8 +206,16 @@ installs, and `rpc_files.rs` embeds its files. Its types are frozen
 dataclasses and string enums, its type hints run on Python 3.9, and a
 runtime passes its request function to `shoal.rpc.install`.
 
-The tests drive the bindings through a minimal test transport against an
-isolated session.
+Lua's generated files live in `crates/shoal-core/src/lua/shoal/generated/`:
+`types.lua` holds Lua language server annotations, `constants.lua` the
+protocol, the failure codes, the events and each enum under the subject
+that uses it, such as `threads.kind`, and `methods.lua` a function that
+binds every method to a runtime.
+
+The tests drive both languages through a minimal test transport against an
+isolated session, and check that both send `shoal/threads/post` with the
+same params for the same call. The Lua tests run under `mlua` with a
+vendored Lua 5.1.
 
 ### Wire representation
 

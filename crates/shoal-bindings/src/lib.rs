@@ -1,9 +1,10 @@
 //! Generates the files that the repository commits from Shoal's public API:
-//! the OpenRPC document and the Python bindings generated from it.
+//! the OpenRPC document and the Python and Lua bindings generated from it.
 //! See the [apps design](../../../docs/design/apps.md#the-committed-contract).
 pub mod coverage;
 pub mod document;
 pub mod files;
+pub mod lua;
 pub mod model;
 pub mod names;
 pub mod python;
@@ -47,6 +48,10 @@ pub fn generate() -> Result<Generated, Error> {
     let model = model::Model::build(&document)?;
     generated.own(python::PACKAGE);
     for (path, text) in python::files(&model)? {
+        generated.insert(path, text);
+    }
+    generated.own(lua::DIRECTORY);
+    for (path, text) in lua::files(&model)? {
         generated.insert(path, text);
     }
     Ok(generated)

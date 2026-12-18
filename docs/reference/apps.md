@@ -178,29 +178,47 @@ reply. After reconnecting, subscribe again for a fresh snapshot.
 
 ### Generated bindings
 
-Shoal generates Python bindings from the OpenRPC description. Each method
-is a function at `<subject>.<operation>`. It takes the entity it acts on
-first and its other parameters by name, and sends one request through the
-request function of the runtime it runs on. This call sends
+Shoal generates Python and Lua bindings from the OpenRPC description. Each
+method is a function at `<subject>.<operation>`. It takes the entity it acts
+on first and its other parameters by name, and sends one request through the
+request function of the runtime it runs on. These calls send the same request,
 `shoal/threads/post` with `{"thread": "s12/t3", "text": "Looks good!"}`:
 
 ```python
 shoal.rpc.threads.post("s12/t3", text="Looks good!")
 ```
 
-Every enumerated value has a name that keeps its wire spelling, a string
-enum such as `shoal.rpc.types.ThreadKind.REQUEST`. Failure codes are
-`FailureCode.NOT_FOUND`, and the events a subscription reports
-`shoal.rpc.events.Event.SPACE_CHANGED`. `PROTOCOL` is the version
+```lua
+api.threads.post("s12/t3", { text = "Looks good!" })
+```
+
+Every enumerated value has a name that keeps its wire spelling: in Python a
+string enum such as `shoal.rpc.types.ThreadKind.REQUEST`, in Lua a constant
+such as `constants.threads.kind.REQUEST`. Failure codes are
+`FailureCode.NOT_FOUND` in Python and `constants.errors.NOT_FOUND` in Lua,
+and the events a subscription reports `Event.SPACE_CHANGED` and
+`constants.events.SPACE_CHANGED`. `PROTOCOL` is the version
 `shoal/initialize` names.
 
-A runtime passes its request function to `shoal.rpc.install`. The function
-takes the method, the params as a dict and, for a subscription, the
-notification's method with a handler of its params. It returns the result
-or raises `shoal.rpc.ResponseError`. A call returns
-frozen dataclasses and raises `shoal.rpc.RpcError`, whose `code` is the
-failure's code and whose `details` carry what a client acts on. A 64-bit
-integer is an `int`.
+In Python, a runtime passes its request function to `shoal.rpc.install`. The
+function takes the method, the params as a dict and, for a subscription, the
+notification's method with a handler of its params. It returns the result or
+raises `shoal.rpc.ResponseError`. A call returns frozen dataclasses and raises
+`shoal.rpc.RpcError`, whose `code` is the failure's code and whose `details`
+carry what a client acts on. A 64-bit integer is an `int`.
+
+In Lua, `require("shoal.generated.methods")` returns a function that binds
+the methods to a runtime. Its `request(method, params, decode, callback,
+notification)` sends the request and passes the error and result through
+`decode`, which turns a failure into a table with `code`, `message`,
+`details` and `rpc_code`. Given a callback, `request` calls it with what
+`decode` returns, `(err, result)`. Without one, it returns `result, err`,
+which a method's call returns in turn. A 64-bit integer stays an exact
+decimal string.
+
+Shoal ships no Lua runtime yet and installs no Lua files: the generated
+modules live in `crates/shoal-core/src/lua/` of the repository, and a host
+that loads them from there supplies its own `request`.
 
 ## Python
 

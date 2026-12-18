@@ -17,6 +17,7 @@ serde_json.workspace = true
 shoal-rpc.workspace = true
 
 [dev-dependencies]
+mlua = { version = "0.12", features = ["lua51", "vendored", "serde"] }
 shoal-client.workspace = true
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon = { workspace = true, features = ["test-support"] }
