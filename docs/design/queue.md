@@ -592,10 +592,12 @@ Shoal pauses a run only where its key's runs survive a pause, as the key's
 [record of runs](#runs) shows. Each run there keeps its pauses and whether it
 ended whole and failed. Of the runs that ended whole and without an OOM kill:
 
-- A key whose paused runs failed more than one run beyond what its other
-  runs' failure rate predicts never pauses. Its runs stop instead, wherever
-  a pause would have taken their memory. One such failure may be chance, and
-  a key that never pauses adds no paused run that could show it was.
+- A key whose paused runs failed more often than its other runs' failure
+  rate and chance explain never pauses. Its runs stop instead, wherever a
+  pause would have taken their memory. Chance explains two standard
+  deviations of the predicted count of failures, so the margin grows with the
+  paused runs, and at least one failure: a key that never pauses adds no
+  paused run that could show a failure was chance.
 - A key's pause limit is ten minutes, a fixed value. Where a paused run
   failed after a longer pause than any paused run of the key survived, the
   limit is the longest pause a run survived instead. A key whose paused runs

@@ -82,19 +82,35 @@ fn failed_runs_tell_nothing_of_what_a_stop_keeps() {
 }
 
 #[test]
-fn a_pause_counts_how_many_more_paused_runs_fail_than_the_others_predict() {
+fn a_pause_counts_paused_failures_beyond_the_others_rate_and_chance() {
     let runs = [
         paused(failed(ran(60))),
         paused(failed(ran(60))),
+        paused(failed(ran(60))),
         paused(ran(60)),
-        paused(ran(60)),
-        failed(ran(60)),
-        ran(60),
         ran(60),
         ran(60),
     ];
 
-    assert_eq!(of_runs(&runs).failed_by_pause, Some(1.0));
+    assert_eq!(of_runs(&runs).failed_by_pause, Some(2.0));
+}
+
+#[test]
+fn chance_explains_more_failures_among_more_paused_runs() {
+    let paused_runs = (0..20).map(|run| match run {
+        0..8 => paused(failed(ran(60))),
+        _ => paused(ran(60)),
+    });
+    let unpaused_runs = (0..10).map(|run| match run {
+        0..3 => failed(ran(60)),
+        _ => ran(60),
+    });
+    let runs: Vec<StoredRun> = paused_runs.chain(unpaused_runs).collect();
+
+    let interruptions = of_runs(&runs);
+
+    assert_eq!(interruptions.failed_by_pause, Some(0.0));
+    assert_eq!(interruptions.pause_limit(TEN_MINUTES), Some(TEN_MINUTES));
 }
 
 #[test]
@@ -164,7 +180,7 @@ fn one_failure_after_a_pause_still_lets_runs_pause() {
 
     let interruptions = of_runs(&runs);
 
-    assert_eq!(interruptions.failed_by_pause, Some(1.0));
+    assert_eq!(interruptions.failed_by_pause, Some(0.0));
     assert_eq!(interruptions.pause_limit(TEN_MINUTES), Some(TEN_MINUTES));
 }
 
@@ -210,7 +226,7 @@ proptest::proptest! {
         };
         proptest::prop_assert!(limit <= TEN_MINUTES && !limit.is_zero(), "{limit:?}");
         proptest::prop_assert!(
-            interruptions.failed_by_pause.is_none_or(|failures| failures <= CHANCE_FAILURES),
+            interruptions.failed_by_pause.is_none_or(|failures| failures <= 0.0),
             "{interruptions:?}"
         );
         if let Some(survived) = interruptions.survived_pause {
