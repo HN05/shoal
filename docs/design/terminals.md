@@ -662,7 +662,10 @@ the chosen sessions. The client delivers that snapshot first, then events
 in `seq` order, and skips events the snapshot already includes. A gap in
 `seq`, an `event_dropped` event, a malformed event, the server's close for
 lagging or a backlog the caller has not read makes the client distrust its
-state. It drops the connection and bootstraps again on a new one.
+state. It drops the connection and bootstraps again on a new one. After
+a backlog, the client first waits until the caller reads every queued
+update, so a caller that stops reading leaves one connection dropped
+instead of starting a new one for each event.
 
 A lost connection reconnects with the latest reconnect token and renews
 the subscription, including sessions attached since. Each new snapshot

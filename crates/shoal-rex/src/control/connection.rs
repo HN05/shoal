@@ -1,10 +1,6 @@
 use std::{
     collections::{BTreeSet, HashMap},
     path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
     time::Duration,
 };
 
@@ -19,6 +15,7 @@ use super::{
     events::Event,
     model::{self, BootstrapRequest, BootstrapResult, Identity, Origin, TERMINAL_TICKETS},
     sequence::{Next, Sequence},
+    updates::Outbox,
     wire::{self, Incoming, WelcomeClient},
 };
 use crate::{
@@ -28,8 +25,6 @@ use crate::{
 
 const WELCOME_TIMEOUT: Duration = Duration::from_secs(10);
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(30);
-// The server closes a connection that falls 8 MiB behind. This bounds the client's own queue.
-const MAX_QUEUED_UPDATES: usize = 16_384;
 const BOOTSTRAP_ID: &str = "bootstrap";
 
 /// The server forgets a dropped client after 60 seconds, so early attempts come close together.
@@ -72,32 +67,6 @@ pub(super) enum Status {
     Closed,
 }
 
-/// Sends updates to the caller and reports when the caller has fallen too far behind.
-pub(super) struct Outbox {
-    updates: mpsc::UnboundedSender<Update>,
-    queued: Arc<AtomicUsize>,
-}
-
-pub(super) fn outbox() -> (Outbox, mpsc::UnboundedReceiver<Update>, Arc<AtomicUsize>) {
-    let (updates, receiver) = mpsc::unbounded_channel();
-    let queued = Arc::new(AtomicUsize::new(0));
-    let outbox = Outbox {
-        updates,
-        queued: queued.clone(),
-    };
-    (outbox, receiver, queued)
-}
-
-impl Outbox {
-    #[must_use]
-    fn send(&self, update: Update) -> bool {
-        if self.updates.send(update).is_ok() {
-            self.queued.fetch_add(1, Ordering::Relaxed);
-        }
-        self.queued.load(Ordering::Relaxed) <= MAX_QUEUED_UPDATES
-    }
-}
-
 /// What the client keeps across its connections.
 pub(super) struct Client {
     settings: Settings,
@@ -130,6 +99,8 @@ pub(super) struct Established {
 enum Ending {
     Closed,
     Lost,
+    /// The caller fell too far behind, so the queued events no longer help it.
+    Behind,
 }
 
 impl Client {
@@ -259,7 +230,7 @@ pub(super) async fn run(
         // Dropping the socket without a close frame keeps the client on the server for a while.
         drop(connection);
         status.send_replace(Status::Reconnecting);
-        match reconnect(&mut client, &mut commands, &outbox).await {
+        match recover(ending, &mut client, &mut commands, &outbox).await {
             Ok(next) => {
                 connection = next;
                 status.send_replace(Status::Connected(client.identity.clone()));
@@ -273,6 +244,19 @@ pub(super) async fn run(
     }
 }
 
+/// Waits until a caller that fell behind has read its updates, then reconnects.
+async fn recover(
+    ending: Ending,
+    client: &mut Client,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
+    outbox: &Outbox,
+) -> Result<Connection> {
+    if let Ending::Behind = ending {
+        refuse_calls_until(outbox.drained(), commands).await?;
+    }
+    reconnect(client, commands, outbox).await
+}
+
 async fn reconnect(
     client: &mut Client,
     commands: &mut mpsc::UnboundedReceiver<Command>,
@@ -284,17 +268,16 @@ async fn reconnect(
         match attempt.and_then(|established| client.reconnected(established, outbox)) {
             Ok(connection) => return Ok(connection),
             Err(error @ Error::Revision { .. }) => return Err(error),
-            Err(_) => refuse_calls_for(delays.take(), commands).await?,
+            Err(_) => refuse_calls_until(tokio::time::sleep(delays.take()), commands).await?,
         }
     }
 }
 
 /// Answers calls with [`Error::ControlLost`] while the client waits to reconnect.
-async fn refuse_calls_for(
-    delay: Duration,
+async fn refuse_calls_until(
+    wait: impl Future<Output = ()>,
     commands: &mut mpsc::UnboundedReceiver<Command>,
 ) -> Result<()> {
-    let wait = tokio::time::sleep(delay);
     tokio::pin!(wait);
     loop {
         tokio::select! {
@@ -386,8 +369,8 @@ impl Connection {
             tokio::select! {
                 message = self.socket.next() => match message {
                     Some(Ok(Message::Text(text))) => {
-                        if !self.receive(&text, client, outbox) {
-                            return Ending::Lost;
+                        if let Some(ending) = self.receive(&text, client, outbox) {
+                            return ending;
                         }
                     }
                     Some(Ok(Message::Close(_)) | Err(_)) | None => return Ending::Lost,
@@ -407,8 +390,9 @@ impl Connection {
         }
     }
 
-    /// Handles one message and returns whether the client can still trust its state.
-    fn receive(&mut self, text: &str, client: &mut Client, outbox: &Outbox) -> bool {
+    /// Handles one message and returns why the connection ends, if the client can no longer
+    /// trust its state.
+    fn receive(&mut self, text: &str, client: &mut Client, outbox: &Outbox) -> Option<Ending> {
         match serde_json::from_str(text) {
             Ok(Incoming::Response(response)) => {
                 if let Some(pending) = self.pending.remove(&response.id) {
@@ -422,18 +406,18 @@ impl Connection {
                     }
                     let _ = pending.reply.send(result.map(|value| Reply { seq, value }));
                 }
-                true
+                None
             }
             Ok(Incoming::Event { seq, payload }) => match self.sequence.next(seq, payload) {
                 Next::Forward(event) => {
                     client.follow(&event);
-                    outbox.send(Update::Event { seq, event })
+                    (!outbox.send(Update::Event { seq, event })).then_some(Ending::Behind)
                 }
-                Next::Skip => true,
-                Next::Refresh(_) => false,
+                Next::Skip => None,
+                Next::Refresh(_) => Some(Ending::Lost),
             },
-            Ok(Incoming::Unknown) => true,
-            Ok(Incoming::Welcome(_)) | Err(_) => false,
+            Ok(Incoming::Unknown) => None,
+            Ok(Incoming::Welcome(_)) | Err(_) => Some(Ending::Lost),
         }
     }
 

@@ -1,10 +1,12 @@
+use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 
 use super::{
-    ClientInfo, ClientKind,
+    ClientInfo, ClientKind, Update,
     events::{Event, OwnerChange, SessionEvent},
     model::{Identity, Origin, origin},
     sequence::{Next, Sequence, Stale},
+    updates::{self, MAX_QUEUED_UPDATES},
     wire,
 };
 use crate::{BlockId, ClientId, Error, SessionId};
@@ -165,4 +167,37 @@ fn a_request_above_the_message_limit_fails_without_sending() {
     let error =
         wire::request("1", "session.view", &json!({"pad": "x".repeat(100)}), 64).unwrap_err();
     assert!(matches!(error, Error::RequestTooLarge { .. }), "{error}");
+}
+
+fn bell(seq: u64) -> Update {
+    Update::Event {
+        seq,
+        event: Event::Other("bell".into()),
+    }
+}
+
+#[tokio::test]
+async fn a_caller_past_the_backlog_limit_is_waited_for_until_it_reads_every_update() {
+    let (outbox, mut updates) = updates::channel();
+    let limit = u64::try_from(MAX_QUEUED_UPDATES).unwrap();
+    assert!((1..=limit).all(|seq| outbox.send(bell(seq))));
+    assert!(!outbox.send(bell(limit + 1)));
+    let drained = outbox.drained();
+    tokio::pin!(drained);
+    for _ in 0..limit {
+        assert!(updates.next().await.is_some());
+        assert!(drained.as_mut().now_or_never().is_none());
+    }
+    assert!(updates.next().await.is_some());
+    assert!(drained.now_or_never().is_some());
+    assert!(outbox.send(bell(limit + 2)));
+}
+
+#[tokio::test]
+async fn a_caller_that_drops_its_updates_is_not_waited_for() {
+    let (outbox, updates) = updates::channel();
+    assert!(outbox.send(bell(1)));
+    drop(updates);
+    outbox.drained().await;
+    assert!(outbox.send(bell(2)));
 }

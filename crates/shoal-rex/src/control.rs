@@ -4,14 +4,12 @@ mod model;
 mod sequence;
 #[cfg(test)]
 mod tests;
+mod updates;
 mod wire;
 
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::Duration,
 };
 
@@ -24,6 +22,7 @@ pub use model::{
     AttachedSession, Block, BlockTicket, Claim, Layer, Origin, SessionSummary, SessionView,
     Snapshot, TerminalSize, Window,
 };
+pub use updates::Updates;
 
 use crate::{BlockRef, ClientId, Error, Result, SessionId, data::Ticket};
 use connection::{Attachment, Command, Settings, Status};
@@ -97,20 +96,6 @@ struct Shared {
     status: watch::Receiver<Status>,
 }
 
-/// The snapshots and events of a control connection, in order.
-pub struct Updates {
-    receiver: mpsc::UnboundedReceiver<Update>,
-    queued: Arc<AtomicUsize>,
-}
-
-impl Updates {
-    pub async fn next(&mut self) -> Option<Update> {
-        let update = self.receiver.recv().await?;
-        self.queued.fetch_sub(1, Ordering::Relaxed);
-        Some(update)
-    }
-}
-
 #[derive(Deserialize)]
 struct Attached {
     view: SessionView,
@@ -141,7 +126,7 @@ impl Control {
         };
         let sessions = subscription.sessions.into_iter().collect();
         let established = connection::establish(&settings, &sessions, None).await?;
-        let (outbox, receiver, queued) = connection::outbox();
+        let (outbox, updates) = updates::channel();
         let (client, connection) = connection::Client::start(settings, established, &outbox)?;
         let (status_sender, status) = watch::channel(Status::Connected(client.identity().clone()));
         let (commands, command_receiver) = mpsc::unbounded_channel();
@@ -159,7 +144,7 @@ impl Control {
                 status,
             }),
         };
-        Ok((control, Updates { receiver, queued }))
+        Ok((control, updates))
     }
 
     /// Calls any method. A call that fails with [`Error::ControlLost`] may still have run.
