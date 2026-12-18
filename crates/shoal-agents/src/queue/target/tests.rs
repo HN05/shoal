@@ -539,6 +539,15 @@ fn a_build_fits_where_a_running_builds_curve_falls_before_its_own_peak() {
 }
 
 #[test]
+fn what_is_kept_free_counts_running_work_at_one_number() {
+    // A running build counted at 10 GiB holds only 2 GiB in its test tail,
+    // and nothing once it ends; nothing else is free.
+    let relief = curve(&[8; 6], 10);
+    let budget = budget_over_time(0, relief, Overrun::default());
+    assert_eq!(budget.kept_free(), 0);
+}
+
+#[test]
 fn a_claim_runs_past_what_is_left_only_within_the_allowance() {
     let allowance = Overrun {
         bytes: 2 * GIB,

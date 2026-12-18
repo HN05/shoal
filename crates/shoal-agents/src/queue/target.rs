@@ -87,6 +87,9 @@ pub struct Budget {
     headroom: i128,
     /// How far the claims of waiting work may run past what is left.
     allowance: Overrun,
+    /// What the running work's predicted curves leave beyond its
+    /// reservations, which `left` holds and what is kept free leaves out.
+    relief: Profile,
     /// The givers not yet placed, the next first.
     givers: std::collections::VecDeque<Giver>,
     /// The givers that keep their memory so far, in the order placed.
@@ -148,6 +151,7 @@ impl Budget {
             overrun: i128::from(room.deficit),
             headroom: 0,
             allowance: room.allowance,
+            relief: room.relief.clone(),
             givers: givers.into(),
             placed: Vec::new(),
             kept: Vec::new(),
@@ -349,9 +353,11 @@ impl Budget {
 
     /// The least left in a step once every giver not yet placed keeps its
     /// memory too: what is free beside the running work, before any of it
-    /// gives memory back.
+    /// gives memory back. Running work counts at one number in it, as the
+    /// bookings that read it add each ending build's whole count back.
     pub fn kept_free(&self) -> i128 {
         let mut left = self.left.clone();
+        left.sub(&self.relief);
         self.givers.iter().for_each(|giver| left.sub(&giver.cost));
         let margins = self.givers.iter().map(|giver| giver.margin);
         left.add_flat(-self.reserve.cost_of(margins));

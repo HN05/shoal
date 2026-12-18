@@ -333,7 +333,7 @@ number. Its first step holds at least what it holds
 now, and every step until it ends its margin and the page cache and swap its
 end leaves, since it may run longer than its neighbours. Once every
 neighbour ended, it counts only those. Running work without a prediction
-counts at one number throughout, as before.
+counts at one number throughout.
 
 A waiting command or seed build whose key has three whole runs with curves
 counts, in each step from its start, at the 95th percentile of what those
