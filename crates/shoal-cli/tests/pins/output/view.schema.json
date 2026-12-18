@@ -7002,7 +7002,8 @@
         "skills",
         "read_any_space",
         "control_any_space",
-        "agent_tool_calls"
+        "agent_tool_calls",
+        "read_store"
       ],
       "type": "string"
     },
@@ -7061,6 +7062,9 @@
         "read_any_space": {
           "$ref": "#/$defs/Permission4"
         },
+        "read_store": {
+          "$ref": "#/$defs/Permission4"
+        },
         "skills": {
           "$ref": "#/$defs/Permission4"
         },
@@ -7093,7 +7097,8 @@
         "skills",
         "read_any_space",
         "control_any_space",
-        "agent_tool_calls"
+        "agent_tool_calls",
+        "read_store"
       ],
       "type": "object"
     },
@@ -7241,6 +7246,16 @@
           ]
         },
         "read_any_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read_store": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"

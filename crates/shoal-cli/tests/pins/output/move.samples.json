@@ -48,6 +48,7 @@
                 "pr_review": "deny",
                 "push": "deny",
                 "read_any_space": "direct",
+                "read_store": "deny",
                 "skills": "propose",
                 "skip_queue": "deny",
                 "triggers": "deny",
@@ -5968,7 +5969,8 @@
                   "skills",
                   "read_any_space",
                   "control_any_space",
-                  "agent_tool_calls"
+                  "agent_tool_calls",
+                  "read_store"
                 ]
               }
             },
@@ -6514,6 +6516,7 @@
                 "pr_review": "deny",
                 "push": "deny",
                 "read_any_space": "direct",
+                "read_store": "direct",
                 "skills": "propose",
                 "skip_queue": "deny",
                 "triggers": "deny",
@@ -7680,6 +7683,7 @@
                 "pr_open": "direct",
                 "pr_review": "deny",
                 "push": "deny",
+                "read_store": "propose",
                 "skip_queue": "deny",
                 "triggers": "deny",
                 "user_holds": "deny"
@@ -9431,7 +9435,8 @@
                   "skills",
                   "read_any_space",
                   "control_any_space",
-                  "agent_tool_calls"
+                  "agent_tool_calls",
+                  "read_store"
                 ]
               }
             },
@@ -10551,6 +10556,7 @@
                 "pr_review": "deny",
                 "push": "deny",
                 "read_any_space": "direct",
+                "read_store": "propose",
                 "skills": "propose",
                 "skip_queue": "deny",
                 "triggers": "deny",
@@ -12950,7 +12956,8 @@
                   "skills",
                   "read_any_space",
                   "control_any_space",
-                  "agent_tool_calls"
+                  "agent_tool_calls",
+                  "read_store"
                 ]
               }
             },

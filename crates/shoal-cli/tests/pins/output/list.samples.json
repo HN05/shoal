@@ -267,6 +267,7 @@
             "pr_review": "deny",
             "push": "deny",
             "read_any_space": "direct",
+            "read_store": "deny",
             "skills": "propose",
             "skip_queue": "deny",
             "triggers": "deny",
@@ -281,14 +282,16 @@
           "given": {
             "agent_tool_calls": "direct",
             "issue_other_repositories": "propose",
-            "push": "propose"
+            "push": "propose",
+            "read_store": "propose"
           }
         },
         {
           "given": {
             "agent_tool_calls": "deny",
             "issue_other_repositories": "gate",
-            "push": "gate"
+            "push": "gate",
+            "read_store": "propose"
           }
         },
         {
@@ -380,6 +383,10 @@
         "read_any_space": {
           "from": "parent",
           "value": "direct"
+        },
+        "read_store": {
+          "from": "mode",
+          "value": "deny"
         },
         "skills": {
           "from": "mode",
@@ -2547,6 +2554,7 @@
             "pr_review": "deny",
             "push": "deny",
             "read_any_space": "direct",
+            "read_store": "direct",
             "skills": "propose",
             "skip_queue": "deny",
             "triggers": "deny",
@@ -2642,6 +2650,10 @@
         },
         "read_any_space": {
           "from": "parent",
+          "value": "direct"
+        },
+        "read_store": {
+          "from": "mode",
           "value": "direct"
         },
         "skills": {
@@ -4581,6 +4593,7 @@
             "pr_review": "deny",
             "push": "deny",
             "read_any_space": "direct",
+            "read_store": "direct",
             "skills": "propose",
             "skip_queue": "deny",
             "triggers": "deny",
@@ -4676,6 +4689,10 @@
         },
         "read_any_space": {
           "from": "parent",
+          "value": "direct"
+        },
+        "read_store": {
+          "from": "mode",
           "value": "direct"
         },
         "skills": {
@@ -6399,7 +6416,8 @@
             "skills",
             "read_any_space",
             "control_any_space",
-            "agent_tool_calls"
+            "agent_tool_calls",
+            "read_store"
           ]
         }
       },

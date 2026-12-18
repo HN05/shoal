@@ -843,6 +843,7 @@ skills = "propose"                    # "deny", "propose" or "direct"
 read_any_space = "direct"             # "deny", "propose" or "direct"
 control_any_space = "deny"            # "deny", "propose" or "direct"
 agent_tool_calls = "direct"           # "deny", "propose", "gate" or "direct"
+read_store = "propose"                # "deny", "propose" or "direct"
 ```
 
 Permissions say what agents may do. From widest to narrowest:
@@ -888,6 +889,10 @@ Each key governs these actions:
 - `agent_tool_calls`: the tool calls an
   [ACP agent](../../../../../../docs/reference/agents.md#permission-requests)
   asks permission for, as its tool's own config decides.
+- `read_store`: reading the store's change log and records, and copying the
+  store, with
+  [`shoal daemon dump`](../../../../../../docs/reference/daemon.md#the-change-log).
+  The store holds every space's records and may hold credentials.
 - `admin`: the rest of administering Shoal. That covers changing its config;
   registering, renaming and removing repositories, their local config and
   kept branches; `shoal cleanup` except `cleanup outputs`;

@@ -1001,6 +1001,16 @@
             }
           ]
         },
+        "read_store": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "skills": {
           "anyOf": [
             {

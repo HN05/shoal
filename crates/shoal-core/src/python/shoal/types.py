@@ -5629,6 +5629,7 @@ class Permissions:
     read_any_space: Permission4
     control_any_space: Permission4
     agent_tool_calls: Permission6
+    read_store: Permission4
 
 
 @dataclass(frozen=True)
@@ -5652,6 +5653,7 @@ class PermissionsConfig:
     read_any_space: Optional[Acting] = _runtime.field(absent=None)
     control_any_space: Optional[Acting] = _runtime.field(absent=None)
     agent_tool_calls: Optional[ToolCalls] = _runtime.field(absent=None)
+    read_store: Optional[Acting] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -9302,6 +9304,7 @@ PermissionKey = Literal[
     "read_any_space",
     "control_any_space",
     "agent_tool_calls",
+    "read_store",
 ]
 PermissionSource = Literal["mode", "given", "parent"]
 Policy = Literal["local", "balanced", "external"]

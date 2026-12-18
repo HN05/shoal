@@ -121,6 +121,7 @@
           "pr_review": "propose",
           "push": "deny",
           "read_any_space": "deny",
+          "read_store": "propose",
           "skills": "propose",
           "skip_queue": "direct",
           "triggers": "deny",
@@ -179,7 +180,8 @@
           "issue_open": "gate",
           "issue_other_repositories": "gate",
           "merge": "propose",
-          "push": "gate"
+          "push": "gate",
+          "read_store": "direct"
         },
         "pr": "pick",
         "reads": [

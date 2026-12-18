@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 41,
+    version: 42,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -197,6 +197,26 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0041_worktree_plans.sql"),
         Some(Step::Records(WORKTREE_PLANS)),
     ),
+    (
+        42,
+        include_str!("migrations/0042_read_store_permission.sql"),
+        Some(Step::Records(READ_STORE)),
+    ),
+];
+
+/// The `read_store` permission in the permissions another machine vouched
+/// for, as `deny`: before the key, only the user read the store.
+const READ_STORE: &[RecordEdit] = &[
+    RecordEdit::Field {
+        kind: "waiting_preparations",
+        path: &["vouched", "permissions", "read_store"],
+        change: FieldChange::Insert(r#"{"from": "mode", "value": "deny"}"#),
+    },
+    RecordEdit::Field {
+        kind: "space_operations",
+        path: &["record", "vouched", "permissions", "read_store"],
+        change: FieldChange::Insert(r#"{"from": "mode", "value": "deny"}"#),
+    },
 ];
 
 /// The worktree each pending plan and waiting preparation prepares, which

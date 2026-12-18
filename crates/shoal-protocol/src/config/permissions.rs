@@ -184,6 +184,7 @@ permission_keys! {
     read_any_space: ReadAnySpace => "read_any_space", Acting;
     control_any_space: ControlAnySpace => "control_any_space", Acting;
     agent_tool_calls: AgentToolCalls => "agent_tool_calls", ToolCalls;
+    read_store: ReadStore => "read_store", Acting;
 }
 
 fn within<T: Ord + Copy + std::fmt::Display>(
@@ -221,6 +222,7 @@ impl PermissionsConfig {
         read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Deny),
         agent_tool_calls: Some(ToolCalls::Direct),
+        read_store: Some(Acting::Propose),
     };
 
     pub const COORDINATING: Self = Self {
@@ -261,6 +263,7 @@ impl PermissionsConfig {
         ci_approve: Some(Acting::Direct),
         pr_review: Some(Acting::Direct),
         control_any_space: Some(Acting::Direct),
+        read_store: Some(Acting::Direct),
         ..Self::COORDINATING
     };
 
@@ -286,6 +289,7 @@ impl PermissionsConfig {
         read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Direct),
         agent_tool_calls: Some(ToolCalls::Direct),
+        read_store: Some(Acting::Direct),
     };
 
     /// The permissions of the `system` mode, the system space's: every key
@@ -311,6 +315,7 @@ impl PermissionsConfig {
         read_any_space: Some(Acting::Deny),
         control_any_space: Some(Acting::Deny),
         agent_tool_calls: Some(ToolCalls::Deny),
+        read_store: Some(Acting::Deny),
     };
 
     pub fn of_built_in_mode(mode: &super::modes::ModeName) -> Option<Self> {

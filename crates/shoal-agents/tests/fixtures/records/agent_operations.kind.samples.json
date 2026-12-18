@@ -27,7 +27,8 @@
             "skills",
             "read_any_space",
             "control_any_space",
-            "agent_tool_calls"
+            "agent_tool_calls",
+            "read_store"
           ]
         },
         "in_place": true,
@@ -62,6 +63,7 @@
             "pr_review": "propose",
             "push": "deny",
             "read_any_space": "deny",
+            "read_store": "propose",
             "skills": "propose",
             "skip_queue": "direct",
             "triggers": "deny",
@@ -88,7 +90,8 @@
             "issue_open": "gate",
             "issue_other_repositories": "gate",
             "merge": "propose",
-            "push": "gate"
+            "push": "gate",
+            "read_store": "direct"
           }
         }
       }

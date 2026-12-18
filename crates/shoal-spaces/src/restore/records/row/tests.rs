@@ -42,6 +42,7 @@ fn every_permission() -> Value {
         "admin": "direct", "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
         "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny", "skills": "propose",
         "read_any_space": "deny", "control_any_space": "propose", "agent_tool_calls": "gate",
+        "read_store": "propose",
     })
 }
 

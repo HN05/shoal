@@ -618,6 +618,7 @@
           "pr_review": "direct",
           "push": "deny",
           "read_any_space": "direct",
+          "read_store": "deny",
           "skills": "propose",
           "skip_queue": "direct",
           "triggers": "direct",
@@ -965,7 +966,8 @@
         "narrowing": {
           "agent_tool_calls": "deny",
           "issue_other_repositories": "propose",
-          "push": "propose"
+          "push": "propose",
+          "read_store": "propose"
         },
         "position": 7,
         "queued_by": "queued_by 4",
@@ -1241,7 +1243,8 @@
               "skills",
               "read_any_space",
               "control_any_space",
-              "agent_tool_calls"
+              "agent_tool_calls",
+              "read_store"
             ]
           }
         },
@@ -2492,6 +2495,7 @@
           "pr_review": "direct",
           "push": "deny",
           "read_any_space": "direct",
+          "read_store": "direct",
           "skills": "propose",
           "skip_queue": "direct",
           "triggers": "direct",
@@ -3054,7 +3058,8 @@
               "skills",
               "read_any_space",
               "control_any_space",
-              "agent_tool_calls"
+              "agent_tool_calls",
+              "read_store"
             ]
           }
         },
@@ -4519,6 +4524,10 @@
           "read_any_space": {
             "from": "parent",
             "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
           },
           "skills": {
             "from": "parent",
@@ -7689,6 +7698,7 @@
           "pr_review": "direct",
           "push": "deny",
           "read_any_space": "direct",
+          "read_store": "propose",
           "skills": "propose",
           "skip_queue": "direct",
           "triggers": "direct",
@@ -8529,6 +8539,10 @@
           },
           "read_any_space": {
             "from": "parent",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
             "value": "direct"
           },
           "skills": {

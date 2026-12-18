@@ -42,6 +42,7 @@
       "pr_review": "deny",
       "push": "deny",
       "read_any_space": "direct",
+      "read_store": "deny",
       "skills": "propose",
       "skip_queue": "deny",
       "triggers": "deny",
@@ -128,7 +129,8 @@
     "narrowing": {
       "admin": "direct",
       "agent_tool_calls": "propose",
-      "merge": "deny"
+      "merge": "deny",
+      "read_store": "direct"
     },
     "position": 5,
     "rank": {
@@ -171,7 +173,8 @@
     "narrowing": {
       "agent_tool_calls": "direct",
       "issue_other_repositories": "propose",
-      "push": "propose"
+      "push": "propose",
+      "read_store": "propose"
     },
     "position": 6,
     "rank": {
@@ -206,7 +209,8 @@
     "narrowing": {
       "agent_tool_calls": "deny",
       "issue_other_repositories": "gate",
-      "push": "gate"
+      "push": "gate",
+      "read_store": "propose"
     },
     "position": 7,
     "rank": {

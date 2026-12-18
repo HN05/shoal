@@ -252,6 +252,7 @@
       "pr_review": "deny",
       "push": "deny",
       "read_any_space": "direct",
+      "read_store": "deny",
       "skills": "propose",
       "skip_queue": "deny",
       "triggers": "deny",
@@ -632,6 +633,7 @@
       "pr_review": "deny",
       "push": "deny",
       "read_any_space": "direct",
+      "read_store": "direct",
       "skills": "propose",
       "skip_queue": "deny",
       "triggers": "deny",
@@ -922,7 +924,8 @@
     "narrowing": {
       "agent_tool_calls": "direct",
       "issue_other_repositories": "propose",
-      "push": "propose"
+      "push": "propose",
+      "read_store": "propose"
     },
     "number": 6,
     "parent": {
@@ -1000,7 +1003,8 @@
     "narrowing": {
       "agent_tool_calls": "deny",
       "issue_other_repositories": "propose",
-      "push": "propose"
+      "push": "propose",
+      "read_store": "propose"
     },
     "number": 6,
     "parent": {
@@ -1147,7 +1151,8 @@
           "skills",
           "read_any_space",
           "control_any_space",
-          "agent_tool_calls"
+          "agent_tool_calls",
+          "read_store"
         ]
       }
     },

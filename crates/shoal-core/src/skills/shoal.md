@@ -725,14 +725,15 @@ are the ones agents meet most:
 - `daemon`: the daemon's service commands and `shoal update`.
 - `notifications` and `decide`, each `deny` or `direct`: reading the user's
   alerts, and deciding the requests of the spaces below as the user does.
+- `read_store`: reading and copying the store with `shoal daemon dump`.
 
 With `propose`, the command exits 2 with `approval_pending` and the request.
 The request goes to the space above whose own value is `direct`, or to the
 user. Once it is approved, the same command proceeds once. The `orchestrate`
 mode holds every key at `direct`, except `daemon`, `triggers`, `skills` and
 `api_writes`, which it proposes. Other modes propose `admin`, `skip_queue`,
-`ci_approve`, `pr_review`, `triggers`, `skills` and `user_holds`, and are
-denied the rest.
+`ci_approve`, `pr_review`, `triggers`, `skills`, `read_store` and
+`user_holds`, and are denied the rest.
 
 ### Approval requests
 
