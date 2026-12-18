@@ -4,7 +4,10 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{Absent, callers::Caller};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{files::Attacher, model::RunningAgent};
+use shoal_protocol::{
+    files::Attacher,
+    model::{RunningAgent, RunningBuild},
+};
 use shoal_store::tree::OwnAgents;
 
 use super::Recorded;
@@ -18,6 +21,10 @@ impl Agents for NoAgents {
     }
 
     fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
@@ -53,6 +60,10 @@ impl Agents for Recorded {
 
     fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
         Absent.running_agents()
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
+        Absent.running_builds()
     }
 
     fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {

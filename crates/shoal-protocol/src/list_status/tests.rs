@@ -219,3 +219,31 @@ fn a_preparation_waiting_for_blockers_shows_blocked() {
     );
     assert_eq!(preparing(None), ListStatus::Preparing);
 }
+
+#[test]
+fn a_task_space_shows_its_queued_entry_until_its_build_runs() {
+    let path = std::path::Path::new("/checkout");
+    let mut task = crate::test_support::chat("seed", Some("repo"), "chat", path);
+    task.instead.task = Some(crate::model::SpaceTask::SeedBuild);
+    let queued: QueueEntry = serde_json::from_value(serde_json::json!({
+        "id": "entry", "kind": "seed_build", "repository_id": "repo", "name": "seed",
+        "agent": "", "state": "queued", "created_at": 0, "space_id": "seed",
+    }))
+    .expect("a queue entry");
+    let running: RunningBuild = serde_json::from_value(serde_json::json!({
+        "kind": "seed_build", "repository_id": "repo", "space_id": "seed", "name": "seed",
+        "reservation": {"holds": 0, "reserves": 0},
+    }))
+    .expect("a running build");
+    let (queued, running) = (
+        std::slice::from_ref(&queued),
+        std::slice::from_ref(&running),
+    );
+    let status = |space: &Space, running: &[RunningBuild]| {
+        ListStatus::of_queued_or_running(space, queued, running)
+    };
+    assert_eq!(status(&task, &[]), ListStatus::Queued);
+    assert_eq!(status(&task, running), ListStatus::ProcessRunning);
+    task.instead.task = None;
+    assert_eq!(status(&task, running), ListStatus::Queued);
+}

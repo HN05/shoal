@@ -15,7 +15,7 @@ use shoal_protocol::{
     config::permissions::Permissions,
     hub::directory::{RegisteredRepository, RepositoryOrigin, Resumable, SpaceSummary},
     list_status::ListStatus,
-    model::{QueueEntry, Repository, RunningAgent, Space},
+    model::{QueueEntry, Repository, RunningAgent, RunningBuild, Space},
     state::QueueState,
     threads::Thread,
 };
@@ -82,6 +82,7 @@ impl Hub {
             awaiting: daemon.links().awaiting_activity().await?,
             own: daemon.agents().own_agents().await?,
             queued: daemon.queue_view().visible_queue().await?,
+            builds: daemon.agents().running_builds().await?,
             threads,
             approvals,
             agents: with_agents,
@@ -171,6 +172,7 @@ struct Around {
     awaiting: HashSet<SpaceId>,
     own: OwnAgents,
     queued: Vec<QueueEntry>,
+    builds: Vec<RunningBuild>,
     threads: Vec<Thread>,
     approvals: Vec<ApprovalRequest>,
     agents: HashSet<SpaceId>,
@@ -220,7 +222,7 @@ fn summary(
         .collect();
     let status = match space.into_workspace() {
         Ok(workspace) => ListStatus::of_queued(&workspace, &around.queued),
-        Err(chat) => ListStatus::of_queued(&chat, &around.queued),
+        Err(chat) => ListStatus::of_queued_or_running(&chat, &around.queued, &around.builds),
     };
     let threads = numbered_by(&around.threads, &id);
     let approvals = (around.approvals.iter())

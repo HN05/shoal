@@ -39,38 +39,11 @@ fn listed_facts(view: &HubView) -> Vec<SpaceFacts> {
     super::listed(view)
 }
 
-fn seed_build() -> Space {
-    let path = std::path::Path::new("/checkout");
-    let mut space = shoal_protocol::test_support::chat("seed", Some("repo"), "chat", path);
-    space.instead.task = Some(shoal_protocol::model::SpaceTask::SeedBuild);
-    space
-}
-
-#[test]
-fn a_task_shows_its_queued_entry_until_its_build_runs() {
-    let queued: QueueEntry = serde_json::from_value(json!({
-        "id": "entry", "kind": "seed_build", "repository_id": "repo", "name": "seed",
-        "agent": "", "state": "queued", "created_at": 0, "space_id": "seed",
-    }))
-    .unwrap();
-    let running: RunningBuild = serde_json::from_value(json!({
-        "kind": "seed_build", "repository_id": "repo", "space_id": "seed", "name": "seed",
-        "reservation": {"holds": 0, "reserves": 0},
-    }))
-    .unwrap();
-    let status = |running: &[RunningBuild]| {
-        let facts = task_here(&seed_build(), std::slice::from_ref(&queued), running);
-        facts.map(|facts| facts.status)
-    };
-    assert_eq!(status(&[]), Some(ListStatus::Queued));
-    assert_eq!(status(&[running]), Some(ListStatus::ProcessRunning));
-}
-
 #[test]
 fn a_space_without_a_task_has_no_task_facts() {
-    let mut space = seed_build();
-    space.instead.task = None;
-    assert_eq!(task_here(&space, &[], &[]), None);
+    let path = std::path::Path::new("/checkout");
+    let chat = shoal_protocol::test_support::chat("chat", Some("repo"), "chat", path);
+    assert_eq!(task_here(&chat, &[], &[]), None);
     let view: HubView = serde_json::from_value(json!({
         "machine": "laptop",
         "machines": [],

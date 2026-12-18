@@ -53,16 +53,11 @@ pub(super) fn task_here(
     queued: &[QueueEntry],
     running: &[RunningBuild],
 ) -> Option<TaskFacts> {
-    let task = space.task()?;
-    let status = match running.iter().any(|build| build.space_id == space.id) {
-        true => ListStatus::ProcessRunning,
-        false => ListStatus::of_queued(space, queued),
-    };
     Some(TaskFacts {
         id: space.id.clone(),
         name: space.name.clone(),
-        task,
-        status,
+        task: space.task()?,
+        status: ListStatus::of_queued_or_running(space, queued, running),
     })
 }
 

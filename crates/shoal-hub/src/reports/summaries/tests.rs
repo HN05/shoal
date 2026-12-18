@@ -31,7 +31,7 @@ fn a_workspace_whose_agent_waits_in_the_queue_reports_queued() {
 }
 
 #[test]
-fn a_task_space_whose_seed_build_waits_in_the_queue_reports_queued() {
+fn a_task_space_reports_its_queued_seed_build_until_the_build_runs() {
     let mut task =
         shoal_protocol::test_support::chat("task", Some("repo"), "chat", "/repo".as_ref());
     (task.hidden, task.instead.task) = (true, Some(shoal_protocol::model::SpaceTask::SeedBuild));
@@ -40,12 +40,21 @@ fn a_task_space_whose_seed_build_waits_in_the_queue_reports_queued() {
         "agent": "", "state": "queued", "position": 1, "created_at": 0, "space_id": "task",
     }))
     .unwrap();
-    let around = Around {
-        queued: vec![entry],
-        ..around()
+    let build: RunningBuild = serde_json::from_value(serde_json::json!({
+        "kind": "seed_build", "repository_id": "repo", "space_id": "task", "name": "seed build",
+        "reservation": {"holds": 0, "reserves": 0},
+    }))
+    .unwrap();
+    let status = |builds: Vec<RunningBuild>| {
+        let around = Around {
+            queued: vec![entry.clone()],
+            builds,
+            ..around()
+        };
+        summary(task.clone(), SpaceId::system(), None, &around).status
     };
-    let summary = summary(task, SpaceId::system(), None, &around);
-    assert_eq!(summary.status, ListStatus::Queued);
+    assert_eq!(status(Vec::new()), ListStatus::Queued);
+    assert_eq!(status(vec![build]), ListStatus::ProcessRunning);
 }
 
 fn around() -> Around {
@@ -56,6 +65,7 @@ fn around() -> Around {
         awaiting: HashSet::new(),
         own: OwnAgents::default(),
         queued: Vec::new(),
+        builds: Vec::new(),
         threads: Vec::new(),
         approvals: Vec::new(),
         agents: HashSet::new(),

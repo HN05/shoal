@@ -30,7 +30,7 @@ use shoal_protocol::{
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
     },
-    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
+    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, RunningBuild, Space},
     placement::snapshot::{Capacity, Demand, SeedProgress},
     priority::Priority,
     protocol::{AppMethod, Request},
@@ -123,6 +123,9 @@ pub trait Agents: Send + Sync {
     fn attacher<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Attacher>;
 
     fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>>;
+
+    /// The commands, seed builds and CI jobs this machine runs.
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>>;
 
     fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 

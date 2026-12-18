@@ -30,7 +30,7 @@ use shoal_protocol::{
         numbering::RepositoryNumbering,
         routing::ChainedMode,
     },
-    model::{QueueEntry, Repository, RunningAgent, Space},
+    model::{QueueEntry, Repository, RunningAgent, RunningBuild, Space},
     protocol::{AppMethod, Request},
     saved::SavedSummary,
     space_names::{SpaceName, SpaceSelector},
@@ -226,6 +226,10 @@ impl Agents for Manager {
 
     fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
         Box::pin(self.agents.running_agents())
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
+        Box::pin(self.agents.running_builds(self))
     }
 
     fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
