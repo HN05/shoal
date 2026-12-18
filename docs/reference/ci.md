@@ -45,7 +45,8 @@ A chat acts in its repository's checkout with its own links:
 
 A scoped process, a workspace's or a chat's agent, acts only in the
 repository it runs in. It reads any run there. It starts runs only on the default branch and
-on the branches of the workspaces its scope reaches. It reruns and cancels
+on the branches of the workspaces its scope reaches, on any machine of the
+hub. It reruns and cancels
 only runs on those branches, and runs of a PR whose head is one of them, on
 any commit of the PR.
 
