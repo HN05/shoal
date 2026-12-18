@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context, Result};
 use shoal_daemon_base::events;
-use shoal_forge::updates::Snapshot;
+use shoal_forge::updates::{ReviewSync, Snapshot};
 use shoal_forge_types::items::{link::Selection, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{model::Relation, space_names::SpaceName, time::UnixTime};
@@ -26,6 +26,7 @@ use super::{
     records::{ObservedWriter, StoredObserved},
     sharing::Record,
     starts::PollStart,
+    synced::synced_activity,
 };
 use crate::{Links, daemon::Daemon, follow_ups::FollowUps};
 use seen::{PolledSpace, Seen};
@@ -99,31 +100,47 @@ impl Links {
         // The baseline sees a merge whatever the cursor still delivers.
         let merges = self.merge_target(daemon, id, &observations).await?;
         let agents = daemon.agents().own_agents().await?;
+        let synced = synced_activity(daemon, id, &observations);
         let owned = id.to_owned();
         let follow_ups = self
             .store
-            .write(move |tx| record_baseline(tx, &owned, observations, merges.as_ref(), &agents))
+            .write(move |tx| {
+                let read = BaselineRead {
+                    merges: merges.as_ref(),
+                    agents: &agents,
+                    synced,
+                };
+                record_baseline(tx, &owned, observations, &read)
+            })
             .await?;
         (self.observed).note(id, Record::Baseline, observed.iter(), recorded_at);
         Ok(follow_ups)
     }
 }
 
+/// What a background poll of a space read outside its transaction.
+struct BaselineRead<'a> {
+    /// Where the merges the poll saw are followed, when they are.
+    merges: Option<&'a MergeTarget>,
+    agents: &'a OwnAgents,
+    /// What the review sync delivers of each PR, by its URL.
+    synced: HashMap<String, ReviewSync>,
+}
+
 /// Record `observations` on the background baseline of the space `id`, one
-/// of each item it polls, journaling what changed of the items it follows,
-/// and following the merges they show into `merges`' branch. What the
-/// space acts on of what changed follows the commit.
+/// of each item it polls, journaling what changed of the items it follows
+/// but what the review sync delivers, and following the merges they show.
+/// What the space acts on of what changed follows the commit.
 fn record_baseline(
     tx: &Write<'_>,
     id: &SpaceId,
     observations: Vec<(String, Snapshot)>,
-    merges: Option<&MergeTarget>,
-    agents: &OwnAgents,
+    read: &BaselineRead<'_>,
 ) -> Result<FollowUps> {
-    let polled = baseline_items(&tx.state(), id)?;
+    let items = baseline_items(&tx.state(), id)?;
     let mut seen = Seen::default();
     for (url, snapshot) in observations {
-        let Some((relation, item)) = polled.iter().find(|(_, item)| item.url() == url) else {
+        let Some((relation, item)) = items.iter().find(|(_, item)| item.url() == url) else {
             continue;
         };
         let observed = Observed {
@@ -131,9 +148,9 @@ fn record_baseline(
             relation: *relation,
             snapshot,
         };
-        record_baseline_item(tx, id, observed, merges, &mut seen)?;
+        record_baseline_item(tx, id, observed, read, &mut seen)?;
     }
-    Ok(seen.follow_ups(&polled_space(&tx.read(), id, agents)?))
+    Ok(seen.follow_ups(&polled_space(&tx.read(), id, read.agents)?))
 }
 
 fn baseline_items(state: &shoal_store::State, id: &SpaceId) -> Result<Vec<(Relation, ItemRef)>> {
@@ -182,7 +199,7 @@ fn record_baseline_item(
     tx: &Write<'_>,
     id: &SpaceId,
     observed: Observed<'_>,
-    merges: Option<&MergeTarget>,
+    read: &BaselineRead<'_>,
     seen: &mut Seen,
 ) -> Result<()> {
     let Observed {
@@ -191,13 +208,16 @@ fn record_baseline_item(
         mut snapshot,
     } = observed;
     let url = item.url();
-    let previous = observed_item(&tx.state(), id, url);
+    let mut previous = observed_item(&tx.state(), id, url);
     if previous.is_none() && snapshot.unread() {
         return Ok(());
     }
     let now = UnixTime::now();
     snapshot.normalize(previous.as_ref().unwrap_or(&Snapshot::default()), now);
-    if let Some(target) = merges {
+    if let (Some(previous), Some(synced)) = (previous.as_mut(), read.synced.get(url)) {
+        previous.adopt_synced(&snapshot, synced);
+    }
+    if let Some(target) = read.merges {
         follow_merge(tx, id, url, &snapshot, target, now)?;
     }
     for update in seen.activity(relation, item, previous.as_ref(), &snapshot) {

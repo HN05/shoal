@@ -50,6 +50,9 @@ pub struct Reviews {
     publishing: tokio::sync::Mutex<()>,
     /// When sync last read each PR's forge threads, by the PR's URL.
     forge_reads: std::sync::Mutex<std::collections::HashMap<String, sync::ForgeRead>>,
+    /// The login Shoal posted as at sync's last read of each PR's forge
+    /// threads, by the PR's URL.
+    forge_agents: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// Held while a sync pass reads and carries.
     syncing: tokio::sync::Mutex<()>,
 }
@@ -68,6 +71,7 @@ impl Reviews {
             records,
             publishing: tokio::sync::Mutex::default(),
             forge_reads: Default::default(),
+            forge_agents: Default::default(),
             syncing: tokio::sync::Mutex::default(),
         }
     }

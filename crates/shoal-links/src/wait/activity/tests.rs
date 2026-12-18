@@ -29,6 +29,7 @@ fn record(delivery: Delivery, pending: bool) -> (Recorded, FollowUps) {
         taken: HashMap::new(),
         delivery,
         merges: None,
+        synced: HashMap::new(),
     };
     let observations = vec![(ISSUE.to_owned(), Snapshot::default())];
     let records = StandInRecords::default();
@@ -89,6 +90,7 @@ fn a_poll_names_its_own_reads_by_its_start_and_taken_ones_by_when_they_began() {
         taken: HashMap::from([(taken.clone(), began)]),
         delivery: Delivery::Caller,
         merges: None,
+        synced: HashMap::new(),
     };
     assert_eq!(
         poll.reads(&[own.clone(), taken.clone()]),

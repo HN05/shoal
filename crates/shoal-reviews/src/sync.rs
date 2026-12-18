@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod decide;
+mod delivered;
 pub(crate) mod records;
 
 pub(crate) use decide::imported_text;
@@ -93,6 +94,7 @@ impl Reviews {
         }
         let space = daemon.spaces().space(owner).await?;
         let read = daemon.forge().review_threads(&space, pull).await?;
+        self.record_forge_agent(pull, &read.agent);
         for link in self.found(links, &read).await? {
             let (Some(first), Some(finding)) = (
                 link.forge.comment(),

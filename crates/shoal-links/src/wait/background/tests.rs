@@ -15,8 +15,19 @@ use crate::{
 mod changes;
 mod polled;
 mod related;
+mod synced;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
+
+/// A read of a space with `agents` of their own, following no merges, of
+/// whose PRs the review sync delivers nothing.
+fn unsynced(agents: &OwnAgents) -> BaselineRead<'_> {
+    BaselineRead {
+        merges: None,
+        agents,
+        synced: HashMap::new(),
+    }
+}
 
 /// The follow-ups of the last of the background poll's `reads` of a PR the
 /// workspace `fix` opened.
@@ -69,7 +80,8 @@ async fn last_read_after(
         }
         let mut follow_ups = FollowUps::default();
         for read in reads {
-            follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], None, &agents)?;
+            let polled = unsynced(&agents);
+            follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], &polled)?;
         }
         Ok(follow_ups)
     });
@@ -270,7 +282,7 @@ async fn a_space_acts_only_on_the_assigned_pr_when_it_also_follows_a_related_pr(
         let agents = OwnAgents::new([id.clone()], []);
         let poll = |read: Snapshot| {
             let observations = vec![(PR.to_owned(), read.clone()), (related.to_owned(), read)];
-            record_baseline(tx, &id, observations, None, &agents)
+            record_baseline(tx, &id, observations, &unsynced(&agents))
         };
         drop(poll(at_base('b', false))?);
         drop(poll(at_base('c', true))?);

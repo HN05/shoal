@@ -3,6 +3,7 @@
 //! merge wait for, as links reach them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_forge::updates::ReviewSync;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{Alerts, Approvals, Gate, Reviews};
 use shoal_refs::CommitId;
@@ -85,6 +86,10 @@ impl Reviews for Manager {
         head: &'a CommitId,
     ) -> BoxFuture<'a, Result<Option<CommitStatus>>> {
         Box::pin(self.reviews.head_status(self, owner, head))
+    }
+
+    fn synced_activity(&self, id: &SpaceId, pull: &ItemRef) -> Option<ReviewSync> {
+        self.reviews.synced_activity(id, pull)
     }
 
     fn sync_published<'a>(

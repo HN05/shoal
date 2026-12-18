@@ -143,6 +143,8 @@ pub struct StandIn {
     pub moved: HashSet<SpaceId>,
     /// The alerts sent, in order.
     pub told: Mutex<Vec<alerts::Told>>,
+    /// What the review sync delivers of each space's PRs.
+    pub synced: HashMap<SpaceId, shoal_forge::updates::ReviewSync>,
 }
 
 impl StandIn {

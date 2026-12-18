@@ -13,6 +13,7 @@ use shoal_daemon_base::{
     notifications::Coordinators,
     permitted_actions::Action,
 };
+use shoal_forge::updates::ReviewSync;
 use shoal_forge_types::{
     ci::commit_status::CommitStatus,
     items::{link::Selection, reference::ItemRef},
@@ -431,6 +432,11 @@ pub trait Reviews: Send + Sync {
         owner: &'a Workspace,
         head: &'a CommitId,
     ) -> BoxFuture<'a, Result<Option<CommitStatus>>>;
+
+    /// What the review sync delivers to the space `id` of the activity of
+    /// the PR `pull`, which the space's poll leaves out; none while the
+    /// space imports none of the PR's reviews.
+    fn synced_activity(&self, id: &SpaceId, pull: &ItemRef) -> Option<ReviewSync>;
 
     /// Carry what is new between the published findings of the PR `pull`,
     /// which the space `owner` owns, and their forge threads, and import

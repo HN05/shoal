@@ -553,6 +553,24 @@ Bitbucket's reviews come, neither covers nor blocks a commit, since the gates
 read a review by the commit it covers; its threads still sync and reach the
 agent.
 
+### The poll leaves out what the sync delivers
+
+The import and the sync deliver a forge review with its threads, which the
+agent answers in. So the poll, both the background poll's record and the
+watch's cursor, leaves out of the owning workspace's activity the readings
+they deliver: a new review by anyone but the agent account, and a new line
+comment in a thread linked to a finding or one that opens a thread in such
+a review. Every forge's poll marks those parts of its reviews, each line
+comment with the thread it is in.
+
+The poll still reports edits, replies in threads no finding links, PR
+comments and the activity of a chat's PRs. It also reports GitLab's and
+Bitbucket's verdicts, since they carry no time and the import skips one a
+person gives again. It leaves out nothing until this daemon's sync has read
+the PR, which names the agent account, and recorded its baseline, since the
+import delivers nothing before. A review the poll leaves out arrives with
+the sync's next read, at most two minutes later.
+
 ## Reviews across machines
 
 ### A review lives with its workspace

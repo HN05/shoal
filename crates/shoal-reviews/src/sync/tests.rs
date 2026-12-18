@@ -188,6 +188,19 @@ async fn a_forge_reopen_reopens_the_finding_before_its_reply_lands() {
     assert!(last.contains("This came back."), "{last}");
 }
 
+#[tokio::test]
+async fn a_read_of_the_forge_names_what_the_sync_delivers_of_the_pr() {
+    let fixture = reviewed_fixture().await;
+    let pull: ItemRef = PULL.parse().unwrap();
+    let owner = &fixture.workspace.id;
+    assert_eq!(fixture.reviews.synced_activity(owner, &pull), None);
+    fixture.published_with_sync().await;
+    fixture.sync().await;
+    let synced = fixture.reviews.synced_activity(owner, &pull).unwrap();
+    assert_eq!(synced.agent, AGENT);
+    assert_eq!(synced.linked, [CommentId::new(10)].into());
+}
+
 #[test]
 fn news_reads_the_forge_at_once_only_while_the_last_read_did_not_try_it() {
     let now = std::time::Instant::now();
