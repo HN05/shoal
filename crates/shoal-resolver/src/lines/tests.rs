@@ -3,6 +3,7 @@ use shoal_forge_types::items::item::ItemState;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
+use shoal_protocol::model::SpaceTask;
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::state::BlockerKind;
 use shoal_protocol::status_lines::{
@@ -238,4 +239,27 @@ async fn a_review_another_machine_keeps_says_where_to_read_it() {
         panic!("{lines:?}");
     };
     assert!(error.contains("another machine"), "{error}");
+}
+
+#[tokio::test]
+async fn a_task_space_named_alone_has_a_task_line() {
+    let expected = Line::Task(TaskLine {
+        name: "ci-test".into(),
+        task: SpaceTask::CiJob,
+        status: ListStatus::Queued,
+    });
+    assert_eq!(line("s8").await, expected);
+}
+
+#[tokio::test]
+async fn a_task_space_is_refused_beside_another_selector_and_in_a_relation() {
+    for selectors in [&["s8", "s3"][..], &["s8/s"]] {
+        let selectors: Vec<Query> = (selectors.iter())
+            .map(|text| text.parse().unwrap())
+            .collect();
+        let (daemon, page) = (stand_in(), Page::default());
+        let lines = status_lines(&daemon, Caller::root(), None, &selectors, &page);
+        let error = format!("{:#}", lines.await.unwrap_err());
+        assert!(error.contains("CI job's task space"), "{error}");
+    }
 }

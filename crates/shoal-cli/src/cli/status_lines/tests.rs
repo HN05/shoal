@@ -57,6 +57,19 @@ fn a_space_line_names_its_machine_prs_and_blockers() {
 }
 
 #[test]
+fn a_task_space_s_line_names_it_a_task_with_its_status() {
+    let task = Line::Task(TaskLine {
+        name: "ci-test".into(),
+        task: crate::model::SpaceTask::CiJob,
+        status: ListStatus::Queued,
+    });
+    assert_eq!(
+        rendered(vec![status_line("s9", task)]),
+        ["s9  ci-test  task · queued"]
+    );
+}
+
+#[test]
 fn a_space_line_names_a_mode_other_than_its_kind_s_default() {
     let with_mode = |chat: bool, mode: ModeName| {
         let Line::Space(line) = space("Plan the rollout", Vec::new(), Vec::new()) else {

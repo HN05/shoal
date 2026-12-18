@@ -21,7 +21,7 @@ use shoal_protocol::alerts::Alert;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
-use shoal_protocol::model::Relation;
+use shoal_protocol::model::{Relation, SpaceTask};
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::reviews::Review;
 use shoal_protocol::space_names::SpaceName;
@@ -45,6 +45,16 @@ pub struct FoundSpace {
     pub number: SpaceNumber,
     pub name: SpaceName,
     pub repository: Option<RepositoryId>,
+}
+
+/// A task's space, here or on another machine, which no set, relation
+/// or other selector takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskFacts {
+    pub id: SpaceId,
+    pub name: SpaceName,
+    pub task: SpaceTask,
+    pub status: ListStatus,
 }
 
 #[derive(Debug, Clone)]
@@ -122,6 +132,9 @@ pub trait Spaces: Send + Sync {
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<FoundSpace>>>;
 
     fn facts<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceFacts>>>;
+
+    /// None where `number` names no task's space.
+    fn task(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<TaskFacts>>>;
 
     fn at_directory<'a>(&'a self, directory: &'a Path)
     -> BoxFuture<'a, Result<Option<FoundSpace>>>;

@@ -4,9 +4,11 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::hub::directory::{HubView, Listed, ListedRepository, RepositoryOrigin};
 use shoal_protocol::list_status::ListStatus;
-use shoal_protocol::model::{ItemRole, Relation, Repository, Space};
+use shoal_protocol::model::{ItemRole, QueueEntry, Relation, Repository, RunningBuild, Space};
 use shoal_protocol::progress::{Progress, RecordedBlocker};
-use shoal_resolver::daemon::{FoundRepository, RegisteredRepository, Reported, SpaceFacts};
+use shoal_resolver::daemon::{
+    FoundRepository, RegisteredRepository, Reported, SpaceFacts, TaskFacts,
+};
 
 /// A space of this machine, which runs on `machine` and whose repository is
 /// one of `repositories`.
@@ -40,6 +42,39 @@ pub(super) fn here(
         mode: space.mode.clone(),
         blockers: blockers(space.progress.as_ref()),
         reported: None,
+    })
+}
+
+/// The task's space `space` of this machine, with the status of the
+/// queued entry or running build that names it; none for a space without
+/// a task.
+pub(super) fn task_here(
+    space: &Space,
+    queued: &[QueueEntry],
+    running: &[RunningBuild],
+) -> Option<TaskFacts> {
+    let task = space.task()?;
+    let status = match running.iter().any(|build| build.space_id == space.id) {
+        true => ListStatus::ProcessRunning,
+        false => ListStatus::of_queued(space, queued),
+    };
+    Some(TaskFacts {
+        id: space.id.clone(),
+        name: space.name.clone(),
+        task,
+        status,
+    })
+}
+
+/// The task's space that another machine reported to the hub, or that
+/// waits in the hub's pool; none for a space without a task.
+pub(super) fn task_elsewhere(listed: &Listed) -> Option<TaskFacts> {
+    let space = &listed.space;
+    Some(TaskFacts {
+        id: space.id.clone(),
+        name: space.name.clone(),
+        task: space.task?,
+        status: space.status,
     })
 }
 

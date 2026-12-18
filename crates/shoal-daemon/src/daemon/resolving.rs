@@ -32,6 +32,7 @@ use shoal_protocol::threads::{Thread, ThreadNumber, ThreadState};
 use shoal_resolver::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Numbered,
     NumberedItems, Reach, Reached, RegisteredRepository, Repositories, Reviews, SpaceFacts, Spaces,
+    TaskFacts,
 };
 
 use super::Manager;
@@ -175,6 +176,20 @@ impl Manager {
         Ok(located.map(found_space))
     }
 
+    /// The task's space `selector` names, here or on another machine.
+    async fn task_space(&self, selector: SpaceSelector) -> Result<Option<TaskFacts>> {
+        let located = self.spaces.space_with_task_anywhere(self, &selector).await;
+        Ok(match unless_absent(located)? {
+            Some(Located::Here(space)) if space.task().is_some() => {
+                let queued = self.agents.queue_entries(self).await?;
+                let running = self.agents.running_builds(self).await?;
+                facts::task_here(&space, &queued, &running)
+            }
+            Some(Located::Elsewhere { space, .. }) => facts::task_elsewhere(&space),
+            Some(Located::Here(_)) | None => None,
+        })
+    }
+
     async fn found_repository(
         &self,
         selector: shoal_protocol::repository::Selector,
@@ -212,6 +227,10 @@ impl Spaces for Manager {
             let state = self.store.state();
             Ok(facts::here(&state, &space, own.as_ref(), &repositories))
         })
+    }
+
+    fn task(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<TaskFacts>>> {
+        Box::pin(self.task_space(SpaceSelector::Number(number)))
     }
 
     fn at_directory<'a>(

@@ -4,7 +4,8 @@ use shoal_protocol::forge::items::item::ItemState;
 use shoal_protocol::queue::holds::size_label;
 use shoal_protocol::status_lines::{
     AlertLine, ApprovalLine, Blocking, Checks, IssueLine, Line, LinkedPr, MachineLine, Party,
-    PrState, RepositoryLine, RunLine, RunState, SpaceLine, StatusLine, StatusLines, ThreadLine,
+    PrState, RepositoryLine, RunLine, RunState, SpaceLine, StatusLine, StatusLines, TaskLine,
+    ThreadLine,
 };
 
 use crate::cli::list_status::ListStatusStyle as _;
@@ -63,6 +64,7 @@ struct Cells {
 fn cells(line: &StatusLine, palette: Palette) -> Cells {
     let (name, state) = match &line.line {
         Line::Space(space) => (space.name.to_string(), space_state(space, palette)),
+        Line::Task(task) => (task.name.to_string(), task_state(task, palette)),
         Line::Machine(machine) => (machine.name.clone(), machine_state(machine, palette)),
         Line::Repository(repository) => (repository.name.clone(), repository_state(repository)),
         Line::Issue(issue) => (issue.title.clone(), issue_state(issue)),
@@ -112,6 +114,11 @@ fn space_state(space: &SpaceLine, palette: Palette) -> String {
         parts.push(palette.paint(Style::Attention, &blocked));
     }
     parts.join(PARTS)
+}
+
+fn task_state(task: &TaskLine, palette: Palette) -> String {
+    let status = palette.paint(task.status.style(), task.status.to_string());
+    format!("task{PARTS}{status}")
 }
 
 fn linked_pr(pr: &LinkedPr, palette: Palette) -> String {

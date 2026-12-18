@@ -35,6 +35,8 @@ pub struct StatusLine {
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum Line {
     Space(SpaceLine),
+    /// A task's space, such as a waiting CI job's or a seed build's.
+    Task(TaskLine),
     Machine(MachineLine),
     Repository(RepositoryLine),
     Issue(IssueLine),
@@ -66,6 +68,13 @@ pub struct SpaceLine {
     /// What its progress records as blocking it or one of its steps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<Blocking>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TaskLine {
+    pub name: SpaceName,
+    pub task: crate::model::SpaceTask,
+    pub status: ListStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

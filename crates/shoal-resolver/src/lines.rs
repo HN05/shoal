@@ -4,7 +4,7 @@ use futures_util::{StreamExt as _, stream};
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
-use shoal_protocol::status_lines::{Line, StatusLine, StatusLines};
+use shoal_protocol::status_lines::{Line, StatusLine, StatusLines, TaskLine};
 use shoal_selectors::{Query, Reader, Selector};
 
 use crate::daemon::Daemon;
@@ -18,7 +18,8 @@ const CONCURRENT_READS: usize = 8;
 
 /// The status line of each entity on the page `page` of those `selectors`
 /// name, as [`crate::resolve_set`] pages them. A line whose state cannot be
-/// read says why, and leaves the other lines as they are.
+/// read says why, and leaves the other lines as they are. A task's space
+/// has a line only where one selector names it alone.
 pub async fn status_lines(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -26,6 +27,14 @@ pub async fn status_lines(
     selectors: &[Query],
     page: &Page,
 ) -> Result<StatusLines> {
+    if let Some(line) = task_line(daemon, caller, selectors).await? {
+        return Ok(StatusLines {
+            lines: vec![line],
+            total: 1,
+            next: None,
+            partial: Vec::new(),
+        });
+    }
     let mut paged = sets::paged(daemon, caller, context, selectors, page).await?;
     let graph = match paged.graph {
         Some(graph) => graph,
@@ -55,6 +64,35 @@ pub async fn status_lines(
         next: paged.next.map(|next| paged.context.reader.read(next)),
         partial: paged.partial,
     })
+}
+
+/// The line of the task's space that `selectors` name as their one
+/// selector; none for any other selectors, which resolve as sets do.
+async fn task_line(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    selectors: &[Query],
+) -> Result<Option<StatusLine>> {
+    let [Query::One(selector @ Selector::Space(number))] = selectors else {
+        return Ok(None);
+    };
+    let Some(task) = daemon.spaces().task(*number).await? else {
+        return Ok(None);
+    };
+    let message = format!("{selector} is not a space you read");
+    daemon
+        .reach()
+        .ensure_reads(caller, &task.id, message)
+        .await?;
+    let line = TaskLine {
+        name: task.name,
+        task: task.task,
+        status: task.status,
+    };
+    Ok(Some(StatusLine {
+        selector: *selector,
+        line: Line::Task(line),
+    }))
 }
 
 pub(crate) struct Describing<'a> {

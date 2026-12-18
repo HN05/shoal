@@ -280,6 +280,24 @@
       },
       {
         "line": {
+          "kind": "task",
+          "name": "ci-test",
+          "status": "queued",
+          "task": "ci_job"
+        },
+        "selector": "s9"
+      },
+      {
+        "line": {
+          "kind": "task",
+          "name": "seed",
+          "status": "process-running",
+          "task": "seed_build"
+        },
+        "selector": "s10"
+      },
+      {
+        "line": {
           "agents": 2,
           "kind": "machine",
           "memory_free": 4294967296,
