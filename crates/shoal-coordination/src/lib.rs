@@ -49,6 +49,7 @@ pub struct Coordination {
     /// The scope tokens approved commands take their permission's actions
     /// with.
     grants: permissions::Grants,
+    told_left_out: edits::ToldLeftOut,
     records: Arc<dyn daemon::Records>,
 }
 
@@ -76,6 +77,7 @@ impl Coordination {
             signals,
             operations,
             grants: permissions::Grants::default(),
+            told_left_out: edits::ToldLeftOut::default(),
             records,
         }
     }

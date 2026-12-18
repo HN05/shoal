@@ -449,6 +449,7 @@ response_bodies! {
     ChatMarked(crate::chat_marks::ChatMarked),
     SpaceThreads(crate::threads::Listing),
     Edits(Vec<crate::edits::Edit>),
+    RecordedToolEdit(crate::edits::RecordedToolEdit),
     EditDiffs(Vec<crate::edits::EditDiff>),
     CurrentThread(Option<Box<crate::threads::Thread>>),
     ThreadOffer(Option<Box<crate::threads::Post>>),

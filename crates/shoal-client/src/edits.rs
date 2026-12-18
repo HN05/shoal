@@ -1,6 +1,6 @@
 use anyhow::Result;
 use shoal_protocol::{
-    edits::{Edit, EditDiff, EditNumber, ToolEdit},
+    edits::{Edit, EditDiff, EditNumber, RecordedToolEdit, ToolEdit},
     protocol::{EditFilter, EditMethod},
     space_names::SpaceSelector,
     threads::ThreadNumber,
@@ -9,8 +9,8 @@ use shoal_protocol::{
 use crate::connection::{Daemon, pages, request};
 
 /// Record what a tool call of the caller's agent changed, as its hook
-/// reports it; the edits Shoal could not tell were the agent's.
-pub async fn record(daemon: &impl Daemon, edit: ToolEdit) -> Result<Vec<Edit>> {
+/// reports it; what the agent is told about it.
+pub async fn record(daemon: &impl Daemon, edit: ToolEdit) -> Result<RecordedToolEdit> {
     request(daemon, EditMethod::RecordEdit { edit }).await
 }
 

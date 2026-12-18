@@ -6,7 +6,7 @@ use crate::{Coordination, daemon::Daemon, scope::Caller};
 use std::collections::BTreeSet;
 
 use anyhow::Result;
-use shoal_protocol::edits::{Edit, EditAuthor};
+use shoal_protocol::edits::{Edit, EditAuthor, LeftOut};
 
 use super::{baselines, new_edits, records};
 use crate::{git, model::Workspace, time::UnixTime};
@@ -30,11 +30,12 @@ impl Coordination {
                 .await?;
             return Ok(Vec::new());
         }
-        let tree = git::changes::snapshot(&workspace.path).await?;
+        let snapshot = git::changes::snapshot(&workspace.path).await?;
         let others = match self.edit_base(workspace).await? {
-            Some(base) => git::changes::changed(&workspace.path, &base, &tree).await?,
+            Some(base) => git::changes::changed(&workspace.path, &base, &snapshot).await?,
             None => Vec::new(),
         };
+        let tree = snapshot.tree;
         let others = new_edits(others, |_| EditAuthor::Others);
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         (self.store)
@@ -55,21 +56,23 @@ impl Coordination {
 
     /// The command `call` of `workspace`'s agent ended: what changed since
     /// the base is its edit, mixed in a file an editor reported the user
-    /// edited while it ran.
+    /// edited while it ran. The snapshot's untracked files left out come
+    /// with the edits.
     pub(super) async fn command_ends(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         workspace: &Workspace,
         call: String,
-    ) -> Result<Vec<Edit>> {
+    ) -> Result<(Vec<Edit>, LeftOut)> {
         let commands = baselines::commands(&self.store.state(), &workspace.id);
         let base = self.edit_base(workspace).await?;
-        let tree = git::changes::snapshot(&workspace.path).await?;
+        let snapshot = git::changes::snapshot(&workspace.path).await?;
         let changed = match &base {
-            Some(base) => git::changes::changed(&workspace.path, base, &tree).await?,
+            Some(base) => git::changes::changed(&workspace.path, base, &snapshot).await?,
             None => Vec::new(),
         };
+        let git::changes::Snapshot { tree, left_out } = snapshot;
         let edited = self.edited_during(workspace, &commands, &call).await?;
         let edits = new_edits(changed, |path| match edited.contains(path) {
             true => EditAuthor::Mixed,
@@ -78,14 +81,13 @@ impl Coordination {
         let check = self.check_for_edits(daemon, caller, &edits).await;
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         let id = workspace.id.clone();
-        (self.store)
-            .write(move |tx| {
-                let recorded = records::insert(tx, &*outside, &made, &edits, check)?;
-                baselines::set_base(tx, &id, &tree)?;
-                baselines::end_command(tx, &id, &call)?;
-                Ok(recorded)
-            })
-            .await
+        let recorded = (self.store).write(move |tx| {
+            let recorded = records::insert(tx, &*outside, &made, &edits, check)?;
+            baselines::set_base(tx, &id, &tree)?;
+            baselines::end_command(tx, &id, &call)?;
+            Ok(recorded)
+        });
+        Ok((recorded.await?, left_out))
     }
 
     /// Who made what changed in `workspace` since its agent's last tool

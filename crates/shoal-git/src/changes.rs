@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::{
     code::MAX_VERSIONED_LEN,
-    edits::{EditKind, Hunk},
+    edits::{EditKind, Hunk, LeftOut},
 };
 
 use super::{run_isolated, temporary_index::TemporaryIndex};
@@ -22,8 +22,15 @@ pub struct Changed {
     pub hunks: Vec<Hunk>,
 }
 
-pub async fn snapshot(worktree: &Path) -> Result<String> {
-    TemporaryIndex::copy_of(worktree).await?.tree().await
+pub struct Snapshot {
+    pub tree: String,
+    pub left_out: LeftOut,
+}
+
+pub async fn snapshot(worktree: &Path) -> Result<Snapshot> {
+    let index = TemporaryIndex::copy_of(worktree).await?;
+    let (tree, left_out) = index.tree_leaving_out().await?;
+    Ok(Snapshot { tree, left_out })
 }
 
 pub async fn blob_in(worktree: &Path, tree: &str, path: &str) -> Result<Option<String>> {
@@ -87,8 +94,11 @@ pub async fn generated(worktree: &Path, paths: &[&str]) -> Result<BTreeSet<Strin
         .collect())
 }
 
-pub async fn changed(worktree: &Path, from: &str, to: &str) -> Result<Vec<Changed>> {
-    let entries = entries(worktree, from, to).await?;
+/// A file that `to` leaves out counts as unchanged, though the tree `from`
+/// may hold an earlier version of it.
+pub async fn changed(worktree: &Path, from: &str, to: &Snapshot) -> Result<Vec<Changed>> {
+    let mut entries = entries(worktree, from, &to.tree).await?;
+    entries.retain(|entry| !to.left_out.holds(&entry.path));
     let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
     let generated = generated(worktree, &paths).await?;
     let blobs: Vec<&str> = (entries.iter())

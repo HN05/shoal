@@ -2,7 +2,7 @@ use std::fs;
 
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
-    edits::{Edit, EditAuthor, EditNumber, ToolEdit},
+    edits::{Edit, EditAuthor, EditNumber, RecordedToolEdit, ToolEdit},
     item_numbers::ItemNumber,
     model::Workspace,
     protocol::EditFilter,
@@ -46,7 +46,7 @@ impl Fixture {
         fs::write(self.workspace.path.join(path), contents).unwrap();
     }
 
-    async fn report(&self, edit: ToolEdit) -> Vec<Edit> {
+    async fn report(&self, edit: ToolEdit) -> RecordedToolEdit {
         let coordination = &self.inner.coordination;
         let recorded = coordination.record_tool_edit(&*self.inner.daemon, &self.agent, edit);
         recorded.await.unwrap()
@@ -56,7 +56,9 @@ impl Fixture {
     async fn command(&self, call: &str, path: &str, contents: &str) -> Vec<Edit> {
         self.report(ToolEdit::Starts { call: call.into() }).await;
         self.write(path, contents);
-        self.report(ToolEdit::Ends { call: call.into() }).await
+        self.report(ToolEdit::Ends { call: call.into() })
+            .await
+            .mixed
     }
 
     async fn thread(&self, name: &str) -> Thread {
@@ -193,9 +195,30 @@ async fn a_command_s_edit_of_a_file_the_user_edited_meanwhile_is_mixed() {
     reported.await.unwrap();
     fixture.write("lib.rs", "a\nb\n");
     fixture.write("main.rs", "fn main() { run() }\n");
-    let mixed = fixture.report(ToolEdit::Ends { call: "1".into() }).await;
+    let mixed = fixture
+        .report(ToolEdit::Ends { call: "1".into() })
+        .await
+        .mixed;
     let paths: Vec<&str> = mixed.iter().map(|edit| edit.latest.path.as_str()).collect();
     assert_eq!(paths, ["lib.rs"]);
+}
+
+#[tokio::test]
+async fn the_agent_hears_once_of_build_output_a_command_left_untracked() {
+    let fixture = fixture().await;
+    let build = fixture.workspace.path.join("target-opt1");
+    fs::create_dir(&build).unwrap();
+    let tag = "Signature: 8a477f597d28d172789f06886806bc55\n";
+    fs::write(build.join("CACHEDIR.TAG"), tag).unwrap();
+    fs::write(build.join("app"), "built\n").unwrap();
+
+    fixture.report(ToolEdit::Starts { call: "1".into() }).await;
+    let first = fixture.report(ToolEdit::Ends { call: "1".into() }).await;
+    assert_eq!(first.left_out.cache_dirs, ["target-opt1"]);
+    assert!(first.mixed.is_empty(), "{first:?}");
+    fixture.report(ToolEdit::Starts { call: "2".into() }).await;
+    let second = fixture.report(ToolEdit::Ends { call: "2".into() }).await;
+    assert!(second.left_out.is_empty(), "{second:?}");
 }
 
 #[tokio::test]

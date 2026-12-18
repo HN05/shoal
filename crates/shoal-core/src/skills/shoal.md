@@ -1113,7 +1113,10 @@ thread you opened or hold, even on another machine. The switch lasts until
 the next switch or until the thread is resolved. In a chat, reply directly
 with `shoal send`. Chats have no edits to assign.
 
-After a command, Shoal lists the mixed edits it left. `claim` makes edits
+After a command, Shoal lists the mixed edits it left. It also names, once,
+the untracked files that no checkpoint keeps: build output in a directory
+holding a `CACHEDIR.TAG`, such as any Cargo target directory, and files over
+100 MiB. `claim` makes edits
 yours, with `--thread` for that thread. `unclaim` makes them someone else's,
 for no thread.
 

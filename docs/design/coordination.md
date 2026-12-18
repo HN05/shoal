@@ -572,6 +572,11 @@ tools. A snapshot is the tree of the worktree's files that Git does not ignore,
 without the [untracked files no checkpoint holds](cleanup.md#what-a-checkpoint-holds).
 Shoal writes it through a temporary index, as it writes a checkpoint.
 
+After a command, the hook names the untracked files the snapshot newly left
+out, each once until a snapshot stops leaving it out, so the agent can add
+build output to `.gitignore`. The daemon remembers what it told each agent in
+memory only, so after a restart the agent hears of each path once more.
+
 What changed between the two snapshots is the agent's. It is mixed in a file an
 editor reported the user edited meanwhile.
 

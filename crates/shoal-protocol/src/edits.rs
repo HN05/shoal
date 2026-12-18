@@ -53,6 +53,17 @@ pub enum ToolEdit {
     },
 }
 
+/// What recording a tool call found that its agent is told about.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecordedToolEdit {
+    /// The edits Shoal cannot tell were the agent's.
+    pub mixed: Vec<Edit>,
+    /// What the worktree's snapshot newly left out since the agent was
+    /// last told.
+    #[serde(default, skip_serializing_if = "LeftOut::is_empty")]
+    pub left_out: LeftOut,
+}
+
 /// The size above which a snapshot leaves an untracked file out: GitHub's
 /// limit on a pushed file.
 pub const MAX_SNAPSHOT_FILE_BYTES: u64 = 100 * 1024 * 1024;
@@ -72,6 +83,28 @@ pub struct LeftOut {
 impl LeftOut {
     pub fn is_empty(&self) -> bool {
         self.cache_dirs.is_empty() && self.large_files.is_empty()
+    }
+
+    /// Whether `path` is a file left out or lies in a directory left out.
+    pub fn holds(&self, path: &str) -> bool {
+        let inside = |dir: &String| {
+            (path.strip_prefix(dir.as_str())).is_some_and(|rest| rest.starts_with('/'))
+        };
+        self.large_files.iter().any(|file| file == path) || self.cache_dirs.iter().any(inside)
+    }
+
+    /// The paths left out here that `earlier` does not list.
+    pub fn since(&self, earlier: &Self) -> Self {
+        let new = |now: &[String], before: &[String]| {
+            (now.iter())
+                .filter(|path| !before.contains(path))
+                .cloned()
+                .collect()
+        };
+        Self {
+            cache_dirs: new(&self.cache_dirs, &earlier.cache_dirs),
+            large_files: new(&self.large_files, &earlier.large_files),
+        }
     }
 }
 

@@ -57,7 +57,7 @@ impl Fixture {
             self.manager
                 .coordination
                 .record_tool_edit(&*self.manager, &self.agent, edit);
-        recorded.await.unwrap()
+        recorded.await.unwrap().mixed
     }
 
     /// An edit tool's write of `contents` to `path`, whose hunks it reports.

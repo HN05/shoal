@@ -12,7 +12,7 @@ use crate::{
 #[serde(rename_all = "snake_case")]
 pub enum EditMethod {
     /// What a tool call of the caller's agent changed in its space's
-    /// worktree, from the agent's hook; the mixed edits it recorded.
+    /// worktree, from the agent's hook; what the agent is told about it.
     RecordEdit {
         edit: ToolEdit,
     },

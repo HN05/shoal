@@ -20,7 +20,7 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        EditMethod::RecordEdit { edit } => Body::Edits(
+        EditMethod::RecordEdit { edit } => Body::RecordedToolEdit(
             manager
                 .coordination
                 .record_tool_edit(&**manager, caller, edit)

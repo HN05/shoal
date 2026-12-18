@@ -104,3 +104,20 @@ fn a_reading_of_many_large_edits_comes_in_pages_that_each_fit_a_frame() {
         assert!(json.len() <= crate::protocol::MAX_FRAME, "{}", json.len());
     }
 }
+
+#[test]
+fn left_out_holds_its_files_and_what_its_directories_contain() {
+    let left_out = LeftOut {
+        cache_dirs: vec!["target-opt1".to_owned()],
+        large_files: vec!["data/dump".to_owned()],
+    };
+    let held = [
+        "target-opt1/debug/app",
+        "data/dump",
+        "target-opt1",
+        "target-opt10/app",
+        "data/dump2",
+    ]
+    .map(|path| left_out.holds(path));
+    assert_eq!(held, [true, true, false, false, false]);
+}
