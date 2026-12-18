@@ -4849,6 +4849,8 @@ name = "shoal-bindings"
 version = "0.1.0"
 dependencies = [
  "imara-diff",
+ "serde",
+ "serde_json",
  "shoal-rpc",
  "tempfile",
 ]

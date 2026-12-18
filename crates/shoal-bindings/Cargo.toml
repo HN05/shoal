@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 imara-diff = { version = "0.2", default-features = false, features = ["unified_diff"] }
+serde.workspace = true
+serde_json.workspace = true
 shoal-rpc.workspace = true
 
 [dev-dependencies]
