@@ -692,7 +692,6 @@ impl Agents {
             .await?;
         limits.won = work.won(&slots, &held);
         limits.profiles = work.profiles.clone();
-        limits.relief = self.agent_queue.relief(limits.cap);
         let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
             let counted = (budget.agent, limits.cap);

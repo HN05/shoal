@@ -1553,6 +1553,7 @@ impl Agents {
             },
             budget: capacity::budget(&sample, counted(), overload),
             allowance: self.planned_overrun(daemon, counted().margin_reserve),
+            relief: self.agent_queue.relief(cap),
             paced: overload.memory.enabled,
             cap,
             margin_pool: counted().margin_reserve,
