@@ -1649,7 +1649,11 @@ The listing reads the blockers again, since they clear between passes, and
 takes the rest from the last pass. A restore whose space's blockers stopped
 it keeps a hold the pass named, since a message wakes it past them. An entry
 that arrived since that pass is next, unless it is the restore of an agent
-that stopped idle.
+that stopped idle. A pass leaves out an entry a caller holds to start
+itself, and that entry keeps the state an earlier pass gave it. A `--here`
+start that the queue keeps waiting thus stays held until the daemon sees
+its caller let go. It does not list as next ahead of entries ranked above
+it.
 
 Memory past a level, low disk or a missing memory reading holds every heavy
 start at once. Each entry's own reason then only repeats the machine's, and

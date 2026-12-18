@@ -25,6 +25,18 @@ impl EntryWaits {
         self.held(id)
     }
 
+    /// These waits, with what `previous` saw for each of the `kept_out`
+    /// entries, which this pass left out, so a held entry stays listed as
+    /// held while its caller keeps it.
+    fn keeping(mut self, previous: &Self, kept_out: &[QueueEntryId]) -> Self {
+        for id in kept_out {
+            if let Some(seen) = previous.waits.get(id) {
+                self.waits.insert(id.clone(), seen.clone());
+            }
+        }
+        self
+    }
+
     fn changes(&self, previous: &Self) -> Vec<(SpaceId, HeldBy)> {
         self.updated
             .iter()
@@ -52,10 +64,11 @@ impl AgentQueue {
         &self,
         waits: HashMap<QueueEntryId, EntryWait>,
         updated: HashMap<QueueEntryId, SpaceId>,
+        kept_out: &[QueueEntryId],
     ) {
-        let next = EntryWaits { waits, updated };
         let changes = {
             let mut previous = self.entry_waits.lock().unwrap();
+            let next = EntryWaits { waits, updated }.keeping(&previous, kept_out);
             let changes = next.changes(&previous);
             *previous = next;
             changes
