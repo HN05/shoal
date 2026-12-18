@@ -11,6 +11,10 @@ use crate::queue::state::{PauseState, RunningMeasured};
 /// How many of a key's latest whole runs its prediction reads.
 const EARLIER: usize = 20;
 
+/// How long a run runs before its curve tells an incremental seed build
+/// from a full one.
+const MATCHED: Duration = Duration::from_secs(60);
+
 /// The reading the step `index` of a curve stands for.
 fn reading(index: usize, step: &Step) -> Reading {
     let at = READ_STEP * u32::try_from(index).unwrap();
@@ -101,6 +105,20 @@ impl Replayed<'_> {
         None
     }
 
+    /// The most admission counts the run at in any step ahead, once its
+    /// first `ran` steps are recorded.
+    fn counted_after(&self, ran: usize) -> Option<u64> {
+        let mut forecast = Forecast::new(&self.earlier, [])?;
+        let mut using = 0;
+        for (index, step) in self.run.curve.steps().iter().enumerate().take(ran) {
+            let Some(step) = step else { continue };
+            forecast.record(reading(index, step));
+            using = step.memory;
+        }
+        let rest = forecast.rest()?.memory(1, 0);
+        Some(running(self.counted, using, Some(rest)).usage().highest())
+    }
+
     /// The step at which the run reached its peak.
     fn peak_step(&self) -> usize {
         let memory =
@@ -143,5 +161,31 @@ fn a_build_starts_in_a_recorded_builds_test_tail_where_their_peaks_admit_none() 
         in_tail * 10 >= replayed.len(),
         "{in_tail} of {} runs let the next start in their test tail",
         replayed.len()
+    );
+}
+
+#[test]
+fn a_recorded_incremental_seed_build_counts_at_its_own_size_once_it_runs() {
+    let fixture = Fixture::seed_builds();
+    let replayed = replayed(&fixture);
+    let incremental: Vec<&Replayed> = (replayed.iter())
+        .filter(|run| run.run.peak_memory * 2 <= run.counted)
+        .collect();
+    assert!(
+        !incremental.is_empty(),
+        "no incremental run among {}",
+        replayed.len()
+    );
+    let own_size = (incremental.iter())
+        .filter(|run| {
+            let ran = usize::try_from(MATCHED.as_secs() / run.run.curve.step().as_secs()).unwrap();
+            run.counted_after(ran)
+                .is_some_and(|counted| counted <= run.run.peak_memory * 3 / 2)
+        })
+        .count();
+    assert!(
+        own_size * 2 >= incremental.len(),
+        "{own_size} of {} incremental runs count at their own size",
+        incremental.len()
     );
 }

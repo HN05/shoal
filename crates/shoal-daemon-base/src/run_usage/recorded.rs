@@ -20,6 +20,12 @@ impl Fixture {
         let fixture = include_str!("../../tests/fixtures/test_curves.json");
         serde_json::from_str(fixture).expect("a fixture of run_curves.py")
     }
+
+    /// The runs of the repository's seed build on one machine.
+    pub fn seed_builds() -> Self {
+        let fixture = include_str!("../../tests/fixtures/seed_build_curves.json");
+        serde_json::from_str(fixture).expect("a fixture of run_curves.py")
+    }
 }
 
 #[derive(Deserialize)]
