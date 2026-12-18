@@ -13,7 +13,7 @@ from ._runtime import ResponseError, install
 from .errors import RpcError
 from . import agents, approvals, edits, errors, events, spaces, subscriptions, threads, types
 
-PROTOCOL = "0.4"
+PROTOCOL = "0.5"
 """The public protocol these bindings speak, which `initialize` names."""
 
 

@@ -150,6 +150,8 @@ class AlertKind(str, enum.Enum):
     THREAD_INVITED = "thread_invited"
     PULL_OPENING_ENDED = "pull_opening_ended"
     COMMAND_ENDED = "command_ended"
+    SEED_IMAGE_DIFFERS = "seed_image_differs"
+    WORKTREE_REMOVED = "worktree_removed"
 
 
 class Allowed(str, enum.Enum):
