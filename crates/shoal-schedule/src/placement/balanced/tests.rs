@@ -116,7 +116,7 @@ fn held(id: &str, always_on: bool) -> Machine {
 }
 
 #[test]
-fn a_heavy_start_goes_to_the_always_on_machine_with_most_memory_and_a_free_slot() {
+fn a_heavy_start_goes_to_the_machine_with_most_memory_and_a_free_slot() {
     let machines = vec![
         laptop(),
         machine("full", true, capacity(0, 64, 0)),
@@ -127,7 +127,7 @@ fn a_heavy_start_goes_to_the_always_on_machine_with_most_memory_and_a_free_slot(
         .map(|(machine, _)| machine)
         .collect();
     // A machine without room is never one to go to.
-    assert_eq!(order, ["large", "small", "laptop"]);
+    assert_eq!(order, ["large", "laptop", "small"]);
 }
 
 #[test]
@@ -144,8 +144,10 @@ fn a_light_start_goes_first_to_a_machine_that_runs_no_heavy_agents() {
     ];
     let ranked = ranked(request(false), machines);
     let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
-    assert_eq!(order, ["light", "idle", "waiting", "laptop"]);
-    assert_eq!(ranked[2].1, Reason::HeavyWaiting { waiting: 3 });
+    // An intermittent machine with a free slot goes before one where heavy
+    // agents wait.
+    assert_eq!(order, ["light", "idle", "laptop", "waiting"]);
+    assert_eq!(ranked[3].1, Reason::HeavyWaiting { waiting: 3 });
 }
 
 /// The caller `fedora`, fast at the repository; `devmini`, slow at it; and
@@ -229,7 +231,7 @@ fn a_heavy_start_goes_to_the_fastest_machine_and_a_light_one_to_the_slowest_with
     let heavy = ranked(request(true), machines.clone());
     let order: Vec<&str> = heavy.iter().map(|(machine, _)| machine.as_str()).collect();
     // A machine without a speed ranks as an average one, not a slow one.
-    assert_eq!(order, ["fast", "roomy", "unknown", "slow", "laptop"]);
+    assert_eq!(order, ["fast", "roomy", "unknown", "laptop", "slow"]);
     assert_eq!(heavy[0].1, Reason::Faster { speed: 200 });
     // A light start ranks by its room before speed.
     let light = ranked(request(false), machines);
@@ -240,7 +242,6 @@ fn a_heavy_start_goes_to_the_fastest_machine_and_a_light_one_to_the_slowest_with
 #[test]
 fn a_heavy_start_goes_to_a_slower_machine_that_starts_it_now_over_a_faster_one_where_it_waits() {
     let machines = vec![
-        laptop(),
         Machine {
             speed: Some(200),
             ..machine("fast", true, capacity(1, 64, 1))
@@ -252,7 +253,7 @@ fn a_heavy_start_goes_to_a_slower_machine_that_starts_it_now_over_a_faster_one_w
     ];
     let ranked = ranked(request(true), machines);
     let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
-    assert_eq!(order, ["slow", "fast", "laptop"]);
+    assert_eq!(order, ["slow", "fast"]);
     assert_eq!(
         ranked[0].1,
         Reason::HeavySlot {
@@ -306,12 +307,12 @@ fn a_speed_less_than_a_step_from_average_leaves_the_order_to_room() {
 }
 
 #[test]
-fn a_lasting_start_stays_on_the_callers_machine_without_a_machine_that_starts_it_now() {
-    // An intermittent machine where heavy work waits, and a light agent
+fn a_lasting_start_stays_on_the_callers_machine_without_a_machine_with_room() {
+    // An intermittent machine without a heavy slot, where a light agent
     // would wait too.
     let waiting = Capacity {
         light_free: false,
-        ..capacity(1, 64, 1)
+        ..capacity(0, 64, 1)
     };
     let machines = vec![
         machine("desk", false, waiting),
@@ -335,35 +336,40 @@ fn a_lasting_start_stays_on_the_callers_machine_without_a_machine_that_starts_it
 }
 
 #[test]
-fn a_lasting_start_overflows_to_an_intermittent_machine_while_every_always_on_one_makes_it_wait() {
-    let mut request = request(true);
-    request.caller = "server".into();
-    let machines = vec![
-        machine("server", true, capacity(1, 64, 2)),
-        held("mini", true),
-        machine("desk", false, capacity(1, 8, 0)),
-    ];
-    let ranked = ranked(request.clone(), machines.clone());
-    let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
-    // The intermittent machine goes ahead even of the caller, where the
-    // start would wait.
-    assert_eq!(order, ["desk", "server"]);
-    assert_eq!(ranked[0].1, Reason::Overflow);
-    // A light start overflows only past every always_on machine that holds
-    // light agents back.
-    let light = Request {
-        agent: self::request(false).agent,
-        ..request
+fn lasting_work_ranks_an_intermittent_machine_not_at_risk_as_an_always_on_one() {
+    let machines = |desk_always_on, server_always_on| {
+        vec![
+            held("laptop", false),
+            machine("desk", desk_always_on, capacity(1, 64, 0)),
+            machine("server", server_always_on, capacity(1, 8, 0)),
+        ]
     };
-    assert_eq!(self::ranked(light.clone(), machines.clone())[0].0, "server");
-    let mut held_back = machines;
-    held_back[0] = held("server", true);
-    let ranked = self::ranked(light, held_back);
-    assert_eq!(ranked[0], ("desk".into(), Reason::Overflow));
+    let heavy_slot = |memory| Reason::HeavySlot {
+        memory_free: Some(memory),
+    };
+    let expected = [
+        ("desk".into(), heavy_slot(64)),
+        ("server".into(), heavy_slot(8)),
+    ];
+    for (desk, server) in [(false, true), (true, false)] {
+        assert_eq!(
+            ranked(request(true), machines(desk, server))[..2],
+            expected,
+            "desk always_on: {desk}, server always_on: {server}"
+        );
+    }
+    let light = |memory| Reason::NoHeavyWaiting {
+        memory_free: Some(memory),
+    };
+    assert_eq!(
+        ranked(request(false), machines(false, true))[..2],
+        [("desk".into(), light(64)), ("server".into(), light(8))]
+    );
 }
 
 #[test]
-fn an_always_on_machine_that_starts_lasting_work_now_keeps_it_from_intermittent_ones() {
+fn a_heavy_start_goes_to_an_intermittent_machine_that_starts_it_now_over_always_on_ones_where_it_waits()
+ {
     let machines = vec![
         laptop(),
         machine("desk", false, capacity(4, 64, 0)),
@@ -371,46 +377,26 @@ fn an_always_on_machine_that_starts_lasting_work_now_keeps_it_from_intermittent_
         machine("mini", true, capacity(1, 4, 0)),
     ];
     let order = order(request(true), machines);
-    assert_eq!(order, ["mini", "server", "laptop"]);
+    assert_eq!(order, ["desk", "laptop", "mini", "server"]);
 }
 
 #[test]
-fn overflow_prefers_the_faster_intermittent_machine_and_the_callers_for_what_only_it_has() {
-    let fast = Machine {
-        speed: Some(200),
-        ..machine("desk", false, capacity(1, 8, 0))
+fn lasting_work_skips_a_machine_at_risk_whatever_its_availability() {
+    let at_risk = |id: &str, always_on| {
+        let mut machine = machine(id, always_on, capacity(4, 64, 0));
+        (machine.capacity.as_mut().into_iter()).for_each(|capacity| capacity.at_risk = true);
+        machine
     };
     let machines = vec![
-        held("server", true),
-        laptop(),
-        machine("tablet", false, capacity(1, 64, 0)),
-        fast,
+        at_risk("server", true),
+        at_risk("desk", false),
+        machine("mini", true, capacity(1, 8, 0)),
+        held("laptop", false),
     ];
-    let ranked = self::ranked(request(true), machines.clone());
-    let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
-    assert_eq!(order, ["desk", "tablet", "laptop"]);
-    assert!(ranked.iter().all(|(_, reason)| *reason == Reason::Overflow));
-    let forked = Request {
-        caller_only: vec![CallerOnly::Fork],
-        ..request(true)
-    };
-    assert_eq!(self::order(forked, machines), ["laptop", "desk", "tablet"]);
-}
-
-#[test]
-fn lasting_work_skips_an_always_on_machine_at_risk() {
-    let mut at_risk = machine("server", true, capacity(4, 64, 0));
-    (at_risk.capacity.as_mut().into_iter()).for_each(|capacity| capacity.at_risk = true);
-    let machines = vec![at_risk, machine("desk", true, capacity(1, 8, 0)), laptop()];
-    assert_eq!(ranked(request(true), machines.clone())[0].0, "desk");
+    assert_eq!(order(request(true), machines.clone()), ["mini", "laptop"]);
     // Disposable work may still go there.
-    let disposable = ranked(disposable(true), machines);
-    assert!(disposable.iter().any(|(machine, _)| machine == "server"));
-    // Nor does lasting work overflow to an intermittent machine at risk.
-    let mut desk = machine("desk", false, capacity(1, 8, 0));
-    (desk.capacity.as_mut().into_iter()).for_each(|capacity| capacity.at_risk = true);
-    let overflowing = ranked(request(true), vec![held("server", true), desk]);
-    assert!(overflowing.iter().all(|(machine, _)| machine != "desk"));
+    let disposable = order(disposable(true), machines);
+    assert_eq!(disposable, ["desk", "server", "mini", "laptop"]);
 }
 
 #[test]
@@ -650,8 +636,8 @@ fn work_of_another_repository_avoids_a_machine_whose_exclusive_work_waits() {
     let mac = serving_alone(machine("mac", true, capacity(1, 64, 1)), demand(0, 1));
     let linux = machine("linux", true, capacity(1, 8, 0));
     assert_eq!(
-        order(request(true), vec![laptop(), mac.clone(), linux]),
-        ["linux", "mac", "laptop"]
+        order(request(true), vec![mac.clone(), linux]),
+        ["linux", "mac"]
     );
     // While no other machine fits, the start still goes there.
     let laptop = || held("laptop", false);

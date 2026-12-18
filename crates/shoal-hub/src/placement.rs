@@ -316,12 +316,12 @@ async fn kept_by(kept: &mut watch::Receiver<u64>, deadline: Instant) -> bool {
 }
 
 fn with_exclusive(members: &mut [Member]) {
-    let always_on: Vec<(MemberId, Capacity)> = (members.iter())
-        .filter(|member| always_on(member))
+    let lasting: Vec<(MemberId, Capacity)> = (members.iter())
         .filter_map(|member| Some((member.id.clone(), member.capacity.clone()?)))
+        .filter(|(_, capacity)| !capacity.at_risk)
         .collect();
     for member in members.iter_mut() {
-        let others = (always_on.iter())
+        let others = (lasting.iter())
             .filter(|(id, _)| *id != member.id)
             .map(|(_, capacity)| capacity);
         member.exclusive =

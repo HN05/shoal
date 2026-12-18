@@ -231,12 +231,11 @@ impl Spaces {
             return Err(refusal);
         };
         request.skipped = dialogue.skipped.clone();
+        request.skipped.push(this.id.clone());
         match daemon.machines().place_start(request, false).await {
-            Ok(Some(Placing::Machine(decision))) if decision.machine != this.id => {
-                Ok(Settling::Placed {
-                    decision: Box::new(decision),
-                })
-            }
+            Ok(Some(Placing::Machine(decision))) => Ok(Settling::Placed {
+                decision: Box::new(decision),
+            }),
             _ => Err(refusal),
         }
     }

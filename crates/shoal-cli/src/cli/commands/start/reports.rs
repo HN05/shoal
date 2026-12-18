@@ -132,7 +132,6 @@ fn reason(reason: Reason) -> String {
     match reason {
         Reason::Local => "placement is local".into(),
         Reason::Intermittent => "intermittent, takes disposable work".into(),
-        Reason::Overflow => "intermittent, no always_on machine starts it now".into(),
         Reason::CallerHasRoom => "the machine it was made on has room".into(),
         Reason::Faster { speed } => {
             format!("faster than the others at its repository, {speed}% of their speed")
@@ -141,16 +140,16 @@ fn reason(reason: Reason) -> String {
             format!("slower than the others at its repository, {speed}% of their speed")
         }
         Reason::HeavySlot { memory_free } => {
-            format!("always_on, heavy slot free{}", memory(memory_free))
+            format!("heavy slot free{}", memory(memory_free))
         }
-        Reason::NoHeavyAgents => "always_on, runs no heavy agents".into(),
+        Reason::NoHeavyAgents => "runs no heavy agents".into(),
         Reason::NoHeavyWaiting { memory_free } => {
-            format!("always_on, no heavy agents waiting{}", memory(memory_free))
+            format!("no heavy agents waiting{}", memory(memory_free))
         }
-        Reason::HeavyWaiting { waiting } => format!("always_on, {waiting} heavy agents waiting"),
+        Reason::HeavyWaiting { waiting } => format!("{waiting} heavy agents waiting"),
         Reason::Caller {
             lifetime: Lifetime::Lasting,
-        } => "no always_on machine has room, nor an intermittent one now".into(),
+        } => "no machine that is not at risk has room".into(),
         Reason::Caller {
             lifetime: Lifetime::Disposable,
         } => "no other machine has room".into(),

@@ -34,7 +34,6 @@ impl Placer for Balanced {
     fn place(&self, snapshot: &Snapshot) -> Placement {
         let request = &snapshot.request;
         let mut placement = Placement::default();
-        let overflow = overflows(request, &snapshot.machines);
         let mut ranked = Vec::new();
         for machine in &snapshot.machines {
             match request.fitting_on(machine) {
@@ -42,7 +41,7 @@ impl Placer for Balanced {
                     machine: machine.id.clone(),
                     why,
                 }),
-                Ok(fitting) => ranked.extend(rank(request, (machine, fitting), overflow)),
+                Ok(fitting) => ranked.extend(rank(request, (machine, fitting))),
             }
         }
         ranked.sort_by(|(first, _), (second, _)| first.cmp(second));
@@ -79,11 +78,10 @@ type Stage<K> = (K, Option<Reason>);
 fn rank<'a>(
     request: &Request,
     (machine, fitting): (&'a Machine, Fitting<'_>),
-    overflow: bool,
 ) -> Option<(Rank<'a>, Placed)> {
     let weight = fitting.weight;
     let room = room(weight, machine);
-    let fit = fit(request, (machine, weight), room.is_some(), overflow)?;
+    let fit = fit(request, machine, room.is_some())?;
     let exclusive_waiting = exclusive_waiting(fitting.origin, machine);
     let lifetime = lifetime(request, machine);
     let caller = caller(request, machine);
@@ -125,44 +123,21 @@ fn rank<'a>(
 }
 
 /// Whether a start may go to a machine by the hard rules: one with room it
-/// may go to, then one where it would wait while it overflows, before the
-/// caller's without room.
+/// may go to before the caller's without room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Fit {
     Room,
-    Waits,
     Caller,
 }
 
-/// Whether lasting work overflows to the `intermittent` machines: no
-/// `always_on` machine among `machines` that fits it admits it now.
-fn overflows(request: &Request, machines: &[Machine]) -> bool {
-    let admits = |machine: &Machine| {
-        lasts(machine)
-            && (request.weight_on(machine)).is_ok_and(|weight| admits_now(weight, machine))
-    };
-    request.lifetime == Lifetime::Lasting && !machines.iter().any(admits)
-}
-
-/// The hard rules, past `Request::unfit`: lasting work goes only to an
-/// `always_on` machine with room that is not at risk, or while it
-/// `overflow`s to an `intermittent` one not at risk that admits it now, at
-/// the start's `weight` there, ahead of those where it would wait.
-/// Disposable work goes to any with room. Otherwise the start stays on the
-/// caller's machine. None for any other machine.
-fn fit(
-    request: &Request,
-    (machine, weight): (&Machine, Weight),
-    room: bool,
-    overflow: bool,
-) -> Option<Stage<Fit>> {
+/// The hard rules, past `Request::unfit`: lasting work goes to a machine
+/// with room that is not at risk, whatever its availability, and disposable
+/// work to any with room. Otherwise the start stays on the caller's
+/// machine. None for any other machine.
+fn fit(request: &Request, machine: &Machine, room: bool) -> Option<Stage<Fit>> {
     let lifetime = request.lifetime;
-    if overflow && !machine.always_on && !at_risk(machine) && admits_now(weight, machine) {
-        return Some((Fit::Room, Some(Reason::Overflow)));
-    }
-    let may_go = room && (lasts(machine) || lifetime == Lifetime::Disposable);
+    let may_go = room && (lifetime == Lifetime::Disposable || !at_risk(machine));
     match (may_go, machine.id == request.caller) {
-        (true, _) if overflow => Some((Fit::Waits, None)),
         (true, _) => Some((Fit::Room, None)),
         (false, true) => Some((Fit::Caller, Some(Reason::Caller { lifetime }))),
         (false, false) => None,
@@ -179,7 +154,8 @@ fn exclusive_waiting(origin: Option<&str>, machine: &Machine) -> Stage<bool> {
 }
 
 /// Disposable work prefers an `intermittent` machine, so the `always_on`
-/// machines keep their room for lasting work, which goes to them first.
+/// machines keep their room for lasting work. Lasting work ranks every
+/// machine alike here.
 fn lifetime(request: &Request, machine: &Machine) -> Stage<bool> {
     let preferred = request.lifetime == Lifetime::Disposable && !machine.always_on;
     (!preferred, preferred.then_some(Reason::Intermittent))
@@ -260,12 +236,6 @@ pub(super) fn seed_delay(fitting: Fitting<'_>, machine: &Machine) -> Option<Seed
 /// Whether `machine` may go dark soon, so it takes no lasting work.
 pub(super) fn at_risk(machine: &Machine) -> bool {
     (machine.capacity.as_ref()).is_some_and(|capacity| capacity.at_risk)
-}
-
-/// Whether lasting work may count on `machine`: an `always_on` one that is
-/// not at risk.
-fn lasts(machine: &Machine) -> bool {
-    machine.always_on && !at_risk(machine)
 }
 
 /// Whether `machine` starts a start of `weight` now: a heavy start where it

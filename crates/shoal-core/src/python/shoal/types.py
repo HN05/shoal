@@ -1674,17 +1674,6 @@ class DecisionNoHeavyWaiting:
 
 
 @dataclass(frozen=True)
-class DecisionOverflow:
-    machine: MemberId
-    name: str
-    policy: Policy
-    unanswered: Optional[Unanswered] = _runtime.field(absent=None)
-    skipped: Optional[List[Skipped]] = _runtime.field(absent=None)
-    agent: Optional[str] = _runtime.field(absent=None)
-    reason: Literal["overflow"]
-
-
-@dataclass(frozen=True)
 class DecisionSlower:
     machine: MemberId
     name: str
@@ -8908,7 +8897,6 @@ DaemonStart = Union[Installed, Running]
 Decision = Union[
     DecisionLocal,
     DecisionIntermittent,
-    DecisionOverflow,
     DecisionCallerHasRoom,
     DecisionFaster,
     DecisionSlower,

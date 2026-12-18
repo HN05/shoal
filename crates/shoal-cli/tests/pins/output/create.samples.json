@@ -3929,7 +3929,7 @@
       "machine": "Plan",
       "name": "Plan",
       "policy": "balanced",
-      "reason": "overflow"
+      "reason": "intermittent"
     },
     "space": {
       "agent": "agent 3",

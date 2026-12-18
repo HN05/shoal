@@ -334,18 +334,15 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
     assert_eq!(chosen(false).as_deref(), Some("slow"));
 }
 
-fn serving(id: &str, availability: Availability, repositories: &[&str]) -> Member {
+fn serving(id: &str, at_risk: bool, repositories: &[&str]) -> Member {
     let busy = Demand {
         busy_seconds: 60,
         heavy_waiting: 0,
     };
     Member {
         connected: true,
-        availability: Some(Classified {
-            availability,
-            reason: AvailabilityReason::Set,
-        }),
         capacity: Some(Capacity {
+            at_risk,
             repositories: (repositories.iter())
                 .map(|origin| Registered {
                     origin: origin.to_string(),
@@ -360,11 +357,11 @@ fn serving(id: &str, availability: Availability, repositories: &[&str]) -> Membe
 }
 
 #[test]
-fn only_other_always_on_machines_share_a_machine_s_repositories() {
+fn only_other_machines_not_at_risk_share_a_machine_s_repositories() {
     let mut members = [
-        serving("mac", Availability::AlwaysOn, &["app", "lib"]),
-        serving("linux", Availability::AlwaysOn, &["lib"]),
-        serving("laptop", Availability::Intermittent, &["app", "web"]),
+        serving("mac", false, &["app", "lib"]),
+        serving("linux", true, &["lib"]),
+        serving("laptop", false, &["app", "web"]),
     ];
     with_exclusive(&mut members);
     let exclusive: Vec<(Vec<String>, u64)> = (members.iter())
@@ -376,7 +373,7 @@ fn only_other_always_on_machines_share_a_machine_s_repositories() {
     assert_eq!(
         exclusive,
         [
-            (vec!["app".to_owned()], 60),
+            (vec!["lib".to_owned()], 60),
             (vec![], 0),
             (vec!["web".to_owned()], 60),
         ]

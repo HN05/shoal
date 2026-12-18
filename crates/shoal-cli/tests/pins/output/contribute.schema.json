@@ -850,18 +850,6 @@
         {
           "properties": {
             "reason": {
-              "const": "overflow",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reason"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "reason": {
               "const": "caller_has_room",
               "type": "string"
             }

@@ -812,8 +812,8 @@ the machines it shares runs with, where 200 takes half their time. A machine
 that shares no run with another has no speed for that repository.
 
 `network ls --json` also shows, as `exclusive`, the repositories each machine
-alone serves, which no other connected `always_on` machine has, with their
-summed demand.
+alone serves, which no other connected machine that is not
+[at risk](#at-risk) has, with their summed demand.
 
 A heavy start that needs no particular machine waits at the hub, in its
 [pool](#the-pool), until a machine claims it, even while some machine has
@@ -837,18 +837,15 @@ it rank equal:
    and nothing picks among them, placement takes the start as heavy there.
    A heavy start never goes to a machine with `max_heavy_agents = 0`.
 
-   Lasting work goes to an `always_on` machine with room that is not
-   [at risk](#at-risk), and disposable work to any machine with room.
-   Without one, the start stays on your machine.
-
-   When no `always_on` machine that fits would start lasting work now, it
-   goes to an `intermittent` machine that would and is not at risk, ahead of
-   the `always_on` ones where it would wait. The start names `overflow` as
-   the reason.
+   Lasting work goes to a machine with room that is not
+   [at risk](#at-risk), `always_on` or `intermittent` alike, and disposable
+   work to any machine with room. Without one, the start stays on your
+   machine.
 2. A start of another repository avoids a machine where heavy work of a
    repository it alone serves waits, while another machine fits.
 3. Disposable work goes to an `intermittent` machine first, leaving the room
-   of `always_on` machines to lasting work.
+   of `always_on` machines to lasting work. Lasting work ranks every machine
+   alike here.
 4. Your own machine comes first for a start that uses something only it
    has: a workspace it copies, a session it forks, a `--base` or a
    worktree it reads. Any other start skips this rule.

@@ -1127,9 +1127,9 @@ when it changes.
 `[machine] availability` sets it. Otherwise the hub guesses it from the
 machine's link history alone, never from what powers the machine, by the
 rules [availability](../reference/network.md#availability) gives. For its first
-day the hub goes by whether the machine reports a battery. So a new portable
-machine takes lasting work only as overflow before the hub has seen it
-behave.
+day the hub goes by whether the machine reports a battery. Placement weighs
+availability only for disposable work, so a guess that is wrong at first
+changes where little goes.
 
 The hub keeps the history in its own state. It counts its own machine as
 connected while its daemon runs with the machine awake. The rule's numbers are
@@ -2184,7 +2184,7 @@ counts its working set, active page cache included.
 While its memory does not read [healthy](queue.md#memory-admission), a
 machine reports no room, even where its admission would still start a light
 agent. New work there would slow what already runs, so
-the hard rules send lasting work to another `always_on` machine with room.
+the hard rules send lasting work to another machine with room.
 
 A change in room sends a report at once. Spare memory sends one only once it
 moves by a gibibyte.
@@ -2236,9 +2236,10 @@ whose events name the mode that tells a heavy agent from a light one. Its
 waiting work is its heavy agents waiting in the queue now.
 
 From the reports, the hub reckons which repositories each machine alone
-serves: those no other connected `always_on` machine has registered. The
-other machines then cannot take that work, so placement spares the machine
-for it. An offline machine takes no work, so it shares none.
+serves: those no other connected machine that is not at risk has registered.
+The other machines then cannot take that work, so placement spares the
+machine for it. An offline machine takes no work, and a machine at risk takes
+no lasting work, so neither shares any.
 
 ### Policies
 
@@ -2290,26 +2291,25 @@ shows what it read. The stages, in order:
 1. The hard rules. The machine must fit the start: not paused or away, with
    its repository, its mode and its agent tool, and for a heavy start, heavy
    agents to run, which a machine with `max_heavy_agents = 0` never runs.
-   Lasting work goes to an `always_on`
-   machine with room that is not [at risk](#at-risk), since its user comes
-   back to it. Disposable work goes to
-   any connected machine with room, since nothing keeps it. Otherwise the
+   Lasting work goes to a machine with room that is not
+   [at risk](#at-risk), since one at risk may go dark. Disposable work goes
+   to any connected machine with room, since nothing keeps it. Otherwise the
    start stays on the caller's machine.
 
-   Lasting work overflows to an `intermittent` machine that admits it now and
-   is not at risk, since one at risk may go dark, when no `always_on` machine
-   that fits the start does. Such a machine then ranks ahead of the `always_on`
-   ones where the start would wait, since waiting while a connected machine
-   sits idle helps no one. Its reason is the overflow. An `always_on` machine
-   that admits the start now keeps it from every `intermittent` one. Overflow
-   sets no condition on `keep_awake`: the machine stays awake for overflow work
-   only as its [power policy](power.md) keeps it awake for any work. When the
-   machine goes away, its work goes on elsewhere as any away machine's does.
+   An `intermittent` machine that is not at risk takes lasting work on the
+   same terms as an `always_on` one. Its spaces' [packages](#packages-on-the-hub)
+   and the [hand-over](#hand-over) carry its work on when it goes, so keeping
+   lasting work off it would only leave it idle while other machines' queues
+   grow. Placement sets no condition on `keep_awake`: the machine stays awake
+   for its work only as its [power policy](power.md) keeps it awake for any
+   work. While the machine is there, Shoal never moves its work off on its
+   own.
 2. Work of another repository avoids a machine where heavy work of a
    repository it alone serves waits now, while another machine fits. No other
    machine can take the waiting work, so the start would only delay it.
-3. Disposable work prefers an `intermittent` machine. Lasting work goes to
-   `always_on` machines first, so they keep their room for it.
+3. Disposable work prefers an `intermittent` machine, so the `always_on`
+   machines keep their room for lasting work. Lasting work ranks every
+   machine alike here.
 4. The caller's machine comes first for a start that uses something that
    exists only there: a checkpoint it copies, a session it forks, a
    `--base` that may hold unpushed work, or worktrees it reads.

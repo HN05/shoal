@@ -200,11 +200,9 @@ fn the_best_ranked_machine_is_granted_at_once() {
 fn a_bid_waits_for_a_better_ranked_machine_until_the_window_closes() {
     let server = with_memory(machine("server", 3, 0), 8);
     let desk = with_memory(machine("desk", 1, 0), 2);
-    let mut laptop = with_memory(machine("laptop", 1, 0), 16);
-    laptop.always_on = false;
-    let machines = vec![server, desk.clone(), laptop.clone()];
+    let machines = vec![server, desk.clone()];
     let snapshot = snapshot(true, Lifetime::Lasting, machines);
-    let bids = [bid(&laptop), bid(&desk)];
+    let bids = [bid(&desk)];
     assert_eq!(arbitrate(&snapshot, &bids, 3, OPEN), waits());
     assert_eq!(arbitrate(&snapshot, &bids, 3, CLOSED), granted("desk"));
 }
@@ -230,13 +228,17 @@ fn a_bidder_in_free_room_is_granted_over_a_better_ranked_one_that_must_displace(
 }
 
 #[test]
-fn free_room_goes_ahead_of_the_preference_for_an_always_on_machine() {
+fn free_room_goes_ahead_of_the_preference_for_an_intermittent_machine() {
     let desk = with_memory(machine("desk", 1, 0), 8);
     let mut laptop = with_memory(machine("laptop", 1, 0), 8);
     laptop.always_on = false;
-    let snapshot = snapshot(true, Lifetime::Lasting, vec![desk.clone(), laptop.clone()]);
-    let bids = [displacing(&desk), bid(&laptop)];
-    assert_eq!(arbitrate(&snapshot, &bids, 2, CLOSED), granted("laptop"));
+    let snapshot = snapshot(
+        true,
+        Lifetime::Disposable,
+        vec![desk.clone(), laptop.clone()],
+    );
+    let bids = [bid(&desk), displacing(&laptop)];
+    assert_eq!(arbitrate(&snapshot, &bids, 2, CLOSED), granted("desk"));
 }
 
 #[test]

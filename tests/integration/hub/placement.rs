@@ -83,6 +83,13 @@ fn machines_with(hub: &str, server: &str) -> Machines {
     }
 }
 
+/// Rename the hub machine so its name sorts after the server's, so placement
+/// prefers the server where the two rank alike, whatever this host is named.
+fn hub_sorted_after_server(machines: &Machines) {
+    let hub = hub_machine(&machines.hub);
+    (machines.hub).ok(&["network", "rename", &hub, "workstation"]);
+}
+
 fn started(machines: &Machines, args: &[&str]) -> std::process::Output {
     started_agent(machines, "pi", args)
 }
@@ -127,6 +134,7 @@ const ONE_PER_REPOSITORY: &str = "machine.max_heavy_agents = 2\nagents.max_heavy
 #[test]
 fn an_interactive_start_placed_on_another_machine_starts_at_once() {
     let machines = machines(ONE_PER_REPOSITORY);
+    hub_sorted_after_server(&machines);
     held_on_server(&machines);
     let launched = from_terminal_now(&machines, "child");
     assert!(launched.machine.is_some(), "{:?}", launched.start);
@@ -513,6 +521,7 @@ fn server_drops_out(machines: &Machines) {
 #[test]
 fn a_placed_start_whose_machine_drops_out_is_placed_and_settled_again() {
     let machines = machines("machine.max_heavy_agents = 2\n");
+    hub_sorted_after_server(&machines);
     let runtime = tokio::runtime::Runtime::new().unwrap();
     // One that skips the queue goes to its machine at once, rather than
     // to the pool.

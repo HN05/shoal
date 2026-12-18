@@ -52,7 +52,6 @@ pub struct Placed {
 pub enum Reason {
     Local,
     Intermittent,
-    Overflow,
     CallerHasRoom,
     Faster {
         speed: speeds::Speed,
@@ -60,14 +59,14 @@ pub enum Reason {
     Slower {
         speed: speeds::Speed,
     },
-    /// An `always_on` machine whose admission lets the heavy start in now,
+    /// A machine whose admission lets the heavy start in now,
     /// with `memory_free` bytes spare, none while it reads none.
     HeavySlot {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         memory_free: Option<u64>,
     },
     NoHeavyAgents,
-    /// An `always_on` machine where no heavy work waits, with
+    /// A machine where no heavy work waits, with
     /// `memory_free` bytes spare, none while it reads none.
     NoHeavyWaiting {
         #[serde(default, skip_serializing_if = "Option::is_none")]
