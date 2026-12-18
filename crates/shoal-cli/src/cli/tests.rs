@@ -227,14 +227,30 @@ fn serving_the_public_api_takes_the_scope_token() {
 }
 
 #[test]
-fn reading_the_daemons_records_takes_the_scope_token_and_no_daemon_permission() {
+fn reading_the_slow_record_takes_the_scope_token_and_no_permission() {
     for args in [
         vec!["shoal", "daemon", "slow"],
         vec!["shoal", "daemon", "slow", "--machine", "desk"],
-        vec!["shoal", "daemon", "dump"],
     ] {
         let command = Cli::try_parse_from(&args).unwrap().command.unwrap();
         assert_eq!(command.permission(), None, "{args:?}");
+        assert!(command.needs_scope_token(), "{args:?}");
+    }
+}
+
+#[test]
+fn dumping_the_store_takes_the_scope_token_and_the_read_store_permission() {
+    for args in [
+        vec!["shoal", "daemon", "dump"],
+        vec!["shoal", "daemon", "dump", "--records"],
+        vec!["shoal", "daemon", "dump", "--database", "copy.db"],
+    ] {
+        let command = Cli::try_parse_from(&args).unwrap().command.unwrap();
+        assert_eq!(
+            command.permission(),
+            Some(PermissionKey::ReadStore),
+            "{args:?}"
+        );
         assert!(command.needs_scope_token(), "{args:?}");
     }
 }

@@ -1,7 +1,6 @@
 //! The daemon's answers to [`DaemonMethod`] and exit requests, and who may
 //! send them.
-use anyhow::{Result, ensure};
-use shoal_daemon_base::callers::Requester;
+use anyhow::Result;
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -66,24 +65,22 @@ impl Checked for DaemonMethod {
 }
 
 impl Scoped for DaemonMethod {
-    async fn scope(&mut self, _: &Manager, caller: &Caller) -> Result<Option<&mut SpaceSelector>> {
+    async fn scope(
+        &mut self,
+        manager: &Manager,
+        caller: &Caller,
+    ) -> Result<Option<&mut SpaceSelector>> {
         // Reloading applies the config on disk and stops nothing, so a
         // setup agent may apply the config it wrote. The slow record reads
         // as far as the caller's scope reaches.
-        Ok(match self {
-            DaemonMethod::Status | DaemonMethod::ReloadConfig | DaemonMethod::SlowUnits { .. } => {
-                None
-            }
-            DaemonMethod::ChangeLog(_)
-            | DaemonMethod::ChangeLogRecords
-            | DaemonMethod::CopyStore { .. } => {
-                ensure!(
-                    caller.reads_change_log(),
-                    "only the user reads the change log, which holds every space's records"
-                );
-                None
-            }
-        })
+        if let Some(reading) = store_reading(self) {
+            let action = Action::new(PermissionKey::ReadStore, reading);
+            manager
+                .coordination
+                .authorize_action(manager, caller, action)
+                .await?;
+        }
+        Ok(None)
     }
 
     fn need(&self) -> Need {
@@ -114,6 +111,20 @@ impl Scoped for ExitRequest {
 
     fn need(&self) -> Need {
         Need::Control
+    }
+}
+
+/// The command that reads the store through `method`, which the
+/// `read_store` permission governs, as an approval of it names it.
+fn store_reading(method: &DaemonMethod) -> Option<String> {
+    match method {
+        DaemonMethod::Status | DaemonMethod::ReloadConfig | DaemonMethod::SlowUnits { .. } => None,
+        DaemonMethod::ChangeLog(_) => Some("shoal daemon dump".to_owned()),
+        DaemonMethod::ChangeLogRecords => Some("shoal daemon dump --records".to_owned()),
+        DaemonMethod::CopyStore { destination } => Some(format!(
+            "shoal daemon dump --database {}",
+            destination.display()
+        )),
     }
 }
 

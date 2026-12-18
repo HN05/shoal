@@ -906,9 +906,10 @@ today's shapes: the record pins, the journal's pins, the hunks of this
 repository's history and the usage pin's samples with their counts varied.
 The samples are public, so no user's data ships in the binary.
 
-`shoal daemon dump` prints the log's entries for the user, as
+`shoal daemon dump` prints the log's entries, as
 [the change log](../reference/daemon.md#the-change-log) describes. It is a
-daemon request, so the CLI never reads the store.
+daemon request, so the CLI never reads the store, and an agent's dump passes
+the daemon's check of its [`read_store` permission](permissions.md#actions-a-key-governs).
 
 #### Blocks
 

@@ -99,11 +99,6 @@ pub trait Requester: Copy {
     /// root does. No space's process does.
     fn manages_hub(self) -> bool;
 
-    /// Whether it reads the store's change log, which holds every space's
-    /// records and history unsorted by scope, as the root does. No space's
-    /// process does.
-    fn reads_change_log(self) -> bool;
-
     /// Whether it hands this machine the work another machine's retired
     /// copy of a space held, which this machine keeps as a checkpoint of
     /// the space, as that machine's daemon does as the root. No space's
@@ -245,10 +240,6 @@ impl Requester for &Caller {
     }
 
     fn manages_hub(self) -> bool {
-        self.is_root()
-    }
-
-    fn reads_change_log(self) -> bool {
         self.is_root()
     }
 

@@ -212,13 +212,11 @@ shoal daemon dump --database copy.db     # Save a consistent SQLite copy
 
 `--class` takes `state`, `journal`, `edit` or `usage`. `--space` takes a
 space's number or ID, and a removed space's ID while its journal keeps it.
-Only the user reads the log: it holds every space's records, whatever a
-scope reaches.
 
 `--database FILE` saves a private copy of the local database while the
-daemon runs. The destination must be new. Only the user can request a copy.
-The database contains records from every space and may contain credentials.
-Keep the file private. This command prints no entries.
+daemon runs. The destination must be new. The database contains records from
+every space and may contain credentials. Keep the file private. This command
+prints no entries.
 
 `--records` prints the [records the store holds](../design/daemon.md#live-state)
 instead. Its first line holds the `sequence` number of the last state entry
@@ -227,6 +225,13 @@ itself. The log keeps
 state entries for a day, and until a snapshot holds them, so a dump of state
 entries after an older `--since` fails. Dump the records, then the entries
 after the sequence number they name.
+
+The log, the records and the copy hold every space's records, whatever a
+scope reaches. An agent dumps them as its space's
+[`read_store` permission](modes.md#permitted-actions) allows: at once under
+`"direct"`, after an approval of the command under `"propose"`, and never
+under `"deny"`. The `orchestrate` mode holds it at `"direct"`, and the other
+modes propose it.
 
 ## Daemon restarts
 

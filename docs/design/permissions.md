@@ -267,6 +267,13 @@ A command sends several requests. Approving it grants a scope token that its
 requests carry. The token takes that key's actions without asking again, for
 an hour at most, and ends with the daemon.
 
+Reading the store is the action of the `read_store` key. The change log, the
+records the store holds and a copy of the database hold every space's records
+and may hold credentials, so scope cannot narrow what they show. Trust decides
+instead: `shoal daemon dump`, with `--records` or `--database`, takes the key.
+A dump pages through the log in many requests, which the approval's scope
+token covers.
+
 ### Agent tool calls
 
 An [ACP agent](agents.md#acp-agents) asks its client before the tool calls its

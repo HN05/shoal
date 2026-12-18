@@ -1596,7 +1596,9 @@ An agent sees the work of the spaces it sees and that of no space.
 
 `shoal daemon dump` prints the store's change log as JSON lines, the oldest
 entry first: `--since` a sequence number, `--space` and `--class` narrow it.
-Only the user's own terminal reads it.
+`--records` prints the records the store holds now, and `--database FILE`
+saves a copy of the store. Each follows the space's `read_store`
+[permission](#permitted-actions), since the store holds every space's records.
 
 `shoal pause` stops all work on the machine until `shoal unpause`, even
 across restarts. Every agent stops with its session saved, and spaces with
