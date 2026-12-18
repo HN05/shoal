@@ -4,7 +4,7 @@ use super::*;
 use crate::test_support::{agent_on, json_reply, repo_on, routed};
 
 #[tokio::test]
-async fn a_forge_without_native_sub_issues_reads_them_from_the_parents_section() {
+async fn a_forge_without_native_sub_issues_keeps_them_in_the_parents_section() {
     let server = routed(vec![
         (
             "GET",
@@ -46,4 +46,28 @@ async fn a_forge_without_native_sub_issues_reads_them_from_the_parents_section()
         .unwrap();
     let numbers: Vec<u64> = children.iter().map(|issue| issue.number().get()).collect();
     assert_eq!(numbers, [4, 6]);
+
+    let child = |number| ItemRef::numbered(&repo, LinkKind::Issue, number).unwrap();
+    let edit = |edit: Result<SubIssueEdit>| edit.unwrap();
+    assert_eq!(
+        edit(
+            repo.add_sub_issue(&account, IssueNumber::new(1), &child(7))
+                .await
+        ),
+        SubIssueEdit::Body("## Sub-issues\n\n- #4\n- #6\n- #7".into())
+    );
+    assert_eq!(
+        edit(
+            repo.add_sub_issue(&account, IssueNumber::new(1), &child(4))
+                .await
+        ),
+        SubIssueEdit::Unchanged
+    );
+    assert_eq!(
+        edit(
+            repo.remove_sub_issue(&account, IssueNumber::new(1), &child(6))
+                .await
+        ),
+        SubIssueEdit::Body("## Sub-issues\n\n- #4".into())
+    );
 }

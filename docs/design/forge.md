@@ -497,6 +497,12 @@ bulleted or numbered, that names it first: `#12`, `owner/repo#12` or its URL. Gi
 in the same group by its name alone, as in `lib#12`. GitLab's tasks are not
 counted. The section ends at the next heading of its level or above.
 
+Shoal adds and removes a sub-issue through the same backend: through
+GitHub's REST API, which names the sub-issue by its ID, and elsewhere by
+rewriting the parent's section as an edit of its body. A new line names an
+issue of the parent's repository by number and others by URL, and a body
+without the section gains it at its end.
+
 A child names no parent, so Shoal finds one among the issues whose bodies
 reference the child and keeps each whose section lists it. Forgejo records
 those references in the child's timeline, and GitLab in its system notes.

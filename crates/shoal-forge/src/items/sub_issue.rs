@@ -54,6 +54,36 @@ pub(crate) trait SubIssues {
             .collect())
     }
 
+    async fn add_sub_issue(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+        child: &ItemRef,
+    ) -> Result<SubIssueEdit> {
+        let parent = repo.read(account, ItemKind::Issue, number.get()).await?;
+        Ok(SubIssueEdit::of(section::with_issue(
+            repo,
+            &parent.body,
+            child,
+        )))
+    }
+
+    async fn remove_sub_issue(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+        child: &ItemRef,
+    ) -> Result<SubIssueEdit> {
+        let parent = repo.read(account, ItemKind::Issue, number.get()).await?;
+        Ok(SubIssueEdit::of(section::without_issue(
+            repo,
+            &parent.body,
+            child,
+        )))
+    }
+
     /// The issues whose bodies the forge records as referencing the issue
     /// `number`, among which its parents are.
     async fn referencing_issues(
@@ -63,6 +93,24 @@ pub(crate) trait SubIssues {
         _number: IssueNumber,
     ) -> Result<Vec<ItemRef>> {
         Ok(Vec::new())
+    }
+}
+
+/// What adding or removing a sub-issue leaves to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubIssueEdit {
+    /// The forge records the sub-issues as asked already.
+    Unchanged,
+    /// The forge recorded the change itself.
+    Recorded,
+    /// The parent's new body, whose section records the change, for the
+    /// caller to write as its own edit.
+    Body(String),
+}
+
+impl SubIssueEdit {
+    fn of(body: Option<String>) -> Self {
+        body.map_or(Self::Unchanged, Self::Body)
     }
 }
 
@@ -90,6 +138,32 @@ impl ForgeRepo {
         number: IssueNumber,
     ) -> Result<Vec<ItemRef>> {
         self.kind().list_parents(self, account, number).await
+    }
+
+    /// Record `child` as a sub-issue of the issue `number`, as far as the
+    /// forge does it itself.
+    pub async fn add_sub_issue(
+        &self,
+        account: &Account,
+        number: IssueNumber,
+        child: &ItemRef,
+    ) -> Result<SubIssueEdit> {
+        self.kind()
+            .add_sub_issue(self, account, number, child)
+            .await
+    }
+
+    /// Stop recording `child` as a sub-issue of the issue `number`, as far
+    /// as the forge does it itself.
+    pub async fn remove_sub_issue(
+        &self,
+        account: &Account,
+        number: IssueNumber,
+        child: &ItemRef,
+    ) -> Result<SubIssueEdit> {
+        self.kind()
+            .remove_sub_issue(self, account, number, child)
+            .await
     }
 }
 

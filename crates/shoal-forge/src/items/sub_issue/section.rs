@@ -31,11 +31,56 @@ pub(crate) fn lists(repo: &ForgeRepo, body: &str, issue: &ItemRef) -> bool {
     listed(repo, body).iter().any(|listed| same(listed, issue))
 }
 
+/// `body` with `issue` listed in its section, which it gains at its end
+/// when it has none; none where the section lists `issue` already.
+pub(crate) fn with_issue(repo: &ForgeRepo, body: &str, issue: &ItemRef) -> Option<String> {
+    if lists(repo, body, issue) {
+        return None;
+    }
+    let line = format!("- {}", reference(repo, issue));
+    let mut lines: Vec<&str> = body.lines().collect();
+    let Some(section) = Section::of(body) else {
+        let end = line_ending(body);
+        let body = body.trim_end();
+        let gap = if body.is_empty() { "" } else { "\n\n" };
+        let added = format!("{gap}## {HEADING}\n\n{line}\n").replace('\n', end);
+        return Some(format!("{body}{added}"));
+    };
+    let (at, first) = match section.last_item {
+        Some(last) => (last + 1, false),
+        None => (
+            section.last_text(&lines).unwrap_or(section.heading) + 1,
+            true,
+        ),
+    };
+    lines.insert(at, &line);
+    if first {
+        lines.insert(at, "");
+    }
+    Some(join(body, &lines))
+}
+
+/// `body` without the list items of its section that name `issue`; none
+/// where none does.
+pub(crate) fn without_issue(repo: &ForgeRepo, body: &str, issue: &ItemRef) -> Option<String> {
+    let section = Section::of(body)?;
+    let lines: Vec<&str> = body.lines().collect();
+    let items = section.items();
+    let kept: Vec<&str> = (lines.iter().enumerate())
+        .filter(|(at, line)| {
+            !(items.contains(at) && item(repo, line).is_some_and(|named| same(&named, issue)))
+        })
+        .map(|(_, line)| *line)
+        .collect();
+    (kept.len() < lines.len()).then(|| join(body, &kept))
+}
+
 /// Where the section lies among a body's lines: its heading's line and
 /// the line its next heading of the same or a higher level starts.
 struct Section {
     heading: usize,
     end: usize,
+    last_item: Option<usize>,
 }
 
 impl Section {
@@ -46,11 +91,24 @@ impl Section {
         let end = (lines.iter().enumerate().skip(heading + 1))
             .find(|(_, line)| heading_level(line).is_some_and(|other| other <= level))
             .map_or(lines.len(), |(at, _)| at);
-        Some(Self { heading, end })
+        let last_item = (heading + 1..end)
+            .rev()
+            .find(|at| list_item(lines[*at]).is_some());
+        Some(Self {
+            heading,
+            end,
+            last_item,
+        })
     }
 
     fn items(&self) -> std::ops::Range<usize> {
         self.heading + 1..self.end
+    }
+
+    /// The section's last line that is not blank, after which a first
+    /// item goes so that Markdown does not read that text as part of it.
+    fn last_text(&self, lines: &[&str]) -> Option<usize> {
+        self.items().rev().find(|at| !lines[*at].trim().is_empty())
     }
 }
 
@@ -122,9 +180,38 @@ pub(crate) fn numbered_reference(repo: &ForgeRepo, named: &str) -> Option<ItemRe
     ItemRef::numbered(&repository.ok()?, LinkKind::Issue, number).ok()
 }
 
+/// How a list item names `issue`: by number in `repo`, else by its URL.
+fn reference(repo: &ForgeRepo, issue: &ItemRef) -> String {
+    let own = issue.repository();
+    let here =
+        own.host.eq_ignore_ascii_case(&repo.host) && own.path.eq_ignore_ascii_case(&repo.path);
+    match here {
+        true => format!("#{}", issue.number().get()),
+        false => issue.url().to_owned(),
+    }
+}
+
 /// Forges match repository paths in any letter case.
-pub(super) fn same(a: &ItemRef, b: &ItemRef) -> bool {
+pub(crate) fn same(a: &ItemRef, b: &ItemRef) -> bool {
     a.url().eq_ignore_ascii_case(b.url())
+}
+
+fn join(body: &str, lines: &[&str]) -> String {
+    let end = line_ending(body);
+    let mut joined = lines.join(end);
+    if body.ends_with('\n') {
+        joined.push_str(end);
+    }
+    joined
+}
+
+/// Browsers submit bodies with CRLF line endings, which a rewrite keeps so
+/// the forge's history shows only the changed lines.
+fn line_ending(body: &str) -> &'static str {
+    match body.contains("\r\n") {
+        true => "\r\n",
+        false => "\n",
+    }
 }
 
 #[cfg(test)]
