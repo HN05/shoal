@@ -13,12 +13,17 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use backon::ExponentialBuilder;
+use futures_util::future::BoxFuture;
 use shoal_core::{
     env::git::gate::{NO_SYSTEM, SYSTEM},
     fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically},
     process::usage::TreeUsage,
 };
-use shoal_daemon_base::log;
+use shoal_daemon_base::{
+    alerts::NewAlert,
+    log,
+    notifications::{About, AlertKind, Notifications},
+};
 use shoal_ids::repository_ids::RepositoryId;
 
 use super::{
@@ -41,6 +46,7 @@ pub(super) struct StepContainer<'a> {
     /// Where the daemon keeps what the container holds, which runs outside
     /// the work slice.
     seeds: &'a Seeds,
+    alerts: &'a dyn RemovalAlerts,
     /// The system config file of the container's Git, which denies its
     /// pushes, since the push gate's helper on the host is out of its reach.
     git_system: PathBuf,
@@ -74,7 +80,7 @@ impl<'a> StepContainer<'a> {
         image: &'a SeedImage,
         (repository, layout): (&RepositoryId, &Layout),
         caches: impl IntoIterator<Item = PathBuf>,
-        (containers, seeds): (&'a dyn Containers, &'a Seeds),
+        (containers, seeds, alerts): (&'a dyn Containers, &'a Seeds, &'a dyn RemovalAlerts),
     ) -> Result<Self> {
         let worktree = layout.worktree();
         let git = shoal_git::common_dir(&worktree).await?;
@@ -98,6 +104,7 @@ impl<'a> StepContainer<'a> {
             marker: layout.container_marker(),
             repository: repository.to_owned(),
             seeds,
+            alerts,
             git_system,
         })
     }
@@ -181,7 +188,8 @@ impl<'a> StepContainer<'a> {
     /// a deadline kills, once the runtime confirms it gone.
     pub(super) async fn remove(&self) {
         let docker_host = &self.image.runtime.docker_host;
-        remove_until_gone(self.containers, docker_host, &self.name).await;
+        let container = (docker_host.as_str(), self.name.as_str());
+        remove_until_gone(self.containers, container, (&self.marker, self.alerts)).await;
         self.seeds.forget_container(&self.repository);
         forget_launch(&self.marker);
     }
@@ -192,7 +200,7 @@ impl<'a> StepContainer<'a> {
 /// record names. The name is the same for every build of the repository.
 /// Without a record, every container a build started has gone.
 pub(super) async fn remove_leftover(
-    (containers, seeds): (&dyn Containers, &Seeds),
+    (containers, seeds, alerts): (&dyn Containers, &Seeds, &dyn RemovalAlerts),
     (repository, layout): (&RepositoryId, &Layout),
 ) {
     let marker = layout.container_marker();
@@ -202,7 +210,8 @@ pub(super) async fn remove_leftover(
     // The container may run until its removal succeeds, holding memory no
     // sample reads, so the work counts as unread meanwhile.
     seeds.record_container(repository, ContainerReading::Unread);
-    remove_until_gone(containers, &docker_host, &container_name(repository)).await;
+    let name = container_name(repository);
+    remove_until_gone(containers, (&docker_host, &name), (&marker, alerts)).await;
     seeds.forget_container(repository);
     forget_launch(&marker);
 }
@@ -215,19 +224,65 @@ fn forget_launch(marker: &Path) {
     }
 }
 
+/// How many removals of a container fail before the user hears of it.
+const ALERTED_AFTER_FAILURES: u32 = 5;
+
+/// Who hears of a container whose removal keeps failing.
+pub(super) trait RemovalAlerts: Send + Sync {
+    fn removal_fails(&self, message: String) -> BoxFuture<'_, ()>;
+}
+
+impl RemovalAlerts for Notifications {
+    fn removal_fails(&self, message: String) -> BoxFuture<'_, ()> {
+        let alert = NewAlert::shoal(AlertKind::SeedFailed, About::named(None), message);
+        Box::pin(self.notify_user(alert))
+    }
+}
+
 /// Remove the container `name` on the API at `docker_host`, trying again
 /// until the runtime confirms it gone, so whoever waits for this, a build
 /// holding its gate or a seed's removal, goes on only once nothing writes
-/// to the worktree and the caches it mounts.
-async fn remove_until_gone(containers: &dyn Containers, docker_host: &str, name: &str) {
+/// to the worktree and the caches it mounts. Once the removal keeps
+/// failing, `alerts` tells the user, who may delete the launch record at
+/// `marker` to give the container up.
+async fn remove_until_gone(
+    containers: &dyn Containers,
+    (docker_host, name): (&str, &str),
+    (marker, alerts): (&Path, &dyn RemovalAlerts),
+) {
+    let failures = std::sync::atomic::AtomicU32::new(0);
     shoal_retry::until_ok(removal_delays(), || async {
+        if !marker.exists() {
+            log!("seed build container {name}: its launch record is gone; giving it up");
+            return Ok(());
+        }
         let removed = containers.remove_container(docker_host, name).await;
         if let Err(error) = &removed {
             log!("seed build container {name}: {error:#}; removing it again");
+            let failed = failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            if failed == ALERTED_AFTER_FAILURES {
+                let message = removal_failure((docker_host, name), marker, error);
+                alerts.removal_fails(message).await;
+            }
         }
         removed
     })
     .await
+}
+
+fn removal_failure(
+    (docker_host, name): (&str, &str),
+    marker: &Path,
+    error: &anyhow::Error,
+) -> String {
+    format!(
+        "Could not remove the seed build container {name} through the container API at \
+         {docker_host}: {error:#}. The seed's builds, and removing or moving its repository, \
+         wait until it is gone, and Shoal keeps trying. Remove the container through that \
+         runtime. If that runtime is gone for good and no container of that name runs, \
+         delete {} to give the container up.",
+        marker.display()
+    )
 }
 
 fn removal_delays() -> ExponentialBuilder {

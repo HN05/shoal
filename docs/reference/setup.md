@@ -387,6 +387,11 @@ The build records the runtime's API in `.seed/container` while a step's
 container may run. The daemon's first check of each repository's seed after
 it starts removes the container that record names, as does removing the
 seed.
+When a removal keeps failing, a `seed_failed` alert names the container and
+the API. Until the container is gone, the seed builds nothing and its
+repository can't be removed or moved. Remove the container through that
+runtime. If the runtime has gone for good and no container of that name
+runs, delete `.seed/container` to give the container up.
 
 The build pulls the image when the runtime lacks it, and again every hour,
 so a tag pushed again rebuilds the seed. When a later pull fails, the build

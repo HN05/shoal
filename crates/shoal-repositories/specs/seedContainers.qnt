@@ -4,7 +4,8 @@
 // until the runtime confirms the container gone, and only then is the record
 // deleted. Whoever takes the seed's gate to touch the worktree or the caches
 // first removes what a record names, or with an idle seed's pause finds none.
-// Each action's comment names the code it models.
+// A user may delete a record whose container no longer runs, which ends the
+// removal. Each action's comment names the code it models.
 //
 // One repository's seed, with one step's container at a time. The seed
 // directory's record and the container outlive a daemon's end; the gate,
@@ -184,6 +185,24 @@ module seedContainers {
     touchedLive' = touchedLive,
   }
 
+  // The user deletes the record of a container whose runtime has gone for
+  // good, as the alert of a removal that keeps failing offers, once no
+  // container of that name runs and none is about to start.
+  action giveUp = all {
+    recorded, not(container), stage != Marked,
+    recorded' = false,
+    gate' = gate, stage' = stage, refreshed' = refreshed,
+    container' = container, up' = up, touchedLive' = touchedLive,
+  }
+
+  // `remove_until_gone`: a step's removal ends once its record is gone.
+  action stepGivenUp = all {
+    gate == Build, stage == Launched, not(recorded),
+    stage' = Steps,
+    gate' = gate, refreshed' = refreshed, recorded' = recorded,
+    container' = container, up' = up, touchedLive' = touchedLive,
+  }
+
   // The runtime's API stops or starts answering, as Podman's service does
   // while it is down.
   action toggle = all {
@@ -207,6 +226,8 @@ module seedContainers {
     removeStep,
     forgetStep,
     endBuild,
+    giveUp,
+    stepGivenUp,
     restart,
     toggle,
   }
@@ -273,6 +294,22 @@ module seedContainers {
       .then(restart)
       .then(startEmptying)
       .fail()
+
+  run aDeletedRecordEndsARemovalWhoseRuntimeIsGoneTest =
+    init
+      .then(firstRefresh)
+      .then(recovered)
+      .then(work)
+      .then(startBuild)
+      .then(recovered)
+      .then(work)
+      .then(recordLaunch)
+      .then(launchFails)
+      .then(toggle)
+      .then(giveUp)
+      .then(stepGivenUp)
+      .then(endBuild)
+      .expect(gate == Free and not(recorded) and invariants)
 
   run aMoveRemovesWhatARecordNamesBeforeItTouchesTheWorktreeTest =
     init

@@ -398,7 +398,10 @@ container. `crates/shoal-repositories/specs/seedContainers.qnt` models these
 steps across daemon restarts. A removal that fails is tried again until
 the runtime confirms the container gone, and the build keeps its gate and
 admission meanwhile: the container could otherwise write to the worktree and
-its caches once the build ends, beyond the queue's count.
+its caches once the build ends, beyond the queue's count. After five failed
+removals, a `seed_failed` alert names the container, its API and the record.
+Deleting the record gives the container up, for a runtime that has gone for
+good.
 
 The build's memory is the container's, as the runtime's stats report it. The
 runtime runs the container's processes outside the CLI's control group, so a

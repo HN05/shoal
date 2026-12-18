@@ -71,7 +71,7 @@ fn a_step_runs_in_the_image_by_its_id_with_its_directories_at_their_host_paths()
 
 #[test]
 fn a_steps_git_reads_the_denying_system_config_whatever_the_environment_sets() {
-    let (image, seeds) = (image(), Seeds::default());
+    let (image, seeds, alerts) = (image(), Seeds::default(), Alerts::default());
     let container = StepContainer {
         image: &image,
         name: "shoal-seed-r1".into(),
@@ -80,6 +80,7 @@ fn a_steps_git_reads_the_denying_system_config_whatever_the_environment_sets() {
         marker: "/seed/container".into(),
         repository: RepositoryId::from("r1".to_owned()),
         seeds: &seeds,
+        alerts: &alerts,
         git_system: "/seed/container.gitconfig".into(),
     };
     let environment = BTreeMap::from([
@@ -195,6 +196,17 @@ impl Containers for Refusing {
     }
 }
 
+/// The messages of the removals that kept failing.
+#[derive(Default)]
+struct Alerts(std::sync::Mutex<Vec<String>>);
+
+impl RemovalAlerts for Alerts {
+    fn removal_fails(&self, message: String) -> BoxFuture<'_, ()> {
+        self.0.lock().unwrap().push(message);
+        Box::pin(async {})
+    }
+}
+
 /// A seed directory of the repository `r1` in a temporary directory.
 fn seed_layout(root: &Path) -> Layout {
     let layout = Layout::new(root, &"r1".into());
@@ -214,7 +226,8 @@ async fn a_recorded_container_is_removed_again_until_its_api_confirms_it_gone() 
         attempts: std::sync::Mutex::new(0),
     };
     let (seeds, repository) = (Seeds::default(), RepositoryId::from("r1".to_owned()));
-    let removal = remove_leftover((&runtime, &seeds), (&repository, &layout));
+    let alerts = Alerts::default();
+    let removal = remove_leftover((&runtime, &seeds, &alerts), (&repository, &layout));
     tokio::pin!(removal);
     tokio::select! {
         () = &mut removal => panic!("the API refuses the first removals"),
@@ -226,6 +239,34 @@ async fn a_recorded_container_is_removed_again_until_its_api_confirms_it_gone() 
     assert_eq!(*runtime.attempts.lock().unwrap(), 4);
     assert!(!layout.container_marker().exists());
     assert_eq!(seeds.container_memory(std::time::Instant::now()), Some(0));
+    // Too few failures to tell the user.
+    assert!(alerts.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removal_that_keeps_failing_tells_the_user_and_ends_once_its_record_is_deleted() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = seed_layout(root.path());
+    fs::write(layout.container_marker(), "unix:///run/podman.sock").unwrap();
+    let runtime = Refusing {
+        failures: std::sync::Mutex::new(u32::MAX),
+        attempts: std::sync::Mutex::new(0),
+    };
+    let (seeds, alerts) = (Seeds::default(), Alerts::default());
+    let repository = RepositoryId::from("r1".to_owned());
+    let removal = remove_leftover((&runtime, &seeds, &alerts), (&repository, &layout));
+    tokio::pin!(removal);
+    tokio::select! {
+        () = &mut removal => panic!("the API refuses every removal"),
+        () = tokio::time::sleep(std::time::Duration::from_secs(600)) => {}
+    }
+    let told = alerts.0.lock().unwrap().clone();
+    assert_eq!(told.len(), 1, "{told:?}");
+    let marker = layout.container_marker().display().to_string();
+    assert!(told[0].contains(&marker), "{}", told[0]);
+    fs::remove_file(layout.container_marker()).unwrap();
+    removal.await;
+    assert_eq!(seeds.container_memory(std::time::Instant::now()), Some(0));
 }
 
 #[tokio::test]
@@ -236,6 +277,7 @@ async fn without_a_recorded_launch_no_container_is_left_to_remove() {
         failures: std::sync::Mutex::new(0),
         attempts: std::sync::Mutex::new(0),
     };
-    remove_leftover((&runtime, &Seeds::default()), (&"r1".into(), &layout)).await;
+    let (seeds, alerts) = (Seeds::default(), Alerts::default());
+    remove_leftover((&runtime, &seeds, &alerts), (&"r1".into(), &layout)).await;
     assert_eq!(*runtime.attempts.lock().unwrap(), 0);
 }

@@ -446,7 +446,7 @@ impl Repositories {
         let container = match &plan.image {
             Some(image) => {
                 let mounts = caches.into_values();
-                let containers = (daemon.containers(), &self.seeds);
+                let containers = (daemon.containers(), &self.seeds, &*self.notifications as _);
                 let seed = (&repo.id, layout);
                 Some(StepContainer::prepare(image, seed, mounts, containers).await?)
             }
