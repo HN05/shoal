@@ -32,6 +32,7 @@ use crate::state::TurnFailure;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::signals::Wake;
 
+pub mod due_updates;
 pub mod end_alerts;
 pub mod forks;
 pub mod idle_stop;
