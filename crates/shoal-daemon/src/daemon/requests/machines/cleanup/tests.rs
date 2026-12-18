@@ -20,9 +20,9 @@ fn pressure_follows_the_destination_settings_and_missing_samples_stay_unknown() 
     for (gib, expected) in [
         (0, Pressure::Stop),
         (1, Pressure::Cleanup),
-        (5, Pressure::Warning),
-        (10, Pressure::Reset),
-        (20, Pressure::Clear),
+        (31, Pressure::Warning),
+        (32, Pressure::Reset),
+        (48, Pressure::Clear),
     ] {
         assert_eq!(disks::pressure(&settings, Some(gib << 30)), expected);
     }

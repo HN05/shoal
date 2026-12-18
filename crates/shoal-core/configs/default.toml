@@ -100,7 +100,7 @@
 # Available space on filesystems holding workspaces or daemon state, in GiB.
 # enabled = true
 # Reset build outputs to the seed, largest first. Skip running `shoal run` commands.
-# reset_free_gib = 20
+# reset_free_gib = 48
 # Remove workspaces idle cleanup would remove, without waiting for the delay.
 # cleanup_free_gib = 5
 # Stop tracked executions when cleanup cannot free enough space.
@@ -122,7 +122,7 @@
 # memory_stall_percent = 3
 # cpu_used_percent = 80
 # cpu_sustained_seconds = 60
-# disk_free_gib = 10
+# disk_free_gib = 32
 # Least time between repeated warnings about one signal to one workspace.
 # repeat_minutes = 30
 

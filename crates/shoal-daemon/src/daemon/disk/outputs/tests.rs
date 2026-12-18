@@ -79,6 +79,41 @@ async fn resets_stop_at_the_target_before_removal_and_share_one_alert() -> anyho
 }
 
 #[tokio::test]
+async fn forty_gib_free_resets_outputs_unwarned_unless_configured_otherwise() -> anyhow::Result<()>
+{
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["idle", "busy"]).await;
+    let (idle, busy) = (&spaces[0], &spaces[1]);
+    let _agent = running_agent(&manager, busy).await?;
+    let warnings = || async {
+        let busy = shoal_protocol::space_names::SpaceSelector::id(&busy.id);
+        manager.agents.agent_messages(&*manager, &busy).await
+    };
+    let available = |_: &Path| Ok(40 << 30);
+    let mut monitor = Monitor::default();
+    let start = Instant::now();
+
+    let extra = output(idle, 1);
+    monitor.check(&manager, start, available).await?;
+    assert!(!extra.exists(), "{}", extra.display());
+    assert!(warnings().await?.is_empty());
+
+    configure(
+        &manager,
+        "[cleanup]\ngrace_minutes = 0\n[machine.overload.disk]\nreset_free_gib = 30\n\
+         [machine.overload.warning]\ndisk_free_gib = 41\n",
+    )
+    .await;
+    let extra = output(idle, 1);
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, available)
+        .await?;
+    assert!(extra.exists(), "{}", extra.display());
+    assert_eq!(warnings().await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_stalled_directory_waits_for_recovery_before_output_reset() -> anyhow::Result<()> {
     let (root, manager) = manager().await;
     let spaces = seeded_workspaces(&manager, root.path(), &["stalled"]).await;
@@ -206,6 +241,35 @@ async fn command(
             },
         )
         .await
+}
+
+async fn running_agent(
+    manager: &Manager,
+    ws: &Workspace,
+) -> anyhow::Result<shoal_agents::executions::StartedExecution> {
+    let execution = manager
+        .agents
+        .begin_execution(
+            manager,
+            ws.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await?;
+    manager
+        .agents
+        .track_agent(
+            manager,
+            &execution.plan.id,
+            &shoal_protocol::executions::TrackedAgent::named("claude"),
+            &ws.id,
+            &ws.name,
+            false,
+            Duration::ZERO,
+        )
+        .await;
+    Ok(execution)
 }
 
 async fn stopped_agent<'a>(

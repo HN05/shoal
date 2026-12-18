@@ -222,6 +222,9 @@ named below. The alert names the threshold.
   the last ten seconds.
 - CPU warns once it stays above its threshold for `cpu_sustained_seconds`,
   where `[machine.overload.cpu] enabled` turns CPU warnings on.
+- Disk warns when a filesystem holding workspaces or daemon state has less
+  than `disk_free_gib` free, 32 GiB by default. The same threshold holds new
+  work, as [Readings and disk](queue.md#readings-and-disk) describes.
 
 Whom a warning reaches depends on its signal:
 
@@ -398,7 +401,7 @@ restores until every reading succeeds.
 
 ### Disk cleanup
 
-Below `disk.reset_free_gib` (20 GiB by default), the daemon runs step 3
+Below `disk.reset_free_gib` (48 GiB by default), the daemon runs step 3
 on that filesystem. Below `disk.cleanup_free_gib` (5 GiB by default),
 it runs the full sequence in order.
 

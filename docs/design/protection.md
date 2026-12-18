@@ -634,10 +634,14 @@ protect them.
 
 ### Disk cleanup
 
-Below `reset_free_gib` (20 GiB by default), disk protection
+Below `reset_free_gib` (48 GiB by default), disk protection
 [resets build outputs](repositories.md#resetting-outputs) on that filesystem.
-The default leaves room to reclaim space before the 10 GiB warning wakes
-agents. Before planning resets, the monitor retries deletion of leftover reset
+The defaults give resets a 16 GiB head start before the 32 GiB warning wakes
+agents. The warning leaves agents 30 GiB to finish their builds and clean up
+before the 2 GiB stop. A sudden drop can cross several thresholds in one pass,
+and the stop then follows at once when cleanup frees too little.
+
+Before planning resets, the monitor retries deletion of leftover reset
 staging on that filesystem, even when no workspace qualifies. Then it deletes
 the seeds' [kept snapshots](repositories.md#kept-snapshots) there, which only
 branches based on older commits start from. A seed whose snapshots a new

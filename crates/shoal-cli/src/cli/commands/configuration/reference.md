@@ -209,7 +209,7 @@ enabled = false                # Opt in to CPU warnings with true
 
 [machine.overload.disk]
 enabled = true                 # Opt out with false
-reset_free_gib = 20            # Reset build outputs below this (cleanup_free_gib to 1048576)
+reset_free_gib = 48            # Reset build outputs below this (cleanup_free_gib to 1048576)
 cleanup_free_gib = 5           # Run full cleanup below this and restore agents at this level
 stop_free_gib = 2              # Stop executions below this; 1 to cleanup_free_gib
 
@@ -219,7 +219,7 @@ memory_used_percent = 85       # Linux; macOS warns at native warning pressure
 memory_stall_percent = 3       # Full memory stall; Linux; at most the stop's
 cpu_used_percent = 80
 cpu_sustained_seconds = 60
-disk_free_gib = 10
+disk_free_gib = 32
 repeat_minutes = 30            # Least time between repeats per signal and workspace
 
 [machine.overload.recovery]

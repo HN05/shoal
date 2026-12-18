@@ -98,6 +98,27 @@ fn low_disk_holds_a_command_and_critical_disk_an_idle_machine_but_an_unread_one_
 }
 
 #[test]
+fn disk_holds_starts_beside_work_below_32_gib_or_the_configured_warning() {
+    let one = Agents::count([running(WARM_UP, Some(GIB))]);
+    let configured =
+        shoal_core::test_support::global_config("[machine.overload.warning]\ndisk_free_gib = 8\n");
+    for (settings, warning) in [
+        (Overload::default(), 32 * GIB),
+        (configured.machine.overload, 8 * GIB),
+    ] {
+        let unread = measured_room(&sample(20 * GIB), one, &settings);
+        assert_eq!(
+            measured_room(&on_disk(warning, 20 * GIB), one, &settings),
+            unread
+        );
+        assert_eq!(
+            measured_room(&on_disk(warning - 1, 20 * GIB), one, &settings),
+            Room::Held(HeldBy::Disk)
+        );
+    }
+}
+
+#[test]
 fn slots_count_by_how_far_their_memory_shows() {
     assert_eq!(
         Agents::count([
