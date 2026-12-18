@@ -303,4 +303,8 @@ impl shoal_spaces::daemon::Claims for Manager {
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.hub.settle_move(self, id, machine, ticket))
     }
+
+    fn move_kept(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.hub.move_kept(self))
+    }
 }

@@ -525,6 +525,11 @@ pub enum Call {
     /// from it now, and those claimed later as each is. Answered with
     /// [`Reply::Delivered`].
     Stay,
+    /// A machine's word that a move of its spaces ended with them still
+    /// there, which kept any of them that another machine took over from
+    /// retiring: the hub has it retire those now. Answered with
+    /// [`Reply::Delivered`].
+    MoveKept,
     /// A machine's question, once its link opens again, about the spaces
     /// `spaces` it released while the hub's answer never came. Answered
     /// with [`Reply::Unchosen`].
@@ -831,6 +836,7 @@ impl Call {
             | Self::PackagesLacking
             | Self::Retire { .. }
             | Self::Stay
+            | Self::MoveKept
             | Self::Unconfirmed { .. }
             | Self::Directory
             | Self::Repositories

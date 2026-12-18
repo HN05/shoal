@@ -105,10 +105,11 @@ impl Spaces {
 
     /// Returns the executions whose stopped work its spaces saved once it
     /// stopped their agents, which the caller restores here when the
-    /// destination has nothing of them. Empty when nothing recorded the
-    /// move `ticket`, which leaves a later move of the space as it is. The
-    /// agent that asked for a move after its turn hears that its space stays
-    /// here for `reason`.
+    /// destination has nothing of them, but for the spaces that retire now.
+    /// Empty when nothing recorded the move `ticket`, which leaves a later
+    /// move of the space as it is. The agent that asked for a move after its
+    /// turn hears that its space stays here for `reason`, and the hub hears
+    /// that the spaces stay.
     pub async fn abandon_move(
         &self,
         daemon: &dyn Daemon,
@@ -121,11 +122,14 @@ impl Spaces {
         let Some(record) = record.filter(|record| record.ticket == *ticket) else {
             return Ok(StoppedExecutions::new());
         };
-        let stopped = self.stopped_since(daemon, &record).await;
+        let mut stopped = self.stopped_since(daemon, &record).await;
+        let retiring = self.retiring_after_moves.lock().unwrap().clone();
+        stopped.retain(|space, _| !retiring.contains(space));
         if self.forget_move(&record).await {
             let text = format!("Your space did not move: {reason}");
             self.tell_mover(daemon, &record.space, text).await;
         }
+        daemon.claims().move_kept().await;
         Ok(stopped)
     }
 
@@ -342,6 +346,8 @@ impl Spaces {
     /// move's claim, so no later move starts once the space ended with this
     /// one.
     async fn forget_move(&self, record: &MoveRecord) -> bool {
+        (self.retiring_after_moves.lock().unwrap())
+            .retain(|space| !record.saved_before.contains_key(space));
         let (space, ticket) = (record.space.clone(), record.ticket.clone());
         let forgotten = (self.store).write(move |tx| records::forget(tx, &space, &ticket));
         let after_turn = match forgotten.await {

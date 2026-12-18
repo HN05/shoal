@@ -9,6 +9,7 @@ use crate::{
     transfer::{PackageImport, PackageSource},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::packages::Retirement;
 use shoal_protocol::progress::{Blocker, PlanStep, ProgressChange, StepNumber, StepState};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -255,12 +256,11 @@ async fn a_retired_chat_keeps_its_agent_s_session_in_its_removal_record() {
     let plan = test_support::chat(&manager, "plan", "chat", Some(&repo), None).await;
     test_support::report_session(&manager, &plan.id, "plan-session").await;
     let space = space(&manager, &plan.id).await;
-    let opens = manager
-        .spaces
-        .retire_space(&*manager, &space, false)
-        .await
-        .unwrap()
-        .opens;
+    let retiring = manager.spaces.retire_space(&*manager, &space, false);
+    let Retirement::Retired(retired) = retiring.await.unwrap() else {
+        panic!("a move kept the chat");
+    };
+    let opens = retired.opens;
     assert!(manager.spaces.find_space(&plan.id).await.unwrap().is_none());
     let removed = (manager.spaces.removed_spaces().await.unwrap().into_iter())
         .find(|removed| removed.space_id == plan.id)

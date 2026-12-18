@@ -45,6 +45,48 @@ async fn a_space_the_returning_machine_no_longer_has_counts_as_retired() {
     );
 }
 
+#[tokio::test]
+async fn a_copy_a_move_takes_stays_unretired_without_alerting_the_user() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &[]).await;
+    let plan = shoal_protocol::test_support::chat("plan", None, "chat", root.path());
+    let daemon = (StandIn::default().moving(plan)).telling_user(&hub.notifications);
+    let retired = hub.retire(&daemon, vec![SpaceId::from("plan".to_owned())]);
+    assert_eq!(retired.await, Vec::<SpaceId>::new());
+    let alerts = hub.notifications.list(true, 10).await.unwrap();
+    assert!(alerts.is_empty(), "{alerts:?}");
+}
+
+#[tokio::test]
+async fn a_kept_move_has_its_machine_retire_the_spaces_taken_from_it() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    send(&hub, "laptop", "plan", b"plan").await.unwrap();
+    let (laptop, desk) = (
+        MemberId::from("laptop".to_owned()),
+        MemberId::from("desk".to_owned()),
+    );
+    let plan = SpaceId::from("plan".to_owned());
+    (hub.record_space_claim(&desk, &plan, (None, true)))
+        .await
+        .unwrap();
+    let (asked, mut retirements) = tokio::sync::mpsc::unbounded_channel();
+    let link = crate::test_support::answering(move |call| match call {
+        Call::Retire { spaces } => {
+            asked.send(spaces.clone()).unwrap();
+            Reply::Retired(spaces)
+        }
+        _ => Reply::Delivered,
+    });
+    let registration = hub.links.register(&laptop, "laptop").unwrap();
+    registration.serve_calls(link.opener.clone());
+
+    hub.hear_move_kept(&laptop).await;
+
+    assert_eq!(retirements.recv().await.unwrap(), [plan]);
+}
+
 #[test]
 fn a_diverged_copy_s_alert_names_the_checkpoint_it_handed_its_work_on_as() {
     let mut retired = Retired {

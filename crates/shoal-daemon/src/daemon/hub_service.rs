@@ -465,7 +465,7 @@ impl Packages for Manager {
         &'a self,
         space: &'a Space,
         changed: bool,
-    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retired>> {
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retirement>> {
         Box::pin(self.spaces.retire_space(self, space, changed))
     }
 

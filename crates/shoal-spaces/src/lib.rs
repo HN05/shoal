@@ -132,6 +132,11 @@ pub struct Spaces {
     receiving: tokio::sync::Mutex<()>,
     /// The steps move workers asked for, which their claims wait for.
     move_steps: Arc<moves::WorkerSteps>,
+    /// The copies another machine took over that retire once the move
+    /// taking them ends, so that move restores none of their agents. A
+    /// restart forgets them, and the hub asks again at the next link.
+    retiring_after_moves:
+        std::sync::Mutex<std::collections::HashSet<shoal_ids::space_ids::SpaceId>>,
     /// The sessions followed as events, each read once for all followers.
     pub session_feeds: spaces::following::feeds::Feeds,
     pub records: Arc<dyn daemon::Records>,
@@ -187,6 +192,7 @@ impl Spaces {
             pending_prunes: Default::default(),
             receiving: Default::default(),
             move_steps: Default::default(),
+            retiring_after_moves: Default::default(),
             session_feeds: Default::default(),
             records,
         }

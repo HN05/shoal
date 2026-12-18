@@ -56,6 +56,10 @@ impl Claims for TakesOver {
     ) -> BoxFuture<'a, anyhow::Result<bool>> {
         Claims::settle_move(&Absent, id, machine, ticket)
     }
+
+    fn move_kept(&self) -> BoxFuture<'_, ()> {
+        Claims::move_kept(&Absent)
+    }
 }
 
 /// A workspace on branch `topic` whose repository pushes to an `origin` of

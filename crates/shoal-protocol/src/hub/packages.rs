@@ -20,6 +20,15 @@ pub struct Retired {
     pub handed_on: Option<HandedOn>,
 }
 
+/// What a returning machine's retirement of its copy of a space another
+/// machine took over came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Retirement {
+    Retired(Retired),
+    /// A move under way takes the copy, which stays until the move ends.
+    AfterMove,
+}
+
 /// The checkpoint `checkpoint` that the machine named `machine` keeps of a
 /// space.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

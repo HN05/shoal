@@ -1163,6 +1163,10 @@ pub trait Claims: Send + Sync {
         machine: &'a MemberId,
         ticket: &'a MoveTicket,
     ) -> BoxFuture<'a, Result<bool>>;
+
+    /// A move of spaces here ended with them still here, which kept any
+    /// that another machine took over from retiring.
+    fn move_kept(&self) -> BoxFuture<'_, ()>;
 }
 
 /// The CI jobs this machine's runner runs, each in a workspace or in its

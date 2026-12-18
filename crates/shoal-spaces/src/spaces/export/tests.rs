@@ -21,6 +21,7 @@ use crate::{
 };
 use shoal_core::test_support::{commit, git};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::packages::{Retired, Retirement};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::CarriedRecord;
 
@@ -50,6 +51,11 @@ impl Import {
 /// A registered repository whose `origin` has its main branch.
 async fn exporter() -> (Fixture, Repository) {
     let manager = Fixture::new().await;
+    let repo = with_origin(&manager).await;
+    (manager, repo)
+}
+
+async fn with_origin(manager: &Fixture) -> Repository {
     let repo = manager.repository("repo").await;
     let origin = manager.root.path().join("origin.git");
     let origin = origin.to_str().unwrap();
@@ -60,7 +66,7 @@ async fn exporter() -> (Fixture, Repository) {
     git(&repo.path, &["remote", "add", "origin", origin]);
     git(&repo.path, &["push", "-q", "-u", "origin", "main"]);
     git(&repo.path, &["remote", "set-head", "origin", "main"]);
-    (manager, repo)
+    repo
 }
 
 /// The chat `name` of a new repository, whose agent runs.
@@ -397,12 +403,14 @@ async fn a_retired_workspace_keeps_a_checkpoint_and_leaves_the_spaces_below_it()
         .chat("below", "chat", Some(&repo), Some(&fix.id))
         .await;
     let space = space(&manager, &fix.id).await;
-    let opens = manager
-        .spaces
-        .retire_space(&*manager, &space, false)
-        .await
-        .unwrap()
-        .opens;
+    let opens = retired(
+        manager
+            .spaces
+            .retire_space(&*manager, &space, false)
+            .await
+            .unwrap(),
+    )
+    .opens;
     let removed = (manager.spaces.removed_spaces().await.unwrap().into_iter())
         .find(|removed| removed.space_id == fix.id)
         .unwrap();
@@ -421,6 +429,60 @@ async fn a_retired_workspace_keeps_a_checkpoint_and_leaves_the_spaces_below_it()
     );
 }
 
+#[tokio::test]
+async fn a_copy_a_move_takes_retires_once_the_move_kept_it_here_without_its_agents() {
+    let kept_moves = crate::stand_in::claims::CountsKeptMoves::default();
+    let counted = kept_moves.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.claims = Box::new(counted.clone());
+    })
+    .await;
+    let repo = with_origin(&manager).await;
+    let fix = (manager.create_workspace(&repo.id, "fix".into(), None, None, None))
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&fix.id);
+    let ticket = MoveTicket::from("ticket".to_owned());
+    let packing = crate::spaces::MovePacking {
+        unsaved: UnsavedWork::All,
+        destination: MoveDestination::Machine(crate::transfer::MachineDestination {
+            machine: "desk".into(),
+            member: None,
+            resume: true,
+        }),
+        carrying: Carrying::Selected(Vec::new()),
+        again: false,
+        ticket: ticket.clone(),
+    };
+    (manager.spaces)
+        .export_moving_space(&*manager, &selector, packing)
+        .await
+        .unwrap();
+
+    let moving = space(&manager, &fix.id).await;
+    let retiring = manager.spaces.retire_space(&*manager, &moving, false);
+    assert_eq!(retiring.await.unwrap(), Retirement::AfterMove);
+    let restored = (manager.spaces)
+        .abandon_move(&*manager, &selector, "the desk has the space", &ticket)
+        .await
+        .unwrap();
+    assert!(!restored.contains_key(&fix.id), "{restored:?}");
+    assert_eq!(kept_moves.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let kept = space(&manager, &fix.id).await;
+    let retiring = manager.spaces.retire_space(&*manager, &kept, false);
+
+    assert!(matches!(retiring.await.unwrap(), Retirement::Retired(_)));
+    assert!(manager.spaces.find_space(&fix.id).await.unwrap().is_none());
+}
+
+fn retired(retirement: Retirement) -> Retired {
+    match retirement {
+        Retirement::Retired(retired) => retired,
+        Retirement::AfterMove => panic!("a move kept the copy"),
+    }
+}
+
 /// A registered repository whose `origin` has its main branch, on machine
 /// `laptop` of a hub that lists every space on machine `desk`, which keeps
 /// each checkpoint delivered to it, as `delivered` records.
@@ -433,36 +495,23 @@ async fn retiring_to_desk(delivered: Delivered) -> (Fixture, Repository) {
         daemon.machines = Box::new(crate::stand_in::machines::Laptop);
     })
     .await;
-    let repo = manager.repository("repo").await;
-    let origin = manager.root.path().join("origin.git");
-    let origin = origin.to_str().unwrap();
-    git(
-        manager.root.path(),
-        &["init", "-q", "--bare", "-b", "main", origin],
-    );
-    git(&repo.path, &["remote", "add", "origin", origin]);
-    git(&repo.path, &["push", "-q", "-u", "origin", "main"]);
-    git(&repo.path, &["remote", "set-head", "origin", "main"]);
+    let repo = with_origin(&manager).await;
     (manager, repo)
 }
 
 /// Retire the workspace `fix`, whose copy here changed after its package,
 /// returning what the retirement did and the checkpoint its removal record
 /// keeps.
-async fn retire_changed(
-    manager: &Fixture,
-    fix: &Workspace,
-) -> (
-    shoal_protocol::hub::packages::Retired,
-    crate::model::Checkpoint,
-) {
+async fn retire_changed(manager: &Fixture, fix: &Workspace) -> (Retired, crate::model::Checkpoint) {
     fs::write(fix.path.join("unpackaged.txt"), "work after the package").unwrap();
     let space = space(manager, &fix.id).await;
-    let retired = manager
-        .spaces
-        .retire_space(&**manager, &space, true)
-        .await
-        .unwrap();
+    let retired = retired(
+        manager
+            .spaces
+            .retire_space(&**manager, &space, true)
+            .await
+            .unwrap(),
+    );
     let removed = (manager.spaces.removed_spaces().await.unwrap().into_iter())
         .find(|removed| removed.space_id == fix.id)
         .unwrap();

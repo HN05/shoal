@@ -217,8 +217,7 @@ hub's directory, claims, package and record of dark machines, and the links.
 Its invariants are these:
 
 - Every claim the hub took names the machine its directory lists.
-- At most one machine the hub serves runs the space's agent, apart from a copy
-  whose retirement failed, which its user hears of.
+- At most one machine the hub serves runs the space's agent.
 - A space that has not ended is on a machine, live or as a record
   `shoal restore` reopens, or in a package the hub keeps.
 - A space that ended stays ended: no machine holds it again.

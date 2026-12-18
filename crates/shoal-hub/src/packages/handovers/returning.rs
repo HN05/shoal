@@ -89,6 +89,16 @@ impl Hub {
         members::links::is_leaving(&self.store.state(), member)
     }
 
+    pub(in crate::packages) async fn retire_own_while_staying(
+        &self,
+        daemon: &dyn Daemon,
+        own: &MemberId,
+    ) {
+        if !self.is_leaving(own) {
+            self.retire_own(daemon, own).await;
+        }
+    }
+
     pub(in crate::packages) async fn retire_while_staying(self: &Arc<Self>, member: &MemberId) {
         if self.is_leaving(member) {
             return;

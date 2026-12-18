@@ -349,12 +349,12 @@ pub trait Packages: Send + Sync {
 
     /// End the copy of `space` here, which another machine took over,
     /// handing its work on to that machine where it `changed` after the
-    /// package the takeover went by.
+    /// package the takeover went by, unless a move under way takes it.
     fn retire_space<'a>(
         &'a self,
         space: &'a Space,
         changed: bool,
-    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retired>>;
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retirement>>;
 
     /// A crash cut the space off before its launch was queued, so nothing of
     /// it stays for `shoal restore`. A space a removal cut off already

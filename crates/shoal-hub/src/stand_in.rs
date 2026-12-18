@@ -17,7 +17,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     files::SentFile,
     hub::reruns::CutOffRerun,
-    model::Repository,
+    model::{Repository, Space},
     paths::Paths,
     placement::snapshot::{Capacity, Launches, Mode, SeedProgress, Weight},
 };
@@ -268,6 +268,15 @@ impl StandIn {
     pub(crate) fn reloading(self) -> Self {
         Self {
             global_config: Box::new(global_config::Reloads),
+            ..self
+        }
+    }
+
+    /// A machine that has `space` alone, which a move under way takes.
+    pub(crate) fn moving(self, space: Space) -> Self {
+        Self {
+            spaces: Box::new(spaces::Finds(space)),
+            packages: Box::new(packages::Moving),
             ..self
         }
     }

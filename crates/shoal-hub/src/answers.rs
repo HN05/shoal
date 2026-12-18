@@ -360,6 +360,10 @@ impl Hub {
                 self.hear_stay(&**daemon, &member.id).await;
                 Reply::Delivered
             }
+            Call::MoveKept => {
+                self.hear_move_kept(&member.id).await;
+                Reply::Delivered
+            }
             Call::Unconfirmed { spaces } => {
                 Reply::Unchosen(self.keep_unchosen(&member.id, spaces).await?)
             }

@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_store::Read;
 
+use super::records::taken;
 use super::worktree::checkpointed_work;
 use crate::{
     lifecycle::Removal,
@@ -13,7 +14,7 @@ use crate::{
     stops::StopRequest,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::packages::Retired;
+use shoal_protocol::hub::packages::{Retired, Retirement};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
@@ -22,17 +23,26 @@ impl Spaces {
     /// workspace whose copy here `changed` after the package the takeover
     /// went by first hands that checkpoint on to the machine the space runs
     /// on now. Returns what opens the work it kept, and where it went.
+    ///
+    /// A move under way keeps the copy, whose agents stay stopped. A move
+    /// that ends with the copy here restores none of them and tells the
+    /// hub, which asks again.
     pub async fn retire_space(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         changed: bool,
-    ) -> Result<Retired> {
+    ) -> Result<Retirement> {
         let selector = SpaceSelector::id(&space.id);
         daemon
             .agents()
             .stop_space(&selector, StopRequest::taken_over())
             .await?;
+        if taken::moving(&self.store.state(), &space.id) {
+            let mut retiring = self.retiring_after_moves.lock().unwrap();
+            retiring.insert(space.id.clone());
+            return Ok(Retirement::AfterMove);
+        }
         let checkpoint = self.retirement_checkpoint(daemon, space).await?;
         let handed_on = match (&checkpoint, changed) {
             (Some(checkpoint), true) => self.hand_on_work(daemon, space, checkpoint).await,
@@ -46,10 +56,10 @@ impl Spaces {
         self.attach_behind(space, &[]).await;
         removed?;
         let record = self.removed_space(&SpaceSelector::id(&space.id)).await?;
-        Ok(Retired {
+        Ok(Retirement::Retired(Retired {
             opens: opening(&record),
             handed_on,
-        })
+        }))
     }
 
     /// Remove the record of a pooled start's space, which a crash cut off

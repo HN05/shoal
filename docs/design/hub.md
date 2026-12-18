@@ -1284,6 +1284,13 @@ space's machine keeps no second checkpoint of it nor tells the agent again.
 Work that does not arrive stays in the retiring machine's removal record. The
 user hears of each copy that changed, with where its work went.
 
+A move of the copy under way keeps it until the move ends, with its agents
+stopped. A move that ends with the copy still there restores none of them and
+tells the hub, which then has the machine retire it. Once the daemon restarts,
+it no longer remembers that the copy retires, so the move restores the agents
+until the hub asks again at the next link. A move that waits for its agent's turn has not
+begun, so it goes with the copy.
+
 The hub records each link of a machine as it opens, with the daemon run that
 registered it, and its end. A link of an earlier run ended with that run. The
 write that records a takeover reads whether the machine it takes the space

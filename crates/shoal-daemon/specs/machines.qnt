@@ -67,10 +67,10 @@ module machines {
     wordFor: int,
     releasing: bool,
     // Whether the hub has yet to have it retire what was taken from it,
-    // and whether its last retirement left the copy, which the user hears
-    // runs on both machines.
+    // and whether its daemon remembers that a retirement waits for its
+    // copy's move.
     retireDue: bool,
-    unretired: bool,
+    retiresAfterMove: bool,
   }
 
   // The hub's record of a machine's planned restart (`PlannedRestart`):
@@ -125,7 +125,7 @@ module machines {
     streaming: false, stopped: false, importing: NoImport, claimFor: 0, importsRecord: false,
     sending: false,
     handing: H::Idle, leaving: false, placedAs: 0, word: false, wordFor: 0, releasing: false,
-    retireDue: false, unretired: false,
+    retireDue: false, retiresAfterMove: false,
   }
 
   action init = all {
@@ -189,6 +189,17 @@ module machines {
   pure def receives(x: Machine): bool =
     x.here != Live and x.importing == NoImport and not(x.moveClaimed)
 
+  // A copy whose move took nothing stays, and the machine tells the hub,
+  // which has it retire the copy when another machine took the space over
+  // from it (`abandon_move`, `move_kept`). While the link is down, the link
+  // that opens next has it retire the copy. A copy whose retirement waits
+  // for the move gets none of its agents back.
+  def keptHere(s: str, x: Machine): Machine = { ...staysHere(x),
+    restores: x.restores or (x.stopped and not(x.retiresAfterMove)),
+    retiresAfterMove: false,
+    retireDue: x.retireDue or (x.link and hub.handover.get(s).state == H::Claimed),
+  }
+
   pure def replaced(x: Machine): Machine =
     { ...x, move: NoMove, sent: false, streaming: false, stopped: false }
 
@@ -224,7 +235,7 @@ module machines {
       x.move != NoMove,
       x.moveOwner == a,
       not(mayHaveLeft(x.move)),
-      machineBecomes(s, staysHere(x)),
+      machineBecomes(s, keptHere(s, x)),
     }
   }
 
@@ -234,14 +245,15 @@ module machines {
   }
 
   // The worker stops the agents and writes the package
-  // (`export_moving_space`).
+  // (`export_moving_space`). A retirement may have stopped them first.
   action packs(s: str): bool = all {
     val x = at(s)
     all {
       x.move == Packing,
       x.moveClaimed,
       x.here == Live,
-      machineBecomes(s, { ...x, runs: false, restores: false, stopped: x.runs or x.restores,
+      machineBecomes(s, { ...x, runs: false, restores: false,
+        stopped: x.stopped or x.runs or x.restores,
         move: afterEvent(x.move, PackageWritten) }),
     }
   }
@@ -347,7 +359,7 @@ module machines {
       serving(x),
       not(d.importing != NoImport and d.claimFor == x.moveNumber),
       ownTicket(s) != Claimed,
-      machineBecomes(s, { ...staysHere(x), sent: false, streaming: false }),
+      machineBecomes(s, { ...keptHere(s, x), sent: false, streaming: false }),
     }
   }
 
@@ -376,7 +388,7 @@ module machines {
       x.moveClaimed or x.here == Record,
       serving(x),
       becomes(
-        mc.set(s, if (settled._1) { ...x, move: Delivered } else staysHere(x)),
+        mc.set(s, if (settled._1) { ...x, move: Delivered } else keptHere(s, x)),
         { ...hub, ticket: hub.ticket.set(key, settled._2) }),
     }
   }
@@ -390,7 +402,7 @@ module machines {
       x.move == Delivered,
       x.moveClaimed or x.here == Record,
       becomes(mc.set(s, { ...x, move: NoMove, moveClaimed: false, here: Gone,
-          runs: false, restores: false }),
+          runs: false, restores: false, retiresAfterMove: false }),
         if (hub.listed == s) { ...hub, listed: NONE, keptBy: keptOnceListed(NONE) } else hub),
     }
   }
@@ -786,14 +798,14 @@ module machines {
   // space claimed elsewhere goes, kept as a record `shoal restore` reopens,
   // and so does its package on the hub (`retire_space`, `Event::Retired`,
   // `Change::Retired`). A space no longer live here counts as retired
-  // (`found_spaces`). A removal refuses a live space with a recorded move,
-  // so that copy stays, running beside the one that took it over, and the
-  // user hears of it; the hub asks again at the machine's next link
-  // (#4690).
+  // (`found_spaces`), and a move that waits for its agent's turn goes with
+  // the copy. A move under way keeps the copy, with its agent stopped,
+  // until the move ends (`Retirement::AfterMove`, `keptHere`).
   action retires(m: str): bool = all {
     val x = at(m)
     val taken = hub.handover.get(m).state == H::Claimed
-    val ends = taken and (x.here != Live or x.move == NoMove)
+    val ends = taken and (x.here != Live or not(holdsAgents(x.move)))
+    val moving = taken and not(ends)
     all {
       x.link,
       x.retireDue,
@@ -801,9 +813,14 @@ module machines {
       becomes(
         mc.set(m, if (ends) { ...x,
             here: if (x.here == Gone) Gone else Record,
-            runs: false, restores: false, handing: H::Idle, retireDue: false, unretired: false,
+            move: if (x.move == WaitingForTurn) NoMove else x.move,
+            runs: false, restores: false, handing: H::Idle, retireDue: false,
           }
-          else { ...x, retireDue: false, unretired: taken }),
+          else if (moving) { ...x,
+            runs: false, restores: false, stopped: x.stopped or x.runs or x.restores,
+            retireDue: false, retiresAfterMove: true,
+          }
+          else { ...x, retireDue: false }),
         if (ends) { ...hub,
           handover: hub.handover.set(m, H::NO_HANDOVER),
           keptBy: if (P::keepsRetired(hub.keptBy, m)) hub.keptBy else NONE,
@@ -947,6 +964,7 @@ module machines {
   action restarts(m: str): bool = all {
     becomes(breaksStreams(mc.set(m, { ...at(m),
       link: false, moveClaimed: false, sending: false, word: false, releasing: false,
+      retiresAfterMove: false,
     })), droppedBy(m)),
   }
 
@@ -1079,10 +1097,9 @@ module machines {
 
   // At most one machine runs the space's agent: the one the directory
   // lists it under. A machine the hub cannot reach, or that has yet to
-  // retire what was taken from it, may run a copy until it does, and so
-  // may one whose retirement failed, as its user hears.
+  // retire what was taken from it, may run a copy until it does.
   val oneMachineRunsTheAgent = MACHINES.forall(m =>
-    (at(m).runs and serving(at(m)) and not(at(m).unretired)) implies hub.listed == m)
+    (at(m).runs and serving(at(m))) implies hub.listed == m)
 
   // A space that has not ended is on some machine, live or as a record
   // `shoal restore` reopens, or in a package the hub keeps.
@@ -1446,9 +1463,11 @@ module machines {
       .expect(at("laptop").here == Live and hub.listed == "laptop" and invariants)
 
   // #4690: a move recorded while its machine was dark keeps that machine's
-  // copy from retiring once the link opens, so both machines run the
-  // space's agent until the next link.
-  run aMoveKeepsATakenOverCopyUntilTheNextLinkTest =
+  // copy, with its agent stopped, once the link opens. The desk has the
+  // space and refuses the package, and the move's end restores no agent
+  // and has the hub ask again, so the copy retires and the desk alone runs
+  // the agent.
+  run aMoveKeepsATakenOverCopyUntilItEndsTest =
     init
       .then(uploadBegins("laptop"))
       .then(uploadArrives(LAPTOPS_PACKAGE))
@@ -1458,7 +1477,27 @@ module machines {
       .then(agentResumes("desk"))
       .then(linkOpens("laptop"))
       .then(retires("laptop"))
-      .expect(at("laptop").runs and at("desk").runs and at("laptop").unretired and invariants)
+      .expect(at("laptop").here == Live and not(at("laptop").runs) and invariants)
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(hearsRefused("laptop"))
+      .expect(at("laptop").retireDue and not(at("laptop").restores) and invariants)
+      .then(retires("laptop"))
+      .expect(at("laptop").here == Record and not(at("laptop").runs) and at("desk").runs
+        and invariants)
+
+  // A move that waits for its agent's turn never began, so it goes with
+  // the copy that the retirement ends.
+  run aRetirementEndsAMoveThatWaitsForItsTurnTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(moveStarts("laptop", 1, true))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(at("laptop").here == Record and at("laptop").move == NoMove and invariants)
 
   // A move whose answer was lost settles once the desk took the space
   // over: the hub finds the space listed there, so the laptop's copy ends
@@ -1683,7 +1722,7 @@ module machines {
       .then(linkOpens("laptop"))
       .then(retires("laptop"))
       .expect(hub.handover.get("laptop") == H::NO_HANDOVER and hub.keptBy == NONE
-        and not(at("laptop").unretired) and at("laptop").move == Delivering and invariants)
+        and at("laptop").move == Delivering and invariants)
 
   // The laptop's daemon restarts after its move packed and before the
   // package left: the sweep settles the move at the hub, which fences its

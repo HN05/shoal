@@ -9,7 +9,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::link::{Call, Reply},
-    hub::packages::Retired,
+    hub::packages::{Retired, Retirement},
     model::Space,
 };
 
@@ -19,7 +19,7 @@ use super::sending;
 use crate::{
     Hub,
     daemon::Daemon,
-    log,
+    log, membership,
     session::{Calls, unexpected},
 };
 
@@ -28,6 +28,38 @@ impl Hub {
         let retiring = self.have_retired(&member, async |call| calls.call(call).await);
         if let Err(error) = retiring.await {
             log!("hub: could not have machine {member} retire the spaces taken over: {error:#}");
+        }
+    }
+
+    /// The hub's answer to a machine whose move kept its spaces there.
+    pub(crate) async fn hear_move_kept(self: &Arc<Self>, member: &MemberId) {
+        self.retire_while_staying(member).await;
+    }
+
+    /// Has this machine retire the spaces another machine took over from
+    /// it, once a move of its spaces ended with them here. While the link
+    /// is down, the hub has it retire them once the link opens.
+    pub async fn move_kept(&self, daemon: &dyn Daemon) {
+        if self.is_hub(daemon) {
+            return self.own_moves_kept.notify_one();
+        }
+        if membership::load(&self.store.state()).is_none() {
+            return;
+        }
+        if let Err(error) = self.through_hub(Call::MoveKept).await {
+            log!("hub: could not tell the hub that a move kept this machine's spaces: {error:#}");
+        }
+    }
+
+    /// Retires the hub's own spaces taken over once a move kept them, apart
+    /// from the request that ended the move, which waits for none.
+    pub(crate) async fn keep_retiring_after_own_moves(&self, daemon: &dyn Daemon) {
+        loop {
+            self.own_moves_kept.notified().await;
+            match self.own_member().await {
+                Ok(own) => self.retire_own_while_staying(daemon, &own).await,
+                Err(error) => log!("hub: could not read its own machine to retire: {error:#}"),
+            }
         }
     }
 
@@ -61,11 +93,17 @@ impl Hub {
         Ok(())
     }
 
+    /// Returns the spaces that went, or that this machine no longer has. A
+    /// space a move takes is not among them, and its user hears nothing,
+    /// as the move's end has the hub ask again.
     pub(crate) async fn retire(&self, daemon: &dyn Daemon, spaces: Vec<SpaceId>) -> Vec<SpaceId> {
         let (found, mut retired) = found_spaces(daemon, spaces).await;
         for space in found {
             match self.retire_one(daemon, &space).await {
-                Ok(()) => retired.push(space.id),
+                Ok(Retirement::Retired(_)) => retired.push(space.id),
+                Ok(Retirement::AfterMove) => {
+                    log!("hub: space {} retires once its move ends", space.id)
+                }
                 Err(error) => {
                     let about = About::space(&space.name, &space.id);
                     let message = unretired_message(&space, &error);
@@ -76,16 +114,16 @@ impl Hub {
         retired
     }
 
-    async fn retire_one(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
+    async fn retire_one(&self, daemon: &dyn Daemon, space: &Space) -> Result<Retirement> {
         let diverged = self.diverged(daemon, space).await;
-        let retired = daemon.packages().retire_space(space, diverged).await?;
-        if diverged {
+        let retirement = daemon.packages().retire_space(space, diverged).await?;
+        if let (true, Retirement::Retired(retired)) = (diverged, &retirement) {
             let about = About::space(&space.name, &space.id);
             let label = format!("{} ({})", space.name, Selector::from(space.number));
-            let message = diverged_message(&label, &retired);
+            let message = diverged_message(&label, retired);
             (self.notify(daemon, about, AlertKind::SpaceDiverged, message)).await;
         }
-        Ok(())
+        Ok(retirement)
     }
 
     async fn diverged(&self, daemon: &dyn Daemon, space: &Space) -> bool {

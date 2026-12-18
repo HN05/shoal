@@ -994,6 +994,10 @@ impl crate::daemon::Claims for ClaimedBy {
             Ok(machine == claimant)
         })
     }
+
+    fn move_kept(&self) -> BoxFuture<'_, ()> {
+        crate::daemon::Claims::move_kept(&Absent)
+    }
 }
 
 #[tokio::test]

@@ -281,10 +281,7 @@ impl Hub {
 
     async fn retire_after_continuing(self: &Arc<Self>, daemon: &dyn Daemon, from: &MemberId) {
         match self.own_member().await {
-            Ok(own) if &own == from && !self.is_leaving(from) => {
-                self.retire_own(daemon, from).await;
-            }
-            Ok(own) if &own == from => {}
+            Ok(own) if &own == from => self.retire_own_while_staying(daemon, from).await,
             _ => self.retire_while_staying(from).await,
         }
     }

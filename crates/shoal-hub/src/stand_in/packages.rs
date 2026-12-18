@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::packages::{Departure, PackageStart},
+    hub::packages::{Departure, PackageStart, Retirement},
     model::{RemovedSpace, Space},
 };
 
@@ -76,7 +76,7 @@ impl Packages for ContinuesNone {
         &'a self,
         space: &'a Space,
         changed: bool,
-    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::Retired>> {
+    ) -> BoxFuture<'a, Result<Retirement>> {
         Absent.retire_space(space, changed)
     }
 
@@ -99,5 +99,47 @@ impl Packages for ContinuesNone {
         _: (Departure, bool),
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { bail!("the stand-in daemon continues no spaces") })
+    }
+}
+
+/// Spaces that a move under way takes.
+pub(super) struct Moving;
+
+impl Packages for Moving {
+    fn package_state<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async { Ok(String::new()) })
+    }
+
+    fn write_package<'a>(
+        &'a self,
+        space: &'a Space,
+        file: &'a Path,
+    ) -> BoxFuture<'a, Result<RemovedSpace>> {
+        Absent.write_package(space, file)
+    }
+
+    fn retire_space<'a>(&'a self, _: &'a Space, _: bool) -> BoxFuture<'a, Result<Retirement>> {
+        Box::pin(async { Ok(Retirement::AfterMove) })
+    }
+
+    fn discard_cut_off_pooled<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Absent.discard_cut_off_pooled(id)
+    }
+
+    fn package_start<'a>(
+        &'a self,
+        space: &'a Space,
+        packaged: &'a RemovedSpace,
+    ) -> BoxFuture<'a, Result<PackageStart>> {
+        Absent.package_start(space, packaged)
+    }
+
+    fn continue_handed_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        from: &'a str,
+        how: (Departure, bool),
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.continue_handed_over(id, from, how)
     }
 }
