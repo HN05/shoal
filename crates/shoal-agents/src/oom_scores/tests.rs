@@ -53,8 +53,8 @@ fn each_entrys_processes_take_its_place_and_every_wrapper_the_floor() {
             (10, 100),
             (11, 900),
             (20, 100),
-            (21, 200),
-            (22, 200),
+            (21, 800),
+            (22, 800),
             (23, 100)
         ]
     );

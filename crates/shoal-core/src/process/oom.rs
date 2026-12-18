@@ -3,7 +3,9 @@
 //! raised by its `oom_score_adj`, is largest, so the work Shoal would stop
 //! first gets the highest score, and the daemon, places and workers keep
 //! the floor the user's service manager allows them without privilege.
-//! Within one score the kernel still takes the largest process first.
+//! The kernel counts each point of score as a thousandth of RAM and swap, so
+//! the band from [`FIRST`] to [`LAST`] stays narrow enough for size to
+//! decide between processes far apart in size.
 //! Other systems have no such score, and these do nothing there.
 use std::path::{Path, PathBuf};
 
@@ -12,12 +14,12 @@ use anyhow::{Context, Result};
 pub(crate) const FIRST: i16 = 900;
 /// The score of the last entry, which the command an execution's wrapper
 /// starts takes from its start, until the daemon gives it its place.
-pub(crate) const LAST: i16 = 200;
+pub(crate) const LAST: i16 = 800;
 
 /// [`LAST`] as written to a score file, which a child writes before exec
 /// without formatting it.
 #[cfg(any(target_os = "linux", test))]
-const START_SCORE: &[u8] = b"200";
+const START_SCORE: &[u8] = b"800";
 
 pub fn scores(count: usize) -> Vec<i16> {
     let span = i64::from(FIRST - LAST);

@@ -193,12 +193,15 @@ On Linux the kernel's OOM killer follows the stop order. The daemon sets the
   that started it, the lowest it may set without privilege. The places and
   workers it starts keep that score.
 - Every 10 seconds it gives each entry's processes the score of the entry's
-  place in the order, from 900 for the first entry down to 200 for the last.
+  place in the order, from 900 for the first entry down to 800 for the last.
+  The kernel adds a thousandth of RAM and swap per point, so a process
+  holding a tenth of them more than another goes first wherever it is in the
+  order.
 - An entry's processes are those that carry its execution's identity, short of
   its wrapper. A CI job's are every process of the scope its runner runs in,
   a `shoal run` command's also every process below its command, and a seed
   build's those of its running step's process group.
-- A command a wrapper starts begins at 200, so what it starts scores above
+- A command a wrapper starts begins at 800, so what it starts scores above
   Shoal's own processes before the daemon places it.
 
 Within one score, the kernel takes the largest process first. When the kernel

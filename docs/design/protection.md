@@ -352,9 +352,17 @@ above agents' builds at 100, so the kernel killed a small `shoal` process
 before a large `rustc`.
 
 The daemon therefore maps the entries of the order onto scores from 900 down
-to 200. It lowers its own score to the floor its service manager allows
+to 800. It lowers its own score to the floor its service manager allows
 without privilege. That floor differs between machines, so the service unit
 cannot state it.
+
+The band is narrow because the kernel adds a thousandth of RAM and swap to a
+process's score per point. With a wide band, a 2 MB process at the top
+outranks a 25 GB one near the floor, so each OOM kill frees almost nothing
+while the machine thrashes. Within the band, the order decides only
+between processes whose sizes differ by less than a tenth of RAM and swap;
+beyond that, the kernel takes the larger. The band stays high, so Shoal's work
+goes before the user's own programs at the floor.
 
 A command's processes are those of its execution and every process below its
 child, so a `shoal run` inside it takes its place too. A seed build's are those

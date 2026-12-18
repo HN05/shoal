@@ -5,7 +5,7 @@ fn the_stop_order_spreads_from_the_first_score_to_the_last() {
     assert_eq!(scores(0), Vec::<i16>::new());
     assert_eq!(scores(1), [FIRST]);
     assert_eq!(scores(2), [FIRST, LAST]);
-    assert_eq!(scores(5), [900, 725, 550, 375, 200]);
+    assert_eq!(scores(5), [900, 875, 850, 825, 800]);
 }
 
 #[test]
