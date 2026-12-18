@@ -10,6 +10,7 @@ use super::{
     marks::{Marker, Marks},
     owners,
     platform::{executable, work_space, working_directory},
+    serves_terminals,
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -68,11 +69,6 @@ pub struct Untracked {
     /// It left what started it behind, so only a stop ends it.
     pub leftover: bool,
 }
-
-/// Programs serving terminal sessions, whose servers launchd adopts by
-/// design: the sessions they serve, such as a shell Shoal opened for a
-/// workspace, are the user's, not leftovers.
-const TERMINAL_SERVERS: [&str; 5] = ["zmx", "tmux", "zellij", "screen", "herdr"];
 
 impl Inventories {
     /// The untracked processes of each of `spaces`, by space ID: none of
@@ -187,11 +183,11 @@ impl<'a> Survey<'a> {
         excluded
     }
 
+    /// Launchd adopts terminal servers by design: the sessions they serve,
+    /// such as a shell Shoal opened for a workspace, are the user's, not
+    /// leftovers.
     fn terminal_server(&self, pid: u32) -> bool {
-        self.programs
-            .get(&pid)
-            .and_then(|program| program.file_name()?.to_str())
-            .is_some_and(|name| TERMINAL_SERVERS.contains(&name))
+        (self.programs.get(&pid)).is_some_and(|program| serves_terminals(program))
     }
 
     /// `pid` and its ancestors, nearest first, while each parent is the

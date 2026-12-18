@@ -21,7 +21,7 @@ fn entry(id: &str, wrapper: u32, child: Option<identity::Identity>, reach: Reach
 }
 
 #[test]
-fn each_entrys_processes_take_its_place_and_every_wrapper_the_floor() {
+fn each_entrys_processes_take_its_place_and_wrappers_and_terminal_servers_the_floor() {
     let entries = [
         entry("demo", 10, None, Reach::Marked),
         Scored {
@@ -39,8 +39,10 @@ fn each_entrys_processes_take_its_place_and_every_wrapper_the_floor() {
         // A wrapper the agent's command started, carrying its marker.
         ("agent".into(), process(23)),
     ];
-    let wrappers: Wrappers = [10, 20, 23].map(|pid| (pid, process(pid).birth)).into();
-    let (wanted, failed) = wanted_scores(&entries, &marked, &wrappers, 100);
+    // The wrappers, and 22, a terminal server.
+    let floored = [10, 20, 22, 23];
+    let keeps_floor = |process: &identity::Identity| floored.contains(&process.pid);
+    let (wanted, failed) = wanted_scores(&entries, &marked, keeps_floor, 100);
     assert!(failed.is_none());
     let mut wanted: Vec<_> = (wanted.into_iter())
         .map(|(found, score)| (found.pid(), score))
@@ -54,7 +56,7 @@ fn each_entrys_processes_take_its_place_and_every_wrapper_the_floor() {
             (11, 900),
             (20, 100),
             (21, 800),
-            (22, 800),
+            (22, 100),
             (23, 100)
         ]
     );
@@ -73,7 +75,7 @@ fn a_seed_build_s_step_takes_the_place_of_its_build() {
         reach: Reach::Group(step.id()),
     };
     let entries = [seed, entry("agent", 20, None, Reach::Marked)];
-    let (wanted, _) = wanted_scores(&entries, &[], &Wrappers::new(), 100);
+    let (wanted, _) = wanted_scores(&entries, &[], |_| false, 100);
     let wanted: Vec<_> = (wanted.into_iter())
         .map(|(found, score)| (found.pid(), score))
         .collect();
@@ -104,7 +106,7 @@ fn a_command_inside_a_command_takes_the_place_of_the_enclosing_one() {
         std::thread::sleep(Duration::from_millis(10));
     };
     let entries = [entry("command", 10, Some(child), Reach::ChildTree)];
-    let (wanted, _) = wanted_scores(&entries, &[], &Wrappers::new(), 100);
+    let (wanted, _) = wanted_scores(&entries, &[], |_| false, 100);
     let mut wanted: Vec<_> = (wanted.into_iter())
         .map(|(found, score)| (found.pid(), score))
         .collect();

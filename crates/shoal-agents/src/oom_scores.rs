@@ -2,8 +2,8 @@
 //! [`INTERVAL`]. Only scores that changed are written. A CI job's processes are
 //! those of its runner's scope, a seed build's those of its step's process
 //! group; every other entry's are those carrying its execution's marker, and
-//! a command's also those below its child, short of each wrapper, which
-//! keeps Shoal's floor.
+//! a command's also those below its child, short of each wrapper and
+//! terminal server, which keep Shoal's floor.
 //! `docs/design/protection.md` says why.
 use shoal_ids::execution_ids::ExecutionId;
 use std::{
@@ -95,7 +95,11 @@ impl Agents {
         let wrappers = self.wrappers().await?;
         let floor = oom::own_score()?;
         let scoring = move || {
-            let (wanted, failed) = wanted_scores(&entries, &marked, &wrappers, floor);
+            let keeps_floor = |process: &identity::Identity| {
+                wrappers.contains(&(process.pid, process.birth.clone()))
+                    || identity::runs_terminal_server(process)
+            };
+            let (wanted, failed) = wanted_scores(&entries, &marked, keeps_floor, floor);
             write_scores(wanted);
             failed.map_or(Ok(()), Err)
         };
@@ -185,14 +189,15 @@ impl Found {
 type Wrappers = HashSet<(u32, String)>;
 
 /// The score each process of `entries` takes: those of an entry later in
-/// the order, scored lower, win a process two share, and an execution's
-/// wrapper among them, which inherited the score of the command that
-/// started it, returns to Shoal's `floor`. A job's scope that cannot be read
+/// the order, scored lower, win a process two share, and one that
+/// `keeps_floor`, such as an execution's wrapper that inherited the score of
+/// the command that started it, or a terminal server, whose end frees
+/// nothing, returns to Shoal's `floor`. A job's scope that cannot be read
 /// takes no score, and the first such failure comes with the rest.
 fn wanted_scores(
     entries: &[Scored],
     marked: &[(ExecutionId, identity::Identity)],
-    wrappers: &Wrappers,
+    keeps_floor: impl Fn(&identity::Identity) -> bool,
     floor: i16,
 ) -> (Vec<(Found, i16)>, Option<anyhow::Error>) {
     let mut by_execution: HashMap<&ExecutionId, Vec<&identity::Identity>> = HashMap::new();
@@ -217,10 +222,8 @@ fn wanted_scores(
             Reach::ChildTree => child_tree(execution),
             _ => Vec::new(),
         };
-        let worker =
-            |process: &identity::Identity| wrappers.contains(&(process.pid, process.birth.clone()));
         for process in marked.map(|process| (*process).clone()).chain(below) {
-            let score = if worker(&process) { floor } else { score };
+            let score = if keeps_floor(&process) { floor } else { score };
             wanted.insert(process.pid, (Found::Marked(process), score));
         }
         let job = matches!(entry.reach, Reach::JobScope);

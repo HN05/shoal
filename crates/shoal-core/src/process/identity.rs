@@ -191,6 +191,19 @@ pub async fn exited(identity: &Identity, interval: Duration) {
     }
 }
 
+/// Programs serving terminal sessions, which hold almost no memory of their
+/// own and whose sessions outlive what started them.
+const TERMINAL_SERVERS: [&str; 5] = ["zmx", "tmux", "zellij", "screen", "herdr"];
+
+pub(crate) fn serves_terminals(program: &std::path::Path) -> bool {
+    (program.file_name().and_then(OsStr::to_str))
+        .is_some_and(|name| TERMINAL_SERVERS.contains(&name))
+}
+
+pub fn runs_terminal_server(process: &Identity) -> bool {
+    executable(process.pid).is_some_and(|program| serves_terminals(&program))
+}
+
 pub fn parent_of(identity: &Identity) -> Option<u32> {
     if !alive(identity).unwrap_or(false) {
         return None;

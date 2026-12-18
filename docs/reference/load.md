@@ -197,10 +197,12 @@ On Linux the kernel's OOM killer follows the stop order. The daemon sets the
   The kernel adds a thousandth of RAM and swap per point, so a process
   holding a tenth of them more than another goes first wherever it is in the
   order.
-- An entry's processes are those that carry its execution's identity, short of
-  its wrapper. A CI job's are every process of the scope its runner runs in,
-  a `shoal run` command's also every process below its command, and a seed
-  build's those of its running step's process group.
+- An entry's processes are those that carry its execution's identity. A CI
+  job's are every process of the scope its runner runs in, a `shoal run`
+  command's also every process below its command, and a seed build's those of
+  its running step's process group.
+- Wrappers and terminal servers, such as `zellij` and `zmx`, keep the
+  daemon's score, except in a CI job's scope or a seed build's step.
 - A command a wrapper starts begins at 800, so what it starts scores above
   Shoal's own processes before the daemon places it. Every Git process
   Shoal starts, including the daemon's, moves to 800 as it starts.

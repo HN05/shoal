@@ -375,6 +375,11 @@ A command's processes are those of its execution and every process below its
 child, so a `shoal run` inside it takes its place too. A seed build's are those
 of its running step's process group.
 
+Terminal servers, such as `zellij` and `zmx`, among an execution's processes
+keep the floor, as wrappers do. Killing one frees almost nothing and ends the
+sessions it serves. A CI job's scope and a seed build's step take their
+entry's score whole.
+
 The kernel kills a CI job's scope whole. A job that loses a process fails
 anyway, so killing all of it frees all its memory.
 

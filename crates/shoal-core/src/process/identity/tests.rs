@@ -1007,3 +1007,26 @@ fn a_tree_lists_each_process_after_its_parent() {
     assert!(at(5) < at(7) && at(6).is_some(), "{order:?}");
     assert_eq!(at(9), None, "{order:?}");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_process_counts_as_a_terminal_server_by_the_program_it_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = dir.path().join("zmx");
+    std::fs::copy("/bin/sleep", &server).unwrap();
+    let mut spawned = [server.as_path(), std::path::Path::new("/bin/sleep")].map(|program| {
+        std::process::Command::new(program)
+            .arg("30")
+            .spawn()
+            .unwrap()
+    });
+    let served = spawned.each_ref().map(|child| {
+        let process = capture(child.id()).unwrap().unwrap();
+        runs_terminal_server(&process)
+    });
+    for child in &mut spawned {
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+    assert_eq!(served, [true, false]);
+}
