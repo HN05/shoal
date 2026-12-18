@@ -480,7 +480,7 @@ async fn failed_cleanup_still_stops_executions_on_critical_space() {
 }
 
 #[tokio::test]
-async fn low_space_warns_running_agents_before_cleanup_starts() {
+async fn space_below_32_gib_warns_running_agents_without_stopping_them() {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
     let repo = manager
@@ -515,11 +515,10 @@ async fn low_space_warns_running_agents_before_cleanup_starts() {
             Duration::ZERO,
         )
         .await;
-    let config = manager.config();
-    let above_warning = config.machine.overload.warning.disk_free_bytes();
+    let at_warning = 32 << 30;
     let mut monitor = Monitor::default();
     monitor
-        .check(&manager, Instant::now(), |_: &Path| Ok(above_warning))
+        .check(&manager, Instant::now(), |_: &Path| Ok(at_warning))
         .await
         .unwrap();
     assert!(
@@ -530,9 +529,8 @@ async fn low_space_warns_running_agents_before_cleanup_starts() {
             .unwrap()
             .is_empty()
     );
-    let low = above_warning - 1;
     monitor
-        .check(&manager, Instant::now(), |_: &Path| Ok(low))
+        .check(&manager, Instant::now(), |_: &Path| Ok(at_warning - 1))
         .await
         .unwrap();
     let messages = manager
@@ -542,10 +540,11 @@ async fn low_space_warns_running_agents_before_cleanup_starts() {
         .unwrap();
     assert_eq!(messages.len(), 1);
     assert!(
-        messages[0].message.contains("10.0 GiB"),
+        messages[0].message.contains("32.0 GiB"),
         "{}",
         messages[0].message
     );
+    assert!(!*execution.stop.borrow());
     // Space above the cleanup threshold removes nothing.
     assert_eq!(manager.spaces.list_workspaces().await.unwrap().len(), 1);
 }

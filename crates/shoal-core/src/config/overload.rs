@@ -199,7 +199,7 @@ impl Default for Disk {
     fn default() -> Self {
         Self {
             enabled: true,
-            reset_free_gib: 20,
+            reset_free_gib: 48,
             cleanup_free_gib: 5,
             stop_free_gib: 2,
         }
@@ -260,7 +260,7 @@ impl Default for Warning {
             memory_stall_percent: Load::default().memory_stall().warning,
             cpu_used_percent: Load::default().cpu_warning(),
             cpu_sustained_seconds: 60,
-            disk_free_gib: 10,
+            disk_free_gib: 32,
             repeat_minutes: 30,
         }
     }
