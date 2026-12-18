@@ -40,6 +40,7 @@ fn job(run: u64, name: &str, trigger: Trigger, spaces: Vec<SpaceId>) -> KnownJob
             commit: "abc".into(),
             trigger,
             reference: None,
+            fork: false,
         },
         space_ids: spaces,
         default_branch: false,
