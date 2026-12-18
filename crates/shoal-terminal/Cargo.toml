@@ -36,4 +36,5 @@ tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "proce
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }
+shoal-rex = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }

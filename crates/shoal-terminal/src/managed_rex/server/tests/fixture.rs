@@ -12,7 +12,11 @@ use tokio::process::Command;
 
 use crate::{
     env::Environment,
-    managed_rex::{PROGRAM, release, server::Endpoint, stage},
+    managed_rex::{
+        Action, PROGRAM, Server, release,
+        server::{Endpoint, connect_with},
+        stage,
+    },
 };
 
 /// An environment whose `REX_SERVER` points elsewhere, which the server must not inherit.
@@ -23,6 +27,27 @@ pub(super) fn environment(root: &Path) -> Environment {
         ("SHELL", "/bin/sh".as_ref()),
         ("REX_SERVER", "/personal".as_ref()),
     ])
+}
+
+/// Starts the server from `binary`, or reuses the one that runs for `state`, and returns its API
+/// revision.
+pub(super) async fn start(
+    state: &Path,
+    binary: &Path,
+    env: &Environment,
+) -> Result<(Endpoint, u64)> {
+    connect_with(state, env, async |server| {
+        Ok(match server {
+            Server::Stopped => Action::Start {
+                binary: binary.to_owned(),
+                staging_error: None,
+            },
+            Server::Running { .. } => Action::Reuse {
+                staging_error: None,
+            },
+        })
+    })
+    .await
 }
 
 pub(super) struct Disposable<'a>(pub &'a Endpoint);

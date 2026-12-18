@@ -48,12 +48,15 @@ packages whose macOS code it changes. A change to the Python package runs its
 tests, on the Python 3.9 that macOS ships, the oldest it supports. A dispatch
 runs everything.
 
-When the macOS job tests `shoal-terminal`, it sets
-`SHOAL_TEST_REX_ARCHIVE=download`. The disposable server test installs the
-pinned disk image in a temporary directory, checks the bundle with
-`codesign --verify --strict` and launches the server. For an offline run,
-set the variable to the path of the pinned disk image or Linux archive.
-With the variable unset the test copies a local Rex installation if available.
+The `rust` and macOS jobs set `SHOAL_TEST_REX_ARCHIVE=download`, so the
+`shoal-terminal` tests of the dedicated Rex server and its native client run
+against the pinned release on Linux and macOS. Each test installs the pinned
+archive or disk image in a temporary directory and launches the server. The
+disposable server test also checks the macOS bundle with `codesign --verify
+--strict`. For an offline run, set the variable to the path of the pinned disk
+image or Linux archive. With the variable unset, the tests copy a local Rex
+installation if available, and the client test skips a release that speaks
+another API revision.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
 [space states](design/states.md#the-spec) describes, on the Docker runner,

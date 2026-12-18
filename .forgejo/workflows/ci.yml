@@ -105,6 +105,7 @@ jobs:
       PR_BASE: ${{ github.event.pull_request.base.sha }}
       # Builds as the seed did (docs/ci.md#shoal-runners).
       CARGO_INCREMENTAL: "1"
+      SHOAL_TEST_REX_ARCHIVE: download
     steps:
       - name: Toolchain
         run: .forgejo/scripts/check-toolchain.sh

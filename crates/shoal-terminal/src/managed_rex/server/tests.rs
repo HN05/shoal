@@ -1,3 +1,4 @@
+mod client;
 mod fixture;
 
 use super::*;
