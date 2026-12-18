@@ -8,7 +8,7 @@ use shoal_protocol::{
 
 use crate::{
     declaration::{Declaration, Effect, Method, Notification},
-    failures::{Failure, Refused, session::NO_SUBSCRIPTION},
+    failures::{Failure, Refused, SessionCode},
     session::Context,
 };
 
@@ -120,7 +120,7 @@ impl Method for Unsubscribe {
         }
         let message = format!("this connection has no subscription {}", self.subscription);
         Err(Refused {
-            code: NO_SUBSCRIPTION,
+            code: SessionCode::NoSubscription,
             message,
         }
         .into())

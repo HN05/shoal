@@ -17,7 +17,7 @@ use shoal_protocol::{
 
 use crate::{
     declaration::{Declaration, Effect, Method},
-    failures::{Refused, session::INVALID_TARGET},
+    failures::{Refused, SessionCode},
     session::Context,
 };
 
@@ -351,7 +351,7 @@ impl Method for AwaitPost {
         let ThreadNumber::Full(number) = self.thread.0 else {
             let message = "name the thread with its space, such as s12/t3".into();
             return Err(Refused {
-                code: INVALID_TARGET,
+                code: SessionCode::InvalidTarget,
                 message,
             }
             .into());

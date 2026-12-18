@@ -1,6 +1,6 @@
 //! How a failed call answers: the shared application error, whose `data`
 //! names the failure's code and carries the details a client acts on.
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Serialize;
 use shoal_protocol::{
     approvals::{Asking, DecisionStatus, OutsideReach, Undecided},
@@ -16,6 +16,7 @@ pub struct Failure {
     /// `scope_denied`, `approval_pending` or `approval_denied` for an
     /// approval the call waits on, `held` for a request the hub holds, or
     /// a code of the session itself, such as `protocol_mismatch`.
+    #[schemars(schema_with = "failure_codes")]
     pub code: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<Details>,
@@ -41,7 +42,7 @@ pub enum Details {
 /// subscription that does not run.
 #[derive(Debug)]
 pub struct Refused {
-    pub code: &'static str,
+    pub code: SessionCode,
     pub message: String,
 }
 
@@ -53,13 +54,56 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// Session failures that no daemon reports.
-pub mod session {
-    pub const PROTOCOL_MISMATCH: &str = "protocol_mismatch";
-    pub const ALREADY_INITIALIZED: &str = "already_initialized";
-    pub const NOT_INITIALIZED: &str = "not_initialized";
-    pub const NO_SUBSCRIPTION: &str = "no_subscription";
-    pub const INVALID_TARGET: &str = "invalid_target";
+/// Declares [`SessionCode`], each with its spelling, and its `ALL`.
+macro_rules! session_codes {
+    ($($variant:ident => $code:literal,)*) => {
+        /// A failure of the session's own, which no daemon reports.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum SessionCode {
+            $($variant,)*
+        }
+
+        impl SessionCode {
+            pub const ALL: &[Self] = &[$(Self::$variant),*];
+
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $code,)*
+                }
+            }
+        }
+    };
+}
+
+session_codes! {
+    ProtocolMismatch => "protocol_mismatch",
+    AlreadyInitialized => "already_initialized",
+    NotInitialized => "not_initialized",
+    NoSubscription => "no_subscription",
+    InvalidTarget => "invalid_target",
+}
+
+/// An approval the call waits on, which no daemon refusal names.
+pub const APPROVAL_PENDING: &str = "approval_pending";
+/// A request the hub holds for an offline machine.
+pub const HELD: &str = "held";
+
+/// The schema of a failure's code: every code a daemon refusal, a wait or
+/// the session gives.
+fn failure_codes(generator: &mut SchemaGenerator) -> Schema {
+    // The first branch of `ErrorCode`'s open enum lists its known codes.
+    let refusals = ErrorCode::json_schema(generator).to_value();
+    let known = refusals["anyOf"][0]["enum"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mut codes: Vec<&str> = (known.iter().filter_map(serde_json::Value::as_str))
+        .chain([APPROVAL_PENDING, HELD])
+        .chain(SessionCode::ALL.iter().map(|code| code.as_str()))
+        .collect();
+    codes.sort_unstable();
+    codes.dedup();
+    json_schema!({ "type": "string", "enum": codes })
 }
 
 impl Failure {
@@ -72,22 +116,28 @@ impl Failure {
 
     pub fn of(error: &anyhow::Error) -> Self {
         if let Some(refused) = error.downcast_ref::<Refused>() {
-            return Self::new(refused.code, None);
+            return Self::new(refused.code.as_str(), None);
         }
         if let Some(remote) = error.downcast_ref::<RemoteError>() {
-            return Self::new(remote.code.to_string(), None);
+            // The schema lists the known codes, so a code this release does
+            // not know reads as the failure without a more specific code.
+            let code = match &remote.code {
+                ErrorCode::Unknown(_) => ErrorCode::OperationFailed,
+                known => known.clone(),
+            };
+            return Self::new(code.to_string(), None);
         }
         if let Some(Undecided(request)) = error.downcast_ref::<Undecided>() {
             let code = match request.status {
                 DecisionStatus::Denied => ErrorCode::ApprovalDenied.to_string(),
-                _ => "approval_pending".into(),
+                _ => APPROVAL_PENDING.into(),
             };
             let request = request.clone();
             return Self::new(code, Some(Details::Approval { request }));
         }
         if let Some(queued) = error.downcast_ref::<Queued>() {
             let held = queued.clone();
-            return Self::new("held", Some(Details::Held { held }));
+            return Self::new(HELD, Some(Details::Held { held }));
         }
         if let Some(outside) = error.downcast_ref::<OutsideReach>() {
             let asking = outside.asking.clone();

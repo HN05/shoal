@@ -20,7 +20,7 @@ use crate::{
     PROTOCOL,
     catalog::Catalog,
     declaration::{Effect, Method, Visit},
-    failures::{self, Details, Failure},
+    failures::{Details, Failure, SessionCode},
     framing,
     lifecycle::{Initialize, Initialized},
     messages::{ErrorObject, Id, Incoming, Outcome, Outgoing, Params, codes},
@@ -266,7 +266,7 @@ impl<D: Daemon + Clone + Send + Sync + 'static> Session<D> {
         }
         if !self.initialized {
             let message = format!("send {INITIALIZE} before any other request");
-            let failure = Failure::new(failures::session::NOT_INITIALIZED, None);
+            let failure = Failure::new(SessionCode::NotInitialized.as_str(), None);
             let mut error = self.connection.error(failure, message);
             error.code = codes::SERVER_NOT_INITIALIZED;
             return Err(error);
@@ -324,7 +324,7 @@ impl<D: Daemon + Clone + Send + Sync + 'static> Session<D> {
     fn initialize(&mut self, params: Map<String, Value>) -> Result<Initialized, ErrorObject> {
         if self.initialized {
             let message = "this connection is initialized; open another to initialize again";
-            let failure = Failure::new(failures::session::ALREADY_INITIALIZED, None);
+            let failure = Failure::new(SessionCode::AlreadyInitialized.as_str(), None);
             let mut error = self.connection.error(failure, message);
             error.code = codes::INVALID_REQUEST;
             return Err(error);
@@ -341,7 +341,7 @@ impl<D: Daemon + Clone + Send + Sync + 'static> Session<D> {
                 client: initialize.protocol,
                 server: PROTOCOL.into(),
             };
-            let failure = Failure::new(failures::session::PROTOCOL_MISMATCH, Some(details));
+            let failure = Failure::new(SessionCode::ProtocolMismatch.as_str(), Some(details));
             return Err(self.connection.error(failure, message));
         }
         self.initialized = true;
