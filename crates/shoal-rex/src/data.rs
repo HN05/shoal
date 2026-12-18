@@ -147,6 +147,7 @@ fn recovery_delays(retention: Duration) -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_millis(50))
         .with_max_delay(Duration::from_secs(2))
+        .with_jitter()
         .without_max_times()
         .with_total_delay(Some(retention))
 }
