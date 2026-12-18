@@ -102,8 +102,8 @@ A kind without a number names a set. After an entity and `/`, it is the set
 one step away: `m1/s` is the spaces on machine 1, and `i42/s` the spaces
 that work issue 42. Alone, it is every entity of its kind that the caller
 reads, or for a kind an owner numbers, the owner's in the space a command
-acts in: `pr` is the open PRs of that space's repository. A chain of several
-steps is refused. `shoal-selectors` holds the closed table of steps:
+acts in: `pr` is the open PRs of that space's repository. `shoal-selectors`
+holds the closed table of steps:
 
 | From | `/s` | `/m` | `/r` | `/pr` | `/i` | `/ci` | `/t` | `/a` |
 |---|---|---|---|---|---|---|---|---|
@@ -138,6 +138,32 @@ default filter, which an explicit one replaces: `r12/pr` is `r12/pr:open`,
 `r12/ci` is `r12/ci:queued,running`, and `r12/pr:merged` reaches past the
 default.
 
+### Chains and hierarchies
+
+Steps chain, each mapping the set before it to a set: `m1/s:-done/pr/ci` is
+the runs of the PRs that the spaces on machine 1 that are not done link. Each
+step takes its own filters, and only an entity starts a chain, so
+`m1/s/pr42` is refused. A step the table marks "via spaces" passes through
+spaces as a shortcut: `m1/pr` is `m1/s/pr`.
+
+Spaces, issues and PRs each have a hierarchy: the space tree, an issue's
+sub-issues, and the PRs stacked on a PR, whose base is the PR's head branch.
+`A//k` is `A/k` and the children of each member, recursively: `s3//s` is every
+space below space 3 and `i42//i:open` the open sub-issues of issue 42 at any
+depth. `..` goes up from each member to its parent: a space's parent space,
+the issues whose sub-issue an issue is, and the open PR of the repository
+whose head branch a PR bases on. Both are refused for a kind without a
+hierarchy, such as `m1//m`. A hierarchy's records may loop, as sub-issue
+sections can, so `//` steps from each member once. A step's filters apply
+after its recursion, so `s3//s:blocked` reaches blocked spaces below ones that
+are not.
+
+The issue hierarchy is the forge's, read on each step with no copy kept, as
+[the forge design](forge.md#sub-issues) says. A step or filter that needs the
+forge of a repository only other machines register refuses an entity named in
+the selector. It leaves out only the member an earlier step reached there,
+with a note, and keeps the rest.
+
 Several selectors given together name one set, each entity once. A set
 lists by kind, then by owner, then by number, highest first. For issues,
 PRs, CI runs and threads, whose numbers only grow, that is newest first;
@@ -150,8 +176,8 @@ members.
 
 The daemon resolves a set through `shoal-resolver`, which checks that the
 caller reads each entity it steps from and keeps only spaces, threads and
-alerts the caller reads. Spaces on other machines come from the hub's
-directory, which lists each one's assigned and opened issues and PRs, open
+alerts the caller reads, at every step of a chain. Spaces on other machines
+come from the hub's directory, which lists each one's assigned and opened issues and PRs, open
 threads and pending approval requests; a set through them holds those
 alone. Only a machine that registers a repository reads its forge, so
 a step that reads the forge of a repository registered only on other

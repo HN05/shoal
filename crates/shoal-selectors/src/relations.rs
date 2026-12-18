@@ -166,6 +166,17 @@ impl Relation {
 }
 
 impl Kind {
+    /// The relation to an entity's children in its kind's hierarchy, which
+    /// `//` follows down and `..` up; none for a kind without one.
+    pub const fn children(self) -> Option<Relation> {
+        match self {
+            Self::Space => Some(Relation::Children),
+            Self::Issue => Some(Relation::SubIssues),
+            Self::Pr => Some(Relation::StackedPrs),
+            _ => None,
+        }
+    }
+
     pub fn steps(self) -> Vec<Self> {
         (Relation::ALL.into_iter())
             .filter(|relation| relation.step().0 == self)

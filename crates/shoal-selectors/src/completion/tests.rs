@@ -42,11 +42,45 @@ fn a_word_goes_on_after_its_last_owner_or_filter_separator() {
     };
     assert_eq!(Typing::of("m1/s:"), filter(Kind::Space, "m1/s:"));
     assert_eq!(Typing::of("pr:open,-dr"), filter(Kind::Pr, "pr:open,-"));
+    assert_eq!(
+        Typing::of("m1/s:-done/pr:o"),
+        filter(Kind::Pr, "m1/s:-done/pr:")
+    );
 }
 
 #[test]
-fn a_chain_a_filtered_entity_and_an_unknown_owner_complete_nothing() {
-    for word in ["m1/s/", "s12:", "x9/", "./"] {
+fn a_set_goes_on_with_each_step_toward_the_positions_kinds_down_and_up() {
+    let step = Typing::Step {
+        kind: Kind::Space,
+        head: "m1/s:-done".into(),
+    };
+    assert_eq!(Typing::of("m1/s:-done/"), step);
+    assert_eq!(Typing::of("m1/s:-done//"), step);
+    let steps = texts(SPACES, "m1/s/");
+    for word in ["m1/s/s", "m1/s//s", "m1/s/..", "m1/s/pr", "m1/s//pr"] {
+        assert!(steps.contains(&word.to_owned()), "{word}: {steps:?}");
+    }
+    assert!(!steps.contains(&"m1/s//m".to_owned()), "{steps:?}");
+    assert!(SPACES.numbered(&Typing::of("m1/s/")).is_empty());
+}
+
+#[test]
+fn an_entity_goes_on_with_middle_steps_down_and_up() {
+    let steps = texts(SPACES, "i42/");
+    for word in ["i42/s", "i42/i", "i42//i", "i42/.."] {
+        assert!(steps.contains(&word.to_owned()), "{word}: {steps:?}");
+    }
+    let down = texts(SPACES, "i42//");
+    for word in ["i42//i", "i42//s"] {
+        assert!(down.contains(&word.to_owned()), "{word}: {down:?}");
+    }
+    let up = texts(SPACES, "s6/");
+    assert!(up.contains(&"s6/..".to_owned()), "{up:?}");
+}
+
+#[test]
+fn a_filtered_entity_and_an_unknown_owner_complete_nothing() {
+    for word in ["s12:", "x9/", "./"] {
         assert_eq!(Typing::of(word), Typing::Nothing, "{word}");
     }
 }
@@ -61,7 +95,10 @@ fn a_position_taking_sets_offers_each_kind_a_step_leads_to_alone() {
 
 #[test]
 fn an_owner_goes_on_with_the_steps_to_kinds_the_position_takes() {
-    assert_eq!(texts(SPACES, "m1/"), ["m1/s"]);
+    let steps = texts(SPACES, "m1/");
+    for word in ["m1/s", "m1//s"] {
+        assert!(steps.contains(&word.to_owned()), "{word}: {steps:?}");
+    }
     let steps = texts(STATUS, "i42/");
     assert!(steps.contains(&"i42/s".to_owned()), "{steps:?}");
     assert!(!steps.contains(&"i42/ci".to_owned()), "{steps:?}");

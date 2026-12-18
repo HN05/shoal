@@ -24,7 +24,13 @@ pub enum Refusal {
         kind: Kind,
         owner: Option<Kind>,
     },
+    /// An entity after a step: a chain starts at one entity.
     Chain(String),
+    /// `//` or `..` on a kind without a hierarchy.
+    Hierarchy {
+        text: String,
+        kind: Kind,
+    },
     /// A post or review after no entity of the kinds it follows.
     Within {
         text: String,
@@ -168,7 +174,13 @@ impl fmt::Display for Refusal {
             }
             Self::Chain(text) => write!(
                 f,
-                "`{text}` has more than one `/`: name one entity, at most after its owner, such as r12/ci2765, or one step to a set, such as m1/s"
+                "`{text}` names an entity where only a step to a set may follow: name one entity, at most after its owner, such as r12/ci2765, then steps to sets, such as m1/s/pr"
+            ),
+            Self::Hierarchy { text, kind } => write!(
+                f,
+                "`{text}`: {} {} has no hierarchy for `//` or `..` to follow; spaces, issues and PRs do",
+                article(kind.noun()),
+                kind.noun()
             ),
             Self::Step { text, from, to } => match from.steps().as_slice() {
                 [] => write!(

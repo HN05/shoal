@@ -58,7 +58,12 @@ A kind without a number names a set one step away: `m1/s` is the spaces on
 machine 1, `s3/s` the spaces below space 3, `i42/s` the spaces working issue
 42, `r12/pr` the open PRs of repository 12. Alone, a kind is every one you
 read, or your repository's or space's: `pr`, `t`. `:` filters by state, `-`
-negates, `,` keeps either: `m1/s:-done`, `r12/pr:failing,pending`.
+negates, `,` keeps either: `m1/s:-done`, `r12/pr:failing,pending`. Steps
+chain, each from the set before it: `m1/s:-done/pr` is the PRs of the spaces
+on machine 1 that are not done, and `m1/pr` is `m1/s/pr`, through every space.
+`//` also takes the children of each, recursively, and `..` goes up: `s3//s`
+is the whole tree below space 3, `i42//i` issue 42's sub-issues at any depth,
+`pr42//pr` the PRs stacked on PR 42, and `i42/..` its parent issue.
 `shoal status <set>`, or one entity of any kind, prints one
 status line per entity, such as `pr42  Fix login  open · checks passed`, 20 at
 a time; `--after` names where the next page starts. `shoal view s12` shows an

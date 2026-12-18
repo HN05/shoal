@@ -78,6 +78,37 @@ async fn machines_reach_what_their_spaces_link() {
 }
 
 #[tokio::test]
+async fn each_step_of_a_chain_steps_from_every_member_before_it() {
+    assert_eq!(named(&["m1/s/pr"]).await, "r12/pr42");
+    assert_eq!(named(&["m1/pr/ci"]).await, "r12/ci2765");
+    assert_eq!(named(&["m1/s:-blocked/s:done"]).await, "s5");
+    assert_eq!(named(&["r12/pr/s/m"]).await, "m1");
+}
+
+#[tokio::test]
+async fn down_and_up_follow_the_space_tree_the_caller_reads() {
+    assert_eq!(named(&["m1//s"]).await, "s6 s5 s3");
+    assert_eq!(named(&["m1//s:done"]).await, "s5");
+    assert_eq!(named(&["s6/.."]).await, "s3");
+    assert_eq!(named(&["s3/s/.."]).await, "s3");
+    assert_eq!(named(&["s3/.."]).await, "");
+}
+
+#[tokio::test]
+async fn down_and_up_follow_sub_issues_until_their_records_loop() {
+    assert_eq!(named(&["r12/i7//i"]).await, "r12/i10 r12/i9 r12/i8 r12/i7");
+    assert_eq!(named(&["r12/i7//i:open"]).await, "r12/i10 r12/i8 r12/i7");
+    assert_eq!(named(&["r12/i10/../.."]).await, "r12/i7");
+}
+
+#[tokio::test]
+async fn down_and_up_follow_stacked_prs_of_the_repository() {
+    assert_eq!(named(&["r12/pr42//pr"]).await, "r12/pr43");
+    assert_eq!(named(&["r12/pr43/.."]).await, "r12/pr42");
+    assert_eq!(named(&["r12/pr42/.."]).await, "");
+}
+
+#[tokio::test]
 async fn a_kind_alone_takes_its_owner_from_the_context_and_reads_without_it() {
     let members = members_in(Some("three"), &["pr"], Page::default()).await;
     assert_eq!(shown(&members.unwrap()), "pr44 pr43 pr42");
@@ -169,6 +200,36 @@ async fn a_repository_only_another_machine_registers_steps_from_the_hub() {
     assert!(
         refused.contains("registered on another machine"),
         "{refused}"
+    );
+}
+
+#[tokio::test]
+async fn a_chain_leaves_out_members_whose_forge_only_another_machine_reads() {
+    let members = members_in(None, &["m2/i/i"], Page::default())
+        .await
+        .unwrap();
+    assert_eq!(shown(&members), "r12/i9 r12/i8");
+    assert!(
+        members
+            .partial
+            .iter()
+            .any(|note| note.contains("r9 is registered on another machine")),
+        "{:?}",
+        members.partial
+    );
+}
+
+#[tokio::test]
+async fn a_filter_leaves_out_only_the_members_whose_forge_another_machine_reads() {
+    let members = members_in(None, &["r12/i11/i:open"], Page::default())
+        .await
+        .unwrap();
+    assert_eq!(shown(&members), "r12/i8");
+    assert!(
+        (members.partial.iter()).any(|note| note.contains("r9 is registered on another machine")
+            && note.contains("site/issues/3")),
+        "{:?}",
+        members.partial
     );
 }
 

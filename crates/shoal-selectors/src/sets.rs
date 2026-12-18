@@ -7,11 +7,41 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{Filters, Kind, Refusal, Relation, Selector};
 
+/// A chain of steps, each from the set before it: `m1/s:-done/pr` is the
+/// PRs of the spaces on machine 1 that are not done. Without an entity to
+/// start from, the first step is a kind alone, such as `pr`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Set {
     from: Option<Selector>,
-    kind: Kind,
+    steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Step {
+    way: Way,
     filters: Option<Filters>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Way {
+    /// `/k`: the entities of kind `k` one relation away.
+    To(Kind),
+    /// `//k`: those, and the children of each in `k`'s hierarchy,
+    /// recursively.
+    Down(Kind),
+    /// `/..`: the parent of each in its kind's hierarchy.
+    Up,
+}
+
+/// A step as it resolves: the kind it leads to, the relation it takes,
+/// if any, and the filters its result keeps, its relation's default
+/// where it names none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Walk {
+    pub way: Way,
+    pub kind: Kind,
+    pub relation: Option<Relation>,
+    pub filters: Option<Filters>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -27,8 +57,10 @@ impl Set {
         Relation::between(from.kind(), kind)?;
         Some(Self {
             from: Some(from),
-            kind,
-            filters: None,
+            steps: vec![Step {
+                way: Way::To(kind),
+                filters: None,
+            }],
         })
     }
 
@@ -37,53 +69,142 @@ impl Set {
     }
 
     pub fn kind(&self) -> Kind {
-        self.kind
+        let last = self.walk().pop();
+        last.expect("a set takes at least one step").kind
     }
 
-    pub fn relation(&self) -> Option<Relation> {
-        let from = self.from?;
-        Relation::between(from.kind(), self.kind)
+    /// Each step in order, with the kind it leads to and its relation.
+    pub fn walk(&self) -> Vec<Walk> {
+        let mut from = self.from.map(|from| from.kind());
+        let mut walked = Vec::with_capacity(self.steps.len());
+        for step in &self.steps {
+            let kind = match step.way {
+                Way::To(kind) | Way::Down(kind) => kind,
+                Way::Up => from.expect("`..` follows a kind"),
+            };
+            let relation = match step.way {
+                Way::To(kind) | Way::Down(kind) => {
+                    from.and_then(|from| Relation::between(from, kind))
+                }
+                Way::Up => None,
+            };
+            let filters = (step.filters.clone())
+                .or_else(|| defaulting(from, kind, relation)?.default_filters());
+            walked.push(Walk {
+                way: step.way,
+                kind,
+                relation,
+                filters,
+            });
+            from = Some(kind);
+        }
+        walked
     }
+}
 
-    pub fn filters(&self) -> Option<Filters> {
-        (self.filters.clone()).or_else(|| self.relation()?.default_filters())
+/// The relation whose default filters a step takes: its own, else, for a
+/// kind alone, the one from the owner the context supplies.
+fn defaulting(from: Option<Kind>, kind: Kind, relation: Option<Relation>) -> Option<Relation> {
+    match from {
+        Some(_) => relation,
+        None => Relation::between(kind.owner()?, kind),
     }
 }
 
 impl Query {
     pub fn parse(text: &str) -> Result<Self, Refusal> {
-        let (head, filters) = match text.split_once(':') {
-            Some((head, filters)) => (head, Some(filters)),
-            None => (text, None),
-        };
-        let (from, last) = match head.rsplit_once('/') {
-            Some((from, last)) => (Some(from), last),
-            None => (None, head),
-        };
-        if last.is_empty() || !last.bytes().all(|byte| byte.is_ascii_alphabetic()) {
-            return match filters {
-                Some(_) => Err(Refusal::FilteredOne(text.to_owned())),
-                None => Selector::parse(head).map(Self::One),
+        let segments: Vec<&str> = text.split('/').collect();
+        let Some(at) = segments.iter().position(|segment| starts_steps(segment)) else {
+            return match text.contains(':') {
+                true => Err(Refusal::FilteredOne(text.to_owned())),
+                false => Selector::parse(text).map(Self::One),
             };
-        }
-        let kind = set_kind(text, last)?;
-        let from = match from {
-            None => None,
-            Some(from) => Some(step_from(text, from, kind)?),
         };
-        let filters = (filters.map(|filters| Filters::parse(text, kind, filters))).transpose()?;
-        Ok(Self::Set(Set {
-            from,
-            kind,
-            filters,
-        }))
+        let from = match at {
+            0 => None,
+            at => Some(chain_start(text, &segments[..at].join("/"))?),
+        };
+        let steps = steps(text, from.map(|from| from.kind()), &segments[at..])?;
+        Ok(Self::Set(Set { from, steps }))
     }
 
     pub fn kind(&self) -> Kind {
         match self {
             Self::One(selector) => selector.kind(),
-            Self::Set(set) => set.kind,
+            Self::Set(set) => set.kind(),
         }
+    }
+}
+
+/// Whether `segment` is a step rather than part of an entity's selector:
+/// a kind alone, `..`, or the empty segment of `//`.
+fn starts_steps(segment: &str) -> bool {
+    let head = segment.split_once(':').map_or(segment, |(head, _)| head);
+    head.is_empty() || head == UP || head.bytes().all(|byte| byte.is_ascii_alphabetic())
+}
+
+const UP: &str = "..";
+
+fn chain_start(text: &str, from: &str) -> Result<Selector, Refusal> {
+    if from.contains(':') {
+        return Err(Refusal::FilteredOne(text.to_owned()));
+    }
+    Selector::parse(from)
+}
+
+fn steps(text: &str, mut from: Option<Kind>, segments: &[&str]) -> Result<Vec<Step>, Refusal> {
+    let malformed = || Refusal::Malformed(text.to_owned());
+    let mut steps = Vec::new();
+    let mut down = false;
+    for segment in segments {
+        if segment.is_empty() {
+            if down || from.is_none() {
+                return Err(malformed());
+            }
+            down = true;
+            continue;
+        }
+        let (head, filters) = match segment.split_once(':') {
+            Some((head, filters)) => (head, Some(filters)),
+            None => (*segment, None),
+        };
+        let (way, kind) = match head {
+            UP => {
+                let kind = from.filter(|_| !down).ok_or_else(malformed)?;
+                (Way::Up, hierarchical(text, kind)?)
+            }
+            "" => return Err(malformed()),
+            letters if starts_steps(letters) => {
+                let kind = set_kind(text, letters)?;
+                let way = match down {
+                    true => Way::Down(hierarchical(text, kind)?),
+                    false => Way::To(kind),
+                };
+                if let Some(from) = from {
+                    stepped(text, from, kind)?;
+                }
+                (way, kind)
+            }
+            _ => return Err(Refusal::Chain(text.to_owned())),
+        };
+        let filters = (filters.map(|filters| Filters::parse(text, kind, filters))).transpose()?;
+        steps.push(Step { way, filters });
+        from = Some(kind);
+        down = false;
+    }
+    match down {
+        true => Err(malformed()),
+        false => Ok(steps),
+    }
+}
+
+fn hierarchical(text: &str, kind: Kind) -> Result<Kind, Refusal> {
+    match kind.children() {
+        Some(_) => Ok(kind),
+        None => Err(Refusal::Hierarchy {
+            text: text.to_owned(),
+            kind,
+        }),
     }
 }
 
@@ -113,32 +234,33 @@ fn set_kind(text: &str, letters: &str) -> Result<Kind, Refusal> {
     }
 }
 
-fn step_from(text: &str, from: &str, kind: Kind) -> Result<Selector, Refusal> {
-    let selector = match Selector::parse(from) {
-        Ok(selector) => selector,
-        Err(_) if from.contains('/') => return Err(Refusal::Chain(text.to_owned())),
-        Err(refusal) => return Err(refusal),
-    };
-    match Relation::between(selector.kind(), kind) {
-        Some(_) => Ok(selector),
-        None => Err(Refusal::Step {
-            text: text.to_owned(),
-            from: selector.kind(),
-            to: kind,
-        }),
-    }
+fn stepped(text: &str, from: Kind, kind: Kind) -> Result<Relation, Refusal> {
+    Relation::between(from, kind).ok_or_else(|| Refusal::Step {
+        text: text.to_owned(),
+        from,
+        to: kind,
+    })
 }
 
 impl fmt::Display for Set {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(from) = self.from {
-            write!(f, "{from}/")?;
+            write!(f, "{from}")?;
         }
-        f.write_str(self.kind.prefix())?;
-        match &self.filters {
-            Some(filters) => write!(f, "{filters}"),
-            None => Ok(()),
+        for (at, step) in self.steps.iter().enumerate() {
+            if at > 0 || self.from.is_some() {
+                f.write_str("/")?;
+            }
+            match step.way {
+                Way::To(kind) => f.write_str(kind.prefix())?,
+                Way::Down(kind) => write!(f, "/{}", kind.prefix())?,
+                Way::Up => f.write_str(UP)?,
+            }
+            if let Some(filters) = &step.filters {
+                write!(f, "{filters}")?;
+            }
         }
+        Ok(())
     }
 }
 

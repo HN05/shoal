@@ -1,6 +1,7 @@
 //! The selector language, which names one of Shoal's entities by a prefix
-//! and a number, such as `s12` or `r12/ci2765`, a set one step away, such
-//! as `m1/s:-done`, or the current one, such as `.` or `s.`.
+//! and a number, such as `s12` or `r12/ci2765`, a set through a chain of
+//! steps, such as `m1/s:-done/pr` or `i42//i`, or the current one, such as
+//! `.` or `s.`.
 //! `docs/design/cli.md` states the grammar.
 
 mod completion;
@@ -27,4 +28,4 @@ pub use sections::{Section, Shown, Viewed};
 pub use selectors::{
     Conversation, PostItem, RepositoryItem, ReviewItem, Reviewed, Selector, SpaceItem,
 };
-pub use sets::{Query, Set};
+pub use sets::{Query, Set, Walk, Way};

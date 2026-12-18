@@ -22,10 +22,12 @@ pub enum Typing {
     /// What follows `owner/`: an item the owner numbers, a step from it or
     /// one of its sections.
     After(Selector),
+    /// What follows `head/`, a set of `kind`: a further step.
+    Step { kind: Kind, head: String },
     /// A filter of a set of `kind`, after `head`, which ends in the `:` or
     /// `,` before it, and in `-` for a negated one.
     Filter { kind: Kind, head: String },
-    /// Nothing completes, such as after a chain of steps.
+    /// Nothing completes, such as after a filtered entity.
     Nothing,
 }
 
@@ -38,7 +40,7 @@ pub struct Word {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Names {
-    /// The set of a kind, alone or one step from an owner.
+    /// The set of a kind, alone or a step from an owner or a set.
     Set(Kind),
     Section(Section),
     Filter(Filter),
@@ -46,7 +48,12 @@ pub enum Names {
 
 impl Typing {
     pub fn of(word: &str) -> Self {
-        if let Some((set, _)) = word.split_once(':') {
+        let (head, last) = match word.rsplit_once('/') {
+            Some((head, last)) => (Some(head), last),
+            None => (None, word),
+        };
+        if let Some(colon) = last.find(':') {
+            let set = &word[..word.len() - last.len() + colon];
             return match Query::parse(set) {
                 Ok(Query::Set(set)) => Self::Filter {
                     kind: set.kind(),
@@ -55,12 +62,20 @@ impl Typing {
                 _ => Self::Nothing,
             };
         }
-        match word.rsplit_once('/') {
-            None => Self::Alone,
-            Some((owner, _)) => match Selector::parse(owner) {
-                Ok(owner) => Self::After(owner),
-                Err(_) => Self::Nothing,
+        let Some(head) = head else {
+            return Self::Alone;
+        };
+        // After `//`, a step completes as after `/`, whose words name both.
+        let head = head.strip_suffix('/').unwrap_or(head);
+        if let Ok(owner) = Selector::parse(head) {
+            return Self::After(owner);
+        }
+        match Query::parse(head) {
+            Ok(Query::Set(set)) => Self::Step {
+                kind: set.kind(),
+                head: head.to_owned(),
             },
+            _ => Self::Nothing,
         }
     }
 }
@@ -84,25 +99,63 @@ impl Accepts {
                 .map(|kind| Word::set(kind.prefix().to_owned(), *kind))
                 .collect(),
             Typing::After(owner) => {
-                let steps = (self.kinds.iter())
-                    .filter(|kind| self.sets && Relation::between(owner.kind(), **kind).is_some())
-                    .map(|kind| Word::set(format!("{owner}/{}", kind.prefix()), *kind));
+                let steps = match self.sets {
+                    true => self.steps_from(&owner.to_string(), owner.kind()),
+                    false => Vec::new(),
+                };
                 let sections = (Section::of(owner.kind()).iter())
                     .filter(|_| self.sections)
                     .map(|section| Word {
                         text: format!("{owner}/{section}"),
                         names: Names::Section(*section),
                     });
-                steps.chain(sections).collect()
+                steps.into_iter().chain(sections).collect()
             }
+            Typing::Step { kind, head } if self.sets => self.steps_from(head, *kind),
             Typing::Filter { kind, head } if self.sets => (kind.filters().iter())
                 .map(|filter| Word {
                     text: format!("{head}{filter}"),
                     names: Names::Filter(*filter),
                 })
                 .collect(),
-            Typing::Alone | Typing::Filter { .. } | Typing::Nothing => Vec::new(),
+            Typing::Alone | Typing::Step { .. } | Typing::Filter { .. } | Typing::Nothing => {
+                Vec::new()
+            }
         }
+    }
+
+    /// The steps from `head`, of `kind`, that still lead to a kind taken
+    /// here: to each kind, down its hierarchy with `//`, and up with `..`.
+    fn steps_from(self, head: &str, kind: Kind) -> Vec<Word> {
+        let mut words = Vec::new();
+        for step in kind.steps().into_iter().filter(|step| self.leads(*step)) {
+            words.push(Word::set(format!("{head}/{}", step.prefix()), step));
+            if step.children().is_some() {
+                words.push(Word::set(format!("{head}//{}", step.prefix()), step));
+            }
+        }
+        if kind.children().is_some() && self.leads(kind) {
+            words.push(Word::set(format!("{head}/.."), kind));
+        }
+        words
+    }
+
+    /// Whether a set of `kind`, or steps from it, are of a kind taken here.
+    fn leads(self, kind: Kind) -> bool {
+        let mut reached = vec![kind];
+        let mut at = 0;
+        while let Some(kind) = reached.get(at).copied() {
+            if self.kinds.contains(&kind) {
+                return true;
+            }
+            for step in kind.steps() {
+                if !reached.contains(&step) {
+                    reached.push(step);
+                }
+            }
+            at += 1;
+        }
+        false
     }
 
     /// The kinds whose entities complete `typing` here: all of them alone,
@@ -111,7 +164,7 @@ impl Accepts {
         let owned = |kind: &Kind| match typing {
             Typing::Alone => true,
             Typing::After(owner) => self.owned && kind.owner() == Some(owner.kind()),
-            Typing::Filter { .. } | Typing::Nothing => false,
+            Typing::Step { .. } | Typing::Filter { .. } | Typing::Nothing => false,
         };
         self.kinds.iter().copied().filter(owned).collect()
     }

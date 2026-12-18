@@ -4,17 +4,19 @@ use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Members, Page, Resolved};
-use shoal_selectors::{Kind, Query, Relation, Selector, Set};
+use shoal_selectors::{Kind, Query, Relation, Selector, Set, Walk};
 
 use crate::daemon::Daemon;
 use crate::resolution::{Context, canonical_thread, one};
 use shoal_protocol::refusal::{Reason, Refusal};
 
+mod chains;
 pub(crate) mod graph;
 mod pages;
 pub(crate) mod states;
 pub(crate) mod steps;
 
+use chains::Elsewhere;
 pub(crate) use graph::{Candidate, Graph, Shared};
 use steps::Stepping;
 
@@ -146,6 +148,8 @@ fn unreached(why: Option<&String>) -> Vec<String> {
     why.map(note).into_iter().collect()
 }
 
+/// The members of `set`, each step resolved from the members of the step
+/// before it, with each source that listed only part of its members.
 pub(crate) async fn members(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -153,78 +157,56 @@ pub(crate) async fn members(
     graph: &Graph,
     set: &Set,
 ) -> Result<(Vec<Candidate>, Vec<String>)> {
-    let start = start(daemon, caller, context, graph, set).await?;
-    let filters = match &start {
-        Start::Step { relation, .. } => set.filters().or_else(|| relation.default_filters()),
-        Start::Every(_) => set.filters(),
-    };
-    let at = Stepping {
-        daemon,
-        caller,
-        graph,
-        filters: filters.clone(),
-        partial: Mutex::new(Vec::new()),
-    };
-    let found = match start {
-        Start::Step {
-            relation,
-            from,
-            entity,
-        } => steps::step(&at, relation, from, &entity).await?,
-        Start::Every(found) => found,
-    };
-    let kept = match filters {
-        Some(filters) => (found.into_iter())
-            .filter(|candidate| filters.keeps(|filter| candidate.holds.contains(&filter)))
-            .collect(),
-        None => found,
-    };
-    let partial = at
-        .partial
-        .into_inner()
-        .unwrap_or_else(|poison| poison.into_inner());
-    Ok((kept, partial))
-}
-
-enum Start {
-    Step {
-        relation: Relation,
-        from: Selector,
-        entity: Entity,
-    },
-    Every(Vec<Candidate>),
-}
-
-async fn start(
-    daemon: &dyn Daemon,
-    caller: &Caller,
-    context: &Context,
-    graph: &Graph,
-    set: &Set,
-) -> Result<Start> {
-    if let (Some(from), Some(relation)) = (set.from(), set.relation()) {
-        let (entity, from) = one(daemon, caller, context, from).await?;
-        return Ok(Start::Step {
-            relation,
-            from,
-            entity,
-        });
+    let walked = set.walk();
+    let mut partial = Vec::new();
+    let mut found = Vec::new();
+    for (at, walk) in walked.iter().enumerate() {
+        let stepping = Stepping {
+            daemon,
+            caller,
+            graph,
+            filters: walk.filters.clone(),
+            partial: Mutex::new(Vec::new()),
+        };
+        found = match at {
+            0 => first(&stepping, context, set, walk).await?,
+            _ => chains::walk(&stepping, walk, &found, Elsewhere::LeaveOut).await?,
+        };
+        partial.extend(stepping.left_out());
     }
-    let kind = set.kind();
-    Ok(match kind.owner() {
-        Some(owner) => {
-            let from = context_owner(context, owner).ok_or_else(|| ownerless(set, owner))?;
-            let relation =
-                Relation::between(owner, kind).expect("an owner steps to the kind it numbers");
-            let (entity, from) = one(daemon, caller, context, from).await?;
-            Start::Step {
-                relation,
-                from,
-                entity,
-            }
-        }
-        None => Start::Every(every(daemon, caller, graph, kind).await?),
-    })
+    Ok((found, partial))
+}
+
+/// The members the first step of `set` reaches: from its entity, else from
+/// the entity in the context that owns its kind, else every one of it the
+/// caller reads.
+async fn first(
+    at: &Stepping<'_>,
+    context: &Context,
+    set: &Set,
+    walk: &Walk,
+) -> Result<Vec<Candidate>> {
+    let (daemon, caller) = (at.daemon, at.caller);
+    if let Some(from) = set.from() {
+        let (entity, from) = one(daemon, caller, context, from).await?;
+        let start = [Candidate {
+            selector: from,
+            entity,
+            holds: Vec::new(),
+            shared: None,
+        }];
+        return chains::walk(at, walk, &start, Elsewhere::Refuse).await;
+    }
+    let kind = walk.kind;
+    let Some(owner) = kind.owner() else {
+        let found = every(daemon, caller, at.graph, kind).await?;
+        return Ok(chains::kept(walk, found));
+    };
+    let from = context_owner(context, owner).ok_or_else(|| ownerless(set, owner))?;
+    let (entity, from) = one(daemon, caller, context, from).await?;
+    let relation = Relation::between(owner, kind).expect("an owner steps to the kind it numbers");
+    let found = steps::step(at, relation, from, &entity).await?;
+    Ok(chains::kept(walk, found))
 }
 
 fn context_owner(context: &Context, owner: Kind) -> Option<Selector> {

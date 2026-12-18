@@ -45,7 +45,12 @@ impl Stepping<'_> {
         listed.members
     }
 
-    fn leave_out(&self, note: String) {
+    /// The notes of sources that listed only part of their members.
+    pub fn left_out(self) -> Vec<String> {
+        (self.partial.into_inner()).unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    pub(crate) fn leave_out(&self, note: String) {
         let mut partial = (self.partial.lock()).unwrap_or_else(|poison| poison.into_inner());
         partial.push(note);
     }
@@ -67,6 +72,12 @@ impl Stepping<'_> {
 
     fn names_checks(&self) -> bool {
         self.names(&[Filter::Passing, Filter::Failing, Filter::Pending])
+    }
+
+    /// Whether a filter reads `item`'s state, or a PR's checks, from its
+    /// forge.
+    fn reads_forge_of(&self, item: &ItemRef) -> bool {
+        self.names_state() || (item.kind() == LinkKind::Pr && self.names_checks())
     }
 
     fn names_state(&self) -> bool {
@@ -287,6 +298,65 @@ async fn from_run(
         Relation::RunAlerts => bail!(unrecorded_subjects(Kind::Ci)),
         other => bail!("no step {other:?} from a CI run"),
     })
+}
+
+/// The parent of `candidate` in its kind's hierarchy: a space's parent
+/// space, an issue's parent issues, and the open PR whose head branch a
+/// PR's base is.
+pub(crate) async fn parents(at: &Stepping<'_>, candidate: &Candidate) -> Result<Vec<Candidate>> {
+    match (candidate.selector, &candidate.entity) {
+        (Selector::Space(_), Entity::Space { id, .. }) => Ok(parent_space(at, id)),
+        (Selector::Issue(item), Entity::Item { url }) => {
+            let registered = registered_of(at, item, url)?;
+            let id = forge_here(registered)?;
+            let number = url.number().get();
+            let parents = at
+                .daemon
+                .forge()
+                .parent_issues(at.caller, id, number)
+                .await?;
+            linked_items(at, parents).await
+        }
+        (Selector::Pr(item), Entity::Item { url }) => {
+            base_pr(at, registered_of(at, item, url)?, url).await
+        }
+        (from, _) => bail!("{from} has no hierarchy to go up"),
+    }
+}
+
+fn parent_space(at: &Stepping<'_>, id: &SpaceId) -> Vec<Candidate> {
+    let parent = (at.graph.space(id)).and_then(|space| at.graph.space(&space.parent));
+    graph::spaces(parent.into_iter().collect())
+}
+
+fn registered_of<'a>(
+    at: &'a Stepping<'_>,
+    item: RepositoryItem,
+    url: &ItemRef,
+) -> Result<&'a RegisteredRepository> {
+    (item.repository)
+        .and_then(|number| at.graph.repository(number))
+        .ok_or_else(|| unregistered(url))
+}
+
+/// The open PRs of this repository whose head branch the PR `url` bases on.
+async fn base_pr(
+    at: &Stepping<'_>,
+    registered: &RegisteredRepository,
+    url: &ItemRef,
+) -> Result<Vec<Candidate>> {
+    let base = read_pull(at, registered, url).await?.base;
+    let open = listed(at, registered, ForgeKind::Pr).await?;
+    let mut bases = Vec::new();
+    for item in open {
+        let heads_base = item.pr.as_ref().is_some_and(|pr| pr.head == base);
+        // A fork's head branch is no branch of this repository, whatever
+        // its name.
+        if heads_base && !read_pull(at, registered, &item.url).await?.fork {
+            bases.push(item);
+        }
+    }
+    item_candidates(at, registered, ForgeKind::Pr, bases).await
 }
 
 async fn stacked_prs(
@@ -522,6 +592,13 @@ async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candi
             continue;
         };
         let registered = (at.graph.repository(number)).ok_or_else(|| unregistered(&url))?;
+        if !registered.here && at.reads_forge_of(&url) {
+            at.leave_out(format!(
+                "{}, so the set leaves out {url}, whose state a filter reads",
+                ReadElsewhere(number)
+            ));
+            continue;
+        }
         linked.push((registered, url));
     }
     if !unnamed.is_empty() {
@@ -628,12 +705,26 @@ fn forge_here(
 ) -> Result<&shoal_ids::repository_ids::RepositoryId> {
     match registered.here {
         true => Ok(&registered.repository.id),
-        false => bail!(
-            "{} is registered on another machine, whose forge this machine does not read",
-            Selector::Repository(registered.repository.number)
-        ),
+        false => Err(ReadElsewhere(registered.repository.number).into()),
     }
 }
+
+/// A step needs the forge of a repository that only other machines
+/// register.
+#[derive(Debug)]
+pub(crate) struct ReadElsewhere(RepositoryNumber);
+
+impl std::fmt::Display for ReadElsewhere {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} is registered on another machine, whose forge this machine does not read",
+            Selector::Repository(self.0)
+        )
+    }
+}
+
+impl std::error::Error for ReadElsewhere {}
 
 fn kind_noun(kind: ForgeKind) -> &'static str {
     match kind {

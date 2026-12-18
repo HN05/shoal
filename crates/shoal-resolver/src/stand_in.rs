@@ -52,8 +52,8 @@ pub(crate) struct StandIn {
     pub repositories: Vec<RegisteredRepository>,
     pub numbered: HashMap<ItemNumber, ItemKind>,
     pub items: Vec<Item>,
-    /// Each issue's sub-issues by their numbers.
-    pub sub_issues: HashMap<u64, Vec<u64>>,
+    /// Each issue's sub-issues.
+    pub sub_issues: HashMap<u64, Vec<ItemRef>>,
     pub runs: Vec<Run>,
     pub alerts: Vec<Alert>,
     /// Each workspace's reviews by their numbers there.
@@ -75,6 +75,10 @@ pub(crate) fn url(kind: LinkKind, number: u64) -> ItemRef {
         LinkKind::Ci => "actions/runs",
     };
     ItemRef::parse_kind(kind, &format!("{FORGE}/{route}/{number}")).unwrap()
+}
+
+fn issue_url(number: u64) -> ItemRef {
+    url(LinkKind::Issue, number)
 }
 
 fn unregistered_run() -> ItemRef {
@@ -332,8 +336,14 @@ pub(crate) fn stand_in() -> StandIn {
             issue(8, "open"),
             issue(9, "closed"),
             issue(10, "open"),
+            issue(11, "open"),
         ],
-        sub_issues: HashMap::from([(7, vec![8, 9]), (9, vec![10]), (10, vec![7])]),
+        sub_issues: HashMap::from([
+            (7, vec![issue_url(8), issue_url(9)]),
+            (9, vec![issue_url(10)]),
+            (10, vec![issue_url(7)]),
+            (11, vec![site_issue(3), issue_url(8)]),
+        ]),
         runs: vec![
             fork_run(2767, "fix"),
             run(2766, "running", "fix-ui", Some(43)),
@@ -760,9 +770,8 @@ impl Forge for StandIn {
         _: &'a RepositoryId,
         number: u64,
     ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
-        let children = self.sub_issues.get(&number).into_iter().flatten();
-        let urls = children.map(|child| url(LinkKind::Issue, *child)).collect();
-        std::future::ready(Ok(urls)).boxed()
+        let children = self.sub_issues.get(&number).cloned().unwrap_or_default();
+        std::future::ready(Ok(children)).boxed()
     }
 
     fn parent_issues<'a>(
@@ -772,7 +781,7 @@ impl Forge for StandIn {
         number: u64,
     ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
         let parents = (self.sub_issues.iter())
-            .filter(|(_, children)| children.contains(&number))
+            .filter(|(_, children)| children.contains(&issue_url(number)))
             .map(|(parent, _)| url(LinkKind::Issue, *parent))
             .collect();
         std::future::ready(Ok(parents)).boxed()

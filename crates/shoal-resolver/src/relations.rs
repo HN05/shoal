@@ -2,7 +2,7 @@ use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sections::RelationSummary;
-use shoal_selectors::{Filter, Kind, Selector, Set};
+use shoal_selectors::{Filter, Kind, Relation, Selector, Set};
 
 use crate::daemon::Daemon;
 use crate::resolution::Context;
@@ -24,12 +24,12 @@ pub async fn relation_counts(
     let mut partial = graph.partial.clone();
     let mut counts = Vec::new();
     for step in selector.kind().steps() {
-        let Some(set) = Set::step(selector, step) else {
+        let Some(relation) = Relation::between(selector.kind(), step) else {
             continue;
         };
-        if set.relation().is_some_and(steps::unrecorded) {
+        let Some(set) = Set::step(selector, step).filter(|_| !steps::unrecorded(relation)) else {
             continue;
-        }
+        };
         let (members, left_out) = match sets::members(daemon, caller, &context, &graph, &set).await
         {
             Ok(read) => read,
@@ -39,11 +39,6 @@ pub async fn relation_counts(
             }
         };
         partial.extend(left_out);
-        // A step can reach one entity twice, as an alert's sender that is
-        // also its recipient.
-        let mut members = members;
-        let mut seen = std::collections::HashSet::new();
-        members.retain(|member| seen.insert(member.selector));
         if members.is_empty() {
             continue;
         }
