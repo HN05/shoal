@@ -9,7 +9,7 @@ subsystem.
 ## Rules to read
 
 Read `AGENTS.md`, `docs/design/overview.md` and the
-[review checklist](../../.review/review.md#check-the-change).
+[review checklist](review.md#check-the-change).
 Before auditing a subsystem, read its design in `docs/design/` and the
 relevant command descriptions in `docs/reference/`.
 
@@ -53,7 +53,7 @@ Issues, and state it as that section says.
 ## Bugs and security
 
 Prioritize realistic failures under **Behavior and ownership** in the
-[review checklist](../../.review/review.md#check-the-change).
+[review checklist](review.md#check-the-change).
 Trace lifecycle transitions, restarts, cancellations and failures across
 the daemon, store, execution wrapper and CLI. Compare each path with the
 subsystem's design. Scope assumes cooperation between processes running

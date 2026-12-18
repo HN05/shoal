@@ -155,10 +155,9 @@ Jobs with `runs-on: docker` can run on the standalone Forgejo runner on
 Proxmox or on any [Shoal runner with a container runtime](reference/ci.md#container-jobs).
 Jobs that need host mounts use `runs-on: [docker, linux-amd64]`. Only the
 Proxmox runner advertises both labels. It mounts the Cargo caches for jobs
-that build in `/ci-target` and allows the review bot to mount its authentication
-directories. Shoal uses `linux-x86_64` on x86 Linux hosts.
+that build in `/ci-target`. Shoal uses `linux-x86_64` on x86 Linux hosts.
 
-Except for the review bot, Docker jobs use the image built from
+Docker jobs use the image built from
 `.forgejo/ci-image/Containerfile`,
 `git.henriknordvik.com/hn05/ci-shoal:<rust version>`, so a run installs
 nothing. New tooling for them goes into the Containerfile. Keep the workspace's
@@ -298,14 +297,6 @@ None of these is a required check.
   `shoal ci run flaky.yml --branch main`. It rewrites the evergreen `Flaky test
   report` issue with every test that failed, and a failure fails the run. The
   run log keeps each failed test's output for the issue that fixes it.
-- `review.yml` posts an advisory review-bot review, with `.review/review.md`
-  as its project brief. AGENTS.md says when a PR gets one, and a release PR
-  gets none. `review/default` runs the reviewer the `REVIEW_AGENT` variable
-  names, else Codex, and `review/claude` and `review/codex` combine. A run removes its request label
-  as it starts, while `review/none` stays. Claude and Codex use independent
-  queues, so one review of each can run at once.
-
-The review workflow follows review-bot's latest `main` commit.
 
 `.forgejo/scripts/labels.py` creates the repository's label scheme, which
 `shoal label ls` lists.

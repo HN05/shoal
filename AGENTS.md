@@ -277,7 +277,7 @@ Extend the relevant document before creating another. Skip index files.
 - `crates/shoal-core/src/skills/shoal.md` explains commands. User rules
   describe how to use them. Rules in `crates/shoal-core/src/config/` ship
   to every user. Keep repository practices here.
-- [Review](.review/review.md) and [audit](.shoal/rules/audit.md) instructions
+- [Review](.shoal/rules/review.md) and [audit](.shoal/rules/audit.md) instructions
   describe how to check this guide and the design. Keep policy in the
   source document.
 
@@ -454,16 +454,9 @@ File an issue for Shoal bugs and workflow improvements you discover.
 
 ### Reviews
 
-Opening a ready PR or leaving draft requests review automatically. Use only
-classification labels at opening. Adding `review/default`, `review/claude`
-or `review/codex` requests another review. Draft requests wait until ready.
-`review/none` suppresses review.
-
-Verify findings against the code and callers. Fix valid findings. Reject
-others with evidence in the thread. After the first review, push fixes
-and run `shoal pr edit --add-label review/default` after each push that
-changes the PR, including new commits and substantive conflict resolutions.
-A push alone does not request review.
+Use only classification labels at opening. Verify findings against the
+code and callers. Fix valid findings. Reject others with evidence in the
+thread.
 
 A rebase preserves review coverage only if `git range-diff origin/main
 <reviewed> HEAD` shows unchanged patches, context changes or conflict
