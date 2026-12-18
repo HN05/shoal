@@ -286,12 +286,9 @@ fn a_space_s_agent_moves_a_child_it_left_behind_to_its_new_machine() {
 
     assert!(moved.status.success(), "{}", printed(&moved));
     listed(&hub, &child, &desk_id);
-    let status = desk.ok(&["status", &child]);
-    assert_eq!(
-        status["workspace"]["parent"]["id"],
-        work.as_str(),
-        "{status}"
-    );
+    let overview = desk.overview(&child);
+    let parent = &overview["fields"]["parent"]["id"];
+    assert_eq!(parent, work.as_str(), "{overview}");
 }
 
 #[test]
