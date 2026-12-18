@@ -322,8 +322,9 @@ checkpoint keeps its HEAD and unsaved files; the branch stays. Each other
 space with access is told that its access ended. The agent that works in the
 worktree carries on in the repository's checkout once its turn ends, in
 `chat` mode; a stopped agent moves there and stays stopped until `shoal
-resume`, and its coordinator is told. The user's holds refuse it, and so does
-a worktree another builds on. You may remove a worktree you read when you
+resume`, and its coordinator is told. The user's holds on the space that
+works there or on a space that holds the worktree refuse it, and so does a
+worktree another builds on. You may remove a worktree you read when you
 control every space that holds it.
 
 ## Coordinate spaces below

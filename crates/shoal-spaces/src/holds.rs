@@ -308,6 +308,29 @@ pub fn held_among(state: &State, among: &Among) -> HashSet<SpaceId> {
         .collect()
 }
 
+/// Refuses the removal of `worktree` for every space while a space that
+/// holds it has a hold the user placed, as such a hold refuses the removal
+/// of the space.
+pub(crate) fn ensure_no_user_held_holder(
+    state: &State,
+    worktree: &shoal_ids::worktree_ids::WorktreeId,
+) -> Result<()> {
+    let accessors = crate::accesses::records::accessors(state, worktree);
+    let user_held = (accessors.iter())
+        .filter(|access| access.hold)
+        .find(|access| {
+            (records::list(state, &access.space).iter())
+                .any(|hold| hold.placed_by == HoldPlacer::User)
+        });
+    if let Some(access) = user_held {
+        anyhow::bail!(
+            "{} holds worktree {worktree} and has holds, which are the user's; ask the user to remove it",
+            shoal_store::spaces::shown(state, &access.space)
+        );
+    }
+    Ok(())
+}
+
 /// By name.
 pub fn list(state: &State, id: &SpaceId) -> Vec<SpaceHold> {
     records::list(state, id)

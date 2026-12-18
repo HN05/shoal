@@ -48,6 +48,41 @@ async fn a_workspace_the_user_holds_stays_one() {
 }
 
 #[tokio::test]
+async fn a_worktree_a_space_the_user_holds_holds_stays() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let repo = registered(root.path(), &manager).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "worker".into(), None, None, None)
+        .await
+        .unwrap();
+    let keeper = manager
+        .create_workspace(&repo.id, "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    let (holder, held) = (keeper.id.clone(), workspace.repository.worktree.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            let read = crate::model::Access::Read;
+            crate::accesses::records::grant(tx, &holder, &held, read, true);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&keeper.id);
+    (manager
+        .spaces
+        .acquire_hold(&*manager, &selector, "keep".into(), None, HoldPlacer::User))
+    .await
+    .unwrap();
+
+    let refused = refusal(&manager, &workspace.id).await;
+
+    assert!(refused.contains("which are the user's"), "{refused}");
+    assert!(workspace.path.exists());
+}
+
+#[tokio::test]
 async fn a_workspace_another_builds_on_stays_one() {
     let manager = Fixture::new().await;
     let root = &manager.root;

@@ -30,6 +30,8 @@ impl Spaces {
     ) -> Result<WorktreeGoes> {
         let selector = SpaceSelector::id(worker);
         let workspace = self.convertible_workspace(daemon, &selector).await?;
+        let worktree = &workspace.repository.worktree.id;
+        crate::holds::ensure_no_user_held_holder(&self.store.state(), worktree)?;
         let mode = crate::model::chat_mode();
         // The chat runs in the checkout, under its settings, not the
         // worktree's.

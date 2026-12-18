@@ -2214,6 +2214,35 @@ async fn removing_a_worktree_for_every_space_refuses_one_another_builds_on() {
 }
 
 #[tokio::test]
+async fn removing_a_worktree_for_every_space_refuses_one_a_space_the_user_holds_holds() {
+    let (manager, workspace, keeper, _) = worker_gone_with_readers().await;
+    (manager.spaces)
+        .acquire_hold(
+            &*manager,
+            &SpaceSelector::id(&keeper.id),
+            "keep".into(),
+            None,
+            crate::model::HoldPlacer::User,
+        )
+        .await
+        .unwrap();
+
+    let worktree = workspace.repository.worktree.id.clone();
+    let refused = (manager.spaces)
+        .remove_unworked_worktree(&*manager, &worktree, Some(&keeper.id))
+        .await
+        .unwrap_err();
+
+    assert!(
+        format!("{refused:#}").contains("which are the user's"),
+        "{refused:#}"
+    );
+    assert!(workspace.path.exists());
+    let state = manager.store.state();
+    assert!(crate::worktree_removals::records::read(&state, &worktree).is_none());
+}
+
+#[tokio::test]
 async fn a_disposable_holder_keeps_the_work_of_a_worktree_it_takes() {
     let (manager, holder) = workspace_of_kind(true).await;
     let worker = manager

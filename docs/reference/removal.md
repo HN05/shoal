@@ -177,7 +177,8 @@ there are released, as `shoal rm` releases them.
 
 These refuse it:
 
-- a hold the user placed on the space that works there,
+- a hold the user placed on the space that works there, or on a space that
+  holds the worktree,
 - another workspace that builds on its branch (`shoal branch base`),
 - a space holding the worktree that the caller may not control.
 

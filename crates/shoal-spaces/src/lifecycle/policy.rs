@@ -88,7 +88,8 @@ pub enum Removal<'a> {
     /// `shoal worktree rm` of a worktree no space works in: it goes for
     /// every space with access once a checkpoint keeps its unsaved files,
     /// and no space goes with it. As for a conversion, its branch stays and
-    /// a worktree that builds on it refuses it. The user's holds refuse it.
+    /// a worktree that builds on it refuses it. The user's holds on its
+    /// worker or on a space that holds it refuse it.
     ForAll,
 }
 

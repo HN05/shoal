@@ -1410,9 +1410,11 @@ with the worktree's number and path and the spaces that write it.
 ### Removing a worktree
 
 `shoal worktree rm` removes a worktree for every space with access to it,
-whatever their holds, so a worktree can go without its spaces. The caller must
-read the worktree and control every space that holds it, so no space loses a
-worktree it keeps against the caller's reach.
+those that hold it included, so a worktree can go without its spaces. The
+caller must read the worktree and control every space that holds it, so no
+space loses a worktree it keeps against the caller's reach. A hold the user
+placed on the worker or on a space that holds the worktree refuses the
+removal, as it refuses the removal of that space.
 
 Without a worker, the worktree goes as a held worktree goes with its last
 holder: its lifecycle is reserved as removing, then its pre-remove hook runs,
