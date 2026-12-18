@@ -2565,4 +2565,28 @@ fn running_work_frees_nothing_ahead_its_reservations_pass_free_memory_by() {
     assert_eq!(admit(&[], &queue, &ample, false), ["next"]);
 }
 
+#[test]
+fn a_predicted_command_counts_its_margin_in_every_step() {
+    // Its key's runs hold 4 GiB, then nothing; its 2 GiB margin stays.
+    let predicted = |room: u64| Limits {
+        profiles: [("next".into(), shoal_curves::Profile::new(vec![4 * GIB], 0))].into(),
+        ..dynamic(free(room))
+    };
+    let next = Waiting {
+        work: Work::Measured {
+            expected: Some(6 * GIB),
+            footprint: Some(capacity::Footprint {
+                whole: 6 * GIB,
+                central: 4 * GIB,
+            }),
+            runs_for: None,
+            after_stop: false,
+        },
+        ..job("next", 0)
+    };
+    let queue = [next];
+    assert!(admit(&[], &queue, &predicted(5 * GIB), false).is_empty());
+    assert_eq!(admit(&[], &queue, &predicted(7 * GIB), false), ["next"]);
+}
+
 mod recorded;

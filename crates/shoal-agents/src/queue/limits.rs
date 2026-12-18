@@ -617,10 +617,10 @@ impl<'a> AdmissionPass<'a> {
             return Ok(Weighed::LeftOut);
         }
         let whole = memory.map(|memory| memory + discount);
+        let profile = memory.map(|memory| self.target.profile(entry, memory, claim.as_ref()));
         let fit = (self.build_fit(entry, (discount, claim)))
             .map_err(|held| (self.builds).held((whole, slotted, entry.band), *held))?;
         self.builds.passed(fit.pass);
-        let profile = memory.map(|memory| self.target.profile(entry, memory));
         self.rooms.start((memory, profile.as_ref()), slotted);
         // A won job's claim counted it already.
         let won = self.admission.won.contains(&entry.id);
@@ -1059,8 +1059,9 @@ fn measured_fit(
     };
     let pass = builds.fits(build)?;
     let may_use = outside_fit(rooms, footprint)?;
+    let needed = expected.unwrap_or(target.agent);
+    let profile = target.profile(entry, needed, claim.as_ref());
     claimed(target, entry, claim)?;
-    let profile = target.profile(entry, expected.unwrap_or(target.agent));
     (rooms.fits_command(expected, &profile)).map_err(|unfit| target.held_after_claim(unfit))?;
     Ok(BuildFit {
         pass,
@@ -1284,11 +1285,15 @@ impl Target {
     }
 
     /// What `entry`, counted at `needed`, is expected to hold in each step
-    /// from its start: its key's runs' profile where they predict one, no
-    /// step above `needed`, and `needed` throughout otherwise.
-    fn profile(&self, entry: &Waiting, needed: u64) -> Profile {
+    /// from its start: where its key's runs predict a profile, that profile
+    /// up to its `claim`'s central part, plus the rest of `needed`, its
+    /// margin, in every step, and `needed` throughout otherwise.
+    fn profile(&self, entry: &Waiting, needed: u64, claim: Option<&Cost>) -> Profile {
         match self.profiles.get(&entry.id) {
-            Some(profile) => profile.capped(needed),
+            Some(profile) => {
+                let central = claim.map_or(needed, |claim| claim.central.highest().min(needed));
+                (profile.capped(central)).plus(&Profile::flat(needed - central))
+            }
             None => Profile::flat(needed),
         }
     }
