@@ -217,6 +217,7 @@ impl Influencing for AgentMethod {
             | Self::ReportUpstreamReset { .. }
             | Self::ReportUpstreamLimit { .. }
             | Self::ReportUpstreamAnswered { .. }
+            | Self::ReportJobContainers { .. }
             | Self::ReportInput { .. }
             | Self::ReportTyping { .. }
             | Self::ReportAttach { .. }

@@ -4,7 +4,7 @@ use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::QueuedJob;
 
-use shoal_daemon_base::containers::JobContainerHosts;
+use shoal_daemon_base::containers::{JobContainerHosts, JobContainerRemoval};
 
 use super::{container_hosts, records, records::ContainerJob, unclaimed};
 use crate::stand_in::{Fixture, containers::Runtime};
@@ -164,4 +164,52 @@ async fn a_stop_records_what_a_job_s_containers_hold_before_it_signals() {
 
     let recorded = records::get(&runner.store.state(), &space).unwrap();
     assert_eq!(recorded.removal, Some(Runtime::removal(&space)));
+}
+
+fn created(name: &str) -> JobContainerRemoval {
+    JobContainerRemoval {
+        containers: vec![name.to_owned()],
+        volumes: vec![format!("{name}-env")],
+        networks: vec![format!("{name}-network")],
+    }
+}
+
+#[tokio::test]
+async fn what_a_job_s_runtime_creates_is_removed_after_the_runner_deleted_its_container() {
+    let runtime = Runtime::default();
+    let fixture = fixture(&runtime).await;
+    let runner = &fixture.runner;
+    let job = fixture
+        .record_claim("claimed", &docker_job(), None, None)
+        .await;
+    let space = job.space_id.clone();
+    runner.record_container_job(&space, DOCKER).await.unwrap();
+
+    // forgejo-runner created the container, deleted it again before any
+    // pass listed it, and ended before deleting its volume and network.
+    (runner.record_created_job_containers(&space, created("job-7")))
+        .await
+        .unwrap();
+    runner
+        .finish_job_containers(&*fixture.daemon, &job)
+        .await
+        .unwrap();
+
+    let removed = runtime.removed.lock().unwrap().clone();
+    assert_eq!(removed, [created("job-7")]);
+    assert_eq!(records::get(&runner.store.state(), &space), None);
+}
+
+#[tokio::test]
+async fn a_job_recorded_without_containers_records_no_creates() {
+    let runtime = Runtime::default();
+    let fixture = fixture(&runtime).await;
+    let recorded = (fixture.runner)
+        .record_created_job_containers(&space("host-job"), created("job-7"))
+        .await;
+    let error = recorded.unwrap_err();
+    assert!(
+        format!("{error:#}").contains("runs in containers"),
+        "{error:#}"
+    );
 }

@@ -1,14 +1,15 @@
 //! The containers of CI jobs the runner runs in containers. A job's record
-//! names the API it starts them on before they start, and what their removal
+//! names the API it starts them on before they start, what the runtime
+//! creates for it before the runtime creates it, and what their removal
 //! deletes before it deletes anything, so a removal cut short finishes on
 //! a later pass, also after the job's claim and workspace went. A job's
-//! removals run one at a time under a stored claim, each from the record as
-//! it stands then, so none forgets what another recorded.
+//! records and removals run one at a time under a stored claim, each from
+//! the record as it stands then, so none forgets what another recorded.
 use std::collections::{BTreeSet, HashSet};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
-use shoal_daemon_base::containers::JobContainerHosts;
+use shoal_daemon_base::containers::{JobContainerHosts, JobContainerRemoval};
 use shoal_ids::space_ids::SpaceId;
 
 use super::ClaimedJob;
@@ -32,6 +33,20 @@ impl Runner {
             removal: None,
         };
         self.put_container_job(job).await
+    }
+
+    /// Add `created`, which the runtime of the job in `space` is about to
+    /// create, to what removing the job's containers deletes. Only a job
+    /// recorded as running in containers creates anything.
+    pub async fn record_created_job_containers(
+        &self,
+        space: &SpaceId,
+        created: JobContainerRemoval,
+    ) -> Result<()> {
+        let _recording = self.claim_removal(space).await?;
+        let recorded = records::get(&self.store.state(), space)
+            .with_context(|| format!("no CI job in {space} runs in containers"))?;
+        self.put_container_job(recorded.removing(created)).await
     }
 
     /// Remove the containers of `job`, whose runner a stop just ended, with
@@ -116,15 +131,10 @@ impl Runner {
         };
         let containers = daemon.job_containers();
         let listed = (containers.job_container_removal(&recorded.docker_host, space)).await?;
-        let known = recorded.removal.clone().unwrap_or_default();
-        let named = known.clone().merged(listed);
-        if named == known {
+        let named = recorded.clone().removing(listed);
+        if named == recorded {
             return Ok(());
         }
-        let named = ContainerJob {
-            removal: Some(named),
-            ..recorded
-        };
         self.put_container_job(named).await
     }
 

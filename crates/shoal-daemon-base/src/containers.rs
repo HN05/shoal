@@ -199,5 +199,15 @@ impl JobContainerRemoval {
     }
 }
 
+impl From<shoal_protocol::containers::JobContainerCreates> for JobContainerRemoval {
+    fn from(created: shoal_protocol::containers::JobContainerCreates) -> Self {
+        Self {
+            containers: created.containers,
+            volumes: created.volumes,
+            networks: created.networks,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

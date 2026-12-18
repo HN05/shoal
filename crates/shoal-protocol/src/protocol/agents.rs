@@ -109,6 +109,12 @@ pub enum AgentMethod {
         execution: ExecutionId,
         key: crate::executions::LimitKey,
     },
+    /// The runtime of the CI job in `space` is about to create `created`,
+    /// as the proxy that the job's wrapper serves its runner reports.
+    ReportJobContainers {
+        space: SpaceSelector,
+        created: crate::containers::JobContainerCreates,
+    },
     /// The agent `execution` runs read a key from its terminal at `at`, as
     /// its wrapper finds by the terminal's access time.
     ReportInput {
@@ -281,6 +287,7 @@ impl AgentMethod {
             | Self::ReportUpstreamReset { .. }
             | Self::ReportUpstreamLimit { .. }
             | Self::ReportUpstreamAnswered { .. }
+            | Self::ReportJobContainers { .. }
             | Self::ReportInput { .. }
             | Self::ReportTyping { .. }
             | Self::ReportAttach { .. }
@@ -319,6 +326,7 @@ impl AgentMethod {
             | Self::ReportUpstreamReset { .. }
             | Self::ReportUpstreamLimit { .. }
             | Self::ReportUpstreamAnswered { .. }
+            | Self::ReportJobContainers { .. }
             | Self::ReportInput { .. }
             | Self::ReportTyping { .. }
             | Self::ReportAttach { .. }
@@ -359,6 +367,7 @@ impl AgentMethod {
             | Self::ReportUpstreamReset { .. }
             | Self::ReportUpstreamLimit { .. }
             | Self::ReportUpstreamAnswered { .. }
+            | Self::ReportJobContainers { .. }
             | Self::ReportInput { .. }
             | Self::ReportTyping { .. }
             | Self::ReportAttach { .. }
@@ -399,6 +408,7 @@ impl AgentMethod {
             | Self::ReportUpstreamReset { .. }
             | Self::ReportUpstreamLimit { .. }
             | Self::ReportUpstreamAnswered { .. }
+            | Self::ReportJobContainers { .. }
             | Self::ReportInput { .. }
             | Self::ReportTyping { .. }
             | Self::ReportAttach { .. }
@@ -420,6 +430,9 @@ impl AgentMethod {
             | Self::ReportUpstreamReset { workspace, .. }
             | Self::ReportUpstreamLimit { workspace, .. }
             | Self::ReportUpstreamAnswered { workspace, .. }
+            | Self::ReportJobContainers {
+                space: workspace, ..
+            }
             | Self::ReportInput { workspace, .. }
             | Self::ReportTyping { workspace, .. }
             | Self::AwaitAgentWake { workspace, .. } => Some(Target::Space(workspace)),

@@ -176,6 +176,7 @@ const REQUESTS: &[&str] = &[
     r#"{"report_attach":{"space":"fix"}}"#,
     r#"{"report_upstream_limit":{"workspace":"fix","execution":"e1","limit":{"limit":"exhausted","until":1700000000,"key":{"account":{"upstream":"https://gateway","account":"a1"},"model":"glm-5.3"},"api":"openai_responses"}}}"#,
     r#"{"report_upstream_answered":{"workspace":"fix","execution":"e1","key":{"model":"opus"}}}"#,
+    r#"{"report_job_containers":{"space":"fix","created":{"containers":["job-7"],"volumes":["job-7-env"],"networks":["job-7-network"]}}}"#,
     r#"{"await_agent_wake":{"workspace":"fix","due":true,"hooked":"e1"}}"#,
     r#""list_agents""#,
     r#"{"space_agents":{"space":"fix"}}"#,

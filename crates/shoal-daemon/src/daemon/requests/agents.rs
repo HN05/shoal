@@ -215,6 +215,13 @@ pub(super) async fn handle(
                 .await?;
             Body::Ok
         }
+        AgentMethod::ReportJobContainers { space, created } => {
+            let space = manager.spaces.space(&space).await?;
+            (manager.runner)
+                .record_created_job_containers(&space.id, created.into())
+                .await?;
+            Body::Ok
+        }
         AgentMethod::ReportProxyRetry {
             workspace,
             execution,
@@ -318,6 +325,7 @@ impl Checked for AgentMethod {
             | Self::WaitAgentUpdates { .. }
             | Self::UpdatesWaiting { .. }
             | Self::AcknowledgePrUpdates { .. } => Some(TargetCheck::Space),
+            Self::ReportJobContainers { .. } => Some(TargetCheck::JobSpace),
             Self::RestartAgent { .. } => Some(TargetCheck::Agent(AgentEvent::Restart)),
             Self::ResumeAgent { .. } => Some(TargetCheck::Agent(AgentEvent::Resume)),
             Self::CheckInterrupt { .. } | Self::InterruptTurns { .. } => {
@@ -358,6 +366,11 @@ impl Scoped for AgentMethod {
             | AgentMethod::ReportUpstreamLimit { .. }
             | AgentMethod::ReportUpstreamAnswered { .. } => {
                 bail!("workspace processes cannot report what a proxy learns")
+            }
+            // Only the CI job's wrapper sees what the runtime creates, and a
+            // removal deletes whatever the job's record names.
+            AgentMethod::ReportJobContainers { .. } => {
+                bail!("workspace processes cannot report what a CI job's runtime creates")
             }
             // Only the agent's wrapper reads the keys of its terminal.
             AgentMethod::ReportInput { .. } => {
@@ -426,6 +439,7 @@ impl Scoped for AgentMethod {
             | AgentMethod::ReportUpstreamReset { .. }
             | AgentMethod::ReportUpstreamLimit { .. }
             | AgentMethod::ReportUpstreamAnswered { .. }
+            | AgentMethod::ReportJobContainers { .. }
             | AgentMethod::ReportInput { .. }
             | AgentMethod::ReportAttach { .. }
             | AgentMethod::AwaitAgentWake { .. }

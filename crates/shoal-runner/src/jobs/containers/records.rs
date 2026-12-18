@@ -47,6 +47,18 @@ pub struct ContainerJob {
     pub removal: Option<JobContainerRemoval>,
 }
 
+impl ContainerJob {
+    /// The job, whose removal also deletes `more`.
+    #[must_use]
+    pub fn removing(self, more: JobContainerRemoval) -> Self {
+        let removal = self.removal.unwrap_or_default().merged(more);
+        Self {
+            removal: Some(removal),
+            ..self
+        }
+    }
+}
+
 impl StoredContainerJob {
     fn of(job: &ContainerJob) -> Self {
         Self {

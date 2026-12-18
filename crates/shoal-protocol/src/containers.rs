@@ -50,6 +50,15 @@ impl ContainerState {
     }
 }
 
+/// What a CI job's runtime creates for the job, by name: what removing
+/// the job's containers deletes besides those their labels find.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+pub struct JobContainerCreates {
+    pub containers: Vec<String>,
+    pub volumes: Vec<String>,
+    pub networks: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct ContainerProject {
     pub workspace_id: SpaceId,

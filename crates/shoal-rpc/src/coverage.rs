@@ -291,6 +291,7 @@ coverage! {
         ReportUpstreamReset => Excluded(HOOKS),
         ReportUpstreamLimit => Excluded(HOOKS),
         ReportUpstreamAnswered => Excluded(HOOKS),
+        ReportJobContainers => Excluded(HOOKS),
         ReportInput => Excluded(HOOKS),
         ReportTyping => Excluded(HOOKS),
         ReportAttach => Excluded(HOOKS),
