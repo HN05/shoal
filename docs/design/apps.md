@@ -99,7 +99,8 @@ and file transfers.
 string, so that `0.10` stays apart from `0.1`. A client names it in
 `shoal/initialize`, and the session refuses any other value. During 0.x, the
 minor number rises with every change to the contract: a method, a parameter,
-a result, an error or a notification, added, removed or changed. Internal
+a result, an error or a notification, added, removed or changed. CI checks
+this against the [committed contract](#the-committed-contract). Internal
 changes and fixes that keep the contract leave it as it is. Only the current
 contract exists: no aliases, version ranges or negotiation. Distinguishing
 compatible additions from breaking changes is a proposal for 1.0.
@@ -130,6 +131,13 @@ generation step. CI checks the document and what it generates:
   and fails when the runs differ, or when a file is stale, missing, or sits in
   a generated directory that no generator writes it to. It prints each stale
   file's diff and the regeneration command.
+- The `scripts` job runs `scripts/check_rpc_contract.py`, which compares the
+  PR's document with its merge base's. The contract is every method with the
+  parameters, results, errors and notifications it reaches, without
+  descriptions, the `shoal-client` operation each calls, or the order of
+  lists. A change to it needs a higher `PROTOCOL` than both the merge base
+  and the base branch name: during 0.x, a higher minor number. A PR that
+  only falls behind a base that changed the contract passes.
 
 ### Wire representation
 

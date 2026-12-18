@@ -94,6 +94,12 @@ and item. It also refuses a glob import of `libc` and another name for it,
 which would hide those items. It skips what `scripts/libc_uses.toml` lists, and
 refuses an entry there that matches nothing.
 
+It also runs `scripts/check_rpc_contract.py` on a PR. It refuses a change to
+the public API's contract since the merge base that does not raise the
+protocol above the base branch's, as the
+[committed contract](design/apps.md#the-committed-contract) says, and names
+each changed method, notification or schema.
+
 It also runs `scripts/check_spec_imports.py`. It refuses a Quint file or an
 import that [space states](design/states.md#the-spec) rules out, and names each
 file.

@@ -215,6 +215,12 @@ jobs:
       - name: Specs import only the specs their crates may depend on
         run: python3 scripts/check_spec_imports.py
 
+      - name: The public API's protocol rises with its contract
+        if: steps.checkout.outputs.base != ''
+        env:
+          BASE: ${{ steps.checkout.outputs.base }}
+        run: python3 scripts/check_rpc_contract.py "$BASE"
+
   crates:
     name: crates
     needs: gate
