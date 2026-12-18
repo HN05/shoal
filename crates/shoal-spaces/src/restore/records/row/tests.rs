@@ -277,6 +277,17 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "working_directory": "", "arrived_at": 32},
         ],
     }));
+    // Packages of workspaces still preparing, which carry the inputs of their
+    // preparation in place of their worktrees.
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 56, "mode": "worker",
+        "preparing": {"worktree_id": "work-12", "branch": "topic", "from": "new",
+            "base": "main", "setup_skipped": true},
+    }));
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 57, "mode": "worker",
+        "preparing": {"worktree_id": "work-13", "branch": "fix-13", "from": "remote"},
+    }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {
         if sample.get("parent").is_none() {

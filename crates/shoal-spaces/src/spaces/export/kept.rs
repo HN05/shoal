@@ -3,7 +3,7 @@
 //! whether its space changed since. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use std::{path::PathBuf, time::UNIX_EPOCH};
+use std::{collections::HashSet, path::PathBuf, time::UNIX_EPOCH};
 
 use anyhow::Result;
 use serde_json::json;
@@ -11,22 +11,27 @@ use sha2::{Digest as _, Sha256};
 
 use super::Prepared;
 use crate::{
-    model::Space,
+    model::{EventCause, KeptPreparation, RemovedSpace, Space},
     transfer::{ExportedSpace, SessionSource, Sessions},
 };
+use shoal_ids::space_ids::SpaceId;
 
 impl Spaces {
     /// Leaves out the spaces below. Carries the launch that waits to start
     /// its agent, which the restore where it continues queues again, and
-    /// the `shoal run` commands that wait or run, which run again there.
-    /// `file` must be new.
+    /// the `shoal run` commands that wait or run, which run again there. A
+    /// workspace still preparing carries the inputs of its preparation in
+    /// place of its files. `file` must be new.
     pub async fn write_kept_package(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         file: PathBuf,
     ) -> Result<ExportedSpace> {
-        let mut record = self.record_now(daemon, space, None).await?;
+        let mut record = match self.kept_preparation(daemon, space).await? {
+            Some(preparation) => self.preparing_record(daemon, space, preparation).await?,
+            None => self.record_now(daemon, space, None).await?,
+        };
         record.progress = crate::progress::carried::blocked_plan(&self.store.state(), &space.id);
         if space.worktree().is_some() {
             record.runs = daemon.queue().kept_runs(&space.id).await?;
@@ -36,12 +41,51 @@ impl Spaces {
         self.write_prepared(daemon, prepared, file).await
     }
 
-    /// A digest of a workspace's HEAD and files, the size and time of each
-    /// of its agents' session files, and its records.
+    /// The workspaces still preparing whose packages carry the inputs of
+    /// their preparation.
+    pub async fn carried_preparations(
+        &self,
+        daemon: &dyn Daemon,
+        spaces: &[Space],
+    ) -> Result<HashSet<SpaceId>> {
+        let mut carried = HashSet::new();
+        for space in spaces {
+            if self.kept_preparation(daemon, space).await?.is_some() {
+                carried.insert(space.id.clone());
+            }
+        }
+        Ok(carried)
+    }
+
+    /// As [`Self::record_now`] records it, without the worktree its
+    /// preparation has yet to finish, whose inputs `preparation` holds.
+    async fn preparing_record(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        preparation: KeptPreparation,
+    ) -> Result<RemovedSpace> {
+        let mut record = (self.removal_record(daemon, &space.id, None, EventCause::Manual)).await?;
+        record.agents = self.agents_now(&space.id).await?;
+        record.session_files = Vec::new();
+        record.worked_in = None;
+        record.preparing = Some(Box::new(preparation));
+        Ok(record)
+    }
+
+    /// A digest of a workspace's HEAD and files, or the inputs of the
+    /// preparation a package of it carries, the size and time of each of
+    /// its agents' session files, and its records.
     pub async fn package_state(&self, daemon: &dyn Daemon, space: &Space) -> Result<String> {
-        let files = match space.worktree() {
-            Some(worktree) => Some(crate::git::checkpoint::files_state(&worktree.path).await?),
-            None => None,
+        let files = match (
+            self.kept_preparation(daemon, space).await?,
+            space.worktree(),
+        ) {
+            (Some(preparation), _) => json!(preparation),
+            (None, Some(worktree)) => {
+                json!(crate::git::checkpoint::files_state(&worktree.path).await?)
+            }
+            (None, None) => serde_json::Value::Null,
         };
         let state = json!({
             "files": files,

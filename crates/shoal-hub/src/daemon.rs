@@ -341,6 +341,13 @@ pub trait OpenItemReads: Send + Sync {
 pub trait Packages: Send + Sync {
     fn package_state<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>>;
 
+    /// Those of `spaces` still preparing whose packages carry the inputs
+    /// of their preparation.
+    fn carried_preparations<'a>(
+        &'a self,
+        spaces: &'a [Space],
+    ) -> BoxFuture<'a, Result<HashSet<SpaceId>>>;
+
     fn write_package<'a>(
         &'a self,
         space: &'a Space,

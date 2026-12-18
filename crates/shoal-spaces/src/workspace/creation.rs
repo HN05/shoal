@@ -502,28 +502,20 @@ impl Spaces {
                     .await?;
             return Ok(git::local_ref(&default));
         };
-        let remotes = git::remote_names(&repo.path).await?;
         // An explicit ref stays an escape hatch when remote default-branch
         // discovery is unavailable. Only a remote branch it names is
         // fetched.
-        let lookup = DefaultBranchLookup::Cached;
-        if let Ok(default) =
-            crate::git::default_branch::locate_among(&repo.path, &remotes, lookup).await
-        {
-            let default_ref = git::local_ref(&default.name);
-            if default.name == base || default_ref == base {
-                return Ok(default_ref);
+        match base_ref(&repo.path, base).await? {
+            BaseRef::Default(default_ref) => Ok(default_ref),
+            BaseRef::Remote(remote, branch) => {
+                git::fetch::configured_branch(&repo.path, &remote, &branch)
+                    .await
+                    .with_context(|| {
+                        format!("could not fetch {remote}/{branch} before creating workspace; pass a commit to start from the local state")
+                    })
             }
+            BaseRef::Local => Ok(base.to_owned()),
         }
-        if let Some((remote, branch)) = git::remote_branch_among(&repo.path, base, &remotes).await?
-        {
-            return git::fetch::configured_branch(&repo.path, &remote, &branch)
-                .await
-                .with_context(|| {
-                    format!("could not fetch {remote}/{branch} before creating workspace; pass a commit to start from the local state")
-                });
-        }
-        Ok(base.to_owned())
     }
 
     /// Records the base before Git creates the worktree.
@@ -775,6 +767,35 @@ pub(crate) mod pending;
 mod worktree_row;
 
 pub(super) use pending::restored_checkpoint;
+
+/// What a named base of a new branch is to the repository: its default
+/// branch, a branch of one of its remotes, or a ref only this machine
+/// resolves, such as a local branch or a commit.
+pub(crate) enum BaseRef {
+    /// The default branch, by its local ref.
+    Default(String),
+    /// A branch of the remote it names.
+    Remote(String, BranchName),
+    Local,
+}
+
+/// What `base` is to the repository at `repo`.
+pub(crate) async fn base_ref(repo: &std::path::Path, base: &str) -> Result<BaseRef> {
+    let remotes = git::remote_names(repo).await?;
+    let lookup = DefaultBranchLookup::Cached;
+    if let Ok(default) = crate::git::default_branch::locate_among(repo, &remotes, lookup).await {
+        let default_ref = git::local_ref(&default.name);
+        if default.name == base || default_ref == base {
+            return Ok(BaseRef::Default(default_ref));
+        }
+    }
+    Ok(
+        match git::remote_branch_among(repo, base, &remotes).await? {
+            Some((remote, branch)) => BaseRef::Remote(remote, branch),
+            None => BaseRef::Local,
+        },
+    )
+}
 
 #[cfg(test)]
 mod tests;

@@ -122,9 +122,8 @@ impl Hub {
         turns: &mut HashMap<SpaceId, UnixTime>,
     ) -> Result<Vec<Space>> {
         let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
-        let recording = self.recording_here().await;
+        let spaces = self.packaged(daemon, spaces).await;
         Ok((spaces.into_iter())
-            .filter(|space| packages_hold(space, &recording))
             .filter(|space| {
                 let idle = space.space_state.agent.turn() == Some(AgentState::Idle);
                 let ended = (space.agent_state.as_ref())
@@ -332,17 +331,36 @@ impl Hub {
     }
 }
 
-/// Recovery records a pooled claim's space in `recording` again from the
-/// hub's grant.
-pub(super) fn packages_hold(space: &Space, recording: &HashSet<SpaceId>) -> bool {
-    packageable(space) && !recording.contains(&space.id)
+impl Hub {
+    /// Those of `spaces` that packages hold.
+    pub(super) async fn packaged(&self, daemon: &dyn Daemon, spaces: Vec<Space>) -> Vec<Space> {
+        let recording = self.recording_here().await;
+        let preparing =
+            (daemon.packages().carried_preparations(&spaces).await).unwrap_or_else(|error| {
+                log!("hub: could not tell which preparations packages carry: {error:#}");
+                HashSet::new()
+            });
+        (spaces.into_iter())
+            .filter(|space| packages_hold(space, (&recording, &preparing)))
+            .collect()
+    }
 }
 
-fn packageable(space: &Space) -> bool {
+/// Recovery records a pooled claim's space in `recording` again from the
+/// hub's grant. A workspace still preparing goes once a package carries
+/// its preparation, as `preparing` says.
+pub(super) fn packages_hold(
+    space: &Space,
+    (recording, preparing): (&HashSet<SpaceId>, &HashSet<SpaceId>),
+) -> bool {
+    packageable(space, preparing) && !recording.contains(&space.id)
+}
+
+fn packageable(space: &Space, preparing: &HashSet<SpaceId>) -> bool {
     space.task().is_none()
-        && space
-            .worktree()
-            .is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
+        && space.worktree().is_none_or(|worktree| {
+            worktree.state == WorkspaceState::Ready || preparing.contains(&space.id)
+        })
 }
 
 mod states;

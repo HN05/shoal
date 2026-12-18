@@ -96,6 +96,11 @@ pub struct RemovedSpace {
     pub root_dir: Option<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<Box<KeptWorktree>>,
+    /// What a workspace whose preparation had yet to finish is prepared
+    /// from, which a package of a space that goes on elsewhere carries in
+    /// place of its worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preparing: Option<Box<KeptPreparation>>,
     /// Only a package of a space that goes on elsewhere holds it, since a
     /// disposable space's own removal keeps no record.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -115,6 +120,29 @@ pub struct RemovedSpace {
     /// their last holder. The restore opens each again with this access.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held_worktrees: Vec<KeptHeldWorktree>,
+}
+
+/// The inputs of a workspace's preparation, which the machine its package
+/// goes to prepares it from as a new start does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptPreparation {
+    pub worktree_id: shoal_ids::worktree_ids::WorktreeId,
+    pub branch: BranchName,
+    pub from: PreparedBranch,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_skipped: bool,
+}
+
+/// Where the branch of a prepared worktree comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PreparedBranch {
+    /// The worktree's creation makes it from the base.
+    New,
+    /// The repository's remote has it.
+    Remote,
 }
 
 /// A worktree a removal record keeps for a space that held it without

@@ -23,7 +23,6 @@ use crate::{
     saved_agents,
     shutdown_stop::{HandoverWindow, Shutdown},
     state::AgentState,
-    state::WorkspaceState,
     turn_state,
 };
 
@@ -307,18 +306,15 @@ fn launches_here(
     Ok((launching, held))
 }
 
-/// Those of `spaces` among `launching` that a package holds as they are:
-/// a chat, or a workspace whose worktree is ready, since the package carries
-/// its files. A done space's launch waits for the user.
+/// Those of `spaces` among `launching`, also those whose workspace still
+/// prepares, which goes as far as a package carries its preparation. A
+/// done space's launch waits for the user.
 fn launches_to_hand_over<'a>(
     spaces: &'a [Space],
     launching: &'a HashSet<SpaceId>,
 ) -> impl Iterator<Item = SpaceId> + 'a {
     (spaces.iter())
         .filter(|space| launching.contains(&space.id) && !space.done())
-        .filter(|space| {
-            (space.worktree()).is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
-        })
         .map(|space| space.id.clone())
 }
 

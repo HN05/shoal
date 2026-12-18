@@ -3171,6 +3171,13 @@
               "id": "00000000-0000-0000-0000-000000000000",
               "name": "user"
             },
+            "preparing": {
+              "base": "main",
+              "branch": "topic",
+              "from": "new",
+              "setup_skipped": true,
+              "worktree_id": "work-12"
+            },
             "removed_at": 1795900000,
             "repository_id": null,
             "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
@@ -4902,6 +4909,11 @@
                   "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
                   "name": "fix-login",
                   "worktree": {}
+                },
+                "preparing": {
+                  "branch": "fix-13",
+                  "from": "remote",
+                  "worktree_id": "work-13"
                 },
                 "priority": 75,
                 "removed_at": 1795900000,

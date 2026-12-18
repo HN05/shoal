@@ -1505,6 +1505,13 @@
         "id": "00000000-0000-0000-0000-000000000000",
         "name": "user"
       },
+      "preparing": {
+        "base": "main",
+        "branch": "topic",
+        "from": "new",
+        "setup_skipped": true,
+        "worktree_id": "work-12"
+      },
       "progress": {
         "blockers": [],
         "ignored_dependencies": [
@@ -1849,6 +1856,11 @@
           "parent": {
             "id": "00000000-0000-0000-0000-000000000000",
             "name": "user"
+          },
+          "preparing": {
+            "branch": "fix-13",
+            "from": "remote",
+            "worktree_id": "work-13"
           },
           "removed_at": 1795900060,
           "repository_id": null,

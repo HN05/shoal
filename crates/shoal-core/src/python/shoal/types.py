@@ -3750,6 +3750,15 @@ class KeptLease:
 
 
 @dataclass(frozen=True)
+class KeptPreparation:
+    worktree_id: WorktreeId
+    branch: BranchName
+    from_: PreparedBranch = _runtime.field(json="from")
+    base: Optional[str] = _runtime.field(absent=None)
+    setup_skipped: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class KeptProgress:
     status: Optional[str]
     steps: List[PlanStep]
@@ -6391,6 +6400,7 @@ class RemovedSpace:
     priority: Optional[Priority] = _runtime.field(absent=None)
     root_dir: Optional[str] = _runtime.field(absent=None)
     worktree: Optional[KeptWorktree] = _runtime.field(absent=None)
+    preparing: Optional[KeptPreparation] = _runtime.field(absent=None)
     disposable: Optional[bool] = _runtime.field(absent=None)
     agent_started: Optional[bool] = _runtime.field(absent=None)
     worked_in: Optional[WorktreeId] = _runtime.field(absent=None)
@@ -9396,6 +9406,7 @@ PreparationWait = Union[
     PreparationWaitDisk,
     PreparationWaitStopped,
 ]
+PreparedBranch = Union[Literal["new"], Literal["remote"]]
 Presence = Union[
     PresencePreparing,
     PresenceReady,

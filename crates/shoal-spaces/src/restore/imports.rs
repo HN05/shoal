@@ -499,9 +499,12 @@ struct Here<'a> {
 }
 
 fn recorded_ref(removed: &RemovedSpace) -> SpaceRef {
-    let worktree = removed.worktree.as_deref().map(|kept| RefWorktree {
-        branch: kept.head.branch().cloned(),
-    });
+    let branch = match (removed.worktree.as_deref(), removed.preparing.as_deref()) {
+        (Some(kept), _) => Some(kept.head.branch().cloned()),
+        (None, Some(preparation)) => Some(Some(preparation.branch.clone())),
+        (None, None) => None,
+    };
+    let worktree = branch.map(|branch| RefWorktree { branch });
     SpaceRef {
         id: removed.space_id.clone(),
         name: removed.name.clone(),

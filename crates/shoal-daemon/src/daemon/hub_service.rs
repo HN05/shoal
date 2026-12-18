@@ -447,6 +447,13 @@ impl Packages for Manager {
         Box::pin(self.spaces.package_state(self, space))
     }
 
+    fn carried_preparations<'a>(
+        &'a self,
+        spaces: &'a [Space],
+    ) -> BoxFuture<'a, Result<std::collections::HashSet<SpaceId>>> {
+        Box::pin(self.spaces.carried_preparations(self, spaces))
+    }
+
     fn write_package<'a>(
         &'a self,
         space: &'a Space,

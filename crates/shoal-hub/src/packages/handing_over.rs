@@ -13,7 +13,6 @@ use shoal_protocol::{
 };
 use tokio::time::Instant;
 
-use super::sending::packages_hold;
 use crate::{
     Hub,
     daemon::Daemon,
@@ -70,14 +69,10 @@ impl Hub {
                 return Some(Vec::new());
             }
         };
-        let recording = self.recording_here().await;
         let went = self.went_spaces().await;
-        let spaces: Vec<Space> = (spaces.into_iter())
+        let spaces: Vec<Space> = (self.packaged(daemon, spaces).await.into_iter())
             .filter(|space| {
-                packages_hold(space, &recording)
-                    && handing.takes(space)
-                    && !kept.contains(&space.id)
-                    && !went.contains(&space.id)
+                handing.takes(space) && !kept.contains(&space.id) && !went.contains(&space.id)
             })
             .collect();
         let route = match hands_over {

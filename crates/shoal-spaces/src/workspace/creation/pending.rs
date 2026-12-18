@@ -697,6 +697,7 @@ fn carried_files(base: Option<&str>, files: Option<CommitId>) -> Result<Option<R
     }))
 }
 
+pub(crate) mod carried;
 pub(crate) mod rows;
 
 /// The removal checkpoint a pending restore of the workspace `id` creates

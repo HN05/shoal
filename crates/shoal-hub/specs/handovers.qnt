@@ -70,13 +70,22 @@ module handovers {
   var newer: str -> bool
   var handedOn: str -> bool
   var keptHere: str -> bool
+  // Whether a machine's copy of the workspace is prepared, and whether the
+  // package carries the files of a prepared one or the inputs of a
+  // preparation, which the destination carries out as a new start's.
+  var prepared: str -> bool
+  var packagePrepared: bool
 
   action init = {
     nondet withLaunch = Bool.oneOf()
-    initWith(withLaunch)
+    nondet ready = Bool.oneOf()
+    // Only a new start's workspace prepares, with the launch it waits for.
+    initFrom(withLaunch, ready or not(withLaunch))
   }
 
-  action initWith(withLaunch: bool): bool = all {
+  action initWith(withLaunch: bool): bool = initFrom(withLaunch, true)
+
+  action initFrom(withLaunch: bool, ready: bool): bool = all {
     listed' = "laptop",
     copies' = MACHINES.mapBy(m => m == "laptop"),
     restores' = MACHINES.mapBy(m => m == "laptop" and not(withLaunch)),
@@ -90,6 +99,8 @@ module handovers {
     newer' = MACHINES.mapBy(_ => false),
     handedOn' = MACHINES.mapBy(_ => false),
     keptHere' = MACHINES.mapBy(_ => false),
+    prepared' = MACHINES.mapBy(m => m == "laptop" and ready),
+    packagePrepared' = false,
     link' = MACHINES.mapBy(_ => true),
     leaving' = MACHINES.mapBy(_ => false),
     retireDue' = MACHINES.mapBy(_ => false),
@@ -120,6 +131,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // Models `Event::Delivered`, `Event::Placed`.
@@ -137,6 +149,7 @@ module handovers {
     packageLaunch' = queued.get(m),
     launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = prepared.get(m),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, retireDue' = retireDue,
     word' = word, releasing' = releasing,
@@ -153,6 +166,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // Models `Event::Releasing`.
@@ -169,6 +183,7 @@ module handovers {
     retireDue' = retireDue, handover' = handover, package' = package,
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // Models `Event::Released`, `Event::Confirmed`, `Event::Stays`.
@@ -191,6 +206,7 @@ module handovers {
     retireDue' = retireDue, package' = package,
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   action timesOut(m: str): bool = all {
@@ -201,6 +217,7 @@ module handovers {
     handing' = handing, package' = package, word' = word, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // Models `Event::Back`, `hear_stay`.
@@ -215,6 +232,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // Models `Event::Answered`, `keep_unchosen`.
@@ -235,6 +253,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   def bringBack(m: str): str -> bool =
@@ -243,6 +262,8 @@ module handovers {
   action startsAgent(m: str): bool = all {
     copies.get(m),
     queued.get(m),
+    // The launch waits for its workspace's preparation.
+    prepared.get(m),
     handing.get(m) == Idle or handing.get(m) == Stayed,
     queued' = queued.set(m, false),
     started' = started.set(m, true),
@@ -253,6 +274,23 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     aside' = aside, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
+  }
+
+  // A machine's preparation of its copy finishes. A hand-over under way
+  // holds it, as its stop does.
+  action prepares(m: str): bool = all {
+    copies.get(m),
+    not(prepared.get(m)),
+    handing.get(m) == Idle or handing.get(m) == Stayed,
+    prepared' = prepared.set(m, true),
+    listed' = listed, copies' = copies, restores' = restores, starting' = starting,
+    link' = link, leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    handing' = handing, package' = package, word' = word, releasing' = releasing,
+    placements' = placements, queued' = queued, aside' = aside, started' = started,
+    packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
+    newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    packagePrepared' = packagePrepared,
   }
 
   action restoreStarts(m: str): bool = all {
@@ -268,6 +306,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started,
     packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
 
@@ -280,6 +319,7 @@ module handovers {
     word' = word.set(m, 0), releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   action linkOpens(m: str): bool = all {
@@ -293,6 +333,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   action hubRestarts: bool = all {
@@ -303,6 +344,7 @@ module handovers {
     word' = MACHINES.mapBy(_ => 0), releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // Models `Event::Retired`, with the work its copy held beyond the package
@@ -335,6 +377,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // A machine changes its copy after the package another machine may take
@@ -348,6 +391,7 @@ module handovers {
     placements' = placements, queued' = queued, aside' = aside, started' = started,
     packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
 
@@ -368,6 +412,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
   // Models `decide_claim`.
@@ -381,6 +426,9 @@ module handovers {
       copies' = copies.set(h.to, true),
       restores' = restores.set(h.to, true),
       queued' = queued.set(h.to, packageLaunch),
+      // A package of a workspace still preparing carries the inputs of its
+      // preparation, which the destination carries out as a new start's.
+      prepared' = prepared.set(h.to, packagePrepared),
       listed' = h.to,
     },
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
@@ -388,6 +436,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    packagePrepared' = packagePrepared,
   }
 
 
@@ -413,6 +462,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
 
@@ -435,6 +485,7 @@ module handovers {
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
 
@@ -454,6 +505,7 @@ module handovers {
       listed' = dest,
       handover' = handover.set(owner, { ...h, state: Claimed, to: dest }),
       queued' = queued.set(dest, queued.get(owner) or aside.get(owner)),
+      prepared' = prepared.set(dest, prepared.get(owner)),
     },
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
     package' = package,
@@ -461,6 +513,7 @@ module handovers {
     aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch,
     launching' = launching, tookOver' = true,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    packagePrepared' = packagePrepared,
   }
 
   // `Event::TakenOver`: the hub takes the space of a machine that stayed
@@ -486,6 +539,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting,
     launching' = launching, tookOver' = true,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = prepared.get(owner),
   }
 
   action step = any {
@@ -512,6 +566,7 @@ module handovers {
       takesOver(m),
       takesOverThroughPool(m),
       startsAgent(m),
+      prepares(m),
       restoreStarts(m),
     },
     hubRestarts,
@@ -784,6 +839,34 @@ module handovers {
       .then(stays("laptop"))
       .then(retires("laptop"))
       .expect(not(aside.get("laptop")) and invariants)
+
+  run aLaunchWaitsForItsPreparationTest =
+    initFrom(true, false)
+      .then(startsAgent("laptop"))
+      .fail()
+
+  run aPreparingWorkspaceGoesWithItsLaunchAndPreparesThereTest =
+    initFrom(true, false)
+      .then(begins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(arrives("laptop", true))
+      .then(continues("laptop", "desk"))
+      .then(imports("laptop"))
+      .then(continued("laptop", true))
+      .expect(queued.get("desk") and not(prepared.get("desk")) and invariants)
+      .then(prepares("desk"))
+      .then(startsAgent("desk"))
+      .expect(started.get("desk") and invariants)
+
+  run aTakeoverOfAPreparingWorkspacePreparesItAgainTest =
+    initFrom(true, false)
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .expect(queued.get("desk") and not(prepared.get("desk")) and invariants)
+      .then(prepares("desk"))
+      .then(startsAgent("desk"))
+      .expect(started.get("desk") and invariants)
 
   run aHandOverHoldsTheLaunchTest =
     initWith(true)

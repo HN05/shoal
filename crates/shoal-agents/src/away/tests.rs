@@ -98,6 +98,8 @@ async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_
     let (fixture, working, idle) = handing_over().await;
     let launching = fixture.workspace("launching").await;
     let preparing = fixture.workspace("preparing").await;
+    let state = crate::state::WorkspaceState::Preparing;
+    fixture.set_state(&preparing.id, state, None).await;
     let (idle_id, launching_id, preparing_id) =
         (idle.id.clone(), launching.id.clone(), preparing.id.clone());
     (fixture.agents.store)
@@ -111,7 +113,8 @@ async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_
             let entry = serde_json::json!({"name": "restore", "agent": "codex", "created_at": 0, "seen_at": 99});
             seeds::queue_entry_with(db, &restore, serde_json::json!({"kind": "restore", "entry": entry, "env": {}}))?;
             seed_launch(db, "launch", &launching_id, serde_json::json!({"launch": {}}))?;
-            // Its space's preparation holds it back, which goes with it.
+            // Its space's preparation holds it back, which a package
+            // carries.
             seed_launch(db, "prepared", &preparing_id, serde_json::json!({"launch": {}}))?;
             crate::queue::blockers::wait_for_setup(db, &"prepared".into(), &preparing_id);
             Ok(())

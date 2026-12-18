@@ -8,7 +8,7 @@ use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::handed_runs::KeptRun;
-use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
+use shoal_protocol::model::{Base, Head, KeptLaunch, KeptPreparation, SpaceLinks, SpaceRef};
 use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
@@ -147,6 +147,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         priority,
         root_dir,
         worktree,
+        preparing,
         disposable,
         agent_started,
         worked_in,
@@ -170,6 +171,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         priority,
         root_dir,
         worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
+        preparing,
         disposable,
         agent_started,
         worked_in,
@@ -205,6 +207,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         priority,
         root_dir,
         worktree,
+        preparing,
         disposable,
         agent_started,
         worked_in,
@@ -231,6 +234,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         priority,
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
+        preparing,
         disposable,
         agent_started,
         worked_in,
@@ -253,7 +257,7 @@ pub(super) struct StoredRemoval {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launch: Option<KeptLaunch>,
     /// Only the record of a package of a space that goes on elsewhere
-    /// holds these.
+    /// holds these and `preparing`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     runs: Vec<KeptRun>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -270,6 +274,8 @@ pub(super) struct StoredRemoval {
     root_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree: Option<Box<StoredWorktree>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preparing: Option<Box<KeptPreparation>>,
     /// Only the record of a package of a disposable space, which goes on
     /// elsewhere, holds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

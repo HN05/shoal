@@ -200,6 +200,7 @@ impl Spaces {
             priority,
             root_dir: space.workdir.root_dir().map(Into::into),
             worktree,
+            preparing: None,
             disposable: space.disposable,
             agent_started,
             worked_in,

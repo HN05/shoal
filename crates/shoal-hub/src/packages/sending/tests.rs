@@ -142,17 +142,28 @@ fn a_task_space_stays_out_of_packages() {
     let path = std::path::Path::new("/repo");
     let mut space = shoal_protocol::test_support::chat("seed", Some("repo"), "chat", path);
     let none = HashSet::new();
-    assert!(packages_hold(&space, &none));
+    assert!(packages_hold(&space, (&none, &none)));
     space.instead.task = Some(shoal_protocol::model::SpaceTask::SeedBuild);
-    assert!(!packages_hold(&space, &none));
+    assert!(!packages_hold(&space, (&none, &none)));
 }
 
 #[test]
 fn a_claim_at_its_first_step_stays_out_of_packages() {
     let path = std::path::Path::new("/repo");
     let space = shoal_protocol::test_support::chat("claimed", Some("repo"), "chat", path);
-    let recording = HashSet::from([space.id.clone()]);
-    assert!(!packages_hold(&space, &recording));
+    let (recording, none) = (HashSet::from([space.id.clone()]), HashSet::new());
+    assert!(!packages_hold(&space, (&recording, &none)));
+}
+
+#[test]
+fn a_workspace_still_preparing_goes_once_a_package_carries_its_preparation() {
+    let path = std::path::Path::new("/w/topic");
+    let mut workspace = shoal_protocol::test_support::workspace("topic", "repo", "topic", path);
+    workspace.repository.worktree.state = WorkspaceState::Preparing;
+    let space = shoal_protocol::test_support::space(&workspace);
+    let (none, carried) = (HashSet::new(), HashSet::from([space.id.clone()]));
+    assert!(!packages_hold(&space, (&none, &none)));
+    assert!(packages_hold(&space, (&none, &carried)));
 }
 
 #[tokio::test]

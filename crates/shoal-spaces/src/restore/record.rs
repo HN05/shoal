@@ -11,7 +11,8 @@ use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
     /// Below `parent`. A space that had a worktree gets it back through the
-    /// worktree step, which records the space with it. One whose worktree
+    /// worktree step, which records the space with it, as one whose
+    /// preparation a package carried gets a new one. One whose worktree
     /// stayed for the spaces that hold it works there again.
     pub(super) async fn reopen_record(
         &self,
@@ -20,9 +21,12 @@ impl Spaces {
         parent: SpaceId,
         warnings: &mut Vec<String>,
     ) -> Result<()> {
-        match removed.worktree {
-            Some(_) => (self.reopen_worktree(daemon, removed, parent, warnings)).await,
-            None => self.reopen_in_workplace(daemon, removed, parent).await,
+        match (&removed.worktree, &removed.preparing) {
+            (Some(_), _) => (self.reopen_worktree(daemon, removed, parent, warnings)).await,
+            (None, Some(preparation)) => {
+                (self.reopen_preparing(daemon, removed, preparation, parent, warnings)).await
+            }
+            (None, None) => self.reopen_in_workplace(daemon, removed, parent).await,
         }
     }
 

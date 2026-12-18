@@ -1160,7 +1160,9 @@ nothing of the machine, so the hub's restart counts no machine as gone dark.
 An `intermittent` machine keeps the latest package of each of its spaces on the
 hub, so their work outlives the machine going away. It is the package
 `shoal move --keep` builds, but under the space's own ID, built without
-stopping its agents. The machine sends a space's package when it changed, at
+stopping its agents. A workspace still preparing has one too, which
+carries the inputs of its preparation as a [hand-over](#hand-over)'s does.
+The machine sends a space's package when it changed, at
 the times [packages on the hub](../reference/network.md#packages-on-the-hub) gives,
 each over a stream of its own. It reports with each space since when it has
 changes the hub's package lacks. These times are fixed, not settings. As its
@@ -1329,8 +1331,19 @@ queue applies the same [blocker checks](queue.md#blockers) as for a local
 start.
 
 A launch that needs its caller's terminal, a local session to fork or a
-queue entry without a space ID keeps its space here. A workspace still
-preparing its worktree stays too, since its package needs the files.
+queue entry without a space ID keeps its space here.
+
+A workspace whose preparation has yet to finish goes with its launch. Its
+package carries the inputs of the preparation in place of its files: the
+branch, the base and whether the repository's remote has the branch. The
+links, such as its issue, go as any space's do. The destination records
+the workspace from them, so its preparation creates the worktree and runs
+setup there as for a new start, then queues the launch. A preparation
+built from what only this machine has keeps its workspace here: another
+space's branch, as a stacked start waits for, a copy of a workspace,
+carried files, a checkpoint, a local branch, a Git profile or a chat's
+conversion. So does a base other than the default branch or a remote's
+branch, such as a local branch that may hold unpushed commits.
 
 A package also carries each `shoal run` command of the space that runs apart
 from its caller and waits or runs, which starts over on the destination.
@@ -1603,7 +1616,8 @@ which the machine it went to keeps as a
 [restore](../reference/removal.md#restore-a-removed-space) does. The dark
 machine keeps its own until it retires its copy, so it may start that
 launch on waking first, as it may restore its stopped agents. A package
-of a space with `shoal run` commands carries those, as a
+of a workspace still preparing carries the inputs of its preparation, and
+one of a space with `shoal run` commands carries those, as a
 [hand-over](#hand-over)'s does.
 
 The hub tries to take each space over once while its machine stays dark. Its

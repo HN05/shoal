@@ -1080,13 +1080,20 @@ user walks away. So does a [pause](machine.md#pausing-a-machine). A machine in
 no network keeps its spaces. So does the hub's own machine, unless it is paused.
 
 The stop saves the agents first. The machine then sends the hub the final
-package of each chat it hands over, and of each such workspace whose worktree
-is ready except one a CI job runs in, all at once. A package carries the
+package of each chat it hands over, and of each such workspace except one a
+CI job runs in, all at once. A package carries the
 launch that waits in the queue to start the space's agent, which the machine
 that continues the space queues again once the space is prepared there.
 The launch still waits for its blocking spaces, issues, PRs and CI runs.
 A launch waiting for a queue entry without a space ID stays on its machine.
 The space keeps the blockers on its progress and on individual plan steps.
+
+A workspace whose preparation has yet to finish goes with its launch. Its
+package carries the branch and base the preparation starts from, not its
+files, and the machine that continues it prepares it as a new start. A
+workspace stays here while its preparation starts from what only this machine
+has: another space's branch, a copy, a checkpoint, a local branch, a base
+other than the default branch or a remote's branch, or a Git profile.
 
 A package also carries each `shoal run` command of the space that waits or
 runs apart from its caller, as
@@ -1211,7 +1218,8 @@ the package lacks continues from the pushed commit, and a checkpoint named
 `Takeover package` keeps the package's own commits and files. The machine it chose
 continues the space under its ID and queues its agents' restores, the
 launch of an agent that had yet to start and its `shoal run` commands. A
-chat in a
+workspace whose package carried its preparation prepares there as a new
+start. A chat in a
 workspace's worktree goes with that workspace, and only together.
 
 A `spaces_taken_over` alert names where each space went, and how much of the

@@ -14,7 +14,7 @@ use shoal_protocol::{
 };
 use tokio::time::Instant;
 
-use super::sending::{self, packages_hold};
+use super::sending;
 use crate::{Hub, daemon::Daemon, log, membership, session::Calls, time::UnixTime};
 
 impl Hub {
@@ -98,10 +98,7 @@ impl Hub {
         (intermittent, busy): (bool, &HashSet<SpaceId>),
     ) -> Result<Vec<Space>> {
         let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
-        let recording = self.recording_here().await;
-        let spaces: Vec<Space> = (spaces.into_iter())
-            .filter(|space| packages_hold(space, &recording))
-            .collect();
+        let spaces = self.packaged(daemon, spaces).await;
         let unsent = match intermittent {
             true => Some(sending::unsent(&self.store.state())?),
             false => None,

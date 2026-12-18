@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
@@ -19,6 +19,13 @@ pub(super) struct Unchanged(pub &'static str);
 impl Packages for Unchanged {
     fn package_state<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<String>> {
         Box::pin(async { Ok(self.0.to_owned()) })
+    }
+
+    fn carried_preparations<'a>(
+        &'a self,
+        _: &'a [Space],
+    ) -> BoxFuture<'a, Result<HashSet<SpaceId>>> {
+        Box::pin(async { Ok(HashSet::new()) })
     }
 
     fn write_package<'a>(
@@ -62,6 +69,13 @@ impl Packages for Unchanged {
 impl Packages for ContinuesNone {
     fn package_state<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>> {
         Absent.package_state(space)
+    }
+
+    fn carried_preparations<'a>(
+        &'a self,
+        _: &'a [Space],
+    ) -> BoxFuture<'a, Result<HashSet<SpaceId>>> {
+        Box::pin(async { Ok(HashSet::new()) })
     }
 
     fn write_package<'a>(
@@ -108,6 +122,13 @@ pub(super) struct Moving;
 impl Packages for Moving {
     fn package_state<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<String>> {
         Box::pin(async { Ok(String::new()) })
+    }
+
+    fn carried_preparations<'a>(
+        &'a self,
+        _: &'a [Space],
+    ) -> BoxFuture<'a, Result<HashSet<SpaceId>>> {
+        Box::pin(async { Ok(HashSet::new()) })
     }
 
     fn write_package<'a>(

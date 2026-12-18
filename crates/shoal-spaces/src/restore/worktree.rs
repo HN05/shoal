@@ -11,7 +11,10 @@ use super::super::workspace::commits::{NewPlace, NewRecord};
 use super::super::workspace::creation::WorkspaceSource;
 use crate::{
     git,
-    model::{Checkpoint, Head, OpenedWorkspace, RemovedSpace, Repository},
+    model::{
+        Checkpoint, Head, KeptPreparation, OpenedWorkspace, PreparedBranch, RemovedSpace,
+        Repository,
+    },
 };
 
 impl Spaces {
@@ -43,6 +46,82 @@ impl Spaces {
         let worktree = &opened.workspace.repository.worktree.id;
         self.record_builds_on(worktree, builds_on).await?;
         self.record_kept_mode(removed).await
+    }
+
+    /// A new worktree from `preparation`, the inputs of the preparation a
+    /// package of `removed` carried, as a new start of the workspace makes
+    /// it. A worktree that fails is reopened failed, as
+    /// [`Self::reopen_worktree`] says.
+    pub(super) async fn reopen_preparing(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        preparation: &KeptPreparation,
+        parent: SpaceId,
+        warnings: &mut Vec<String>,
+    ) -> Result<()> {
+        let new = super::super::workspace::NewWorkspace {
+            options: crate::protocol::CreationOptions {
+                name: Some(removed.name.clone()),
+                skip_setup: preparation.setup_skipped,
+                disposable: removed.disposable,
+                ..Default::default()
+            },
+            id: Some(removed.space_id.clone()),
+            worktree: Some(preparation.worktree_id.clone()),
+            parent,
+            ..Default::default()
+        };
+        let repository = removed.repository()?;
+        if let Err(error) = self
+            .prepare_carried(daemon, repository, preparation, new)
+            .await
+        {
+            self.failed_reopening(removed, error, warnings).await?;
+        }
+        self.record_kept_mode(removed).await
+    }
+
+    /// The workspace `new` on the branch of `preparation`, which a remote
+    /// has, or which its worktree's creation makes from its base.
+    async fn prepare_carried(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &shoal_ids::repository_ids::RepositoryId,
+        preparation: &KeptPreparation,
+        new: super::super::workspace::NewWorkspace<'static>,
+    ) -> Result<()> {
+        let (branch, base) = (&preparation.branch, preparation.base.clone());
+        match preparation.from {
+            PreparedBranch::Remote => {
+                let opened =
+                    (self.open_branch_with(daemon, repository, branch.as_str(), base, new)).await?;
+                ensure!(
+                    !opened.reused,
+                    "workspace {} has branch {branch} already",
+                    opened.workspace.name
+                );
+            }
+            PreparedBranch::New => {
+                let (repo, git) = daemon
+                    .repositories()
+                    .lock_repository(crate::repository::Selector::from(repository))
+                    .await?;
+                let source = WorkspaceSource::New { base };
+                let name = branch.to_string();
+                (self.create_branch_workspace(
+                    daemon,
+                    &repo,
+                    name,
+                    branch.clone(),
+                    source,
+                    new,
+                    git,
+                ))
+                .await?;
+            }
+        }
+        Ok(())
     }
 
     /// The worktree `kept` keeps, at its branch or its commit, as `new`

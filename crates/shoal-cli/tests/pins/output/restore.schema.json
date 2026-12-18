@@ -2711,6 +2711,34 @@
       ],
       "type": "object"
     },
+    "KeptPreparation": {
+      "properties": {
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "from": {
+          "$ref": "#/$defs/PreparedBranch"
+        },
+        "setup_skipped": {
+          "type": "boolean"
+        },
+        "worktree_id": {
+          "$ref": "#/$defs/WorktreeId"
+        }
+      },
+      "required": [
+        "worktree_id",
+        "branch",
+        "from"
+      ],
+      "type": "object"
+    },
     "KeptProgress": {
       "properties": {
         "blockers": {
@@ -3861,6 +3889,18 @@
         }
       ]
     },
+    "PreparedBranch": {
+      "oneOf": [
+        {
+          "const": "new",
+          "type": "string"
+        },
+        {
+          "const": "remote",
+          "type": "string"
+        }
+      ]
+    },
     "Presence": {
       "oneOf": [
         {
@@ -4763,6 +4803,16 @@
         },
         "parent": {
           "$ref": "#/$defs/SpaceRef"
+        },
+        "preparing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeptPreparation"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "priority": {
           "anyOf": [
