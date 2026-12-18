@@ -156,6 +156,7 @@ coverage! {
         ListSpacesEverywhere => Planned,
         FindSpaces => Planned,
         LocateSpace => Planned,
+        FindWorktree => Planned,
         Resolve => Exposed(&["shoal/spaces/resolve"]),
         ContainingWorktree => Planned,
         ResolveCurrent => Planned,
@@ -231,6 +232,8 @@ coverage! {
         RemovedSpace => Planned,
         LocateRemovedSpace => Planned,
         RestoreSpace => Planned,
+        RemoveWorktree => Planned,
+        RestoreWorktree => Planned,
         DropRestoredSessions => Excluded(WORKERS),
         ExportRemovedSpace => Excluded(DAEMONS),
         CopySpace => Excluded(DAEMONS),
@@ -311,7 +314,6 @@ coverage! {
     }
     Conversion(ConversionMethod) {
         ConvertToWorkspace => Planned,
-        ConvertToChat => Planned,
         ConvertAgent => Planned,
     }
     Launch(LaunchMethod) {
@@ -385,6 +387,7 @@ coverage! {
         RevertPull => Planned,
         OpenIssue => Planned,
         EditIssueBlockers => Planned,
+        EditSubIssues => Planned,
         MergeWarning => Planned,
         ItemAction => Planned,
         ListItems => Planned,
