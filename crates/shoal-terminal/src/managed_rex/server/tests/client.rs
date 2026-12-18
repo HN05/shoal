@@ -1,10 +1,10 @@
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use backon::{ExponentialBuilder, Retryable};
 use serde_json::json;
 use shoal_rex::{
-    BlockId, BlockRef, SessionId,
+    BlockRef, SessionId,
     control::{
         Claim, ClientInfo, ClientKind, Control, Event, EventScope, Origin, OwnerChange,
         SessionEvent, Subscription, Update, Updates,
@@ -12,16 +12,12 @@ use shoal_rex::{
     data::{BlockStream, End, History, Metadata, StreamEvent},
 };
 
-use super::fixture::{self, Disposable, disposable_binary, request};
-use crate::{env::Environment, managed_rex::server::Endpoint};
+use crate::managed_rex::fixture::{self, Pinned, request};
 
 const WAIT: Duration = Duration::from_secs(30);
 
 struct Fixture {
-    state: PathBuf,
-    binary: PathBuf,
-    env: Environment,
-    endpoint: Endpoint,
+    server: Pinned,
 }
 
 struct Viewer {
@@ -44,20 +40,7 @@ impl Seen {
 
 impl Fixture {
     async fn new_shell(&self, label: &str) -> Result<BlockRef> {
-        let created = request(
-            &self.endpoint,
-            &["new", label, "--json", "--shell=none", "--", "/bin/sh"],
-        )
-        .await?;
-        let created: serde_json::Value = serde_json::from_slice(&created)?;
-        Ok(BlockRef {
-            session: SessionId::new(created["session_id"].as_str().context("session")?),
-            block: BlockId::new(
-                created["initial_windows"][0]["block_ids"][0]
-                    .as_str()
-                    .context("block")?,
-            ),
-        })
+        fixture::new_block(&self.server.endpoint, label, &["/bin/sh"]).await
     }
 
     async fn viewer(&self, session: &SessionId) -> Result<Viewer> {
@@ -72,7 +55,7 @@ impl Fixture {
             terminal_tickets: false,
         };
         let (control, mut updates) =
-            Control::connect(&self.endpoint.socket, client, subscription).await?;
+            Control::connect(&self.server.endpoint.socket, client, subscription).await?;
         let update = updates.next().await.context("no snapshot")?;
         ensure!(
             matches!(&update, Update::Snapshot(snapshot) if snapshot.origin == Origin::Connected),
@@ -82,12 +65,13 @@ impl Fixture {
     }
 
     async fn restart(&self) -> Result<()> {
-        request(&self.endpoint, &["server", "stop"]).await?;
+        let server = &self.server;
+        request(&server.endpoint, &["server", "stop"]).await?;
         let start_delays = ExponentialBuilder::new()
             .with_min_delay(Duration::from_millis(25))
             .with_max_delay(Duration::from_secs(1))
             .with_max_times(60);
-        (|| fixture::start(&self.state, &self.binary, &self.env))
+        (|| fixture::start(&server.state, &server.binary, &server.env))
             .retry(start_delays)
             .await
             .context("the server did not start again")?;
@@ -156,32 +140,10 @@ fn snapshots(seen: &Seen) -> Vec<History> {
 
 #[tokio::test]
 async fn the_native_client_follows_and_streams_a_real_server() -> Result<()> {
-    let dir = tempfile::tempdir_in("/tmp")?;
-    let state = dir.path().canonicalize()?;
-    let root = state.join("rex");
-    let archive = std::env::var_os("SHOAL_TEST_REX_ARCHIVE");
-    let Some(binary) = disposable_binary(&root, archive.as_deref()).await? else {
-        eprintln!("skipped: install Rex or set SHOAL_TEST_REX_ARCHIVE to the pinned archive");
+    let Some(server) = fixture::pinned().await? else {
         return Ok(());
     };
-    let env = fixture::environment(&root);
-    let (endpoint, revision) = fixture::start(&state, &binary, &env).await?;
-    let _cleanup = Disposable(&endpoint);
-    if revision != shoal_rex::API_REVISION {
-        eprintln!(
-            "skipped: the local Rex speaks API revision {revision}. Set SHOAL_TEST_REX_ARCHIVE"
-        );
-        return Ok(());
-    }
-    let fixture = Fixture {
-        state,
-        binary,
-        env,
-        endpoint: Endpoint {
-            binary: endpoint.binary.clone(),
-            socket: endpoint.socket.clone(),
-        },
-    };
+    let fixture = Fixture { server };
     let block = fixture.new_shell("viewers").await?;
     let mut owner = fixture.viewer(&block.session).await?;
     let mut viewer = fixture.viewer(&block.session).await?;

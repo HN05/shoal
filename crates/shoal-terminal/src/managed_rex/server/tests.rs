@@ -1,9 +1,8 @@
 mod client;
-mod fixture;
 
 use super::*;
 use crate::managed_rex::PROGRAM;
-use fixture::{Disposable, disposable_binary, request};
+use crate::managed_rex::fixture::{self, Disposable, disposable_binary, request};
 use sha2::{Digest, Sha256};
 use shoal_core::test_support::install_test_script;
 use std::os::unix::net::UnixListener;

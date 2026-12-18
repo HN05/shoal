@@ -4,9 +4,10 @@ use std::{
     time::Duration,
 };
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use sha2::{Digest, Sha256};
 use shoal_http::Client;
+use shoal_rex::{BlockId, BlockRef, SessionId};
 use shoal_subprocess::Run;
 use tokio::process::Command;
 
@@ -20,7 +21,7 @@ use crate::{
 };
 
 /// An environment whose `REX_SERVER` points elsewhere, which the server must not inherit.
-pub(super) fn environment(root: &Path) -> Environment {
+pub(crate) fn environment(root: &Path) -> Environment {
     Environment::default().with([
         ("HOME", root.as_os_str()),
         ("PATH", "/bin:/usr/bin".as_ref()),
@@ -31,7 +32,7 @@ pub(super) fn environment(root: &Path) -> Environment {
 
 /// Starts the server from `binary`, or reuses the one that runs for `state`, and returns its API
 /// revision.
-pub(super) async fn start(
+pub(crate) async fn start(
     state: &Path,
     binary: &Path,
     env: &Environment,
@@ -50,7 +51,7 @@ pub(super) async fn start(
     .await
 }
 
-pub(super) struct Disposable<'a>(pub &'a Endpoint);
+pub(crate) struct Disposable<'a>(pub &'a Endpoint);
 
 impl Drop for Disposable<'_> {
     fn drop(&mut self) {
@@ -67,7 +68,7 @@ impl Drop for Disposable<'_> {
     }
 }
 
-pub(super) async fn request(endpoint: &Endpoint, args: &[&str]) -> Result<Vec<u8>> {
+pub(crate) async fn request(endpoint: &Endpoint, args: &[&str]) -> Result<Vec<u8>> {
     let mut command = Command::new(&endpoint.binary);
     command
         .env_clear()
@@ -82,7 +83,7 @@ pub(super) async fn request(endpoint: &Endpoint, args: &[&str]) -> Result<Vec<u8
     Ok(output.stdout)
 }
 
-pub(super) async fn disposable_binary(
+pub(crate) async fn disposable_binary(
     root: &Path,
     archive: Option<&std::ffi::OsStr>,
 ) -> Result<Option<PathBuf>> {
@@ -138,7 +139,7 @@ fn installed_fixture(cache: &Path) -> Result<Option<PathBuf>> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) async fn verify_bundle(binary: &Path) -> Result<()> {
+pub(crate) async fn verify_bundle(binary: &Path) -> Result<()> {
     let bundle = crate::managed_rex::release_dir(binary)?.join("Rex Server.app");
     let mut command = Command::new("/usr/bin/codesign");
     command
@@ -150,4 +151,66 @@ pub(super) async fn verify_bundle(binary: &Path) -> Result<()> {
         .checked()
         .await?;
     Ok(())
+}
+
+/// A disposable server of the pinned release, stopped on drop.
+pub(crate) struct Pinned {
+    pub(crate) state: PathBuf,
+    pub(crate) binary: PathBuf,
+    pub(crate) env: Environment,
+    pub(crate) endpoint: Endpoint,
+    _directory: tempfile::TempDir,
+}
+
+impl Drop for Pinned {
+    fn drop(&mut self) {
+        drop(Disposable(&self.endpoint));
+    }
+}
+
+/// Starts a disposable server of the pinned release, or reports why the test skips it.
+pub(crate) async fn pinned() -> Result<Option<Pinned>> {
+    let directory = tempfile::tempdir_in("/tmp")?;
+    let state = directory.path().canonicalize()?;
+    let root = state.join("rex");
+    let archive = std::env::var_os("SHOAL_TEST_REX_ARCHIVE");
+    let Some(binary) = disposable_binary(&root, archive.as_deref()).await? else {
+        eprintln!("skipped: install Rex or set SHOAL_TEST_REX_ARCHIVE to the pinned archive");
+        return Ok(None);
+    };
+    let env = environment(&root);
+    let (endpoint, revision) = start(&state, &binary, &env).await?;
+    let pinned = Pinned {
+        state,
+        binary,
+        env,
+        endpoint,
+        _directory: directory,
+    };
+    if revision != shoal_rex::API_REVISION {
+        eprintln!(
+            "skipped: the local Rex speaks API revision {revision}. Set SHOAL_TEST_REX_ARCHIVE"
+        );
+        return Ok(None);
+    }
+    Ok(Some(pinned))
+}
+
+/// A block of a new session, labelled `label`, that runs `command`.
+pub(crate) async fn new_block(
+    endpoint: &Endpoint,
+    label: &str,
+    command: &[&str],
+) -> Result<BlockRef> {
+    let mut args = vec!["new", label, "--json", "--shell=none", "--"];
+    args.extend(command);
+    let created: serde_json::Value = serde_json::from_slice(&request(endpoint, &args).await?)?;
+    Ok(BlockRef {
+        session: SessionId::new(created["session_id"].as_str().context("session")?),
+        block: BlockId::new(
+            created["initial_windows"][0]["block_ids"][0]
+                .as_str()
+                .context("block")?,
+        ),
+    })
 }

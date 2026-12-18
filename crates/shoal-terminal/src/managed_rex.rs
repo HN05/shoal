@@ -3,6 +3,8 @@ mod server;
 
 pub use server::{Endpoint, connect};
 #[cfg(test)]
+pub(crate) mod fixture;
+#[cfg(test)]
 mod tests;
 
 use std::{

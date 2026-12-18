@@ -34,7 +34,7 @@ pub async fn connect(state: &Path, client: &Client, env: &Environment) -> Result
     Ok(endpoint)
 }
 
-async fn connect_with(
+pub(super) async fn connect_with(
     state: &Path,
     env: &Environment,
     select: impl AsyncFnOnce(Server) -> Result<Action>,
