@@ -1,6 +1,7 @@
 mod connection;
 mod events;
 mod model;
+mod screen;
 mod sequence;
 #[cfg(test)]
 mod tests;

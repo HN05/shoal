@@ -70,7 +70,7 @@ impl Error {
     }
 
     /// Whether the server says the session or block that a request named is gone.
-    pub(crate) fn is_missing_target(&self) -> bool {
+    pub fn is_missing_target(&self) -> bool {
         matches!(self, Self::Api { code, .. } if code == "not_found" || code == "session_not_found")
     }
 }

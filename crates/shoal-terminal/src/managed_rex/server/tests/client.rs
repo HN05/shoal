@@ -193,6 +193,7 @@ async fn the_native_client_follows_and_streams_a_real_server() -> Result<()> {
     a_used_ticket_is_replaced_and_detaching_leaves_the_block(&fixture, &viewer, &block).await?;
     control_loss_refreshes_and_keeps_the_stream(&mut owner, &mut stream, &block).await?;
     closing_a_block_ends_its_stream(&fixture, &mut owner).await?;
+    a_screen_larger_than_one_reply_is_read_in_parts(&fixture).await?;
     a_restarted_server_is_reported_as_new(&fixture, &mut owner, &mut stream).await
 }
 
@@ -377,5 +378,35 @@ async fn a_restarted_server_is_reported_as_new(
         seen.events.last(),
         Some(&StreamEvent::Ended(End::ServerRestarted))
     );
+    Ok(())
+}
+
+/// Longer than the most one reply of `format` carries.
+const LONG_SCREEN_BYTES: usize = 983_040;
+const LONG_LINES: u32 = 12_000;
+
+async fn a_screen_larger_than_one_reply_is_read_in_parts(fixture: &Fixture) -> Result<()> {
+    let block = fixture.new_shell("long").await?;
+    let viewer = fixture.viewer(&block.session).await?;
+    let mut stream = BlockStream::open(&viewer.control, block.clone(), None).await?;
+    let lines = format!(
+        "awk 'BEGIN {{ for (i = 1; i <= {LONG_LINES}; i++) printf \"LINE %05d é界é界é界é界é界é界é界é界é界é界é界é界é界é界é界é界\\n\", i }}'; {}",
+        print("LONG", "_DONE")
+    );
+    viewer.control.write(&block, &lines).await?;
+    read_until(&mut stream, printed("LONG_DONE")).await?;
+    stream.detach().await;
+    let screen = viewer.control.screen(&block).await?;
+    ensure!(screen.len() > LONG_SCREEN_BYTES, "{} bytes", screen.len());
+    let lines: Vec<(u32, &str)> = screen
+        .split("LINE ")
+        .filter_map(|after| Some((after.get(..5)?.parse().ok()?, after.lines().next()?)))
+        .collect();
+    let first = lines.first().context("no lines")?.0;
+    let numbers: Vec<u32> = lines.iter().map(|(number, _)| *number).collect();
+    assert_eq!(numbers, (first..=LONG_LINES).collect::<Vec<_>>());
+    for (number, line) in lines {
+        assert_eq!(line.matches("é界").count(), 16, "line {number}: {line:?}");
+    }
     Ok(())
 }
