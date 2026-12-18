@@ -167,6 +167,7 @@ shoal pr comment 12 --repo shoal --body-file notes.md  # in a registered reposit
 shoal issue edit --add-label bug    # comment, close and reopen work too
 shoal issue edit 12 --add-assignee kim --milestone v2  # --clear-milestone removes it
 shoal issue edit 14 --add-blocker i12 --remove-blocker i9  # issue 12 blocks 14, issue 9 no longer
+shoal issue edit 14 --add-sub-issue i15 --remove-sub-issue i9  # issue 15 is a sub-issue of 14, issue 9 no longer
 shoal issue open --title "Flaky watch test" --label bug
 shoal issue open --title "Wire up the API" --blocker i12  # issue 12 blocks the new issue
 shoal issue open --repo team/review-bot --title "Missed finding" # in another repository
@@ -296,7 +297,8 @@ repository.
 - for a PR, `--draft` or `--no-draft`,
 - repeated `--add-assignee` and `--remove-assignee`,
 - `--milestone TITLE` or `--clear-milestone`,
-- for an issue, repeated `--add-blocker` and `--remove-blocker`.
+- for an issue, repeated `--add-blocker` and `--remove-blocker`,
+- for an issue, repeated `--add-sub-issue` and `--remove-sub-issue`.
 
 A failed request stops the rest, with the forge's message.
 
@@ -369,6 +371,27 @@ item, its `blocker` URL and an `outcome`:
   can record it,
 - `removed`: with whether its `dependency` and its `line` went; neither where
   the issue recorded neither.
+
+#### Sub-issues of an issue
+
+`--add-sub-issue ISSUE` records an issue, by selector or URL, as a sub-issue
+of the issue, and `--remove-sub-issue ISSUE` stops recording it. On GitHub,
+Shoal records it as a native sub-issue. Elsewhere it lists the sub-issue as a
+line of the `## Sub-issues` section of the issue's body, which it adds at the
+end of a body without one, and removes each line that names it:
+
+```markdown
+## Sub-issues
+
+- #15
+- https://gitlab.com/group/lib/-/issues/3
+```
+
+Adding a sub-issue the forge records already, or removing one it does not
+record, changes nothing. The issue hierarchy is the forge's, which
+[`//` and `..`](../design/cli.md#chains-and-hierarchies) follow. Each body edit
+counts as the acting space's own edit. `--json` adds `sub_issues`, with the
+`issue` and the `sub_issues` the forge records after the change.
 
 ### Close and reopen
 

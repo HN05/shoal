@@ -628,6 +628,14 @@ pub struct IssueEditArgs {
     /// whoever recorded it; repeat for more.
     #[arg(long, value_name = "ITEM", value_parser = item_input)]
     pub remove_blocker: Vec<ItemArg>,
+    /// Record an issue, by number or URL, as a sub-issue of the issue;
+    /// repeat for more.
+    #[arg(long, value_name = "ISSUE", value_parser = item_input)]
+    pub add_sub_issue: Vec<ItemArg>,
+    /// Stop recording an issue, by number or URL, as a sub-issue of the
+    /// issue; repeat for more.
+    #[arg(long, value_name = "ISSUE", value_parser = item_input)]
+    pub remove_sub_issue: Vec<ItemArg>,
 }
 
 #[derive(Debug, Args)]

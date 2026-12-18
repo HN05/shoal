@@ -2771,6 +2771,7 @@ class IssueEdited:
     milestone: Optional[str] = _runtime.field(absent=None)
     pr: Optional[PrSummary] = _runtime.field(absent=None)
     blockers: Optional[IssueBlockers] = _runtime.field(absent=None)
+    sub_issues: Optional[SubIssueList] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7924,6 +7925,12 @@ class StoppedSpaces:
 class Stopping:
     stopping: bool
     name: Optional[str]
+
+
+@dataclass(frozen=True)
+class SubIssueList:
+    issue: ItemRef
+    sub_issues: List[ItemRef]
 
 
 @dataclass(frozen=True)

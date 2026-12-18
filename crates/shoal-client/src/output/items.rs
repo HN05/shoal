@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::forge::items::{
     dependency::{IssueBlockers, blocker_lines},
     item::{Item, Opened},
+    sub_issue::SubIssueList,
 };
 use shoal_protocol::model::Workspace;
 
@@ -13,6 +14,8 @@ pub struct IssueEdited {
     pub item: Option<Item>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blockers: Option<IssueBlockers>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_issues: Option<SubIssueList>,
 }
 
 impl std::fmt::Display for IssueEdited {
@@ -24,6 +27,13 @@ impl std::fmt::Display for IssueEdited {
         if let Some(blockers) = &self.blockers {
             lines.push(format!("Blockers of {}:", blockers.issue));
             lines.extend(blocker_lines(&blockers.blockers));
+        }
+        if let Some(listed) = &self.sub_issues {
+            lines.push(match listed.sub_issues.is_empty() {
+                true => format!("{} has no sub-issues", listed.issue),
+                false => format!("Sub-issues of {}:", listed.issue),
+            });
+            lines.extend((listed.sub_issues.iter()).map(|issue| format!("- {issue}")));
         }
         f.write_str(&lines.join("\n"))
     }

@@ -226,7 +226,7 @@ The agent lists the sub-issues with `shoal status i<n>/i`, which reads the
 issue hierarchy [the forge design](forge.md#sub-issues) describes: the
 forge's own sub-issues, or a `## Sub-issues` section of the issue's body. The
 agent first records sub-issues the issue names another way, such as in its
-comments: on GitHub as the forge's own, elsewhere in that section.
+comments, with `shoal issue edit --add-sub-issue`.
 
 It starts each sub-issue's agent with `shoal start --issue`. The agent is then
 its child and reports to it, and the sub-issue's label decides its mode, as

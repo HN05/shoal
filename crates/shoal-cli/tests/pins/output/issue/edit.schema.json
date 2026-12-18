@@ -152,6 +152,24 @@
       ],
       "type": "object"
     },
+    "SubIssueList": {
+      "properties": {
+        "issue": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "sub_issues": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "issue",
+        "sub_issues"
+      ],
+      "type": "object"
+    },
     "Unrecordable": {
       "oneOf": [
         {
@@ -231,6 +249,16 @@
     },
     "state": {
       "$ref": "#/$defs/ItemState"
+    },
+    "sub_issues": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SubIssueList"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "title": {
       "type": "string"

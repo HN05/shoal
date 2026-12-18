@@ -16,6 +16,7 @@ use crate::{
     },
     forge::items::{
         action::Action, create::NewIssue, dependency::BlockerChanges, item::Item, link::ItemKind,
+        sub_issue::SubIssueChanges,
     },
 };
 
@@ -31,7 +32,7 @@ mod reviewers;
 mod thread;
 
 use self::{
-    actions::{act, edit_issue, item_target},
+    actions::{IssueChanges, act, edit_issue, item_target},
     content::{comment, edit_fields, pr_edit, read_content},
     list::list,
     open::{open_issue, open_pr, pull_options},
@@ -268,11 +269,18 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
         }
         IssueCommand::Edit(args) => {
             let ctx = ctx.typed(&args);
-            let changes = BlockerChanges {
-                add: ui::named_items(&ctx, args.add_blocker).await?,
-                remove: ui::named_items(&ctx, args.remove_blocker).await?,
+            let changes = IssueChanges {
+                edit: edit_fields(args.edit)?,
+                blockers: BlockerChanges {
+                    add: ui::named_items(&ctx, args.add_blocker).await?,
+                    remove: ui::named_items(&ctx, args.remove_blocker).await?,
+                },
+                sub_issues: SubIssueChanges {
+                    add: ui::named_items(&ctx, args.add_sub_issue).await?,
+                    remove: ui::named_items(&ctx, args.remove_sub_issue).await?,
+                },
             };
-            edit_issue(&ctx, args.item, edit_fields(args.edit)?, changes).await
+            edit_issue(&ctx, args.item, changes).await
         }
         IssueCommand::Comment(args) => {
             let ctx = ctx.typed(&args);

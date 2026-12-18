@@ -10,6 +10,7 @@ use crate::{
         item::Item,
         link::{ItemKind, LinkKind, Selection},
         reference::ItemInput,
+        sub_issue::{SubIssueChanges, SubIssueList},
     },
 };
 use shoal_ids::repository_ids::RepositoryId;
@@ -174,6 +175,20 @@ pub fn edit_issue_blockers(
     changes: BlockerChanges,
 ) -> Prepared<IssueBlockers> {
     Prepared::new(ItemMethod::EditIssueBlockers {
+        target,
+        item,
+        changes,
+    })
+}
+
+/// Add and remove the sub-issues `changes` names of the issue `item` names
+/// in the `target` repository, or of the space's linked issue.
+pub fn edit_sub_issues(
+    target: RepoTarget,
+    item: Option<ItemInput>,
+    changes: SubIssueChanges,
+) -> Prepared<SubIssueList> {
+    Prepared::new(ItemMethod::EditSubIssues {
         target,
         item,
         changes,

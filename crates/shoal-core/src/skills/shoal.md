@@ -64,6 +64,8 @@ on machine 1 that are not done, and `m1/pr` is `m1/s/pr`, through every space.
 `//` also takes the children of each, recursively, and `..` goes up: `s3//s`
 is the whole tree below space 3, `i42//i` issue 42's sub-issues at any depth,
 `pr42//pr` the PRs stacked on PR 42, and `i42/..` its parent issue.
+`shoal issue edit 42 --add-sub-issue i43` records a sub-issue on the forge,
+and `--remove-sub-issue` drops one.
 `shoal status <set>`, or one entity of any kind, prints one
 status line per entity, such as `pr42  Fix login  open · checks passed`, 20 at
 a time; `--after` names where the next page starts. `shoal view s12` shows an

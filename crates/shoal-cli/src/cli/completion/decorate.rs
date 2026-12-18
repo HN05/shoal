@@ -356,6 +356,7 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
         ("blockers", "issue", "open") | ("add_blocker" | "remove_blocker", "issue", "edit") => {
             bare(&[Issue, Pr])
         }
+        ("add_sub_issue" | "remove_sub_issue", "issue", "edit") => bare(&[Issue]),
         ("id", "alert", "withdraw") => one(&[Alert]),
         // A space starts work on an issue it links, which completes by its
         // bare number instead.

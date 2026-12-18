@@ -65,6 +65,8 @@ def edit(
     clear_milestone: bool = False,
     add_blocker: Optional[List[Text]] = None,
     remove_blocker: Optional[List[Text]] = None,
+    add_sub_issue: Optional[List[Text]] = None,
+    remove_sub_issue: Optional[List[Text]] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> IssueEdited:
     return _runtime.call(
@@ -84,6 +86,8 @@ def edit(
             _runtime.switch("--clear-milestone", clear_milestone),
             _runtime.value("--add-blocker", add_blocker),
             _runtime.value("--remove-blocker", remove_blocker),
+            _runtime.value("--add-sub-issue", add_sub_issue),
+            _runtime.value("--remove-sub-issue", remove_sub_issue),
         ],
         [item],
         stdin=stdin,
