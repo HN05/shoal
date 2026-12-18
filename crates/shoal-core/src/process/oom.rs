@@ -99,6 +99,18 @@ pub fn start_at_last(command: &mut tokio::process::Command) {
 #[cfg(not(target_os = "linux"))]
 pub fn start_at_last(_command: &mut tokio::process::Command) {}
 
+/// Move the process `pid`, which this process just started and has not
+/// reaped, to [`LAST`].
+#[cfg(target_os = "linux")]
+pub fn move_to_last(pid: u32) -> Result<bool> {
+    set(pid, LAST)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn move_to_last(_pid: u32) -> Result<bool> {
+    Ok(false)
+}
+
 /// The control group of the transient scope the process `pid` runs in, as
 /// Shoal's launcher starts a detached command in one of its own; `None`
 /// where it runs in another kind of group, or in this process's own, as a

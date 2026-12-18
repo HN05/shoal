@@ -364,6 +364,13 @@ between processes whose sizes differ by less than a tenth of RAM and swap;
 beyond that, the kernel takes the larger. The band stays high, so Shoal's work
 goes before the user's own programs at the floor.
 
+Shoal's Git processes, including the daemon's checkpoints, fetches and
+merges, move to the last score as they start, rather than stay at the
+daemon's floor. A Git command over a large worktree can hold most of RAM, and
+at the floor it would rank below every entry of the order. The process that
+starts Git sets the score, since a hook in the child would make every spawn
+fork the daemon instead of using `posix_spawn`.
+
 A command's processes are those of its execution and every process below its
 child, so a `shoal run` inside it takes its place too. A seed build's are those
 of its running step's process group.

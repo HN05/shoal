@@ -202,7 +202,8 @@ On Linux the kernel's OOM killer follows the stop order. The daemon sets the
   a `shoal run` command's also every process below its command, and a seed
   build's those of its running step's process group.
 - A command a wrapper starts begins at 800, so what it starts scores above
-  Shoal's own processes before the daemon places it.
+  Shoal's own processes before the daemon places it. Every Git process
+  Shoal starts, including the daemon's, moves to 800 as it starts.
 
 Within one score, the kernel takes the largest process first. When the kernel
 kills one process of a CI job's scope, the whole job ends.

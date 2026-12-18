@@ -28,6 +28,7 @@ pub struct Run {
     input: Option<Vec<u8>>,
     input_file: Option<std::fs::File>,
     output_limit: Option<usize>,
+    after_spawn: Option<fn(u32)>,
 }
 
 impl Run {
@@ -38,6 +39,7 @@ impl Run {
             input: None,
             input_file: None,
             output_limit: None,
+            after_spawn: None,
         }
     }
 
@@ -58,6 +60,13 @@ impl Run {
 
     pub fn output_limit(mut self, bytes: usize) -> Self {
         self.output_limit = Some(bytes);
+        self
+    }
+
+    /// Call `hook` with the child's PID once it has started, before any input
+    /// reaches it.
+    pub fn after_spawn(mut self, hook: fn(u32)) -> Self {
+        self.after_spawn = Some(hook);
         self
     }
 
@@ -87,6 +96,9 @@ impl Run {
                 .stderr(Stdio::piped())
                 .kill_on_drop(true)
                 .spawn()?;
+            if let (Some(hook), Some(pid)) = (self.after_spawn, child.id()) {
+                hook(pid);
+            }
             let stdin = child.stdin.take();
             // Drain output while writing input: either pipe may exceed its buffer.
             let write = async move {

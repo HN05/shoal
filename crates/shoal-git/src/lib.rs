@@ -91,7 +91,19 @@ const PROGRAM: &str = "git";
 const TIMEOUT: Duration = Duration::from_secs(600);
 
 pub(crate) fn bounded(command: Command) -> subprocess::Run {
-    subprocess::Run::new(command).timeout(TIMEOUT)
+    unbounded(command).timeout(TIMEOUT)
+}
+
+fn unbounded(command: Command) -> subprocess::Run {
+    subprocess::Run::new(command).after_spawn(move_to_last_score)
+}
+
+/// Called once Git starts, rather than leave it at the daemon's floor, so a
+/// Git process holding gigabytes ranks beside the work it serves. A
+/// `pre_exec` hook would make every spawn fork the daemon instead of using
+/// `posix_spawn`.
+pub(crate) fn move_to_last_score(pid: u32) {
+    let _ = shoal_core::process::oom::move_to_last(pid);
 }
 
 async fn output(command: Command) -> Result<String> {
@@ -411,7 +423,9 @@ pub async fn track_pushed_branch(
 pub const FORK_REMOTE: &str = "fork";
 
 pub async fn clone(source: &str, destination: &Path, fork: Option<&str>) -> Result<()> {
-    subprocess::output(clone_command(source, destination, fork)).await?;
+    unbounded(clone_command(source, destination, fork))
+        .output()
+        .await?;
     Ok(())
 }
 

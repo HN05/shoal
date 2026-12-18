@@ -27,7 +27,7 @@ pub async fn clone(url: &str, branch: Option<&BranchName>, destination: &Path) -
     }
     command.arg("--").arg(url).arg(destination);
     // Clones, whose time grows with the repository, have no time limit.
-    crate::subprocess::output(command).await?;
+    crate::unbounded(command).output().await?;
     run_isolated(destination, &["config", URL_KEY, url]).await?;
     let branch = branch.map_or("", BranchName::as_str);
     run_isolated(destination, &["config", BRANCH_KEY, branch]).await?;

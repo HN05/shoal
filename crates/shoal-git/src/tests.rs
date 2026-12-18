@@ -324,3 +324,25 @@ async fn a_read_finds_no_repository_above_the_temporary_directory_child() {
     let read = head_and_branch(dir.path()).await;
     assert!(read.is_err(), "{read:?}");
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn git_moves_to_the_last_oom_score_once_it_starts() {
+    // Nextest runs each test in a process of its own, which no other test
+    // shares the raised score with.
+    std::fs::write("/proc/self/oom_score_adj", "1000").unwrap();
+    // The alias reads Git's score once its input arrives, which follows the
+    // move.
+    let alias = "alias.score=!read started; cat /proc/$PPID/oom_score_adj";
+    let mut git = Command::new(PROGRAM);
+    git.env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["-c", alias, "score"]);
+    let git = bounded(git).input("started\n").output().await.unwrap();
+    let mut wrapped = Command::new("sh");
+    wrapped.args(["-c", "cat /proc/self/oom_score_adj"]);
+    shoal_core::process::oom::start_at_last(&mut wrapped);
+    let wrapped = output(wrapped).await.unwrap();
+    assert_eq!(git, wrapped);
+    assert_ne!(git.trim(), "1000");
+}

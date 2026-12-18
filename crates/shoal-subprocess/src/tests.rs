@@ -199,3 +199,15 @@ async fn observer_receives_each_run_with_long_arguments_cut_to_their_end() {
     let observed = OBSERVED.lock().unwrap();
     assert!(observed.contains(&expected), "{observed:?}");
 }
+
+#[tokio::test]
+async fn the_spawn_hook_gets_the_childs_pid() {
+    static SPAWNED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let output = Run::new(shell("echo $$"))
+        .after_spawn(|pid| SPAWNED.store(pid, std::sync::atomic::Ordering::Relaxed))
+        .output()
+        .await
+        .unwrap();
+    let spawned = SPAWNED.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(output.trim(), spawned.to_string());
+}

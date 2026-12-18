@@ -369,11 +369,15 @@ pub async fn porcelain_push(
     (refspecs, leases): (&[String], &[(&str, &str)]),
     env: &Environment,
 ) -> io::Result<String> {
-    let output = git(&super::porcelain_push_args(url, refspecs, leases), env)
+    let child = git(&super::porcelain_push_args(url, refspecs, leases), env)
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
-        .output()
-        .await?;
+        .spawn()?;
+    if let Some(pid) = child.id() {
+        super::move_to_last_score(pid);
+    }
+    let output = child.wait_with_output().await?;
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
