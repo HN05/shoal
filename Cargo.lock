@@ -4845,6 +4845,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-bindings"
+version = "0.1.0"
+dependencies = [
+ "imara-diff",
+ "shoal-rpc",
+ "tempfile",
+]
+
+[[package]]
 name = "shoal-cli"
 version = "0.28.5"
 dependencies = [

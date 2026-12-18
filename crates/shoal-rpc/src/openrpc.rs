@@ -1,6 +1,7 @@
 //! The OpenRPC description of the public methods, which `shoal rpc --schema`
 //! prints and bindings are generated from. Standard fields carry what
-//! OpenRPC expresses; `x-shoal-*` extensions carry the rest.
+//! OpenRPC expresses; `x-shoal-*` extensions carry the rest. The repository
+//! commits it as `crates/shoal-rpc/openrpc.json`.
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -13,8 +14,34 @@ use crate::{
 /// Schema Draft 7.
 pub const OPENRPC_VERSION: &str = "1.4.0";
 
-/// The description of the public methods that `release` serves.
-pub fn document(release: &str) -> Value {
+/// The committed document's path below the repository's root.
+pub const COMMITTED_PATH: &str = "crates/shoal-rpc/openrpc.json";
+
+/// The document's text, byte for byte as the repository commits it.
+pub fn text() -> String {
+    let document = sorted(document());
+    let mut text = serde_json::to_string_pretty(&document).expect("JSON values serialize");
+    text.push('\n');
+    text
+}
+
+/// `value` with each object's keys in order, which serde_json keeps only
+/// where no crate of the build enables its `preserve_order` feature.
+fn sorted(value: Value) -> Value {
+    match value {
+        Value::Object(object) => {
+            let mut entries: Vec<(String, Value)> = object.into_iter().collect();
+            entries.sort_by(|(first, _), (second, _)| first.cmp(second));
+            let sorted = entries.into_iter().map(|(key, value)| (key, sorted(value)));
+            Value::Object(sorted.collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted).collect()),
+        other => other,
+    }
+}
+
+/// The description of the public methods.
+pub fn document() -> Value {
     let catalog = Catalog::build();
     let methods: Vec<Value> = catalog
         .methods
@@ -29,7 +56,6 @@ pub fn document(release: &str) -> Value {
             "version": PROTOCOL,
             "description": "Shoal's public API. Send `shoal/initialize` with this \
                 `version` as `protocol` before any other request.",
-            "x-shoal-release": release,
         },
         "methods": methods,
         "components": { "schemas": catalog.definitions },
@@ -72,7 +98,9 @@ fn describe(method: &MethodEntry, catalog: &Catalog) -> Value {
 }
 
 /// The content descriptor of each named parameter `params`, an object
-/// schema, declares, the required ones first, as OpenRPC requires.
+/// schema, declares, the required ones first, as OpenRPC requires, each
+/// group by name: serde_json orders `properties` by name only where no
+/// crate of the build enables its `preserve_order` feature.
 fn params(params: &Value) -> Vec<Value> {
     let required: Vec<&str> = (params.get("required").and_then(Value::as_array))
         .map(|required| required.iter().filter_map(Value::as_str).collect())
@@ -90,8 +118,10 @@ fn params(params: &Value) -> Vec<Value> {
         descriptor.insert("required".into(), required.contains(&name.as_str()).into());
         Value::Object(descriptor)
     });
+    let mut described: Vec<Value> = described.collect();
+    described.sort_by(|first, second| first["name"].as_str().cmp(&second["name"].as_str()));
     let (mut described, optional): (Vec<Value>, Vec<Value>) =
-        described.partition(|descriptor| descriptor["required"] == true);
+        (described.into_iter()).partition(|descriptor| descriptor["required"] == true);
     described.extend(optional);
     described
 }

@@ -304,10 +304,11 @@ unclear code, request a change to the code. Skip equivalent word choices.
 
 Use the commands in `.shoal.toml`. For Rust, run `shoal run fmt -- --check`,
 `shoal run lint` and `shoal run test`. Add `shoal run doctest` for doctest
-changes. Push without waiting for the full suite locally. CI verifies the
-branch. For a focused run, `shoal run test-affected` uses CI's nextest
-filter and workspace features. To debug local variables, build with
-`CARGO_PROFILE_DEV_DEBUG=full`.
+changes. After changing the public API's methods or types, run `shoal run
+generate` and commit what it writes. Push without waiting for the full suite
+locally. CI verifies the branch. For a focused run, `shoal run test-affected`
+uses CI's nextest filter and workspace features. To debug local variables,
+build with `CARGO_PROFILE_DEV_DEBUG=full`.
 
 ### Isolation
 

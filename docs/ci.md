@@ -9,7 +9,8 @@ in `.forgejo/workflows/`. AGENTS.md says what to do when a check fails.
 these jobs:
 
 - `rust` runs `cargo fmt --check`, Clippy, `cargo nextest run` with the `ci`
-  profile and `cargo test --doc`.
+  profile and `cargo test --doc`. It also checks that the committed
+  [generated files](design/apps.md#the-committed-contract) match the source.
 - `scripts` runs the Python scripts' tests, the Python package's tests and
   the checks below that read only the manifests and sources, whatever the
   change affects.

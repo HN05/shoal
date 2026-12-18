@@ -17,8 +17,7 @@ impl LeafCommand for RpcArgs {
 const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
 pub(in crate::cli::commands) fn schema() -> Result<i32> {
-    let document = shoal_rpc::openrpc::document(RELEASE);
-    outln!("{}", serde_json::to_string_pretty(&document)?);
+    out!("{}", shoal_rpc::openrpc::text());
     Ok(0)
 }
 

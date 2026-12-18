@@ -90,6 +90,9 @@ dependencies = [
 ]
 dev-dependencies = ["shoal-subprocess"]
 
+[shoal-bindings]
+dependencies = ["shoal-rpc"]
+
 [shoal-client]
 dependencies = [
     "agent-sessions",

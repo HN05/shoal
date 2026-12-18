@@ -11,6 +11,9 @@ lint = ["env", "CARGO_BUILD_WARNINGS=deny", "cargo", "clippy", "--all-targets"]
 test = ["cargo", "nextest", "run"]
 doctest = ["cargo", "test", "--doc"]
 test-affected = ["python3", "scripts/test_affected.py"]
+# Regenerates the public API's OpenRPC document and the bindings generated
+# from it; `shoal run generate -- --check` reports stale files instead.
+generate = ["cargo", "run", "--quiet", "--package", "shoal-bindings", "--"]
 
 [setup]
 presets = ["cargo"]

@@ -38,7 +38,7 @@ fn violations(document: &Value) -> Vec<String> {
 
 #[test]
 fn the_document_follows_the_openrpc_meta_schema() {
-    let document = document("0.28.4");
+    let document = document();
 
     let violations = violations(&document);
 
@@ -46,12 +46,23 @@ fn the_document_follows_the_openrpc_meta_schema() {
 }
 
 #[test]
-fn the_document_names_the_public_protocol_and_the_release() {
-    let document = document("0.28.4");
+fn the_document_names_the_public_protocol() {
+    let document = document();
 
     assert_eq!(document["openrpc"], OPENRPC_VERSION);
     assert_eq!(document["info"]["version"], PROTOCOL);
-    assert_eq!(document["info"]["x-shoal-release"], "0.28.4");
+}
+
+#[test]
+fn the_committed_document_is_the_text_of_the_declarations() {
+    // This build orders serde_json's maps as inserted, as the `shoal`
+    // binary's does.
+    let committed = include_str!("../../openrpc.json");
+
+    assert!(
+        text() == committed,
+        "crates/shoal-rpc/openrpc.json is stale: run `shoal run generate`"
+    );
 }
 
 #[derive(Default)]
@@ -67,7 +78,7 @@ impl Visit for Names {
 fn the_document_describes_every_declared_method() {
     let mut names = Names::default();
     crate::methods::each(&mut names);
-    let document = document("0.28.4");
+    let document = document();
 
     let described: Vec<&str> = (document["methods"].as_array().unwrap().iter())
         .map(|method| method["name"].as_str().unwrap())
@@ -78,7 +89,7 @@ fn the_document_describes_every_declared_method() {
 
 #[test]
 fn every_method_takes_named_params_and_carries_its_metadata() {
-    let document = document("0.28.4");
+    let document = document();
     let notifications: HashSet<&str> = (document["x-shoal-notifications"].as_array().unwrap())
         .iter()
         .map(|notification| notification["name"].as_str().unwrap())
@@ -118,7 +129,7 @@ fn every_method_takes_named_params_and_carries_its_metadata() {
 
 #[test]
 fn every_reference_names_a_component() {
-    let document = document("0.28.4");
+    let document = document();
     let schemas = document["components"]["schemas"].as_object().unwrap();
     let text = document.to_string();
 
@@ -135,7 +146,7 @@ fn every_reference_names_a_component() {
 
 #[test]
 fn required_params_come_before_optional_ones() {
-    let document = document("0.28.4");
+    let document = document();
 
     for method in document["methods"].as_array().unwrap() {
         let required: Vec<bool> = (method["params"].as_array().unwrap().iter())

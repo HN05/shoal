@@ -75,9 +75,10 @@ hub.
 ## The public API
 
 The public API is the interface for programs outside Shoal's Rust code, such
-as editor plugins and the bindings of #5755. It is a set of JSON-RPC methods
-that `shoal-rpc` declares and serves through `shoal-client`. The
-[reference](../reference/apps.md#json-rpc) says how a client uses it.
+as editor plugins and the bindings generated from its description. It is a
+set of JSON-RPC methods that `shoal-rpc` declares and serves through
+`shoal-client`. The [reference](../reference/apps.md#json-rpc) says how a
+client uses it.
 
 ### Boundary
 
@@ -113,6 +114,22 @@ the notification it starts. Its doc comment describes the method, and its
 methods once. The catalog, the session's dispatch and the OpenRPC document
 all walk that list, so a method's schema and the parameters its handler
 reads come from one type.
+
+### The committed contract
+
+The repository commits the OpenRPC document as `crates/shoal-rpc/openrpc.json`,
+and `shoal rpc --schema` prints the same bytes. The document names no release,
+so a release that keeps the contract leaves the file as it was.
+
+`shoal run generate` runs `shoal-bindings`, which writes the document from the
+declarations and then the files generated from the document. A change commits
+its generated files with it, so builds and editors use them without a
+generation step. CI checks the document and what it generates:
+
+- The `rust` job runs `shoal-bindings --check`. It generates every file twice
+  and fails when the runs differ, or when a file is stale, missing, or sits in
+  a generated directory that no generator writes it to. It prints each stale
+  file's diff and the regeneration command.
 
 ### Wire representation
 
