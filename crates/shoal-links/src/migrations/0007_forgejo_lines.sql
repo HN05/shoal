@@ -1,0 +1,3 @@
+-- Each snapshot fingerprints a Forgejo review without its reply count and
+-- update time, and reads the line comments it now records first as seen,
+-- which the migration's record edits make.

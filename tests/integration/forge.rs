@@ -1145,6 +1145,12 @@ fn pr_review_takes_line_comments_from_arguments_and_a_file_and_watches_skip_it()
             "GET repos/team/project/pulls/8.diff": {"body": "diff --git a/src/a.rs b/src/a.rs\n\
                 --- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,3 @@\n a\n+b\n c\n"},
             "POST repos/team/project/pulls/8/reviews": {"body": {"id": 5}},
+            "GET repos/team/project/pulls/8/reviews/5/comments": {"body": [
+                {"id": 51, "path": "src/a.rs", "position": 2, "body": "Why b?",
+                    "user": {"login": "dev"}},
+                {"id": 52, "path": "src/a.rs", "original_position": 1, "body": "Was a",
+                    "user": {"login": "dev"}},
+            ]},
         })
     };
     fixture.respond(responses("open", &[]));

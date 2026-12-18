@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::{GitLab, latest_statuses, notes, status_state, username};
 use crate::{
     activity::status::Verdict,
-    backends::rest::{RestReads, fingerprints},
+    backends::rest::{RestReads, review_fingerprints},
     items::{
         discussion::{Views, commit_field},
         item::{ItemSteps, text},
@@ -14,7 +14,7 @@ use crate::{
         api::{Request, TransportRequests},
         backend::LoginHint,
     },
-    updates::{Entry, HeadCheck},
+    updates::{Entry, HeadCheck, ReviewPart},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -63,10 +63,8 @@ impl RestReads for GitLab {
         kind: ItemKind,
         number: u64,
     ) -> Result<Vec<(String, Entry)>> {
-        let notes = item_notes(repo, account, kind, number).await?;
-        fingerprints(&notes, &["body", "updated_at", "resolved"], |note| {
-            username(&note["author"])
-        })
+        let endpoint = format!("{}/discussions", repo.item_endpoint(kind, number));
+        note_entries(&repo.pages(account, &endpoint).await?)
     }
 
     async fn checks(
@@ -171,16 +169,23 @@ async fn view_discussion(
     Ok(Some(reviews))
 }
 
-async fn item_notes(
-    repo: &ForgeRepo,
-    account: &Account,
-    kind: ItemKind,
-    number: u64,
-) -> Result<Vec<Value>> {
-    let endpoint = format!("{}/notes", repo.item_endpoint(kind, number));
-    let mut notes = repo.pages(account, &endpoint).await?;
-    notes.retain(|note| note["system"] != true);
-    Ok(notes)
+/// The notes of `discussions`. A discussion that starts on a line of the
+/// diff is a thread of line comments.
+fn note_entries(discussions: &[Value]) -> Result<Vec<(String, Entry)>> {
+    let mut entries = Vec::new();
+    for discussion in discussions {
+        let notes: Vec<Value> = notes(discussion).into_iter().cloned().collect();
+        let thread = (notes.first())
+            .filter(|first| first["type"] == "DiffNote")
+            .and_then(|first| first["id"].as_u64());
+        entries.extend(review_fingerprints(
+            &notes,
+            &["body", "updated_at", "resolved"],
+            |note| username(&note["author"]),
+            |note| Some(ReviewPart::line(note["id"].as_u64()?, thread?)),
+        )?);
+    }
+    Ok(entries)
 }
 
 /// Approvals outrank reviewers' states.

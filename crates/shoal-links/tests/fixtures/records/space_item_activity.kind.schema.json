@@ -347,6 +347,13 @@
         }
       ]
     },
+    "unread_sources": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "url": {
       "type": "string"
     }

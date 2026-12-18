@@ -162,9 +162,23 @@ fn bare<T: serde::de::DeserializeOwned>() -> impl Iterator<Item = T> {
     std::iter::repeat_with(move || serde_json::from_value(bare.clone()).unwrap()).take(5)
 }
 
+/// A Forgejo PR's snapshot that migration 7 rewrote, which reads its line
+/// comments first as seen, the sample after the bare ones.
+fn forgejo_review<T: serde::de::DeserializeOwned>() -> T {
+    let fingerprint = json!({"body": "Fix it", "dismissed": false, "stale": false,
+        "state": "REQUEST_CHANGES"});
+    let snapshot = json!({
+        "kind": "pr", "checks": {}, "conflict": null, "errors": {},
+        "comments": {"reviews:3": {"fingerprint": fingerprint.to_string(), "author": "ann"}},
+        "unread_sources": ["inline"],
+    });
+    serde_json::from_value(snapshot).unwrap()
+}
+
 /// Cursors' records, which take every part of their shape.
 pub(super) fn cursors() -> Vec<StoredCursor> {
-    (watch_records().into_iter().chain(bare()).enumerate())
+    let records = watch_records().into_iter().chain(bare());
+    (records.chain([forgejo_review()]).enumerate())
         .map(|(at, record)| StoredCursor {
             space_id: work(),
             url: pull(at),
@@ -177,7 +191,8 @@ pub(super) fn cursors() -> Vec<StoredCursor> {
 /// The background poll's observations, which take every part of their
 /// shape.
 pub(super) fn observed() -> Vec<StoredObserved> {
-    (snapshots().into_iter().chain(bare()).enumerate())
+    let snapshots = snapshots().into_iter().chain(bare());
+    (snapshots.chain([forgejo_review()]).enumerate())
         .map(|(at, snapshot)| StoredObserved {
             space_id: work(),
             url: pull(at),

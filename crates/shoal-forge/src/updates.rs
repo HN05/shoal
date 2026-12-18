@@ -41,6 +41,9 @@ mod commits;
 mod details;
 pub use details::{Edited, ItemDetails};
 mod held;
+mod review_sync;
+pub(crate) use review_sync::ReviewPart;
+pub use review_sync::ReviewSync;
 mod watch;
 pub use watch::WatchRecord;
 
@@ -84,6 +87,10 @@ pub struct Snapshot {
     pub(crate) errors: BTreeMap<String, String>,
     #[serde(default)]
     pub(crate) reported: BTreeMap<String, UnixTime>,
+    /// The comment sources that a migration added to the item's reads and
+    /// no read recorded yet, whose first read reports no entry as new.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) unread_sources: BTreeSet<String>,
     #[serde(skip)]
     pub(crate) limited: Option<RateLimited>,
     #[serde(skip)]
@@ -195,7 +202,7 @@ impl Snapshot {
                 workspace: None,
             })
         };
-        if let Some(summary) = comments::summary(&self.comments, &next.comments) {
+        if let Some(summary) = comments::summary(&self.seen_comments(next), &next.comments) {
             emit(
                 UpdateKind::Comment,
                 format!("{summary}; read them with shoal view {url}"),
@@ -349,10 +356,28 @@ impl Snapshot {
         };
     }
 
+    /// The comments `next` reports no change of: those this snapshot
+    /// recorded, and `next`'s of the sources it has not read yet.
+    fn seen_comments(&self, next: &Self) -> std::borrow::Cow<'_, BTreeMap<String, Entry>> {
+        if self.unread_sources.is_empty() {
+            return std::borrow::Cow::Borrowed(&self.comments);
+        }
+        let mut seen = self.comments.clone();
+        let unread = (next.comments.iter()).filter(|(key, _)| {
+            (key.split_once(':')).is_some_and(|(source, _)| self.unread_sources.contains(source))
+        });
+        seen.extend(unread.map(|(key, entry)| (key.clone(), entry.clone())));
+        std::borrow::Cow::Owned(seen)
+    }
+
     fn retain_failed_checks(&mut self, previous: &Self) {
         if self.errors.contains_key("CI") {
             self.checks = previous.checks.clone();
         }
+        self.unread_sources = (previous.unread_sources.iter())
+            .filter(|source| self.errors.contains_key(*source))
+            .cloned()
+            .collect();
         for source in self.errors.keys() {
             let prefix = format!("{source}:");
             self.comments.extend(

@@ -83,3 +83,27 @@ fn inline_threads_become_reviews_with_their_resolution() {
     );
     assert_eq!(thread[1].resolver.as_deref(), Some("ann"));
 }
+
+#[test]
+fn comments_in_inline_threads_are_line_comments_of_their_thread() {
+    let comments = json!([
+        {"id": 1, "user": {"nickname": "ann"}, "content": {"raw": "Looks fine"}},
+        {"id": 2, "user": {"nickname": "bob"}, "content": {"raw": "Bug"}, "inline": {"path": "a.rs", "to": 3}},
+        {"id": 3, "user": {"nickname": "ann"}, "content": {"raw": "Fixed"}, "parent": {"id": 2}},
+        {"id": 4, "user": {"nickname": "bob"}, "content": {"raw": "Agreed"}, "parent": {"id": 1}}
+    ]);
+    let parts: Vec<_> = (comment_entries(comments.as_array().unwrap())
+        .unwrap()
+        .into_iter())
+    .map(|(key, entry)| (key, entry.part))
+    .collect();
+    assert_eq!(
+        parts,
+        [
+            ("1".into(), None),
+            ("2".into(), Some(ReviewPart::line(2, 2))),
+            ("3".into(), Some(ReviewPart::line(3, 2))),
+            ("4".into(), None),
+        ]
+    );
+}

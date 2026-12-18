@@ -12,7 +12,7 @@ use crate::{
         account::Account,
         api::{Request, TransportRequests},
     },
-    updates::activity_key,
+    updates::{activity_key, id_text},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -110,13 +110,26 @@ impl Reviews for Forgejo {
 
     async fn review_keys(
         &self,
-        _repo: &ForgeRepo,
-        _account: &Account,
-        _number: PullNumber,
-        _review: &PlacedReview<'_>,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+        review: &PlacedReview<'_>,
         responses: &[Value],
     ) -> Result<Vec<String>> {
-        keys(responses.first().context("the review was not posted")?)
+        let response = responses.first().context("the review was not posted")?;
+        let id = response.get("id").context("the review has no ID")?;
+        // Without its comments the review's own key still keeps the review
+        // from being reported back.
+        let comments = match review.comments.is_empty() {
+            true => Value::Null,
+            false => {
+                let id = id_text(id);
+                let endpoint = repo.repo_endpoint(&format!("pulls/{number}/reviews/{id}/comments"));
+                let read = repo.send(account, &Request::get(endpoint)).await;
+                read.unwrap_or_default()
+            }
+        };
+        keys(response, &comments)
     }
 }
 
@@ -158,10 +171,16 @@ fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Submis
     Submission::posting(vec![Request::new(HttpMethod::Post, endpoint, Some(body))])
 }
 
-/// Forgejo counts a review's line comments in the review.
-fn keys(response: &Value) -> Result<Vec<String>> {
+/// The keys of the review `response` names, and of its line `comments`,
+/// which the review's read records as entries of their own.
+fn keys(response: &Value, comments: &Value) -> Result<Vec<String>> {
     let id = response.get("id").context("the review has no ID")?;
-    Ok(vec![activity_key("reviews", id)])
+    let comments = (comments.as_array().into_iter().flatten())
+        .filter_map(|comment| comment.get("id"))
+        .map(|id| activity_key("inline", id));
+    Ok(std::iter::once(activity_key("reviews", id))
+        .chain(comments)
+        .collect())
 }
 
 #[cfg(test)]

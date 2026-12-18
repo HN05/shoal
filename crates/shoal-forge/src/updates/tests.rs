@@ -1172,3 +1172,26 @@ fn only_a_head_in_the_pr_repository_names_a_local_branch() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn the_first_read_of_a_source_a_migration_added_reports_none_of_its_entries() {
+    let mut migrated = Snapshot::default();
+    migrated.unread_sources.insert("inline".into());
+    let mut read = Snapshot::default();
+    read.record_comments("inline", Ok(vec![("4".into(), "Why?".into())]));
+    read.record_comments("reviews", Ok(vec![("5".into(), "lgtm".into())]));
+    read.normalize(&migrated, UnixTime::from_seconds(1000));
+    let updates = migrated.changes(&read, "pr");
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert!(
+        updates[0].message.starts_with("1 new review;"),
+        "{}",
+        updates[0].message
+    );
+    assert!(read.unread_sources.is_empty());
+
+    let mut failed = Snapshot::default();
+    failed.record_comments("inline", Err(anyhow::anyhow!("HTTP 500")));
+    failed.normalize(&migrated, UnixTime::from_seconds(1000));
+    assert_eq!(failed.unread_sources, migrated.unread_sources);
+}

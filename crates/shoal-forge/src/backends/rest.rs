@@ -13,7 +13,7 @@ use crate::{
         account::Account,
         backend::{Backend, LoginHint},
     },
-    updates::{DISCUSSION, Entry, HeadCheck, Snapshot, verdict_entries},
+    updates::{DISCUSSION, Entry, HeadCheck, ReviewPart, Snapshot, verdict_entries},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -27,6 +27,13 @@ use shoal_forge_types::{
 };
 
 pub(crate) mod list;
+
+/// What a PR's reviews hold, as entries: the reviews, and the line comments
+/// the discussion leaves out.
+pub(crate) struct ReviewActivity {
+    pub reviews: Result<Vec<(String, Entry)>>,
+    pub lines: Result<Vec<(String, Entry)>>,
+}
 
 pub(crate) trait RestReads: Backend {
     /// Every page: a comment missing from the set reads as deleted.
@@ -45,11 +52,18 @@ pub(crate) trait RestReads: Backend {
         repo: &ForgeRepo,
         account: &Account,
         number: PullNumber,
-    ) -> Result<Vec<(String, Entry)>> {
-        let verdicts = self.verdicts(repo, account, number).await?;
-        Ok(verdict_entries(verdicts.into_iter().map(
-            |(reviewer, verdict)| (reviewer, format!("{verdict:?}")),
-        )))
+    ) -> ReviewActivity {
+        let verdicts = self.verdicts(repo, account, number).await;
+        ReviewActivity {
+            reviews: verdicts.map(|verdicts| {
+                verdict_entries(
+                    verdicts
+                        .into_iter()
+                        .map(|(reviewer, verdict)| (reviewer, format!("{verdict:?}"))),
+                )
+            }),
+            lines: Ok(Vec::new()),
+        }
     }
 
     async fn checks(
@@ -118,7 +132,8 @@ impl<T: RestReads> Activity for T {
         );
         let mut snapshot = Snapshot::pull(repo, &pull);
         snapshot.record_comments(DISCUSSION, discussion);
-        snapshot.record_comments("reviews", reviews);
+        snapshot.record_comments("reviews", reviews.reviews);
+        snapshot.record_comments("inline", reviews.lines);
         if let Some(checks) = checks {
             snapshot.record_checks(&pull, checks);
         }
@@ -202,6 +217,17 @@ pub(crate) fn fingerprints(
     fields: &[&str],
     author: fn(&Value) -> String,
 ) -> Result<Vec<(String, Entry)>> {
+    review_fingerprints(items, fields, author, |_| None)
+}
+
+/// [`fingerprints`] of entries that `part` says are parts of a PR's
+/// reviews.
+pub(crate) fn review_fingerprints(
+    items: &[Value],
+    fields: &[&str],
+    author: fn(&Value) -> String,
+    part: impl Fn(&Value) -> Option<ReviewPart>,
+) -> Result<Vec<(String, Entry)>> {
     items
         .iter()
         .map(|item| {
@@ -213,7 +239,7 @@ pub(crate) fn fingerprints(
             let fingerprint = Value::from(fields).to_string();
             Ok((
                 crate::updates::id_text(id),
-                Entry::new(fingerprint, author(item)),
+                Entry::new(fingerprint, author(item)).of_review(part(item)),
             ))
         })
         .collect()

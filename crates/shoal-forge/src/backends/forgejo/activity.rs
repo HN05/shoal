@@ -1,17 +1,20 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use serde_json::Value;
 
 use super::{Forgejo, actions};
 use crate::{
     activity::status::{Verdict, forgejo_reviews},
-    backends::rest::{RestReads, fingerprints},
+    backends::{
+        forgejo::threads::{inline_comments, review_comments, thread_key, threads},
+        rest::{RestReads, ReviewActivity, fingerprints, review_fingerprints},
+    },
     items::discussion::{Views, login},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
         backend::LoginHint,
     },
-    updates::{Entry, HeadCheck},
+    updates::{Entry, HeadCheck, ReviewPart},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -72,22 +75,14 @@ impl RestReads for Forgejo {
         repo: &ForgeRepo,
         account: &Account,
         number: PullNumber,
-    ) -> Result<Vec<(String, Entry)>> {
-        let endpoint = repo.repo_endpoint(&format!("pulls/{number}/reviews"));
-        let mut reviews = repo.pages(account, &endpoint).await?;
-        reviews.retain(submitted);
-        fingerprints(
-            &reviews,
-            &[
-                "body",
-                "state",
-                "comments_count",
-                "stale",
-                "dismissed",
-                "updated_at",
-            ],
-            |review| login(&review["user"]),
-        )
+    ) -> ReviewActivity {
+        match review_comments(repo, account, number).await {
+            Ok(read) => review_activity(read),
+            Err(error) => ReviewActivity {
+                lines: Err(anyhow!("the reviews holding them are unread: {error:#}")),
+                reviews: Err(error),
+            },
+        }
     }
 
     async fn checks(
@@ -120,6 +115,48 @@ impl RestReads for Forgejo {
 /// `PENDING`.
 fn submitted(review: &Value) -> bool {
     !matches!(review["state"].as_str(), Some("PENDING" | "REQUEST_REVIEW"))
+}
+
+/// The submitted reviews of `read`, and the line comments in them. A reply
+/// joins the review of its thread, which moves its `comments_count` and
+/// `updated_at`, so the review's entry leaves them out.
+fn review_activity(mut read: Vec<(Value, Result<Value>)>) -> ReviewActivity {
+    read.retain(|(review, _)| submitted(review));
+    let reviews: Vec<Value> = read.iter().map(|(review, _)| review.clone()).collect();
+    // Sorted, so the fingerprint reads the same whether serde_json keeps
+    // keys sorted or in insertion order; links migration 7 writes it too.
+    let reviews = review_fingerprints(
+        &reviews,
+        &["body", "dismissed", "stale", "state"],
+        |review| login(&review["user"]),
+        |_| Some(ReviewPart::Review),
+    );
+    let comments = (read.into_iter())
+        .map(|(review, comments)| Ok((review, comments?)))
+        .collect::<Result<Vec<_>>>();
+    ReviewActivity {
+        reviews,
+        lines: comments.and_then(|comments| line_entries(&comments)),
+    }
+}
+
+/// The line comments of `reviews`, each in the thread it is in, as Forgejo's
+/// web UI groups them.
+fn line_entries(reviews: &[(Value, Value)]) -> Result<Vec<(String, Entry)>> {
+    let comments = inline_comments(reviews);
+    let threads = threads(&comments);
+    let values: Vec<Value> = comments
+        .iter()
+        .map(|(_, comment)| (*comment).clone())
+        .collect();
+    let entries = fingerprints(&values, &["body"], |comment| login(&comment["user"]))?;
+    let parts = comments.iter().map(|(review, comment)| {
+        let thread = threads.get(&thread_key(*review, comment))?;
+        Some(ReviewPart::line(comment["id"].as_u64()?, thread.first))
+    });
+    Ok((entries.into_iter().zip(parts))
+        .map(|((key, entry), part)| (key, entry.of_review(part)))
+        .collect())
 }
 
 /// A commit without statuses has `"statuses": null`.

@@ -126,3 +126,28 @@ fn statuses_keep_the_newest_of_each_name_in_shared_states() {
     );
     assert!(statuses(&[json!({"id": 1, "name": "x", "status": "later"})]).is_err());
 }
+
+#[test]
+fn notes_of_diff_threads_are_line_comments_of_their_thread() {
+    let discussions = json!([
+        {"notes": [{"system": true, "id": 1, "body": "added 1 commit"}]},
+        {"notes": [{"id": 20, "author": {"username": "ann"}, "body": "Looks fine"}]},
+        {"notes": [
+            {"id": 30, "type": "DiffNote", "author": {"username": "bob"}, "body": "Bug"},
+            {"id": 31, "type": "DiffNote", "author": {"username": "ann"}, "body": "Fixed"}
+        ]}
+    ]);
+    let parts: Vec<_> = (note_entries(discussions.as_array().unwrap())
+        .unwrap()
+        .into_iter())
+    .map(|(key, entry)| (key, entry.part))
+    .collect();
+    assert_eq!(
+        parts,
+        [
+            ("20".into(), None),
+            ("30".into(), Some(ReviewPart::line(30, 30))),
+            ("31".into(), Some(ReviewPart::line(31, 30))),
+        ]
+    );
+}

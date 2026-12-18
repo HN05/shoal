@@ -39,7 +39,12 @@ fn reviews_place_each_comment_on_its_side_and_are_keyed_by_review() -> Result<()
             ],
         }))
     );
-    assert_eq!(keys(&json!({"id": 5}))?, ["reviews:5"]);
-    assert!(keys(&json!({})).is_err());
+    let comments = json!([{"id": 51}, {"id": 52}]);
+    assert_eq!(
+        keys(&json!({"id": 5}), &comments)?,
+        ["reviews:5", "inline:51", "inline:52"]
+    );
+    assert_eq!(keys(&json!({"id": 5}), &Value::Null)?, ["reviews:5"]);
+    assert!(keys(&json!({}), &comments).is_err());
     Ok(())
 }
