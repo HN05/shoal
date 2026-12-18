@@ -4,11 +4,16 @@
 use std::time::Duration;
 
 use crate::curve::{Curve, Step};
+use crate::profile::Profile;
 
+mod before_start;
 mod forecast;
+mod rest;
 mod shortfall;
 mod warping;
+pub use before_start::waiting_profile;
 pub use forecast::Forecast;
+pub use rest::Rest;
 use shortfall::Shortfall;
 use warping::Warping;
 
@@ -81,6 +86,8 @@ pub struct Matcher {
 /// An earlier run as the matching reads it.
 #[derive(Debug, Clone)]
 struct Earlier {
+    /// How long each of its steps lasts.
+    step: Duration,
     /// Its steps that hold a reading.
     points: Vec<Point>,
     /// Each point's cost per unit widened in time: the highest over a
@@ -141,9 +148,12 @@ impl Matcher {
         shortfalls: impl IntoIterator<Item = u64>,
     ) -> Option<Self> {
         let earlier: Vec<Earlier> = (earlier.into_iter())
-            .map(|curve| curve.steps().iter().flatten().map(Point::of).collect())
-            .filter(|points: &Vec<Point>| !points.is_empty())
-            .map(Earlier::new)
+            .map(|curve| {
+                let points = curve.steps().iter().flatten().map(Point::of).collect();
+                (curve.step(), points)
+            })
+            .filter(|(_, points): &(Duration, Vec<Point>)| !points.is_empty())
+            .map(|(step, points)| Earlier::new(step, points))
             .collect();
         (earlier.len() >= MIN_EARLIER_RUNS).then_some(Self {
             earlier,
@@ -232,39 +242,87 @@ impl Matcher {
         self.shortfall.most()
     }
 
+    /// What one unit of the run's concurrency is predicted to cost in each
+    /// step from now until its neighbours end, none where
+    /// [`Self::prediction`] predicts nothing.
+    pub fn rest(&self) -> Option<Rest> {
+        let prediction = self.prediction?;
+        let neighbours = self.neighbours()?;
+        let ahead = (neighbours.iter()).map(|neighbour| neighbour.ahead());
+        Some(Rest::of_neighbours(ahead.collect(), prediction.per_unit))
+    }
+
     fn predict(&self) -> Option<Prediction> {
+        let neighbours = self.neighbours()?;
+        Some(Prediction {
+            per_unit: highest_median(&rests(&neighbours)),
+            neighbours: neighbours.len(),
+            missed_by: self.missed_by,
+        })
+    }
+
+    /// The closest earlier runs within [`NEIGHBOUR_DISTANCE`], each with
+    /// the point the run reached in it, none while too few of its steps
+    /// matched, no earlier run is close enough, or the run has run past the
+    /// end of every one.
+    fn neighbours(&self) -> Option<Vec<Neighbour<'_>>> {
         if self.points < MIN_MATCHED_STEPS {
             return None;
         }
-        let mut reached: Vec<(f64, &Earlier, usize)> = (self.earlier.iter())
+        let mut reached: Vec<(f64, Neighbour<'_>)> = (self.earlier.iter())
             .filter_map(|earlier| {
                 let (at, distance) = earlier.warping.reached()?;
-                (distance <= NEIGHBOUR_DISTANCE).then_some((distance, earlier, at))
+                (distance <= NEIGHBOUR_DISTANCE).then_some((distance, Neighbour { earlier, at }))
             })
             .collect();
-        reached.sort_by(|(one, ..), (other, ..)| one.total_cmp(other));
+        reached.sort_by(|(one, _), (other, _)| one.total_cmp(other));
         reached.truncate(MAX_NEIGHBOURS);
-        let past_end = |(_, earlier, at): &(f64, &Earlier, usize)| {
-            *at + 1 == earlier.points.len() && self.points > earlier.points.len()
+        let past_end = |(_, neighbour): &(f64, Neighbour<'_>)| {
+            neighbour.at + 1 == neighbour.earlier.points.len()
+                && self.points > neighbour.earlier.points.len()
         };
         if reached.iter().all(past_end) {
             return None;
         }
-        let ahead: Vec<&[u64]> = (reached.iter())
-            .map(|(_, earlier, at)| &earlier.widened[*at..])
-            .collect();
-        Some(Prediction {
-            per_unit: highest_median(&ahead),
-            neighbours: reached.len(),
-            missed_by: self.missed_by,
-        })
+        Some(
+            reached
+                .into_iter()
+                .map(|(_, neighbour)| neighbour)
+                .collect(),
+        )
     }
 }
 
+/// An earlier run close to the running one, and the point of it the
+/// running run has reached.
+struct Neighbour<'a> {
+    earlier: &'a Earlier,
+    at: usize,
+}
+
+impl Neighbour<'_> {
+    /// Its widened cost per unit from the point reached on.
+    fn rest(&self) -> &[u64] {
+        &self.earlier.widened[self.at..]
+    }
+
+    /// Its widened cost per unit from the point reached on, in steps of
+    /// time from now.
+    fn ahead(&self) -> Profile {
+        Profile::of_steps(self.rest().iter().copied(), self.earlier.step)
+    }
+}
+
+fn rests<'a>(neighbours: &'a [Neighbour<'_>]) -> Vec<&'a [u64]> {
+    neighbours.iter().map(Neighbour::rest).collect()
+}
+
 impl Earlier {
-    fn new(points: Vec<Point>) -> Self {
-        let widened = widened(&points);
+    fn new(step: Duration, points: Vec<Point>) -> Self {
+        let costs: Vec<u64> = points.iter().map(|point| point.per_unit).collect();
+        let widened = widened(&costs);
         Self {
+            step,
             points,
             widened,
             warping: Warping::default(),
@@ -272,32 +330,33 @@ impl Earlier {
     }
 }
 
-/// Each point's cost per unit, raised to the highest within a window of
-/// a [`WIDENING`]th of the run's length on each side.
-fn widened(points: &[Point]) -> Vec<u64> {
-    let window = (points.len() / WIDENING).max(1);
-    (0..points.len())
+/// Each of a run's `values`, raised to the highest within a window of a
+/// [`WIDENING`]th of the run's length on each side.
+fn widened(values: &[u64]) -> Vec<u64> {
+    let window = (values.len() / WIDENING).max(1);
+    (0..values.len())
         .map(|at| {
-            let around = &points[at.saturating_sub(window)..(at + window + 1).min(points.len())];
-            around.iter().map(|point| point.per_unit).max().unwrap_or(0)
+            let around = &values[at.saturating_sub(window)..(at + window + 1).min(values.len())];
+            around.iter().copied().max().unwrap_or(0)
         })
         .collect()
 }
 
 /// The highest, over the steps ahead, of the median across `ahead` of each
-/// step's cost; the higher middle one where their count is even. Each
-/// neighbour counts only while it has steps left.
+/// step's cost. Each neighbour counts only while it has steps left.
 fn highest_median(ahead: &[&[u64]]) -> u64 {
     let longest = ahead.iter().map(|rest| rest.len()).max().unwrap_or(0);
-    let mut highest = 0;
-    let mut costs = Vec::with_capacity(ahead.len());
-    for step in 0..longest {
-        costs.clear();
-        costs.extend(ahead.iter().filter_map(|rest| rest.get(step)));
-        costs.sort_unstable();
-        highest = highest.max(costs[costs.len() / 2]);
-    }
-    highest
+    let medians =
+        (0..longest).map(|step| median(ahead.iter().filter_map(|rest| rest.get(step).copied())));
+    medians.flatten().max().unwrap_or(0)
+}
+
+/// The median of `costs`, the higher middle one where their count is even;
+/// none without any.
+fn median(costs: impl Iterator<Item = u64>) -> Option<u64> {
+    let mut costs: Vec<u64> = costs.collect();
+    costs.sort_unstable();
+    costs.get(costs.len() / 2).copied()
 }
 
 #[cfg(test)]

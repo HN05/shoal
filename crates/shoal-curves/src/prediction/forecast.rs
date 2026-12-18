@@ -2,9 +2,10 @@
 //! matched against its key's earlier runs as each reading arrives.
 use std::time::Duration;
 
-use super::{Matcher, Prediction};
+use super::{Matcher, Prediction, Rest, waiting_profile};
 use crate::{
     curve::Curve,
+    profile::Profile,
     recording::{READ_STEP, Reading, Recording},
 };
 
@@ -12,6 +13,9 @@ use crate::{
 pub struct Forecast {
     recording: Recording,
     matcher: Matcher,
+    /// What the run is expected to hold in each step from its start before
+    /// it starts.
+    waiting: Option<Profile>,
 }
 
 impl Forecast {
@@ -22,9 +26,11 @@ impl Forecast {
         earlier: impl IntoIterator<Item = &'a Curve>,
         shortfalls: impl IntoIterator<Item = u64>,
     ) -> Option<Self> {
+        let earlier: Vec<&Curve> = earlier.into_iter().collect();
         Some(Self {
             recording: Recording::new(READ_STEP),
-            matcher: Matcher::new(earlier, shortfalls)?,
+            matcher: Matcher::new(earlier.iter().copied(), shortfalls)?,
+            waiting: waiting_profile(earlier),
         })
     }
 
@@ -57,5 +63,17 @@ impl Forecast {
     /// [`Matcher::shortfall`] says.
     pub fn shortfall(&self) -> Option<u64> {
         self.matcher.shortfall()
+    }
+
+    /// What one unit of the run's concurrency is predicted to cost in each
+    /// step from now, none where it predicts nothing.
+    pub fn rest(&self) -> Option<Rest> {
+        self.matcher.rest()
+    }
+
+    /// What the run is expected to hold in each step from its start, while
+    /// it has yet to start.
+    pub fn waiting_profile(&self) -> Option<&Profile> {
+        self.waiting.as_ref()
     }
 }

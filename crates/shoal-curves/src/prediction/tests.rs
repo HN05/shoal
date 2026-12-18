@@ -274,6 +274,64 @@ fn a_prediction_from_too_few_predicted_runs_adds_its_estimate_margin() {
     assert_eq!(prediction.memory(1, 3 * GIB), GIB + 3 * GIB);
 }
 
+#[test]
+fn a_run_rising_to_its_peak_is_predicted_the_peak_then_the_small_rest_over_time() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, 3, None));
+    let rest = matcher.rest().unwrap().memory(1, 0);
+    assert_eq!(rest.at(0), 8 * GIB, "{rest:?}");
+    assert_eq!(rest.highest(), 8 * GIB, "{rest:?}");
+    assert_eq!(rest.at(rest.len() - 1), GIB, "{rest:?}");
+    assert_eq!(rest.at(rest.len()), 0, "{rest:?}");
+}
+
+#[test]
+fn a_rest_counts_each_unit_and_the_margin_until_the_neighbours_end() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, 9, None));
+    let rest = matcher.rest().unwrap().memory(4, 100);
+    assert_eq!(rest.at(0), 4 * GIB + 100, "{rest:?}");
+    assert_eq!(rest.at(rest.len()), 0, "{rest:?}");
+}
+
+#[test]
+fn a_matcher_that_predicts_nothing_predicts_no_rest() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, MIN_MATCHED_STEPS - 1, None));
+    assert_eq!(matcher.rest(), None);
+}
+
+#[test]
+fn a_waiting_run_is_counted_at_what_all_but_the_rarest_runs_held_in_each_step() {
+    let mut earlier = vec![curve(&BUILD, None); 19];
+    let cold: Vec<u64> = BUILD.iter().map(|memory| memory * 3).collect();
+    earlier.push(curve(&cold, None));
+    let profile = waiting_profile(&earlier).unwrap();
+    assert_eq!(profile.highest(), 8 * GIB, "{profile:?}");
+    earlier.push(curve(&cold, None));
+    let profile = waiting_profile(&earlier).unwrap();
+    assert_eq!(profile.highest(), 24 * GIB, "{profile:?}");
+}
+
+#[test]
+fn a_waiting_run_holds_nothing_once_nearly_every_run_ended() {
+    let short = [4 * GIB; 4];
+    let mut earlier = vec![curve(&short, None); 19];
+    earlier.push(curve(&BUILD, None));
+    let profile = waiting_profile(&earlier).unwrap();
+    // Four steps of five seconds fill the first two steps of ten.
+    assert_eq!(profile, Profile::new(vec![4 * GIB, 4 * GIB], 0));
+}
+
+#[test]
+fn a_key_with_too_few_runs_with_curves_has_no_waiting_profile() {
+    let earlier = [curve(&BUILD, None), curve(&BUILD, None), curve(&[], None)];
+    assert_eq!(waiting_profile(&earlier), None);
+}
+
 /// A curve of `steps` steps of 64 MiB to 16 GiB.
 fn memories() -> impl Strategy<Value = Vec<u64>> {
     prop::collection::vec(64 * MIB..16 * GIB, MIN_MATCHED_STEPS + 1..60)
@@ -297,6 +355,20 @@ proptest! {
         let whole = memory.iter().max().unwrap();
         prop_assert!(prediction.per_unit >= *rest, "{prediction:?} below {rest}");
         prop_assert!(prediction.per_unit <= *whole, "{prediction:?} above {whole}");
+        let over_time = matcher.rest().unwrap().memory(1, 0);
+        prop_assert_eq!(over_time.highest(), prediction.per_unit, "{:?}", over_time);
+    }
+
+    #[test]
+    fn a_waiting_run_is_counted_within_what_its_runs_held(
+        runs in prop::collection::vec(memories(), MIN_EARLIER_RUNS..12),
+    ) {
+        let earlier: Vec<Curve> = runs.iter().map(|memory| curve(memory, None)).collect();
+        let profile = waiting_profile(&earlier).unwrap();
+        let highest = runs.iter().flatten().max().unwrap();
+        let least_peak = runs.iter().map(|memory| memory.iter().max().unwrap()).min().unwrap();
+        prop_assert!(profile.highest() <= *highest, "{profile:?} above {highest}");
+        prop_assert!(profile.highest() >= *least_peak, "{profile:?} below {least_peak}");
     }
 
     #[test]
