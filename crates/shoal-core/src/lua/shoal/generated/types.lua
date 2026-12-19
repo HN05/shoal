@@ -1965,6 +1965,62 @@
 ---@field name? string
 ---@field until? shoal.UnixTime
 
+---A record with the key that names it, so a client matches a later change
+---or removal of the record, or its absence from a resynced snapshot.
+---@alias shoal.Keyed shoal.KeyedRepository|shoal.KeyedSpace|shoal.KeyedLink|shoal.KeyedSessions|shoal.KeyedThread|shoal.KeyedApproval|shoal.KeyedAlert|shoal.KeyedLogEntry|shoal.KeyedOpenItems|shoal.KeyedOpenItem
+
+---@class shoal.KeyedAlert
+---@field key shoal.RecordKey
+---@field kind "alert"
+---@field record shoal.Alert
+
+---@class shoal.KeyedApproval
+---@field key shoal.RecordKey
+---@field kind "approval"
+---@field record shoal.ApprovalRequest
+
+---@alias shoal.KeyedKind "repository"|"space"|"link"|"sessions"|"thread"|"approval"|"alert"|"log_entry"|"open_items"|"open_item"
+
+---@class shoal.KeyedLink
+---@field key shoal.RecordKey
+---@field kind "link"
+---@field record shoal.Link
+
+---@class shoal.KeyedLogEntry
+---@field key shoal.RecordKey
+---@field kind "log_entry"
+---@field record shoal.LogEntry
+
+---@class shoal.KeyedOpenItem
+---@field key shoal.RecordKey
+---@field kind "open_item"
+---@field record shoal.OpenItem
+
+---@class shoal.KeyedOpenItems
+---@field key shoal.RecordKey
+---@field kind "open_items"
+---@field record shoal.RepositoryItems
+
+---@class shoal.KeyedRepository
+---@field key shoal.RecordKey
+---@field kind "repository"
+---@field record shoal.Repository
+
+---@class shoal.KeyedSessions
+---@field key shoal.RecordKey
+---@field kind "sessions"
+---@field record shoal.ReportedSessions
+
+---@class shoal.KeyedSpace
+---@field key shoal.RecordKey
+---@field kind "space"
+---@field record shoal.SpaceRecord
+
+---@class shoal.KeyedThread
+---@field key shoal.RecordKey
+---@field kind "thread"
+---@field record shoal.Thread
+
 ---@class shoal.Label
 ---@field color string `#rrggbb`, or empty where the forge gives no color.
 ---@field description string
@@ -3312,16 +3368,6 @@
 ---@field entry shoal.QueueEntryId
 ---@field held_by? shoal.HeldBy
 
----@alias shoal.Record shoal.RecordRepository|shoal.RecordSpace|shoal.RecordLink|shoal.RecordSessions|shoal.RecordThread|shoal.RecordApproval|shoal.RecordAlert|shoal.RecordLogEntry|shoal.RecordOpenItems|shoal.RecordOpenItem
-
----@class shoal.RecordAlert
----@field kind "alert"
----@field record shoal.Alert
-
----@class shoal.RecordApproval
----@field kind "approval"
----@field record shoal.ApprovalRequest
-
 ---What names a record among those of its kind. The ID is opaque: compare
 ---it, never parse it.
 ---@class shoal.RecordKey
@@ -3329,38 +3375,6 @@
 ---@field kind shoal.RecordKind
 
 ---@alias shoal.RecordKind "repository"|"space"|"link"|"sessions"|"thread"|"approval"|"alert"|"log_entry"|"open_items"|"open_item"
-
----@class shoal.RecordLink
----@field kind "link"
----@field record shoal.Link
-
----@class shoal.RecordLogEntry
----@field kind "log_entry"
----@field record shoal.LogEntry
-
----@class shoal.RecordOpenItem
----@field kind "open_item"
----@field record shoal.OpenItem
-
----@class shoal.RecordOpenItems
----@field kind "open_items"
----@field record shoal.RepositoryItems
-
----@class shoal.RecordRepository
----@field kind "repository"
----@field record shoal.Repository
-
----@class shoal.RecordSessions
----@field kind "sessions"
----@field record shoal.ReportedSessions
-
----@class shoal.RecordSpace
----@field kind "space"
----@field record shoal.SpaceRecord
-
----@class shoal.RecordThread
----@field kind "thread"
----@field record shoal.Thread
 
 ---@class shoal.RecordedBlocker
 ---@field kind shoal.BlockerKind
@@ -4268,7 +4282,7 @@
 
 ---@class shoal.UpdateChanged
 ---@field kind "changed"
----@field record shoal.Record
+---@field record shoal.Keyed
 
 ---@class shoal.UpdateEnded
 ---@field failure shoal.Failure
@@ -4285,7 +4299,7 @@
 
 ---@class shoal.UpdateSnapshot
 ---@field kind "snapshot"
----@field records shoal.Record[]
+---@field records shoal.Keyed[]
 ---@field resynced boolean
 
 ---A setting's value: as written, `{ env = "<variable>" }` or

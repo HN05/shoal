@@ -6472,6 +6472,180 @@
         ],
         "type": "object"
       },
+      "Keyed": {
+        "description": "A record with the key that names it, so a client matches a later change\nor removal of the record, or its absence from a resynced snapshot.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "repository",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/Repository"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "space",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/SpaceRecord"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "link",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/Link"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "sessions",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/ReportedSessions"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "thread",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/Thread"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "approval",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/ApprovalRequest"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "alert",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/Alert"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "log_entry",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/LogEntry"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "open_items",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/RepositoryItems"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "open_item",
+                "type": "string"
+              },
+              "record": {
+                "$ref": "#/components/schemas/OpenItem"
+              }
+            },
+            "required": [
+              "kind",
+              "record"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/RecordKey"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
       "Label": {
         "properties": {
           "color": {
@@ -9395,170 +9569,6 @@
         ],
         "type": "object"
       },
-      "Record": {
-        "oneOf": [
-          {
-            "properties": {
-              "kind": {
-                "const": "repository",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/Repository"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "space",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/SpaceRecord"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "link",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/Link"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "sessions",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/ReportedSessions"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "thread",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/Thread"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "approval",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/ApprovalRequest"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "alert",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/Alert"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "log_entry",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/LogEntry"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "open_items",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/RepositoryItems"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "const": "open_item",
-                "type": "string"
-              },
-              "record": {
-                "$ref": "#/components/schemas/OpenItem"
-              }
-            },
-            "required": [
-              "kind",
-              "record"
-            ],
-            "type": "object"
-          }
-        ]
-      },
       "RecordKey": {
         "description": "What names a record among those of its kind. The ID is opaque: compare\nit, never parse it.",
         "properties": {
@@ -12384,7 +12394,7 @@
               },
               "records": {
                 "items": {
-                  "$ref": "#/components/schemas/Record"
+                  "$ref": "#/components/schemas/Keyed"
                 },
                 "type": "array"
               },
@@ -12406,7 +12416,7 @@
                 "type": "string"
               },
               "record": {
-                "$ref": "#/components/schemas/Record"
+                "$ref": "#/components/schemas/Keyed"
               }
             },
             "required": [
@@ -13076,7 +13086,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.8"
+    "version": "0.9"
   },
   "methods": [
     {

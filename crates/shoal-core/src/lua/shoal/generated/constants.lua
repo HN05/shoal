@@ -2,7 +2,7 @@
 ---The public API's protocol, its failure codes and events, and each
 ---enum's values, by the subject that uses it.
 return {
-    PROTOCOL = "0.8",
+    PROTOCOL = "0.9",
     errors = {
         ALREADY_INITIALIZED = "already_initialized",
         APPROVAL_DENIED = "approval_denied",
@@ -885,6 +885,18 @@ return {
             UNREACT = "unreact",
             RERUN = "rerun",
             CANCEL = "cancel",
+        },
+        keyed_kind = {
+            REPOSITORY = "repository",
+            SPACE = "space",
+            LINK = "link",
+            SESSIONS = "sessions",
+            THREAD = "thread",
+            APPROVAL = "approval",
+            ALERT = "alert",
+            LOG_ENTRY = "log_entry",
+            OPEN_ITEMS = "open_items",
+            OPEN_ITEM = "open_item",
         },
         launch_source_kind = {
             MANUAL = "manual",

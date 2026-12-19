@@ -45,11 +45,11 @@ pub enum Update {
     /// again once it reconnected after a daemon restart, which `resynced`
     /// marks. A record a resynced snapshot lacks was removed meanwhile.
     Snapshot {
-        records: Vec<Record>,
+        records: Vec<Keyed>,
         resynced: bool,
     },
     Changed {
-        record: Box<Record>,
+        record: Box<Keyed>,
     },
     Removed {
         key: RecordKey,
@@ -62,12 +62,35 @@ pub enum Update {
     },
 }
 
+/// A record with the key that names it, so a client matches a later change
+/// or removal of the record, or its absence from a resynced snapshot.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Keyed {
+    pub key: RecordKey,
+    #[serde(flatten)]
+    pub record: Record,
+}
+
+impl From<Record> for Keyed {
+    fn from(record: Record) -> Self {
+        Self {
+            key: record.key(),
+            record,
+        }
+    }
+}
+
 impl From<shoal_protocol::subscriptions::Update> for Update {
     fn from(update: shoal_protocol::subscriptions::Update) -> Self {
         use shoal_protocol::subscriptions::Update as Followed;
         match update {
-            Followed::Snapshot { records, resynced } => Self::Snapshot { records, resynced },
-            Followed::Changed(record) => Self::Changed { record },
+            Followed::Snapshot { records, resynced } => Self::Snapshot {
+                records: records.into_iter().map(Keyed::from).collect(),
+                resynced,
+            },
+            Followed::Changed(record) => Self::Changed {
+                record: Box::new(Keyed::from(*record)),
+            },
             Followed::Removed(key) => Self::Removed { key },
         }
     }

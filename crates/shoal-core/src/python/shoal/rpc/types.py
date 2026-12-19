@@ -679,6 +679,19 @@ class KeptKind(str, enum.Enum):
     RESOURCE = "resource"
 
 
+class KeyedKind(str, enum.Enum):
+    REPOSITORY = "repository"
+    SPACE = "space"
+    LINK = "link"
+    SESSIONS = "sessions"
+    THREAD = "thread"
+    APPROVAL = "approval"
+    ALERT = "alert"
+    LOG_ENTRY = "log_entry"
+    OPEN_ITEMS = "open_items"
+    OPEN_ITEM = "open_item"
+
+
 class LabelSource(str, enum.Enum):
     REPOSITORY = "repository"
     INHERITED = "inherited"
@@ -3871,6 +3884,86 @@ class KeptLease:
 
 
 @dataclasses.dataclass(frozen=True)
+class KeyedAlert:
+    _tag = ("kind", "alert")
+    key: RecordKey
+    record: Alert
+    kind: Literal["alert"] = "alert"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedApproval:
+    _tag = ("kind", "approval")
+    key: RecordKey
+    record: ApprovalRequest
+    kind: Literal["approval"] = "approval"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedLink:
+    _tag = ("kind", "link")
+    key: RecordKey
+    record: Link
+    kind: Literal["link"] = "link"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedLogEntry:
+    _tag = ("kind", "log_entry")
+    key: RecordKey
+    record: LogEntry
+    kind: Literal["log_entry"] = "log_entry"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedOpenItem:
+    _tag = ("kind", "open_item")
+    key: RecordKey
+    record: OpenItem
+    kind: Literal["open_item"] = "open_item"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedOpenItems:
+    _tag = ("kind", "open_items")
+    key: RecordKey
+    record: RepositoryItems
+    kind: Literal["open_items"] = "open_items"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedRepository:
+    _tag = ("kind", "repository")
+    key: RecordKey
+    record: Repository
+    kind: Literal["repository"] = "repository"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedSessions:
+    _tag = ("kind", "sessions")
+    key: RecordKey
+    record: ReportedSessions
+    kind: Literal["sessions"] = "sessions"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedSpace:
+    _tag = ("kind", "space")
+    key: RecordKey
+    record: SpaceRecord
+    kind: Literal["space"] = "space"
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyedThread:
+    _tag = ("kind", "thread")
+    key: RecordKey
+    record: Thread
+    kind: Literal["thread"] = "thread"
+
+
+@dataclasses.dataclass(frozen=True)
 class Label:
     color: str
     """`#rrggbb`, or empty where the forge gives no color."""
@@ -5545,81 +5638,11 @@ class QueuedLaunch:
 
 
 @dataclasses.dataclass(frozen=True)
-class RecordAlert:
-    _tag = ("kind", "alert")
-    record: Alert
-    kind: Literal["alert"] = "alert"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordApproval:
-    _tag = ("kind", "approval")
-    record: ApprovalRequest
-    kind: Literal["approval"] = "approval"
-
-
-@dataclasses.dataclass(frozen=True)
 class RecordKey:
     """What names a record among those of its kind. The ID is opaque: compare
     it, never parse it."""
     id: str
     kind: RecordKind
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordLink:
-    _tag = ("kind", "link")
-    record: Link
-    kind: Literal["link"] = "link"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordLogEntry:
-    _tag = ("kind", "log_entry")
-    record: LogEntry
-    kind: Literal["log_entry"] = "log_entry"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordOpenItem:
-    _tag = ("kind", "open_item")
-    record: OpenItem
-    kind: Literal["open_item"] = "open_item"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordOpenItems:
-    _tag = ("kind", "open_items")
-    record: RepositoryItems
-    kind: Literal["open_items"] = "open_items"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordRepository:
-    _tag = ("kind", "repository")
-    record: Repository
-    kind: Literal["repository"] = "repository"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordSessions:
-    _tag = ("kind", "sessions")
-    record: ReportedSessions
-    kind: Literal["sessions"] = "sessions"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordSpace:
-    _tag = ("kind", "space")
-    record: SpaceRecord
-    kind: Literal["space"] = "space"
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordThread:
-    _tag = ("kind", "thread")
-    record: Thread
-    kind: Literal["thread"] = "thread"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6679,7 +6702,7 @@ class Unreported:
 @dataclasses.dataclass(frozen=True)
 class UpdateChanged:
     _tag = ("kind", "changed")
-    record: Record
+    record: Keyed
     kind: Literal["changed"] = "changed"
 
 
@@ -6701,7 +6724,7 @@ class UpdateRemoved:
 @dataclasses.dataclass(frozen=True)
 class UpdateSnapshot:
     _tag = ("kind", "snapshot")
-    records: List[Record]
+    records: List[Keyed]
     resynced: bool
     kind: Literal["snapshot"] = "snapshot"
 
@@ -6930,6 +6953,7 @@ Holder = Union[HolderUser, HolderSpace]
 ItemInput = str
 ItemRef = str
 JournaledSpaceEvent = Union[JournaledSpaceEventCreated, JournaledSpaceEventReady, JournaledSpaceEventSetupFailed, JournaledSpaceEventCompleted, JournaledSpaceEventUndone, JournaledSpaceEventRemovalStarted, JournaledSpaceEventRemoved, JournaledSpaceEventRetained, JournaledSpaceEventBranchChanged, JournaledSpaceEventReviewReady, JournaledSpaceEventReviewCleared, JournaledSpaceEventBaseChanged, JournaledSpaceEventParentChanged, JournaledSpaceEventLinked, JournaledSpaceEventUnlinked, JournaledSpaceEventAgentState, JournaledSpaceEventItemChanged, JournaledSpaceEventItemActivity, JournaledSpaceEventDemoStarted, JournaledSpaceEventDemoStopped, JournaledSpaceEventSimulatorAcquired, JournaledSpaceEventSimulatorReleased, JournaledSpaceEventRenamed, JournaledSpaceEventRestored, JournaledSpaceEventAgentStarted, JournaledSpaceEventAgentStopped, JournaledSpaceEventAgentExited, JournaledSpaceEventWakeFailed, JournaledSpaceEventRestoreFailed, JournaledSpaceEventThreadOpened, JournaledSpaceEventThreadPosted, JournaledSpaceEventThreadForwarded, JournaledSpaceEventThreadResolved, JournaledSpaceEventApprovalRequested, JournaledSpaceEventApprovalDecided, JournaledSpaceEventGateDecided, JournaledSpaceEventAlertSent, JournaledSpaceEventOutputsReset, JournaledSpaceEventProgressChanged, JournaledSpaceEventBlockerAdded, JournaledSpaceEventBlockerRemoved, JournaledSpaceEventBlockerCleared, JournaledSpaceEventChildCreated, JournaledSpaceEventChildRemoved, JournaledSpaceEventAbsorbed, JournaledSpaceEventAbsorbedSpace, JournaledSpaceEventConverted, JournaledSpaceEventJobEnded, JournaledSpaceEventCommandRan, JournaledSpaceEventNoMergeRuns, JournaledSpaceEventCiCancelled]
+Keyed = Union[KeyedRepository, KeyedSpace, KeyedLink, KeyedSessions, KeyedThread, KeyedApproval, KeyedAlert, KeyedLogEntry, KeyedOpenItems, KeyedOpenItem]
 LabelColor = str
 LaunchSource = Union[LaunchSourceManual, LaunchSourceTrigger]
 LogEntryEvent = Union[LogEntryEventCreated, LogEntryEventReady, LogEntryEventSetupFailed, LogEntryEventCompleted, LogEntryEventUndone, LogEntryEventRemovalStarted, LogEntryEventRemoved, LogEntryEventRetained, LogEntryEventBranchChanged, LogEntryEventReviewReady, LogEntryEventReviewCleared, LogEntryEventBaseChanged, LogEntryEventParentChanged, LogEntryEventLinked, LogEntryEventUnlinked, LogEntryEventAgentState, LogEntryEventItemChanged, LogEntryEventItemActivity, LogEntryEventDemoStarted, LogEntryEventDemoStopped, LogEntryEventSimulatorAcquired, LogEntryEventSimulatorReleased, LogEntryEventRenamed, LogEntryEventRestored, LogEntryEventAgentStarted, LogEntryEventAgentStopped, LogEntryEventAgentExited, LogEntryEventWakeFailed, LogEntryEventRestoreFailed, LogEntryEventThreadOpened, LogEntryEventThreadPosted, LogEntryEventThreadForwarded, LogEntryEventThreadResolved, LogEntryEventApprovalRequested, LogEntryEventApprovalDecided, LogEntryEventGateDecided, LogEntryEventAlertSent, LogEntryEventOutputsReset, LogEntryEventProgressChanged, LogEntryEventBlockerAdded, LogEntryEventBlockerRemoved, LogEntryEventBlockerCleared, LogEntryEventChildCreated, LogEntryEventChildRemoved, LogEntryEventAbsorbed, LogEntryEventAbsorbedSpace, LogEntryEventConverted, LogEntryEventJobEnded, LogEntryEventCommandRan, LogEntryEventNoMergeRuns, LogEntryEventCiCancelled]
@@ -6946,7 +6970,6 @@ Priority = int
 ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit2]
 Query = str
 QueueEntryId = str
-Record = Union[RecordRepository, RecordSpace, RecordLink, RecordSessions, RecordThread, RecordApproval, RecordAlert, RecordLogEntry, RecordOpenItems, RecordOpenItem]
 RepositoryId = str
 RepositoryNumber = int
 Resolution = Union[ResolutionAnswered, ResolutionDone, ResolutionFixed, ResolutionFalsePositive, ResolutionWontFix, ResolutionDeferred, ResolutionDuplicate, ResolutionWithdrawn, ResolutionClosed, ResolutionDismissed]

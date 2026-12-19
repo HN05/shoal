@@ -218,10 +218,16 @@ async fn calls_answer_while_a_subscription_sends_its_updates() {
     assert_eq!(answered, [subscribe, first, second, third]);
     let first_update = update_where(&mut user, &id, |_| true).await;
     assert_eq!(first_update["kind"], "snapshot");
-    update_where(&mut user, &id, |update| {
+    let changed = update_where(&mut user, &id, |update| {
         update["kind"] == "changed" && update["record"]["record"]["space"]["name"] == "second"
     })
     .await;
+    let record = &changed["record"];
+    assert_eq!(record["key"]["kind"], "space", "{record}");
+    assert_eq!(
+        record["key"]["id"], record["record"]["space"]["id"],
+        "{record}"
+    );
     assert!(user.response(listed).await.get("result").is_some());
 }
 

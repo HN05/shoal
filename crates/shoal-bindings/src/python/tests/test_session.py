@@ -96,7 +96,8 @@ def test_a_subscription_delivers_a_snapshot_then_a_change():
         SESSION[0].pump()
     change = updates[1].update
     assert isinstance(change, types.UpdateChanged), change
-    assert isinstance(change.record, types.RecordThread), change.record
+    assert isinstance(change.record, types.KeyedThread), change.record
+    assert change.record.key.kind == types.RecordKind.THREAD, change.record.key
 
 
 SESSION = []
