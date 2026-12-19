@@ -18,7 +18,7 @@ fn file<'a>(files: &'a BTreeMap<String, String>, name: &str) -> &'a str {
 }
 
 #[test]
-fn a_method_takes_its_target_by_position_and_the_rest_by_keyword() {
+fn a_write_takes_its_target_by_position_and_the_rest_by_keyword() {
     let params = json!([
         {"name": "thread", "schema": {"type": "string"}, "required": true},
         {"name": "text", "schema": {"type": "string"}, "required": true},
@@ -32,12 +32,12 @@ fn a_method_takes_its_target_by_position_and_the_rest_by_keyword() {
         ) -> None:\n    \"\"\"Post in a thread.\"\"\"\n    return _runtime.call(\n        \
         \"shoal/threads/post\",\n        [\n            (\"thread\", str, thread),\n            \
         (\"text\", str, text),\n            (\"from\", Optional[str], from_),\n        ],\n        \
-        None,\n    )\n";
+        None,\n        write=True,\n    )\n";
     assert!(threads.contains(expected), "{threads}");
 }
 
 #[test]
-fn a_subscription_takes_the_handler_of_its_notifications() {
+fn a_read_takes_the_handler_of_its_notifications_and_no_write_mark() {
     let files = rendered(post_params());
 
     let subscriptions = file(&files, "subscriptions.py");
@@ -48,7 +48,7 @@ fn a_subscription_takes_the_handler_of_its_notifications() {
     );
     assert!(
         subscriptions.contains(
-            "        notification=(\"shoal/subscriptions/update\", SubscriptionUpdate, on_update),\n"
+            "        notification=(\"shoal/subscriptions/update\", SubscriptionUpdate, on_update),\n    )\n"
         ),
         "{subscriptions}"
     );

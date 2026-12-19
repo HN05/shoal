@@ -15,7 +15,7 @@ class Session:
         self.handlers = {}
         self.sent = []
 
-    def request(self, method, params, notification=None):
+    def request(self, method, params, notification=None, write=False):
         self.last += 1
         self.sent.append((method, params))
         self.write({"jsonrpc": "2.0", "id": self.last, "method": method, "params": params})

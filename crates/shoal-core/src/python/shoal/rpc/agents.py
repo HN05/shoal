@@ -41,4 +41,5 @@ def interrupt(
             ("expected", Optional[Expected], expected),
         ],
         InterruptedTurns,
+        write=True,
     )

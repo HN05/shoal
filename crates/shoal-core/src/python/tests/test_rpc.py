@@ -28,14 +28,14 @@ class CodecTests(unittest.TestCase):
     def test_a_call_leaves_absent_params_out(self):
         sent = []
 
-        def request(method, params):
-            sent.append((method, params))
+        def request(method, params, write):
+            sent.append((method, params, write))
             return {"threads": [], "omitted": 0}
 
         rpc.install(request)
         listing = rpc.threads.list(space="s1")
 
-        self.assertEqual(sent, [("shoal/threads/list", {"space": "s1"})])
+        self.assertEqual(sent, [("shoal/threads/list", {"space": "s1"}, False)])
         self.assertEqual(listing.threads, [])
 
 

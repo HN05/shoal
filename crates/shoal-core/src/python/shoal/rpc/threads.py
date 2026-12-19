@@ -84,6 +84,7 @@ def open(
             ("to", Optional[SpaceSelector], to),
         ],
         Thread,
+        write=True,
     )
 
 
@@ -110,6 +111,7 @@ def post(
             ("ui", Optional[Surface], ui),
         ],
         Thread,
+        write=True,
     )
 
 
@@ -134,6 +136,7 @@ def resolve(
             ("reason", Optional[str], reason),
         ],
         Thread,
+        write=True,
     )
 
 

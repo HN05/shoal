@@ -43,6 +43,17 @@ pub struct MethodDescription {
     pub target: Option<String>,
     #[serde(rename = "x-shoal-notification", default)]
     pub notification: Option<String>,
+    #[serde(rename = "x-shoal-effect")]
+    pub effect: Effect,
+}
+
+/// Whether a method only reads, so that a client may send it again after
+/// losing its reply, or writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effect {
+    Read,
+    Write,
 }
 
 #[derive(Debug, Deserialize)]
