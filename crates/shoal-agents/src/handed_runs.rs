@@ -141,6 +141,19 @@ pub(crate) fn cancelled_by_leaving(run: &StoredRun) -> bool {
     run.ended.is_none() && !run.kept
 }
 
+/// Whether the end of `run`, which has not ended, restores the agent that
+/// Shoal stopped: its result reaches the agent as an update even while a
+/// client follows it, as for a run the stop kept that no hand-over carries.
+fn restores_stopped_agent(run: &StoredRun) -> bool {
+    run.ended.is_none() && delivery(run, true) == Delivery::Update
+}
+
+/// Whether the space `id` has a run whose end restores its stopped agent,
+/// as [`restores_stopped_agent`] says.
+pub(crate) fn awaited_by_stopped_agent(state: &State, id: &SpaceId) -> bool {
+    of_space(state, id).iter().any(restores_stopped_agent)
+}
+
 /// Whether the agent of `run`'s space, idle since `idle_since`, missed its
 /// result: a client following the run received it after the agent's turn
 /// ended, and no turn started since that could have read it.

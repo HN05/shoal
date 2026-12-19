@@ -1,10 +1,14 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::handed_runs::{HandedRun, KeptRun, RunOutput, RunResult};
 use shoal_protocol::processes::{Identity, UniqueId};
 use shoal_protocol::runs::{CommandKey, Configured};
 
-use super::{Delivery, Ended, RETAIN, StoredRun, cancelled_by_leaving, delivery, expired, missed};
+use super::{
+    Delivery, Ended, RETAIN, StoredRun, cancelled_by_leaving, delivery, expired, missed,
+    restores_stopped_agent,
+};
 use crate::time::UnixTime;
 
 pub(crate) const STARTED: UnixTime = UnixTime::from_seconds(1_797_027_000);
@@ -65,6 +69,16 @@ pub(crate) fn carried_run() -> KeptRun {
         env: BTreeMap::from([("RUST_LOG".into(), "debug".into())]),
         arrived_at: STARTED,
     }
+}
+
+/// Record a run of the space `space` that a stop of its agent kept.
+pub(crate) fn record_kept_run(tx: &shoal_store::Write<'_>, space: &SpaceId) {
+    let run = StoredRun {
+        space_id: space.clone(),
+        kept: true,
+        ..running()
+    };
+    super::insert(tx, run, STARTED);
 }
 
 fn ended(at: UnixTime, delivery: Delivery) -> StoredRun {
@@ -180,6 +194,26 @@ fn a_leaving_client_cancels_only_a_running_run_no_stop_kept() {
     };
     assert!(!cancelled_by_leaving(&kept));
     assert!(!cancelled_by_leaving(&ended(STARTED, Delivery::Follower)));
+}
+
+#[test]
+fn only_a_kept_run_that_stays_and_has_not_ended_restores_a_stopped_agent() {
+    assert!(!restores_stopped_agent(&running()));
+    let kept = StoredRun {
+        kept: true,
+        ..running()
+    };
+    assert!(restores_stopped_agent(&kept));
+    let ended = StoredRun {
+        kept: true,
+        ..ended(STARTED, Delivery::Update)
+    };
+    assert!(!restores_stopped_agent(&ended));
+    let carried = StoredRun {
+        carried: true,
+        ..kept
+    };
+    assert!(!restores_stopped_agent(&carried));
 }
 
 #[test]

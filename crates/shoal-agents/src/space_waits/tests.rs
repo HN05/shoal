@@ -43,6 +43,20 @@ async fn a_space_waits_for_its_timer() {
 }
 
 #[tokio::test]
+async fn a_space_waits_for_a_run_that_outlived_its_agents_stop() {
+    let (fixture, id) = space().await;
+    let space = id.clone();
+    (fixture.agents.store)
+        .write(move |tx| {
+            crate::handed_runs::tests::record_kept_run(tx, &space);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(waits(&fixture, &id).await);
+}
+
+#[tokio::test]
 async fn a_space_waits_for_the_activity_of_what_it_watches() {
     let (fixture, id) = space().await;
     fixture.recorded.open_prs.lock().unwrap().insert(id.clone());

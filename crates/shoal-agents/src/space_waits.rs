@@ -9,14 +9,16 @@ use shoal_store::tree::OwnAgents;
 
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
+use crate::handed_runs;
 
 impl Agents {
     /// Whether the space `id` waits on something that restores its asleep
-    /// agent: a `shoal sleep` timer, a turn retry, an open PR or unfinished
-    /// CI run it watches, a thread it opened that waits for its holder, a
-    /// request that waits for a decision, or a space below it on any machine
-    /// whose agent can still report on its own. Below it on another
-    /// machine, a space whose items' activity reaches its agent counts too.
+    /// agent: a `shoal sleep` timer, a turn retry, a `shoal run` command
+    /// that outlived the agent's stop, an open PR or unfinished CI run it
+    /// watches, a thread it opened that waits for its holder, a request that
+    /// waits for a decision, or a space below it on any machine whose agent
+    /// can still report on its own. Below it on another machine, a space
+    /// whose items' activity reaches its agent counts too.
     pub async fn space_waits(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         if self.wake_timer_set(id) || self.waiting_turn_retry(id).await?.is_some() {
             return Ok(true);
@@ -59,6 +61,7 @@ fn recorded_waits(
     below: Below<'_>,
 ) -> Result<bool> {
     Ok(works_below(db, id, below)?
+        || handed_runs::awaited_by_stopped_agent(db.state(), id)
         || records.links().awaits_item_activity(db, id, own)?
         || records.threads().waits_for_holder(db, id)?
         || records.approvals().waits_for_decision(db, id)?)
