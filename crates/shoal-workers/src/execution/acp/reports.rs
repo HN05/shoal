@@ -107,6 +107,7 @@ impl Sending<'_> {
                 let turn_end = Some(TurnEnd {
                     prompt_cache_secs: None,
                     final_message,
+                    interrupted: false,
                 });
                 let idle = AgentState::Idle;
                 crate::client::agents::set_state(paths, space, idle, session, turn_end, made)

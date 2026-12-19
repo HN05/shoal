@@ -66,6 +66,11 @@ pub(in crate::cli::commands) async fn run(
             agent_hooks::turns::report_failure(ctx.caller(), &ctx, args.space, args.integration)
                 .await
         }
+        InternalCommand::TurnInterrupted(args) => {
+            let ctx = ctx.typed(&args);
+            let (space, integration) = (args.space, args.integration);
+            agent_hooks::turns::report_interrupt(ctx.caller(), &ctx, space, integration).await
+        }
         InternalCommand::Wake(WakeArgs {
             agent,
             space,

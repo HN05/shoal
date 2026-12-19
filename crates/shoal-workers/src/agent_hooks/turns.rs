@@ -1,4 +1,4 @@
-//! `shoal internal agent-state` and `turn-failed`.
+//! `shoal internal agent-state`, `turn-failed` and `turn-interrupted`.
 use crate::report::Report as Printing;
 use std::time::SystemTime;
 
@@ -63,6 +63,27 @@ pub async fn report_failure(
         resets_at: integration_of.stated_reset(&event, UnixTime::now()),
         session: session_of(&event),
         turn_end: turn_end(caller, integration),
+    };
+    print(printer, send_kept(caller, space, report).await?)
+}
+
+/// Report the turn of an agent with `integration` that an interrupt ended,
+/// such as the user's interrupt key, which leaves the agent idle at its
+/// prompt without the hook that ends its other turns.
+pub async fn report_interrupt(
+    caller: Caller<'_>,
+    printer: &impl Printing<AgentStatus>,
+    space: Option<SpaceSelector>,
+    integration: IntegrationKind,
+) -> Result<i32> {
+    let event = super::input::event();
+    let report = Report::State {
+        state: AgentState::Idle,
+        session: event.as_ref().and_then(session_of),
+        turn_end: Some(TurnEnd {
+            interrupted: true,
+            ..turn_end(caller, integration)
+        }),
     };
     print(printer, send_kept(caller, space, report).await?)
 }
@@ -137,6 +158,7 @@ fn turn_end(caller: Caller<'_>, integration: IntegrationKind) -> TurnEnd {
     TurnEnd {
         prompt_cache_secs: lifetime.map(|lifetime| lifetime.as_secs()),
         final_message: None,
+        interrupted: false,
     }
 }
 

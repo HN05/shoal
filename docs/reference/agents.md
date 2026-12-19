@@ -1177,11 +1177,15 @@ in their place.
 - A turn that an API error ends reports `idle` through
   `shoal internal turn-failed --integration <name>`, which also reads the
   failure the hook event names.
+- A turn that an interrupt ends, such as the user's Esc or Ctrl-C, reports
+  `idle` through `shoal internal turn-interrupted --integration <name>`. Claude
+  Code runs it from its `Interrupt` hook, which needs version 2.1.335 or later.
+  A restore does not tell the agent to continue that turn.
 
-Neither agent has a hook for an interrupted turn. Claude Code shows `working`
-until it notifies that its prompt waits for input. Codex shows `working` until
-its next turn ends. Codex has no hook for a permission prompt, so it reports
-`working` instead of `waiting`.
+Older Claude Code versions have no hook for an interrupted turn. They show
+`working` until they notify that the prompt waits for input. Codex has no such
+hook either and shows `working` until its next turn ends. Codex has no hook
+for a permission prompt, so it reports `working` instead of `waiting`.
 
 Other agents can call the command from their own hooks. A JSON event on stdin
 with a `session_id`, as Claude Code and Codex hooks pass, names the session to

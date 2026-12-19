@@ -328,7 +328,9 @@ impl Agents {
     /// idle, its prompt cache expiring the lifetime of its AI tool from now,
     /// and post the turn's final message in the thread it marked, for a
     /// report made at `made`, as [`Self::record_agent_state`] takes it,
-    /// while the caller claims the space's [`Self::report_order`].
+    /// while the caller claims the space's [`Self::report_order`]. A turn
+    /// that `turn_end` says an interrupt ended is recorded as
+    /// [`Self::end_interrupted_turn`] records one.
     pub(crate) async fn end_turn(
         &self,
         daemon: &dyn Daemon,
@@ -338,6 +340,11 @@ impl Agents {
         turn_end: TurnEnd,
         made: Option<SystemTime>,
     ) -> Result<AgentStatus> {
+        if turn_end.interrupted {
+            let reported = (execution, session);
+            return (self.record_interrupted_turn(daemon, selector, reported, &turn_end, made))
+                .await;
+        }
         let ending = TurnEnding {
             prompt_cache: Some(
                 self.prompt_cache(daemon, selector, execution.as_ref(), &turn_end)
@@ -440,15 +447,32 @@ impl Agents {
         execution: Option<ExecutionId>,
     ) -> Result<AgentStatus> {
         let _order = self.report_order(daemon, selector).await?;
+        let reported = (execution, None);
+        (self.record_interrupted_turn(daemon, selector, reported, &TurnEnd::default(), None)).await
+    }
+
+    /// Record that an interrupt ended the turn of the agent `execution`
+    /// runs, which reports `session` and how long its prompt cache lives in
+    /// `turn_end`, for a report made at `made`, as
+    /// [`Self::record_agent_state`] takes it, while the caller claims the
+    /// space's [`Self::report_order`]. No final message ends such a turn.
+    async fn record_interrupted_turn(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        (execution, session): (Option<ExecutionId>, Option<AgentSessionId>),
+        turn_end: &TurnEnd,
+        made: Option<SystemTime>,
+    ) -> Result<AgentStatus> {
         let ending = TurnEnding {
             interrupted: true,
             prompt_cache: Some(
-                self.prompt_cache(daemon, selector, execution.as_ref(), &TurnEnd::default())
+                self.prompt_cache(daemon, selector, execution.as_ref(), turn_end)
                     .await,
             ),
             ..TurnEnding::ended()
         };
-        self.record_ended_turn(daemon, selector, (execution, None), ending, None)
+        self.record_ended_turn(daemon, selector, (execution, session), ending, made)
             .await
     }
 

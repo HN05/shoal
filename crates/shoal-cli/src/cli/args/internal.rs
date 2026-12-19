@@ -46,6 +46,9 @@ pub enum InternalCommand {
     /// Report a turn an API error ended, with the failure the hook event of an
     /// agent with this integration names; Shoal's agent hooks call it.
     TurnFailed(TurnFailedArgs),
+    /// Report a turn an interrupt ended, such as the user's interrupt key,
+    /// for an agent with this integration; Shoal's agent hooks call it.
+    TurnInterrupted(TurnInterruptedArgs),
     /// Report the plan that the hook event of an agent with this integration
     /// names after a plan tool call; Shoal's agent hooks call it.
     Plan(PlanArgs),
@@ -237,6 +240,17 @@ pub struct AgentStateArgs {
 
 #[derive(Debug, Args)]
 pub struct TurnFailedArgs {
+    /// The integration whose hook event stdin carries.
+    #[arg(long)]
+    pub integration: crate::ai::IntegrationKind,
+    /// Workspace or chat to report for; defaults to the chat this runs
+    /// in, else the caller's own or the current workspace.
+    #[arg(long)]
+    pub space: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct TurnInterruptedArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
@@ -713,6 +727,12 @@ impl LeafCommand for AgentStateArgs {
 
 impl LeafCommand for TurnFailedArgs {
     const PATH: &'static [&'static str] = internal!("turn-failed");
+    const EFFECT: Effect = Effect::Action;
+    type Output = shoal_protocol::model::AgentStatus;
+}
+
+impl LeafCommand for TurnInterruptedArgs {
+    const PATH: &'static [&'static str] = internal!("turn-interrupted");
     const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::model::AgentStatus;
 }
