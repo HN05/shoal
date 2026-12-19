@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     Error,
-    document::{Document, MethodDescription},
+    document::{Document, Effect, MethodDescription},
     names::pascal,
 };
 
@@ -118,6 +118,7 @@ pub struct Method {
     pub result: Type,
     /// The notification the method starts, with the type of its params.
     pub notification: Option<(String, Type)>,
+    pub effect: Effect,
 }
 
 #[derive(Debug)]
@@ -374,6 +375,7 @@ impl Builder<'_> {
             params,
             result,
             notification,
+            effect: method.effect,
         })
     }
 

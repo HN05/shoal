@@ -8,6 +8,7 @@ use std::{
 
 use crate::{
     Error,
+    document::Effect,
     model::{Body, Field, Method, Model, Type},
     names::{identifier, is_identifier, upper_snake},
 };
@@ -539,9 +540,13 @@ fn function(method: &Method, names: &mut BTreeSet<String>) -> Result<String, Err
     if let Some(description) = &method.description {
         text += &docstring(description, "    ");
     }
+    let writes = match method.effect {
+        Effect::Read => "",
+        Effect::Write => "        write=True,\n",
+    };
     let _ = write!(
         text,
-        "    return _runtime.call(\n        {},\n        [\n{params}        ],\n        {result},\n{notification}    )\n",
+        "    return _runtime.call(\n        {},\n        [\n{params}        ],\n        {result},\n{notification}{writes}    )\n",
         string(&method.name),
     );
     Ok(text)

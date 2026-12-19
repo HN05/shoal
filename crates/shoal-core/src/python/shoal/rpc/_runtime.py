@@ -13,7 +13,8 @@ Notification = Tuple[str, Callable[[Any], None]]
 Request = Callable[..., Any]
 """Send the request `method` with `params`, a dict, and return its result,
 or raise `ResponseError`. A third argument, a `Notification`, asks to hear
-the notifications the request starts."""
+the notifications the request starts. The keyword `write` is true for a
+method that writes, which a runtime never sends twice."""
 
 
 class ResponseError(Exception):
@@ -35,7 +36,8 @@ def install(request: Request) -> None:
 
 
 def call(method: str, params: List[Tuple[str, Any, Any]], result: Any,
-         notification: Optional[Tuple[str, Any, Callable[[Any], None]]] = None) -> Any:
+         notification: Optional[Tuple[str, Any, Callable[[Any], None]]] = None,
+         write: bool = False) -> Any:
     """Send `method` with `params`, each a JSON name, a type and a value that
     None leaves out, and decode its result as `result`."""
     if not _installed:
@@ -47,7 +49,7 @@ def call(method: str, params: List[Tuple[str, Any, Any]], result: Any,
         name, kind, handler = notification
         arguments.append((name, lambda value: handler(_codec.decode(kind, value))))
     try:
-        value = _installed[0](*arguments)
+        value = _installed[0](*arguments, write=write)
     except ResponseError as error:
         from .errors import RpcError
         raise RpcError.of(error) from None

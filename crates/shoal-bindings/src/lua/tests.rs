@@ -297,7 +297,7 @@ fn lua_sends_the_example_post_as_python_does() {
              sys.path.insert(0, sys.argv[1])\n\
              from shoal import rpc\n\
              sent = {}\n\
-             def capture(method, params):\n\
+             def capture(method, params, write):\n\
              \x20   sent.update(method=method, params=params)\n\
              \x20   raise rpc.ResponseError(0, 'captured')\n\
              rpc.install(capture)\n\

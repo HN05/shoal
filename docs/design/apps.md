@@ -181,7 +181,9 @@ the failure. The required parameter that `x-shoal-target` names comes first
 and by position; the others go by name. A method that starts notifications
 also takes their handler, which receives each notification decoded.
 Transports, `shoal/initialize`, cancellation, reconnection and sharing
-subscriptions belong to the runtimes.
+subscriptions belong to the runtimes. Each generated Python call marks a
+method that `x-shoal-effect` declares a write, so the runtime never sends one
+twice.
 
 The model follows the [wire representation](#wire-representation):
 
