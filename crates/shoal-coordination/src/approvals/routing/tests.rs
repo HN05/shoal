@@ -1,93 +1,14 @@
-use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
-use shoal_protocol::hub::directory::HubView;
-use shoal_protocol::scope_tokens::ScopeToken;
 
 use super::*;
 use crate::approvals::Released;
-use crate::daemon::{Hub, Relay, Reported};
-use crate::stand_in::{Fixture, gate::Ungated, hub::Alone};
+use crate::daemon::Relay;
+use crate::stand_in::{Fixture, gate::Ungated, hub::Far};
 use shoal_daemon_base::{Absent, permitted_actions::Action};
-
-/// A hub whose only space elsewhere is `far`, which its machine reports
-/// with `permissions`.
-struct Far {
-    far: SpaceId,
-    permissions: Permissions,
-}
-
-impl Hub for Far {
-    fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
-        Alone.vouched_caller(token)
-    }
-
-    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
-        Box::pin(async move { *id == self.far })
-    }
-
-    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
-        Alone.ancestors_elsewhere(id)
-    }
-
-    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
-        Alone.reached_through_elsewhere(root)
-    }
-
-    fn reaches_elsewhere<'a>(
-        &'a self,
-        caller: &'a Caller,
-        id: &'a SpaceId,
-        question: Question,
-    ) -> BoxFuture<'a, Result<bool>> {
-        Alone.reaches_elsewhere(caller, id, question)
-    }
-
-    fn deciders_elsewhere<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        online: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>> {
-        Alone.deciders_elsewhere(id, online)
-    }
-
-    fn deciders_from_elsewhere<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        _: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>> {
-        let deciders = (*id == self.far).then(|| id.clone());
-        Box::pin(async move { deciders.into_iter().collect() })
-    }
-
-    fn permissions_elsewhere<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        repository: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
-        Alone.permissions_elsewhere(id, repository)
-    }
-
-    fn space_permissions_elsewhere<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        _: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
-        let reported = (*id == self.far).then_some(self.permissions);
-        Box::pin(async move { Ok(reported) })
-    }
-
-    fn reported_above<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Reported>>> {
-        Alone.reported_above(id)
-    }
-
-    fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
-        Alone.repositories_view()
-    }
-}
 
 /// The other machines, which take each message sent to them.
 struct Taking;

@@ -10,8 +10,8 @@ use shoal_store::{Read, Write};
 use std::sync::Arc;
 
 use super::{
-    ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, Target, proposals, row,
-    row::Selected, store::by_key,
+    ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, Target, grants, proposals,
+    row, store::by_key,
 };
 use crate::{
     config::permissions::{PermissionKey, Permissions},
@@ -44,29 +44,6 @@ fn needed(
         }
         _ => Vec::new(),
     }
-}
-
-/// Whether the workspace holds an approved grant for the same target and
-/// settings as `request`, which lets its agent decide the request for the
-/// workspaces below it.
-fn holds_grant(read: &Read<'_>, workspace: &SpaceId, request: &ApprovalRequest) -> Result<bool> {
-    let candidates = Selected::of_space(read.state(), workspace)
-        .filter(|candidate| *candidate.target() == request.target)
-        .requests(read)?;
-    Ok(candidates.iter().any(|grant| {
-        grant.status == DecisionStatus::Approved
-            && grant.specification == request.specification
-            && grant.lifetime == request.lifetime
-    }))
-}
-
-/// Whether the coordinating agent of `workspace` may approve `request` as
-/// far as grants go: one that needs no grant, one its permissions decide
-/// instead, or one it holds a grant for.
-fn may_decide(read: &Read<'_>, workspace: &SpaceId, request: &ApprovalRequest) -> Result<bool> {
-    Ok(!request.target.needs_grant()
-        || !request.governing().is_empty()
-        || holds_grant(read, workspace, request)?)
 }
 
 /// Give the pending request stored under `key` to `decider`, the party a
@@ -555,7 +532,7 @@ impl Coordination {
 
     /// Decide `request` for `coordinator` in one transaction with the checks
     /// that it decides it and, to approve one a grant governs, holds a grant
-    /// for it.
+    /// for it, here or on the machine that runs it.
     async fn record_routed_decision(
         &self,
         daemon: &dyn Daemon,
@@ -564,6 +541,10 @@ impl Coordination {
         approve: bool,
     ) -> Result<(ApprovalRequest, FollowUps)> {
         let _held = prepare_carrying_out(daemon, request, approve).await?;
+        let elsewhere = match approve {
+            true => (self.grants_elsewhere(daemon, coordinator, request)).await?,
+            false => Vec::new(),
+        };
         let request = request.clone();
         let (coordinator, key, id) = (coordinator.to_owned(), request.key.clone(), request.number);
         let _guard = self.gates.lock_simulators().await;
@@ -580,7 +561,7 @@ impl Coordination {
                     format_args!("approval request {id}", id = id.approval()),
                 )?;
                 ensure!(
-                    !approve || may_decide(&tx.read(), &coordinator, &stored)?,
+                    !approve || grants::may_decide(&tx.read(), &coordinator, &stored, &elsewhere)?,
                     "approval {id}: this space holds no grant for {}; deny it or pass it up with shoal approvals --escalate {id}",
                     stored.subject(), id = id.approval()
                 );

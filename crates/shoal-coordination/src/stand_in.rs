@@ -82,6 +82,7 @@ impl Fixture {
             store: store.clone(),
             config: config.clone(),
             spaces: Mutex::default(),
+            elsewhere: Mutex::default(),
             agents: Mutex::default(),
             local: Mutex::default(),
             agreements: Mutex::default(),
@@ -297,6 +298,12 @@ impl Fixture {
             .unwrap();
     }
 
+    /// Have the machine `machine` of the hub run the space `id`.
+    pub(crate) fn run_elsewhere(&self, id: &SpaceId, machine: &str) {
+        let mut elsewhere = self.recorded.0.elsewhere.lock().unwrap();
+        elsewhere.insert(id.clone(), machine.to_owned());
+    }
+
     /// Say that the agent of the space `id` runs.
     pub(crate) fn run_agent(&self, id: &SpaceId) {
         self.recorded.0.agents.lock().unwrap().insert(id.clone());
@@ -332,6 +339,8 @@ struct State {
     /// The global config, which the service shares.
     config: Arc<ConfigState>,
     spaces: Mutex<Vec<Space>>,
+    /// The spaces another machine runs, each with that machine.
+    elsewhere: Mutex<HashMap<SpaceId, String>>,
     /// The spaces whose agent runs.
     agents: Mutex<HashSet<SpaceId>>,
     /// Each repository's local config.

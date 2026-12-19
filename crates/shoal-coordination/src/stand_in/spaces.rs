@@ -21,6 +21,36 @@ impl Recorded {
             .cloned()
             .with_context(|| format!("no recorded space: {selector}"))
     }
+
+    /// The space `selector` names by its ID where another machine runs it.
+    fn elsewhere(&self, selector: &SpaceSelector) -> Option<Located> {
+        let id = selector.given_id()?;
+        let machine = self.0.elsewhere.lock().unwrap().get(id)?.clone();
+        let listed = serde_json::json!({
+            "machine": machine,
+            "id": id,
+            "number": 1,
+            "name": id,
+            "parent": SpaceId::ROOT,
+            "status": "working",
+            "reported_at": 0,
+        });
+        let member = serde_json::json!({
+            "id": machine,
+            "number": 1,
+            "kind": "machine",
+            "name": machine,
+            "version": null,
+            "joined_at": 0,
+            "last_seen": null,
+            "connected": true,
+            "hub": false,
+        });
+        Some(Located::Elsewhere {
+            space: serde_json::from_value(listed).unwrap(),
+            machine: serde_json::from_value(member).unwrap(),
+        })
+    }
 }
 
 impl Spaces for Recorded {
@@ -41,10 +71,13 @@ impl Spaces for Recorded {
         Box::pin(async { Ok(space) })
     }
 
-    /// Only the recorded spaces, all of them on this machine.
+    /// The recorded spaces here, and the spaces another machine runs.
     fn space_anywhere<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Located>> {
-        let space = self.selected(selector);
-        Box::pin(async { Ok(Located::Here(Box::new(space?))) })
+        let located = match self.elsewhere(selector) {
+            Some(located) => Ok(located),
+            None => (self.selected(selector)).map(|space| Located::Here(Box::new(space))),
+        };
+        Box::pin(async { located })
     }
 
     fn space_with_task_anywhere<'a>(

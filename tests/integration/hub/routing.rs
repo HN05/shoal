@@ -33,7 +33,7 @@ fn ask(machine: &Base, id: &str) -> String {
     number
 }
 
-fn working(machine: &Base, id: &str) {
+pub(super) fn working(machine: &Base, id: &str) {
     let report = json!({"set_agent_state": {"workspace": id, "state": "working"}});
     let answer = request(machine, report);
     assert_ne!(answer["type"], "error", "{answer}");
@@ -61,10 +61,22 @@ fn tree_without_coordinator(extra: &str) -> Tree {
     tree_with_parent(extra, |hub| workspace(hub, "coordinator"))
 }
 
+/// A tree across machines whose hub and laptop both take `shared` into
+/// their config.
+pub(super) fn tree_sharing_config(shared: &str) -> Tree {
+    let tree = tree_on(shared, shared, |hub| workspace(hub, "coordinator"));
+    working(&tree.hub, &tree.coordinator);
+    tree
+}
+
 fn tree_with_parent(extra: &str, parent: impl FnOnce(&Base) -> String) -> Tree {
+    tree_on(extra, "", parent)
+}
+
+fn tree_on(extra: &str, laptop_config: &str, parent: impl FnOnce(&Base) -> String) -> Tree {
     let config = format!("[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{extra}");
     let hub = Base::start(home(), &config, "app", &[]);
-    let laptop = machine(false, "app");
+    let laptop = Base::start(home(), laptop_config, "app", &[]);
     let laptop_id = join(&laptop, &hub, "laptop");
     reach(&hub, &laptop);
     let coordinator = parent(&hub);

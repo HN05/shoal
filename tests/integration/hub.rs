@@ -1,4 +1,5 @@
 mod alerts;
+mod approvals;
 mod apps;
 mod attaching;
 mod cleanup;

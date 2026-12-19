@@ -145,3 +145,79 @@ impl Hub for Viewing {
         Box::pin(async move { Ok(Some(view)) })
     }
 }
+
+/// A hub whose only space elsewhere is `far`, which its machine reports
+/// with `permissions`.
+pub(crate) struct Far {
+    pub(crate) far: SpaceId,
+    pub(crate) permissions: Permissions,
+}
+
+impl Hub for Far {
+    fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
+        Alone.vouched_caller(token)
+    }
+
+    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(async move { *id == self.far })
+    }
+
+    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.ancestors_elsewhere(id)
+    }
+
+    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.reached_through_elsewhere(root)
+    }
+
+    fn reaches_elsewhere<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+        question: Question,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Alone.reaches_elsewhere(caller, id, question)
+    }
+
+    fn deciders_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        online: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.deciders_elsewhere(id, online)
+    }
+
+    fn deciders_from_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        _: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        let deciders = (*id == self.far).then(|| id.clone());
+        Box::pin(async move { deciders.into_iter().collect() })
+    }
+
+    fn permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        repository: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
+        Alone.permissions_elsewhere(id, repository)
+    }
+
+    fn space_permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        _: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
+        let reported = (*id == self.far).then_some(self.permissions);
+        Box::pin(async move { Ok(reported) })
+    }
+
+    fn reported_above<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Reported>>> {
+        Alone.reported_above(id)
+    }
+
+    fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
+        Alone.repositories_view()
+    }
+}

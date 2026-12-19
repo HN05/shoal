@@ -382,7 +382,11 @@ coordinator.
 A parent space approves a request that a permission governs where its own
 value for that permission is `direct`. It approves anything else only where it
 holds an approved grant for it, and it approves a hold on its child. Otherwise
-it denies the request or passes it up.
+it denies the request or passes it up. A parent on another machine holds its
+grants there. The requester's machine records the request and its decision,
+so to approve under a grant the requester's machine asks the parent's
+machine for the requests the parent made. While that machine cannot answer, the parent may still deny
+the request or pass it up.
 
 A parent whose `decide` permission is `direct` decides any request below as
 the user would. It still approves a request that a permission governs only
