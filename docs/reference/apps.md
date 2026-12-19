@@ -65,7 +65,7 @@ the bindings speak and their name:
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "shoal/initialize",
- "params": {"protocol": "0.7", "client": "shoal.lua"}}
+ "params": {"protocol": "0.9", "client": "shoal.lua"}}
 ```
 
 The result gives the server's `protocol` and the Shoal release as `version`.
@@ -181,7 +181,9 @@ Updates follow as `shoal/subscriptions/update` notifications that name it:
 - `removed`, with a record's key;
 - `ended`, with the failure, after which none follow.
 
-Records are those [Follow changes](#follow-changes) describes. A space's
+Each record of a snapshot or change carries its `key`, the `kind` and opaque
+`id` that a later change or removal names again. Records are those
+[Follow changes](#follow-changes) describes. A space's
 record gives its running agent's `turn`, as the space counts them, and the
 `thread` the agent works for.
 
