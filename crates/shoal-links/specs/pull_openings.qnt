@@ -33,12 +33,12 @@ module pull_openings {
   // ---- What is on the remote and on the forge
 
   // The `push` permission holds the branch's push for the user.
-  var held: bool
+  var pushNeedsApproval: bool
   // The branch is on its remote.
   var pushed: bool
   var prs: int
   // The push waits for the user as an approval request.
-  var proposed: bool
+  var pushProposed: bool
 
   action init = all {
     recorded' = NoOpening,
@@ -50,10 +50,10 @@ module pull_openings {
     begun' = false,
     report' = NoReport,
     reportedAt' = NoOpening,
-    held' = false,
+    pushNeedsApproval' = false,
     pushed' = false,
     prs' = 0,
-    proposed' = false,
+    pushProposed' = false,
   }
 
   action unchangedRecord = all {
@@ -65,17 +65,17 @@ module pull_openings {
   }
 
   action unchangedWorld = all {
-    held' = held,
+    pushNeedsApproval' = pushNeedsApproval,
     pushed' = pushed,
     prs' = prs,
-    proposed' = proposed,
+    pushProposed' = pushProposed,
   }
 
   // ---- The opening's start
 
   // `start_pull_opening`: the opening is recorded before its worker
   // starts. Once one ends, the next is of another branch.
-  action beginWith(isHeld: bool): bool = all {
+  action beginWith(needsApproval: bool): bool = all {
     recorded == NoOpening,
     recorded' = Pushing,
     pushHeld' = false,
@@ -86,15 +86,15 @@ module pull_openings {
     begun' = false,
     report' = NoReport,
     reportedAt' = NoOpening,
-    held' = isHeld,
+    pushNeedsApproval' = needsApproval,
     pushed' = false,
     prs' = 0,
-    proposed' = false,
+    pushProposed' = false,
   }
 
   action begin = {
-    nondet isHeld = oneOf(Set(true, false))
-    beginWith(isHeld)
+    nondet needsApproval = oneOf(Set(true, false))
+    beginWith(needsApproval)
   }
 
   // ---- The worker's steps
@@ -145,10 +145,10 @@ module pull_openings {
     mayTakeStep,
     recorded == Pushing,
     took(all {
-      pushed' = (pushed or not(held)),
-      held' = held,
+      pushed' = (pushed or not(pushNeedsApproval)),
+      pushNeedsApproval' = pushNeedsApproval,
       prs' = prs,
-      proposed' = proposed,
+      pushProposed' = pushProposed,
     }),
   }
 
@@ -159,8 +159,8 @@ module pull_openings {
     recorded == Opening,
     took(all {
       prs' = if (pushHeld or prs > 0) prs else 1,
-      proposed' = (proposed or pushHeld),
-      held' = held,
+      pushProposed' = (pushProposed or pushHeld),
+      pushNeedsApproval' = pushNeedsApproval,
       pushed' = pushed,
     }),
   }
@@ -195,7 +195,9 @@ module pull_openings {
     reportedAt == recorded,
     recorded' = nextAfter(recorded, report == Did, cancelled)._1,
     ending' = nextAfter(recorded, report == Did, cancelled)._2,
-    pushHeld' = (if (nextAfter(recorded, report == Did, cancelled)._1 == Opening) held else pushHeld),
+    pushHeld' =
+      if (nextAfter(recorded, report == Did, cancelled)._1 == Opening) pushNeedsApproval
+      else pushHeld,
     working' = (nextAfter(recorded, report == Did, cancelled)._1 != NoOpening),
     begun' = (nextAfter(recorded, report == Did, cancelled)._1 != NoOpening),
     report' = NoReport,
@@ -306,17 +308,17 @@ module pull_openings {
   val onePr = prs <= 1
 
   // A held push sends nothing: the user's approval pushes it.
-  val aHeldPushSendsNothing = held implies not(pushed)
+  val aHeldPushSendsNothing = pushNeedsApproval implies not(pushed)
 
   // A PR opens only once its branch is on the remote.
   val aPrOpensFromAPushedBranch = prs > 0 implies pushed
 
   // An opening a cancel ended opened and proposed nothing.
   val aCancelledOpeningOpensNothing =
-    (ended and ending == Cancelled) implies (prs == 0 and not(proposed))
+    (ended and ending == Cancelled) implies (prs == 0 and not(pushProposed))
 
   // An opening that ends as opened left a PR or a proposal.
-  val anOpenedOpeningLeftItsPr = (ended and ending == Opened) implies (prs == 1 or proposed)
+  val anOpenedOpeningLeftItsPr = (ended and ending == Opened) implies (prs == 1 or pushProposed)
 
   // Once the PR starts to open, no cancel is recorded.
   val noCancelOnceThePrOpens = recorded == Opening implies not(cancelled)
@@ -438,5 +440,5 @@ module pull_openings {
       .expect(recorded == Opening and pushHeld and not(pushed))
       .then(prOpened)
       .then(reportArrives)
-      .expect(ending == Opened and proposed and prs == 0 and invariants)
+      .expect(ending == Opened and pushProposed and prs == 0 and invariants)
 }

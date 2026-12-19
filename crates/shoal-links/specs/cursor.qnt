@@ -60,11 +60,11 @@ module cursor {
       }
   }
 
-  var second: int
+  var currentSecond: int
   // The item's version on the forge.
-  var forge: int
+  var forgeVersion: int
   // The lowest and highest version the forge held in each second.
-  var span: int -> { low: int, high: int }
+  var versionsBySecond: int -> { low: int, high: int }
   // The number the daemon's next read takes (`WatchStarts::reads`).
   var reads: int
   var inFlight: Set[Poll]
@@ -83,9 +83,9 @@ module cursor {
   var rewound: bool
 
   action init = all {
-    second' = 0,
-    forge' = 0,
-    span' = Map(0 -> { low: 0, high: 0 }),
+    currentSecond' = 0,
+    forgeVersion' = 0,
+    versionsBySecond' = Map(0 -> { low: 0, high: 0 }),
     reads' = 0,
     inFlight' = Set(),
     present' = false,
@@ -97,7 +97,11 @@ module cursor {
     rewound' = false,
   }
 
-  action keepForge = all { second' = second, forge' = forge, span' = span }
+  action keepForge = all {
+    currentSecond' = currentSecond,
+    forgeVersion' = forgeVersion,
+    versionsBySecond' = versionsBySecond,
+  }
   action keepCursor = all {
     cursor' = cursor,
     pending' = pending,
@@ -107,10 +111,11 @@ module cursor {
   }
 
   action tick = all {
-    second < MAX_SECOND,
-    second' = second + 1,
-    span' = span.put(second + 1, { low: forge, high: forge }),
-    forge' = forge,
+    currentSecond < MAX_SECOND,
+    currentSecond' = currentSecond + 1,
+    versionsBySecond' =
+      versionsBySecond.put(currentSecond + 1, { low: forgeVersion, high: forgeVersion }),
+    forgeVersion' = forgeVersion,
     reads' = reads,
     inFlight' = inFlight,
     present' = present,
@@ -120,10 +125,11 @@ module cursor {
 
   // The item changes on the forge.
   action change = all {
-    forge < MAX_VERSION,
-    forge' = forge + 1,
-    span' = span.setBy(second, s => { ...s, high: forge + 1 }),
-    second' = second,
+    forgeVersion < MAX_VERSION,
+    forgeVersion' = forgeVersion + 1,
+    versionsBySecond' =
+      versionsBySecond.setBy(currentSecond, s => { ...s, high: forgeVersion + 1 }),
+    currentSecond' = currentSecond,
     reads' = reads,
     inFlight' = inFlight,
     present' = present,
@@ -146,7 +152,8 @@ module cursor {
     present,
     reads < MAX_READS,
     inFlight.size() < MAX_IN_FLIGHT,
-    inFlight' = inFlight.union(Set({ read: Own({ read: reads, at: second }), version: forge })),
+    inFlight' =
+      inFlight.union(Set({ read: Own({ read: reads, at: currentSecond }), version: forgeVersion })),
     reads' = reads + 1,
     keepForge,
     present' = present,
@@ -158,9 +165,9 @@ module cursor {
   // version the forge held then.
   action take(s: int, version: int): bool = all {
     present,
-    s <= second,
-    span.get(s).low <= version,
-    version <= span.get(s).high,
+    s <= currentSecond,
+    versionsBySecond.get(s).low <= version,
+    version <= versionsBySecond.get(s).high,
     inFlight.size() < MAX_IN_FLIGHT,
     inFlight' = inFlight.union(Set({ read: Taken(s), version: version })),
     reads' = reads,
@@ -194,7 +201,7 @@ module cursor {
   action record(p: Poll, recordedAt: int): bool = all {
     inFlight.contains(p),
     began(p.read) <= recordedAt,
-    recordedAt <= second,
+    recordedAt <= currentSecond,
     val stale = after(latest, p.read) or match p.read {
       | Taken(s) => recordedSince(s)
       | Own(_) => false
@@ -235,13 +242,13 @@ module cursor {
   action startWatch = all {
     present,
     reads < MAX_READS,
-    val read = Own({ read: reads, at: second })
+    val read = Own({ read: reads, at: currentSecond })
     all {
-      cursor' = forge,
+      cursor' = forgeVersion,
       pending' = pending,
       latest' = took(latest, read, reads + 1),
-      observed' = if (second > observed) second else observed,
-      rewound' = (rewound or forge < cursor),
+      observed' = if (currentSecond > observed) currentSecond else observed,
+      rewound' = (rewound or forgeVersion < cursor),
     },
     reads' = reads + 1,
     inFlight' = inFlight,

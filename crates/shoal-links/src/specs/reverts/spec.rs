@@ -14,12 +14,12 @@ pub struct Spec {
     pub working: bool,
     pub report: Report,
     pub reported_at: Recorded,
-    pub git: bool,
+    pub reverts_with_git: bool,
     pub workspaces: i64,
     pub commits: i64,
     pub prs: i64,
     pub done: bool,
-    pub asked: i64,
+    pub forge_revert_requests: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

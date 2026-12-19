@@ -39,14 +39,14 @@ module reverts {
   // ---- What is on disk and on the forge
 
   // The revert reverts with Git, not through the forge.
-  var git: bool
+  var revertsWithGit: bool
   // The workspaces on the revert's branch.
   var workspaces: int
   var commits: int
   var prs: int
   var done: bool
   // The times Shoal asked the forge to revert.
-  var asked: int
+  var forgeRevertRequests: int
 
   action init = all {
     recorded' = NoRevert,
@@ -58,12 +58,12 @@ module reverts {
     working' = false,
     report' = NoReport,
     reportedAt' = NoRevert,
-    git' = false,
+    revertsWithGit' = false,
     workspaces' = 0,
     commits' = 0,
     prs' = 0,
     done' = false,
-    asked' = 0,
+    forgeRevertRequests' = 0,
   }
 
   action unchangedRecord = all {
@@ -80,7 +80,7 @@ module reverts {
     commits' = commits,
     prs' = prs,
     done' = done,
-    asked' = asked,
+    forgeRevertRequests' = forgeRevertRequests,
   }
 
   // ---- The revert's start
@@ -89,7 +89,7 @@ module reverts {
   // one ends, the next is of another PR, on a branch of its own.
   action beginWith(withGit: bool): bool = all {
     recorded == NoRevert,
-    git' = withGit,
+    revertsWithGit' = withGit,
     recorded' = if (withGit) Creating else Asking,
     working' = true,
     report' = NoReport,
@@ -103,7 +103,7 @@ module reverts {
     commits' = 0,
     prs' = 0,
     done' = false,
-    asked' = 0,
+    forgeRevertRequests' = 0,
   }
 
   action begin = {
@@ -121,7 +121,7 @@ module reverts {
     reportedAt' = recorded,
     unchangedRecord,
     working' = working,
-    git' = git,
+    revertsWithGit' = revertsWithGit,
     world,
   }
 
@@ -129,7 +129,7 @@ module reverts {
     mayTakeStep,
     recorded == Asking,
     took(all {
-      asked' = asked + 1,
+      forgeRevertRequests' = forgeRevertRequests + 1,
       prs' = prs + 1,
       workspaces' = workspaces,
       commits' = commits,
@@ -146,7 +146,7 @@ module reverts {
       commits' = commits,
       prs' = prs,
       done' = done,
-      asked' = asked,
+      forgeRevertRequests' = forgeRevertRequests,
     }),
   }
 
@@ -166,7 +166,7 @@ module reverts {
       workspaces' = workspaces,
       prs' = prs,
       done' = done,
-      asked' = asked,
+      forgeRevertRequests' = forgeRevertRequests,
     }),
   }
 
@@ -179,7 +179,7 @@ module reverts {
       workspaces' = workspaces,
       commits' = commits,
       done' = done,
-      asked' = asked,
+      forgeRevertRequests' = forgeRevertRequests,
     }),
   }
 
@@ -191,7 +191,7 @@ module reverts {
       workspaces' = workspaces,
       commits' = commits,
       prs' = prs,
-      asked' = asked,
+      forgeRevertRequests' = forgeRevertRequests,
     }),
   }
 
@@ -203,7 +203,7 @@ module reverts {
       commits' = commits,
       prs' = prs,
       done' = done,
-      asked' = asked,
+      forgeRevertRequests' = forgeRevertRequests,
     }),
   }
 
@@ -216,12 +216,12 @@ module reverts {
     reportedAt' = recorded,
     unchangedRecord,
     working' = working,
-    git' = git,
+    revertsWithGit' = revertsWithGit,
     workspaces' = workspaces + 1,
     commits' = commits,
     prs' = prs,
     done' = done,
-    asked' = asked,
+    forgeRevertRequests' = forgeRevertRequests,
   }
 
   // A step fails before its effect. A failed removal, which ends the
@@ -233,7 +233,7 @@ module reverts {
     reportedAt' = recorded,
     unchangedRecord,
     working' = working,
-    git' = git,
+    revertsWithGit' = revertsWithGit,
     unchangedWorld,
   }
 
@@ -292,7 +292,7 @@ module reverts {
     reportedAt' = NoRevert,
     cancelled' = cancelled,
     resumed' = resumed,
-    git' = git,
+    revertsWithGit' = revertsWithGit,
     unchangedWorld,
   }
 
@@ -324,7 +324,7 @@ module reverts {
     working' = working,
     report' = report,
     reportedAt' = reportedAt,
-    git' = git,
+    revertsWithGit' = revertsWithGit,
     unchangedWorld,
   }
 
@@ -363,7 +363,7 @@ module reverts {
     reportedAt' = NoRevert,
     cancelled' = cancelled,
     failure' = failure,
-    git' = git,
+    revertsWithGit' = revertsWithGit,
     unchangedWorld,
   }
 
@@ -400,14 +400,14 @@ module reverts {
   val onePr = prs <= 1
 
   // It asks the forge once: a restart while the forge answers ends it.
-  val asksOnce = asked <= 1
+  val asksOnce = forgeRevertRequests <= 1
 
   // A revert that failed or was cancelled leaves no workspace behind.
   val undoneLeavesNothing =
     (ended and (ending == Failed or ending == Cancelled)) implies workspaces == 0
 
   // The workspace of an opened PR stays.
-  val anOpenedPrKeepsItsWorkspace = (git and prs > 0) implies workspaces == 1
+  val anOpenedPrKeepsItsWorkspace = (revertsWithGit and prs > 0) implies workspaces == 1
 
   // A PR that failed to open leaves the workspace with its commit.
   val unopenedKeepsTheCommit =
@@ -489,5 +489,5 @@ module reverts {
       .then(beginWith(false))
       .then(forgeReverts)
       .then(daemonRestarts)
-      .expect(ending == Failed and asked == 1 and not(working) and invariants)
+      .expect(ending == Failed and forgeRevertRequests == 1 and not(working) and invariants)
 }

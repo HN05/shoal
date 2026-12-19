@@ -14,10 +14,10 @@ pub struct Spec {
     pub begun: bool,
     pub report: Report,
     pub reported_at: Recorded,
-    pub held: bool,
+    pub push_needs_approval: bool,
     pub pushed: bool,
     pub prs: i64,
-    pub proposed: bool,
+    pub push_proposed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
