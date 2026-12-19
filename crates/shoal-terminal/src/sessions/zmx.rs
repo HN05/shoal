@@ -17,6 +17,8 @@ const OLDEST: (u32, u32, u32) = (1, 0, 1);
 /// Only a hang guard, so a removal that closes a session fails instead of
 /// waiting on it forever.
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// See [supported versions](../../../../docs/design/terminals.md#supported-versions).
+const VERSION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// Serializes ownership replacement with verified cleanup in the native
 /// namespace, whichever Shoal state directory initiated it.
@@ -52,7 +54,11 @@ async fn version() -> Result<String> {
     let mut command = Command::new(Tool::Zmx.program());
     crate::env::hand_down(command.as_std_mut());
     command.arg("version");
-    let output = Run::new(command).timeout(TIMEOUT).checked().await?;
+    let output = Run::new(command)
+        .timeout(VERSION_TIMEOUT)
+        .checked()
+        .await
+        .context("zmx did not report its version; check that `zmx version` answers")?;
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 

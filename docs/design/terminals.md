@@ -75,7 +75,9 @@ A launch refuses a host older than Shoal supports, such as a zmx older than
 1.0.1. Since 1.0.0, a zmx reaches only servers of its own version, and 1.0.0's
 macOS release could not reach its own sessions. Shoal does not restart agents
 left in sessions an older zmx started. It reports those sessions as
-unreachable.
+unreachable. A launch or restore waits up to 10 minutes for `zmx version`,
+which reaches no server: only a stalled machine delays it, and a stall that
+holds disk writes for minutes should delay a restore, not refuse it.
 
 The [managed Rex server](#dedicated-server) requires the pinned API revision.
 The existing host integration still accepts newer personal servers.
