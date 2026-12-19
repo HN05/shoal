@@ -39,7 +39,10 @@ impl Client {
     fn connect_in(connector: Connector, directory: Option<std::path::PathBuf>) -> Self {
         let (client, server) = tokio::io::duplex(1024 * 1024);
         let (reads, writes) = tokio::io::split(server);
-        let local = Local { directory };
+        let local = Local {
+            directory,
+            env: Default::default(),
+        };
         let server = tokio::spawn(serve(connector, RELEASE, local, reads, writes));
         let (output, input) = tokio::io::split(client);
         Self {

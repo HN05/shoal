@@ -882,6 +882,10 @@
         ],
         "type": "object"
       },
+      "ApprovalSelector": {
+        "description": "An approval request's selector, such as `s12/ap4`, or `ap4` for one of the caller's own space.",
+        "type": "string"
+      },
       "Asking": {
         "anyOf": [
           {
@@ -2749,6 +2753,34 @@
         ],
         "type": "object"
       },
+      "Duplicate": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "issue": {
+                "$ref": "#/components/schemas/ItemInput"
+              }
+            },
+            "required": [
+              "issue"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "approval": {
+                "$ref": "#/components/schemas/ItemNumber"
+              }
+            },
+            "required": [
+              "approval"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Edit": {
         "properties": {
           "add_assignees": {
@@ -3102,6 +3134,10 @@
           "binary",
           "large"
         ],
+        "type": "string"
+      },
+      "EditSelector": {
+        "description": "An edit's number, such as `7` for one of the space the call names, or `3.12` for edit 12 of space 3.",
         "type": "string"
       },
       "EndCause": {
@@ -13907,6 +13943,561 @@
       "x-shoal-target": "thread"
     },
     {
+      "description": "Reopen a thread the caller resolved.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/reopen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        },
+        {
+          "description": "The space the caller reopens it as, for a caller without a scope.",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null,
+            "description": "The space the caller reopens it as, for a caller without a scope."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::resolve",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Hand the caller's role in a thread, its opener's or holder's, to the\nspace `to`, else to the caller's coordinator. The caller stays linked\nto the thread unless `unlink`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/forward",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        },
+        {
+          "description": "The space the caller forwards as, for a caller without a scope.",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null,
+            "description": "The space the caller forwards as, for a caller without a scope."
+          }
+        },
+        {
+          "description": "Why, which the new party reads first.",
+          "name": "note",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "Why, which the new party reads first.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "to",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "unlink",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::forward",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Bring spaces into a thread as participants, space 0 for the user, who\nread it and hear its posts from then on.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/invite",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "spaces",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceSelector"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        },
+        {
+          "description": "The space the caller invites as, for a caller without a scope.",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null,
+            "description": "The space the caller invites as, for a caller without a scope."
+          }
+        },
+        {
+          "description": "Why, which the invited read first.",
+          "name": "note",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "Why, which the invited read first.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::invite",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Link a thread to a space as related, so the space's agent hears its new\nposts: the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/link",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The thread with its space, such as `s12/t3`.",
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThreadSelector"
+              }
+            ],
+            "description": "The thread with its space, such as `s12/t3`."
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::link",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Unlink a thread that a space links as related: the space `space`, else\nthe caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/unlink",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The thread with its space, such as `s12/t3`.",
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThreadSelector"
+              }
+            ],
+            "description": "The thread with its space, such as `s12/t3`."
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::unlink",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Make the edits of a space's agent from now on for a thread, or for none\nwithout `thread`: the space `space`, else the caller's own. The thread\nthey are for then.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/switch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "thread",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThreadSelector"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Thread"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::switch",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "The thread the edits of a space's agent are for, if any: the space\n`space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/current",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Thread"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::current",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Put edits into a thread, out of any other. A bare number names an edit\nof the space `space`, else of the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/add_edits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "edits",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/EditSelector"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Edit2"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::add_edits",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Take edits out of a thread. A bare number names an edit of the space\n`space`, else of the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/remove_edits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "edits",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/EditSelector"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Edit2"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::remove_edits",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
       "description": "List the edits Shoal attributed in a space's worktree, the latest\nfirst, with the agent, command or person that made each and the thread\nit was for.",
       "errors": [
         {
@@ -13980,6 +14571,202 @@
       "x-shoal-target": "space"
     },
     {
+      "description": "The edits of a space as `list` filters them, each with the lines it\nremoved and added.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/edits/diffs",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "With `thread`, only the edits since its post of this number,\ncounted from 1.",
+          "name": "since",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "With `thread`, only the edits since its post of this number,\ncounted from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "description": "The space whose edits to read; else the caller's own.",
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null,
+            "description": "The space whose edits to read; else the caller's own."
+          }
+        },
+        {
+          "description": "Only the edits made for this thread.",
+          "name": "thread",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThreadSelector"
+              }
+            ],
+            "description": "Only the edits made for this thread."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/EditDiff"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::edits::diffs",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Make edits the caller's own, for the thread `thread` when given. A bare\nnumber names an edit of the space `space`, else of the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/edits/claim",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "edits",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/EditSelector"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "thread",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThreadSelector"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Edit2"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::edits::claim",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "edits"
+    },
+    {
+      "description": "Make edits someone else's, for no thread. A bare number names an edit\nof the space `space`, else of the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/edits/unclaim",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "edits",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/EditSelector"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Edit2"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::edits::unclaim",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "edits"
+    },
+    {
       "description": "List the pending approval requests the caller decides, or those of a\nspace.",
       "errors": [
         {
@@ -14024,6 +14811,274 @@
         }
       },
       "x-shoal-target": "space"
+    },
+    {
+      "description": "Read an approval request.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/approvals/show",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ApprovalSelector"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ApprovalRequest"
+        }
+      },
+      "x-shoal-client": "shoal_client::approvals::show",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "request"
+    },
+    {
+      "description": "Approve a pending request the caller decides. A proposal opens with\n`title` and `body` in place of its own, and a label proposal with\n`name`, `color` and `description`; an approved command runs with\nthe client's environment, without secrets. An approved push answers\nonce it ran, with the request as its end decided it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/approvals/approve",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ApprovalSelector"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "color",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LabelColor"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "description": "A proposed label's new description; empty clears it.",
+          "name": "description",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "A proposed label's new description; empty clears it.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ApprovalRequest"
+        }
+      },
+      "x-shoal-client": "shoal_client::approvals::decide",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "request"
+    },
+    {
+      "description": "Deny a pending request the caller decides, with `reason`, or as a\nduplicate of an issue or another request.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/approvals/deny",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ApprovalSelector"
+          }
+        },
+        {
+          "name": "duplicate_of",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Duplicate"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ApprovalRequest"
+        }
+      },
+      "x-shoal-client": "shoal_client::approvals::decide",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "request"
+    },
+    {
+      "description": "Pass a request the caller would decide to the next party above that may\ndecide it, as the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/approvals/escalate",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ApprovalSelector"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ApprovalRequest"
+        }
+      },
+      "x-shoal-client": "shoal_client::approvals::escalate",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "request"
+    },
+    {
+      "description": "Withdraw a pending request that the caller's space, or a space below\nit, made.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/approvals/withdraw",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ApprovalSelector"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ApprovalRequest"
+        }
+      },
+      "x-shoal-client": "shoal_client::approvals::withdraw",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "request"
     },
     {
       "description": "Follow the records of `topics`: the reply gives the subscription's ID,\nthen `shoal/subscriptions/update` notifications bring a snapshot of\nevery record and each change after it, in order. Spaces, their links and\nsessions are those the caller reads; threads, approval requests and\nalerts those of the spaces it controls.",

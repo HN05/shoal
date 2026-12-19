@@ -24,6 +24,23 @@ fn params(method: &str) -> Value {
         "shoal/threads/post" => json!({"thread": "s1/t1", "text": "Because."}),
         "shoal/threads/resolve" => json!({"thread": "s1/t1", "outcome": "answered"}),
         "shoal/threads/await_post" => json!({"thread": "s1/t1", "after": "1"}),
+        "shoal/threads/reopen" => json!({"thread": "s1/t1"}),
+        "shoal/threads/forward" => json!({"thread": "s1/t1", "to": "s2"}),
+        "shoal/threads/invite" => json!({"thread": "s1/t1", "spaces": ["s2"]}),
+        "shoal/threads/link" | "shoal/threads/unlink" | "shoal/threads/switch" => {
+            json!({"thread": "s1/t1", "space": "s2"})
+        }
+        "shoal/threads/current" => json!({"space": "s1"}),
+        "shoal/threads/add_edits" | "shoal/threads/remove_edits" => {
+            json!({"thread": "s1/t1", "edits": ["1.2"]})
+        }
+        "shoal/edits/diffs" => json!({"space": "s1"}),
+        "shoal/edits/claim" | "shoal/edits/unclaim" => json!({"edits": ["1.2"]}),
+        "shoal/approvals/show"
+        | "shoal/approvals/approve"
+        | "shoal/approvals/deny"
+        | "shoal/approvals/withdraw" => json!({"request": "s1/ap1"}),
+        "shoal/approvals/escalate" => json!({"request": "s1/ap1", "space": "s1"}),
         "shoal/subscriptions/subscribe" => json!({"topics": ["spaces"]}),
         _ => panic!("give {method} parameters here"),
     }

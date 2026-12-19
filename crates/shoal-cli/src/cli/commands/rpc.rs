@@ -28,6 +28,7 @@ pub(in crate::cli::commands) async fn serve(ctx: &CommandContext<RpcArgs>) -> Re
     let (input, output) = (tokio::io::stdin(), tokio::io::stdout());
     let local = Local {
         directory: crate::fsutil::current_dir::current_directory()?,
+        env: crate::env::without_secrets(&ctx.env),
     };
     shoal_rpc::session::serve(ctx.paths.clone(), RELEASE, local, input, output).await?;
     Ok(0)

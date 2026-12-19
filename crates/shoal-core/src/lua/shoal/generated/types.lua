@@ -187,6 +187,9 @@
 ---@field url? shoal.ItemRef
 ---@field warnings? string[]
 
+---An approval request's selector, such as `s12/ap4`, or `ap4` for one of the caller's own space.
+---@alias shoal.ApprovalSelector string
+
 ---What an approval to read or control binds: a space, with the spaces
 ---below it, or a worktree.
 ---@alias shoal.Asking shoal.AskingSpace|shoal.AskingWorktree
@@ -669,6 +672,14 @@
 ---@field head shoal.CommitId
 ---@field integrated boolean
 
+---@alias shoal.Duplicate shoal.DuplicateIssue|shoal.DuplicateApproval
+
+---@class shoal.DuplicateApproval
+---@field approval shoal.ItemNumber
+
+---@class shoal.DuplicateIssue
+---@field issue shoal.ItemInput
+
 ---@class shoal.Edit
 ---@field add_assignees string[]
 ---@field add_labels string[]
@@ -733,6 +744,9 @@
 ---@field turn? string
 
 ---@alias shoal.EditKind "text"|"generated"|"binary"|"large"
+
+---An edit's number, such as `7` for one of the space the call names, or `3.12` for edit 12 of space 3.
+---@alias shoal.EditSelector string
 
 ---@alias shoal.EndCause shoal.EndCauseIdleSleep|shoal.EndCauseMakingRoom|shoal.EndCauseBlocked|shoal.EndCauseRateLimited|shoal.EndCauseTurnRetry|shoal.EndCausePressure|shoal.EndCauseDiskSpace|shoal.EndCauseRestart|shoal.EndCauseUnrecorded|shoal.EndCauseUserStop|shoal.EndCauseRestoreCancelled|shoal.EndCauseMoving|shoal.EndCauseTakenOver|shoal.EndCauseRepair|shoal.EndCauseConversion|shoal.EndCauseHandoff|shoal.EndCauseRemoval|shoal.EndCauseShutdown|shoal.EndCauseDaemonStop|shoal.EndCauseWalkedAway|shoal.EndCauseMachineSleep|shoal.EndCauseMachinePause|shoal.EndCauseMachineDown|shoal.EndCauseUnreported|shoal.EndCauseSignal|shoal.EndCausePlaceClosed|shoal.EndCauseOomKill|shoal.EndCauseRefused|shoal.EndCauseRecoveryDisabled|shoal.EndCauseRestoreFailed|shoal.EndCauseWorkDone|shoal.EndCauseRestartsElsewhere|shoal.EndCauseDemoStop|shoal.EndCauseDemoReplaced|shoal.EndCauseJobRunFinished|shoal.EndCauseJobUntaken|shoal.EndCauseJobRerun|shoal.EndCauseUnknown
 
@@ -4149,6 +4163,10 @@
 ---@field number? shoal.SpaceNumber
 
 ---@alias shoal.ThreadState "open"|"resolved"|"all"
+
+---@alias shoal.ThreadsCurrentResult shoal.Thread|nil
+
+---@alias shoal.ThreadsSwitchResult shoal.Thread|nil
 
 ---`docs/reference/queue.md` defines each tier. The variants keep their
 ---order: a later tier starts first.

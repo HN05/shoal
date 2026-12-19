@@ -6,6 +6,8 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
 from . import _codec, _runtime
 from .types import (
     Answer,
+    Edit2,
+    EditSelector,
     FindingSeverity,
     Listing,
     NewCodeRef,
@@ -16,6 +18,8 @@ from .types import (
     ThreadKind,
     ThreadSelector,
     ThreadState,
+    ThreadsCurrentResult,
+    ThreadsSwitchResult,
 )
 
 
@@ -154,4 +158,178 @@ def await_post(
             ("after", _codec.Wide, after),
         ],
         Thread,
+    )
+
+
+def reopen(
+    thread: ThreadSelector,
+    *,
+    from_: Optional[SpaceSelector] = None,
+) -> Thread:
+    """Reopen a thread the caller resolved."""
+    return _runtime.call(
+        "shoal/threads/reopen",
+        [
+            ("thread", ThreadSelector, thread),
+            ("from", Optional[SpaceSelector], from_),
+        ],
+        Thread,
+        write=True,
+    )
+
+
+def forward(
+    thread: ThreadSelector,
+    *,
+    from_: Optional[SpaceSelector] = None,
+    note: Optional[str] = None,
+    to: Optional[SpaceSelector] = None,
+    unlink: Optional[bool] = None,
+) -> Thread:
+    """Hand the caller's role in a thread, its opener's or holder's, to the
+    space `to`, else to the caller's coordinator. The caller stays linked
+    to the thread unless `unlink`."""
+    return _runtime.call(
+        "shoal/threads/forward",
+        [
+            ("thread", ThreadSelector, thread),
+            ("from", Optional[SpaceSelector], from_),
+            ("note", Optional[str], note),
+            ("to", Optional[SpaceSelector], to),
+            ("unlink", Optional[bool], unlink),
+        ],
+        Thread,
+        write=True,
+    )
+
+
+def invite(
+    thread: ThreadSelector,
+    *,
+    spaces: List[SpaceSelector],
+    from_: Optional[SpaceSelector] = None,
+    note: Optional[str] = None,
+) -> Thread:
+    """Bring spaces into a thread as participants, space 0 for the user, who
+    read it and hear its posts from then on."""
+    return _runtime.call(
+        "shoal/threads/invite",
+        [
+            ("thread", ThreadSelector, thread),
+            ("spaces", List[SpaceSelector], spaces),
+            ("from", Optional[SpaceSelector], from_),
+            ("note", Optional[str], note),
+        ],
+        Thread,
+        write=True,
+    )
+
+
+def link(
+    thread: ThreadSelector,
+    *,
+    space: Optional[SpaceSelector] = None,
+) -> Thread:
+    """Link a thread to a space as related, so the space's agent hears its new
+    posts: the space `space`, else the caller's own."""
+    return _runtime.call(
+        "shoal/threads/link",
+        [
+            ("thread", ThreadSelector, thread),
+            ("space", Optional[SpaceSelector], space),
+        ],
+        Thread,
+        write=True,
+    )
+
+
+def unlink(
+    thread: ThreadSelector,
+    *,
+    space: Optional[SpaceSelector] = None,
+) -> Thread:
+    """Unlink a thread that a space links as related: the space `space`, else
+    the caller's own."""
+    return _runtime.call(
+        "shoal/threads/unlink",
+        [
+            ("thread", ThreadSelector, thread),
+            ("space", Optional[SpaceSelector], space),
+        ],
+        Thread,
+        write=True,
+    )
+
+
+def switch(
+    *,
+    space: Optional[SpaceSelector] = None,
+    thread: Optional[ThreadSelector] = None,
+) -> ThreadsSwitchResult:
+    """Make the edits of a space's agent from now on for a thread, or for none
+    without `thread`: the space `space`, else the caller's own. The thread
+    they are for then."""
+    return _runtime.call(
+        "shoal/threads/switch",
+        [
+            ("space", Optional[SpaceSelector], space),
+            ("thread", Optional[ThreadSelector], thread),
+        ],
+        ThreadsSwitchResult,
+        write=True,
+    )
+
+
+def current(
+    *,
+    space: Optional[SpaceSelector] = None,
+) -> ThreadsCurrentResult:
+    """The thread the edits of a space's agent are for, if any: the space
+    `space`, else the caller's own."""
+    return _runtime.call(
+        "shoal/threads/current",
+        [
+            ("space", Optional[SpaceSelector], space),
+        ],
+        ThreadsCurrentResult,
+    )
+
+
+def add_edits(
+    thread: ThreadSelector,
+    *,
+    edits: List[EditSelector],
+    space: Optional[SpaceSelector] = None,
+) -> List[Edit2]:
+    """Put edits into a thread, out of any other. A bare number names an edit
+    of the space `space`, else of the caller's own."""
+    return _runtime.call(
+        "shoal/threads/add_edits",
+        [
+            ("thread", ThreadSelector, thread),
+            ("edits", List[EditSelector], edits),
+            ("space", Optional[SpaceSelector], space),
+        ],
+        List[Edit2],
+        write=True,
+    )
+
+
+def remove_edits(
+    thread: ThreadSelector,
+    *,
+    edits: List[EditSelector],
+    space: Optional[SpaceSelector] = None,
+) -> List[Edit2]:
+    """Take edits out of a thread. A bare number names an edit of the space
+    `space`, else of the caller's own."""
+    return _runtime.call(
+        "shoal/threads/remove_edits",
+        [
+            ("thread", ThreadSelector, thread),
+            ("edits", List[EditSelector], edits),
+            ("space", Optional[SpaceSelector], space),
+        ],
+        List[Edit2],
+        write=True,
     )

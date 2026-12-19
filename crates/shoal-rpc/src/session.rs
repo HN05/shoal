@@ -2,7 +2,7 @@
 //! run concurrently, each answered once, while subscriptions send their
 //! updates as notifications. Ending the input ends the session.
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     panic::AssertUnwindSafe,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -62,6 +62,12 @@ impl<D> Context<D> {
         self.connection.local.directory.as_deref()
     }
 
+    /// The client's environment, without secrets, which an approval it
+    /// gives runs the approved command with.
+    pub(crate) fn env(&self) -> &BTreeMap<String, String> {
+        &self.connection.local.env
+    }
+
     /// What resolves once the call's reply is on its way, so that what the
     /// call starts sends nothing before it; an error once the call ended
     /// without one, as a cancelled call does.
@@ -72,10 +78,12 @@ impl<D> Context<D> {
 }
 
 /// Where the client runs, which a call reads in place of the daemon's
-/// process: its working directory, if it has one.
+/// process: its working directory, if it has one, and its environment
+/// without secrets.
 #[derive(Debug, Clone, Default)]
 pub struct Local {
     pub directory: Option<PathBuf>,
+    pub env: BTreeMap<String, String>,
 }
 
 /// What every call of a connection shares.

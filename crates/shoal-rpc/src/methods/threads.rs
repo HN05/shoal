@@ -1,10 +1,9 @@
-use std::{borrow::Cow, str::FromStr};
-
-use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::{Deserialize, Deserializer};
+use schemars::JsonSchema;
+use serde::Deserialize;
 use shoal_client::{connection::Daemon, threads};
 use shoal_protocol::{
     code::NewCodeRef,
+    item_numbers::ItemNumber,
     protocol::ErrorCode,
     reviews::Severity,
     space_names::SpaceSelector,
@@ -15,39 +14,17 @@ use shoal_protocol::{
     },
 };
 
+use super::selectors::ThreadSelector;
+
+pub mod following;
+pub mod roles;
+pub mod switching;
 use crate::{
     current,
     declaration::{Declaration, Effect, Method},
     failures::{Refused, SessionCode},
     session::Context,
 };
-
-/// A thread's selector, such as `s12/t3`, or `t3` for a thread of the
-/// caller's own space.
-#[derive(Debug, Clone, Copy)]
-pub struct ThreadSelector(pub ThreadNumber);
-
-impl<'de> Deserialize<'de> for ThreadSelector {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        ThreadNumber::from_str(&text)
-            .map(Self)
-            .map_err(serde::de::Error::custom)
-    }
-}
-
-impl JsonSchema for ThreadSelector {
-    fn schema_name() -> Cow<'static, str> {
-        "ThreadSelector".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        json_schema!({
-            "type": "string",
-            "description": "A thread's selector, such as `s12/t3`, or `t3` for a thread of the caller's own space.",
-        })
-    }
-}
 
 /// List the threads of a space, else those of the spaces the caller
 /// controls.
@@ -354,14 +331,7 @@ impl Method for AwaitPost {
         self,
         context: &Context<D>,
     ) -> anyhow::Result<Thread> {
-        let ThreadNumber::Full(number) = self.thread.0 else {
-            let message = "name the thread with its space, such as s12/t3".into();
-            return Err(Refused {
-                code: SessionCode::InvalidTarget,
-                message,
-            }
-            .into());
-        };
+        let number = full(self.thread)?;
         let space = SpaceSelector::Number(number.space);
         threads::await_post(
             &context.daemon,
@@ -372,5 +342,18 @@ impl Method for AwaitPost {
             false,
         )
         .await
+    }
+}
+
+/// The thread `selector` names with its space, which a method that names
+/// the space by the thread requires.
+fn full(selector: ThreadSelector) -> anyhow::Result<ItemNumber> {
+    match selector.0 {
+        ThreadNumber::Full(number) => Ok(number),
+        ThreadNumber::Own(_) => Err(Refused {
+            code: SessionCode::InvalidTarget,
+            message: "name the thread with its space, such as s12/t3".into(),
+        }
+        .into()),
     }
 }

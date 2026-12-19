@@ -152,6 +152,7 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
         ("create . --branch child", "only with their scope token"),
         ("queue start s1", "only with their scope token"),
         ("queue cancel s1", "only with their scope token"),
+        ("rpc", "without its scope"),
     ] {
         let output = run(args, None);
         assert!(!output.status.success());

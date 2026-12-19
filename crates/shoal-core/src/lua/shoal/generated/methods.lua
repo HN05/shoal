@@ -102,6 +102,91 @@ return function(runtime)
         }
         return request("shoal/approvals/list", params, decode, callback)
     end
+
+    ---Read an approval request.
+    ---@param request shoal.ApprovalSelector
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
+    ---@return shoal.ApprovalRequest? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.approvals.show = function(request, opts, callback)
+        opts = opts or {}
+        local params = {
+            request = request,
+        }
+        return request("shoal/approvals/show", params, decode, callback)
+    end
+
+    ---Approve a pending request the caller decides. A proposal opens with
+    ---`title` and `body` in place of its own, and a label proposal with
+    ---`name`, `color` and `description`; an approved command runs with
+    ---the client's environment, without secrets. An approved push answers
+    ---once it ran, with the request as its end decided it.
+    ---@param request shoal.ApprovalSelector
+    ---@param opts? {body?: string, color?: shoal.LabelColor, description?: string, name?: string, title?: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
+    ---@return shoal.ApprovalRequest? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.approvals.approve = function(request, opts, callback)
+        opts = opts or {}
+        local params = {
+            request = request,
+            body = opts.body,
+            color = opts.color,
+            description = opts.description,
+            name = opts.name,
+            title = opts.title,
+        }
+        return request("shoal/approvals/approve", params, decode, callback)
+    end
+
+    ---Deny a pending request the caller decides, with `reason`, or as a
+    ---duplicate of an issue or another request.
+    ---@param request shoal.ApprovalSelector
+    ---@param opts? {duplicate_of?: shoal.Duplicate, reason?: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
+    ---@return shoal.ApprovalRequest? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.approvals.deny = function(request, opts, callback)
+        opts = opts or {}
+        local params = {
+            request = request,
+            duplicate_of = opts.duplicate_of,
+            reason = opts.reason,
+        }
+        return request("shoal/approvals/deny", params, decode, callback)
+    end
+
+    ---Pass a request the caller would decide to the next party above that may
+    ---decide it, as the space `space`, else the caller's own.
+    ---@param request shoal.ApprovalSelector
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
+    ---@return shoal.ApprovalRequest? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.approvals.escalate = function(request, opts, callback)
+        opts = opts or {}
+        local params = {
+            request = request,
+            space = opts.space,
+        }
+        return request("shoal/approvals/escalate", params, decode, callback)
+    end
+
+    ---Withdraw a pending request that the caller's space, or a space below
+    ---it, made.
+    ---@param request shoal.ApprovalSelector
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
+    ---@return shoal.ApprovalRequest? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.approvals.withdraw = function(request, opts, callback)
+        opts = opts or {}
+        local params = {
+            request = request,
+        }
+        return request("shoal/approvals/withdraw", params, decode, callback)
+    end
     api.edits = {}
 
     ---List the edits Shoal attributed in a space's worktree, the latest
@@ -119,6 +204,55 @@ return function(runtime)
             thread = opts.thread,
         }
         return request("shoal/edits/list", params, decode, callback)
+    end
+
+    ---The edits of a space as `list` filters them, each with the lines it
+    ---removed and added.
+    ---@param opts? {since?: integer, space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.EditDiff[]?)
+    ---@return shoal.EditDiff[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.edits.diffs = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            since = opts.since,
+            space = opts.space,
+            thread = opts.thread,
+        }
+        return request("shoal/edits/diffs", params, decode, callback)
+    end
+
+    ---Make edits the caller's own, for the thread `thread` when given. A bare
+    ---number names an edit of the space `space`, else of the caller's own.
+    ---@param edits shoal.EditSelector[]
+    ---@param opts? {space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
+    ---@return shoal.Edit2[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.edits.claim = function(edits, opts, callback)
+        opts = opts or {}
+        local params = {
+            edits = edits,
+            space = opts.space,
+            thread = opts.thread,
+        }
+        return request("shoal/edits/claim", params, decode, callback)
+    end
+
+    ---Make edits someone else's, for no thread. A bare number names an edit
+    ---of the space `space`, else of the caller's own.
+    ---@param edits shoal.EditSelector[]
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
+    ---@return shoal.Edit2[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.edits.unclaim = function(edits, opts, callback)
+        opts = opts or {}
+        local params = {
+            edits = edits,
+            space = opts.space,
+        }
+        return request("shoal/edits/unclaim", params, decode, callback)
     end
     api.spaces = {}
 
@@ -351,6 +485,155 @@ return function(runtime)
             after = opts.after,
         }
         return request("shoal/threads/await_post", params, decode, callback)
+    end
+
+    ---Reopen a thread the caller resolved.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts? {from?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.reopen = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            from = opts.from,
+        }
+        return request("shoal/threads/reopen", params, decode, callback)
+    end
+
+    ---Hand the caller's role in a thread, its opener's or holder's, to the
+    ---space `to`, else to the caller's coordinator. The caller stays linked
+    ---to the thread unless `unlink`.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts? {from?: shoal.SpaceSelector, note?: string, to?: shoal.SpaceSelector, unlink?: boolean}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.forward = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            from = opts.from,
+            note = opts.note,
+            to = opts.to,
+            unlink = opts.unlink,
+        }
+        return request("shoal/threads/forward", params, decode, callback)
+    end
+
+    ---Bring spaces into a thread as participants, space 0 for the user, who
+    ---read it and hear its posts from then on.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts {spaces: shoal.SpaceSelector[], from?: shoal.SpaceSelector, note?: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.invite = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            spaces = opts.spaces,
+            from = opts.from,
+            note = opts.note,
+        }
+        return request("shoal/threads/invite", params, decode, callback)
+    end
+
+    ---Link a thread to a space as related, so the space's agent hears its new
+    ---posts: the space `space`, else the caller's own.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.link = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            space = opts.space,
+        }
+        return request("shoal/threads/link", params, decode, callback)
+    end
+
+    ---Unlink a thread that a space links as related: the space `space`, else
+    ---the caller's own.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
+    ---@return shoal.Thread? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.unlink = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            space = opts.space,
+        }
+        return request("shoal/threads/unlink", params, decode, callback)
+    end
+
+    ---Make the edits of a space's agent from now on for a thread, or for none
+    ---without `thread`: the space `space`, else the caller's own. The thread
+    ---they are for then.
+    ---@param opts? {space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ThreadsSwitchResult?)
+    ---@return shoal.ThreadsSwitchResult? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.switch = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            space = opts.space,
+            thread = opts.thread,
+        }
+        return request("shoal/threads/switch", params, decode, callback)
+    end
+
+    ---The thread the edits of a space's agent are for, if any: the space
+    ---`space`, else the caller's own.
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ThreadsCurrentResult?)
+    ---@return shoal.ThreadsCurrentResult? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.current = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            space = opts.space,
+        }
+        return request("shoal/threads/current", params, decode, callback)
+    end
+
+    ---Put edits into a thread, out of any other. A bare number names an edit
+    ---of the space `space`, else of the caller's own.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts {edits: shoal.EditSelector[], space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
+    ---@return shoal.Edit2[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.add_edits = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            edits = opts.edits,
+            space = opts.space,
+        }
+        return request("shoal/threads/add_edits", params, decode, callback)
+    end
+
+    ---Take edits out of a thread. A bare number names an edit of the space
+    ---`space`, else of the caller's own.
+    ---@param thread shoal.ThreadSelector
+    ---@param opts {edits: shoal.EditSelector[], space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
+    ---@return shoal.Edit2[]? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.threads.remove_edits = function(thread, opts, callback)
+        opts = opts or {}
+        local params = {
+            thread = thread,
+            edits = opts.edits,
+            space = opts.space,
+        }
+        return request("shoal/threads/remove_edits", params, decode, callback)
     end
     return api
 end

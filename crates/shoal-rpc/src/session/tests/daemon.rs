@@ -421,6 +421,23 @@ async fn the_current_space_is_the_one_the_clients_directory_is_in() {
 }
 
 #[tokio::test]
+async fn a_method_without_a_space_acts_on_the_one_the_clients_directory_is_in() {
+    let fixture = Fixture::start().await;
+    let worktree = fixture.workspace.repository.worktree.path.clone();
+    let mut client = Client::connect_in(fixture.user(), Some(worktree));
+    client.initialize().await;
+    let opened = fixture.open_request(&mut client).await;
+
+    let switch = json!({"thread": opened["selector"]});
+    let switched = client.result("shoal/threads/switch", switch).await;
+    let current = json!({"space": fixture.space()});
+    let current = client.result("shoal/threads/current", current).await;
+
+    assert_eq!(switched["id"], opened["id"], "{switched}");
+    assert_eq!(current["id"], opened["id"], "{current}");
+}
+
+#[tokio::test]
 async fn resolves_selectors_alone_and_in_sets() {
     let fixture = Fixture::start().await;
     fixture.daemon.workspace("second").await;
