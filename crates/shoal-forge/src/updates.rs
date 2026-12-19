@@ -12,7 +12,10 @@ use shoal_time::UnixTime;
 use crate::transport::limits::{RateLimited, rate_limited};
 use shoal_forge_types::{
     activity::status::CheckResult,
-    ci::check_state::{self, CheckState},
+    ci::{
+        check_state::{self, CheckState},
+        job_failure::JobFailure,
+    },
     items::{
         item::{Current, ItemState},
         link::LinkKind,
@@ -27,6 +30,8 @@ const FAILURE_REPORT_INTERVAL: Duration = Duration::from_secs(600);
 pub(crate) const MAX_LISTED_JOBS: usize = 10;
 
 const MAX_JOB_TEXT: usize = 120;
+
+const UPDATE_TESTS: usize = 3;
 
 pub(crate) const DISCUSSION: &str = "discussion";
 
@@ -88,8 +93,8 @@ pub struct Snapshot {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct FailedJob {
     pub(crate) name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) step: Option<String>,
+    #[serde(flatten)]
+    pub(crate) failure: JobFailure,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -525,8 +530,8 @@ impl Snapshot {
     }
 }
 
-/// The names and steps are cut so the update fits a protocol frame however
-/// many jobs failed.
+/// The names and clauses are cut so the update fits a protocol frame
+/// however many jobs failed.
 fn failed_jobs_text(jobs: &[FailedJob]) -> String {
     if jobs.is_empty() {
         return String::new();
@@ -534,21 +539,21 @@ fn failed_jobs_text(jobs: &[FailedJob]) -> String {
     let mut listed = jobs
         .iter()
         .take(MAX_LISTED_JOBS)
-        .map(|job| {
-            let name = shoal_text::cut_bytes(job.name.clone(), MAX_JOB_TEXT);
-            match &job.step {
-                Some(step) => format!(
-                    "{name} (failed step: {})",
-                    shoal_text::cut_bytes(step.clone(), MAX_JOB_TEXT)
-                ),
-                None => name,
-            }
-        })
+        .map(failed_job_text)
         .collect::<Vec<_>>();
     if jobs.len() > MAX_LISTED_JOBS {
         listed.push(format!("and {} more", jobs.len() - MAX_LISTED_JOBS));
     }
     format!(": {}", listed.join(", "))
+}
+
+fn failed_job_text(job: &FailedJob) -> String {
+    let name = shoal_text::cut_bytes(job.name.clone(), MAX_JOB_TEXT);
+    let clauses = job.failure.clauses(UPDATE_TESTS, MAX_JOB_TEXT);
+    match clauses.is_empty() {
+        true => name,
+        false => format!("{name} ({})", clauses.join("; ")),
+    }
 }
 
 pub(crate) fn id_text(id: &serde_json::Value) -> String {

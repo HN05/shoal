@@ -476,7 +476,8 @@ A run delivers a `ci_completed` update each time it finishes, with:
 - its final state, `cancelled` for a failed run whose jobs stopped only by
   being cancelled;
 - each failed job's failing step, where its log or Forgejo's step list names
-  one;
+  one, whether the job was cancelled or cut off, and up to three tests its log
+  reports failed, as [failed job logs](#failed-job-logs) describes;
 - a pointer to `shoal view ci`.
 
 A finished run stays watched while it is linked, until the space is done. A

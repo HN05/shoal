@@ -202,6 +202,31 @@
       "head": ""
     },
     "errors": {},
+    "failed_jobs": [
+      {
+        "ending": "cut_off",
+        "failed_tests": {
+          "names": [
+            "app tests::login"
+          ],
+          "unlisted": 2
+        },
+        "name": "rust"
+      },
+      {
+        "ending": "cancelled",
+        "failed_tests": {
+          "names": [
+            "tests::lint"
+          ]
+        },
+        "name": "lint"
+      },
+      {
+        "ending": "reported",
+        "name": "docs"
+      }
+    ],
     "kind": "run",
     "reported": {},
     "space_id": "work",

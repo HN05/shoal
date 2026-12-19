@@ -19,6 +19,7 @@ use shoal_forge_types::{
     capability::Capability,
     ci::{
         JobState,
+        job_failure::JobFailure,
         run_action::Run,
         run_view::{RunJob, stopped_run_state},
     },
@@ -133,29 +134,31 @@ impl ForgeRepo {
         let failed = jobs.iter().filter(|job| job.state == JobState::Failed);
         let mut failed_jobs = Vec::new();
         for (index, job) in failed.enumerate() {
-            let step = match index < MAX_LISTED_JOBS {
-                true => self.failed_job_step(account, run, job).await,
-                false => None,
+            let failure = match index < MAX_LISTED_JOBS {
+                true => self.job_failure(account, run, job).await,
+                false => JobFailure::default(),
             };
             failed_jobs.push(FailedJob {
                 name: job.name.clone(),
-                step,
+                failure,
             });
         }
         failed_jobs
     }
 
-    async fn failed_job_step(&self, account: &Account, run: &Run, job: &RunJob) -> Option<String> {
+    async fn job_failure(&self, account: &Account, run: &Run, job: &RunJob) -> JobFailure {
         let listed = self.kind().listed_failed_step(self, account, job.id).await;
-        if listed.is_some() || !self.supports(Capability::ReadJobLogs) {
-            return listed;
+        let log = match self.supports(Capability::ReadJobLogs) {
+            true => (self.kind().run_job_log(self, account, run, job).await).ok(),
+            false => None,
+        };
+        match log {
+            Some(log) => self.kind().job_failure(&log.text, listed),
+            None => JobFailure {
+                step: listed,
+                ..JobFailure::default()
+            },
         }
-        let log = self
-            .kind()
-            .run_job_log(self, account, run, job)
-            .await
-            .ok()?;
-        self.kind().failed_step(&log.text)
     }
 }
 

@@ -64,6 +64,19 @@
     },
     "FailedJob": {
       "properties": {
+        "ending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobEnding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failed_tests": {
+          "$ref": "#/$defs/FailedTests"
+        },
         "name": {
           "type": "string"
         },
@@ -76,6 +89,25 @@
       },
       "required": [
         "name"
+      ],
+      "type": "object"
+    },
+    "FailedTests": {
+      "properties": {
+        "names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unlisted": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "names"
       ],
       "type": "object"
     },
@@ -138,6 +170,14 @@
         "assignees"
       ],
       "type": "object"
+    },
+    "JobEnding": {
+      "enum": [
+        "reported",
+        "cancelled",
+        "cut_off"
+      ],
+      "type": "string"
     },
     "MergeRevision": {
       "properties": {

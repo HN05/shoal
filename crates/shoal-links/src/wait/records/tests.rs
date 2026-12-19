@@ -40,6 +40,19 @@ fn full_snapshot() -> Value {
     })
 }
 
+/// A failed run whose jobs end each way a job log tells.
+fn failed_run() -> Value {
+    json!({
+        "kind": "run", "comments": {}, "checks": {}, "conflict": null, "errors": {},
+        "failed_jobs": [
+            {"name": "rust", "ending": "cut_off",
+                "failed_tests": {"names": ["app tests::login"], "unlisted": 2}},
+            {"name": "lint", "ending": "cancelled", "failed_tests": {"names": ["tests::lint"]}},
+            {"name": "docs", "ending": "reported"},
+        ],
+    })
+}
+
 /// Snapshots as rows keep them, which take every part of their shape.
 fn snapshot_values() -> Vec<Value> {
     let bare = |kind: &str| json!({"kind": kind, "comments": {}, "checks": {}, "conflict": null, "errors": {}});
@@ -56,7 +69,7 @@ fn snapshot_values() -> Vec<Value> {
         full_snapshot(),
         issue,
         blocked,
-        bare("run"),
+        failed_run(),
         bare("branch"),
         json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}}),
     ]

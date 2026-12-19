@@ -3,6 +3,7 @@ use crate::items::item::ItemSteps;
 use serde_json::json;
 use shoal_forge_types::{
     ForgeRepo,
+    ci::job_failure::{FailedTests, JobEnding},
     items::{
         dependency::Dependency,
         link::{ItemKind, LinkKind},
@@ -649,22 +650,36 @@ fn a_run_reports_once_when_it_finishes_with_its_failed_steps() {
     failed.failed_jobs = vec![
         FailedJob {
             name: "audit".into(),
-            step: Some("Audit".into()),
+            failure: JobFailure {
+                step: Some("Audit".into()),
+                ..JobFailure::default()
+            },
+        },
+        FailedJob {
+            name: "test".into(),
+            failure: JobFailure {
+                step: Some("Test".into()),
+                ending: Some(JobEnding::CutOff),
+                failed_tests: FailedTests {
+                    names: vec!["app::login".into()],
+                    unlisted: 0,
+                },
+            },
         },
         FailedJob {
             name: "lint".into(),
-            step: None,
+            failure: JobFailure::default(),
         },
     ];
     let updates = running.changes(&failed, url);
     assert_eq!(updates.len(), 1, "{updates:?}");
     assert_eq!(updates[0].kind, UpdateKind::CiCompleted);
+    let message = &updates[0].message;
     assert!(
-        updates[0]
-            .message
-            .contains("audit (failed step: Audit), lint;"),
-        "{}",
-        updates[0].message
+        message.contains(
+            "audit (failed step: Audit), test (failed step: Test; the log stops mid-step"
+        ) && message.contains("disconnected; failed tests: app::login), lint;"),
+        "{message}"
     );
     assert!(failed.run_finished());
     assert!(failed.changes(&failed, url).is_empty());
@@ -693,19 +708,58 @@ fn a_finished_run_reports_another_finish_only_where_the_forge_tells_them_apart()
 }
 
 #[test]
+fn a_run_update_names_failed_tests_of_realistic_length_and_counts_the_rest() {
+    let url = "https://forge.example/team/repo/actions/runs/2765";
+    let name = |test: usize| {
+        format!(
+            "shoal-daemon daemon::workspace::executions::tests::reattachment_requires_identities_{test}"
+        )
+    };
+    let mut failed = Snapshot::of(SnapshotKind::Run, Some(SnapshotState::Failed));
+    failed.failed_jobs = vec![FailedJob {
+        name: "rust".into(),
+        failure: JobFailure {
+            step: Some("cargo nextest run".into()),
+            ending: Some(JobEnding::Reported),
+            failed_tests: FailedTests {
+                names: (1..=4).map(name).collect(),
+                unlisted: 0,
+            },
+        },
+    }];
+    let message = &Snapshot::of(SnapshotKind::Run, Some(SnapshotState::Running))
+        .changes(&failed, url)[0]
+        .message;
+    let tests = format!(
+        "failed tests: {}, {}, {}, 1 more)",
+        name(1),
+        name(2),
+        name(3)
+    );
+    assert!(message.contains(&tests), "{message}");
+}
+
+#[test]
 fn a_run_with_many_failed_jobs_reports_a_bounded_update() {
     let url = "https://forge.example/team/repo/actions/runs/2765";
     let mut failed = Snapshot::of(SnapshotKind::Run, Some(SnapshotState::Failed));
     failed.failed_jobs = (0..5000)
         .map(|index| FailedJob {
             name: format!("shard {index} {}", "x".repeat(1000)),
-            step: Some("y".repeat(1000)),
+            failure: JobFailure {
+                step: Some("y".repeat(1000)),
+                ending: Some(JobEnding::Cancelled),
+                failed_tests: FailedTests {
+                    names: vec!["z".repeat(1000); 3],
+                    unlisted: 0,
+                },
+            },
         })
         .collect();
     let message = &Snapshot::of(SnapshotKind::Run, Some(SnapshotState::Running))
         .changes(&failed, url)[0]
         .message;
-    assert!(message.len() < 4096, "{} bytes", message.len());
+    assert!(message.len() < 8192, "{} bytes", message.len());
     assert!(message.contains("and 4990 more"), "{message}");
 }
 
