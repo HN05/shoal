@@ -407,11 +407,11 @@ return function(runtime)
         return request("shoal/threads/open", params, decode, callback)
     end
 
-    ---Post in a thread: text, and optionally the code it points at, a surface
-    ---for the other side to answer, or an answer to the other side's latest
-    ---surface.
+    ---Post in a thread: text, and optionally the code, edits and files it
+    ---points at, a surface for the other side to answer, or an answer to the
+    ---other side's latest surface.
     ---@param thread shoal.ThreadSelector
-    ---@param opts {text: string, answer?: shoal.Answer, code?: shoal.NewCodeRef[], from?: shoal.SpaceSelector, ui?: shoal.Surface}
+    ---@param opts {text: string, answer?: shoal.Answer, attach?: shoal.NewFile[], code?: shoal.NewCodeRef[], edits?: shoal.EditSelector[], from?: shoal.SpaceSelector, offer?: shoal.Offer}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
     ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.post = function(thread, opts, callback)
@@ -420,9 +420,11 @@ return function(runtime)
             thread = thread,
             text = opts.text,
             answer = opts.answer,
+            attach = opts.attach,
             code = opts.code,
+            edits = opts.edits,
             from = opts.from,
-            ui = opts.ui,
+            offer = opts.offer,
         }
         return request("shoal/threads/post", params, decode, callback)
     end

@@ -463,6 +463,29 @@ async fn a_texts_references_resolve_in_the_clients_directory() {
 }
 
 #[tokio::test]
+async fn a_post_carries_files_from_the_clients_directory_and_choices() {
+    let fixture = Fixture::start().await;
+    let worktree = fixture.workspace.repository.worktree.path.clone();
+    std::fs::write(worktree.join("plan.md"), "Two ways\n").unwrap();
+    let mut client = Client::connect_in(fixture.user(), Some(worktree));
+    client.initialize().await;
+    let opened = fixture.open_request(&mut client).await;
+
+    let post = json!({
+        "thread": opened["selector"],
+        "text": "Which?",
+        "attach": [{"path": "plan.md"}],
+        "offer": {"kind": "choices", "choices": ["Rebase", "Merge"], "recommend": "1"},
+    });
+    let posted = client.result("shoal/threads/post", post).await;
+
+    conforms(&posted, "shoal/threads/post");
+    let last = posted["posts"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["files"].as_array().map(Vec::len), Some(1), "{last}");
+    assert!(last["ui"].is_object(), "{last}");
+}
+
+#[tokio::test]
 async fn resolves_selectors_alone_and_in_sets() {
     let fixture = Fixture::start().await;
     fixture.daemon.workspace("second").await;

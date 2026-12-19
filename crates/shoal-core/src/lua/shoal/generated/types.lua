@@ -2993,6 +2993,11 @@
 ---@field lines? shoal.Lines
 ---@field path string A file or directory, by absolute path, in the worktree of a space the caller's scope reaches, which the reference names.
 
+---A file to attach, by absolute path.
+---@class shoal.NewFile
+---@field path string
+---@field title? string
+
 ---@class shoal.NewIssue
 ---@field assignees string[]
 ---@field attachments shoal.Attachment[]
@@ -3021,6 +3026,21 @@
 ---@field milestone? string
 ---@field reviewers string[]
 ---@field title string
+
+---What a post offers the other side to answer.
+---@alias shoal.Offer shoal.OfferSurface|shoal.OfferChoices
+
+---@class shoal.OfferChoices
+---@field choices string[]
+---@field kind "choices"
+---@field reason? string
+---@field recommend? string
+
+---@alias shoal.OfferKind "surface"|"choices"
+
+---@class shoal.OfferSurface
+---@field kind "surface"
+---@field surface shoal.Surface
 
 ---@class shoal.OomBackoff
 ---@field kills integer

@@ -11,9 +11,10 @@ from .types import (
     FindingSeverity,
     Listing,
     NewCodeRef,
+    NewFile,
+    Offer,
     Outcome,
     SpaceSelector,
-    Surface,
     Thread,
     ThreadKind,
     ThreadSelector,
@@ -97,22 +98,26 @@ def post(
     *,
     text: str,
     answer: Optional[Answer] = None,
+    attach: Optional[List[NewFile]] = None,
     code: Optional[List[NewCodeRef]] = None,
+    edits: Optional[List[EditSelector]] = None,
     from_: Optional[SpaceSelector] = None,
-    ui: Optional[Surface] = None,
+    offer: Optional[Offer] = None,
 ) -> Thread:
-    """Post in a thread: text, and optionally the code it points at, a surface
-    for the other side to answer, or an answer to the other side's latest
-    surface."""
+    """Post in a thread: text, and optionally the code, edits and files it
+    points at, a surface for the other side to answer, or an answer to the
+    other side's latest surface."""
     return _runtime.call(
         "shoal/threads/post",
         [
             ("thread", ThreadSelector, thread),
             ("text", str, text),
             ("answer", Optional[Answer], answer),
+            ("attach", Optional[List[NewFile]], attach),
             ("code", Optional[List[NewCodeRef]], code),
+            ("edits", Optional[List[EditSelector]], edits),
             ("from", Optional[SpaceSelector], from_),
-            ("ui", Optional[Surface], ui),
+            ("offer", Optional[Offer], offer),
         ],
         Thread,
         write=True,
