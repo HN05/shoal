@@ -11,6 +11,7 @@ use futures_util::future::BoxFuture;
 use shoal_agents::sessions::*;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::test_support::refusals::{Changes, Refusal};
 use std::{
     path::Path,
     sync::{
@@ -567,16 +568,9 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
             Some(demo),
         )
         .await?;
-    manager
-        .store
-        .write(|db| {
-            db.execute_batch(
-                "CREATE TRIGGER refuse_execution_delete BEFORE INSERT ON log
-            WHEN NEW.kind='executions' AND NEW.body IS NULL
-            BEGIN SELECT RAISE(ABORT, 'delete failed'); END;",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["executions"], "delete failed")
+        .only(Changes::Removals)
+        .impose_in(&manager.store)
         .await?;
     assert!(
         manager

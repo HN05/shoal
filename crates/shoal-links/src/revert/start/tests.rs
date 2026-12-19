@@ -2,6 +2,7 @@ use shoal_daemon_base::callers::Caller;
 
 use crate::revert::{operation, tests::forge_revert};
 use crate::stand_in::fixture::Fixture;
+use shoal_store::test_support::refusals::{Changes, Refusal};
 
 #[tokio::test]
 async fn a_failed_revert_assignment_starts_no_worker_and_forgets_the_revert() {
@@ -9,17 +10,9 @@ async fn a_failed_revert_assignment_starts_no_worker_and_forgets_the_revert() {
     let workspace = fixture.workspace("work", "topic").await;
     let links = &fixture.links;
     links.operations.fake_workers();
-    fixture
-        .store
-        .write(|tx| {
-            tx.execute_batch(
-                "CREATE TRIGGER reject_assignment BEFORE INSERT ON log
-             WHEN NEW.kind='link_operations' AND NEW.body IS NOT NULL
-             AND EXISTS (SELECT 1 FROM log WHERE kind=NEW.kind AND key=NEW.key)
-             BEGIN SELECT RAISE(ABORT, 'worker assignment failed'); END;",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["link_operations"], "worker assignment failed")
+        .only(Changes::Replacements)
+        .impose_in(&fixture.store)
         .await
         .unwrap();
     let error = links

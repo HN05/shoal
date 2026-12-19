@@ -11,6 +11,7 @@ use std::path::Path;
 
 use crate::state::ExecutionState;
 use anyhow::Result;
+use shoal_store::test_support::refusals::{self, Refusal};
 use std::sync::Arc;
 
 /// The records of the daemon's other subsystems, which quarantine also
@@ -132,14 +133,8 @@ async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
     )
     .await?;
     store.write(seed_interrupted_operations).await?;
-    store
-        .write(|db| {
-            db.execute_batch(
-                "CREATE TRIGGER fail_quarantine BEFORE INSERT ON log WHEN NEW.kind='executions'
-                    BEGIN SELECT RAISE(ABORT, 'quarantine blocked'); END;",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["executions"], "quarantine blocked")
+        .impose_in(&store)
         .await?;
     let before = store.read(operation_snapshot).await?;
     let error = interrupted_operations(&store, records()).await.unwrap_err();
@@ -148,9 +143,7 @@ async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
         "{error:#}"
     );
     assert_eq!(store.read(operation_snapshot).await?, before);
-    store
-        .write(|db| Ok(db.execute_batch("DROP TRIGGER fail_quarantine;")?))
-        .await?;
+    refusals::lift_in(&store).await?;
     interrupted_operations(&store, records()).await?;
     assert_eq!(
         store.read(operation_snapshot).await?,

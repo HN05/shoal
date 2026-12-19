@@ -8,6 +8,7 @@ use crate::{
 };
 use shoal_core::paths::StateFiles;
 use shoal_protocol::agent::Agent;
+use shoal_store::test_support::refusals::{self, Refusal};
 use shoal_store::test_support::seeds;
 
 /// A workspace whose agent runs in the execution `agent`, in `state`.
@@ -281,28 +282,12 @@ async fn a_lost_report_whose_record_failed_is_recovered_on_the_next_pass() {
     let workspace = workspace(&fixture).await;
     report(&fixture, &workspace, AgentState::Working).await;
     lose(&fixture, &workspace, ended_turn(), "timed out");
-    let fail_writes = |sql: &'static str| {
-        let fixture = &fixture;
-        async move {
-            fixture
-                .agents
-                .store
-                .write(move |db| {
-                    db.execute_batch(sql)?;
-                    Ok(())
-                })
-                .await
-                .unwrap()
-        }
-    };
-    fail_writes(
-        "CREATE TRIGGER full BEFORE INSERT ON log WHEN NEW.kind='space_agent_state'
-         BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
-    )
-    .await;
+    let store = &fixture.agents.store;
+    let full = Refusal::of(&["space_agent_state"], "disk full");
+    full.impose_in(store).await.unwrap();
 
     fixture.agents.recover_lost_reports(&*fixture.daemon).await;
-    fail_writes("DROP TRIGGER full").await;
+    refusals::lift_in(store).await.unwrap();
     fixture.agents.recover_lost_reports(&*fixture.daemon).await;
 
     assert_eq!(

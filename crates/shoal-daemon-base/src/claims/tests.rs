@@ -4,6 +4,7 @@ use shoal_store::test_support::unsynced_store_with;
 
 use super::{ClaimKind, ClaimMode, Claims, Wanted};
 use crate::signals::Signals;
+use shoal_store::test_support::refusals::{self, Refusal};
 
 async fn claims() -> (tempfile::TempDir, Claims) {
     let dir = tempfile::tempdir().unwrap();
@@ -246,16 +247,12 @@ async fn a_recorded_take_claims_only_when_its_record_does() {
 /// Refuse every change to a claim, as a full disk refuses the store's
 /// writes, or stop refusing them.
 async fn refuse_releases(claims: &Claims, refusing: bool) {
-    let sql = match refusing {
-        true => {
-            "CREATE TEMP TRIGGER full BEFORE INSERT ON log WHEN NEW.kind='claims'
-                BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;"
-        }
-        false => "DROP TRIGGER temp.full",
-    };
-    (claims.store.write(move |tx| Ok(tx.execute_batch(sql)?)))
-        .await
-        .unwrap();
+    let full = Refusal::of(&["claims"], "database or disk is full");
+    match refusing {
+        true => full.impose_in(&claims.store).await,
+        false => refusals::lift_in(&claims.store).await,
+    }
+    .unwrap();
 }
 
 #[tokio::test(start_paused = true)]

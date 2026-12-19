@@ -10,6 +10,7 @@ use shoal_protocol::agent_ends::{EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadOpening;
+use shoal_store::test_support::refusals::Refusal;
 use std::sync::Arc;
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
@@ -1256,14 +1257,8 @@ async fn a_restore_whose_claim_a_restart_released_takes_its_saved_agent() {
 async fn a_paused_agent_the_store_refuses_keeps_its_execution() {
     let (root, manager) = manager().await;
     let mut run = running_agent(&manager, root.path()).await;
-    (manager.store)
-        .write(|tx| {
-            tx.execute_batch(
-                "CREATE TRIGGER refuse BEFORE INSERT ON log WHEN NEW.kind='saved_work'
-                 BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["saved_work"], "database or disk is full")
+        .impose_in(&manager.store)
         .await
         .unwrap();
     let ended = SessionEnd {

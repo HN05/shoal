@@ -16,6 +16,7 @@ use shoal_protocol::{
     links::PushOutcome,
 };
 use shoal_refs::CommitId;
+use shoal_store::test_support::refusals::Refusal;
 
 /// A workspace whose repository holds its agents' pushes back, and its
 /// agent as a scoped caller.
@@ -262,15 +263,8 @@ async fn a_general_operation_request_cannot_start_a_push() {
 async fn a_failed_push_record_starts_no_worker() {
     let (_root, manager, workspace, caller) = setup().await;
     let request = proposed_push(&manager, &workspace, &caller).await;
-    manager
-        .store
-        .write(|tx| {
-            tx.execute_batch(
-                "CREATE TRIGGER reject_worker BEFORE INSERT ON log WHEN NEW.kind='access_requests'
-             BEGIN SELECT RAISE(ABORT, 'worker record failed'); END;",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["access_requests"], "worker record failed")
+        .impose_in(&manager.store)
         .await
         .unwrap();
     let error = manager

@@ -17,6 +17,7 @@ use crate::daemon::{notifications::AlertKind, workspace_files::Attacher};
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
+use shoal_store::test_support::refusals::Refusal;
 
 /// A registered repository, a parent at an explicit path in another directory
 /// than the repository's workspaces, and a workspace there built on it.
@@ -266,16 +267,8 @@ async fn failed_step_does_not_skip_later_steps() {
         )
         .await
         .unwrap();
-    manager
-        .store
-        .write(|db| {
-            db.execute_batch(
-                "CREATE TEMP TRIGGER full_disk BEFORE INSERT ON log
-                     WHEN NEW.kind='space_completion'
-                     BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["space_completion"], "database or disk is full")
+        .impose_in(&manager.store)
         .await
         .unwrap();
     let mut timers = Timers::default();

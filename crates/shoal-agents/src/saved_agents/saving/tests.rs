@@ -1,6 +1,7 @@
 use super::*;
 use crate::stand_in::Fixture;
 use shoal_ids::report_ids::ReportId;
+use shoal_store::test_support::refusals::Refusal;
 
 fn make_test() -> Vec<String> {
     vec!["make".into(), "test".into()]
@@ -41,16 +42,8 @@ async fn a_stopped_command_the_store_refuses_fails_to_be_kept() {
     let space = fixture.workspace("stopped").await.id;
     let execution = ExecutionId::from("command");
     // The store refuses the record, as it does once the disk is full.
-    (fixture.agents.store)
-        .write(|tx| {
-            tx.execute_batch(
-                "CREATE TRIGGER refuse BEFORE INSERT ON log WHEN NEW.kind='saved_work'
-                 BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
+    let full = Refusal::of(&["saved_work"], "database or disk is full");
+    full.impose_in(&fixture.agents.store).await.unwrap();
 
     let kept = (fixture.agents)
         .save_stopped_command(

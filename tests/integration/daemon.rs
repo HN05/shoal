@@ -27,6 +27,7 @@ use rustix::{
     process::{Pid, Signal, WaitOptions},
 };
 use serde_json::{Value, json};
+use shoal_store::test_support::refusals::{Changes, Refusal};
 
 struct Daemon {
     // Dropped first, so the daemon stops before its home goes.
@@ -394,12 +395,10 @@ fn failed_startup_recovery_never_serves() {
         })
         .unwrap();
         // The recovery's move of the workspace appends its record to the log.
-        db.execute_batch(
-            "CREATE TRIGGER block_recovery BEFORE INSERT ON log
-                WHEN NEW.class='state' AND NEW.kind='workspaces' AND NEW.key='workspace'
-                BEGIN SELECT RAISE(ABORT, 'recovery blocked'); END;",
-        )
-        .unwrap();
+        Refusal::of(&["workspaces"], "recovery blocked")
+            .only(Changes::OfKey("workspace"))
+            .impose(&db)
+            .unwrap();
         drop(db);
         let stderr = tempfile::NamedTempFile::new().unwrap();
         guard.child = command(root.path())

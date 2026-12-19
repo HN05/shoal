@@ -16,6 +16,7 @@ use crate::{
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::files::FileSource;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::test_support::refusals::Refusal;
 
 /// Agents the test machine has: `sh` stands in for each tool.
 const TOOLS: &str =
@@ -136,14 +137,8 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
     let workspace = stopped_workspace(root.path(), &manager).await;
     // The store refuses the new agent's record, as it does once the disk is
     // full.
-    (manager.store)
-        .write(|tx| {
-            tx.execute_batch(
-                "CREATE TRIGGER refuse BEFORE INSERT ON log WHEN NEW.kind='saved_work'
-                 BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["saved_work"], "database or disk is full")
+        .impose_in(&manager.store)
         .await
         .unwrap();
     let selector = SpaceSelector::id(&workspace.id);

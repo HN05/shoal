@@ -10,6 +10,7 @@ use crate::{
     stand_in::{self, StandIn},
     test_support::{answering, linked},
 };
+use shoal_store::test_support::refusals::{self, Refusal};
 
 async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
     let root = tempfile::tempdir().unwrap();
@@ -327,16 +328,11 @@ async fn telling_a_name_is_tried_again_while_its_claim_cannot_be_recorded() {
     let link = answering(|_| Reply::Delivered);
     let registration = hub.links.register(&laptop.id, "laptop").unwrap();
     registration.serve_calls(link.opener.clone());
-    let refusing = |sql: &'static str| (hub.store).write(move |tx| Ok(tx.execute_batch(sql)?));
-    refusing(
-        "CREATE TEMP TRIGGER full BEFORE INSERT ON log WHEN NEW.kind='claims'
-            BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
-    )
-    .await
-    .unwrap();
+    let full = Refusal::of(&["claims"], "database or disk is full");
+    full.impose_in(&hub.store).await.unwrap();
 
     let failed = hub.told_recorded_name(&laptop.id).await;
-    refusing("DROP TRIGGER temp.full").await.unwrap();
+    refusals::lift_in(&hub.store).await.unwrap();
     let recovered = hub.told_recorded_name(&laptop.id).await;
 
     assert_eq!((failed, recovered), (false, true));

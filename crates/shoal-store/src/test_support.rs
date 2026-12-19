@@ -10,6 +10,7 @@ pub mod journal;
 pub mod lifecycles;
 pub mod queries;
 pub mod records;
+pub mod refusals;
 pub mod schemas;
 pub mod seeds;
 pub mod watches;

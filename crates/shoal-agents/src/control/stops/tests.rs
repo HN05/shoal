@@ -9,6 +9,7 @@ use crate::state::AgentState;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::test_support::refusals::Refusal;
 use std::sync::Arc;
 
 /// A tracked idle agent that can resume, in a new workspace.
@@ -58,13 +59,8 @@ async fn recorded(fixture: &Arc<Fixture>, id: &ExecutionId) -> Option<Protection
 
 /// Make the store refuse every change to a record of `kinds`, as a full
 /// disk refuses a write.
-async fn refuse_records(fixture: &Fixture, kinds: &'static str) {
-    let refuse = format!(
-        "CREATE TRIGGER refuse_records BEFORE INSERT ON log WHEN NEW.kind IN ({kinds})
-         BEGIN SELECT RAISE(ABORT, 'disk full'); END"
-    );
-    (fixture.agents.store)
-        .write(move |db| Ok(db.execute_batch(&refuse)?))
+async fn refuse_records(fixture: &Fixture, kinds: &'static [&'static str]) {
+    (Refusal::of(kinds, "disk full").impose_in(&fixture.agents.store))
         .await
         .unwrap();
 }
@@ -232,7 +228,7 @@ async fn a_load_stop_the_store_cannot_record_still_stops_the_agent() {
     let execution = idle_agent(&fixture).await;
     let id = &execution.plan.id;
     // The store refuses every stop record, as on a full disk.
-    refuse_records(&fixture, "'agent_stops'").await;
+    refuse_records(&fixture, &["agent_stops"]).await;
     assert!(
         fixture
             .agents
@@ -254,7 +250,7 @@ async fn a_load_stop_the_store_cannot_record_at_all_still_stops_the_agent() {
     let id = &execution.plan.id;
     // The store refuses the stop's record and its request, as on a full
     // disk.
-    refuse_records(&fixture, "'agent_stops','execution_stop_requests'").await;
+    refuse_records(&fixture, &["agent_stops", "execution_stop_requests"]).await;
     assert!(
         fixture
             .agents

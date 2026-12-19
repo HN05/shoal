@@ -17,6 +17,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::test_support::refusals::Refusal;
 use std::{fs, future::Future, sync::Arc};
 use std::{path::Path, time::Duration};
 use tokio::time::sleep;
@@ -58,15 +59,8 @@ async fn setup_finished(manager: &Manager, workspace: &Workspace) -> bool {
 async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
     let (_root, manager, workspace) = fixture("exit 0").await;
     let was_finished = setup_finished(&manager, &workspace).await;
-    manager
-        .store
-        .write(|db| {
-            db.execute_batch(
-                "CREATE TRIGGER reject_execution BEFORE INSERT ON log WHEN NEW.kind='executions'
-                 BEGIN SELECT RAISE(ABORT, 'injected registration failure'); END;",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["executions"], "injected registration failure")
+        .impose_in(&manager.store)
         .await
         .unwrap();
     let error = manager

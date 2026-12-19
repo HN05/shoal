@@ -10,6 +10,7 @@ use crate::{
     daemon::test_support::{self, manager, repository},
     transfer::{MachineDestination, MoveDestination},
 };
+use shoal_store::test_support::refusals::{Changes, Refusal};
 
 /// A move of `spaces` to the joined machine desk.
 fn order(spaces: &[&SpaceId], keep: bool) -> MoveOrder {
@@ -213,13 +214,11 @@ async fn a_failed_record_after_a_turn_starts_no_worker_and_tells_the_mover() {
         .move_after_turn(&caller, order(&[&chat.id], false))
         .await
         .unwrap();
-    manager.store.write(|tx| {
-        tx.execute_batch(
-            "CREATE TRIGGER reject_worker BEFORE INSERT ON log WHEN NEW.kind='space_operations' AND NEW.body IS NOT NULL
-             BEGIN SELECT RAISE(ABORT, 'worker record failed'); END;",
-        )?;
-        Ok(())
-    }).await.unwrap();
+    Refusal::of(&["space_operations"], "worker record failed")
+        .only(Changes::Puts)
+        .impose_in(&manager.store)
+        .await
+        .unwrap();
     manager
         .spaces
         .start_moves_after_turns(&*manager)

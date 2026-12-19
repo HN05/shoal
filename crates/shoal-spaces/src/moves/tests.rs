@@ -8,6 +8,7 @@ use crate::refusal::Reason;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::transfer::{MachineDestination, MoveDestination, MoveOrder, SshDestination};
+use shoal_store::test_support::refusals::Refusal;
 
 #[tokio::test]
 async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim() {
@@ -110,15 +111,8 @@ async fn a_failed_carrier_record_starts_no_worker() {
         .write(move |tx| crate::spaces::export::records::tests::moving(tx, &space))
         .await
         .unwrap();
-    manager
-        .store
-        .write(|tx| {
-            tx.execute_batch(
-                "CREATE TRIGGER reject_worker BEFORE INSERT ON log WHEN NEW.kind='space_operations'
-             BEGIN SELECT RAISE(ABORT, 'worker record failed'); END;",
-            )?;
-            Ok(())
-        })
+    Refusal::of(&["space_operations"], "worker record failed")
+        .impose_in(&manager.store)
         .await
         .unwrap();
     let error = manager
