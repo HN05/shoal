@@ -321,3 +321,5 @@ fn lua_sends_the_example_post_as_python_does() {
         String::from_utf8_lossy(&python.stderr)
     );
 }
+
+mod library;
