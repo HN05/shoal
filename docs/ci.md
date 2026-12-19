@@ -236,10 +236,10 @@ Linux with a rootless container runtime, as
 ### Publish the CI image
 
 [`ci-image.yml`](../.forgejo/workflows/ci-image.yml) builds on pushes to
-`main` that change the image directory, release targets or publisher workflow.
+`main` that change the image directory or publisher workflow.
 It runs directly on a Linux x86_64 Shoal host with Docker and Buildx.
-The job archives the tracked image directory and release target list from
-the commit. Shoal may schedule a seed build first.
+The job archives the tracked image directory from the commit.
+Shoal may schedule a seed build first.
 It needs neither a previous CI image nor Cargo build outputs.
 
 Create a Forgejo access token for `hn05` with only `write:package` under

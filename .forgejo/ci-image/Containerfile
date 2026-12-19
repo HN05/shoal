@@ -1,17 +1,13 @@
 # Jobs on the Docker runner use no JavaScript actions: the runner would have
-# to inject Node into the job container, which does not work under Podman. The
-# runner's config mounts host directories into every job container instead of
-# a cache action, and they grow without bound:
-#   /var/cache/ci/cargo/registry -> /usr/local/cargo/registry
-#   /var/cache/ci/cargo/git      -> /usr/local/cargo/git
-#   /var/cache/ci/target         -> /ci-target
+# to inject Node into the job container, which does not work under Podman. They
+# build nothing of the workspace and need no host mount; the jobs that build
+# run on Shoal runners (docs/ci.md).
 
 ARG RUST=1.100
 FROM docker.io/library/rust:${RUST}-trixie
 
 # pkg-config and libssl-dev build cargo-outdated.
 RUN rustup component add rustfmt clippy \
- && rustup target add wasm32-unknown-unknown \
  && apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
       git \
@@ -46,7 +42,7 @@ RUN set -eu \
  && rm -f /tmp/zellij.tar.gz
 
 # deps.yml parses the JSON of cargo-audit and cargo-outdated. Each layer drops
-# the registry it downloaded, which the runner mounts over at run time.
+# the registry it downloaded.
 # cargo-outdated links the whole cargo crate, whose LTO pass can outgrow the
 # runner LXC's memory.
 RUN cargo install --locked cargo-audit --version 0.22.2 \
@@ -57,24 +53,6 @@ RUN CARGO_PROFILE_RELEASE_LTO=false \
  && rm -rf "$CARGO_HOME/registry"
 
 RUN cargo install --locked cargo-nextest --version 0.9.151 \
- && rm -rf "$CARGO_HOME/registry"
-
-ARG ZIG=0.17.1
-RUN set -eu \
- && arch="$(uname -m)" \
- && curl -fsSL https://ziglang.org/download/index.json -o /tmp/zig-index.json \
- && url="$(jq -er --arg v "$ZIG" --arg a "$arch-linux" '.[$v][$a].tarball' /tmp/zig-index.json)" \
- && sum="$(jq -er --arg v "$ZIG" --arg a "$arch-linux" '.[$v][$a].shasum' /tmp/zig-index.json)" \
- && curl -fsSL "$url" -o /tmp/zig.tar.xz \
- && echo "$sum  /tmp/zig.tar.xz" | sha256sum -c - \
- && mkdir -p /opt/zig \
- && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 \
- && ln -s /opt/zig/zig /usr/local/bin/zig \
- && rm -f /tmp/zig.tar.xz /tmp/zig-index.json
-COPY .forgejo/scripts/release-targets.txt /tmp/release-targets.txt
-RUN rustup target add $(awk '$3 == "linux" { print $1 }' /tmp/release-targets.txt) \
- && rm /tmp/release-targets.txt \
- && cargo install --locked cargo-zigbuild --version 0.24.1 \
  && rm -rf "$CARGO_HOME/registry"
 
 # Quint fetches its Rust evaluator from GitHub's API on first use, which
@@ -110,21 +88,9 @@ RUN set -eu \
 # Quint's CLI names Node in its shebang; the wrapper runs it under Bun.
 COPY --chmod=755 .forgejo/ci-image/quint /usr/local/bin/quint
 
-# Cargo locks its registry and git caches through files at the root of
-# CARGO_HOME, which the runner does not share, so jobs that fetch the same new
-# crate at once would unpack it together. The links put the lock files in the
-# shared registry, so this layer follows every layer that drops it.
-RUN mkdir -p "$CARGO_HOME/registry" \
- && for lock in .package-cache .package-cache-mutate; do \
-      ln -sfn "registry/$lock" "$CARGO_HOME/$lock"; \
-    done
-
 RUN rustc --version && cargo clippy --version && cargo fmt --version \
- && rustup target list --installed \
  && git --version && lsof -v 2>&1 | head -1 && zsh --version && python3 --version && jq --version \
  && tmux -V && zellij --version \
- && zig version && cargo-zigbuild --version \
  && cargo audit --version && cargo outdated --version && cargo nextest --version \
  && bun --version && quint --version \
- && tini --version && [ "$(command -v tail)" = /usr/local/bin/tail ] \
- && [ -L "$CARGO_HOME/.package-cache" ] && [ -L "$CARGO_HOME/.package-cache-mutate" ]
+ && tini --version && [ "$(command -v tail)" = /usr/local/bin/tail ]
