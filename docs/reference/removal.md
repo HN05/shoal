@@ -139,6 +139,10 @@ cut it short, or that checkout fails, the workspace stays `failed`. The files
 come back when the daemon next starts or at the next removal. The next removal
 continues with the ignored files left.
 
+A worktree whose `.git` link went while Git still records it gets the link
+back before removal looks at it, so Git can read it again. `shoal rm` also
+puts back what a stopped removal deleted before it asks about unsaved work.
+
 Once Git has deleted the worktree's admin directory, Git no longer knows the
 worktree. The next removal deletes what is left as it deletes a disposable
 workspace's, and `--json` reports `disowned`. It still asks first, and it keeps

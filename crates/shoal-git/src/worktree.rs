@@ -219,6 +219,22 @@ async fn finish_deletion(path: &Path, link: Option<String>) -> Result<()> {
     delete_disowned(path).await
 }
 
+/// Whether the worktree at `path` lacks its `.git` link while its admin
+/// directory `admin_dir` still records it, as a removal cut short before
+/// it was marked, or a deleted link, leaves it: Git then refuses every
+/// command there.
+pub async fn lost_link(path: &Path, admin_dir: &Path) -> Result<bool> {
+    Ok(off_runtime::is_dir(path).await?
+        && !off_runtime::try_exists(&path.join(".git")).await?
+        && registered_at(admin_dir, path).await?)
+}
+
+/// Writes the `.git` link of the worktree at `path` naming `admin_dir`
+/// back, unless one is there.
+pub async fn relink(path: &Path, admin_dir: &Path) -> Result<()> {
+    restore_link(path, format!("gitdir: {}\n", admin_dir.display())).await
+}
+
 async fn restore_link(path: &Path, text: String) -> Result<()> {
     let link = path.join(".git");
     off_runtime::run(move || {

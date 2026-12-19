@@ -1744,6 +1744,46 @@ async fn a_failed_retry_keeps_the_stopped_removal_pending() {
     assert!(admin_dir.join("shoal-removal").exists());
 }
 
+/// `shoal rm`'s check puts back what the stopped removal deleted, so it
+/// neither fails without the `.git` link nor asks to delete the deletions.
+#[tokio::test]
+async fn the_check_of_a_removal_that_stopped_partway_finds_nothing_unsaved() {
+    let (manager, workspace) = fixture().await;
+    cut_short_removal(&manager, &workspace, Some(DAEMON_STOPPED)).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let check = (manager.spaces)
+        .check_manual_removal(&*manager, &selector, true)
+        .await
+        .unwrap();
+    let worktree = check.worktree.unwrap();
+    assert!(!worktree.dirty, "{:?}", worktree.changed_files);
+    assert!(workspace.path.join("tracked").exists());
+}
+
+/// Git refuses every command in a worktree whose `.git` link went while
+/// its admin directory stayed; the link comes back, and the worktree goes.
+#[tokio::test]
+async fn removal_takes_a_worktree_that_lost_its_git_link() {
+    let (manager, workspace) = fixture().await;
+    fs::remove_file(workspace.path.join(".git")).unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let check = (manager.spaces)
+        .check_manual_removal(&*manager, &selector, true)
+        .await
+        .unwrap();
+    assert!(!check.worktree.unwrap().dirty);
+    (manager.spaces)
+        .remove_selected(
+            &*manager,
+            &selector,
+            NOTHING.clone(),
+            InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+    assert!(!workspace.path.exists());
+}
+
 #[tokio::test]
 async fn a_readied_workspace_keeps_its_deletions() {
     check_deletions_kept(None).await;

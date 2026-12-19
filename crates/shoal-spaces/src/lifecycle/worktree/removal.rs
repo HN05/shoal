@@ -195,6 +195,15 @@ impl Spaces {
         workspace: &Workspace,
         include_changes: bool,
     ) -> Result<RemovalCheck> {
+        // What a stopped removal deleted comes back first, so the check
+        // neither fails in a worktree without its link nor counts the
+        // deletions as unsaved work. A removal under way keeps its marker.
+        if workspace.state != WorkspaceState::Removing
+            && off_runtime::try_exists(&workspace.path).await?
+        {
+            self.settle_interrupted_removal(workspace, workspace.state)
+                .await?;
+        }
         let selector = SpaceSelector::id(&workspace.id);
         let mut check = (self
             .check_removal(daemon, &selector, InspectionPolicy::GitOnly)
@@ -268,7 +277,8 @@ impl Spaces {
     /// workspace something readied or failed otherwise since has its marker
     /// dropped instead: the deletions there may be its agent's. Only the
     /// recorded admin directory, marked as this workspace's, says that a
-    /// removal began.
+    /// removal began. A worktree that lost its link without one gets the
+    /// link back.
     pub async fn settle_interrupted_removal(
         &self,
         workspace: &Workspace,
@@ -278,7 +288,7 @@ impl Spaces {
             return Ok(());
         };
         if !interrupted::began(admin_dir).await? {
-            return Ok(());
+            return relink_unmarked(workspace, admin_dir).await;
         }
         if !left_by_stopped_removal(workspace, state) {
             return interrupted::forget(admin_dir).await;
@@ -743,6 +753,19 @@ impl Spaces {
         );
         Ok(())
     }
+}
+
+/// Puts back the `.git` link of a worktree Git still records that lost it
+/// without a marker saying a removal began, once its admin directory proves
+/// to be the workspace's.
+async fn relink_unmarked(workspace: &Workspace, admin_dir: &Path) -> Result<()> {
+    if !git::worktree::lost_link(&workspace.path, admin_dir).await? {
+        return Ok(());
+    }
+    verify_admin_dir_owner(workspace, admin_dir).await?;
+    git::worktree::relink(&workspace.path, admin_dir).await?;
+    crate::log!("restored the .git link of {}", workspace.name);
+    Ok(())
 }
 
 /// True while the stopped removal's marker stays. A marker that cannot be
