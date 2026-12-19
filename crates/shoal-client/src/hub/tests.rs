@@ -16,6 +16,7 @@ fn no_daemon_of_this_release_leaves_the_update_to_this_machine() {
     let mismatch = shoal_protocol::connection::ProtocolMismatch {
         daemon: 1,
         updating: false,
+        refusal: None,
     };
     let stranded = anyhow::Error::new(mismatch).context("the daemon did not restart");
     assert_eq!(answered_by_this_release::<u8>(Err(stranded)).unwrap(), None);

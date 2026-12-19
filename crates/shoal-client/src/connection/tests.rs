@@ -458,6 +458,8 @@ async fn a_request_waits_for_an_older_daemon_only_while_it_restarts_onto_the_upd
     let error = asking.await?.unwrap_err();
     let mismatch = error.downcast_ref::<ProtocolMismatch>().unwrap();
     assert!(!mismatch.updating);
+    let shown = format!("{error:#}");
+    assert!(shown.contains("it does not restart"), "{shown}");
     Ok(())
 }
 

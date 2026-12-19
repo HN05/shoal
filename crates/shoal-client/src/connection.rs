@@ -326,16 +326,14 @@ fn awaits_update(method: &Method, error: &anyhow::Error) -> bool {
 async fn reply(stream: &mut (impl AsyncBufRead + Unpin), request: &Request) -> Result<Body> {
     let reply = protocol::read_response(stream).await?;
     if reply.protocol != protocol::VERSION {
-        let updating = matches!(
-            &reply.body,
-            Body::Error {
-                code: ErrorCode::Updating,
-                ..
-            }
-        );
+        let (updating, refusal) = match reply.body {
+            Body::Error { code, message } => (code == ErrorCode::Updating, Some(message)),
+            _ => (false, None),
+        };
         return Err(ProtocolMismatch {
             daemon: reply.protocol,
             updating,
+            refusal,
         }
         .into());
     }

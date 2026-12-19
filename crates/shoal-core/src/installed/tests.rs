@@ -21,6 +21,7 @@ fn only_a_protocol_change_on_a_replaced_binary_hands_the_command_over() {
         ProtocolMismatch {
             daemon: 0,
             updating: false,
+            refusal: None,
         }
         .into(),
         || unreachable!("the binary was not replaced"),
