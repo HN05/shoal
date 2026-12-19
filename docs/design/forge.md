@@ -276,7 +276,9 @@ the same checks.
 
 Deleting a label is planned first. The plan reads the label and counts the open
 issues and PRs, drafts included, that carry it, and changes nothing. Deletion
-takes the plan, reads both again and deletes nothing when either differs. Each
+takes the plan, reads both again and deletes nothing when either differs or
+the plan names an inherited label, since the daemon takes a plan back from the
+CLI that showed it. Each
 count is the forge's total rather than a search, whose 1,000 results would cap
 it:
 

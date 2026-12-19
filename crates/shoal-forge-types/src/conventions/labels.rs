@@ -69,6 +69,9 @@ pub enum LabelRefusal {
     Changed {
         name: String,
     },
+    PlanOutdated {
+        name: String,
+    },
     UsesChanged {
         name: String,
         planned: LabelUses,
@@ -109,13 +112,17 @@ impl std::fmt::Display for LabelRefusal {
                 f,
                 "label {name} changed after Shoal read it, so Shoal left it as it is; read it again and retry"
             ),
+            Self::PlanOutdated { name } => write!(
+                f,
+                "label {name} changed, went or was replaced after Shoal planned its deletion"
+            ),
             Self::UsesChanged {
                 name,
                 planned,
                 current,
             } => write!(
                 f,
-                "label {name} was on {planned} when Shoal planned its deletion and is on {current} now, so Shoal left it as it is; plan the deletion again"
+                "label {name} was on {planned} when Shoal planned its deletion and is on {current} now"
             ),
             Self::Uncounted { name, reason } => write!(
                 f,
