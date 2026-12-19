@@ -1655,6 +1655,14 @@ waits for raises `shoal.ApprovalPending` with the request, and a denial
 exit status and what the command printed. `shoal python path` prints the
 directory to put on `PYTHONPATH` elsewhere.
 
+`shoal.rpc` calls Shoal's public API over one `shoal rpc` process, which it
+starts on the first call, instead of a command per call. Its functions
+follow the API's methods, such as `shoal.rpc.threads.post("s3/t2",
+text="Done")`, and raise `shoal.rpc.RpcError`. `shoal.rpc.follow(topics)`
+iterates over updates until `close()`, and `shoal.rpc.start(function, ...)`
+returns a call that `cancel()` drops. A write in flight when the process
+ends raises `shoal.rpc.Disconnected` and is never sent again.
+
 Pass `follow=True` to `shoal.log` or `shoal.alert.list` for an iterator.
 This example closes the stream after reading one log entry.
 

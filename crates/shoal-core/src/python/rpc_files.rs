@@ -2,10 +2,11 @@
 
 /// Each file of the package `shoal.rpc`, by its path below `shoal`.
 #[rustfmt::skip]
-pub(super) const RPC_FILES: [(&str, &str); 12] = [
+pub(super) const RPC_FILES: [(&str, &str); 13] = [
     ("rpc/__init__.py", include_str!("shoal/rpc/__init__.py")),
     ("rpc/_codec.py", include_str!("shoal/rpc/_codec.py")),
     ("rpc/_runtime.py", include_str!("shoal/rpc/_runtime.py")),
+    ("rpc/_session.py", include_str!("shoal/rpc/_session.py")),
     ("rpc/agents.py", include_str!("shoal/rpc/agents.py")),
     ("rpc/approvals.py", include_str!("shoal/rpc/approvals.py")),
     ("rpc/edits.py", include_str!("shoal/rpc/edits.py")),

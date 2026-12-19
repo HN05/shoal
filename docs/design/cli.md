@@ -548,6 +548,11 @@ only names the directory on the agent's `PYTHONPATH`: a wrapper that an
 upgrade leaves running would otherwise write an older package over a newer
 one.
 
+Its subpackage `shoal.rpc` calls the [public API](apps.md#the-public-api)
+instead, over one `shoal rpc` process per caller, as
+[the Python runtime](apps.md#the-python-runtime) describes. The package moves
+there: a command's function goes once a public method covers what it does.
+
 `shoal shell` prints text in every format, because a shell reads it, not a
 program.
 

@@ -23,6 +23,7 @@ const HEADER: &str = "# Generated from crates/shoal-rpc/openrpc.json by `shoal r
 
 const CODEC: &str = include_str!("python/codec.py");
 const RUNTIME: &str = include_str!("python/runtime.py");
+const SESSION: &str = include_str!("python/session.py");
 
 const KEYWORDS: [&str; 35] = [
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
@@ -37,7 +38,19 @@ const TYPING: &str =
 
 /// What the package's root defines besides its modules and the methods
 /// without a subject.
-const ROOT_NAMES: [&str; 4] = ["PROTOCOL", "ResponseError", "RpcError", "install"];
+const ROOT_NAMES: [&str; 11] = [
+    "Call",
+    "Disconnected",
+    "PROTOCOL",
+    "REQUEST_CANCELLED",
+    "ResponseError",
+    "RpcError",
+    "Session",
+    "Updates",
+    "follow",
+    "install",
+    "start",
+];
 
 /// The names the types module imports, which no type may take.
 const IMPORTED: [&str; 10] = [
@@ -59,6 +72,7 @@ pub fn files(model: &Model) -> Result<BTreeMap<String, String>, Error> {
     let mut package = BTreeMap::new();
     package.insert("_codec.py".to_owned(), format!("{HEADER}{CODEC}"));
     package.insert("_runtime.py".to_owned(), format!("{HEADER}{RUNTIME}"));
+    package.insert("_session.py".to_owned(), format!("{HEADER}{SESSION}"));
     package.insert("types.py".to_owned(), types(model)?);
     package.insert("errors.py".to_owned(), errors(model));
     package.insert("events.py".to_owned(), events(model)?);
@@ -471,8 +485,11 @@ fn init(model: &Model, root: &[&Method], subjects: &[&str]) -> Result<String, Er
     modules.sort_unstable();
     Ok(format!(
         "{HEADER}\"\"\"Shoal's public API over JSON-RPC: a function for each method, which\n\
-         sends its request through the function a runtime passes to `install`.\"\"\"\n\
-         {}from ._runtime import ResponseError, install\nfrom .errors import RpcError\n\
+         sends its request through the caller's `shoal rpc` session, or the function\n\
+         a runtime passes to `install`.\"\"\"\n\
+         {}from ._runtime import ResponseError, install\n\
+         from ._session import REQUEST_CANCELLED, Call, Disconnected, Session, Updates, follow, start\n\
+         from .errors import RpcError\n\
          from . import {}\n\nPROTOCOL = {}\n\"\"\"The public protocol these bindings speak, which \
          `initialize` names.\"\"\"\n{functions}",
         imports(&names),
