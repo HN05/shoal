@@ -10,13 +10,15 @@ use crate::fsutil::embedded::Installation;
 /// Each module of the library, by its path below the runtime directory's
 /// `lua`.
 #[rustfmt::skip]
-const FILES: [(&str, &str); 10] = [
+const FILES: [(&str, &str); 12] = [
     ("shoal/async.lua", include_str!("lua/shoal/async.lua")),
     ("shoal/client.lua", include_str!("lua/shoal/client.lua")),
     ("shoal/errors.lua", include_str!("lua/shoal/errors.lua")),
+    ("shoal/events.lua", include_str!("lua/shoal/events.lua")),
     ("shoal/host.lua", include_str!("lua/shoal/host.lua")),
     ("shoal/init.lua", include_str!("lua/shoal/init.lua")),
     ("shoal/selectors.lua", include_str!("lua/shoal/selectors.lua")),
+    ("shoal/subscriptions.lua", include_str!("lua/shoal/subscriptions.lua")),
     ("shoal/generated/constants.lua", include_str!("lua/shoal/generated/constants.lua")),
     ("shoal/generated/methods.lua", include_str!("lua/shoal/generated/methods.lua")),
     ("shoal/generated/selectors.lua", include_str!("lua/shoal/generated/selectors.lua")),

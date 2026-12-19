@@ -3,9 +3,11 @@
 ---subscriptions, selector resolution and actions.
 local async = require("shoal.async")
 local errors = require("shoal.errors")
+local events = require("shoal.events")
 local generated = require("shoal.generated.methods")
 local host = require("shoal.host")
 local selectors = require("shoal.selectors")
+local subscriptions = require("shoal.subscriptions")
 
 local unpack = table.unpack or unpack
 
@@ -16,6 +18,7 @@ local traceback_of = debug and debug.traceback
 ---adapter keeps its I/O and process lifecycle; see `docs/reference/apps.md`.
 ---@class shoal.Transport
 ---@field request fun(self: shoal.Transport, method: string, params: table, callback: fun(err: table?, result: any)): {cancel: fun(self: table)}
+---@field subscribe fun(self: shoal.Transport, topics: string[], callback: fun(err: table?, update: shoal.Update?)): {close: fun(self: table)}
 ---@field close fun(self: shoal.Transport)
 
 ---A request in flight.
@@ -46,6 +49,7 @@ end
 ---@field private on_error? fun(err: any, traceback: string?)
 ---@field private pending table<shoal.Request, true>
 ---@field private closed boolean
+---@field private hub shoal.Hub
 local Client = {}
 Client.__index = Client
 
@@ -157,13 +161,50 @@ function Client:request(method, params, decode, callback)
     end)
 end
 
----Release the client's requests and transport. Requests in
+---Follow `topics` through the transport: `on_update(err, update)` for
+---each update until the returned subscription closes.
+function Client:subscribe(topics, on_update)
+    local closed = false
+    local inert = {
+        close = function()
+            closed = true
+        end,
+    }
+    local function updated(err, update)
+        if closed or self.closed then
+            return
+        end
+        if err ~= nil then
+            err = errors.from_transport(err)
+        end
+        self:deliver(on_update, err, update)
+    end
+    local transport, failure = self:transport()
+    if transport == nil then
+        updated(failure)
+        return inert
+    end
+    if type(transport.subscribe) ~= "function" then
+        updated(errors.new(errors.UNSUPPORTED, "this client's transport cannot subscribe"))
+        return inert
+    end
+    local sent = transport:subscribe(topics, updated)
+    return {
+        close = function()
+            closed = true
+            sent:close()
+        end,
+    }
+end
+
+---Release the client's requests, subscriptions and transport. Requests in
 ---flight fail with the code `closed`; nothing later reaches a callback.
 function Client:close()
     if self.closed then
         return
     end
     self.closed = true
+    self.hub:close()
     local pending = self.pending
     self.pending = {}
     for request in pairs(pending) do
@@ -187,7 +228,7 @@ end
 local client = {}
 
 ---The subjects the library adds to the generated ones.
-local ADDED = { "selectors" }
+local ADDED = { "subscriptions", "selectors" }
 
 ---The name of each table of functions a client has, such as `spaces`.
 ---@return string[]
@@ -217,6 +258,7 @@ function client.new(options)
         pending = {},
         closed = false,
     }, Client)
+    self.hub = subscriptions.hub(self)
     local api = generated({
         request = function(...)
             return self:request(...)
@@ -227,6 +269,8 @@ function client.new(options)
     for name, value in pairs(api) do
         self[name] = value
     end
+    subscriptions.install(self)
+    events.install(self)
     selectors.install(self)
     return self
 end

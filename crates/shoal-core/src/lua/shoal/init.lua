@@ -6,6 +6,7 @@ local async = require("shoal.async")
 local client = require("shoal.client")
 local constants = require("shoal.generated.constants")
 local errors = require("shoal.errors")
+local events = require("shoal.events")
 local host = require("shoal.host")
 local selectors = require("shoal.selectors")
 
@@ -116,6 +117,12 @@ end
 ---own `pcall` does not.
 shoal.pcall = async.pcall
 
+---Call `handler` for each event `name` on the default client.
+---@see shoal.Client.on
+function shoal.on(name, opts, handler)
+    return current().on(name, opts, handler)
+end
+
 ---Each subject's functions, which call the default client's.
 local probe = client.new({})
 for _, subject in ipairs(client.subjects()) do
@@ -129,6 +136,7 @@ for _, subject in ipairs(client.subjects()) do
 end
 shoal.selectors.parse = selectors.parse
 shoal.selectors.format = selectors.format
+shoal.events = events.names()
 
 return setmetatable(shoal, {
     __index = function(_, name)

@@ -121,6 +121,12 @@ fn selectors_parse_and_resolve() {
 }
 
 #[test]
+fn subscriptions_and_events_share_one_subscription() {
+    let failures = run("subscriptions");
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
 fn setup_configures_the_default_client() {
     let failures = run("setup");
     assert!(failures.is_empty(), "{failures:#?}");
