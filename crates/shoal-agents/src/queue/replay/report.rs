@@ -1,19 +1,18 @@
 //! What a replay, or the recorded waits, show of a policy: how long work
 //! waited by tier and kind and for what, how much ran, and what memory sat
 //! free while work waited for it.
-use std::{
-    collections::{BTreeMap, HashMap},
-    fmt::Write as _,
-    time::Duration,
-};
+use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
 
 use serde::Serialize;
 use shoal_daemon_base::run_usage::RunKey;
-use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_protocol::{rank::Tier, time::UnixTime};
+use shoal_protocol::rank::Tier;
 
-use super::{Arrival, RunOf};
+use super::RunOf;
 use crate::queue::waits::{Started, WaitKind, WaitReason};
+
+mod tallies;
+
+pub(super) use tallies::Tallies;
 
 /// What a replay of recorded work showed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -249,80 +248,4 @@ fn label(run: &RunOf) -> String {
         RunKey::SeedBuild => "seed build".to_owned(),
     };
     format!("{}: {key}", run.repository)
-}
-
-/// What a replay counts as it runs.
-#[derive(Debug)]
-pub(super) struct Tallies {
-    start: UnixTime,
-    waits: Vec<(Tier, WaitKind, Duration)>,
-    held: BTreeMap<WaitReason, Duration>,
-    pub(super) finished: usize,
-    pub(super) pauses: usize,
-    pub(super) stops: usize,
-    protection: ProtectionStops,
-    /// The estimates protection stopped each piece of work at.
-    stopped_at: HashMap<QueueEntryId, Vec<Option<u64>>>,
-    idle: u128,
-}
-
-impl Tallies {
-    pub(super) fn new(start: UnixTime) -> Self {
-        Self {
-            start,
-            waits: Vec::new(),
-            held: BTreeMap::new(),
-            finished: 0,
-            pauses: 0,
-            stops: 0,
-            protection: ProtectionStops::default(),
-            stopped_at: HashMap::new(),
-            idle: 0,
-        }
-    }
-
-    /// Count protection's stop of `arrival`, counted at `estimate`.
-    pub(super) fn protection_stop(&mut self, arrival: &Arrival, estimate: Option<u64>) {
-        let Some(run) = &arrival.run else {
-            self.protection.agents += 1;
-            return;
-        };
-        let overran = estimate.is_none_or(|estimate| arrival.peak > estimate);
-        let earlier = self.stopped_at.entry(arrival.id.clone()).or_default();
-        let repeated = overran && earlier.contains(&estimate);
-        earlier.push(estimate);
-        let key = self.protection.runs.entry(label(run)).or_default();
-        key.stops += 1;
-        key.repeated += usize::from(repeated);
-    }
-
-    /// Count the wait of work of a tier and kind that started.
-    pub(super) fn waited(&mut self, waited: (Tier, WaitKind, Duration)) {
-        self.waits.push(waited);
-    }
-
-    /// Count `reason` holding back a waiting entry for `step`.
-    pub(super) fn held(&mut self, reason: WaitReason, step: Duration) {
-        *self.held.entry(reason).or_default() += step;
-    }
-
-    /// Count `free` bytes left idle for `step` while work waited for
-    /// memory.
-    pub(super) fn idle(&mut self, free: u64, step: Duration) {
-        self.idle += u128::from(free) * u128::from(step.as_secs());
-    }
-
-    /// The report of a replay that ended at `end`, with `unstarted` work.
-    pub(super) fn report(self, end: UnixTime, unstarted: usize) -> Report {
-        Report {
-            waits: Waits::of(self.waits, self.held),
-            seconds: end.duration_since(self.start).as_secs(),
-            finished: self.finished,
-            pauses: self.pauses,
-            stops: self.stops,
-            protection: self.protection,
-            idle_memory: self.idle,
-            unstarted,
-        }
-    }
 }
