@@ -2077,6 +2077,30 @@ with swap on disk to spare, and stops once its pause lasts too long. Idle
 agents never sleep for higher-ranked work, since the store records no turns.
 Work that ran when the recording began is absent.
 
+#### CPU
+
+The simulated machine also has the cores the replay is given. Each CI job,
+command and seed build loads them as its curve recorded, step by step
+through its recorded run. A step its curve read no CPU for loads the curve's
+mean. Each running agent loads them with the cores the replay is given for
+an agent, a quarter of a core unless set. No record keeps an agent's CPU,
+and the builds and tests an agent runs load the cores as commands of their
+own.
+
+While the running work demands more than the cores, every run with a curve
+progresses at the same share of its recorded pace. Its duration thus comes
+out of the replay. An agent still ends at its recorded stop, since its
+turns and its user decide that. A run whose curve read no CPU loads no core
+and runs for its recorded duration, and the report counts such runs. Memory
+outside Shoal loads no core, since the store keeps no CPU reading of the
+machine.
+
+Admission reads the simulated CPU as it reads the real one under a
+`dynamic` `machine.max_jobs`: the share of the cores the work used over the
+CPU warning's window. A job beside running ones thus waits for a [busy
+CPU](#busy-cpu). The replay leaves out the work that ran before its first
+step, so the window reads the CPU idle there.
+
 #### Estimates
 
 A replay counts CI jobs, commands and seed builds at the estimates it is told
@@ -2110,10 +2134,20 @@ the memory left free while work waited for memory. It counts protection's
 stops of each key, and those that repeat: a stop of work that protection
 stopped before at the same estimate, which its peak passes, so the earlier
 stop taught its estimate nothing. `scripts/replay_queue.py` copies a store
-and prints the recorded waits with the replay. A changed policy is measured
-by replaying the same copy with it and without it.
+and prints the recorded waits with the replay.
 
-Waits give their 50th and 90th percentiles and their maximum.
+The report also gives, overall and by kind:
+
+- the mean shares of the cores and of the memory the work may use that the
+  work used, and with `--json` those of each minute;
+- the time work waited while idle cores had room for the CPU it uses, a core
+  for a run without a curve, and while free memory had room for its
+  estimate;
+- the time from each piece of work's arrival to its end, and the last end;
+- how many times its recorded duration each run with a curve took to run,
+  its waits and pauses left out.
+
+Waits and times give their 50th and 90th percentiles and their maximum.
 
 #### Pooled work across machines
 
@@ -2124,7 +2158,8 @@ machine's store. It prints the pooled work's waits and runs under `balanced`
 and under `balanced` with no seed delays, beside each machine's own work.
 
 Each machine replays its own work as a replay of one machine does, from the
-earliest wait of any machine. Only the runs and memory readings before that
+earliest wait of any machine, but without [a CPU](#cpu): its work runs for its
+recorded durations. Only the runs and memory readings before that
 moment tell each machine's estimates and margin. Every CI job counts as
 pooled, since a machine of a network reports its jobs to the pool. A start
 counts as pooled where its wait records that its machine claimed it from the

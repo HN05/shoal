@@ -70,14 +70,11 @@ impl Machine {
     fn stop_for_protection(&mut self, index: usize) {
         let now = self.now;
         let work = &mut self.work[index];
-        let State::Running { since, ends } = work.state else {
+        let State::Running { since, left } = work.state else {
             return;
         };
         let restored = matches!(work.arrival.kind, WaitKind::Launch | WaitKind::Restore);
-        let resumes = restored.then(|| {
-            let left = ends.map(|ends| ends.duration_since(now));
-            Resume::Restored(left)
-        });
+        let resumes = restored.then_some(Resume::Restored(left));
         let admitted_at = work.admitted_at();
         (self.tallies).protection_stop(&work.arrival, admitted_at);
         let ran = (now, now.duration_since(since));

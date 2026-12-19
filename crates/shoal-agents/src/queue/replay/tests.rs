@@ -35,6 +35,7 @@ fn launch(name: &str, seconds: i64) -> Arrival {
         run: None,
         estimate: Some(GIB),
         peak: GIB,
+        cpu: None,
         runs_for: None,
         started_at: at(seconds),
         pooled: false,
@@ -54,6 +55,7 @@ fn memory(gib: u64) -> Memory {
 fn recording(gib: u64, arrivals: Vec<Arrival>) -> Recording {
     Recording {
         memory: memory(gib),
+        cpu: None,
         arrivals,
         history: HashMap::new(),
         outside: Outside::default(),
@@ -526,6 +528,128 @@ fn protection_reruns_a_stopped_review_from_its_start() {
     );
 }
 
+/// A recording of `arrivals` on a machine of 20 GiB and `cores` cores,
+/// whose agents each load a core.
+fn on_cores(cores: u32, arrivals: Vec<Arrival>) -> Recording {
+    Recording {
+        cpu: Some(Cpu {
+            cores,
+            agent_millicores: 1000,
+        }),
+        ..recording(20, arrivals)
+    }
+}
+
+/// `arrival` using `cores` cores throughout its recorded run.
+fn using(cores: u32, arrival: Arrival) -> Arrival {
+    Arrival {
+        cpu: Some(CpuCurve::steady(cores * 1000)),
+        ..arrival
+    }
+}
+
+/// How long after the first arrival the last run of `recording` ended.
+fn replayed_for(recording: &Recording) -> Duration {
+    Duration::from_secs(replay(recording, HORIZON, Estimates::Recorded).seconds)
+}
+
+#[test]
+fn runs_that_demand_more_than_the_cores_each_slow_by_the_same_share() {
+    let builds = vec![
+        using(8, build("a", 0, 4, minutes(10))),
+        using(8, build("b", 0, 4, minutes(10))),
+    ];
+    let alone = replayed_for(&on_cores(16, builds.clone()));
+    let shared = replayed_for(&on_cores(8, builds));
+
+    assert!(alone <= minutes(11), "{alone:?}");
+    assert!((minutes(20)..=minutes(21)).contains(&shared), "{shared:?}");
+}
+
+#[test]
+fn the_report_gives_each_run_s_slowdown_the_cores_used_and_the_time_to_its_end() {
+    let builds = vec![
+        using(8, build("a", 0, 4, minutes(10))),
+        using(8, build("b", 0, 4, minutes(10))),
+        build("c", 0, 5, minutes(5)),
+    ];
+
+    let report = replay(&on_cores(8, builds), HORIZON, Estimates::Recorded);
+
+    let slowdown = report.slowdown.overall.expect("runs with curves ended");
+    // Each ran alone for the step before the other started.
+    assert_eq!(slowdown.count, 2);
+    assert!((1.95..=2.0).contains(&slowdown.max), "{}", report.render());
+    assert_eq!(report.without_curve, 1);
+    let used = report.usage.mean.overall.expect("work ran");
+    assert!(
+        used.cpu.is_some_and(|cpu| cpu > 0.95),
+        "{}",
+        report.render()
+    );
+    // 13 GiB of 20 for five minutes, then 8 GiB.
+    assert!((0.45..0.48).contains(&used.memory), "{}", report.render());
+    let completion = report.completion.by_kind[&WaitKind::Command];
+    assert!(
+        completion.max >= minutes(20).as_secs(),
+        "{}",
+        report.render()
+    );
+    assert_eq!(report.makespan, Some(completion.max));
+    assert_eq!(report.usage.series.overall.len(), 21);
+}
+
+#[test]
+fn a_run_without_a_curve_loads_nothing_and_keeps_its_recorded_duration() {
+    let builds = vec![
+        using(8, build("a", 0, 4, minutes(10))),
+        build("b", 0, 4, minutes(30)),
+    ];
+
+    let replayed = replayed_for(&on_cores(8, builds));
+
+    assert!(
+        (minutes(30)..=minutes(31)).contains(&replayed),
+        "{replayed:?}"
+    );
+}
+
+#[test]
+fn running_agents_load_the_cpu_and_slow_a_build_beside_them() {
+    let mut arrivals: Vec<Arrival> = (0..4).map(|n| launch(&format!("agent {n}"), 0)).collect();
+    arrivals.push(using(4, build("build", 120, 4, minutes(10))));
+
+    let replayed = replayed_for(&on_cores(4, arrivals));
+
+    // Four agents of a core each and a build of four share four cores.
+    assert!(
+        (minutes(21)..=minutes(23)).contains(&replayed),
+        "{replayed:?}"
+    );
+}
+
+#[test]
+fn a_job_beside_a_running_job_waits_while_the_simulated_cpu_is_busy() {
+    // The second arrives once the first has kept the cores busy for a CPU
+    // window.
+    let busy_job = |name: &str, seconds: i64| Arrival {
+        runs_for: Some(minutes(10)),
+        ..using(8, job(name, seconds, 2))
+    };
+    let recording = on_cores(8, vec![busy_job("a", 0), busy_job("b", 120)]);
+
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
+
+    let jobs = report.waits.by_kind[&WaitKind::Job];
+    assert!(jobs.max >= minutes(7).as_secs(), "{}", report.render());
+    let held = report.waits.held.get(&WaitReason::Cpu);
+    assert!(held.is_some_and(|held| *held > 0), "{}", report.render());
+    // The waiting job had memory but no idle core.
+    let room = report.waited_with_room.by_kind[&WaitKind::Job];
+    assert!(room.memory >= minutes(7).as_secs(), "{}", report.render());
+    assert_eq!(room.cpu, Some(0), "{}", report.render());
+}
+
 #[test]
 fn recorded_waits_count_by_the_tier_their_rank_rose_from() {
     let wait = |entry: &str, base: Tier, queued: i64, holds: Vec<Hold>| QueueWait {
@@ -595,11 +719,15 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
         priority,
         (0..4u8, 0..3600i64),
         (0..16u64, 0..16u64),
-        (1..30u64, any::<bool>()),
+        (1..30u64, any::<bool>(), proptest::option::of(0..16u32)),
     );
     let arrival = arrival.prop_map(
-        |(kind, tier, priority, (space, at_), (estimate, peak), (runs_for, light))| {
+        |(kind, tier, priority, (space, at_), (estimate, peak), (runs_for, light, cores))| {
             let agent = matches!(kind, WaitKind::Launch | WaitKind::Restore);
+            let run = matches!(
+                kind,
+                WaitKind::Job | WaitKind::Command | WaitKind::SeedBuild
+            );
             Arrival {
                 id: String::new().into(),
                 kind,
@@ -612,6 +740,9 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
                 run: None,
                 estimate: Some(estimate * GIB),
                 peak: peak * GIB,
+                cpu: cores
+                    .filter(|_| run)
+                    .map(|cores| CpuCurve::steady(cores * 1000)),
                 runs_for: (!agent).then(|| minutes(runs_for)),
                 started_at: at(at_),
                 pooled: false,
@@ -709,6 +840,47 @@ proptest! {
         prop_assert_eq!(report.unstarted, 0);
     }
 
+    /// Sharing the cores slows a run and never speeds it up.
+    #[test]
+    fn no_paced_run_takes_less_than_its_recorded_duration(
+        arrivals in arrivals(),
+        cores in 1..16u32,
+        agent_millicores in 0..2000u32,
+    ) {
+        let recording = Recording {
+            cpu: Some(Cpu { cores, agent_millicores }),
+            ..recording(1 << 20, arrivals)
+        };
+
+        let report = replay(&recording, PAST_LIMITS, Estimates::Recorded);
+
+        let fastest = report.slowdown.overall.map_or(1.0, |slowdown| slowdown.min);
+        prop_assert!(fastest >= 1.0, "{}", report.render());
+    }
+
+    /// Cores enough for every demand slow nothing, so work other than CI
+    /// jobs runs as on a machine that reads no CPU. Admission that reads a
+    /// CPU starts at most one more job a pass, whatever the reading.
+    #[test]
+    fn cores_for_every_demand_change_no_wait_or_end(
+        mut arrivals in arrivals(),
+        gib in 8..40u64,
+    ) {
+        arrivals.retain(|arrival| arrival.kind != WaitKind::Job);
+        let without = recording(gib, arrivals);
+        let with = Recording {
+            cpu: Some(Cpu { cores: 1000, agent_millicores: 1000 }),
+            ..without.clone()
+        };
+
+        let paced = replay(&with, PAST_LIMITS, Estimates::Recorded);
+        let unpaced = replay(&without, PAST_LIMITS, Estimates::Recorded);
+
+        prop_assert_eq!(&paced.waits, &unpaced.waits, "{}", paced.render());
+        prop_assert_eq!(&paced.completion, &unpaced.completion, "{}", paced.render());
+        prop_assert_eq!(paced.seconds, unpaced.seconds);
+    }
+
     /// With memory for every peak at once, protection stops nothing,
     /// whichever estimates count the work.
     #[test]
@@ -719,6 +891,7 @@ proptest! {
         let peaks: u64 = arrivals.iter().map(|arrival| arrival.peak).sum();
         let recording = Recording {
             memory: Memory { work: peaks, critical: peaks },
+            cpu: None,
             arrivals,
             history,
             outside: Outside::default(),
@@ -742,6 +915,7 @@ proptest! {
     ) {
         let recording = Recording {
             memory: memory(gib),
+            cpu: None,
             arrivals,
             history,
             outside: Outside::default(),

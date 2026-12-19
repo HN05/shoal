@@ -10,13 +10,13 @@ use crate::queue::replay::report::{Report, Stats, duration};
 use crate::queue::waits::WaitKind;
 
 /// The replays of one network under each policy.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Comparison {
     pub policies: BTreeMap<Policy, NetworkReport>,
 }
 
 /// What a replay of a network showed.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct NetworkReport {
     pub starts: PooledStats,
     pub jobs: PooledStats,
@@ -25,7 +25,7 @@ pub struct NetworkReport {
 }
 
 /// What a machine of the network did.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct MachineReport {
     /// The pooled starts and CI jobs it started.
     pub pooled: usize,

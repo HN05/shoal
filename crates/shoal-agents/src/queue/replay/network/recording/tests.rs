@@ -1,12 +1,16 @@
 use super::*;
-use crate::queue::replay::Recording;
 use crate::queue::replay::recording::Unwaited;
+use crate::queue::replay::{Cpu, Recording};
 use crate::queue::waits::{QueueWait, Started};
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_protocol::runs::CommandKey;
 
 const GIB: u64 = 1 << 30;
 const ORIGIN: &str = "app";
+const CPU: Cpu = Cpu {
+    cores: 8,
+    agent_millicores: 250,
+};
 
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_000_000 + seconds)
@@ -175,7 +179,7 @@ fn a_later_recording_knows_only_the_runs_before_the_network_s_first_wait() {
     };
 
     let late = machine("late", late);
-    let alone = recording::recording(late.recorded.clone(), late.memory).0;
+    let alone = recording::recording(late.recorded.clone(), late.memory, CPU).0;
     let (network, _) = network(vec![machine("early", early), late]);
 
     let repository = RepositoryId::from("late-app");

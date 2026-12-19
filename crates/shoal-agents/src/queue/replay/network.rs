@@ -149,7 +149,7 @@ fn replayed(machine: &NetworkMachine, estimates: Estimates, start: UnixTime) -> 
     arrivals.sort_by_key(|arrival| arrival.at);
     let estimator = Estimator::new(estimates, recording.history.clone());
     let memory = (recording.memory, recording.outside.clone());
-    Machine::new(memory, arrivals, estimator, start)
+    Machine::new(memory, recording.cpu, arrivals, estimator, start)
 }
 
 /// The entry of the pooled task `pooled` on every machine.

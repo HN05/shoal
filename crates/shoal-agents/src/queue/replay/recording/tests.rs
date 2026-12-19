@@ -10,6 +10,11 @@ const MEMORY: Memory = Memory {
     critical: 32 * GIB,
 };
 
+const CPU: Cpu = Cpu {
+    cores: 8,
+    agent_millicores: 250,
+};
+
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_000_000 + seconds)
 }
@@ -76,7 +81,7 @@ fn a_command_runs_as_the_run_of_its_key_that_started_nearest_its_start() {
         seed_requests: Vec::new(),
     };
 
-    let (recording, left_out) = recording(recorded, MEMORY);
+    let (recording, left_out) = recording(recorded, MEMORY, CPU);
 
     assert_eq!(left_out, LeftOut::default());
     let arrival = &recording.arrivals[0];
@@ -98,6 +103,32 @@ fn a_command_runs_as_the_run_of_its_key_that_started_nearest_its_start() {
 }
 
 #[test]
+fn a_run_carries_its_curve_s_cpu_into_its_arrival_and_the_recording_the_machine_s_cpu() {
+    let mut curve = shoal_curves::Recording::new(shoal_curves::READ_STEP);
+    curve.record(shoal_curves::Reading {
+        at: shoal_curves::READ_STEP,
+        memory: GIB,
+        cpu: Some(shoal_curves::Cpu::Cores(3.0)),
+        concurrency: None,
+        programs: Default::default(),
+        fifo: shoal_curves::FifoUse::Unknown,
+    });
+    let mut paced = run(1010, 300, 5);
+    paced.usage.curve = curve.curve();
+    let recorded = Recorded {
+        waits: vec![started(WaitKind::Command, "work", 1000)],
+        runs: vec![paced],
+        ..Recorded::default()
+    };
+
+    let (recording, _) = recording(recorded, MEMORY, CPU);
+
+    assert_eq!(recording.cpu, Some(CPU));
+    let cpu = recording.arrivals[0].cpu.as_ref().map(CpuCurve::mean);
+    assert_eq!(cpu, Some(3000));
+}
+
+#[test]
 fn a_command_whose_run_the_store_lost_is_left_out() {
     let recorded = Recorded {
         waits: vec![started(WaitKind::Command, "work", 1000)],
@@ -108,7 +139,7 @@ fn a_command_whose_run_the_store_lost_is_left_out() {
         seed_requests: Vec::new(),
     };
 
-    let (recording, left_out) = recording(recorded, MEMORY);
+    let (recording, left_out) = recording(recorded, MEMORY, CPU);
 
     assert!(recording.arrivals.is_empty());
     assert_eq!(
@@ -149,7 +180,7 @@ fn a_command_whose_run_shoal_stopped_is_left_to_the_replay() {
         seed_requests: Vec::new(),
     };
 
-    let (recording, left_out) = recording(recorded, MEMORY);
+    let (recording, left_out) = recording(recorded, MEMORY, CPU);
 
     assert_eq!(
         left_out,
@@ -177,7 +208,7 @@ fn runs_that_ended_before_the_first_arrival_tell_the_estimates() {
         seed_requests: Vec::new(),
     };
 
-    let (recording, _) = recording(recorded, MEMORY);
+    let (recording, _) = recording(recorded, MEMORY, CPU);
 
     let history = &recording.history[&RepositoryId::from("repo")];
     let estimate = history
@@ -205,7 +236,7 @@ fn an_agent_runs_until_the_first_stop_of_its_space_after_its_start() {
         seed_requests: Vec::new(),
     };
 
-    let (recording, _) = recording(recorded, MEMORY);
+    let (recording, _) = recording(recorded, MEMORY, CPU);
 
     let ran: Vec<_> = (recording.arrivals.iter())
         .map(|arrival| (arrival.peak, arrival.runs_for))
@@ -239,7 +270,7 @@ fn origins_ended_before_the_first_arrival_start_the_margin_and_later_ones_its_gr
         seed_requests: Vec::new(),
     };
 
-    let (recording, _) = recording(recorded, MEMORY);
+    let (recording, _) = recording(recorded, MEMORY, CPU);
 
     assert_eq!(recording.outside.before, [origin(400, 7)]);
     let growth = |seconds, growth| (at(seconds), growth);
@@ -274,7 +305,7 @@ fn origins_split_at_the_first_arrival_the_recording_keeps() {
         seed_requests: Vec::new(),
     };
 
-    let (recording, left_out) = recording(recorded, MEMORY);
+    let (recording, left_out) = recording(recorded, MEMORY, CPU);
 
     assert_eq!(left_out.lost, 1);
     assert_eq!(recording.outside.before, [origin(400, 7), origin(1500, 8)]);
@@ -347,7 +378,7 @@ fn a_store_without_waits_replays_each_run_from_its_start_at_no_rank() {
     };
     let without_waits = recorded.without_waits();
 
-    let (recording, left_out) = recording(recorded, MEMORY);
+    let (recording, left_out) = recording(recorded, MEMORY, CPU);
 
     assert_eq!(
         without_waits,

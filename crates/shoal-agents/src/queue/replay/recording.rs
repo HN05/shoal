@@ -11,7 +11,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_store::Read;
 
-use super::{Arrival, Memory, Outside, Recording, RunOf};
+use super::{Arrival, Cpu, CpuCurve, Memory, Outside, Recording, RunOf};
 use crate::outside_memory::{self, Origin};
 use crate::queue::waits::{QueueWait, Started, WaitKind, store::waits_since};
 
@@ -223,15 +223,20 @@ pub(in crate::queue::replay) fn run_start(run: &RecordedRun) -> UnixTime {
     run.usage.ended_at - run.usage.duration
 }
 
-/// The recording of the work `recorded` holds, on a machine of `memory`,
-/// and the waits it leaves out.
-pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
-    recording_from(recorded, memory, None)
+/// The recording of the work `recorded` holds, on a machine of `memory`
+/// and `cpu`, and the waits it leaves out.
+pub fn recording(recorded: Recorded, memory: Memory, cpu: Cpu) -> (Recording, LeftOut) {
+    let (recording, left_out) = recording_from(recorded, memory, None);
+    let recording = Recording {
+        cpu: Some(cpu),
+        ..recording
+    };
+    (recording, left_out)
 }
 
 /// The recording of the work `recorded` holds, on a machine of `memory`
 /// whose replay begins at `start` with the other machines of a network,
-/// and the waits it leaves out.
+/// and the waits it leaves out. Its work runs for its recorded durations.
 pub fn recording_at(recorded: Recorded, memory: Memory, start: UnixTime) -> (Recording, LeftOut) {
     recording_from(recorded, memory, Some(start))
 }
@@ -265,10 +270,11 @@ fn recording_from(
     let mut left_out = LeftOut::default();
     for (number, started) in waits.into_iter().enumerate() {
         let wait = &started.wait;
-        let (peak, runs_for) = match wait.kind {
+        let (peak, runs_for, cpu) = match wait.kind {
             WaitKind::Launch | WaitKind::Restore | WaitKind::Review => (
                 wait.memory.unwrap_or(0),
                 agent_runs_for(&ends, wait.space.as_ref(), started.at),
+                None,
             ),
             WaitKind::Job | WaitKind::Command | WaitKind::SeedBuild => {
                 match take_run(&mut runs, &started) {
@@ -276,7 +282,11 @@ fn recording_from(
                         left_out.stopped += 1;
                         continue;
                     }
-                    Some(run) => (run.usage.peak_memory, Some(run.usage.duration)),
+                    Some(run) => (
+                        run.usage.peak_memory,
+                        Some(run.usage.duration),
+                        CpuCurve::of(&run.usage.curve),
+                    ),
                     None => {
                         left_out.lost += 1;
                         continue;
@@ -302,6 +312,7 @@ fn recording_from(
             run,
             estimate: wait.memory,
             peak,
+            cpu,
             runs_for,
             started_at: started.at,
             pooled: wait.pooled,
@@ -310,6 +321,7 @@ fn recording_from(
     let arrived = start.or_else(|| arrivals.iter().map(|arrival| arrival.at).min());
     let recording = Recording {
         memory,
+        cpu: None,
         outside: outside(origins, arrived),
         arrivals,
         history: histories(before),

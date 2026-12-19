@@ -1,7 +1,8 @@
 //! What a replay, or the recorded waits, show of a policy: how long work
-//! waited by tier and kind and for what, how much ran, and what memory sat
-//! free while work waited for it.
-use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
+//! waited by tier and kind and for what, how much ran and how long it took,
+//! what the work used of the cores and memory, and what sat free while work
+//! waited.
+use std::{collections::BTreeMap, fmt::Write as _, iter::Sum, time::Duration};
 
 use serde::Serialize;
 use shoal_daemon_base::run_usage::RunKey;
@@ -11,15 +12,20 @@ use super::RunOf;
 use crate::queue::waits::{Started, WaitKind, WaitReason};
 
 mod tallies;
+mod usage;
 
 pub(super) use tallies::Tallies;
+pub use usage::{Series, Shares, Usage};
 
 /// What a replay of recorded work showed.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Report {
     pub waits: Waits,
     /// The seconds from the first arrival to the replay's end.
     pub seconds: u64,
+    /// The seconds from the first arrival to the last end of work, none
+    /// where no work ended.
+    pub makespan: Option<u64>,
     /// The runs that ended.
     pub finished: usize,
     /// The pauses higher-ranked work made commands take.
@@ -32,6 +38,129 @@ pub struct Report {
     pub idle_memory: u128,
     /// The work that never started before the replay ended.
     pub unstarted: usize,
+    /// On a machine with cores, the CI jobs, commands and seed builds
+    /// whose curves read no CPU, which run for their recorded durations
+    /// and load no core.
+    pub without_curve: usize,
+    pub usage: Usage,
+    /// The seconds waiting work spent while idle cores or free memory had
+    /// room for it.
+    pub waited_with_room: Grouped<Room>,
+    /// The seconds from each piece of work's arrival to its end, of the
+    /// work that ended.
+    pub completion: Grouped<Stats>,
+    /// How many times its recorded duration each run with a curve took to
+    /// run, its waits and pauses left out, of the runs that ended.
+    pub slowdown: Grouped<Ratios>,
+}
+
+/// A figure over all work, none without any, and over each kind's.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Grouped<T> {
+    pub overall: Option<T>,
+    pub by_kind: BTreeMap<WaitKind, T>,
+}
+
+impl<T> Default for Grouped<T> {
+    fn default() -> Self {
+        Self {
+            overall: None,
+            by_kind: BTreeMap::new(),
+        }
+    }
+}
+
+impl<T> Grouped<T> {
+    /// `summary` of all `values`, and of each kind's.
+    fn of<V: Clone>(values: Vec<(WaitKind, V)>, summary: fn(Vec<V>) -> T) -> Self {
+        let overall = (!values.is_empty())
+            .then(|| summary(values.iter().map(|(_, value)| value.clone()).collect()));
+        let mut kinds: BTreeMap<WaitKind, Vec<V>> = BTreeMap::new();
+        for (kind, value) in values {
+            kinds.entry(kind).or_default().push(value);
+        }
+        Self {
+            overall,
+            by_kind: (kinds.into_iter())
+                .map(|(kind, values)| (kind, summary(values)))
+                .collect(),
+        }
+    }
+
+    /// Its rows under `title`, each `row` of a figure, with `header`'s
+    /// columns.
+    fn render(&self, title: &str, header: &str, row: impl Fn(&T) -> String) -> String {
+        let Some(overall) = &self.overall else {
+            return String::new();
+        };
+        let mut text = format!("{title:<19} {header}\n");
+        let _ = writeln!(text, "  {:<17} {}", "all", row(overall));
+        for (kind, value) in &self.by_kind {
+            let _ = writeln!(text, "  {:<17} {}", name(kind), row(value));
+        }
+        text
+    }
+}
+
+/// The seconds work waited while the machine had room for it: idle cores
+/// for the CPU it uses, none on a machine without a CPU, and free memory
+/// for its estimate.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Room {
+    pub cpu: Option<u64>,
+    pub memory: u64,
+}
+
+impl Sum for Room {
+    fn sum<I: Iterator<Item = Self>>(rooms: I) -> Self {
+        rooms.fold(Self::default(), |sum, room| Self {
+            cpu: match (sum.cpu, room.cpu) {
+                (None, None) => None,
+                (sum, room) => Some(sum.unwrap_or(0) + room.unwrap_or(0)),
+            },
+            memory: sum.memory + room.memory,
+        })
+    }
+}
+
+/// The ratios of a group of runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Ratios {
+    pub count: usize,
+    pub min: f64,
+    pub mean: f64,
+    pub p50: f64,
+    pub p90: f64,
+    pub max: f64,
+}
+
+impl Ratios {
+    /// The ratios of `values`, at least one.
+    fn of(mut values: Vec<f64>) -> Self {
+        values.sort_unstable_by(f64::total_cmp);
+        let round = |value: f64| (value * 100.0).round() / 100.0;
+        let at = |share: f64| round(values[percentile(values.len(), share)]);
+        Self {
+            count: values.len(),
+            min: at(0.0),
+            mean: round(values.iter().sum::<f64>() / values.len() as f64),
+            p50: at(0.5),
+            p90: at(0.9),
+            max: at(1.0),
+        }
+    }
+
+    fn render(&self) -> String {
+        format!(
+            "{:>5} {:>7.2} {:>7.2} {:>7.2} {:>7.2} {:>7.2}",
+            self.count, self.min, self.mean, self.p50, self.p90, self.max
+        )
+    }
+}
+
+/// The index of the `share` percentile among `count` sorted values.
+fn percentile(count: usize, share: f64) -> usize {
+    ((count - 1) as f64 * share).round() as usize
 }
 
 /// What protection stopped because the running work held more memory than
@@ -121,11 +250,6 @@ impl Stats {
             max: seconds[seconds.len() - 1],
         }
     }
-}
-
-/// The index of the `share` percentile among `count` sorted values.
-fn percentile(count: usize, share: f64) -> usize {
-    ((count - 1) as f64 * share).round() as usize
 }
 
 impl Waits {
@@ -218,6 +342,9 @@ impl Report {
         };
         let idle = self.idle_memory as f64 / f64::from(1u32 << 30) / 3600.0;
         let _ = writeln!(text, "Replayed            {}", duration(self.seconds));
+        if let Some(makespan) = self.makespan {
+            let _ = writeln!(text, "Last end            {}", duration(makespan));
+        }
         let _ = writeln!(
             text,
             "Runs finished       {} ({:.1} an hour)",
@@ -229,8 +356,34 @@ impl Report {
         text += &self.protection.render();
         let _ = writeln!(text, "Idle memory         {idle:.1} GiB-hours");
         let _ = writeln!(text, "Never started       {}", self.unstarted);
+        if self.without_curve > 0 {
+            let _ = writeln!(
+                text,
+                "Without a CPU curve {} runs, at their recorded durations",
+                self.without_curve
+            );
+        }
+        text += &(self.usage.mean).render("Used", "    CPU  memory", |shares| {
+            let cpu = shares.cpu.map_or_else(|| "-".to_owned(), percent);
+            format!("{cpu:>7} {:>7}", percent(shares.memory))
+        });
+        text += &(self.waited_with_room).render("Waited with room", "    CPU  memory", |room| {
+            let cpu = room.cpu.map_or_else(|| "-".to_owned(), duration);
+            format!("{cpu:>7} {:>7}", duration(room.memory))
+        });
+        text += &(self.completion).render("Arrival to end", STATS_HEADER, Stats::render);
+        text += &(self.slowdown).render(
+            "Slowdown",
+            "count     min    mean     p50     p90     max",
+            Ratios::render,
+        );
         text
     }
+}
+
+/// `share` as a percentage.
+fn percent(share: f64) -> String {
+    format!("{:.1}%", share * 100.0)
 }
 
 /// The stats of each group's waits.
@@ -265,3 +418,6 @@ fn label(run: &RunOf) -> String {
     };
     format!("{}: {key}", run.repository)
 }
+
+#[cfg(test)]
+mod tests;

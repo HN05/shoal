@@ -20,6 +20,7 @@ fn command(state: State) -> Work {
         run: None,
         estimate: Some(8 * GIB),
         peak: 12 * GIB,
+        cpu: None,
         runs_for: Some(Duration::from_secs(600)),
         started_at: UnixTime::EPOCH,
         pooled: false,
@@ -28,6 +29,7 @@ fn command(state: State) -> Work {
         arrival,
         state,
         started: true,
+        ran: Duration::ZERO,
         estimate: JobCost::counted_at(8 * GIB).estimate,
         may_use: None,
         after_stop: false,
@@ -65,7 +67,7 @@ fn idle_machine() -> Machine {
     };
     let estimator = Estimator::new(Estimates::Recorded, HashMap::new());
     let memory = (memory, Outside::default());
-    Machine::new(memory, Vec::new(), estimator, UnixTime::EPOCH)
+    Machine::new(memory, None, Vec::new(), estimator, UnixTime::EPOCH)
 }
 
 #[test]

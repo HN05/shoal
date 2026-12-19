@@ -1,7 +1,7 @@
 //! The simulated machine a replay runs: the work that waits and runs, and
 //! one admission pass per step through the daemon's own ranking and
-//! admission.
-use std::collections::{HashMap, VecDeque};
+//! admission, after which the running work shares the cores for the step.
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
 
 use shoal_ids::{
@@ -16,8 +16,8 @@ use shoal_schedule::{
 };
 
 use super::estimator::{Ended, Estimator};
-use super::report::Tallies;
-use super::{Arrival, Memory, Outside, Report, band, ranked, reason};
+use super::report::{Shares, Tallies};
+use super::{Arrival, Cpu, Memory, Outside, Report, band, ranked, reason};
 use crate::capacity::{self, Activity, Footprint, HostSample, JobCost, MachineCap, MemoryState};
 use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
@@ -31,6 +31,7 @@ use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration};
 use pool::Claim;
 pub(super) use pool::{Bidding, PooledEvent};
 
+mod cpu;
 mod outside;
 mod pool;
 mod protection;
@@ -46,10 +47,11 @@ enum State {
         since: UnixTime,
         resumes: Option<Resume>,
     },
-    /// It runs since `since`, until `ends` where it ends.
+    /// It runs since `since`, with `left` of its recorded run to go; none
+    /// where it runs until the replay ends.
     Running {
         since: UnixTime,
-        ends: Option<UnixTime>,
+        left: Option<Duration>,
     },
     /// It ran whole from `since` until `ended`.
     Done { since: UnixTime, ended: UnixTime },
@@ -83,6 +85,9 @@ struct Work {
     state: State,
     /// Whether it has started, which a later pause or stop leaves as it is.
     started: bool,
+    /// How long it has run since it last started from its beginning, its
+    /// pauses left out.
+    ran: Duration,
     /// What admission counts it at, none while its estimate is unknown,
     /// as it last joined the queue.
     estimate: Option<Estimate>,
@@ -199,11 +204,11 @@ impl Work {
         }
     }
 
-    /// When the build ends, as the timeline predicts it at `now` with its
-    /// estimate counted at no more than `cap`, none for other work and for
-    /// a build that does not run.
-    fn running_build(&self, now: UnixTime, cap: MachineCap) -> Option<timeline::Running> {
-        let State::Running { ends, .. } = self.state else {
+    /// When the build ends, as the timeline predicts it with its estimate
+    /// counted at no more than `cap`, none for other work and for a build
+    /// that does not run.
+    fn running_build(&self, cap: MachineCap) -> Option<timeline::Running> {
+        let State::Running { left, .. } = self.state else {
             return None;
         };
         let build = self.measured() || self.arrival.kind == WaitKind::Job;
@@ -214,8 +219,79 @@ impl Work {
         build.then(|| timeline::Running {
             margin: capacity::unused_margin(expected, margin, self.arrival.peak),
             holds: expected.max(self.arrival.peak),
-            ends_in: ends.map(|ends| ends.duration_since(now)),
+            ends_in: left,
         })
+    }
+
+    /// The millicores it demands at its point in its run, while it runs:
+    /// an agent `agent_millicores`, and a run what its curve recorded there.
+    /// A run without a curve loads nothing the store knows of.
+    fn demand(&self, agent_millicores: u64) -> u64 {
+        let State::Running { left, .. } = self.state else {
+            return 0;
+        };
+        if self.agent() {
+            return agent_millicores;
+        }
+        let (Some(cpu), Some(runs_for)) = (&self.arrival.cpu, self.arrival.runs_for) else {
+            return 0;
+        };
+        let progress = runs_for.saturating_sub(left.unwrap_or_default());
+        u64::from(cpu.at(progress))
+    }
+
+    /// The millicores it needs to run at its recorded pace: an agent's
+    /// `agent_millicores`, a run's mean, or a core for a run without a
+    /// curve.
+    fn cpu_need(&self, agent_millicores: u64) -> u64 {
+        match (&self.arrival.cpu, self.agent()) {
+            (_, true) => agent_millicores,
+            (Some(cpu), false) => u64::from(cpu.mean()),
+            (None, false) => 1000,
+        }
+    }
+
+    /// Whether the CPU's share slows it: a run with a curve. An agent's end
+    /// comes from its recorded stop, and a run without a curve takes its
+    /// recorded duration.
+    fn slows(&self) -> bool {
+        !self.agent() && self.arrival.cpu.is_some()
+    }
+
+    /// Run it through `step` at `share` of its recorded pace.
+    fn progress(&mut self, step: Duration, share: f64) {
+        let State::Running { since, left } = self.state else {
+            return;
+        };
+        let Some(left) = left else {
+            self.ran += step;
+            return;
+        };
+        let slowed = share < 1.0;
+        let done = match slowed {
+            true => step.mul_f64(share),
+            false => step,
+        }
+        .min(left);
+        let took = match slowed {
+            true => done.div_f64(share),
+            false => done,
+        };
+        self.ran += took.min(step);
+        self.state = State::Running {
+            since,
+            left: Some(left - done),
+        };
+    }
+
+    /// How many times its recorded duration it took to run, its waits and
+    /// pauses left out.
+    fn slowdown(&self) -> Option<f64> {
+        let recorded = self
+            .arrival
+            .runs_for
+            .filter(|runs_for| !runs_for.is_zero())?;
+        Some(self.ran.as_secs_f64() / recorded.as_secs_f64())
     }
 
     /// How long it has run at `now`, while it runs.
@@ -353,6 +429,11 @@ impl Work {
 pub(super) struct Machine {
     pub(super) now: UnixTime,
     memory: Memory,
+    /// None for a machine whose work runs for its recorded durations and
+    /// whose admission reads no CPU.
+    cores: Option<cpu::Cores>,
+    /// The levels the daemon's defaults set.
+    overload: Overload,
     outside: outside::Followed,
     /// The work that has yet to arrive, the earliest first.
     ahead: VecDeque<Arrival>,
@@ -375,6 +456,7 @@ struct Pass {
 impl Machine {
     pub(super) fn new(
         (memory, outside): (Memory, Outside),
+        cpu: Option<Cpu>,
         arrivals: Vec<Arrival>,
         estimator: Estimator,
         start: UnixTime,
@@ -382,13 +464,15 @@ impl Machine {
         Self {
             now: start,
             memory,
+            cores: cpu.map(cpu::Cores::new),
+            overload: Overload::default(),
             outside: outside::Followed::new(outside),
             ahead: arrivals.into(),
             work: Vec::new(),
             pooled_events: Vec::new(),
             spaces: HashMap::new(),
             estimator,
-            tallies: Tallies::new(start),
+            tallies: Tallies::new(start, cpu.is_some()),
         }
     }
 
@@ -399,7 +483,7 @@ impl Machine {
         self.ahead.is_empty()
             && (self.work.iter()).all(|work| match work.state {
                 State::Waiting { .. } => false,
-                State::Running { ends, .. } => ends.is_none(),
+                State::Running { left, .. } => left.is_none(),
                 State::Done { .. } => true,
             })
             && !self.outside_changes_beside_work()
@@ -422,6 +506,7 @@ impl Machine {
         let pass = self.pass(scheduler);
         self.account(&pass, step);
         self.apply(pass);
+        self.advance(step);
         self.now = self.now + step;
     }
 
@@ -430,7 +515,14 @@ impl Machine {
             .filter(|work| !work.started && !work.pooled)
             .count()
             + self.ahead.len();
-        self.tallies.report(self.now, unstarted)
+        let without_curve = match self.cores {
+            Some(_) => (self.work.iter().map(|work| &work.arrival))
+                .chain(&self.ahead)
+                .filter(|arrival| !arrival.pooled && arrival.without_curve())
+                .count(),
+            None => 0,
+        };
+        self.tallies.report(self.now, (unstarted, without_curve))
     }
 
     /// Let the work whose time has come join the queue.
@@ -462,6 +554,7 @@ impl Machine {
             arrival,
             state: State::queued(since),
             started: false,
+            ran: Duration::ZERO,
             after_stop: false,
             pooled: claim.is_some(),
             claim,
@@ -470,12 +563,13 @@ impl Machine {
 
     /// End the runs whose time has come, each a whole run of its key.
     fn finish(&mut self) {
+        let paced = self.cores.is_some();
         for work in &mut self.work {
             if let State::Running {
                 since,
-                ends: Some(ends),
+                left: Some(left),
             } = work.state
-                && ends <= self.now
+                && left.is_zero()
             {
                 work.state = State::Done {
                     since,
@@ -485,6 +579,10 @@ impl Machine {
                 if work.pooled {
                     let ended = PooledEvent::Ended(self.now);
                     self.pooled_events.push((work.arrival.id.clone(), ended));
+                } else {
+                    let slowdown = (paced && work.slows()).then(|| work.slowdown()).flatten();
+                    let span = (work.arrival.at, self.now);
+                    self.tallies.ended(work.arrival.kind, span, slowdown);
                 }
                 let ran = (self.now, self.now.duration_since(since));
                 (self.estimator).ended(&work.arrival, work.admitted_at(), ran, Ended::Whole);
@@ -506,6 +604,51 @@ impl Machine {
                 self.tallies.stops += 1;
             }
         }
+    }
+
+    /// Run the running work through `step`, each run with a curve at the
+    /// share of its demand the cores give, and count what it used.
+    fn advance(&mut self, step: Duration) {
+        let demands = self.demands();
+        let demand = demands.iter().sum();
+        let share = (self.cores.as_ref()).map_or(1.0, |cores| cores.share(demand));
+        self.count_usage(step, &demands, share);
+        for work in &mut self.work {
+            work.progress(step, if work.slows() { share } else { 1.0 });
+        }
+        if let Some(cores) = &mut self.cores {
+            cores.record((self.now, step), demand, &self.overload);
+        }
+    }
+
+    /// The millicores each piece of work demands of the cores.
+    fn demands(&self) -> Vec<u64> {
+        let agent = (self.cores.as_ref()).map_or(0, cpu::Cores::agent_millicores);
+        self.work.iter().map(|work| work.demand(agent)).collect()
+    }
+
+    /// Count what the running work used of the cores and memory over
+    /// `step`: each piece `share` of its entry in `demands`, and the peak
+    /// it holds.
+    fn count_usage(&mut self, step: Duration, demands: &[u64], share: f64) {
+        let capacity = self.cores.as_ref().map(cpu::Cores::capacity);
+        let shares = |millicores: u64, bytes: u64| Shares {
+            cpu: capacity.map(|capacity| millicores as f64 * share / capacity.max(1) as f64),
+            memory: bytes as f64 / self.memory.work.max(1) as f64,
+        };
+        let mut by_kind: BTreeMap<WaitKind, (u64, u64)> = BTreeMap::new();
+        for (work, demand) in self.work.iter().zip(demands) {
+            if matches!(work.state, State::Running { .. }) {
+                let used = by_kind.entry(work.arrival.kind).or_default();
+                *used = (used.0 + demand, used.1 + work.arrival.peak);
+            }
+        }
+        let demand = demands.iter().sum();
+        let overall = shares(demand, self.in_use());
+        let by_kind = (by_kind.into_iter())
+            .map(|(kind, (demand, bytes))| (kind, shares(demand, bytes)))
+            .collect();
+        self.tallies.used(self.now, step, overall, by_kind);
     }
 
     /// One admission pass over the waiting work, ranked by `scheduler`.
@@ -642,9 +785,9 @@ impl Machine {
             .map(|activity| cap.activity(activity))
             .collect();
         let sample = self.sample();
-        let overload = Overload::default();
+        let overload = &self.overload;
         let counted = || capacity::Agents::count(activities.iter().copied());
-        let room = capacity::room(&sample, counted(), &overload);
+        let room = capacity::room(&sample, counted(), overload);
         let running = |kind: fn(&Work) -> bool| {
             (self.work.iter())
                 .filter(|work| kind(work) && work.running_for(self.now).is_some())
@@ -654,20 +797,21 @@ impl Machine {
         Limits {
             jobs: JobLimits {
                 running: (running(|work| work.arrival.kind == WaitKind::Job) + claimed_jobs) as u32,
+                cpu: (self.cores.as_ref()).map(|cores| cores.reading(overload)),
                 ..JobLimits::default()
             },
             givers: self.givers(stops),
             cap,
             margin_pool: counted().margin_reserve,
-            budget: capacity::budget(&sample, counted(), &overload),
+            budget: capacity::budget(&sample, counted(), overload),
             timeline: Timeline {
                 now: self.now,
                 running: (self.work.iter())
-                    .filter_map(|work| work.running_build(self.now, cap))
+                    .filter_map(|work| work.running_build(cap))
                     .collect(),
                 swap: 0,
             },
-            ..Limits::new(room, capacity::measured_room(&sample, counted(), &overload))
+            ..Limits::new(room, capacity::measured_room(&sample, counted(), overload))
         }
     }
 
@@ -704,7 +848,7 @@ impl Machine {
                     return None;
                 };
                 let work = self.work.iter().find(|work| work.arrival.id == *id)?;
-                let running = work.running_build(self.now, self.cap())?;
+                let running = work.running_build(self.cap())?;
                 let beside_margin = running.holds - running.margin;
                 Some(Giver {
                     margin: running.margin,
@@ -742,6 +886,10 @@ impl Machine {
         let held = &pass.admission.held;
         let admitted = &pass.admission.admitted;
         let mut memory_waits = false;
+        let free = self.memory.work.saturating_sub(self.in_use());
+        let agent = (self.cores.as_ref()).map_or(0, cpu::Cores::agent_millicores);
+        let demand: u64 = self.demands().iter().sum();
+        let idle_cpu = (self.cores.as_ref()).map(|cores| cores.capacity().saturating_sub(demand));
         let counted = |work: &&Work| work.admissible() && !work.resuming() && !work.pooled;
         for work in self.work.iter().filter(counted) {
             let id = &work.arrival.id;
@@ -751,9 +899,13 @@ impl Machine {
             let reason = reason(held.get(id));
             memory_waits |= reason == WaitReason::Memory;
             self.tallies.held(reason, step);
+            let room = (
+                idle_cpu.map(|idle| idle >= work.cpu_need(agent)),
+                free >= work.expected().unwrap_or(work.arrival.peak),
+            );
+            self.tallies.waited_with_room(work.arrival.kind, step, room);
         }
         if memory_waits {
-            let free = self.memory.work.saturating_sub(self.in_use());
             self.tallies.idle(free, step);
         }
     }
@@ -817,15 +969,15 @@ impl Machine {
         let State::Waiting { since, resumes } = work.state else {
             return;
         };
-        let runs_for = match resumes {
+        let left = match resumes {
             Some(Resume::Paused(left)) => Some(left),
             Some(Resume::Restored(left)) => left,
-            None => work.arrival.runs_for,
+            None => {
+                work.ran = Duration::ZERO;
+                work.arrival.runs_for
+            }
         };
-        work.state = State::Running {
-            since: now,
-            ends: runs_for.map(|runs_for| now + runs_for),
-        };
+        work.state = State::Running { since: now, left };
         work.after_stop = false;
         work.claim = None;
         if may_use.is_some() {
@@ -854,10 +1006,10 @@ impl Machine {
         let Some(work) = self.find(id) else {
             return;
         };
-        let State::Running { ends, .. } = work.state else {
+        let State::Running { left, .. } = work.state else {
             return;
         };
-        let left = ends.map_or(Duration::ZERO, |ends| ends.duration_since(now));
+        let left = left.unwrap_or_default();
         work.state = State::Waiting {
             since: now,
             resumes: Some(Resume::Paused(left)),

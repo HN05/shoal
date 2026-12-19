@@ -1,6 +1,7 @@
 //! A replay of recorded work through the queue's ranking and admission, over
 //! a simulated clock and a machine whose memory the work's recorded peaks
-//! fill, which measures a policy against the work a machine ran.
+//! fill and whose cores its recorded CPU loads, which measures a policy
+//! against the work a machine ran.
 //! `docs/design/queue.md` says what it models.
 use std::{collections::HashMap, time::Duration};
 
@@ -17,6 +18,7 @@ use shoal_schedule::{ranking::Ranking, scheduler::Scheduler};
 use super::waits::{WaitKind, WaitReason};
 use crate::outside_memory::Origin;
 
+mod cpu_curve;
 mod estimator;
 mod machine;
 pub mod network;
@@ -24,7 +26,10 @@ pub mod recording;
 pub mod report;
 mod seeds;
 
-pub use report::{KeyStops, ProtectionStops, Report, Stats, Waits};
+pub use cpu_curve::CpuCurve;
+pub use report::{
+    Grouped, KeyStops, ProtectionStops, Ratios, Report, Room, Series, Shares, Stats, Usage, Waits,
+};
 
 /// How far the simulated clock moves between admission passes: within the
 /// stagger, so a pass sees each start the stagger lets through.
@@ -38,6 +43,9 @@ pub const HORIZON: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 #[derive(Debug, Clone)]
 pub struct Recording {
     pub memory: Memory,
+    /// None for a machine whose work runs for its recorded durations and
+    /// whose admission reads no CPU.
+    pub cpu: Option<Cpu>,
     pub arrivals: Vec<Arrival>,
     /// What the runs that ended before the first arrival tell each
     /// repository's estimates.
@@ -54,6 +62,15 @@ pub struct Memory {
     /// The bytes of running work and growth outside it past which memory
     /// is critical, and protection stops work.
     pub critical: u64,
+}
+
+/// The CPU of the simulated machine, which the store does not record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cpu {
+    pub cores: u32,
+    /// The thousandths of a core each running agent loads it with, since
+    /// no record keeps an agent's CPU.
+    pub agent_millicores: u32,
 }
 
 /// What memory outside Shoal's work did on the machine.
@@ -96,6 +113,9 @@ pub struct Arrival {
     pub estimate: Option<u64>,
     /// The bytes it holds once it runs.
     pub peak: u64,
+    /// The CPU a CI job, command or seed build used over its recorded run,
+    /// none for an agent and for a run whose curve read no CPU.
+    pub cpu: Option<CpuCurve>,
     /// How long it runs once it starts; none until the replay ends, as for
     /// an agent whose end the store does not hold.
     pub runs_for: Option<Duration>,
@@ -103,6 +123,18 @@ pub struct Arrival {
     pub started_at: UnixTime,
     /// Whether that machine claimed it from the hub's pool.
     pub pooled: bool,
+}
+
+impl Arrival {
+    /// Whether it is a CI job, command or seed build whose curve read no
+    /// CPU, which runs for its recorded duration.
+    fn without_curve(&self) -> bool {
+        let run = matches!(
+            self.kind,
+            WaitKind::Job | WaitKind::Command | WaitKind::SeedBuild
+        );
+        run && self.cpu.is_none()
+    }
 }
 
 /// The key of a repository's runs, which one estimate reads.
@@ -124,7 +156,7 @@ pub fn replay(recording: &Recording, horizon: Duration, estimates: Estimates) ->
     let last = arrivals.last().map_or(first, |arrival| arrival.at);
     let estimator = estimator::Estimator::new(estimates, recording.history.clone());
     let memory = (recording.memory, recording.outside.clone());
-    let mut machine = machine::Machine::new(memory, arrivals, estimator, first);
+    let mut machine = machine::Machine::new(memory, recording.cpu, arrivals, estimator, first);
     while !machine.settled() && machine.now <= last + horizon {
         machine.step(&Ranking, STEP);
     }
