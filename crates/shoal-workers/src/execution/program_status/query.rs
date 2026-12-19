@@ -5,13 +5,10 @@
 use std::{
     fs::File,
     io::{Read as _, Write as _},
-    os::fd::AsFd,
     time::{Duration, Instant},
 };
 
 use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios};
-
-use crate::readiness::readable_within;
 
 const QUERY: &[u8] = b"\x1b]7501;?\x1b\\\x1b[c";
 /// How a terminal's reply to the protocol's query starts.
@@ -19,12 +16,19 @@ const PROTOCOL_REPLY: &[u8] = b"\x1b]7501;?";
 /// How a primary device attributes reply starts, before its parameters and
 /// final `c`.
 const ATTRIBUTES_REPLY: &[u8] = b"\x1b[?";
+/// The longest a terminal's read timer waits: 255 tenths of a second.
+pub(super) const LONGEST_LIMIT: Duration = Duration::from_millis(25_500);
 
-/// Whether `terminal` reads the protocol, by its replies within `limit`,
-/// which guards only against a terminal that answers neither request.
-/// Input typed meanwhile is read with the replies and lost.
+/// Whether `terminal` reads the protocol, by its replies within `limit`.
+/// `limit`, at most [`LONGEST_LIMIT`], guards only against a terminal that
+/// answers neither request. Input typed meanwhile is read with the replies
+/// and lost.
 pub(super) fn reads_protocol(terminal: &File, limit: Duration) -> bool {
-    let Some(_quiet) = Quiet::enter(terminal) else {
+    debug_assert!(
+        limit <= LONGEST_LIMIT,
+        "{limit:?} exceeds a terminal's read timer"
+    );
+    let Some(quiet) = Quiet::enter(terminal) else {
         return false;
     };
     if (&*terminal).write_all(QUERY).is_err() {
@@ -39,11 +43,8 @@ pub(super) fn reads_protocol(terminal: &File, limit: Duration) -> bool {
         let Some(left) = deadline.checked_duration_since(Instant::now()) else {
             break;
         };
-        if !readable_within(terminal.as_fd(), left) {
-            break;
-        }
         let mut read = [0; 256];
-        match (&*terminal).read(&mut read) {
+        match quiet.read_within(&mut read, left) {
             Ok(0) => break,
             Ok(count) => replies.extend_from_slice(&read[..count]),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
@@ -91,6 +92,7 @@ fn contains(bytes: &[u8], wanted: &[u8]) -> bool {
 /// they arrive and never shown; restored when dropped.
 struct Quiet<'a> {
     terminal: &'a File,
+    settings: Termios,
     previous: Termios,
 }
 
@@ -104,8 +106,31 @@ impl<'a> Quiet<'a> {
         quiet.special_codes[SpecialCodeIndex::VMIN] = 0;
         quiet.special_codes[SpecialCodeIndex::VTIME] = 0;
         rustix::termios::tcsetattr(terminal, OptionalActions::Now, &quiet).ok()?;
-        Some(Self { terminal, previous })
+        Some(Self {
+            terminal,
+            settings: quiet,
+            previous,
+        })
     }
+
+    /// Read what the terminal has, waiting up to `wait` for its first byte;
+    /// nothing read means the wait passed or the terminal closed.
+    ///
+    /// The terminal's own read timer waits, not `poll`: macOS's `poll`
+    /// does not support devices, so `/dev/tty` looks readable before the
+    /// replies arrive.
+    fn read_within(&self, read: &mut [u8], wait: Duration) -> std::io::Result<usize> {
+        let mut timed = self.settings.clone();
+        timed.special_codes[SpecialCodeIndex::VTIME] = tenths_of_a_second(wait);
+        rustix::termios::tcsetattr(self.terminal, OptionalActions::Now, &timed)?;
+        (&*self.terminal).read(read)
+    }
+}
+
+/// `wait` rounded up to the tenths of a second a terminal's read timer
+/// counts, at most [`LONGEST_LIMIT`].
+fn tenths_of_a_second(wait: Duration) -> u8 {
+    u8::try_from(wait.as_millis().div_ceil(100)).unwrap_or(u8::MAX)
 }
 
 impl Drop for Quiet<'_> {

@@ -107,36 +107,77 @@ fn a_clean_exit_clears_the_turn_and_keeps_shoals_own_report() {
     assert_eq!(exit_report(&done, 0), None);
 }
 
+/// What Rex 1.0.1 answers to the query.
+const REX_PROTOCOL_REPLY: &[u8] =
+    b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
+const REX_ATTRIBUTES_REPLY: &[u8] = b"\x1b[?62;22c";
+
 /// Query a terminal that answers the query with `replies`, written once
 /// the query arrived.
 fn queried(replies: &[&[u8]]) -> bool {
     let (device, mut controller) = crate::execution::tests::terminal::pair();
     let querying = std::thread::spawn(move || {
         // A hang guard: every reply ends with the attributes reply.
-        query::reads_protocol(&device, Duration::from_secs(60))
+        query::reads_protocol(&device, query::LONGEST_LIMIT)
     });
-    let mut query = [0; 64];
-    let mut read = 0;
-    while !query[..read].ends_with(b"\x1b[c") {
-        read += controller.read(&mut query[read..]).unwrap();
-    }
+    await_query(&mut controller);
     for reply in replies {
         controller.write_all(reply).unwrap();
     }
     querying.join().unwrap()
 }
 
+/// Read from `controller` until the query's last request arrives.
+fn await_query(controller: &mut std::fs::File) {
+    let mut query = [0; 64];
+    let mut read = 0;
+    while !query[..read].ends_with(b"\x1b[c") {
+        read += controller.read(&mut query[read..]).unwrap();
+    }
+}
+
+/// What `device` holds that nobody read, which its next reader would get.
+fn unread(device: &std::fs::File) -> Vec<u8> {
+    let mut settings = rustix::termios::tcgetattr(device).unwrap();
+    (settings.local_modes).remove(rustix::termios::LocalModes::ICANON);
+    settings.special_codes[rustix::termios::SpecialCodeIndex::VMIN] = 0;
+    settings.special_codes[rustix::termios::SpecialCodeIndex::VTIME] = 0;
+    rustix::termios::tcsetattr(device, rustix::termios::OptionalActions::Now, &settings).unwrap();
+    let mut unread = Vec::new();
+    let mut read = [0; 256];
+    loop {
+        match (&*device).read(&mut read).unwrap() {
+            0 => return unread,
+            count => unread.extend_from_slice(&read[..count]),
+        }
+    }
+}
+
 #[test]
 fn a_terminal_that_answers_the_query_reads_the_protocol() {
-    assert!(queried(&[
-        b"\x1b]7501;?:states=idle,working\x1b\\",
-        b"\x1b[?62;22c"
-    ]));
+    assert!(queried(&[REX_PROTOCOL_REPLY, REX_ATTRIBUTES_REPLY]));
 }
 
 #[test]
 fn a_terminal_that_answers_only_the_attributes_request_does_not() {
     assert!(!queried(&[b"typed", b"\x1b[?1;2c"]));
+}
+
+#[test]
+fn replies_after_a_pause_are_read_before_the_agent_starts() {
+    let (device, mut controller) = crate::execution::tests::terminal::pair();
+    let querying = std::thread::spawn(move || {
+        let reads = query::reads_protocol(&device, query::LONGEST_LIMIT);
+        (reads, device)
+    });
+    await_query(&mut controller);
+    for reply in [REX_PROTOCOL_REPLY, REX_ATTRIBUTES_REPLY] {
+        std::thread::sleep(Duration::from_millis(300));
+        controller.write_all(reply).unwrap();
+    }
+    let (reads, device) = querying.join().unwrap();
+    assert!(reads);
+    assert_eq!(String::from_utf8_lossy(&unread(&device)), "");
 }
 
 #[test]
