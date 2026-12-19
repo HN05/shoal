@@ -1,6 +1,7 @@
 ---A client: the generated methods bound to one transport, each a request
 ---through a callback or inside `shoal.async`, with the client's shared
 ---subscriptions, selector resolution and actions.
+local actions = require("shoal.actions")
 local async = require("shoal.async")
 local errors = require("shoal.errors")
 local events = require("shoal.events")
@@ -228,7 +229,7 @@ end
 local client = {}
 
 ---The subjects the library adds to the generated ones.
-local ADDED = { "subscriptions", "selectors" }
+local ADDED = { "subscriptions", "selectors", "inbox" }
 
 ---The name of each table of functions a client has, such as `spaces`.
 ---@return string[]
@@ -272,6 +273,7 @@ function client.new(options)
     subscriptions.install(self)
     events.install(self)
     selectors.install(self)
+    actions.install(self)
     return self
 end
 
