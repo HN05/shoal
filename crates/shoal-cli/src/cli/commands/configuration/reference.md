@@ -1505,7 +1505,7 @@ cmd = ["scripts/run-app.sh"]
 viewer = ["serve-sim", "--port", "{port}", "{udid}"]  # Optional: the default; false turns it off
 ```
 
-Names follow port names, except the names of `shoal demo` subcommands.
+Names follow port names.
 
 - `preset` says how the demo reaches you. `ports` and `open` replace the
   preset's parts.

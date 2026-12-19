@@ -280,10 +280,6 @@ pub fn last_lines(screen: &str, count: usize) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// The `shoal demo` subcommands, which `shoal demo NAME` could not tell
-/// apart from a demo of that name.
-const RESERVED: &[&str] = &["ls", "screen", "send", "start", "stop"];
-
 pub fn validate(demos: &BTreeMap<String, Demo>) -> Result<()> {
     for (name, demo) in demos {
         validate_name(name).with_context(|| format!("invalid configured demo name: {name}"))?;
@@ -294,12 +290,7 @@ pub fn validate(demos: &BTreeMap<String, Demo>) -> Result<()> {
 }
 
 pub fn validate_name(name: &str) -> Result<()> {
-    crate::validate::lowercase_name("demo", name)?;
-    ensure!(
-        !RESERVED.contains(&name),
-        "{name} is a shoal demo subcommand"
-    );
-    Ok(())
+    crate::validate::lowercase_name("demo", name)
 }
 
 impl Demo {

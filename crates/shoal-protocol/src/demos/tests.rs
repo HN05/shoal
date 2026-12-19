@@ -12,11 +12,10 @@ fn demo(cmd: &[&str]) -> Demo {
 }
 
 #[test]
-fn names_follow_port_names_and_leave_subcommands_alone() {
+fn names_follow_port_names_including_subcommand_names() {
     assert!(validate_name("web").is_ok());
     assert!(validate_name("Web").is_err());
-    assert!(validate_name("ls").is_err());
-    assert!(validate_name("start").is_err());
+    assert!(validate_name("open").is_ok());
 }
 
 #[test]
