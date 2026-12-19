@@ -274,15 +274,34 @@ pub trait Executions: Send + Sync {
     fn space_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Run `command` at `place` as a tracked execution that outlives the
-    /// daemon, and the service it runs as, returning the execution's ID.
-    /// `files` names the log its output goes to, and the fifo of the
-    /// jobserver its wrapper holds, where it runs under one.
+    /// daemon, and the service it runs as, under the wrapper `wrapper`
+    /// describes, returning the execution's ID.
     fn launch_job_command<'a>(
         &'a self,
         place: &'a JobPlace,
-        files: (PathBuf, Option<PathBuf>),
+        wrapper: JobWrapper,
         command: JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>>;
+}
+
+/// What the wrapper of a job's runner holds for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobWrapper {
+    /// The log the runner's output goes to.
+    pub log: PathBuf,
+    /// The fifo of the jobserver the job runs under, if any.
+    pub jobserver: Option<PathBuf>,
+    /// The container runtime's API it serves the runner of a job that runs
+    /// in containers.
+    pub engine: Option<JobEngine>,
+}
+
+/// The socket a job's wrapper serves its runner the container runtime's API
+/// on, and the runtime's own socket it forwards each request to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobEngine {
+    pub socket: PathBuf,
+    pub upstream: PathBuf,
 }
 
 /// Where a claimed job's runner runs: the space the job runs in, a

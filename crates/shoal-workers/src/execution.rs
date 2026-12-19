@@ -8,6 +8,7 @@ mod completion;
 mod containers;
 mod curve_reads;
 mod demo;
+mod engine_proxy;
 mod input;
 mod job_tokens;
 mod jobs;
@@ -38,6 +39,7 @@ pub use admission::CommandRun;
 use admission::{Admission, AfterStop};
 pub use cancellation::{cancel, cancellation};
 pub use completion::SetupVerificationFailure;
+pub use engine_proxy::EngineProxy;
 use launch::{run_taken_over, run_tracked};
 use mode::Mode;
 pub use restore::{RestoreFrom, Restored, resolve_trusted};
@@ -172,21 +174,25 @@ async fn release_unstarted(
 /// The background half of a detached launch: an ordinary tracked wrapper whose
 /// child reads `/dev/null` and writes `log`, or, for an agent that speaks
 /// ACP, talks to the wrapper, which starts its session as the file `acp`
-/// says. A CI job runs under a jobserver at `jobserver` where one is named.
-/// It stays alive as the execution's wrapper, so stop requests, removal,
-/// and recovery see a connected command.
+/// says. A CI job runs under a jobserver at `jobserver` where one is named,
+/// and its runner reaches its container runtime through `engine` where one
+/// is named. It stays alive as the execution's wrapper, so stop requests,
+/// removal, and recovery see a connected command.
 pub async fn run_detached_wrapper(
     caller: Caller<'_>,
-    workspace: SpaceSelector,
+    workspace: SpaceId,
     log: PathBuf,
     command: Vec<OsString>,
     agent: Option<TrackedAgent>,
     (job, restores, acp): (bool, Vec<ExecutionId>, Option<PathBuf>),
-    jobserver: Option<PathBuf>,
+    (jobserver, engine): (Option<PathBuf>, Option<EngineProxy>),
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
     let acp = acp.as_deref().map(acp::Opening::take).transpose()?;
     let jobserver = jobserver.as_deref().map(jobs::Jobs::at).transpose()?;
+    let _engine =
+        (engine.map(|engine| engine_proxy::serve(caller.paths, &workspace, engine))).transpose()?;
+    let workspace = SpaceSelector::Id(workspace);
     let mode = Mode::Detached {
         log,
         job,

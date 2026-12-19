@@ -382,6 +382,13 @@ pub struct DetachedArgs {
     /// The fifo of the CI job's jobserver, which the wrapper makes.
     #[arg(long, requires = "job")]
     pub jobserver: Option<PathBuf>,
+    /// The socket the wrapper serves the CI job's runner the container
+    /// runtime's API on.
+    #[arg(long, requires_all = ["job", "engine_upstream"])]
+    pub engine_socket: Option<PathBuf>,
+    /// The runtime's own socket, where the wrapper forwards the API.
+    #[arg(long, requires = "engine_socket")]
+    pub engine_upstream: Option<PathBuf>,
     /// The executions whose saved agents and commands its agent takes once
     /// it starts.
     #[arg(long)]

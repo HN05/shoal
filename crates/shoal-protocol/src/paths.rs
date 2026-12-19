@@ -14,7 +14,7 @@ pub const SESSION_LOG: &str = "log";
 pub const ACP_SESSIONS: &str = "acp-sessions";
 
 /// macOS limits `sun_path`; it is the more restrictive supported platform.
-const MAX_SOCKET_PATH_LEN: usize = 104;
+pub const MAX_SOCKET_PATH_LEN: usize = 104;
 
 #[derive(Debug, Clone)]
 pub struct Paths {

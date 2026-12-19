@@ -6003,6 +6003,7 @@ dependencies = [
  "shoal-core",
  "shoal-curves",
  "shoal-daemon",
+ "shoal-engine-proxy",
  "shoal-forge-types",
  "shoal-git",
  "shoal-http",

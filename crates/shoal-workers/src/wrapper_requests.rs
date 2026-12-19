@@ -91,6 +91,7 @@ async fn send_direct(paths: &CommandPaths, method: AgentMethod) -> Result<()> {
         | AgentMethod::ReportUpstreamReset { .. }
         | AgentMethod::ReportUpstreamLimit { .. }
         | AgentMethod::ReportUpstreamAnswered { .. }
+        | AgentMethod::ReportJobContainers { .. }
         | AgentMethod::ReportTurnFailure {
             execution: Some(_), ..
         }

@@ -377,11 +377,15 @@ fn detached_round_trips_literal_arguments_and_globals() {
         // session from a file.
         let opening = Path::new("/state/agent opening.json");
         let fifo = Path::new("/tmp/job dir/jobserver");
-        for (agent, (job, jobserver), acp) in [
-            (None, (true, Some(fifo)), None),
-            (None, (true, None), None),
-            (Some(&happy), (false, None), None),
-            (Some(&happy), (false, None), Some(opening)),
+        let engine = shoal_core::workers::EngineProxy {
+            socket: Path::new("/state/runner/job/engine.sock"),
+            upstream: Path::new("/run/user/1000/docker.sock"),
+        };
+        for (agent, (job, jobserver, engine), acp) in [
+            (None, (true, Some(fifo), Some(engine)), None),
+            (None, (true, None, None), None),
+            (Some(&happy), (false, None, None), None),
+            (Some(&happy), (false, None, None), Some(opening)),
         ] {
             let InternalCommand::Detached(DetachedArgs {
                 workspace,
@@ -393,6 +397,8 @@ fn detached_round_trips_literal_arguments_and_globals() {
                 new_session,
                 job: parsed_job,
                 jobserver: parsed_jobserver,
+                engine_socket,
+                engine_upstream,
                 restores: parsed_restores,
                 acp: parsed_acp,
                 command: parsed_command,
@@ -403,6 +409,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                     agent,
                     job,
                     jobserver,
+                    engine,
                     restores: &restores,
                     acp,
                     command: &command,
@@ -416,6 +423,11 @@ fn detached_round_trips_literal_arguments_and_globals() {
             assert_eq!(parsed_log, log);
             assert_eq!(parsed_job, job);
             assert_eq!(parsed_jobserver.as_deref(), jobserver);
+            assert_eq!(engine_socket.as_deref(), engine.map(|engine| engine.socket));
+            assert_eq!(
+                engine_upstream.as_deref(),
+                engine.map(|engine| engine.upstream)
+            );
             assert_eq!(parsed_restores, restores);
             assert_eq!(parsed_acp.as_deref(), acp);
             assert_eq!(

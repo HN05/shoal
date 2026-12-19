@@ -7,8 +7,8 @@ use shoal_protocol::{resources::ResourceLease, space_names::SpaceSelector};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::{
-    Fixture, LAUNCHED, admit_and_claim, admitted_jobs, claim_job, finish_ended_jobs,
-    fixture_inheriting, logged_stops, refresh_waiting_jobs,
+    Fixture, LAUNCHED, LAUNCHED_WRAPPERS, admit_and_claim, admitted_jobs, claim_job,
+    finish_ended_jobs, fixture_inheriting, logged_stops, refresh_waiting_jobs,
 };
 use crate::{
     daemon::{Manager, executions::ExecutionKind, runner_service::JobStop},
@@ -20,6 +20,7 @@ use crate::{
 /// containers.
 struct Runtime {
     _dir: tempfile::TempDir,
+    socket: std::path::PathBuf,
     environment: shoal_core::env::Environment,
 }
 
@@ -36,6 +37,7 @@ impl Runtime {
         let host = format!("unix://{}", socket.display());
         Self {
             _dir: dir,
+            socket,
             environment: [("DOCKER_HOST", host)].into_iter().collect(),
         }
     }
@@ -239,4 +241,37 @@ async fn a_docker_jobs_task_space_outlasts_its_entry_while_its_claim_runs() {
     drop(gate);
     claim.await.unwrap();
     LAUNCHED.lock().unwrap().remove(&space);
+}
+
+/// The runner reaches the runtime through the socket its wrapper serves,
+/// while the wrapper and the job's record keep the runtime's own socket,
+/// which removals list the job's containers on.
+#[tokio::test]
+async fn a_docker_job_s_runner_reaches_its_runtime_through_its_wrapper() {
+    let runtime = Runtime::serve();
+    let fixture = docker_job(&runtime, "").await;
+    let manager = &fixture.manager;
+    admit_and_claim(manager).await;
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    let space = claimed[0].space_id.clone();
+    let (command, _) = LAUNCHED.lock().unwrap().remove(&space).unwrap();
+    let wrapper = LAUNCHED_WRAPPERS.lock().unwrap().remove(&space).unwrap();
+
+    let socket = manager
+        .runner
+        .job_directory(&claimed[0].id)
+        .join("engine.sock");
+    let argv: Vec<_> = (command.argv.iter())
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let served = format!("DOCKER_HOST=unix://{}", socket.display());
+    assert!(argv.contains(&served), "{argv:?}");
+    let engine = shoal_runner::daemon::JobEngine {
+        socket,
+        upstream: runtime.socket.clone(),
+    };
+    assert_eq!(wrapper.engine, Some(engine));
+    let recorded = manager.runner.container_job_hosts().running;
+    let own = format!("unix://{}", runtime.socket.display());
+    assert_eq!(recorded, std::collections::BTreeSet::from([own]));
 }

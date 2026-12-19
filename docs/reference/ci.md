@@ -580,7 +580,10 @@ the runner. The runner's next pass removes what a crash left: the containers of
 this daemon's jobs that no claim holds. Shoal removes a job's containers through
 the API that started them, also after `machine.containers.runtime` or the
 Docker context changes, and retries a removal while that API does not
-answer.
+answer. forgejo-runner reaches that API through a socket in the job's
+directory, which records what each create makes before the runtime makes it.
+So Shoal also removes the volumes and networks of containers that the runner
+deleted itself before it ended.
 
 The job runs in its own space, without a worktree, as
 [Run a job](#run-a-job) says.

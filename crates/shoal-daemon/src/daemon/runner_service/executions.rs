@@ -2,14 +2,13 @@
 //! process proof of whether it still runs, and stopping its processes.
 use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
-use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_runner::daemon::{JobPlace, Stops};
+use shoal_runner::daemon::{JobPlace, JobWrapper, Stops};
 
 use crate::{
     daemon::{
@@ -53,10 +52,10 @@ impl shoal_runner::daemon::Executions for Manager {
     fn launch_job_command<'a>(
         &'a self,
         place: &'a JobPlace,
-        files: (PathBuf, Option<PathBuf>),
+        wrapper: JobWrapper,
         command: JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>> {
-        Box::pin(Manager::launch_job_command(self, place, files, command))
+        Box::pin(Manager::launch_job_command(self, place, wrapper, command))
     }
 }
 
@@ -150,7 +149,7 @@ impl Manager {
     pub(super) async fn launch_job_command(
         &self,
         place: &JobPlace,
-        (log, jobserver): (PathBuf, Option<PathBuf>),
+        job: JobWrapper,
         command: JobCommand,
     ) -> Result<ExecutionId> {
         let space = self.spaces.space_by_id(&place.space).await?;
@@ -161,16 +160,21 @@ impl Manager {
         let env: Vec<(&str, String)> = (command.env.iter())
             .map(|(name, value)| (name.as_str(), value.clone()))
             .collect();
+        let engine = (job.engine.as_ref()).map(|engine| shoal_core::workers::EngineProxy {
+            socket: &engine.socket,
+            upstream: &engine.upstream,
+        });
         let wrapper = crate::execution::Wrapper {
             env: &env,
             job: true,
-            jobserver: jobserver.as_deref(),
+            jobserver: job.jobserver.as_deref(),
+            engine,
             ..Default::default()
         };
         let execution = crate::execution::launch_detached(
             &self.paths,
             &space,
-            log,
+            job.log,
             command.argv,
             &wrapper,
             None,
@@ -184,9 +188,9 @@ impl Manager {
     pub(super) async fn launch_job_command(
         &self,
         place: &JobPlace,
-        _files: (PathBuf, Option<PathBuf>),
+        wrapper: JobWrapper,
         command: JobCommand,
     ) -> Result<ExecutionId> {
-        super::tests::launch(self, &place.space, command).await
+        super::tests::launch_with(self, &place.space, wrapper, command).await
     }
 }

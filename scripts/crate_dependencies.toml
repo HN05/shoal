@@ -519,6 +519,7 @@ dependencies = [
     "shoal-client",
     "shoal-core",
     "shoal-curves",
+    "shoal-engine-proxy",
     "shoal-forge-types",
     "shoal-git",
     "shoal-http",

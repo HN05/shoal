@@ -29,13 +29,31 @@ use crate::{
 use shoal_forge::{RepoRequests, ci::runner::JobCommand, test_support::Server};
 use shoal_protocol::resources::ResourceRequest;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_runner::daemon::Workspaces as _;
+use shoal_runner::daemon::{JobWrapper, Workspaces as _};
 
 /// A test launch's command and the execution standing in for it.
 type Launched = (JobCommand, StartedExecution);
 
 /// Each test launch, by workspace.
 static LAUNCHED: LazyLock<Mutex<HashMap<SpaceId, Launched>>> = LazyLock::new(Default::default);
+
+/// What each job launch's wrapper holds, by workspace.
+static LAUNCHED_WRAPPERS: LazyLock<Mutex<HashMap<SpaceId, JobWrapper>>> =
+    LazyLock::new(Default::default);
+
+/// Record the job launch of `command` under `wrapper` in `space`.
+pub(super) async fn launch_with(
+    manager: &Manager,
+    space: &SpaceId,
+    wrapper: JobWrapper,
+    command: JobCommand,
+) -> anyhow::Result<ExecutionId> {
+    LAUNCHED_WRAPPERS
+        .lock()
+        .unwrap()
+        .insert(space.clone(), wrapper);
+    launch(manager, space, command).await
+}
 
 /// Record `command` as run in `workspace` by an execution the test ends.
 pub(super) async fn launch(

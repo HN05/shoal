@@ -43,6 +43,8 @@ pub struct Wrapper<'a> {
     pub job: bool,
     /// As [`Worker::Detached`]'s `jobserver`.
     pub jobserver: Option<&'a Path>,
+    /// As [`Worker::Detached`]'s `engine`.
+    pub engine: Option<crate::workers::EngineProxy<'a>>,
     pub restores: &'a [ExecutionId],
     /// As [`Worker::Detached`]'s `acp`.
     pub acp: Option<&'a Path>,
@@ -127,6 +129,7 @@ impl DetachedCommand {
                 agent,
                 job: wrapper.job,
                 jobserver: wrapper.jobserver,
+                engine: wrapper.engine,
                 restores: wrapper.restores,
                 acp: wrapper.acp,
                 command: &command,

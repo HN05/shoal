@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use shoal_core::{
     config::{Runner as RunnerSettings, presets},
     fsutil::copy::clone_or_copy_keeping_times,
@@ -25,6 +25,7 @@ use shoal_protocol::{
     alerts::AlertKind,
     env,
     model::{QueueEntry, QueuedJob, Workspace},
+    paths::MAX_SOCKET_PATH_LEN,
     state::{QueueKind, QueueState},
 };
 
@@ -33,7 +34,7 @@ use super::claimed::records;
 use super::{ClaimedJob, Registration, host_labels};
 use crate::{
     Runner,
-    daemon::{Daemon, JobPlace, RecordedJobWorkspace},
+    daemon::{Daemon, JobEngine, JobPlace, JobWrapper, RecordedJobWorkspace},
     log,
     time::UnixTime,
 };
@@ -340,9 +341,9 @@ impl Runner {
         if daemon.queue().queue_suspended() {
             return Ok(Claim::Suspended);
         }
-        let (command, jobserver) = self.job_command(daemon, &claim, job).await?;
+        let (command, wrapper) = self.job_command(daemon, &claim, job).await?;
         let runner = command.runner;
-        let launched = (self.launch_claimed(daemon, &claim, command, jobserver)).await;
+        let launched = (self.launch_claimed(daemon, &claim, command, wrapper)).await;
         if !matches!(launched, Ok(Claim::Started))
             && let Some(runner) = runner
             && let Err(error) = claim
@@ -355,15 +356,15 @@ impl Runner {
         launched
     }
 
-    /// Put in place what `command` needs and run it for `claim`'s job,
-    /// under a jobserver at `jobserver` where one is named, keeping the
-    /// runner it registered for the job alone with the claim.
+    /// Put in place what `command` needs and run it for `claim`'s job under
+    /// `wrapper`, keeping the runner it registered for the job alone with
+    /// the claim.
     async fn launch_claimed(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         command: JobCommand,
-        jobserver: Option<PathBuf>,
+        wrapper: JobWrapper,
     ) -> Result<Claim> {
         if let Some(runner) = command.runner {
             self.record_job_runner(&claim.entry.id, runner).await?;
@@ -380,10 +381,9 @@ impl Runner {
             return Ok(Claim::Suspended);
         }
         self.take_over_entry(&claim.entry.id).await?;
-        let log = self.job_directory(&claim.entry.id).join("job.log");
         let execution = daemon
             .executions()
-            .launch_job_command(claim.place, (log, jobserver), command)
+            .launch_job_command(claim.place, wrapper, command)
             .await?;
         self.record_job_execution(&claim.entry.id, execution)
             .await?;
@@ -445,32 +445,39 @@ impl Runner {
     }
 
     /// The command that runs `claim`'s job on its backend, with its files in
-    /// the job's directory, and the fifo of the jobserver it runs under, if
-    /// any.
+    /// the job's directory, and what its wrapper holds for it.
     async fn job_command(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         job: &QueuedJob,
-    ) -> Result<(JobCommand, Option<PathBuf>)> {
+    ) -> Result<(JobCommand, JobWrapper)> {
         let labels = host_labels(&claim.runner.labels, claim.runtime).names;
         let jobserver = self.job_fifo(claim, job).await?;
         let reached = jobserver.as_deref();
+        let mut engine = None;
         let command = match claim.backend {
             Backend::Host => {
                 self.host_job_command(daemon, claim, job, (&labels, reached))
                     .await
             }
             Backend::Container { docker_host, reach } => {
+                let directory = self.job_directory(&claim.entry.id);
+                let proxy = engine.insert(job_engine(&directory, docker_host)?);
+                let served = format!("unix://{}", proxy.socket.display());
                 let reaches = (*reach, reached);
-                let containers =
-                    self.job_containers(daemon, (claim, job), docker_host.clone(), reaches);
+                let containers = self.job_containers(daemon, (claim, job), served, reaches);
                 let containers = containers.await?;
                 let backend = JobBackend::Container(&containers);
                 self.forge_job_command(claim, job, &labels, backend).await
             }
         }?;
-        Ok((command, jobserver))
+        let wrapper = JobWrapper {
+            log: self.job_directory(&claim.entry.id).join("job.log"),
+            jobserver,
+            engine,
+        };
+        Ok((command, wrapper))
     }
 
     /// The fifo of the jobserver `claim`'s job runs under, as
@@ -505,7 +512,7 @@ impl Runner {
         Ok(command)
     }
 
-    /// The containers of `claim`'s `job` on the runtime at `docker_host`,
+    /// The containers of `claim`'s `job` on the runtime API at `docker_host`,
     /// labelled with the job's space as this daemon's, with what `reach`
     /// gives them of the job's workspace and of `jobserver`.
     async fn job_containers(
@@ -706,3 +713,24 @@ pub(super) fn job_env(workspace: &Workspace, jobserver: Option<&Path>) -> Vec<(S
     env.extend(jobserver.and_then(super::jobserver::variable));
     env
 }
+
+/// The API through which a job whose directory is `directory` reaches the
+/// runtime at `docker_host`: its wrapper serves it in the job's directory,
+/// which only the user reaches and no container mounts.
+fn job_engine(directory: &Path, docker_host: &str) -> Result<JobEngine> {
+    let upstream = (docker_host.strip_prefix("unix://"))
+        .with_context(|| format!("the container API {docker_host} is no Unix socket"))?;
+    let socket = directory.join("engine.sock");
+    ensure!(
+        socket.as_os_str().len() < MAX_SOCKET_PATH_LEN,
+        "the CI job's container API socket path is too long: {}; use a shorter --state-dir",
+        socket.display()
+    );
+    Ok(JobEngine {
+        socket,
+        upstream: PathBuf::from(upstream),
+    })
+}
+
+#[cfg(test)]
+mod tests;

@@ -134,6 +134,8 @@ pub(in crate::cli::commands) async fn run(
             new_session,
             job,
             jobserver,
+            engine_socket,
+            engine_upstream,
             restores,
             acp,
             command,
@@ -147,12 +149,12 @@ pub(in crate::cli::commands) async fn run(
             });
             shoal_workers::execution::run_detached_wrapper(
                 ctx.caller(),
-                SpaceSelector::Id(workspace),
+                workspace,
                 log,
                 command,
                 agent,
                 (job, restores, acp),
-                jobserver,
+                (jobserver, engine_proxy(engine_socket, engine_upstream)),
             )
             .await
         }
@@ -315,4 +317,13 @@ async fn place_worker(mut ctx: Context, mut args: PlaceWorkerArgs) -> Result<i32
         )?);
     }
     shoal_workers::starts::execute_place(&ctx.typed(&args), plan).await
+}
+
+/// The API proxy the arguments name, which clap gives both or neither of.
+fn engine_proxy(
+    socket: Option<std::path::PathBuf>,
+    upstream: Option<std::path::PathBuf>,
+) -> Option<shoal_workers::execution::EngineProxy> {
+    let (socket, upstream) = socket.zip(upstream)?;
+    Some(shoal_workers::execution::EngineProxy { socket, upstream })
 }

@@ -592,21 +592,21 @@ The end of every job removes its containers with their volumes and networks,
 as forgejo-runner may not have, after a kill or a crash. Before a job starts
 containers, the runner records the job with the `DOCKER_HOST` of the API it
 starts them on. Each removal lists the containers there, so a job keeps its
-API when the machine's runtime or Docker context changes. A removal records
-what it deletes before it deletes anything, since the volumes and networks
-carry no label and only the containers name them. Each pass of the runner,
-and each stop before it signals the runner, also records what a running
-job's containers hold. forgejo-runner's own cleanup deletes the containers
-before their volumes and networks, and a runner that ends between the two
-leaves only the record naming them. A runner that ends inside that cleanup
-on its own, before a pass recorded its job, leaves volumes no record names;
-a job that creates and deletes its containers between two passes can. The
-record goes once the
-job has ended and its containers are gone. A removal fails while the API
-does not answer, or once a request outlasts a generous limit, and the record
-keeps the job's containers for a later pass. A job's removals run one at a
-time under a claim, each from its record as it stands then, so a stop's
-removal and the job's end never forget what the other recorded.
+API when the machine's runtime or Docker context changes. The volumes and
+networks carry no label, and only the containers name them, so the record
+names them before the runtime creates them, as
+[the job's wrapper serves the runtime's API](#the-jobs-wrapper-serves-the-runtimes-api)
+says. Each pass of the runner, and each stop before it signals the runner,
+also records what a running job's containers hold. forgejo-runner's own
+cleanup deletes the containers before their
+volumes and networks, and a runner that ends between the two leaves the
+record naming them. A removal records what it deletes before it deletes
+anything. The record goes once the job has ended and its containers are
+gone. A removal fails while the API does not answer, or once a request
+outlasts a generous limit, and the record keeps the job's containers for a
+later pass. A job's records and removals run one at a time under a claim,
+each from its record as it stands then, so a stop's removal, the job's end
+and the proxy's records never forget what another recorded.
 
 Each pass of the runner also removes the containers of every job no claim
 holds: those of each record a failed or cut-short removal left, and those a
@@ -615,6 +615,32 @@ container a step started after its job's removal. The pass lists the
 containers before it reads the claims and records. A job's claim and record
 come before its containers, so a job it lists that neither holds has ended.
 `crates/shoal-runner/specs/job_containers.qnt` models these steps.
+
+### The job's wrapper serves the runtime's API
+
+forgejo-runner reaches the runtime only through `DOCKER_HOST`. For a
+container job, that names a socket the job's wrapper serves in the job's
+directory, and the wrapper forwards each request to the runtime, hijacked
+attach and exec streams included. Before it forwards a create, the wrapper
+has the daemon add what the create names to the job's record: the container,
+the named volumes it mounts, which the runtime creates with it, and a volume
+or network of its own. Where the request leaves the name to the runtime, the
+wrapper records the runtime's answer before forwarding it to the runner. So
+no ordering of the runner's creates, deletes and exit leaves a volume or
+network the record does not name.
+
+Following the runtime's events instead would miss what happens while the
+daemon is down, and a volume's event names no container. The wrapper serves
+the API rather than the daemon, since the wrapper lives as long as the job:
+a daemon restart then cuts no step's stream. While the daemon does not
+answer, a create waits for it. A create the daemon refuses, as for a job
+whose record is gone, fails without reaching the runtime. Only an unscoped
+caller records creates, so a job's steps cannot name what a removal deletes.
+
+The socket sits in the job's directory under the state directory, which only
+the user reaches and no container mounts. So no container gets the runtime,
+as [A container job gets nothing of Shoal](#a-container-job-gets-nothing-of-shoal)
+requires.
 
 ### A runner that outlives its run
 

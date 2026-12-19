@@ -53,6 +53,14 @@ pub enum Decision {
     Deny,
 }
 
+/// The socket a CI job's wrapper serves the container runtime's API on,
+/// and the runtime's own socket it forwards each request to.
+#[derive(Debug, Clone, Copy)]
+pub struct EngineProxy<'a> {
+    pub socket: &'a Path,
+    pub upstream: &'a Path,
+}
+
 pub enum Worker<'a> {
     PlaceWatch {
         host: HostName,
@@ -78,6 +86,9 @@ pub enum Worker<'a> {
         job: bool,
         /// The fifo of the CI job's jobserver, which the wrapper makes.
         jobserver: Option<&'a Path>,
+        /// The container runtime's API the wrapper serves the CI job's
+        /// runner through its own socket.
+        engine: Option<EngineProxy<'a>>,
         restores: &'a [ExecutionId],
         /// The file that says how the wrapper starts the session of the
         /// agent it serves as ACP client, for an agent that speaks ACP.
@@ -344,6 +355,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             agent,
             job,
             jobserver,
+            engine,
             restores,
             acp,
             command,
@@ -366,6 +378,16 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             }
             if let Some(fifo) = jobserver {
                 args.extend(["--jobserver".into(), fifo.as_os_str().to_owned()]);
+            }
+            if let Some(engine) = engine {
+                args.extend([
+                    "--engine-socket".into(),
+                    engine.socket.as_os_str().to_owned(),
+                ]);
+                args.extend([
+                    "--engine-upstream".into(),
+                    engine.upstream.as_os_str().to_owned(),
+                ]);
             }
             for restored in restores {
                 args.extend(["--restores".into(), restored.as_str().into()]);
