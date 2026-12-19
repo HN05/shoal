@@ -131,3 +131,9 @@ fn setup_configures_the_default_client() {
     let failures = run("setup");
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+#[test]
+fn actions_use_the_hosts_ui() {
+    let failures = run("actions");
+    assert!(failures.is_empty(), "{failures:#?}");
+}
