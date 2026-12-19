@@ -43,8 +43,10 @@ class CopyStoreTests(unittest.TestCase):
 
             def dump(command, check):
                 self.assertTrue(check)
-                self.assertEqual(command[:-1], [
-                    "shoal", "--state-dir", str(root), "daemon", "dump", "--database"])
+                # The same path each run, so an approval of the dump holds.
+                self.assertEqual(command, [
+                    "shoal", "--state-dir", str(root), "daemon", "dump", "--database",
+                    str(root / "copy.db.partial")])
                 Path(command[-1]).write_bytes(b"snapshot")
 
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as daemon:
