@@ -338,6 +338,39 @@ The package and the binary come from one release. A field or value the
 package does not know raises `OutputMismatch` at once, which names the
 package's release and the binary's `shoal --version`.
 
+### Moved to shoal.rpc
+
+The package is moving to [`shoal.rpc`](#generated-bindings), which calls
+the public API over one session. A command's function goes once a public
+method covers what it does:
+
+| Was | Now |
+| --- | --- |
+| `shoal.thread.list(space=...)` | `shoal.rpc.threads.list(space=...)` |
+| `shoal.thread.open(name, body=...)` | `shoal.rpc.threads.open(name=name, body=...)` |
+| `shoal.thread.resolve(t, "fixed")` | `shoal.rpc.threads.resolve(t, outcome=Outcome.FIXED)` |
+| `shoal.thread.resolve(t, undo=True)` | `shoal.rpc.threads.reopen(t)` |
+| `shoal.thread.forward(t, space=s)` | `shoal.rpc.threads.forward(t, to=s)` |
+| `shoal.thread.invite(t, s1, s2)` | `shoal.rpc.threads.invite(t, spaces=[s1, s2])` |
+| `shoal.thread.switch(t)` | `shoal.rpc.threads.switch(thread=t)` |
+| `shoal.thread.switch()` | `shoal.rpc.threads.current()` |
+| `shoal.thread.add(t, "12")` | `shoal.rpc.threads.add_edits(t, edits=["12"])` |
+| `shoal.thread.remove(t, "12")` | `shoal.rpc.threads.remove_edits(t, edits=["12"])` |
+| `shoal.edits()` | `shoal.rpc.edits.list()` |
+| `shoal.edits.claim("12", thread=t)` | `shoal.rpc.edits.claim(["12"], thread=t)` |
+| `shoal.edits.unclaim("12")` | `shoal.rpc.edits.unclaim(["12"])` |
+| `shoal.approvals()` | `shoal.rpc.approvals.list()` |
+| `shoal.approvals("ap2")` | `shoal.rpc.approvals.show("ap2")` |
+| `shoal.approvals("ap2", approve=True)` | `shoal.rpc.approvals.approve("ap2")` |
+| `shoal.approvals("ap2", deny=True, reason=r)` | `shoal.rpc.approvals.deny("ap2", reason=r)` |
+| `shoal.approvals("ap2", escalate=True)` | `shoal.rpc.approvals.escalate("ap2")` |
+| `shoal.approvals.withdraw("ap2")` | `shoal.rpc.approvals.withdraw("ap2")` |
+
+`Outcome` comes from `shoal.rpc.types`. Where a function took `pr=` or
+`issue=` to name a space, name the space itself, such as `s12`, or `.` for
+the one the working directory is in. Read a body file in Python and pass
+its text as `body`.
+
 ## Connect
 
 `connection` sends each request to the daemon a `Connector` names. Without a

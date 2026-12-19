@@ -22,6 +22,7 @@ mod blocks;
 mod commands;
 mod files;
 mod py;
+mod superseded;
 mod types;
 
 /// An argument that makes a command print what it runs or fetches instead
@@ -208,9 +209,11 @@ fn root_globals(root: &clap::Command) -> BTreeSet<String> {
         .collect()
 }
 
-/// Each pinned command that is shown, with its command in the tree.
+/// Each pinned command that is shown and no public method supersedes, with
+/// its command in the tree.
 fn shown_commands(root: &clap::Command, outputs: Vec<Output>) -> Vec<(Output, &clap::Command)> {
     (outputs.into_iter())
+        .filter(|output| !superseded::superseded(output.path))
         .filter_map(|output| {
             let command = shown_command(root, output.path)?;
             Some((output, command))

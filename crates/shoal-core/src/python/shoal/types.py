@@ -4230,12 +4230,6 @@ class Listing:
 
 
 @dataclass(frozen=True)
-class Listing2:
-    threads: List[Thread]
-    omitted: int
-
-
-@dataclass(frozen=True)
 class ListingOfAlertVariant1:
     machine: SelectedMachine
     listing: Alert
@@ -8657,7 +8651,6 @@ AlertKind = Literal[
     "command_runs_long",
 ]
 Allowed = Literal["deny", "direct"]
-Approvals = Union[ApprovalRequest, List[ApprovalRequest]]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]
 Attacher = Union[AttacherUser, AttacherAgent]
 Author = Union[AuthorReviewer, AuthorUser, AuthorSpace, AuthorForge]
@@ -9526,7 +9519,6 @@ Surface = Any
 Target = str
 ThreadHold = Union[ThreadHoldUser, ThreadHoldSpace, ThreadHoldReview]
 ThreadKind = Literal["question", "request", "review"]
-ThreadListing = Union[Listing2, Thread]
 Tier = Literal["conflicting", "new", "started", "finishing", "checking"]
 ToolCalls = Literal["deny", "propose", "gate", "direct"]
 Trigger = Union[Literal["other"], TriggerPull, TriggerBranch]
