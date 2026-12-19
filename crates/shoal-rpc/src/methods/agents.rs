@@ -10,6 +10,7 @@ use shoal_protocol::{
 };
 
 use crate::{
+    current,
     declaration::{Declaration, Effect, Method},
     session::Context,
 };
@@ -79,7 +80,8 @@ impl Method for Interrupt {
             thread: ThreadNumber::Full(expected.thread),
             turn: expected.turn,
         });
-        agents::interrupt_turns(self.space, expected)
+        let space = current::space(context, self.space).await?;
+        agents::interrupt_turns(space, expected)
             .send(&context.daemon)
             .await
     }

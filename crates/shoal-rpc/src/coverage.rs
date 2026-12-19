@@ -159,7 +159,7 @@ coverage! {
         FindWorktree => Planned,
         Resolve => Exposed(&["shoal/spaces/resolve"]),
         ContainingWorktree => Planned,
-        ResolveCurrent => Planned,
+        ResolveCurrent => Exposed(&["shoal/spaces/resolve_current"]),
         ResolveSet => Exposed(&["shoal/spaces/resolve_set"]),
         StatusLines => Planned,
         SelectorCandidates => Planned,

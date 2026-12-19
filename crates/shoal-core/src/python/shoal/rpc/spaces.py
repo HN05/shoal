@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
 
 from . import _codec, _runtime
 from .types import (
+    Current,
     Members,
     Query,
     Question,
@@ -81,4 +82,19 @@ def resolve_set(
             ("space", Optional[SpaceSelector], space),
         ],
         Members,
+    )
+
+
+def resolve_current(
+    current: Current,
+) -> Resolved:
+    """Resolve a selector of what the client's working directory is in: `.`
+    for its innermost space, `..` for that space's parent, `s.`, `r.` for
+    its repository, `m.` for its machine or `pr.` for its PR."""
+    return _runtime.call(
+        "shoal/spaces/resolve_current",
+        [
+            ("current", Current, current),
+        ],
+        Resolved,
     )

@@ -611,6 +611,8 @@
 ---@field starting_checkpoint shoal.CheckpointNumber
 ---@field workspace? shoal.WorkspaceRef
 
+---@alias shoal.Current string
+
 ---@alias shoal.DecisionStatus "pending"|"approved"|"denied"|"outdated"|"withdrawn"
 
 ---@class shoal.Definition

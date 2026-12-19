@@ -4,6 +4,7 @@
 use std::{
     collections::HashMap,
     panic::AssertUnwindSafe,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -55,6 +56,12 @@ impl<D> Context<D> {
         self.connection.clone()
     }
 
+    /// The directory the client runs in, which `.` and the other selectors
+    /// of the current space name a space by.
+    pub(crate) fn directory(&self) -> Option<&Path> {
+        self.connection.local.directory.as_deref()
+    }
+
     /// What resolves once the call's reply is on its way, so that what the
     /// call starts sends nothing before it; an error once the call ended
     /// without one, as a cancelled call does.
@@ -64,9 +71,17 @@ impl<D> Context<D> {
     }
 }
 
+/// Where the client runs, which a call reads in place of the daemon's
+/// process: its working directory, if it has one.
+#[derive(Debug, Clone, Default)]
+pub struct Local {
+    pub directory: Option<PathBuf>,
+}
+
 /// What every call of a connection shares.
 pub(crate) struct Connection {
     outgoing: mpsc::UnboundedSender<Outgoing>,
+    local: Local,
     pub(crate) catalog: Arc<Catalog>,
     subscriptions: Subscriptions,
 }
@@ -150,6 +165,7 @@ type PendingCalls = Arc<Mutex<HashMap<Id, Pending>>>;
 pub async fn serve<D>(
     daemon: D,
     release: &str,
+    local: Local,
     input: impl AsyncRead + Unpin,
     output: impl AsyncWrite + Unpin + Send + 'static,
 ) -> anyhow::Result<()>
@@ -162,6 +178,7 @@ where
     crate::methods::each(&mut dispatch);
     let connection = Arc::new(Connection {
         outgoing,
+        local,
         catalog: Arc::new(Catalog::build()),
         subscriptions: Subscriptions::default(),
     });

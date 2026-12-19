@@ -16,6 +16,7 @@ use shoal_protocol::{
 };
 
 use crate::{
+    current,
     declaration::{Declaration, Effect, Method},
     failures::{Refused, SessionCode},
     session::Context,
@@ -75,7 +76,8 @@ impl Method for List {
         context: &Context<D>,
     ) -> anyhow::Result<Listing> {
         let state = self.state.unwrap_or(ThreadState::Open);
-        threads::list(&context.daemon, self.space, state).await
+        let space = current::optional_space(context, self.space).await?;
+        threads::list(&context.daemon, space, state).await
     }
 }
 
@@ -171,7 +173,9 @@ impl Method for Open {
             code: self.code,
             severity: self.severity.map(Severity::from),
         };
-        let opened = threads::open(opening, self.kind, self.to, self.from);
+        let to = current::optional_space(context, self.to).await?;
+        let from = current::optional_space(context, self.from).await?;
+        let opened = threads::open(opening, self.kind, to, from);
         Ok(*opened.send(&context.daemon).await?)
     }
 }
@@ -216,6 +220,7 @@ impl Method for Post {
         };
         let (attachments, edits) = (Vec::new(), Vec::new());
         let thread = self.thread.0;
+        let from = current::optional_space(context, self.from).await?;
         let daemon = &context.daemon;
         threads::post(
             daemon,
@@ -225,7 +230,7 @@ impl Method for Post {
             attachments,
             self.code,
             edits,
-            self.from,
+            from,
         )
         .await
     }
@@ -318,8 +323,9 @@ impl Method for Resolve {
             reason: self.reason,
             issue: self.issue,
         };
+        let from = current::optional_space(context, self.from).await?;
         let daemon = &context.daemon;
-        threads::resolve(daemon, self.thread.0, None, resolving, self.from).await
+        threads::resolve(daemon, self.thread.0, None, resolving, from).await
     }
 }
 

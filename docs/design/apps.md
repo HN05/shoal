@@ -300,6 +300,10 @@ notifications share one ordered queue to the output.
   in flight and ends every subscription. A subscription that a call starts
   after that never runs.
 
+`shoal rpc` reads its working directory once at startup. A space parameter
+of `.`, `..` or `s.` resolves from that directory before the request names
+the space, as the CLI resolves it.
+
 `shoal rpc` runs without the CLI's supervision. A request that would reach
 spaces outside the caller's scope therefore fails with `scope_denied` and the
 spaces it asked for, rather than requesting an approval of the `shoal rpc`

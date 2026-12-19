@@ -185,6 +185,22 @@ return function(runtime)
         }
         return request("shoal/spaces/resolve_set", params, decode, callback)
     end
+
+    ---Resolve a selector of what the client's working directory is in: `.`
+    ---for its innermost space, `..` for that space's parent, `s.`, `r.` for
+    ---its repository, `m.` for its machine or `pr.` for its PR.
+    ---@param current shoal.Current
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Resolved?)
+    ---@return shoal.Resolved? result Without a callback, the result,
+    ---@return shoal.Error? err or the failure.
+    api.spaces.resolve_current = function(current, opts, callback)
+        opts = opts or {}
+        local params = {
+            current = current,
+        }
+        return request("shoal/spaces/resolve_current", params, decode, callback)
+    end
     api.subscriptions = {}
 
     ---Follow the records of `topics`: the reply gives the subscription's ID,

@@ -15,6 +15,7 @@ fn params(method: &str) -> Value {
         "shoal/spaces/status" | "shoal/agents/interrupt" => json!({"space": "s1"}),
         "shoal/spaces/resolve" => json!({"selector": "s1"}),
         "shoal/spaces/resolve_set" => json!({"selectors": ["s"]}),
+        "shoal/spaces/resolve_current" => json!({"current": "s."}),
         "shoal/threads/list" | "shoal/edits/list" | "shoal/approvals/list" => {
             json!({"space": "s1"})
         }

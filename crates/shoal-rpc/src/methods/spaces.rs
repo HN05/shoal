@@ -9,9 +9,10 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     status::{ReportedStatus, SpaceStatus, StatusAnswer},
 };
-use shoal_selectors::{Query, Selector};
+use shoal_selectors::{Current, Query, Selector};
 
 use crate::{
+    current,
     declaration::{Declaration, Effect, Method},
     session::Context,
 };
@@ -79,12 +80,11 @@ impl Method for Status {
         self,
         context: &Context<D>,
     ) -> anyhow::Result<StatusReply> {
-        Ok(
-            match spaces::status(self.space).send(&context.daemon).await? {
-                StatusAnswer::Live(status) => StatusReply::Live { status },
-                StatusAnswer::Reported(status) => StatusReply::Reported { status },
-            },
-        )
+        let space = current::space(context, self.space).await?;
+        Ok(match spaces::status(space).send(&context.daemon).await? {
+            StatusAnswer::Live(status) => StatusReply::Live { status },
+            StatusAnswer::Reported(status) => StatusReply::Reported { status },
+        })
     }
 }
 
@@ -114,7 +114,35 @@ impl Method for Resolve {
         self,
         context: &Context<D>,
     ) -> anyhow::Result<Resolved> {
-        spaces::resolve(&context.daemon, self.selector, self.space).await
+        let space = current::optional_space(context, self.space).await?;
+        spaces::resolve(&context.daemon, self.selector, space).await
+    }
+}
+
+/// Resolve a selector of what the client's working directory is in: `.`
+/// for its innermost space, `..` for that space's parent, `s.`, `r.` for
+/// its repository, `m.` for its machine or `pr.` for its PR.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResolveCurrent {
+    pub current: Current,
+}
+
+impl Declaration for ResolveCurrent {
+    const NAME: &'static str = "shoal/spaces/resolve_current";
+    const CLIENT: Option<&'static str> = Some("shoal_client::spaces::resolve_current");
+    const EFFECT: Effect = Effect::Read;
+    const TARGET: Option<&'static str> = Some("current");
+    const ERRORS: &'static [ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ScopeDenied];
+    type Result = Resolved;
+}
+
+impl Method for ResolveCurrent {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<Resolved> {
+        current::resolved(context, self.current).await
     }
 }
 
@@ -155,6 +183,7 @@ impl Method for ResolveSet {
             limit: self.limit,
             after: self.after,
         };
-        spaces::resolve_set(&context.daemon, self.selectors, self.space, page).await
+        let space = current::optional_space(context, self.space).await?;
+        spaces::resolve_set(&context.daemon, self.selectors, space, page).await
     }
 }
