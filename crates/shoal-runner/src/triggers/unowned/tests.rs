@@ -11,7 +11,7 @@ use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin, RunOutcome, Webho
 use crate::{
     stand_in::Fixture,
     time::UnixTime,
-    triggers::tests::{outcomes, pass, runs, runs_of},
+    triggers::tests::{outcomes, pass, runs},
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -190,16 +190,15 @@ async fn an_issue_left_open_by_its_owner_starts_again_after_the_key_window() {
 
 #[tokio::test]
 async fn the_unowned_time_survives_a_restart() {
-    let forge = Forge::new(FIX_MAIN).await;
-    let fixture = &forge.fixture;
+    let mut forge = Forge::new(FIX_MAIN).await;
+    let fixture = &mut forge.fixture;
     let start = UnixTime::now();
     pass(fixture, start).await;
 
-    let restarted = fixture.restarted().await;
-    let daemon = fixture.daemon();
-    restarted.trigger_pass(&daemon, start + 10 * MINUTE).await;
+    fixture.restart().await;
+    pass(fixture, start + 10 * MINUTE).await;
 
-    let runs = runs_of(&restarted, fixture, "fix-main").await;
+    let runs = runs(fixture, "fix-main").await;
     assert_eq!(outcomes(&runs), [RunOutcome::Started]);
 }
 

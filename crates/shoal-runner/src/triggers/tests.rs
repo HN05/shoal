@@ -8,7 +8,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome, TriggerRun};
 
 use super::{firing::Firing, state};
-use crate::{Runner, stand_in::Fixture, time::UnixTime};
+use crate::{stand_in::Fixture, time::UnixTime};
 
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -33,17 +33,11 @@ async fn set_state(fixture: &Fixture, name: &str, counted_from: UnixTime, fired:
         .unwrap();
 }
 
-/// The runs of the repository's trigger `name` that `runner` recorded,
-/// oldest first.
-pub(super) async fn runs_of(runner: &Runner, fixture: &Fixture, name: &str) -> Vec<TriggerRun> {
-    let (scope, name) = (fixture.repository().to_string(), name.to_owned());
-    let newest_first = state::records::runs(&runner.store.state(), &scope, &name);
-    newest_first.into_iter().rev().map(|(_, run)| run).collect()
-}
-
 /// The runs of the repository's trigger `name`, oldest first.
 pub(super) async fn runs(fixture: &Fixture, name: &str) -> Vec<TriggerRun> {
-    runs_of(&fixture.runner, fixture, name).await
+    let (scope, name) = (fixture.repository().to_string(), name.to_owned());
+    let newest_first = state::records::runs(&fixture.runner.store.state(), &scope, &name);
+    newest_first.into_iter().rev().map(|(_, run)| run).collect()
 }
 
 /// Fire the repository's trigger `name` now, as `shoal trigger run` does:
@@ -146,21 +140,38 @@ async fn a_pass_waits_for_the_firing_another_claims() {
 
 #[tokio::test]
 async fn every_keeps_counting_across_a_restart_and_catches_up_once() {
-    let fixture = Fixture::new(HOURLY).await;
+    let mut fixture = Fixture::new(HOURLY).await;
     let fired = UnixTime::now() - 3 * HOUR - Duration::from_secs(30 * 60);
     set_state(&fixture, "check", fired, Some(fired)).await;
 
     // A daemon started again reads the last firing, so 3½ hours later the
     // times 1h and 2h after it are too old to catch up and 3h is not.
-    let restarted = fixture.restarted().await;
-    restarted
-        .trigger_pass(&fixture.daemon(), UnixTime::now())
-        .await;
+    fixture.restart().await;
+    pass(&fixture, UnixTime::now()).await;
 
-    let runs = runs_of(&restarted, &fixture, "check").await;
+    let runs = runs(&fixture, "check").await;
     assert_eq!(outcomes(&runs), [RunOutcome::Skipped, RunOutcome::Started]);
     assert_eq!(runs[0].at, fired + HOUR);
     assert_eq!(fixture.recorded.tasks().len(), 1);
+}
+
+#[tokio::test]
+async fn a_firing_the_stopped_service_never_released_holds_no_pass_back() {
+    let mut fixture = Fixture::new(HOURLY).await;
+    let fired = UnixTime::now() - HOUR - Duration::from_secs(60);
+    set_state(&fixture, "check", fired, Some(fired)).await;
+    let claims = &fixture.runner.claims;
+    let _firing = (claims.take(Wanted::sole(ClaimKind::TriggerFiring)))
+        .await
+        .unwrap();
+
+    fixture.restart().await;
+    tokio::time::timeout(Duration::from_secs(60), pass(&fixture, UnixTime::now()))
+        .await
+        .expect("the restarted pass waited for the unreleased firing");
+
+    let runs = runs(&fixture, "check").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Started]);
 }
 
 #[tokio::test]

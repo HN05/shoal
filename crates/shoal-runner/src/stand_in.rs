@@ -146,9 +146,19 @@ impl Fixture {
         }
     }
 
-    /// The service as a daemon started again over the same store has it.
-    pub(crate) async fn restarted(&self) -> Arc<Runner> {
-        runner(&self.root, &self.recorded).await
+    /// Stop the service and start it again over the same store, as a
+    /// daemon restart does, keeping the stand-ins.
+    pub(crate) async fn restart(&mut self) {
+        self.runner.store.shutdown().await;
+        let restarted = runner(&self.root, &self.recorded).await;
+        // As the daemon's startup does: a claim the stopped service dropped
+        // may never have been released, since its store refuses writes.
+        restarted.claims.release_earlier_runs().await.unwrap();
+        let daemon =
+            Arc::get_mut(&mut self.daemon).expect("no test holds the daemon across a restart");
+        daemon.coordinators =
+            Box::new(coordinators::Uncoordinated(restarted.notifications.clone()));
+        self.runner = restarted;
     }
 
     pub(crate) fn configure(&self, text: &str) {
