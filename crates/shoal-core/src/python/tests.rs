@@ -1,6 +1,6 @@
 use std::{ffi::OsStr, fs, path::Path};
 
-use super::{Installation, RELEASE, directory, files::FILES, install, package, search_path};
+use super::{RELEASE, directory, files::FILES, install, package, plan, search_path};
 
 #[test]
 fn installing_writes_each_file_and_the_release() {
@@ -11,7 +11,7 @@ fn installing_writes_each_file_and_the_release() {
         let written = fs::read_to_string(package.join(file)).expect("an installed file");
         assert_eq!(written, *text, "{file}");
     }
-    let again = Installation::plan(&package).expect("a plan");
+    let again = plan(&package).expect("a plan");
     assert!(
         again.is_empty(),
         "an installed package needs nothing: {again:?}"

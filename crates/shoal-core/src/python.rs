@@ -1,11 +1,10 @@
 use std::{
-    collections::BTreeSet,
     ffi::{OsStr, OsString},
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
-use crate::fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically};
+use crate::fsutil::embedded::Installation;
 
 mod files;
 mod rpc_files;
@@ -44,96 +43,20 @@ pub fn search_path(search: Option<&OsStr>, state: &Path) -> OsString {
 /// [`directory`] names it.
 pub fn install(state: &Path) -> io::Result<()> {
     let package = package(state);
-    Installation::plan(&package)?.apply(&package)
+    plan(&package)?.apply(&package)
 }
 
-/// What installing the package changes below its directory: the files that
-/// differ from this release's, and the modules of another release.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Installation {
-    write: Vec<(&'static str, &'static str)>,
-    remove: Vec<PathBuf>,
-}
-
-impl Installation {
-    /// Compare `package` with this release's files, changing nothing.
-    pub fn plan(package: &Path) -> io::Result<Self> {
-        let embedded = || files::FILES.iter().chain(&rpc_files::RPC_FILES);
-        let mut write = Vec::new();
-        for (file, text) in embedded().chain([&RELEASE]) {
-            if installed(&package.join(file))?.as_deref() != Some(text.as_bytes()) {
-                write.push((*file, *text));
-            }
-        }
-        let known: BTreeSet<&str> = embedded().map(|(file, _)| *file).collect();
-        let remove = (modules(package)?.into_iter())
-            .filter(|file| !known.contains(file.to_string_lossy().as_ref()))
-            .map(|file| package.join(file))
-            .collect();
-        Ok(Self { write, remove })
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.write.is_empty() && self.remove.is_empty()
-    }
-
-    /// Each file goes in place in one rename, so a process that imports the
-    /// package meanwhile reads either release's file whole.
-    pub fn apply(self, package: &Path) -> io::Result<()> {
-        for (file, text) in self.write {
-            let path = package.join(file);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            let options = ReplaceOptions {
-                permissions: Permissions::Mode(0o644),
-                sync: false,
-            };
-            replace_atomically(&path, text.as_bytes(), options)?;
-        }
-        for path in self.remove {
-            match fs::remove_file(&path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-}
-
-/// The bytes of an installed file, compared as bytes so that a file broken
-/// into another encoding is replaced rather than refused.
-fn installed(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-/// The Python modules below `package`, by their paths there. The bytecode
-/// Python caches beside them stays: it reads a cache only beside its source.
-fn modules(package: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut modules = Vec::new();
-    let mut pending = vec![package.to_owned()];
-    while let Some(directory) = pending.pop() {
-        let entries = match fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(error),
-        };
-        for entry in entries {
-            let path = entry?.path();
-            if path.is_dir() {
-                pending.push(path);
-            } else if path.extension() == Some(OsStr::new("py"))
-                && let Ok(relative) = path.strip_prefix(package)
-            {
-                modules.push(relative.to_owned());
-            }
-        }
-    }
-    Ok(modules)
+/// What installing the package changes below `package`: the files that
+/// differ from this release's, and the modules of another release. The
+/// bytecode Python caches beside them stays: it reads a cache only beside
+/// its source.
+fn plan(package: &Path) -> io::Result<Installation> {
+    let files: Vec<(&'static str, &'static str)> = (files::FILES.iter())
+        .chain(&rpc_files::RPC_FILES)
+        .chain([&RELEASE])
+        .copied()
+        .collect();
+    Installation::plan(package, &files, "py")
 }
 
 #[cfg(test)]
