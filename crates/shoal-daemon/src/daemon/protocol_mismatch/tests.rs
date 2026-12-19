@@ -6,21 +6,37 @@ const OLDER: u32 = protocol::VERSION - 1;
 
 #[test]
 fn a_newer_request_waits_only_for_a_restart_onto_a_replaced_executable() {
-    assert_eq!(refusal(NEWER, true, true), Refusal::Restarting);
     assert_eq!(
-        refusal(NEWER, true, false),
+        refusal(NEWER, true, Restart::OnceWorkAllows),
+        Refusal::Restarting
+    );
+    assert_eq!(
+        refusal(NEWER, true, Restart::Unneeded),
         Refusal::Stranded(Stranded::Service)
     );
     assert_eq!(
-        refusal(NEWER, false, false),
+        refusal(NEWER, false, Restart::Unneeded),
         Refusal::Stranded(Stranded::Foreground)
     );
 }
 
 #[test]
+fn a_newer_request_waits_for_the_rollout_that_holds_the_restart() {
+    let refusal = refusal(NEWER, true, Restart::AtRolloutSwitch);
+    assert_eq!(refusal, Refusal::HeldByRollout);
+    match refusal.body(NEWER) {
+        Body::Error { code, .. } => assert_eq!(code, ErrorCode::UpdateHeldByRollout),
+        body => panic!("not an error: {body:?}"),
+    }
+}
+
+#[test]
 fn an_older_request_is_refused_whatever_the_daemon_restarts_onto() {
-    assert_eq!(refusal(OLDER, true, true), Refusal::Older);
-    assert_eq!(refusal(OLDER, false, false), Refusal::Older);
+    assert_eq!(
+        refusal(OLDER, true, Restart::OnceWorkAllows),
+        Refusal::Older
+    );
+    assert_eq!(refusal(OLDER, false, Restart::Unneeded), Refusal::Older);
 }
 
 #[test]

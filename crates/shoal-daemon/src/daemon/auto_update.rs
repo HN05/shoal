@@ -35,12 +35,33 @@ impl Executable {
         Some(Self { path, original })
     }
 
-    /// Whether an update replaced it, so the daemon restarts onto the update
-    /// once its work allows.
     pub(super) fn replaced(&self) -> bool {
         crate::fsutil::executables::is_executable(&self.path).unwrap_or(false)
             && self.original.replaced_at(&self.path)
     }
+
+    /// When the daemon restarts onto this executable.
+    pub(super) fn restart(&self, manager: &Manager) -> Restart {
+        if !self.replaced() {
+            Restart::Unneeded
+        } else if manager.hub.holds_restart(manager) {
+            Restart::AtRolloutSwitch
+        } else {
+            Restart::OnceWorkAllows
+        }
+    }
+}
+
+/// When a managed daemon restarts onto its executable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Restart {
+    /// No update replaced the executable.
+    Unneeded,
+    /// An update replaced it, and the work in progress decides when.
+    OnceWorkAllows,
+    /// An update replaced it, and the hub's rollout holds the restart until
+    /// every machine of the hub switches.
+    AtRolloutSwitch,
 }
 
 pub(super) struct Update {
@@ -100,26 +121,33 @@ impl Update {
     }
 
     /// Operations held off for a restart onto the replaced executable, once
-    /// nothing the restart would cut off runs. From the replacement on, new
-    /// work waits for the next daemon, as during any restart, so work that
-    /// keeps starting never holds the restart back. While work in progress
-    /// holds it back past [`PATIENCE`], the user hears once what that work
-    /// is.
+    /// nothing the restart would cut off runs. A rollout's stage holds every
+    /// machine's restart until its switch.
     pub(super) async fn quiesce(&mut self, manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
-        if !self.executable.replaced() {
-            self.pending = None;
-            self.told_hub = false;
-            return None;
-        }
-        if !self.told_hub {
+        if !self.told_hub && self.executable.replaced() {
             self.told_hub = true;
             manager.hub.executable_replaced(manager).await;
         }
-        // A rollout's stage holds every machine's restart until its switch.
-        if manager.hub.holds_restart(manager) {
-            self.pending = None;
-            return None;
+        match self.executable.restart(manager) {
+            Restart::Unneeded => {
+                self.pending = None;
+                self.told_hub = false;
+                None
+            }
+            Restart::AtRolloutSwitch => {
+                self.pending = None;
+                None
+            }
+            Restart::OnceWorkAllows => self.quiesce_work(manager).await,
         }
+    }
+
+    /// Operations held off once the work in progress ends. From the
+    /// replacement on, new work waits for the next daemon, as during any
+    /// restart, so work that keeps starting never holds the restart back.
+    /// While work in progress holds it back past [`PATIENCE`], the user
+    /// hears once what that work is.
+    async fn quiesce_work(&mut self, manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
         let pending = self
             .pending
             .get_or_insert_with(|| Pending::hold_back(manager));

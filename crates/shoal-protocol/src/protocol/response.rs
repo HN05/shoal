@@ -99,13 +99,18 @@ shoal_states::open_enum! {
     /// Open on receipt so newer daemons can still explain failures.
     ErrorCode {
         InvalidRequest => "invalid_request",
-        /// The daemon speaks another protocol than the request, and no
-        /// restart of its own brings it to the request's.
+        /// The daemon speaks another protocol than the request, and the
+        /// request cannot wait for a restart onto the request's. The message
+        /// says why.
         ProtocolMismatch => "protocol_mismatch",
         /// The daemon speaks an older protocol than the request and restarts
         /// onto the installed update once its work allows; the request runs
         /// once the next daemon answers.
         Updating => "updating",
+        /// The daemon speaks an older protocol than the request and restarts
+        /// onto the installed update once the hub's rollout switches its
+        /// machine; the request runs once the next daemon answers.
+        UpdateHeldByRollout => "update_held_by_rollout",
         ScopeDenied => "scope_denied",
         OperationFailed => "operation_failed",
         ExecutionFailed => "execution_failed",
@@ -168,6 +173,7 @@ impl ErrorCode {
             Self::InvalidRequest
             | Self::ProtocolMismatch
             | Self::Updating
+            | Self::UpdateHeldByRollout
             | Self::ScopeDenied
             | Self::ExecutionFailed
             | Self::UnprovenStop

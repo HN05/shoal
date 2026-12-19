@@ -1,7 +1,7 @@
 //! The connection to the daemon: one request per connection, sent with the
 //! caller's scope token, and its reply.
 use shoal_protocol::approvals::OutsideReach;
-use shoal_protocol::connection::ProtocolMismatch;
+use shoal_protocol::connection::{AwaitedRestart, ProtocolMismatch};
 use std::{
     io,
     sync::{
@@ -218,16 +218,23 @@ pub fn answered_change() -> bool {
 }
 
 /// Why a request is sent again until a daemon takes it. A daemon whose
-/// executable an update replaced refuses newer requests as updating without
-/// running them, then restarts with the update once idle. A daemon about to
-/// exit holds back requests that would start work.
+/// executable an update replaced refuses newer requests without running
+/// them, then restarts with the update once idle, or once a hub rollout
+/// switches its machine. A daemon about to exit holds back requests that
+/// would start work.
 #[derive(Default)]
 struct DaemonWait {
-    deadline: Option<Instant>,
+    update: Option<UpdateWait>,
+    exit_deadline: Option<Instant>,
     /// A daemon held the request back for its exit, so the next daemon may
     /// not listen yet.
     exiting: bool,
     held_by: Option<Identity>,
+}
+
+struct UpdateWait {
+    awaited: AwaitedRestart,
+    since: Instant,
 }
 
 impl DaemonWait {
@@ -281,28 +288,42 @@ impl DaemonWait {
         if self.gap(&error, reached.as_ref()) {
             return self.pause().await.map_err(|timeout| error.context(timeout));
         }
-        if !awaits_update(&request.method, &error) {
+        let Some(awaited) = awaited_restart(&request.method, &error) else {
             return Err(error);
-        }
-        let deadline = *self.deadline.get_or_insert_with(|| {
-            if let Some(supervision) = SUPERVISION.get() {
-                supervision.waiting_for_update();
-            }
-            Instant::now() + timing::UPDATE_WAIT_TIMEOUT
-        });
-        if Instant::now() >= deadline {
+        };
+        let since = self.awaiting(awaited);
+        let limit = awaited.wait_limit();
+        if Instant::now() >= since + limit {
             return Err(error.context(format!(
                 "the daemon did not restart with the installed update within {} minutes",
-                timing::UPDATE_WAIT_TIMEOUT.as_secs() / 60
+                limit.as_secs() / 60
             )));
         }
         sleep(timing::UPDATE_POLL_INTERVAL).await;
         Ok(())
     }
 
+    /// When the wait for the `awaited` restart began. A refusal that
+    /// promises another restart, as when a rollout's switch leaves the daemon
+    /// to drain its work, starts a new wait.
+    fn awaiting(&mut self, awaited: AwaitedRestart) -> Instant {
+        match &self.update {
+            Some(wait) if wait.awaited == awaited => return wait.since,
+            Some(_) => {}
+            None => {
+                if let Some(supervision) = SUPERVISION.get() {
+                    supervision.waiting_for_update();
+                }
+            }
+        }
+        let since = Instant::now();
+        self.update = Some(UpdateWait { awaited, since });
+        since
+    }
+
     async fn pause(&mut self) -> Result<()> {
         let deadline =
-            *(self.deadline).get_or_insert_with(|| Instant::now() + timing::EXIT_WAIT_TIMEOUT);
+            *(self.exit_deadline).get_or_insert_with(|| Instant::now() + timing::EXIT_WAIT_TIMEOUT);
         ensure!(
             Instant::now() < deadline,
             "the daemon held the request back for its exit and no daemon took it within {} minutes",
@@ -313,26 +334,26 @@ impl DaemonWait {
     }
 }
 
-/// Whether `error` is the refusal of `method` by an older daemon that
-/// restarts onto the installed update. Daemon controls report the mismatch
-/// at once, so they can replace the daemon.
-fn awaits_update(method: &Method, error: &anyhow::Error) -> bool {
-    error
-        .downcast_ref::<ProtocolMismatch>()
-        .is_some_and(|mismatch| mismatch.updating)
-        && !method.controls_daemon()
+/// The restart onto the installed update that `method` waits for, when
+/// `error` is its refusal by an older daemon that promises one. Daemon
+/// controls report the mismatch at once, so they can replace the daemon.
+fn awaited_restart(method: &Method, error: &anyhow::Error) -> Option<AwaitedRestart> {
+    if method.controls_daemon() {
+        return None;
+    }
+    error.downcast_ref::<ProtocolMismatch>()?.awaits
 }
 
 async fn reply(stream: &mut (impl AsyncBufRead + Unpin), request: &Request) -> Result<Body> {
     let reply = protocol::read_response(stream).await?;
     if reply.protocol != protocol::VERSION {
-        let (updating, refusal) = match reply.body {
-            Body::Error { code, message } => (code == ErrorCode::Updating, Some(message)),
-            _ => (false, None),
+        let (awaits, refusal) = match reply.body {
+            Body::Error { code, message } => (AwaitedRestart::promised_by(&code), Some(message)),
+            _ => (None, None),
         };
         return Err(ProtocolMismatch {
             daemon: reply.protocol,
-            updating,
+            awaits,
             refusal,
         }
         .into());

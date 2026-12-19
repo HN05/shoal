@@ -482,6 +482,7 @@ class FailureCode(str, enum.Enum):
     UNCONFIRMED = "unconfirmed"
     UNPROVEN_STOP = "unproven_stop"
     UNSAVED_WORK = "unsaved_work"
+    UPDATE_HELD_BY_ROLLOUT = "update_held_by_rollout"
     UPDATING = "updating"
 
 

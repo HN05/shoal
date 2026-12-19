@@ -40,6 +40,7 @@ fn daemon_error_codes_preserve_wire_spellings() {
         (ErrorCode::InvalidRequest, "invalid_request"),
         (ErrorCode::ProtocolMismatch, "protocol_mismatch"),
         (ErrorCode::Updating, "updating"),
+        (ErrorCode::UpdateHeldByRollout, "update_held_by_rollout"),
         (ErrorCode::ScopeDenied, "scope_denied"),
         (ErrorCode::OperationFailed, "operation_failed"),
         (ErrorCode::ExecutionFailed, "execution_failed"),
@@ -78,6 +79,7 @@ fn daemon_error_codes_preserve_wire_spellings() {
             ErrorCode::InvalidRequest
             | ErrorCode::ProtocolMismatch
             | ErrorCode::Updating
+            | ErrorCode::UpdateHeldByRollout
             | ErrorCode::ScopeDenied
             | ErrorCode::ExecutionFailed
             | ErrorCode::UnprovenStop

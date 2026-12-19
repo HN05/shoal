@@ -1314,14 +1314,20 @@ daemon refuses a newer request before running it, so the installed CLI sends it
 again until the replacement answers. Daemon controls report the mismatch at
 once.
 
-The old daemon refuses it as `updating` only while an update has replaced its
-executable, since only then does it restart on its own. A foreground daemon
-restarts only when told to. So does a managed daemon whose service starts an
-executable that no update replaced, as when the update installed Shoal at
-another path. Such a daemon refuses a newer request as a mismatch, which the
-CLI reports at once instead of waiting for a restart that will not come. The
-first such request tells the user, naming the command that brings the daemon
-to the update.
+The old daemon refuses it as `updating` only while it will restart onto its
+replaced executable once its work allows. A foreground daemon restarts only
+when told to. So does a managed daemon whose service starts an executable
+that no update replaced, as when the update installed Shoal at another path.
+Such a daemon refuses a newer request as a mismatch, which the CLI reports at
+once instead of waiting for a restart that will not come. The first such
+request tells the user, naming the command that brings the daemon to the
+update. The CLI shows the reason the daemon gives with each mismatch.
+
+While a [rollout's stage](distribution.md#automatic-updates) holds the
+restart back, the daemon refuses a newer request as `update_held_by_rollout`.
+The CLI waits for that restart as long as a stage may last, plus its usual
+wait for an update. Once the switch leaves the daemon to drain its work, its
+`updating` refusal starts a new wait.
 
 A CLI command that fails with a mismatch after an update replaced its binary
 continues from the installed binary. The hand-over happens in one place, after

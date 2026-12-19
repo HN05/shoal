@@ -457,9 +457,36 @@ async fn a_request_waits_for_an_older_daemon_only_while_it_restarts_onto_the_upd
     answer_as_older(&listener, stranded).await?;
     let error = asking.await?.unwrap_err();
     let mismatch = error.downcast_ref::<ProtocolMismatch>().unwrap();
-    assert!(!mismatch.updating);
+    assert_eq!(mismatch.awaits, None);
     let shown = format!("{error:#}");
     assert!(shown.contains("it does not restart"), "{shown}");
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_request_waits_through_a_long_rollout_and_the_restart_after_it() -> Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let asking = tokio::spawn({
+        let paths = paths.clone();
+        let cancel = shoal_protocol::protocol::OperationMethod::CancelOperation {
+            operation: OperationRef::here("op".into()),
+        };
+        async move { request::<()>(&paths, cancel).await }
+    });
+    let started = tokio::time::Instant::now();
+    while started.elapsed() <= timing::UPDATE_WAIT_TIMEOUT {
+        let held = Body::error(ErrorCode::UpdateHeldByRollout, "the rollout holds it");
+        answer_as_older(&listener, held).await?;
+    }
+    let updating = Body::error(ErrorCode::Updating, "it restarts onto the update");
+    answer_as_older(&listener, updating).await?;
+    let (mut stream, _) = listener.accept().await?;
+    let taken: Request = protocol::read(&mut stream).await?;
+    protocol::write(&mut stream, &Response::new(taken.id, Body::Ok)).await?;
+    asking.await??;
     Ok(())
 }
 

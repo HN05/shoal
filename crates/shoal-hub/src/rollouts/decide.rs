@@ -6,7 +6,7 @@ use shoal_protocol::hub::rollouts::Stage;
 use super::record::{End, HubRollout};
 use crate::time::UnixTime;
 
-pub(crate) const STAGE_LIMIT: Duration = Duration::from_secs(30 * 60);
+pub(crate) const STAGE_LIMIT: Duration = shoal_protocol::protocol::timing::ROLLOUT_STAGE_LIMIT;
 
 pub(crate) const SWITCH_LIMIT: Duration = crate::accept::versions::FOLLOW_GRACE;
 

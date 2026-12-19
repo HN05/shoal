@@ -47,7 +47,11 @@ pub async fn exit(
                 Work::list_new(&mut waited_for, work);
             }
             Body::Error {
-                code: ErrorCode::InvalidRequest | ErrorCode::ProtocolMismatch | ErrorCode::Updating,
+                code:
+                    ErrorCode::InvalidRequest
+                    | ErrorCode::ProtocolMismatch
+                    | ErrorCode::Updating
+                    | ErrorCode::UpdateHeldByRollout,
                 ..
             } => return Ok(ExitAnswer::Unanswered),
             body => return body.into_result().map(|_| ExitAnswer::Unanswered),

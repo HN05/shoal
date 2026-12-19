@@ -10,7 +10,12 @@ use std::sync::{
 use anyhow::Result;
 use tokio::net::UnixStream;
 
-use super::{Manager, auto_update::Executable, log, notifications::AlertKind};
+use super::{
+    Manager,
+    auto_update::{Executable, Restart},
+    log,
+    notifications::AlertKind,
+};
 use crate::protocol::{self, Body, Encoding, Envelope, ErrorCode, Request, Response};
 
 /// What this daemon knows of its own restarts, which decides how it refuses
@@ -61,8 +66,9 @@ impl Mismatches {
         request_id: u64,
         protocol: u32,
     ) -> Result<()> {
-        let restarting = (self.executable.as_ref()).is_some_and(|executable| executable.replaced());
-        let refusal = refusal(protocol, self.managed, restarting);
+        let restart = (self.executable.as_ref())
+            .map_or(Restart::Unneeded, |executable| executable.restart(manager));
+        let refusal = refusal(protocol, self.managed, restart);
         let body = refusal.body(protocol);
         encoding
             .write(stream, &Response::new(request_id, body))
@@ -122,6 +128,9 @@ enum Refusal {
     /// A newer Shoal's, which runs once this daemon restarts onto the update
     /// that replaced its executable.
     Restarting,
+    /// A newer Shoal's, which runs once the hub's rollout switches this
+    /// daemon onto the update.
+    HeldByRollout,
     /// A newer Shoal's, which no restart of this daemon's own answers.
     Stranded(Stranded),
 }
@@ -136,18 +145,17 @@ enum Stranded {
     Foreground,
 }
 
-/// How a daemon `managed` by a service manager, whose executable an update
-/// has `replaced` or not, refuses a request of `protocol`, which is not its
-/// own.
-fn refusal(protocol: u32, managed: bool, replaced: bool) -> Refusal {
+/// How a daemon `managed` by a service manager, which `restart`s onto its
+/// executable, refuses a request of `protocol`, which is not its own.
+fn refusal(protocol: u32, managed: bool, restart: Restart) -> Refusal {
     if protocol < protocol::VERSION {
-        Refusal::Older
-    } else if replaced {
-        Refusal::Restarting
-    } else if managed {
-        Refusal::Stranded(Stranded::Service)
-    } else {
-        Refusal::Stranded(Stranded::Foreground)
+        return Refusal::Older;
+    }
+    match restart {
+        Restart::OnceWorkAllows => Refusal::Restarting,
+        Restart::AtRolloutSwitch => Refusal::HeldByRollout,
+        Restart::Unneeded if managed => Refusal::Stranded(Stranded::Service),
+        Restart::Unneeded => Refusal::Stranded(Stranded::Foreground),
     }
 }
 
@@ -166,6 +174,12 @@ impl Refusal {
             Self::Restarting => Body::error(
                 ErrorCode::Updating,
                 format!("{speaks}; it restarts onto the installed update once its work allows"),
+            ),
+            Self::HeldByRollout => Body::error(
+                ErrorCode::UpdateHeldByRollout,
+                format!(
+                    "{speaks}; it restarts onto the installed update once the hub's rollout switches this machine"
+                ),
             ),
             Self::Stranded(stranded) => {
                 Body::error(ErrorCode::ProtocolMismatch, stranded.message(protocol))

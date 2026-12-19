@@ -20,7 +20,7 @@ fn only_a_protocol_change_on_a_replaced_binary_hands_the_command_over() {
     let mismatch = executable.resume_or(
         ProtocolMismatch {
             daemon: 0,
-            updating: false,
+            awaits: None,
             refusal: None,
         }
         .into(),

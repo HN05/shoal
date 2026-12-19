@@ -15,7 +15,7 @@ fn a_daemon_of_this_release_answers_where_to_update() {
 fn no_daemon_of_this_release_leaves_the_update_to_this_machine() {
     let mismatch = shoal_protocol::connection::ProtocolMismatch {
         daemon: 1,
-        updating: false,
+        awaits: None,
         refusal: None,
     };
     let stranded = anyhow::Error::new(mismatch).context("the daemon did not restart");

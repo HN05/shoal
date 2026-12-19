@@ -1006,7 +1006,7 @@
 ---`scope_denied`, `approval_pending` or `approval_denied` for an
 ---approval the call waits on, `held` for a request the hub holds, or
 ---a code of the session itself, such as `protocol_mismatch`.
----@alias shoal.FailureCode "already_initialized"|"approval_denied"|"approval_pending"|"dropped_out"|"execution_failed"|"exiting"|"held"|"hook_failed"|"invalid_request"|"invalid_target"|"issue_worked"|"machine_unreachable"|"move_in_progress"|"name_taken"|"no_subscription"|"not_found"|"not_imported"|"not_initialized"|"not_ready"|"operation_failed"|"protocol_mismatch"|"push_failed"|"scope_denied"|"setup_failed"|"signed_out"|"stale_revision"|"starting"|"stopped_agent"|"unconfirmed"|"unproven_stop"|"unsaved_work"|"updating"
+---@alias shoal.FailureCode "already_initialized"|"approval_denied"|"approval_pending"|"dropped_out"|"execution_failed"|"exiting"|"held"|"hook_failed"|"invalid_request"|"invalid_target"|"issue_worked"|"machine_unreachable"|"move_in_progress"|"name_taken"|"no_subscription"|"not_found"|"not_imported"|"not_initialized"|"not_ready"|"operation_failed"|"protocol_mismatch"|"push_failed"|"scope_denied"|"setup_failed"|"signed_out"|"stale_revision"|"starting"|"stopped_agent"|"unconfirmed"|"unproven_stop"|"unsaved_work"|"update_held_by_rollout"|"updating"
 
 ---A file event as stored: its space may be gone, so its file carries the
 ---space's identity in place of its record.
