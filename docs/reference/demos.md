@@ -113,7 +113,8 @@ adds its `url`, and a simulator demo its `viewer`.
 of the demo's screen (50 by default). You can read a demo on another joined
 machine without a local terminal session.
 
-`shoal demo send NAME KEYS` types into the demo.
+`shoal demo send NAME KEYS [--workspace W]` types into the demo, also one on
+another joined machine.
 
 A scoped caller lists the demos of any workspace it [reads](../design/permissions.md#reaching-any-space) and
 reads their screens. It opens a demo, and types into one, only in the

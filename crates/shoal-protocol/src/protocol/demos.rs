@@ -16,6 +16,11 @@ pub enum DemoMethod {
         name: String,
         lines: usize,
     },
+    SendDemoKeys {
+        workspace: SpaceSelector,
+        name: String,
+        keys: String,
+    },
     StopDemos {
         workspace: SpaceSelector,
         name: Option<String>,
@@ -61,6 +66,7 @@ impl DemoMethod {
             Self::StartDemo { .. } => Lifetime::Resumed,
             Self::ListDemos { .. }
             | Self::ReadDemoScreen { .. }
+            | Self::SendDemoKeys { .. }
             | Self::StopDemos { .. }
             | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. } => Lifetime::Reply,
@@ -74,7 +80,8 @@ impl DemoMethod {
         match self {
             Self::ReadDemoScreen { .. } => true,
             Self::ListDemos { purpose, .. } => *purpose == DemoUse::Watch,
-            Self::StartDemo { .. }
+            Self::SendDemoKeys { .. }
+            | Self::StartDemo { .. }
             | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. }
             | Self::StopDemos { .. }
@@ -92,7 +99,8 @@ impl DemoMethod {
             | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. }
             | Self::OpenDemoStream { .. } => true,
-            Self::StopDemos { .. } => false,
+            // Keys sent again would type twice.
+            Self::SendDemoKeys { .. } | Self::StopDemos { .. } => false,
         }
     }
 }
@@ -103,9 +111,10 @@ impl DemoMethod {
     /// and its worker reports to the machine that started it.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ListDemos { .. } | Self::ReadDemoScreen { .. } | Self::StopDemos { .. } => {
-                Forwarding::Online
-            }
+            Self::ListDemos { .. }
+            | Self::ReadDemoScreen { .. }
+            | Self::SendDemoKeys { .. }
+            | Self::StopDemos { .. } => Forwarding::Online,
             Self::OpenDemoStream { .. } => Forwarding::Duplex,
             Self::StartDemo { .. } | Self::RecordDemoPlace { .. } | Self::FailDemoStart { .. } => {
                 Forwarding::Never
@@ -120,6 +129,7 @@ impl DemoMethod {
                 ..
             }
             | Self::ReadDemoScreen { workspace, .. }
+            | Self::SendDemoKeys { workspace, .. }
             | Self::StartDemo { workspace, .. }
             | Self::RecordDemoPlace { workspace, .. }
             | Self::FailDemoStart { workspace, .. }

@@ -32,6 +32,16 @@ pub(super) async fn handle(
                 .screen(&**manager, &workspace, &name, lines)
                 .await?,
         ),
+        DemoMethod::SendDemoKeys {
+            workspace,
+            name,
+            keys,
+        } => {
+            (manager.demos)
+                .send_keys(&**manager, &workspace, &name, &keys)
+                .await?;
+            Body::Ok
+        }
         DemoMethod::StartDemo { workspace, start } => {
             return Ok(start_demo(manager, caller, workspace, start));
         }

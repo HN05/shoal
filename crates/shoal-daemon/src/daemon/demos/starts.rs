@@ -86,4 +86,12 @@ impl Hosts for Manager {
     fn demo_screen<'a>(&'a self, launch: &'a Launch) -> BoxFuture<'a, Result<String>> {
         Box::pin(crate::terminal::demo_screen(launch))
     }
+
+    fn send_demo_keys<'a>(
+        &'a self,
+        launch: &'a Launch,
+        keys: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(crate::terminal::send_demo_keys(launch, keys))
+    }
 }

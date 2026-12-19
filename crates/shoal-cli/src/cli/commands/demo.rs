@@ -82,7 +82,7 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
         Some(DemoCommand::Send(args)) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
-            send::send(&ctx, workspace, &args.name, &args.keys).await
+            send::send(&ctx, workspace, args.name, args.keys).await
         }
     }
 }
@@ -93,7 +93,7 @@ pub(super) fn acting(command: Option<&DemoCommand>) -> Option<Acting> {
         Some(DemoCommand::Start(_)) => Some(start::starting()),
         Some(DemoCommand::Stop(_)) => Some(stop::stopping()),
         Some(DemoCommand::Screen(args)) => Some(screen::reading(&args.name, args.lines)),
-        Some(DemoCommand::Send(_)) => Some(send::sending()),
+        Some(DemoCommand::Send(args)) => Some(send::sending(&args.name, &args.keys)),
         Some(DemoCommand::Ls(_)) | None => None,
     }
 }

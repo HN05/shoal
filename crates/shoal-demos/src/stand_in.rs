@@ -6,6 +6,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Demo, Launch, Running};
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_protocol::sessions::Origin;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 use tokio::sync::Notify;
@@ -58,6 +59,7 @@ impl Fixture {
             placements: Mutex::default(),
             acted: Notify::new(),
             screen: Mutex::default(),
+            typed: Mutex::default(),
             placing_fails: Mutex::default(),
             simulator_requests: Mutex::default(),
             simulator_granted: Mutex::default(),
@@ -188,6 +190,10 @@ impl Fixture {
         *self.recorded.0.screen.lock().unwrap() = screen.to_owned();
     }
 
+    pub(crate) fn typed(&self) -> Vec<(Origin, String)> {
+        self.recorded.0.typed.lock().unwrap().clone()
+    }
+
     pub(crate) async fn told(&self, count: usize) -> Vec<String> {
         let sent = || self.recorded.0.sent_up.lock().unwrap().clone();
         self.until(|| sent().len() >= count).await;
@@ -209,6 +215,7 @@ struct State {
     placements: Mutex<Vec<Placement>>,
     acted: Notify,
     screen: Mutex<String>,
+    typed: Mutex<Vec<(Origin, String)>>,
     simulator_requests: Mutex<usize>,
     simulator_granted: Mutex<bool>,
     placing_fails: Mutex<bool>,

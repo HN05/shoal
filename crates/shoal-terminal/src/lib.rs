@@ -2,7 +2,7 @@
 //! sessions they open. Generic code never names a terminal host. See
 //! `docs/design/terminals.md`.
 mod agent_sessions;
-mod demo_screens;
+mod demo_places;
 mod environment;
 pub mod groups;
 mod herdr;
@@ -31,7 +31,7 @@ mod zmx;
 
 pub(crate) use agent_sessions::OwnerKind;
 pub use agent_sessions::{Owner, Session, chat_session_name};
-pub use demo_screens::demo_screen;
+pub use demo_places::{demo_screen, send_demo_keys};
 pub use environment::{
     apply_start_environment, detached_start_environment, place_environment, place_variable_names,
     start_environment,

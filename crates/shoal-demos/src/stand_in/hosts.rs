@@ -20,4 +20,14 @@ impl Hosts for Recorded {
         let screen = self.0.screen.lock().unwrap().clone();
         Box::pin(async { Ok(screen) })
     }
+
+    fn send_demo_keys<'a>(
+        &'a self,
+        launch: &'a Launch,
+        keys: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        let typed = (launch.origin.clone(), keys.to_owned());
+        self.0.typed.lock().unwrap().push(typed);
+        Box::pin(async { Ok(()) })
+    }
 }

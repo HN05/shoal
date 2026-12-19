@@ -221,6 +221,7 @@ const REQUESTS: &[&str] = &[
     r#"{"end_run":{"run":"run1","result":{"code":0,"seconds":143}}}"#,
     r#"{"list_demos":{"workspace":null,"purpose":"watch"}}"#,
     r#"{"read_demo_screen":{"workspace":"fix","name":"tui","lines":10}}"#,
+    r#"{"send_demo_keys":{"workspace":"fix","name":"tui","keys":"q"}}"#,
     r#"{"stop_demos":{"workspace":"fix","name":"web"}}"#,
     r#"{"start_demo":{"workspace":"fix","start":{"name":"site","command":["npm","run","dev"],"overrides":{"preset":"web","scheme":"https","open":"open $PORT","ports":["api"]},"queue":true,"launch":"l1","env":{"SHOAL_ORIGIN":"null"}}}}"#,
     r#"{"record_demo_place":{"workspace":"fix","launch":"l1","place":{"host":"zmx","place":"fix-site"}}}"#,

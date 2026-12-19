@@ -20,6 +20,11 @@ async fn a_caller_watches_the_demos_of_a_workspace_it_reads_and_operates_none() 
         name: "tui".into(),
         lines: 1,
     };
+    let keys = || DemoMethod::SendDemoKeys {
+        workspace: SpaceSelector::id(&top.id),
+        name: "tui".into(),
+        keys: "q".into(),
+    };
     let configured = || ConfigMethod::Demos {
         space: SpaceSelector::id(&top.id),
     };
@@ -29,7 +34,8 @@ async fn a_caller_watches_the_demos_of_a_workspace_it_reads_and_operates_none() 
     assert!(!allowed(&manager, NARROW, listing(DemoUse::Watch)).await);
     assert!(!allowed(&manager, NARROW, screen()).await);
     assert!(!allowed(&manager, NARROW, configured()).await);
-    let operating = refusal(&manager, READING, listing(DemoUse::Operate)).await;
-    let operating = operating.unwrap();
-    assert!(operating.contains("the user coordinates it"), "{operating}");
+    for operating in [listing(DemoUse::Operate), keys()] {
+        let refused = refusal(&manager, READING, operating).await.unwrap();
+        assert!(refused.contains("the user coordinates it"), "{refused}");
+    }
 }

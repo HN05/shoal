@@ -126,6 +126,9 @@ pub trait Hosts: Send + Sync {
     fn place_demo(&self, placement: Placement) -> Result<()>;
 
     fn demo_screen<'a>(&'a self, launch: &'a Launch) -> BoxFuture<'a, Result<String>>;
+
+    fn send_demo_keys<'a>(&'a self, launch: &'a Launch, keys: &'a str)
+    -> BoxFuture<'a, Result<()>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

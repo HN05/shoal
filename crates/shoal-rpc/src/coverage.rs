@@ -360,6 +360,7 @@ coverage! {
     Demo(DemoMethod) {
         ListDemos => Planned,
         ReadDemoScreen => Planned,
+        SendDemoKeys => Planned,
         StopDemos => Planned,
         StartDemo => Planned,
         RecordDemoPlace => Excluded(TERMINALS),

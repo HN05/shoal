@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 pub mod daemon;
 mod migrations;
+mod named;
 pub mod records;
 mod running;
-mod screen;
 #[cfg(test)]
 mod stand_in;
 mod starts;

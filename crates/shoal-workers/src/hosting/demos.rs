@@ -120,15 +120,6 @@ pub async fn open_demo(launch: &Launch, env: &Environment) -> Result<()> {
         .await
 }
 
-pub async fn send_demo_keys(launch: &Launch, keys: &str) -> Result<()> {
-    let place = launch.origin.clone().into_typed();
-    named(place.host)
-        .types()
-        .with_context(|| format!("{} cannot type into demos", place.host))?
-        .send_keys(&place, keys)
-        .await
-}
-
 /// `shoal internal show-demo`, the demo's machine's side of opening a
 /// terminal demo from another machine, run by the daemon on a terminal it
 /// made for that user here: show the demo `name`, which runs in `place`, on

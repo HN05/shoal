@@ -124,13 +124,18 @@ An agent runs its own workspace's demos without approval, as
 [its own space](permissions.md#its-own-space) allows. The agent can already
 run the command, and a demo only keeps it running and tells the user.
 
-## Reading a screen
+## Reading a screen and typing
 
-The [hub](hub.md#requests-across-machines) routes a screen request to the
-workspace's machine. Its daemon checks read access to the workspace and looks
-up the demo by workspace and name. It asks the recorded launch's terminal host
-for the screen and returns the requested last lines. The caller needs no
-local session or terminal.
+The [hub](hub.md#requests-across-machines) routes a screen request and a key
+request to the workspace's machine. Its daemon looks up the demo by workspace
+and name, and the recorded launch's terminal host reads the screen or types
+the keys there. The caller needs no local session or terminal, and a session
+of the same name on the caller's machine receives nothing.
+
+A screen read needs read access to the workspace and returns the requested
+last lines. Typing needs control of the workspace. A command that an update
+interrupts after the daemon typed its keys does not run again on its own,
+since the demo would receive the keys twice.
 
 ## Streams to a demo
 

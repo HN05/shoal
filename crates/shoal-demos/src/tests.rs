@@ -95,3 +95,32 @@ async fn a_screen_read_matches_both_workspace_and_demo_name() {
     fixture.show("\n");
     assert_eq!(read("site").await.unwrap().screen, "");
 }
+
+#[tokio::test]
+async fn keys_reach_only_the_named_demo_of_the_named_workspace() {
+    let fixture = Fixture::new().await;
+    let first = fixture.workspace("first").await;
+    let second = fixture.workspace("second").await;
+    let mut target = launch("one", "tui");
+    target.origin = shoal_terminal::sessions::Origin::created(
+        shoal_terminal::sessions::HostName::Zmx,
+        "first-tui".into(),
+    );
+    fixture.demo(&first.id, target.clone()).await;
+    fixture.demo(&second.id, launch("two", "tui")).await;
+    let selector = SpaceSelector::id(&first.id);
+    let send = |name| {
+        fixture
+            .demos
+            .send_keys(&*fixture.daemon, &selector, name, "q")
+    };
+    let missing = send("site").await.unwrap_err().to_string();
+    assert!(
+        missing.contains("first has no running demo site"),
+        "{missing}"
+    );
+    assert!(fixture.typed().is_empty());
+
+    send("tui").await.unwrap();
+    assert_eq!(fixture.typed(), [(target.origin, "q".to_owned())]);
+}

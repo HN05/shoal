@@ -38,6 +38,14 @@ pub fn screen(
     })
 }
 
+pub fn send_keys(workspace: SpaceSelector, name: String, keys: String) -> Prepared<()> {
+    Prepared::new(DemoMethod::SendDemoKeys {
+        workspace,
+        name,
+        keys,
+    })
+}
+
 pub fn listed(workspace: SpaceSelector, purpose: DemoUse) -> Prepared<Vec<Running>> {
     Prepared::new(listing(Some(workspace), purpose))
 }

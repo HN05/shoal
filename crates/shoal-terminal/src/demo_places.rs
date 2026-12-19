@@ -13,3 +13,12 @@ pub async fn demo_screen(launch: &Launch) -> Result<String> {
         .demo_screen(&place)
         .await
 }
+
+pub async fn send_demo_keys(launch: &Launch, keys: &str) -> Result<()> {
+    let place = launch.origin.clone().into_typed();
+    named(place.host)
+        .types()
+        .with_context(|| format!("{} cannot type into demos", place.host))?
+        .send_keys(&place, keys)
+        .await
+}

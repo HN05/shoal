@@ -15,7 +15,7 @@ impl Checked for DemoMethod {
             | Self::FailDemoStart { .. }
             | Self::StopDemos { .. }
             | Self::OpenDemoStream { .. } => Some(TargetCheck::Space),
-            Self::ReadDemoScreen { .. } => Some(TargetCheck::Workspace),
+            Self::ReadDemoScreen { .. } | Self::SendDemoKeys { .. } => Some(TargetCheck::Workspace),
             Self::StartDemo { .. } => Some(TargetCheck::ReadyWorkspace),
             Self::ListDemos { .. } => None,
         }
@@ -27,6 +27,7 @@ impl Scoped for DemoMethod {
         Ok(match self {
             DemoMethod::ListDemos { workspace, .. } => Some(caller.own_by_default(workspace)),
             DemoMethod::ReadDemoScreen { workspace, .. }
+            | DemoMethod::SendDemoKeys { workspace, .. }
             | DemoMethod::StartDemo { workspace, .. }
             | DemoMethod::RecordDemoPlace { workspace, .. }
             | DemoMethod::FailDemoStart { workspace, .. }
@@ -46,6 +47,7 @@ impl Scoped for DemoMethod {
                 purpose: DemoUse::Operate,
                 ..
             }
+            | DemoMethod::SendDemoKeys { .. }
             | DemoMethod::StartDemo { .. }
             | DemoMethod::RecordDemoPlace { .. }
             | DemoMethod::FailDemoStart { .. }
