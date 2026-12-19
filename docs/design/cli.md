@@ -551,7 +551,10 @@ one.
 Its subpackage `shoal.rpc` calls the [public API](apps.md#the-public-api)
 instead, over one `shoal rpc` process per caller, as
 [the Python runtime](apps.md#the-python-runtime) describes. The package moves
-there: a command's function goes once a public method covers what it does.
+there: a command's function goes once public methods cover what it does. The
+generator's list of superseded commands names each with the methods that
+replace it. The [apps reference](../reference/apps.md#moved-to-shoalrpc)
+maps the old calls to the new.
 
 `shoal shell` prints text in every format, because a shell reads it, not a
 program.

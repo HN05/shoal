@@ -1673,7 +1673,9 @@ follow the API's methods, such as `shoal.rpc.threads.post("s3/t2",
 text="Done")`, and raise `shoal.rpc.RpcError`. `shoal.rpc.follow(topics)`
 iterates over updates until `close()`, and `shoal.rpc.start(function, ...)`
 returns a call that `cancel()` drops. A write in flight when the process
-ends raises `shoal.rpc.Disconnected` and is never sent again.
+ends raises `shoal.rpc.Disconnected` and is never sent again. A command
+whose work `shoal.rpc` covers, such as `thread open` or `approvals`, has no
+function in `shoal`; call its methods instead.
 
 Pass `follow=True` to `shoal.log` or `shoal.alert.list` for an iterator.
 This example closes the stream after reading one log entry.
