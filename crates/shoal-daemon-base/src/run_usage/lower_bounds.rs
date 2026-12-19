@@ -67,15 +67,18 @@ pub fn expected_job_jobs(state: &State, repository: &RepositoryId, job: &QueuedJ
 }
 
 /// What a run of the CI job `job` that ran `jobs` was counted at: the
-/// count at those jobs where its runs make a model, else its estimate.
+/// count at those jobs where its runs make a model, each job no more than
+/// its central estimate, else its estimate.
 pub fn job_admitted_at(
     state: &State,
     repository: &RepositoryId,
     job: &QueuedJob,
     jobs: Option<u32>,
 ) -> Option<u64> {
-    let counted = jobs.and_then(|jobs| expected_job_jobs(state, repository, job).counted(jobs));
-    counted.or_else(|| expected_job_memory(state, repository, job).map(|estimate| estimate.memory))
+    let estimate = expected_job_memory(state, repository, job)?;
+    let expected = expected_job_jobs(state, repository, job).capped_at(estimate.central());
+    let counted = jobs.and_then(|jobs| expected.counted(jobs));
+    Some(counted.unwrap_or(estimate.memory))
 }
 
 /// The bytes a run of the CI job `job` in `repository` needs at least once

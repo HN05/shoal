@@ -1070,7 +1070,10 @@ job's cost past the jobs its key's runs say anything of is the most memory a
 job of its key's recorded runs held, a step's memory shared among the jobs
 it ran, else the most of its repository's runs. Without either, its estimate
 covers a job on each core, which its tools ran without a jobserver, so its
-tokens need no room until they pass the cores. A key without a fit whose
+tokens need no room until they pass the cores. No source raises a job's cost
+above its key's central estimate, since one job holds no more than its whole
+run. So one run that held much memory at one job keeps no other command of
+its repository waiting past its own estimate. A key without a fit whose
 runs show it never reads the fifo counts at no less than its whole estimate.
 A key with a fit counts by it either way: its runs at the jobs they recorded
 show what its tools ran, and tokens it never takes let it grow no further. A

@@ -218,3 +218,22 @@ fn a_carried_bound_holds_from_one_job_beside_a_higher_stop_at_more_jobs() {
     let floors = jobs.model.expect("its runs at one job fit").floors;
     assert_eq!((floors.at(1), floors.at(8)), (12 * GIB, 20 * GIB));
 }
+
+#[test]
+fn a_job_past_its_fitted_jobs_counts_at_no_more_than_its_central_estimate() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let one_job = (0..10).map(|at| at_jobs(run(at, 4 * GIB), 1));
+    record(db, one_job.chain([at_jobs(run(10, 16 * GIB), 1)]));
+    let central = expected(db, None).expect("its runs estimate it").central();
+    let jobs = expected_job_jobs(&db.state(), &repository(), &job(None));
+    let recorded = jobs.job_cost.expect("its runs ran known jobs").bytes;
+    assert!(recorded > central, "{recorded} within {central}");
+    let model = jobs.model.expect("its runs at one job fit");
+
+    let admitted_at = |jobs| job_admitted_at(&db.state(), &repository(), &job(None), Some(jobs));
+
+    let fitted = model.fitted_jobs;
+    let past = admitted_at(fitted + 1).unwrap() - admitted_at(fitted).unwrap();
+    assert_eq!(past, central + model.margin_per_job);
+}

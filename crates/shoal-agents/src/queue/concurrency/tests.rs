@@ -238,6 +238,30 @@ fn a_build_counts_its_jobs_at_the_cost_its_runs_recorded() {
     assert_eq!(per_job.expected(4, 0, 0), 9 * GIB);
 }
 
+/// A key's runs' job cost of `bytes`, which its repository's runs recorded,
+/// under a jobserver its tools read.
+fn repository_job_cost(bytes: u64) -> Jobs {
+    Jobs {
+        job_cost: Some(RecordedJobCost {
+            bytes,
+            source: EstimateSource::Repository,
+        }),
+        reads_fifo: Some(true),
+        model: None,
+        prediction: None,
+    }
+}
+
+#[test]
+fn a_repository_job_cost_past_a_build_s_estimate_counts_one_job_at_that_estimate() {
+    let small = estimate(4 * GIB + 4 * GIB / 5, GIB + GIB / 5);
+    let per_job = PerJob::of(&small, repository_job_cost(21 * GIB), 16);
+
+    assert_eq!(per_job.expected(1, 0, 0), small.memory, "not 21 GiB");
+    let past = per_job.expected(3, 0, 0) - per_job.expected(2, 0, 0);
+    assert_eq!(past, small.central(), "a token past one job");
+}
+
 #[test]
 fn a_build_whose_runs_never_took_a_token_counts_at_its_whole_estimate() {
     let jobs = Jobs {

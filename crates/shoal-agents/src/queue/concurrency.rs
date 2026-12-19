@@ -48,17 +48,19 @@ impl PerJob {
 
     pub fn of(estimate: &Estimate, jobs: Jobs, cores: u32) -> Self {
         let margin = estimate.margin.map_or(0, |margin| margin.memory);
-        let per_job = match (jobs.job_cost, jobs.reads_fifo, jobs.model) {
+        let jobs = jobs.capped_at(estimate.central());
+        let job_cost = (jobs.job_cost).map(|cost| cost.bytes);
+        let per_job = match (job_cost, jobs.reads_fifo, jobs.model) {
             (None, ..) => Self::estimate_spread_over_cores(estimate, margin, cores),
             // Its runs say what it holds at the jobs they ran, whether or
             // not its tools read the jobserver.
             (Some(cost), _, Some(model)) => Self {
                 model: Some(model),
-                ..Self::flat(cost.bytes, 0, 0)
+                ..Self::flat(cost, 0, 0)
             },
             // Its tools read no jobserver, so they run what they choose.
-            (Some(cost), Some(false), None) => Self::flat(cost.bytes, margin, estimate.memory),
-            (Some(cost), ..) => Self::flat(cost.bytes, margin, 0),
+            (Some(cost), Some(false), None) => Self::flat(cost, margin, estimate.memory),
+            (Some(cost), ..) => Self::flat(cost, margin, 0),
         };
         Self {
             prediction: jobs.prediction,

@@ -3,8 +3,17 @@ use shoal_store::agent_queue::EntryState;
 use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
+use crate::capacity;
+use crate::queue::concurrency::PerJob;
+use crate::queue::limits::Limits;
+use crate::queue::state::{Measured, MeasuredKind};
 use crate::queue::waits::WaitKind;
+use crate::queue::{AgentQueue, OneShotAdmission};
+use shoal_daemon_base::run_usage::{Jobs, RecordedJobCost};
+use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource, Margin};
 use std::collections::HashSet;
+
+const GIB: u64 = 1 << 30;
 
 /// Record a launch `id` in `state`, whose start carries an environment.
 fn launch(db: &Write<'_>, id: &str, state: EntryState) {
@@ -645,4 +654,51 @@ fn a_won_hand_over_ranks_with_its_spaces_restore() {
     };
     let won = work.won(&[claim_slot(Some("handed"))], &[]);
     assert_eq!(won, [won_start("pooled-handed", urgent)]);
+}
+
+/// A command estimated at 3.6 GiB with a 1.2 GiB margin, whose repository's
+/// runs recorded 21 GiB at one job.
+fn command_beside_a_costly_repository_job(queue: &AgentQueue) -> OneShotAdmission<'_> {
+    let estimate = Estimate {
+        memory: 4 * GIB + 4 * GIB / 5,
+        source: EstimateSource::Own,
+        margin: Some(Margin {
+            memory: GIB + GIB / 5,
+            errors: EstimateSource::Own,
+        }),
+        duration: None,
+    };
+    let jobs = Jobs {
+        job_cost: Some(RecordedJobCost {
+            bytes: 21 * GIB,
+            source: EstimateSource::Repository,
+        }),
+        reads_fifo: Some(true),
+        model: None,
+        prediction: None,
+    };
+    let measured = Measured {
+        kind: MeasuredKind::Command(CommandKey::Named("check".into())),
+        estimate: Some(estimate),
+        per_job: Some(PerJob::of(&estimate, jobs, 16)),
+    };
+    queue.request_measured(&"repo".into(), None, measured, false, |_| {})
+}
+
+#[test]
+fn a_command_whose_estimate_fits_starts_whatever_job_cost_its_repository_recorded() {
+    let queue = AgentQueue::default();
+    let _admission = command_beside_a_costly_repository_job(&queue);
+    let [oneshot] = queue.waiting_oneshots().try_into().ok().unwrap();
+    let room = capacity::Room::Free {
+        memory: 9 * GIB + GIB / 10,
+        deficit: 0,
+        agent: 2 * GIB,
+    };
+    let limits = Limits::new(room.clone(), room);
+
+    let entry = waiting("check", oneshot_work(&oneshot));
+    let pass = admit(&[], &[entry], &limits, false);
+
+    assert_eq!(pass.admitted, ["check"], "{:?}", pass.held);
 }

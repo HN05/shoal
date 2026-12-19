@@ -30,6 +30,17 @@ impl Jobs {
         Some(model.counted(jobs, cost.bytes))
     }
 
+    /// Its job cost no more than `central`, its key's central estimate:
+    /// one job holds no more than its whole run, whichever key's runs
+    /// recorded the job cost.
+    pub fn capped_at(self, central: u64) -> Self {
+        let job_cost = (self.job_cost).map(|cost| RecordedJobCost {
+            bytes: cost.bytes.min(central),
+            ..cost
+        });
+        Self { job_cost, ..self }
+    }
+
     /// What a running build costs once `prediction` predicts it: each
     /// job no more than the prediction says.
     pub fn predicted(self, prediction: shoal_curves::Prediction) -> Self {
