@@ -275,6 +275,7 @@ return {
             MACHINE_DOWN = "machine_down",
             UNREPORTED = "unreported",
             SIGNAL = "signal",
+            PLACE_CLOSED = "place_closed",
             OOM_KILL = "oom_kill",
             REFUSED = "refused",
             RECOVERY_DISABLED = "recovery_disabled",

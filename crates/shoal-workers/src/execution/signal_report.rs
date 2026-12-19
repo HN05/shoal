@@ -19,6 +19,9 @@ const REPORT_LIMIT: Duration = Duration::from_secs(15);
 pub(super) struct SignalReport<'a> {
     pub(super) paths: &'a Paths,
     pub(super) plan: &'a ExecutionPlan,
+    /// The environment of the terminal the session ran in, whose host tells
+    /// whether a hangup closed it.
+    pub(super) env: &'a crate::env::Environment,
 }
 
 impl SignalReport<'_> {

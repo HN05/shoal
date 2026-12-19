@@ -868,6 +868,19 @@
   {
     "agent": "claude",
     "cause": {
+      "kind": "place_closed"
+    },
+    "execution_id": "saved-57",
+    "kind": "agent",
+    "mode": "worker",
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
+  },
+  {
+    "agent": "claude",
+    "cause": {
       "kind": "pressure",
       "load": "memory"
     },
@@ -875,7 +888,7 @@
     "environment": {
       "HERDR_ENV": "1"
     },
-    "execution_id": "saved-57",
+    "execution_id": "saved-58",
     "for_load": true,
     "kind": "agent",
     "mode": "worker",

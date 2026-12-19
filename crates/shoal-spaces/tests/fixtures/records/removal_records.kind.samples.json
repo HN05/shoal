@@ -1320,6 +1320,17 @@
           "mode": "worker"
         },
         "stopped_at": 1
+      },
+      {
+        "execution": "cause-43",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "place_closed"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
       }
     ],
     "cause": "manual",
@@ -1791,6 +1802,16 @@
             "reading": {
               "signal": "critical_level"
             }
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-43",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "place_closed"
           }
         }
       }

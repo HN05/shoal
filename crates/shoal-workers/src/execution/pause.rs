@@ -76,14 +76,7 @@ pub(super) async fn pause_agent(
     if link.refusal().is_some() {
         return Ok(AfterPause::Finish);
     }
-    let restorer = report_pause(
-        link,
-        stop.protection(),
-        memory,
-        stop.session_end(),
-        caller.env,
-    )
-    .await?;
+    let restorer = report_pause(link, stop, memory, caller.env).await?;
     let protection = match (restorer, stop.protection()) {
         (Some(Restorer::Wrapper), Some(protection)) => protection,
         (restorer, _) => {
@@ -211,26 +204,26 @@ async fn leave_to_queue(link: &mut Link, env: &Environment, plan: &ExecutionPlan
     tell_stopped(plan, link.space_number(plan.space.number), &ended, restorer);
 }
 
-/// Tell the daemon the agent paused, with what its scope recorded of its
-/// `memory` and the signal that `ended` its session, and return what the
-/// daemon has restore it, `None` when it did not say. A stop by protection,
-/// whose restore may wait here, keeps the link armed to reattach meanwhile;
-/// otherwise the daemon may forget the stopped child.
+/// Tell the daemon the agent paused as `stop` says, with what its scope
+/// recorded of its `memory`, and return what the daemon has restore it,
+/// `None` when it did not say. A stop by protection, whose restore may wait
+/// here, keeps the link armed to reattach meanwhile; otherwise the daemon
+/// may forget the stopped child.
 async fn report_pause(
     link: &mut Link,
-    protection: Option<Protection>,
+    stop: &Halt,
     memory: Option<ScopeMemory>,
-    ended: Option<SessionEnd>,
     env: &Environment,
 ) -> Result<Option<Restorer>> {
-    match protection {
+    match stop.protection() {
         Some(protection) => link.await_restore(protection),
         None => link.disarm(),
     }
     let environment = crate::terminal::start_environment(env);
     (link.send(&ExecutionEvent::Paused {
         memory,
-        ended,
+        ended: stop.session_end(),
+        closed: stop.closed(),
         environment,
     }))
     .await?;
@@ -366,6 +359,43 @@ impl Halt {
                 cause
             }
         }
+    }
+
+    /// The halt for a session ended by `signal`, as [`Self::closing`] says
+    /// once the host of the place the process that inherited `env` ran in
+    /// tells whether a hangup closed it.
+    pub(super) async fn ending(
+        signal: Signal,
+        reached: SignalTarget,
+        env: &Environment,
+    ) -> Option<Self> {
+        let closed = signal == Signal::HUP && crate::terminal::place_closed(env).await;
+        Self::closing(signal, reached, closed)
+    }
+
+    /// The halt for a session ended by `signal`, as [`Self::ended_by`] says,
+    /// naming the close when the signal is the hangup of a place the user
+    /// `closed`.
+    fn closing(signal: Signal, reached: SignalTarget, closed: bool) -> Option<Self> {
+        let mut halt = Self::ended_by(signal, reached)?;
+        if signal == Signal::HUP
+            && closed
+            && let Self::Ended { cause, .. } = &mut halt
+        {
+            *cause = EndCause::PlaceClosed;
+        }
+        Some(halt)
+    }
+
+    /// Whether the user closed the place the agent ran in.
+    fn closed(&self) -> bool {
+        matches!(
+            self,
+            Self::Ended {
+                cause: EndCause::PlaceClosed,
+                ..
+            }
+        )
     }
 
     /// The halt for a session ended by `signal`, which `reached` the wrapper

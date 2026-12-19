@@ -125,6 +125,12 @@ or a demo. A start opens a window in that session, or beside your block
 when you start it from the same session. Shoal remembers each session's
 ID, so a session you create with the same label stays yours. Home is your session, which Shoal creates on demand.
 
+Closing an agent's block stops the agent once Rex's undo interval ends,
+and `shoal resume` brings it back. Closing a demo's block ends the demo.
+Closing a space's session stops everything in it and keeps the space.
+Detaching and moving a window close nothing. When the Rex server itself
+ends, Shoal restores its agents in new blocks.
+
 You can move windows and blocks between sessions in Rex. Shoal follows
 a block by its ID, so it still stops, closes and removes the space's
 blocks wherever they are. Removing a space closes its blocks, moves any

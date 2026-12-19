@@ -189,7 +189,11 @@ pub(super) async fn supervise(
         group: &group,
         client: client.as_ref(),
     };
-    let report = SignalReport { paths, plan };
+    let report = SignalReport {
+        paths,
+        plan,
+        env: caller.env,
+    };
     let tokens = JobTokens::of(mode);
     let outcome = wait_for_child(link, &mut running, (signals, tokens), report).await?;
     if let (Outcome::Exited(_), Some(admission)) = (&outcome, mode.admission()) {
@@ -500,9 +504,10 @@ async fn wait_for_child(
             status = running.child.wait() => {
                 let status = status?;
                 running.exited().await;
-                let halt = (status.signal())
-                    .and_then(Signal::from_named_raw)
-                    .and_then(|signal| Halt::ended_by(signal, SignalTarget::Agent));
+                let halt = match status.signal().and_then(Signal::from_named_raw) {
+                    Some(signal) => Halt::ending(signal, SignalTarget::Agent, report.env).await,
+                    None => None,
+                };
                 return Ok(Outcome::ended(status, halt));
             }
             read = job_tokens::next(&mut tokens) => {
@@ -544,9 +549,9 @@ async fn end_session(
     signal: Signal,
     report: &SignalReport<'_>,
 ) -> Result<Outcome> {
-    let halt = Halt::ended_by(signal, SignalTarget::Wrapper);
     report.send(signal).await;
     let status = running.stop(signal).await?;
+    let halt = Halt::ending(signal, SignalTarget::Wrapper, report.env).await;
     Ok(Outcome::ended(status, halt))
 }
 

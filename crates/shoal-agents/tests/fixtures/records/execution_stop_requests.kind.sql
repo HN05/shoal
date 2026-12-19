@@ -49,6 +49,7 @@ INSERT INTO executions(id,space_id,state,record) VALUES ('stop-44','space-0','st
 INSERT INTO executions(id,space_id,state,record) VALUES ('stop-45','space-0','stopping','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('stop-46','space-0','stopping','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('stop-47','space-0','stopping','{}');
+INSERT INTO executions(id,space_id,state,record) VALUES ('stop-48','space-0','stopping','{}');
 INSERT INTO spaces(id,disposable,record) VALUES ('space-0',0,'{"name":"space-0","created_at":0}');
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-0','{"cause":{"kind":"user_stop"},"save":"everything"}');
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-1','{"cause":{"kind":"repair"},"handovers_held":true,"save":"nothing"}');
@@ -98,4 +99,5 @@ INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-44','{"ca
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-45','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"in_use","of":"machine","value":96.5,"threshold":95}},"save":"everything"}');
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-46','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"full_stall","of":"work","value":12.0,"threshold":10}},"save":"everything"}');
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-47','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"critical_level"}},"save":"everything"}');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-48','{"cause":{"kind":"place_closed"},"save":"everything"}');
 COMMIT;

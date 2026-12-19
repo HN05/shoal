@@ -377,5 +377,12 @@
     },
     "execution_id": "stop-47",
     "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "place_closed"
+    },
+    "execution_id": "stop-48",
+    "save": "everything"
   }
 ]

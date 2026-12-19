@@ -304,6 +304,14 @@ pub trait Watches: Sync {
     ) -> BoxFuture<'a, bool> {
         Box::pin(async move { place == here })
     }
+
+    /// Whether the user closed `place` for good, as the hangup of the
+    /// process in it that inherited `env` shows: its server still runs and
+    /// no longer holds it. A host that cannot tell a close from a lost
+    /// server answers no.
+    fn closed<'a>(&'a self, _place: &'a Origin, _env: &'a Environment) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
+    }
 }
 
 /// A host whose places carry their own ownership, so Shoal closes one the

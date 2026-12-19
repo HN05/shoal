@@ -44,6 +44,9 @@ pub enum EndCause {
     MachineDown,
     Unreported,
     Signal(SessionEnd),
+    /// The user closed the terminal place it ran in, which its host
+    /// confirmed after the hangup.
+    PlaceClosed,
     OomKill,
     Refused {
         error: String,
@@ -206,6 +209,7 @@ impl fmt::Display for EndCause {
             Self::MachinePause => f.write_str("the user paused this machine"),
             Self::MachineDown => f.write_str("its machine went down"),
             Self::Unreported => f.write_str("its wrapper ended without reporting its stop"),
+            Self::PlaceClosed => f.write_str("its terminal was closed"),
             Self::Signal(end) => f.write_str(match end.signal {
                 EndingSignal::Hangup => "its terminal closed",
                 EndingSignal::Terminate => "its session was terminated",

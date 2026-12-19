@@ -85,3 +85,28 @@ esac
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn only_a_block_its_running_server_no_longer_knows_was_closed() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let rex = root.path().join("bin/rex");
+    shoal_core::test_support::install_test_script(
+        &rex,
+        r#"#!/bin/sh
+case "$*" in
+    *"block inspect block:open"*) echo '{"session_id":"session:1","block":{"window_id":"window:1"}}' ;;
+    *"block inspect block:closed"*) echo 'block target not found' >&2; exit 3 ;;
+    *) echo 'no Rex server is running' >&2; exit 1 ;;
+esac
+"#,
+    );
+    let env = Environment::default().with([
+        ("REX_SERVER", "/personal"),
+        ("REX_BIN_DIR", rex.parent().unwrap().to_str().unwrap()),
+    ]);
+    let block = |id: &str| Origin::created(HostName::Rex, id.into());
+    assert!(Rex.closed(&block("block:closed"), &env).await);
+    assert!(!Rex.closed(&block("block:open"), &env).await);
+    assert!(!Rex.closed(&block("block:unreachable"), &env).await);
+    Ok(())
+}

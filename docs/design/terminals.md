@@ -639,6 +639,22 @@ association, also when the session had already ended. A stopped server
 keeps its sessions in its snapshots, so the association stays until a
 sweep finds the server running again.
 
+### Closing blocks and sessions
+
+Rex holds a block a person closes for its undo interval, about a minute,
+and hangs up its program only once it frees the block. A transfer to
+another session and a disconnected viewer hang up nothing. So when the
+wrapper in a block receives a hangup, it asks the server for the block.
+A server that answers that the block is gone confirms that the user
+closed it. The agent then stops for `shoal resume`, and its space stays.
+A server that does not answer may have been lost, and the agent queue
+restores the agent as after any other hangup. Hosts that cannot tell a
+close from a loss treat every hangup as a loss.
+
+Closing a session hangs up each of its blocks, so its agents stop the
+same way and the space keeps its records. The next start creates the
+session again. A demo's wrapper ends with its block, which ends the demo.
+
 ### Managed Rex binary
 
 Only a request for the dedicated server calls `prepare`. The caller

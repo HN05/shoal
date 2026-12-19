@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_protocol::agent_ends::SessionEnd;
+
 use shoal_protocol::executions::Restorer;
 use shoal_protocol::runs::Tokens;
 
@@ -14,6 +14,7 @@ use crate::model::{ExecutionPlan, PortReservation};
 use crate::process::identity::Identity;
 use crate::protocol::{ExecutionEvent, ScopeMemory};
 use crate::queue::Grant;
+use crate::saved_agents::pauses::Ending;
 
 /// An event of a connected execution.
 #[derive(Debug)]
@@ -131,10 +132,11 @@ impl From<ExecutionEvent> for Event {
             ExecutionEvent::Paused {
                 memory,
                 ended,
+                closed,
                 environment,
             } => Self::Paused(PauseReport {
                 memory,
-                ended,
+                ended: ended.map(|end| Ending { end, closed }),
                 environment,
             }),
             ExecutionEvent::WaitEnded { environment } => Self::WaitEnded { environment },
@@ -169,9 +171,9 @@ pub struct StartedChild {
 pub struct PauseReport {
     /// What the scope of the paused run recorded of its memory.
     pub memory: Option<ScopeMemory>,
-    /// The signal that ended the agent's session, when one paused it
-    /// rather than the daemon.
-    pub ended: Option<SessionEnd>,
+    /// How a signal ended the agent's session, when one paused it rather
+    /// than the daemon.
+    pub ended: Option<Ending>,
     /// The variables of the agent's terminal host, which a restore the
     /// agent queue starts runs with.
     pub environment: BTreeMap<String, String>,

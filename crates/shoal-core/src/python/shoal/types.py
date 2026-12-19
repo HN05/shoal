@@ -1990,6 +1990,11 @@ class EndCauseOomKill:
 
 
 @dataclass(frozen=True)
+class EndCausePlaceClosed:
+    kind: Literal["place_closed"]
+
+
+@dataclass(frozen=True)
 class EndCausePressure:
     kind: Literal["pressure"]
     load: Load
@@ -8979,6 +8984,7 @@ EndCause = Union[
     EndCauseMachineDown,
     EndCauseUnreported,
     EndCauseSignal,
+    EndCausePlaceClosed,
     EndCauseOomKill,
     EndCauseRefused,
     EndCauseRecoveryDisabled,

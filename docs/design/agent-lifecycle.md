@@ -125,7 +125,10 @@ What brings a stopped agent back besides `shoal resume` is a decision of the
 daemon, over the stop's cause and whether the agent restores without the
 user. Its waiting wrapper restores an agent protection stopped to restore.
 The agent queue restores one a signal or a shutdown ended, which needs no
-user but has no wrapper left. Otherwise the user restores it. A wrapper
+user but has no wrapper left. A hangup counts as such a signal unless the
+host confirms that the user closed the place, as
+[Closing blocks and sessions](terminals.md#closing-blocks-and-sessions)
+describes. Otherwise the user restores it. A wrapper
 whose session ends while it waits leaves the restore to the agent queue.
 
 ## Automatic restore

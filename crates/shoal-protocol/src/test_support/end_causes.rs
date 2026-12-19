@@ -77,5 +77,6 @@ pub fn samples() -> Vec<EndCause> {
             load: Load::Memory,
             reading: Some(crate::pressure::PressureReading::CriticalLevel),
         },
+        EndCause::PlaceClosed,
     ]
 }

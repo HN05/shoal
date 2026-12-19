@@ -960,5 +960,21 @@
       "env": {},
       "kind": "restore"
     }
+  },
+  {
+    "entry_id": "cause-42",
+    "queued": {
+      "automatic": true,
+      "entry": {
+        "agent": "claude",
+        "cause": {
+          "kind": "place_closed"
+        },
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "restore"
+    }
   }
 ]

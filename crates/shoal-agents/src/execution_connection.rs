@@ -6,7 +6,7 @@ use crate::follow_ups::{Call, FollowUps};
 use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::agent_ends::{EndCause, SessionEnd};
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::{Tier, TrackedAgent};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::slow_units::UnitKind;
@@ -38,6 +38,7 @@ use crate::protocol::ExecutionEvent;
 use crate::protocol::Reattach;
 use crate::protocol::Response;
 use crate::protocol::ScopeMemory;
+use crate::saved_agents::pauses::Ending;
 use crate::state::ExecutionState;
 use keepalive::keeping_alive;
 use registration::Registered;
@@ -445,7 +446,7 @@ async fn register_again(
 /// sent it, if any.
 struct RecordedPause {
     reported: Option<ScopeMemory>,
-    ended: Option<SessionEnd>,
+    ended: Option<Ending>,
     sent: Option<EndCause>,
 }
 
@@ -460,7 +461,7 @@ async fn record_pause(
     pause: RecordedPause,
 ) {
     let oom_kills = pause.reported.map_or(0, |memory| memory.oom_kills);
-    let ended = pause.ended.map(|end| EndCause::ended(end, oom_kills));
+    let ended = pause.ended.map(|ending| ending.cause(oom_kills));
     if ended == Some(EndCause::OomKill) {
         agents.count_oom_kill(space, execution).await;
     }

@@ -304,5 +304,11 @@
       }
     },
     "execution_id": "cause-42"
+  },
+  {
+    "cause": {
+      "kind": "place_closed"
+    },
+    "execution_id": "cause-43"
   }
 ]

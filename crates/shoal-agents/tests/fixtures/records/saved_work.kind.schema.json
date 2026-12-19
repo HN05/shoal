@@ -503,6 +503,18 @@
         {
           "properties": {
             "kind": {
+              "const": "place_closed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
               "const": "oom_kill",
               "type": "string"
             }

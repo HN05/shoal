@@ -107,6 +107,10 @@ pub enum ExecutionEvent {
         /// paused it rather than the daemon.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ended: Option<crate::agent_ends::SessionEnd>,
+        /// That signal was the hangup of a place the user closed, which its
+        /// host confirmed.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        closed: bool,
         /// The variables of the agent's terminal host, which a restore the
         /// agent queue starts runs with. The daemon answers
         /// [`Control::Saved`] once it saved the agent.

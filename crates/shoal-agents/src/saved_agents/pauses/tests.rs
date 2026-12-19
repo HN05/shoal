@@ -27,9 +27,16 @@ fn end(signal: EndingSignal) -> SessionEnd {
     }
 }
 
+fn ending(signal: EndingSignal) -> Ending {
+    Ending {
+        end: end(signal),
+        closed: false,
+    }
+}
+
 fn ended(signal: EndingSignal) -> Halt {
     Halt::Ended {
-        end: end(signal),
+        ending: ending(signal),
         oom_kills: 0,
     }
 }
@@ -95,6 +102,18 @@ fn the_queue_restores_an_agent_whose_session_ended_or_whose_system_shut_down() {
 }
 
 #[test]
+fn a_place_the_user_closed_leaves_its_agent_to_the_user() {
+    let closed = Ending {
+        closed: true,
+        ..ending(EndingSignal::Hangup)
+    };
+    let halt = Halt::reported(Some(&protection(true)), Some(closed), 0);
+    let saving = decide(&halt, RESTORES);
+    assert_eq!(saving.restorer, Restorer::User);
+    assert_eq!(saving.cause, Some(EndCause::PlaceClosed));
+}
+
+#[test]
 fn a_requested_pause_leaves_the_agent_to_the_user() {
     let halt = Halt::Pause {
         cause: Some(EndCause::UserStop),
@@ -106,11 +125,11 @@ fn a_requested_pause_leaves_the_agent_to_the_user() {
 
 #[test]
 fn a_signal_that_ended_the_session_outranks_the_stop_the_daemon_sent() {
-    let halt = Halt::reported(Some(&protection(true)), Some(end(EndingSignal::Kill)), 1);
+    let halt = Halt::reported(Some(&protection(true)), Some(ending(EndingSignal::Kill)), 1);
     assert_eq!(
         halt,
         Halt::Ended {
-            end: end(EndingSignal::Kill),
+            ending: ending(EndingSignal::Kill),
             oom_kills: 1,
         }
     );
@@ -168,8 +187,11 @@ fn halts() -> impl proptest::strategy::Strategy<Value = Halt> {
         (any::<bool>(), cause()).prop_map(|(recover, cause)| Halt::Protection { recover, cause }),
         option::of(cause()).prop_map(|cause| Halt::Pause { cause }),
         cause().prop_map(|cause| Halt::Shutdown { cause }),
-        (signal, 0..3u64).prop_map(|(signal, oom_kills)| Halt::Ended {
-            end: end(signal),
+        (signal, 0..3u64, any::<bool>()).prop_map(|(signal, oom_kills, closed)| Halt::Ended {
+            ending: Ending {
+                end: end(signal),
+                closed,
+            },
             oom_kills,
         }),
     ]
@@ -179,8 +201,9 @@ proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
     /// Only an agent's waiting wrapper restores one protection stopped to
-    /// restore, only the agent queue one a signal or shutdown ended, and
-    /// nothing but the user one that needs the user.
+    /// restore, only the agent queue one a signal or shutdown ended without
+    /// the user closing its place, and nothing but the user one that needs
+    /// the user.
     #[test]
     fn each_restorer_takes_only_the_agents_it_can_restore(
         halt in halts(),
@@ -189,7 +212,8 @@ proptest::proptest! {
     ) {
         let restorer = decide(&halt, Paused { restores, wrapper_known }).restorer;
         let waits = matches!(halt, Halt::Protection { recover: true, .. });
-        let ended = matches!(halt, Halt::Ended { .. } | Halt::Shutdown { .. });
+        let closed = matches!(halt, Halt::Ended { ending: Ending { closed: true, .. }, .. });
+        let ended = matches!(halt, Halt::Ended { .. } | Halt::Shutdown { .. }) && !closed;
         proptest::prop_assert_eq!(
             restorer == Restorer::Wrapper,
             waits && restores && wrapper_known

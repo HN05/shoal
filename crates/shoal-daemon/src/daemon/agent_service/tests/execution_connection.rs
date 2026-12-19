@@ -1040,6 +1040,7 @@ async fn an_agents_pause_records_the_kills_of_the_run_it_stopped() {
             peak: 1 << 30,
         }),
         ended: None,
+        closed: false,
         environment: Default::default(),
     };
     run.pause(&paused).await;
@@ -1081,6 +1082,7 @@ async fn an_agents_stop_records_the_cause_the_daemon_stopped_it_for() {
     let paused = ExecutionEvent::Paused {
         memory: None,
         ended: None,
+        closed: false,
         environment: Default::default(),
     };
     run.pause(&paused).await;
@@ -1153,11 +1155,33 @@ async fn an_agents_pause_records_the_signal_that_ended_its_session() {
     let paused = ExecutionEvent::Paused {
         memory: None,
         ended: Some(ended),
+        closed: false,
         environment: Default::default(),
     };
     run.pause(&paused).await;
     let ends = run.finish(&manager).await;
     let cause = serde_json::json!({"kind":"signal","signal":"SIGTERM","reached":"agent"});
+    assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
+}
+
+/// A hangup of a place the user closed, which its host confirmed, names
+/// the close rather than the signal.
+#[tokio::test]
+async fn an_agents_pause_records_a_place_the_user_closed() {
+    let (root, manager) = manager().await;
+    let mut run = running_agent(&manager, root.path()).await;
+    let paused = ExecutionEvent::Paused {
+        memory: None,
+        ended: Some(SessionEnd {
+            signal: EndingSignal::Hangup,
+            reached: SignalTarget::Wrapper,
+        }),
+        closed: true,
+        environment: Default::default(),
+    };
+    run.pause(&paused).await;
+    let ends = run.finish(&manager).await;
+    let cause = serde_json::json!({"kind":"place_closed"});
     assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
 }
 
@@ -1179,6 +1203,7 @@ async fn an_agents_pause_after_an_oom_kill_counts_the_kill() {
             signal: EndingSignal::Kill,
             reached: SignalTarget::Agent,
         }),
+        closed: false,
         environment: Default::default(),
     };
     run.pause(&paused).await;
@@ -1248,6 +1273,7 @@ async fn a_paused_agent_the_store_refuses_keeps_its_execution() {
     let paused = ExecutionEvent::Paused {
         memory: None,
         ended: Some(ended),
+        closed: false,
         environment: Default::default(),
     };
 

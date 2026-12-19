@@ -39,6 +39,18 @@ pub async fn current_place(env: &Environment) -> Option<Origin> {
     nest(outer, nested)
 }
 
+/// Whether the user closed the place whose session ends with this process,
+/// which inherited `env`, as its host tells after a hangup.
+pub async fn place_closed(env: &Environment) -> bool {
+    let Some((host, place)) = innermost_place(env) else {
+        return false;
+    };
+    match host.watches() {
+        Some(watches) => watches.closed(&place, env).await,
+        None => false,
+    }
+}
+
 pub(super) fn nested_host(env: &Environment) -> Option<HostName> {
     env.var(env::NESTED_SESSION)?.parse().ok()
 }

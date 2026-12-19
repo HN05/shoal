@@ -17,9 +17,9 @@ pub enum Halt {
     Pause { cause: Option<EndCause> },
     /// The system or the daemon shut down.
     Shutdown { cause: EndCause },
-    /// A signal ended its session, `end`, after its scope counted
+    /// A signal ended its session as `ending` says, after its scope counted
     /// `oom_kills`.
-    Ended { end: SessionEnd, oom_kills: u64 },
+    Ended { ending: Ending, oom_kills: u64 },
 }
 
 impl Halt {
@@ -53,9 +53,9 @@ impl Halt {
     /// its session after its scope counted `oom_kills`, or else as the
     /// daemon `sent` its stop. A pause the daemon recorded no stop for keeps
     /// it for `shoal resume`.
-    pub fn reported(sent: Option<&Self>, ended: Option<SessionEnd>, oom_kills: u64) -> Self {
+    pub fn reported(sent: Option<&Self>, ended: Option<Ending>, oom_kills: u64) -> Self {
         match (ended, sent) {
-            (Some(end), _) => Self::Ended { end, oom_kills },
+            (Some(ending), _) => Self::Ended { ending, oom_kills },
             (None, Some(sent)) => sent.clone(),
             (None, None) => Self::Pause { cause: None },
         }
@@ -66,8 +66,26 @@ impl Halt {
         match self {
             Self::Protection { cause, .. } | Self::Shutdown { cause } => Some(cause.clone()),
             Self::Pause { cause } => cause.clone(),
-            Self::Ended { end, oom_kills } => Some(EndCause::ended(*end, *oom_kills)),
+            Self::Ended { ending, oom_kills } => Some(ending.cause(*oom_kills)),
         }
+    }
+}
+
+/// How a signal ended a paused agent's session, as its wrapper reported it:
+/// `end`, a hangup of a place the user `closed` or a loss.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ending {
+    pub end: SessionEnd,
+    pub closed: bool,
+}
+
+impl Ending {
+    /// Why the agent stopped, after its scope counted `oom_kills`.
+    pub fn cause(self, oom_kills: u64) -> EndCause {
+        if self.closed {
+            return EndCause::PlaceClosed;
+        }
+        EndCause::ended(self.end, oom_kills)
     }
 }
 
@@ -98,7 +116,8 @@ pub fn decide(halt: &Halt, paused: Paused) -> Saving {
         Halt::Protection { recover: true, .. } if paused.restores && paused.wrapper_known => {
             Restorer::Wrapper
         }
-        Halt::Ended { .. } | Halt::Shutdown { .. } if paused.restores => Restorer::Queue,
+        Halt::Ended { ending, .. } if paused.restores && !ending.closed => Restorer::Queue,
+        Halt::Shutdown { .. } if paused.restores => Restorer::Queue,
         _ => Restorer::User,
     };
     Saving {

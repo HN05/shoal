@@ -732,7 +732,7 @@
 
 ---@alias shoal.EditKind "text"|"generated"|"binary"|"large"
 
----@alias shoal.EndCause shoal.EndCauseIdleSleep|shoal.EndCauseMakingRoom|shoal.EndCauseBlocked|shoal.EndCauseRateLimited|shoal.EndCauseTurnRetry|shoal.EndCausePressure|shoal.EndCauseDiskSpace|shoal.EndCauseRestart|shoal.EndCauseUnrecorded|shoal.EndCauseUserStop|shoal.EndCauseRestoreCancelled|shoal.EndCauseMoving|shoal.EndCauseTakenOver|shoal.EndCauseRepair|shoal.EndCauseConversion|shoal.EndCauseHandoff|shoal.EndCauseRemoval|shoal.EndCauseShutdown|shoal.EndCauseDaemonStop|shoal.EndCauseWalkedAway|shoal.EndCauseMachineSleep|shoal.EndCauseMachinePause|shoal.EndCauseMachineDown|shoal.EndCauseUnreported|shoal.EndCauseSignal|shoal.EndCauseOomKill|shoal.EndCauseRefused|shoal.EndCauseRecoveryDisabled|shoal.EndCauseRestoreFailed|shoal.EndCauseWorkDone|shoal.EndCauseRestartsElsewhere|shoal.EndCauseDemoStop|shoal.EndCauseDemoReplaced|shoal.EndCauseJobRunFinished|shoal.EndCauseJobUntaken|shoal.EndCauseJobRerun|shoal.EndCauseUnknown
+---@alias shoal.EndCause shoal.EndCauseIdleSleep|shoal.EndCauseMakingRoom|shoal.EndCauseBlocked|shoal.EndCauseRateLimited|shoal.EndCauseTurnRetry|shoal.EndCausePressure|shoal.EndCauseDiskSpace|shoal.EndCauseRestart|shoal.EndCauseUnrecorded|shoal.EndCauseUserStop|shoal.EndCauseRestoreCancelled|shoal.EndCauseMoving|shoal.EndCauseTakenOver|shoal.EndCauseRepair|shoal.EndCauseConversion|shoal.EndCauseHandoff|shoal.EndCauseRemoval|shoal.EndCauseShutdown|shoal.EndCauseDaemonStop|shoal.EndCauseWalkedAway|shoal.EndCauseMachineSleep|shoal.EndCauseMachinePause|shoal.EndCauseMachineDown|shoal.EndCauseUnreported|shoal.EndCauseSignal|shoal.EndCausePlaceClosed|shoal.EndCauseOomKill|shoal.EndCauseRefused|shoal.EndCauseRecoveryDisabled|shoal.EndCauseRestoreFailed|shoal.EndCauseWorkDone|shoal.EndCauseRestartsElsewhere|shoal.EndCauseDemoStop|shoal.EndCauseDemoReplaced|shoal.EndCauseJobRunFinished|shoal.EndCauseJobUntaken|shoal.EndCauseJobRerun|shoal.EndCauseUnknown
 
 ---@class shoal.EndCauseBlocked
 ---@field kind "blocked"
@@ -773,7 +773,7 @@
 ---@class shoal.EndCauseJobUntaken
 ---@field kind "job_untaken"
 
----@alias shoal.EndCauseKind "idle_sleep"|"making_room"|"blocked"|"rate_limited"|"turn_retry"|"pressure"|"disk_space"|"restart"|"unrecorded"|"user_stop"|"restore_cancelled"|"moving"|"taken_over"|"repair"|"conversion"|"handoff"|"removal"|"shutdown"|"daemon_stop"|"walked_away"|"machine_sleep"|"machine_pause"|"machine_down"|"unreported"|"signal"|"oom_kill"|"refused"|"recovery_disabled"|"restore_failed"|"work_done"|"restarts_elsewhere"|"demo_stop"|"demo_replaced"|"job_run_finished"|"job_untaken"|"job_rerun"|"unknown"
+---@alias shoal.EndCauseKind "idle_sleep"|"making_room"|"blocked"|"rate_limited"|"turn_retry"|"pressure"|"disk_space"|"restart"|"unrecorded"|"user_stop"|"restore_cancelled"|"moving"|"taken_over"|"repair"|"conversion"|"handoff"|"removal"|"shutdown"|"daemon_stop"|"walked_away"|"machine_sleep"|"machine_pause"|"machine_down"|"unreported"|"signal"|"place_closed"|"oom_kill"|"refused"|"recovery_disabled"|"restore_failed"|"work_done"|"restarts_elsewhere"|"demo_stop"|"demo_replaced"|"job_run_finished"|"job_untaken"|"job_rerun"|"unknown"
 
 ---@class shoal.EndCauseMachineDown
 ---@field kind "machine_down"
@@ -792,6 +792,9 @@
 
 ---@class shoal.EndCauseOomKill
 ---@field kind "oom_kill"
+
+---@class shoal.EndCausePlaceClosed
+---@field kind "place_closed"
 
 ---@class shoal.EndCausePressure
 ---@field kind "pressure"

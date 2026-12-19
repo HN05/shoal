@@ -36,7 +36,7 @@ pub use environment::{
     apply_start_environment, detached_start_environment, place_environment, place_variable_names,
     start_environment,
 };
-pub use here::{current_origin, current_place, origin_here, with_instance};
+pub use here::{current_origin, current_place, origin_here, place_closed, with_instance};
 #[cfg(any(test, feature = "test-support"))]
 pub use host::Closes;
 pub(crate) use host::Sessions;

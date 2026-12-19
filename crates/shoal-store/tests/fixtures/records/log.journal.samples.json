@@ -2900,6 +2900,27 @@
     }
   },
   {
+    "agent": {
+      "cause": {
+        "kind": "place_closed"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",

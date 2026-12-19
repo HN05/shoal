@@ -3931,6 +3931,25 @@
               "stopped_at": 1795900120
             },
             {
+              "execution": "execution 2-closed",
+              "record": {
+                "agent": "agent 2",
+                "cause": {
+                  "kind": "place_closed"
+                },
+                "converted": true,
+                "effort": "effort 2",
+                "for_load": true,
+                "mode": "mode 2",
+                "model": "model 2",
+                "moved": true,
+                "narrowing": {
+                  "admin": "direct"
+                }
+              },
+              "stopped_at": 1795900120
+            },
+            {
               "execution": "execution 2",
               "record": {
                 "agent": "agent 2",

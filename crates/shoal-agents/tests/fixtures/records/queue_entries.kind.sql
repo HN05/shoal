@@ -52,6 +52,7 @@ INSERT INTO queue_entries(entry_id,record) VALUES ('cause-38','{"automatic":true
 INSERT INTO queue_entries(entry_id,record) VALUES ('cause-39','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"pressure","load":"memory","reading":{"signal":"in_use","of":"machine","value":96.5,"threshold":95}},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
 INSERT INTO queue_entries(entry_id,record) VALUES ('cause-40','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"pressure","load":"memory","reading":{"signal":"full_stall","of":"work","value":12.0,"threshold":10}},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
 INSERT INTO queue_entries(entry_id,record) VALUES ('cause-41','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"pressure","load":"memory","reading":{"signal":"critical_level"}},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
+INSERT INTO queue_entries(entry_id,record) VALUES ('cause-42','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"place_closed"},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
 INSERT INTO queue_entries(entry_id,record) VALUES ('unreported','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"unreported"},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (1,'entry-0','launch','queued');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (2,'entry-1','launch','queued');
@@ -105,5 +106,6 @@ INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (49,'unr
 INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (50,'cause-39','restore','cause-run-39','queued','work');
 INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (51,'cause-40','restore','cause-run-40','queued','work');
 INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (52,'cause-41','restore','cause-run-41','queued','work');
+INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (53,'cause-42','restore','cause-run-42','queued','work');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('work',1,0,'{"name":"work","created_at":0}');
 COMMIT;

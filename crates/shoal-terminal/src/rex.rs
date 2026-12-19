@@ -189,6 +189,19 @@ impl Watches for Rex {
             })
         })
     }
+
+    /// Rex frees a block a person closed once its undo interval ends, and
+    /// only then hangs up its program, so a block its server no longer
+    /// knows was closed. A transfer or a lost viewer hangs up nothing, and a
+    /// lost server answers nothing.
+    fn closed<'a>(&'a self, place: &'a Origin, env: &'a Environment) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let Ok(server) = Server::here(env) else {
+                return false;
+            };
+            matches!(server.block(place.id()).await, Ok(None))
+        })
+    }
 }
 
 impl Sessions for Rex {

@@ -50,3 +50,17 @@ fn a_kill_names_the_oom_killer_once_the_scope_counted_one() {
     assert!(killed.killed_for_memory(memory(0)).is_none());
     assert!(killed.killed_for_memory(None).is_none());
 }
+
+#[test]
+fn only_the_hangup_of_a_closed_place_names_the_close() {
+    let cause = |signal, closed| match Halt::closing(signal, SignalTarget::Wrapper, closed) {
+        Some(Halt::Ended { cause, .. }) => cause,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(cause(Signal::HUP, true), EndCause::PlaceClosed);
+    assert!(matches!(cause(Signal::HUP, false), EndCause::Signal(_)));
+    assert!(matches!(cause(Signal::TERM, true), EndCause::Signal(_)));
+    let closed = Halt::closing(Signal::HUP, SignalTarget::Wrapper, true).unwrap();
+    assert!(closed.closed());
+    assert!(closed.session_end().is_some());
+}

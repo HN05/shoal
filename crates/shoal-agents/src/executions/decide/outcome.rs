@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use shoal_protocol::agent_ends::{EndCause, SessionEnd};
+use shoal_protocol::agent_ends::EndCause;
 
 use super::connection::Connection;
 use super::events::{Resumed, StartedChild};
@@ -12,7 +12,7 @@ use crate::config::permissions::PermissionChange;
 use crate::model::Protection;
 use crate::protocol::{Control, ScopeMemory};
 use crate::queue::Grant;
-use crate::saved_agents::pauses::Halt;
+use crate::saved_agents::pauses::{Ending, Halt};
 
 /// What an event does.
 #[must_use]
@@ -130,7 +130,7 @@ pub enum Step {
     /// stop the daemon sent.
     RecordPause {
         memory: Option<ScopeMemory>,
-        ended: Option<SessionEnd>,
+        ended: Option<Ending>,
         cause: Option<EndCause>,
     },
     /// Save the paused agent for what `halt` paused it for. Reports

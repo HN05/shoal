@@ -45,6 +45,7 @@ INSERT INTO executions(id,space_id,state,record) VALUES ('cause-39','space-0','r
 INSERT INTO executions(id,space_id,state,record) VALUES ('cause-40','space-0','running','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('cause-41','space-0','running','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('cause-42','space-0','running','{}');
+INSERT INTO executions(id,space_id,state,record) VALUES ('cause-43','space-0','running','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('cause-24','space-0','running','{}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('agent','{"between_turns":true,"cause":{"kind":"pressure","load":"memory"}}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-0','{"cause":{"kind":"idle_sleep"}}');
@@ -89,6 +90,7 @@ INSERT INTO agent_stops(execution_id,record) VALUES ('cause-39','{"cause":{"kind
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-40','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"in_use","of":"machine","value":96.5,"threshold":95}}}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-41','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"full_stall","of":"work","value":12.0,"threshold":10}}}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-42','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"critical_level"}}}');
+INSERT INTO agent_stops(execution_id,record) VALUES ('cause-43','{"cause":{"kind":"place_closed"}}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-24','{"cause":{"kind":"unreported"}}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-0',1,0,'{"name":"space-0","created_at":0}');
 COMMIT;

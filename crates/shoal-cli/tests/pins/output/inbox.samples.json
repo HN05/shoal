@@ -7497,6 +7497,41 @@
         "space_state": {
           "agent": {
             "cause": {
+              "kind": "place_closed"
+            },
+            "state": "asleep"
+          },
+          "presence": {
+            "phase": "delivering",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "agent_saved"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "status": "moving"
+      }
+    },
+    {
+      "kind": "elsewhere",
+      "need": {
+        "status": "asleep"
+      },
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
+        "machine": "Plan",
+        "name": "Plan",
+        "number": 114,
+        "parent": "00000000-0000-0000-0000-000000000000",
+        "reported_at": 1795900660,
+        "space_state": {
+          "agent": {
+            "cause": {
               "error": "execution run-1 is unknown",
               "kind": "refused"
             },

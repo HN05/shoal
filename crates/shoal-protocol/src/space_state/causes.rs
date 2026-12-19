@@ -50,6 +50,7 @@ impl SleepReason {
             | EndCause::MachinePause
             | EndCause::MachineDown => Self::Shutdown,
             EndCause::Signal(_)
+            | EndCause::PlaceClosed
             | EndCause::Unreported
             | EndCause::Unknown
             | EndCause::Refused { .. }
@@ -86,6 +87,7 @@ impl StopCause {
         };
         match cause {
             EndCause::UserStop
+            | EndCause::PlaceClosed
             | EndCause::RestoreCancelled
             | EndCause::Unrecorded { .. }
             | EndCause::Repair

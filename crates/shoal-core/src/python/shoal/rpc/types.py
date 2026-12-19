@@ -370,6 +370,7 @@ class EndCauseKind(str, enum.Enum):
     MACHINE_DOWN = "machine_down"
     UNREPORTED = "unreported"
     SIGNAL = "signal"
+    PLACE_CLOSED = "place_closed"
     OOM_KILL = "oom_kill"
     REFUSED = "refused"
     RECOVERY_DISABLED = "recovery_disabled"
@@ -2330,6 +2331,12 @@ class EndCauseMoving:
 class EndCauseOomKill:
     _tag = ("kind", "oom_kill")
     kind: Literal["oom_kill"] = "oom_kill"
+
+
+@dataclasses.dataclass(frozen=True)
+class EndCausePlaceClosed:
+    _tag = ("kind", "place_closed")
+    kind: Literal["place_closed"] = "place_closed"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6896,7 +6903,7 @@ CommandKey = Union[CommandKeyNamed, CommandKeyArgv]
 CommandStop = Union[CommandStopProtection, CommandStopDisplaced, CommandStopLongPause]
 CommitId = str
 Details = Union[DetailsApproval, DetailsHeld, DetailsOutsideReach, DetailsProtocolMismatch]
-EndCause = Union[EndCauseIdleSleep, EndCauseMakingRoom, EndCauseBlocked, EndCauseRateLimited, EndCauseTurnRetry, EndCausePressure, EndCauseDiskSpace, EndCauseRestart, EndCauseUnrecorded, EndCauseUserStop, EndCauseRestoreCancelled, EndCauseMoving, EndCauseTakenOver, EndCauseRepair, EndCauseConversion, EndCauseHandoff, EndCauseRemoval, EndCauseShutdown, EndCauseDaemonStop, EndCauseWalkedAway, EndCauseMachineSleep, EndCauseMachinePause, EndCauseMachineDown, EndCauseUnreported, EndCauseSignal, EndCauseOomKill, EndCauseRefused, EndCauseRecoveryDisabled, EndCauseRestoreFailed, EndCauseWorkDone, EndCauseRestartsElsewhere, EndCauseDemoStop, EndCauseDemoReplaced, EndCauseJobRunFinished, EndCauseJobUntaken, EndCauseJobRerun, EndCauseUnknown]
+EndCause = Union[EndCauseIdleSleep, EndCauseMakingRoom, EndCauseBlocked, EndCauseRateLimited, EndCauseTurnRetry, EndCausePressure, EndCauseDiskSpace, EndCauseRestart, EndCauseUnrecorded, EndCauseUserStop, EndCauseRestoreCancelled, EndCauseMoving, EndCauseTakenOver, EndCauseRepair, EndCauseConversion, EndCauseHandoff, EndCauseRemoval, EndCauseShutdown, EndCauseDaemonStop, EndCauseWalkedAway, EndCauseMachineSleep, EndCauseMachinePause, EndCauseMachineDown, EndCauseUnreported, EndCauseSignal, EndCausePlaceClosed, EndCauseOomKill, EndCauseRefused, EndCauseRecoveryDisabled, EndCauseRestoreFailed, EndCauseWorkDone, EndCauseRestartsElsewhere, EndCauseDemoStop, EndCauseDemoReplaced, EndCauseJobRunFinished, EndCauseJobUntaken, EndCauseJobRerun, EndCauseUnknown]
 Entity = Union[EntitySpace, EntityMachine, EntityRepository, EntityAlert, EntityItem, EntityThread, EntityApproval, EntityThreadPost, EntityItemPost, EntityReview, EntityPrReview]
 EntryWait = Union[EntryWaitNext, EntryWaitHeld, EntryWaitWaitsForUpdate, EntryWaitBlocked]
 ExecutionId = str
