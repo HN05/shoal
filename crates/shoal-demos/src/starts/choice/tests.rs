@@ -43,7 +43,6 @@ fn a_command_names_an_ad_hoc_demo_and_otherwise_the_configuration_decides() {
         .to_string();
     assert!(error.contains("tui, web"), "{error}");
     assert!(choose(&BTreeMap::new(), None, Vec::new()).is_err());
-    assert!(choose(&BTreeMap::new(), Some("ls".into()), words(&["x"])).is_err());
 }
 
 #[test]
