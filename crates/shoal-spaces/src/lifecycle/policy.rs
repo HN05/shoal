@@ -66,6 +66,17 @@ pub enum Removal<'a> {
     /// The directory was deleted outside Shoal. Forgets the workspace and
     /// releases what it owned, keeping its branch.
     Deleted,
+    /// Another attempt at a removal for `cause` that passed its first
+    /// checks and then failed or stopped. The space goes as with its
+    /// parent's removal: a worktree goes with its unsaved files once a
+    /// checkpoint keeps them. One of automatic cleanup, `unused_only`, still
+    /// takes only a worktree nothing works in.
+    Retried {
+        cause: EventCause,
+        unused_only: bool,
+        /// The spaces below it a manual removal's caller confirmed.
+        confirmed: Option<&'a [SpaceId]>,
+    },
     /// An ancestor's completion with cleanup takes the space whatever its own
     /// work, while it stands. A worktree goes with its unsaved files once a
     /// checkpoint keeps them.
@@ -160,6 +171,7 @@ impl<'a> Removal<'a> {
             } => EventCause::Repository,
             Self::Parent { .. } => EventCause::Parent,
             Self::UnderCompleted { .. } => EventCause::ParentCompletion,
+            Self::Retried { cause, .. } => cause,
             Self::Converted { .. } | Self::ForAll => EventCause::Manual,
         }
     }
@@ -173,6 +185,7 @@ impl<'a> Removal<'a> {
             | Removal::UnderCompleted { .. }
             | Removal::Merged { .. }
             | Removal::Completed { .. }
+            | Removal::Retried { .. }
             | Removal::Converted { .. }
             | Removal::ForAll => &NOTHING,
         }
@@ -183,9 +196,15 @@ impl<'a> Removal<'a> {
             Removal::Manual { inspection, .. } => inspection,
             Removal::Parent { .. }
             | Removal::UnderCompleted { .. }
+            | Removal::Retried {
+                unused_only: false, ..
+            }
             | Removal::Converted { .. }
             | Removal::ForAll => InspectionPolicy::GitOnly,
-            Removal::Automatic { .. }
+            Removal::Retried {
+                unused_only: true, ..
+            }
+            | Removal::Automatic { .. }
             | Removal::Deleted
             | Removal::Merged { .. }
             | Removal::Completed { .. } => InspectionPolicy::IncludeDirectoryProcesses,
@@ -199,25 +218,29 @@ impl<'a> Removal<'a> {
             | Removal::Completed { .. }
             | Removal::UnderCompleted { .. }
             | Removal::Parent { .. }
+            | Removal::Retried { .. }
             | Removal::Converted { .. }
             | Removal::ForAll => StopPolicy::ForRemoval,
             Removal::Automatic { .. } | Removal::Deleted => StopPolicy::RequireCompleteProof,
         }
     }
 
-    /// Automatic removal takes only unused workspaces, so a process working
-    /// in one is activity that retains it, while a program built there and
-    /// left running elsewhere is not. The others stop both.
+    /// Automatic removal and its retries take only unused workspaces, so a
+    /// process working in one is activity that retains it, while a program
+    /// built there and left running elsewhere is not. The others stop both.
     pub(super) fn worktree_ties(self) -> WorktreeTies {
         match self {
-            Removal::Automatic { .. } => WorktreeTies::Programs,
+            Removal::Automatic { .. }
+            | Removal::Retried {
+                unused_only: true, ..
+            } => WorktreeTies::Programs,
             _ => WorktreeTies::All,
         }
     }
 
     /// Merged cleanup, an ancestor's completion, a parent's removal, a
-    /// conversion and `shoal worktree rm` remove unsaved files once a
-    /// checkpoint keeps them.
+    /// retry, a conversion and `shoal worktree rm` remove unsaved files once
+    /// a checkpoint keeps them.
     pub(super) fn discards_archived_files(self) -> bool {
         matches!(
             self,
@@ -229,6 +252,7 @@ impl<'a> Removal<'a> {
                 ..
             } | Removal::Parent { .. }
                 | Removal::UnderCompleted { .. }
+                | Removal::Retried { .. }
                 | Removal::Converted { .. }
                 | Removal::ForAll
         )
@@ -246,6 +270,32 @@ impl<'a> Removal<'a> {
             }
             Removal::Manual { .. }
             | Removal::Deleted
+            | Removal::Parent { .. }
+            | Removal::Retried { .. }
+            | Removal::Converted { .. }
+            | Removal::ForAll => false,
+        }
+    }
+
+    /// Whether Shoal carries the removal through once it passes its first
+    /// checks, retrying it until the space goes. A parent's removal is
+    /// carried through as its parent's is, and the sweep forgets a deleted
+    /// directory on every pass. A conversion and `shoal worktree rm` keep the
+    /// space, and the removals for a repository or a move end with them.
+    pub(super) fn carried_through(self) -> bool {
+        match self {
+            Removal::Manual {
+                for_repository,
+                moved,
+                lives_on,
+                ..
+            } => !for_repository && moved.is_none() && !lives_on,
+            Removal::Merged { .. }
+            | Removal::Completed { .. }
+            | Removal::Automatic { .. }
+            | Removal::UnderCompleted { .. }
+            | Removal::Retried { .. } => true,
+            Removal::Deleted
             | Removal::Parent { .. }
             | Removal::Converted { .. }
             | Removal::ForAll => false,
@@ -298,7 +348,7 @@ impl<'a> Removal<'a> {
     /// The cleanup sweep, which makes such removals, skips spaces in a
     /// stalled directory.
     pub(super) fn skips_stalled(self) -> bool {
-        self.unattended() || matches!(self, Removal::Deleted)
+        self.unattended() || matches!(self, Removal::Deleted | Removal::Retried { .. })
     }
 
     /// A workspace process's manual removal leaves the user's holds in
@@ -360,7 +410,7 @@ impl<'a> Removal<'a> {
             Removal::Manual {
                 unsaved, taking, ..
             } => taking.or(unsaved.children()),
-            Removal::Parent { confirmed, .. } => confirmed,
+            Removal::Parent { confirmed, .. } | Removal::Retried { confirmed, .. } => confirmed,
             _ => None,
         }
     }
@@ -383,9 +433,15 @@ impl<'a> Removal<'a> {
         }
     }
 
-    /// Automatic removal needs a safe worktree, manual removal consent to
-    /// delete unsaved work.
+    /// Automatic removal needs a safe worktree, and its retries an unused
+    /// one, manual removal consent to delete unsaved work. Each error is a
+    /// [refusal](super::refused).
     pub(super) fn verify(self, check: &RemovalCheck, stage: Stage) -> Result<()> {
+        self.verified(check, stage)
+            .map_err(super::refused::as_refusal)
+    }
+
+    fn verified(self, check: &RemovalCheck, stage: Stage) -> Result<()> {
         match (self, stage) {
             (Removal::Completed { integrated, .. }, _) => {
                 ensure!(
@@ -410,6 +466,15 @@ impl<'a> Removal<'a> {
                 snapshot.rule.allows(check),
                 "workspace changed {}",
                 stage.change()
+            ),
+            (
+                Removal::Retried {
+                    unused_only: true, ..
+                },
+                _,
+            ) => ensure!(
+                check.unused(),
+                "commands or processes work in the workspace; retaining it"
             ),
             (Removal::Manual { unsaved, .. }, Stage::Initial) => ensure!(
                 unsaved.uncovered(check).is_empty(),
@@ -436,6 +501,7 @@ impl<'a> Removal<'a> {
                 Removal::Deleted
                 | Removal::Parent { .. }
                 | Removal::UnderCompleted { .. }
+                | Removal::Retried { .. }
                 | Removal::Converted { .. }
                 | Removal::ForAll,
                 _,

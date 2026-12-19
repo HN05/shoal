@@ -5,9 +5,11 @@ pub mod background;
 mod candidacy;
 mod conversion;
 mod policy;
+mod refused;
 mod remove;
 mod retained;
 pub mod space_removal;
+pub(crate) mod started;
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;
 pub mod worktree;

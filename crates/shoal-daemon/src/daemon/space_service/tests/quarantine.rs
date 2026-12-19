@@ -77,15 +77,12 @@ fn operation_snapshot(db: &Read<'_>) -> Result<Vec<String>> {
 
 /// The operation snapshot of `seed_interrupted_operations` after quarantine.
 fn quarantined_snapshot() -> Vec<String> {
-    let mut rows: Vec<String> = (WorkspaceState::ALL.iter().zip(1..))
-        .map(|(&original, number)| {
-            let (state, error) = match original {
-                // Numbered in the order the seed inserts them.
+    let mut rows: Vec<String> = (WorkspaceState::ALL.iter())
+        .map(|&original| {
+            let (state, error): (WorkspaceState, &str) = match original {
                 WorkspaceState::Removing => (
                     WorkspaceState::Failed,
-                    format!(
-                        "removal stopped when the daemon stopped; shoal rm s{number} finishes it"
-                    ),
+                    "removal stopped when the daemon stopped; removing it again finishes it",
                 ),
                 WorkspaceState::Preparing
                 | WorkspaceState::Stopping
@@ -93,11 +90,9 @@ fn quarantined_snapshot() -> Vec<String> {
                 | WorkspaceState::Restoring
                 | WorkspaceState::Updating => (
                     WorkspaceState::Failed,
-                    "daemon stopped during workspace operation; inspect before cleanup".into(),
+                    "daemon stopped during workspace operation; inspect before cleanup",
                 ),
-                WorkspaceState::Ready | WorkspaceState::Failed => {
-                    (original, "original error".into())
-                }
+                WorkspaceState::Ready | WorkspaceState::Failed => (original, "original error"),
             };
             serde_json::json!([original, state, error]).to_string()
         })

@@ -409,6 +409,10 @@ impl StandIn {
         spaces.begin_grace_pass();
         step("branch observation", observe_branches(self).await);
         step("completion cleanup", spaces.sweep_completed(self).await);
+        step(
+            "started removals",
+            spaces.retry_started_removals(self).await,
+        );
         let users = shoal_core::process::DirectoryUsers::default();
         step("idle cleanup", sweep_idle(self, timers, &users).await);
         step(

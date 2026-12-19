@@ -46,14 +46,24 @@ When the worktree is gone, shell integration returns to `<root_dir>/<repo>`.
 
 A failure in the background keeps the space. Shoal reports why in a
 `removal_failed` alert, or, when an agent asked for the removal, in a message
-to that agent. `shoal rm` tries again.
+to that agent.
 
 Deleting the worktree fails once it has run for ten minutes. Closing a zmx
 session fails once it has run for 30 seconds.
 
 A removal can stop before it finishes, because the daemon stopped or its work
-ended early. The workspace is then `failed`, and its log says so. `shoal rm`
-finishes it.
+ended early. The workspace is then `failed`, and its log says so.
+
+Once a removal, yours or cleanup's, has passed its first checks, Shoal
+carries it through. It tries the removal again a minute after a failure or a
+stop, then after waits that double up to an hour, until the space goes.
+Another attempt deletes unsaved files only once its checkpoint keeps them.
+After the third attempt fails, Shoal tells you once with the error. Starting
+an agent in the space, `shoal done --undo`, a space created below it or a new
+hold keeps the space and ends the retries, and so does a process working in
+the worktree when automatic cleanup started the removal. So does a check
+that refuses during the removal, such as one that finds new unsaved work.
+`shoal rm` tries again at once.
 
 ### Unsaved work
 

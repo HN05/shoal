@@ -2,6 +2,7 @@
 //! at each step, stopping its agent, removing the spaces below it, then its
 //! worktree where it has one, and deleting its record.
 use super::CompletedAncestor;
+use super::refused::Refused;
 use super::worktree::{WorktreeRemoval, WorktreeStage};
 use super::{Removal, Stage};
 use crate::Spaces;
@@ -19,7 +20,7 @@ use crate::{
     state::WorkspaceState,
     {cleanup::Snapshot, space_processes::WorktreeTies},
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
@@ -37,10 +38,11 @@ fn ensure_confirmed(parent: &str, children: &[SpaceRef], removal: Removal<'_>) -
     let Some(late) = children.iter().find(|child| !confirmed.contains(&child.id)) else {
         return Ok(());
     };
-    bail!(
+    let joined = format!(
         "{} joined {parent} after the removal was confirmed; retaining both",
         late.name
-    )
+    );
+    Err(Refused(joined).into())
 }
 
 /// The spaces below a removal took, its own worktree's removal, and the
@@ -398,7 +400,24 @@ impl Spaces {
         (self.remove_space_with(daemon, id, removal, |_| Ok(()), checked)).await
     }
 
+    /// A refusal, from its reservation's guard to its last check, ends a
+    /// started removal of the space.
     async fn remove_space_with(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        removal: Removal<'_>,
+        guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
+        checked: impl FnOnce(&Space) -> Result<()> + Send,
+    ) -> Result<SpaceRemoval> {
+        // Boxed: the attempt's futures would otherwise sit on the stack of
+        // the removal of each space above.
+        let removed = Box::pin(self.reserve_and_remove(daemon, id, removal, guard, checked));
+        let removed = removed.await;
+        self.end_on_refusal(id, removal, removed).await
+    }
+
+    async fn reserve_and_remove(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
@@ -515,6 +534,7 @@ impl Spaces {
         ))
         .await?;
         (self.check_held_removals(daemon, &held, removal, Stage::Initial, &[])).await?;
+        self.begin_removal_attempt(id, removal, cause).await?;
         checked(space)?;
         // Stopping cancels the restores of idle agents that wrappers wait to
         // carry out, which exit on their own, and the others go with the
@@ -750,12 +770,12 @@ impl Spaces {
         if removal.unattended()
             && let Some(retention) = self.keep_reason(daemon, id).await?
         {
-            bail!("{retention}; retaining the space");
+            return Err(Refused(format!("{retention}; retaining the space")).into());
         }
         // Automatic cleanup takes only spaces whose agent stopped, so one
         // restored since its snapshot goes on running.
         if matches!(removal, Removal::Automatic { .. }) && self.agent_runs(id, cancelled).await? {
-            bail!("its agent runs again; retaining the space");
+            return Err(Refused("its agent runs again; retaining the space".into()).into());
         }
         if matches!(stage, Stage::Initial) {
             let below = self.taken_with(id, removal).await?;
@@ -767,7 +787,7 @@ impl Spaces {
             (Stage::Final, None) => "while the spaces below it went",
             _ => stage.change(),
         };
-        let changed = || format!("space changed {when}");
+        let changed = || Refused(format!("space changed {when}"));
         match (removal, stage) {
             // Later stages compare against the sweep's snapshot, so they
             // also cover changes made before removal started.
@@ -791,20 +811,24 @@ impl Spaces {
             (Removal::Completed { head, .. }, _) => ensure!(
                 (self.completion(id).await?)
                     .is_some_and(|completion| completion.cleanup && completion.head == head),
-                "the completion was withdrawn or changed since; retaining the space"
+                Refused(
+                    "the completion was withdrawn or changed since; retaining the space".into()
+                )
             ),
             (Removal::UnderCompleted { ancestor }, _) => {
                 ensure!(
                     self.children(id).await?.is_empty(),
-                    "spaces below it remain; retaining it until they go"
+                    Refused("spaces below it remain; retaining it until they go".into())
                 );
                 // The space may have been moved below another since; the
                 // reservation keeps it where it is from here on.
                 let nearest = self.completed_ancestor(id).await?;
                 ensure!(
                     nearest.is_some_and(|nearest| nearest.id == ancestor.id),
-                    "{} withdrew its completion, changed or no longer has the space below it; retaining it",
-                    ancestor.name
+                    Refused(format!(
+                        "{} withdrew its completion, changed or no longer has the space below it; retaining it",
+                        ancestor.name
+                    ))
                 );
             }
             (
@@ -812,6 +836,7 @@ impl Spaces {
                 | Removal::Merged { .. }
                 | Removal::Deleted
                 | Removal::Parent { .. }
+                | Removal::Retried { .. }
                 | Removal::Converted { .. }
                 | Removal::ForAll,
                 _,

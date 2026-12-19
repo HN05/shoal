@@ -24,6 +24,7 @@ struct Decisions {
     refuses_unsaved_files: bool,
     refuses_unpushed_commits: bool,
     moved: bool,
+    carried_through: bool,
     /// What it asks of the spaces below it on other machines.
     elsewhere: Option<Elsewhere>,
     /// The cause of the removal of a space below it.
@@ -58,6 +59,7 @@ fn decide(removal: Removal<'_>) -> Decisions {
         refuses_unsaved_files: refuses(removal, unsaved_files()),
         refuses_unpushed_commits: refuses(removal, unpushed_commits()),
         moved: removal.moved().is_some(),
+        carried_through: removal.carried_through(),
         elsewhere: removal.below_elsewhere().map(|below| Elsewhere {
             confirmed: below.confirmed.map(<[SpaceId]>::to_vec),
             cause: below.cause,
@@ -201,10 +203,11 @@ fn kind(removal: Removal<'_>) -> usize {
         Removal::Parent { .. } => 6,
         Removal::Converted { .. } => 7,
         Removal::ForAll => 8,
+        Removal::Retried { .. } => 9,
     }
 }
 
-const KINDS: usize = 9;
+const KINDS: usize = 10;
 
 /// Every kind, and each value of a field that changes a decision.
 fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
@@ -226,6 +229,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         refuses_unsaved_files: true,
         refuses_unpushed_commits: false,
         moved: false,
+        carried_through: true,
         elsewhere: Some(Elsewhere {
             confirmed: None,
             cause: EventCause::Pr,
@@ -261,6 +265,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         refuses_unsaved_files: true,
         refuses_unpushed_commits: false,
         moved: false,
+        carried_through: true,
         elsewhere: Some(Elsewhere {
             confirmed: None,
             cause: EventCause::Manual,
@@ -287,6 +292,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         refuses_unsaved_files: true,
         refuses_unpushed_commits: true,
         moved: false,
+        carried_through: true,
         elsewhere: Some(Elsewhere {
             confirmed: None,
             cause: EventCause::Idle,
@@ -313,6 +319,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         refuses_unsaved_files: false,
         refuses_unpushed_commits: false,
         moved: false,
+        carried_through: false,
         elsewhere: Some(Elsewhere {
             confirmed: None,
             cause: EventCause::Completion,
@@ -394,6 +401,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 ends_space: false,
                 refuses_unsaved_files: false,
                 moved: true,
+                carried_through: false,
                 elsewhere: Some(Elsewhere {
                     confirmed: Some(samples.narrowed.clone()),
                     cause: EventCause::Manual,
@@ -414,6 +422,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             },
             Decisions {
                 cause: EventCause::Repository,
+                carried_through: false,
                 elsewhere: Some(Elsewhere {
                     confirmed: None,
                     cause: EventCause::Repository,
@@ -491,6 +500,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 refuses_unsaved_files: false,
                 refuses_unpushed_commits: false,
                 moved: false,
+                carried_through: false,
                 elsewhere: Some(Elsewhere {
                     confirmed: None,
                     cause: EventCause::MissingDirectory,
@@ -523,6 +533,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 refuses_unsaved_files: false,
                 refuses_unpushed_commits: false,
                 moved: false,
+                carried_through: true,
                 elsewhere: Some(Elsewhere {
                     confirmed: None,
                     cause: EventCause::ParentCompletion,
@@ -530,6 +541,45 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 child_cause: EventCause::Parent,
                 handovers: HandoverHold::Free,
                 child_handovers: HandoverHold::Free,
+            },
+        ),
+        (
+            "retried",
+            Removal::Retried {
+                cause: EventCause::Manual,
+                unused_only: false,
+                confirmed: Some(&samples.seen),
+            },
+            Decisions {
+                cause: EventCause::Manual,
+                skips_stalled: true,
+                announces_children: false,
+                carried_through: true,
+                elsewhere: Some(Elsewhere {
+                    confirmed: Some(samples.seen.clone()),
+                    cause: EventCause::Manual,
+                }),
+                ..parent.clone()
+            },
+        ),
+        (
+            "retried, of automatic cleanup",
+            Removal::Retried {
+                cause: EventCause::Idle,
+                unused_only: true,
+                confirmed: None,
+            },
+            Decisions {
+                cause: EventCause::Idle,
+                skips_stalled: true,
+                inspection: InspectionPolicy::IncludeDirectoryProcesses,
+                worktree_ties: WorktreeTies::Programs,
+                carried_through: true,
+                elsewhere: Some(Elsewhere {
+                    confirmed: None,
+                    cause: EventCause::Idle,
+                }),
+                ..parent.clone()
             },
         ),
         (
@@ -602,6 +652,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 refuses_unsaved_files: false,
                 refuses_unpushed_commits: false,
                 moved: false,
+                carried_through: false,
                 elsewhere: None,
                 child_cause: EventCause::Parent,
                 handovers: HandoverHold::Held,
@@ -631,6 +682,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 refuses_unsaved_files: false,
                 refuses_unpushed_commits: false,
                 moved: false,
+                carried_through: false,
                 elsewhere: None,
                 child_cause: EventCause::Parent,
                 handovers: HandoverHold::Free,
@@ -658,6 +710,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 refuses_unsaved_files: false,
                 refuses_unpushed_commits: false,
                 moved: false,
+                carried_through: false,
                 elsewhere: None,
                 child_cause: EventCause::Parent,
                 handovers: HandoverHold::Free,

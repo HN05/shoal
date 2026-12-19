@@ -1,7 +1,7 @@
 //! The worktree's part of a removal: checking its Git state, stopping and
 //! running what runs there, and deleting the worktree once a checkpoint
 //! keeps its work, or forgetting one that was deleted.
-use super::super::{Removal, STOPPED_REMOVAL, Stage};
+use super::super::{Removal, STOPPED_REMOVAL, Stage, refused::Refused};
 use super::candidacy::Baseline;
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -380,8 +380,7 @@ impl Spaces {
         if let Removal::Merged { head } | Removal::Completed { head, .. } = removal {
             ensure!(
                 current_head(workspace).await? == head,
-                "HEAD changed {}",
-                stage.change()
+                Refused(format!("HEAD changed {}", stage.change()))
             );
         }
         // Its branch stays without the worktree, so nothing may build on it,
@@ -389,10 +388,11 @@ impl Spaces {
         if removal.keeps_branch()
             && let Some(stacked) = check.workspace.stacked_worktrees.first()
         {
-            bail!(
+            let stacked = format!(
                 "worktree {} builds on its branch; retaining workspace",
                 stacked.described()
             );
+            return Err(Refused(stacked).into());
         }
         Ok(check)
     }

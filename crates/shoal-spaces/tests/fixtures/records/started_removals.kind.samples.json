@@ -1,0 +1,154 @@
+[
+  {
+    "attempted_at": 1,
+    "attempts": 1,
+    "cause": "requested",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-0",
+    "unused_only": true
+  },
+  {
+    "attempted_at": 2,
+    "attempts": 2,
+    "cause": "manual",
+    "confirmed": [
+      "child-1"
+    ],
+    "reported": true,
+    "space_id": "space-1",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 3,
+    "attempts": 3,
+    "cause": "idle",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-2",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 4,
+    "attempts": 4,
+    "cause": "issue",
+    "confirmed": null,
+    "reported": true,
+    "space_id": "space-3",
+    "unused_only": true
+  },
+  {
+    "attempted_at": 5,
+    "attempts": 1,
+    "cause": "pr",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-4",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 6,
+    "attempts": 2,
+    "cause": "completion",
+    "confirmed": [
+      "child-5"
+    ],
+    "reported": true,
+    "space_id": "space-5",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 7,
+    "attempts": 3,
+    "cause": "missing_directory",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-6",
+    "unused_only": true
+  },
+  {
+    "attempted_at": 8,
+    "attempts": 4,
+    "cause": "disk_space",
+    "confirmed": null,
+    "reported": true,
+    "space_id": "space-7",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 9,
+    "attempts": 1,
+    "cause": "merged",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-8",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 10,
+    "attempts": 2,
+    "cause": "removed",
+    "confirmed": [
+      "child-9"
+    ],
+    "reported": true,
+    "space_id": "space-9",
+    "unused_only": true
+  },
+  {
+    "attempted_at": 11,
+    "attempts": 3,
+    "cause": "parent",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-10",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 12,
+    "attempts": 4,
+    "cause": "repository",
+    "confirmed": null,
+    "reported": true,
+    "space_id": "space-11",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 13,
+    "attempts": 1,
+    "cause": "parent_completion",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-12",
+    "unused_only": true
+  },
+  {
+    "attempted_at": 14,
+    "attempts": 2,
+    "cause": "start_failed",
+    "confirmed": [
+      "child-13"
+    ],
+    "reported": true,
+    "space_id": "space-13",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 15,
+    "attempts": 3,
+    "cause": "blocker",
+    "confirmed": null,
+    "reported": false,
+    "space_id": "space-14",
+    "unused_only": false
+  },
+  {
+    "attempted_at": 16,
+    "attempts": 4,
+    "cause": "absorbed",
+    "confirmed": null,
+    "reported": true,
+    "space_id": "space-15",
+    "unused_only": true
+  }
+]

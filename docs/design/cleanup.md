@@ -207,6 +207,46 @@ commits on a detached HEAD, since no branch keeps those. It also asks when it
 removes spaces beyond those named: the spaces below one, and every member of a
 set, as [Confirmations](cli.md#confirmations) says.
 
+### Started removals
+
+A removal that passes its first checks has made its decision: it goes on to
+stop the space's agent, and a failure or an interruption after that leaves a
+space nobody uses. Shoal therefore carries such a removal through. Before it
+changes anything, the removal records a started removal with its cause and
+the attempt's number and start. The record goes with the space. The cleanup
+sweep retries the removal once the retry delay after its latest attempt has
+passed: a minute after the first, doubling up to an hour. A retry counts as
+an attempt when it begins, so one that fails its first checks waits too. A
+failure, the daemon's stop and work that ends early all leave the record in
+place, so the next sweep after the delay tries again, whatever kind of space
+it is. A check that refuses once the attempt is recorded, such as finding
+unsaved work the user did not confirm or a changed HEAD, ends the started
+removal instead: no retry removes what a check kept. A failure to carry the
+removal out, such as a Git or file error, leaves it for a retry. A retry of a
+manual removal takes only the spaces below that its caller confirmed.
+
+A retry is the space's removal again, as its parent's removal takes it. It
+neither waits out a grace period nor rechecks what the first attempt
+decided, and a worktree goes with its unsaved files once a checkpoint keeps
+them, so `shoal restore` gives back what changed meanwhile. Something that
+takes the space back into use after the latest attempt began ends the
+started removal instead: an agent's start, an undone completion, a space
+created below it or a new hold. A retry of automatic cleanup also takes only an unused worktree, as
+the cleanup did, so a process working there ends it too. The retry checks
+this again once it holds the space, so nothing takes the space back while it
+goes.
+
+The user hears of a removal that keeps failing once, after its third attempt,
+as a `removal_failed` alert with its error. Removal errors that say what
+finishes a removal name no space, since a restore gives a space a new
+number.
+
+The removals of a parent's children, of a deleted directory, a conversion,
+`shoal worktree rm`, a move and a repository's removal record none: the
+parent's record covers its children, the sweep forgets a deleted directory
+on every pass, and the others keep the space or end with the operation that
+made them.
+
 ### Manual removal in the background
 
 Manual removal answers its request once it has reserved the space and passed
@@ -214,7 +254,7 @@ the checks it makes before it changes anything. The rest goes on in the
 background, unless the caller waits for it, so the caller does not wait for
 stops, hooks and the worktree's deletion. A daemon update waits for that work.
 A later failure keeps the space and reaches the agent that asked, or else the
-user as an alert.
+user as an alert, which says when Shoal [tries again](#started-removals).
 
 ### What Git leaves behind
 

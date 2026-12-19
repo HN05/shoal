@@ -324,10 +324,7 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
             let error = saved["error"].as_str().unwrap();
             match *state {
                 "ready" | "failed" => assert_eq!(error, "original error"),
-                "removing" => assert!(
-                    error.contains(&format!("shoal rm s{}", saved["number"])),
-                    "{error}"
-                ),
+                "removing" => assert!(error.ends_with("removing it again finishes it"), "{error}"),
                 _ => assert_eq!(
                     error,
                     "daemon stopped during workspace operation; inspect before cleanup"

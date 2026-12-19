@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "EventCause": {
+      "enum": [
+        "requested",
+        "manual",
+        "idle",
+        "issue",
+        "pr",
+        "completion",
+        "missing_directory",
+        "disk_space",
+        "merged",
+        "removed",
+        "parent",
+        "repository",
+        "parent_completion",
+        "start_failed",
+        "blocker",
+        "absorbed"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "attempted_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "attempts": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "cause": {
+      "$ref": "#/$defs/EventCause"
+    },
+    "confirmed": {
+      "items": {
+        "$ref": "#/$defs/SpaceId"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "reported": {
+      "type": "boolean"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "unused_only": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "space_id",
+    "cause",
+    "unused_only",
+    "confirmed",
+    "attempts",
+    "attempted_at",
+    "reported"
+  ],
+  "title": "StartedRemoval",
+  "type": "object"
+}

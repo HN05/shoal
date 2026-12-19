@@ -3,7 +3,6 @@
 //! of a failure later.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_selectors::Selector;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -18,6 +17,7 @@ use crate::{
         log,
         notifications::{About, AlertKind},
         scope::Caller,
+        time::UnixTime,
     },
 };
 use shoal_ids::space_ids::SpaceId;
@@ -89,10 +89,14 @@ impl Spaces {
         error: &anyhow::Error,
     ) {
         let kind = AlertKind::RemovalFailed;
-        let message = format!(
-            "removal failed: {error:#}; the space stays, and shoal rm {} tries again",
-            Selector::from(space.number)
-        );
+        let next = match self.removal_retry_at(&space.id).await {
+            Some(at) if at > UnixTime::now() => {
+                format!("Shoal tries again at {}", at.local_minutes())
+            }
+            Some(_) => "Shoal tries again shortly".to_owned(),
+            None => "removing it again tries again".to_owned(),
+        };
+        let message = format!("removal failed: {error:#}; the space stays, and {next}");
         if let Some(requester) = requester {
             let about = About::space(&space.name, &space.id);
             let alert = NewAlert::shoal(kind, about, message.clone());

@@ -221,8 +221,11 @@ fn fail_stopped_removal(tx: &Write<'_>, id: &SpaceId, why: &str) -> Result<()> {
     if shoal_store::spaces::workspace_state(&state, id) != Some(WorkspaceState::Removing) {
         return Ok(());
     }
-    let space = shoal_store::spaces::shown(&state, id);
-    let error = format!("{STOPPED_REMOVAL} when {why}; shoal rm {space} finishes it");
+    let next = match super::started::is_started(&state, id) {
+        true => "Shoal tries it again",
+        false => "removing it again finishes it",
+    };
+    let error = format!("{STOPPED_REMOVAL} when {why}; {next}");
     let cause = started_cause(tx, id)?;
     super::retained::retain(tx, id, cause, &error)
 }

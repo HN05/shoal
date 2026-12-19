@@ -42,6 +42,10 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
     step("branch observation", observe_branches(manager).await);
     step("completion cleanup", spaces.sweep_completed(manager).await);
     step("PR cleanup", manager.sweep_prs().await);
+    step(
+        "started removals",
+        spaces.retry_started_removals(manager).await,
+    );
     // Every step that asks which processes use a worktree reads one listing.
     let users = DirectoryUsers::default();
     step("idle cleanup", sweep_idle(manager, timers, &users).await);
