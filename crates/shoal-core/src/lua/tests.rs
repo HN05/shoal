@@ -137,3 +137,9 @@ fn actions_use_the_hosts_ui() {
     let failures = run("actions");
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+#[test]
+fn the_stream_transport_frames_a_session() {
+    let failures = run("stream");
+    assert!(failures.is_empty(), "{failures:#?}");
+}
