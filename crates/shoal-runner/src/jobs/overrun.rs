@@ -27,7 +27,6 @@ impl Runner {
         let Some(run) = self.outlived_run(job).await? else {
             return Ok(false);
         };
-        self.record_stopping_job_containers(daemon, job).await;
         let stopped = daemon.stops().stop_job_processes(&job.space_id).await?;
         daemon
             .stops()

@@ -596,9 +596,7 @@ API when the machine's runtime or Docker context changes. The volumes and
 networks carry no label, and only the containers name them, so the record
 names them before the runtime creates them, as
 [the job's wrapper serves the runtime's API](#the-jobs-wrapper-serves-the-runtimes-api)
-says. Each pass of the runner, and each stop before it signals the runner,
-also records what a running job's containers hold. forgejo-runner's own
-cleanup deletes the containers before their
+says. forgejo-runner's own cleanup deletes the containers before their
 volumes and networks, and a runner that ends between the two leaves the
 record naming them. A removal records what it deletes before it deletes
 anything. The record goes once the job has ended and its containers are

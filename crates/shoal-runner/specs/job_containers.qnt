@@ -3,8 +3,7 @@
 // containers, a removal records what it deletes before it deletes anything,
 // and the sweep lists the containers before it reads the claims and
 // records. Each action names the code it models: `record_container_job`,
-// `record_created_job_containers`, `record_running_job_containers`,
-// `finish_job_containers`,
+// `record_created_job_containers`, `finish_job_containers`,
 // `sweep_job_containers`, `unclaimed_container_jobs` and
 // `remove_containers` in `crates/shoal-runner/src/jobs/containers.rs`,
 // `job_container_removal` and `remove_job_containers` in
@@ -17,11 +16,9 @@
 // limit. forgejo-runner's own cleanup at the job's end deletes the
 // container, then its volume, and may end between the two. The proxy that
 // the job's wrapper serves the runner records what a create makes before it
-// forwards the create. A pass, and a stop before it signals the runner,
-// also record what a running job's container holds, which `note` stands
-// for. The runner's records and removals of a job's containers run one at
-// a time under a stored claim, each from the record as it stands then, so
-// one pass stands for them all.
+// forwards the create. The runner's records and removals of a job's
+// containers run one at a time under a stored claim, each from the record
+// as it stands then, so one pass stands for them all.
 module job_containers {
   // Where the runner's pass stands for the job's containers.
   type Pass = Idle | Listed | Removing
@@ -110,17 +107,6 @@ module job_containers {
     claimed' = claimed, launched' = launched, recorded' = recorded,
     planned' = planned, container' = container, volume' = volume, up' = up,
     pass' = pass, listed' = listed, cutLive' = cutLive,
-  }
-
-  // `record_running_job_containers` and `record_stopping_job_containers`:
-  // a pass, or a stop before it signals the runner, records what the
-  // running job's container holds, the volume it mounts included.
-  action note = all {
-    pass == Idle, claimed, not(ended), recorded, container, up,
-    planned' = true,
-    claimed' = claimed, ended' = ended, launched' = launched,
-    recorded' = recorded, container' = container, volume' = volume,
-    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
   // forgejo-runner's own cleanup as the job ends deletes its container,
@@ -254,7 +240,6 @@ module job_containers {
     recordCreate,
     launch,
     end,
-    note,
     runnerDeletesContainer,
     runnerDeletesVolume,
     unclaim,
