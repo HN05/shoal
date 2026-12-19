@@ -36,19 +36,15 @@ fn kept_by(outcome: RunOutcome) -> Kept {
 }
 
 #[test]
-fn a_run_that_reached_a_space_keeps_its_key_and_only_a_start_its_subject() {
+fn a_run_that_reached_a_space_keeps_its_key_and_the_space_for_its_subject() {
     let kept: Vec<(RunOutcome, Kept)> = OUTCOMES.map(|outcome| (outcome, kept_by(outcome))).into();
     let key = Some(("k1".to_owned(), expiry()));
     let subject = Some(("pr-7".to_owned(), SpaceId::from("s1")));
     let expected = OUTCOMES.map(|outcome| {
         let kept = match outcome {
-            RunOutcome::Started => Kept {
+            RunOutcome::Started | RunOutcome::Continued => Kept {
                 key: key.clone(),
                 subject: subject.clone(),
-            },
-            RunOutcome::Continued => Kept {
-                key: key.clone(),
-                subject: None,
             },
             _ => Kept::default(),
         };

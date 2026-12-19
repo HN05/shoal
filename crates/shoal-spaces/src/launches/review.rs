@@ -1,7 +1,11 @@
 //! Starts in the `review` mode, which a review request carries out: the
 //! request makes a new reviewer's workspace, and the start begins its agent
-//! there. See `docs/design/reviews.md`.
+//! there. A trigger's later firing of such a start requests a review of the
+//! reviewer it has. See `docs/design/reviews.md`.
+use std::sync::Arc;
+
 use anyhow::{Context as _, Result, bail, ensure};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::ItemContext;
 use shoal_protocol::reviews::{InfluenceKind, RequestTarget, ReviewId, ReviewRequest};
@@ -57,6 +61,37 @@ impl Spaces {
             return Err(error);
         }
         Ok((reviewer_start(launch, start), review))
+    }
+
+    /// Request a review of what `launch`, a trigger's start of a new
+    /// reviewer, names, as `shoal review request` does, and start the
+    /// reviewer's agent where none runs, with what `launch` gives it but its
+    /// task, which the trigger sends on its own. The request comes from the
+    /// user, as a trigger acts. The review publishes itself, as a trigger's
+    /// does. The reviewer's space.
+    pub async fn request_trigger_review(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        launch: Launch,
+    ) -> Result<SpaceId> {
+        let caller = Caller::root();
+        let request = self.review_request(&**daemon, &launch, true, caller);
+        let requested = daemon
+            .reviews()
+            .request_review(request.await?, caller)
+            .await?;
+        let Some(start) = requested.start else {
+            return Ok(requested.reviewer);
+        };
+        let reviewer = continued_reviewer_start(launch, start);
+        let launched = self.launch_given(daemon, reviewer, LaunchSource::Manual, Caller::root());
+        if let Err(error) = launched.await {
+            // No agent writes the review the request asked for.
+            self.drop_reviewer_request(&**daemon, requested.review)
+                .await;
+            return Err(error);
+        }
+        Ok(requested.reviewer)
     }
 
     /// The review request `shoal review request` makes of what `launch`, a
@@ -145,6 +180,18 @@ fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
         env: launch.env,
         ..Launch::of_reviewer(&start.space, start.agent, start.model, args)
     }
+}
+
+/// The start of the agent of the reviewer `start` names, which a trigger's
+/// later firing of `launch` asks for: what `launch` gives that agent but its
+/// task and prompt.
+fn continued_reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
+    let given = Launch {
+        prompt: None,
+        task: Vec::new(),
+        ..launch
+    };
+    reviewer_start(given, start)
 }
 
 #[cfg(test)]

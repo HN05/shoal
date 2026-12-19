@@ -67,6 +67,13 @@ the run's task to the space's agent as a message from you, as
 which keeps its session, and waits for a stopped one. The run is `continued`,
 and names the space.
 
+A `review`-mode trigger's later firing instead makes the request
+[`shoal review request`](reviews.md#request-a-review) makes of the PR, for a
+review of its current head. The run's task, if any, follows as a message. When
+the request picks another reviewer, the trigger keeps that one for the PR. The
+review publishes itself to the PR, as the first one does. A request refused
+while the reviewer still writes a review fails the run.
+
 A space is live while this machine has it and it is neither done nor being
 removed. Once the space is gone, the next firing for the subject starts
 another. A `continue` trigger's runs default to `overlap = "parallel"`, since
@@ -161,7 +168,8 @@ continue = true    # The reviewer this trigger started for the PR takes it
 ```
 
 With [`continue`](#continuing-a-subjects-agent), adding the label again
-wakes the reviewer the trigger started for the PR, while its space is live.
+asks the reviewer the trigger started for the PR to review its current head,
+while its space is live.
 
 ## Webhooks
 

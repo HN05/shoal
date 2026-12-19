@@ -68,3 +68,14 @@ fn a_reviewer_start_keeps_what_its_caller_gives_the_agent() {
     assert_eq!(launch.pr, None);
     assert_eq!(launch.task, ["Review 3", "Check the cancel paths"]);
 }
+
+#[test]
+fn a_continued_reviewer_s_start_keeps_its_controls_but_not_its_task() {
+    let given = controlled();
+    let launch = continued_reviewer_start(given.clone(), reviewer());
+    assert_eq!(
+        (launch.permissions, launch.priority),
+        (given.permissions, given.priority)
+    );
+    assert_eq!(launch.task, ["Review 3"]);
+}

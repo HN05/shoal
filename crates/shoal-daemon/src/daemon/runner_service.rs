@@ -5,7 +5,8 @@ use std::sync::Arc;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_runner::daemon::{
     Agents, Assignments, Blockers, Daemon, Executions, Hub, JobContainers, Launches, Leases,
-    Messages, Permissions, Queue, Repositories, Settings, Spaces, Stops, Usage, Workspaces,
+    Messages, Permissions, Queue, Repositories, ReviewRequests, Settings, Spaces, Stops, Usage,
+    Workspaces,
 };
 
 use crate::daemon::Manager;
@@ -20,6 +21,7 @@ mod messages;
 mod permissions;
 mod records;
 mod repositories;
+mod review_requests;
 mod spaces;
 
 pub(crate) use records::RunnerRecords;
@@ -47,6 +49,10 @@ impl Daemon for Manager {
     }
 
     fn launches(self: Arc<Self>) -> Arc<dyn Launches> {
+        self
+    }
+
+    fn review_requests(self: Arc<Self>) -> Arc<dyn ReviewRequests> {
         self
     }
 

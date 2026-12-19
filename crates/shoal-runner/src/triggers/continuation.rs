@@ -1,5 +1,7 @@
-//! A continuing trigger's firing that sends its task to the agent of the
+//! A continuing trigger's firing that hands its launch to the agent of the
 //! live space it started for the same subject, instead of starting another.
+use std::sync::Arc;
+
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::Launch;
@@ -14,7 +16,7 @@ use crate::{Runner, daemon::Daemon};
 
 mod decide;
 
-use decide::Subject;
+use decide::{Handover, Subject};
 
 /// The live space a firing continues, which the trigger started for the
 /// firing's subject.
@@ -53,31 +55,52 @@ impl Runner {
         Ok((continuation.space).map(|space| Continued { space, subject }))
     }
 
-    /// Send the task of `waiting` to the agent of the space `continued`
+    /// Hand the launch of `waiting` to the agent of the space `continued`
     /// names: the run that continued it, or failed to.
     pub(super) async fn continue_space(
         &self,
-        daemon: &dyn Daemon,
+        daemon: &Arc<dyn Daemon>,
         trigger: &Configured,
         firing: &Firing,
         waiting: Waiting,
         continued: Continued,
     ) -> TriggerRun {
-        let (Waiting { launch, .. }, Continued { space, subject }) = (waiting, continued);
-        let message = decide::message(&trigger.name, &subject, &launch.task);
-        if let Err(error) = daemon.messages().send_message(&space, message).await {
-            return failed(firing, &error);
-        }
-        TriggerRun {
-            space_id: Some(space),
-            ..run(firing, RunOutcome::Continued, None)
+        let Continued { space, subject } = continued;
+        let handover = decide::handover(&trigger.name, &subject, &waiting.launch);
+        match hand_over(daemon, space, waiting.launch, handover).await {
+            Ok(space) => TriggerRun {
+                space_id: Some(space),
+                ..run(firing, RunOutcome::Continued, None)
+            },
+            Err(error) => failed(firing, &error),
         }
     }
 }
 
+/// Hand `launch` to the agent of `space` as `handover` says: the space
+/// whose agent took it, which a review request may start anew.
+async fn hand_over(
+    daemon: &Arc<dyn Daemon>,
+    space: SpaceId,
+    launch: Launch,
+    handover: Handover,
+) -> Result<SpaceId> {
+    let (space, message) = match handover {
+        Handover::Message(message) => (space, Some(message)),
+        Handover::Review { message } => {
+            let requests = daemon.clone().review_requests();
+            (requests.request_review(launch).await?, message)
+        }
+    };
+    if let Some(message) = message {
+        daemon.messages().send_message(&space, message).await?;
+    }
+    Ok(space)
+}
+
 /// The key of the subject of `launch` when `trigger` continues, for which
-/// it keeps the space the launch opens.
-pub(super) fn started_subject(trigger: &Configured, launch: &Launch) -> Option<String> {
+/// it keeps the space the launch's run reached.
+pub(super) fn kept_subject(trigger: &Configured, launch: &Launch) -> Option<String> {
     continued_subject(trigger, launch).map(|subject| subject.key)
 }
 

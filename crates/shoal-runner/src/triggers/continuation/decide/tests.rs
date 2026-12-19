@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use proptest::strategy::Strategy as _;
 
+use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::launches::ItemChoice;
 use shoal_protocol::test_support;
 
@@ -97,6 +98,29 @@ fn the_message_is_the_task_after_a_note_naming_the_subject() {
     assert!(text.ends_with("Review the new commits."), "{text}");
     let text = message("review", &subject(PR), &[]);
     assert!(text.contains(PR), "{text}");
+}
+
+#[test]
+fn a_reviewer_s_launch_hands_over_a_review_request_and_only_a_task_as_a_message() {
+    let reviewer = Launch {
+        mode: Some(ModeName::REVIEW),
+        ..pr_launch(PR)
+    };
+    let tasked = Launch {
+        task: vec!["Check the cancel paths".to_owned()],
+        ..reviewer.clone()
+    };
+    let handed = |launch: &Launch| handover("review", &subject(PR), launch);
+
+    assert_eq!(handed(&reviewer), Handover::Review { message: None });
+    let Handover::Review {
+        message: Some(message),
+    } = handed(&tasked)
+    else {
+        panic!("{:?}", handed(&tasked));
+    };
+    assert!(message.ends_with("Check the cancel paths"), "{message}");
+    assert!(matches!(handed(&pr_launch(PR)), Handover::Message(_)));
 }
 
 /// Subjects' keys and spaces drawn from small sets, so keys repeat across

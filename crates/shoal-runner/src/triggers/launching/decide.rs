@@ -13,18 +13,18 @@ pub struct Kept {
 
 /// What `run` keeps of its launch's `key`, until it expires, and of the
 /// launch's `subject`, when its trigger continues: a run that started or
-/// continued a space keeps its key, and one that started a space keeps it
-/// for its subject.
+/// continued a space keeps its key, and that space for its subject, since
+/// a review request may continue in a new reviewer.
 pub fn kept(
     run: &TriggerRun,
     (key, expires_at): (Option<String>, UnixTime),
     subject: Option<String>,
 ) -> Kept {
     let reached_space = matches!(run.outcome, RunOutcome::Started | RunOutcome::Continued);
-    let started = (run.space_id.clone()).filter(|_| run.outcome == RunOutcome::Started);
+    let reached = (run.space_id.clone()).filter(|_| reached_space);
     Kept {
         key: key.filter(|_| reached_space).map(|key| (key, expires_at)),
-        subject: subject.zip(started),
+        subject: subject.zip(reached),
     }
 }
 

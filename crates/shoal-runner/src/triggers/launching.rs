@@ -122,7 +122,7 @@ impl Runner {
 
     /// Record how the launching run `id` ended, as `ran` did, with what
     /// it keeps of `launched`, its launch at a time: its key and the
-    /// space it opened for its subject. Gives back the request a run that
+    /// space it reached for its subject. Gives back the request a run that
     /// did not take it took.
     pub(super) async fn settle_launch(
         &self,
@@ -132,7 +132,7 @@ impl Runner {
         ran: &Ran,
     ) -> Result<()> {
         let kept = launched.map(|(waiting, at)| {
-            let subject = continuation::started_subject(trigger, &waiting.launch);
+            let subject = continuation::kept_subject(trigger, &waiting.launch);
             let expires_at = at + trigger.trigger.key_window.duration();
             decide::kept(&ran.run, (waiting.key.clone(), expires_at), subject)
         });

@@ -130,7 +130,7 @@ impl Runner {
         let continued = (self.continued_space(&**daemon, trigger, &waiting.launch)).await?;
         match continued {
             Some(continued) => {
-                let run = self.continue_space(&**daemon, trigger, firing, waiting, continued);
+                let run = self.continue_space(daemon, trigger, firing, waiting, continued);
                 Ok(run.await.into())
             }
             None => {

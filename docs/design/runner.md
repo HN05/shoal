@@ -84,6 +84,14 @@ trigger acts as the user. That wakes an asleep agent with its session, where
 `shoal start --in` would refuse while the space has an agent. A continued
 firing starts no space, so `overlap` never meets it.
 
+A message alone neither moves a reviewer to the PR's new head nor records a
+review. So a firing whose launch starts a reviewer instead makes the review
+request `shoal review request` would make of that launch's PR, through the
+reviews subsystem. That request picks the reviewer, which may be a new one
+when another party influenced the old one, so the trigger keeps the space the
+request reached for the subject. A crash after the request fails the run, and
+the next firing's request finds the pending review the first one recorded.
+
 ### An issue nobody works on is a source
 
 When `main` breaks, agents block on its issue, and nothing makes anyone fix

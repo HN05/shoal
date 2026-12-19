@@ -52,6 +52,8 @@ pub trait Daemon: Send + Sync {
     fn messages(&self) -> &dyn Messages;
     /// The launches, which take the daemon they run in along.
     fn launches(self: Arc<Self>) -> Arc<dyn Launches>;
+    /// The review requests, which take the daemon they run in along.
+    fn review_requests(self: Arc<Self>) -> Arc<dyn ReviewRequests>;
     fn permissions(&self) -> &dyn Permissions;
     fn spaces(&self) -> &dyn Spaces;
     fn assignments(&self) -> &dyn Assignments;
@@ -182,6 +184,18 @@ pub trait Launches: Send + Sync {
     /// The space whose agent the launch from `firing` starts, as this
     /// machine or the hub's pool keeps the launch; none where neither does.
     fn firing_launch<'a>(&'a self, firing: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+}
+
+/// The review requests of local reviewers.
+#[interface]
+pub trait ReviewRequests: Send + Sync {
+    /// Request a review of what `launch`, a trigger's start of a new
+    /// reviewer, names, as the user's `shoal review request` does: of the
+    /// reviewer it already has, at its current head, else of a new one.
+    /// Where no agent of the reviewer runs, its agent starts with what
+    /// `launch` gives it but its task. The review publishes itself, as a
+    /// trigger's does. The reviewer's space.
+    fn request_review(self: Arc<Self>, launch: Launch) -> BoxFuture<'static, Result<SpaceId>>;
 }
 
 /// The permissions that decide what callers may do.

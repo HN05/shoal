@@ -95,9 +95,32 @@ pub fn live(spaces: &[Space]) -> HashSet<SpaceId> {
         .collect()
 }
 
+/// What a continued space's agent receives from a firing of a trigger.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Handover {
+    /// A review request of what the firing's launch, a start of a new
+    /// reviewer, names; its task, where it has one, follows as a message.
+    Review {
+        message: Option<String>,
+    },
+    Message(String),
+}
+
+/// What the agent of the space continued for `subject` receives from the
+/// trigger `name`'s firing of `launch`.
+pub fn handover(name: &str, subject: &Subject, launch: &Launch) -> Handover {
+    let message = message(name, subject, &launch.task);
+    match launch.starts_reviewer() {
+        true => Handover::Review {
+            message: (!launch.task.is_empty()).then_some(message),
+        },
+        false => Handover::Message(message),
+    }
+}
+
 /// The message a continued space's agent receives from the trigger `name`
 /// for `subject`: the firing's task, else a note that the trigger fired.
-pub fn message(name: &str, subject: &Subject, task: &[String]) -> String {
+fn message(name: &str, subject: &Subject, task: &[String]) -> String {
     let fired = format!("Trigger {name} fired again for {}.", subject.item);
     match task.is_empty() {
         true => fired,

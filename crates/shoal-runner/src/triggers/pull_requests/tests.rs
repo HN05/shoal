@@ -341,7 +341,7 @@ async fn a_kept_label_starts_one_run_for_each_head() {
 }
 
 #[tokio::test]
-async fn a_continuing_trigger_wakes_the_reviewer_it_started_for_the_pr() {
+async fn a_continuing_trigger_asks_its_reviewer_to_review_the_pr_s_new_head() {
     let forge = Forge::new(&format!("{CONSUMED}continue = true\n")).await;
     let fixture = &forge.fixture;
     let start = UnixTime::now();
@@ -350,7 +350,10 @@ async fn a_continuing_trigger_wakes_the_reviewer_it_started_for_the_pr() {
     let chat = test_support::chat(space.as_str(), Some("repo"), "chat", "/repo".as_ref());
     fixture.recorded.spaces.lock().unwrap().push(chat);
 
-    forge.change(|pull| pull.labelled = true);
+    forge.change(|pull| {
+        pull.head = "def";
+        pull.labelled = true;
+    });
     pass(fixture, start + 2 * MINUTE).await;
 
     let runs = runs(fixture, "review").await;
@@ -360,7 +363,13 @@ async fn a_continuing_trigger_wakes_the_reviewer_it_started_for_the_pr() {
     );
     assert_eq!(runs[1].space_id.as_ref(), Some(&space));
     assert!(!forge.labelled());
-    assert_eq!(fixture.recorded.messages.lock().unwrap().len(), 1);
+    let requests = fixture.recorded.review_requests.lock().unwrap().clone();
+    let [(reviewer, launch)] = requests.as_slice() else {
+        panic!("one review request, not {requests:?}");
+    };
+    assert_eq!(reviewer, &space);
+    assert_eq!(launch.target, Some(StartTarget::Pull(forge.pr())));
+    assert!(fixture.recorded.messages.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
