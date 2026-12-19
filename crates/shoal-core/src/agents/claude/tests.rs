@@ -57,6 +57,14 @@ fn stop_failure_errors_name_the_turn_failure() {
 }
 
 #[test]
+fn an_interrupted_turn_reports_that_an_interrupt_ended_it() {
+    let settings = settings_of(&Claude.hook_args(WORKSPACE.into(), false).unwrap());
+    let interrupt = settings["hooks"]["Interrupt"].to_string();
+    let reports = "internal turn-interrupted --integration claude";
+    assert!(interrupt.contains(reports), "{interrupt}");
+}
+
+#[test]
 fn a_task_notification_is_a_prompt_claude_code_queued_itself() {
     let notification = "<task-notification>\n<summary>Background command completed</summary>\n</task-notification>";
     assert!(Claude.queued_itself(notification));

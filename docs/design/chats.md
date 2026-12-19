@@ -107,8 +107,8 @@ is in that conversation.
 
 A chat's agent runs the turn-state hooks of a workspace's agent. It runs no
 worktree hooks or lifecycle permission rules, since those need a worktree.
-`agent-state` and `turn-failed` act on the space they run in, and record the
-chat's state as a workspace's.
+`agent-state`, `turn-failed` and `turn-interrupted` act on the space they run
+in, and record the chat's state as a workspace's.
 
 The execution's session files keep the session, so the chat can move. The
 agent's state ends with its execution, as a workspace agent's does. Keep-awake

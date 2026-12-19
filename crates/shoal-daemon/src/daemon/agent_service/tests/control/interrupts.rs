@@ -115,6 +115,62 @@ async fn an_interrupted_agent_alone_is_due_a_wake_for_its_interruption() {
 }
 
 #[tokio::test]
+async fn only_shoals_own_interrupt_makes_an_agent_due_its_wrappers_wake() {
+    let (temp, manager) = manager().await;
+    let workspace = workspace(&manager, temp.path(), "fix").await;
+    // Messages wake at once, so only the interrupt decides whether one is due.
+    let unheld = "[alerts]\nsettle_seconds = 0\n".to_owned();
+    (manager.write_local_config(workspace.repository_id(), Some(unheld)))
+        .await
+        .unwrap();
+    let id = agent(&manager, &workspace, "claude").await;
+    let selected = SpaceSelector::id(&workspace.id);
+    let working = || {
+        let execution = Some(id.clone());
+        (manager.agents).set_agent_state(&*manager, &selected, AgentState::Working, execution, None)
+    };
+    let hook_reports_interrupt = || {
+        let interrupt = TurnEnd {
+            interrupted: true,
+            ..TurnEnd::default()
+        };
+        let execution = Some(id.clone());
+        (manager.agents).end_agent_turn(&*manager, &selected, execution, None, interrupt)
+    };
+    // A hang guard only: each wait answers the state it is given.
+    let wait = |due| {
+        tokio::time::timeout(
+            Duration::from_secs(60),
+            manager.wait_agent_wake(&selected, due, Some(&id)),
+        )
+    };
+    working().await.unwrap();
+    hook_reports_interrupt().await.unwrap();
+    manager
+        .coordination
+        .send_space_message(
+            &*manager,
+            Caller::root(),
+            &selected,
+            "Rebase onto main".into(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+
+    // The user's own interrupt: the user may be typing in its terminal.
+    wait(false).await.expect("wait ended").unwrap();
+    working().await.unwrap();
+    (manager.agents)
+        .interrupt_turn(&*manager, &selected, id.clone())
+        .await
+        .unwrap();
+    // The hook also reports the interrupt key Shoal typed.
+    hook_reports_interrupt().await.unwrap();
+    wait(true).await.expect("wait ended").unwrap();
+}
+
+#[tokio::test]
 async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
     let (temp, manager) = manager().await;
     let chat = chat(&manager, temp.path()).await;

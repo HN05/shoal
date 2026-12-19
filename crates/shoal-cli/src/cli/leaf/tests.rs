@@ -255,6 +255,7 @@ fn wire() -> BTreeSet<String> {
         internal::ImportMovedArgs,
         internal::PlaceWorkerArgs,
         internal::TurnFailedArgs,
+        internal::TurnInterruptedArgs,
         internal::WorktreeRemoveArgs,
     ]
 }

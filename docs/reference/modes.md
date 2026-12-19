@@ -401,7 +401,7 @@ A process that carries a Shoal scope token is confined to its own worktree for
 `status`, `diff`, `setup` and resources. It may still run
 these on its own workspace: PR watches, merge acknowledgements, `send`,
 `alert list`, `thread`, `ready`, `stop --processes`, `stop --leftovers`,
-`internal agent-state` and `internal turn-failed`.
+`internal agent-state`, `internal turn-failed` and `internal turn-interrupted`.
 
 A scoped process reads the effective configuration of its own workspace and
 its space's repository. It makes the daemon reread it with `config reload`, but

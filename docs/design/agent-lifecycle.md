@@ -185,6 +185,10 @@ continue. Its session opens with only the handoff it needs, with the wake
 prompt that carries the updates that wait for it, or with no prompt. It
 then waits.
 
+A turn that an interrupt ended counts as ended, since the user or a coordinator
+chose to end it. Claude Code reports the user's own interrupt through its
+`Interrupt` hook.
+
 A blocked agent that an alert restores is told, with that alert, that its
 space is still blocked and on what, so that it answers the alert and drops a
 blocker that no longer applies rather than resume its own work. One restored
@@ -715,8 +719,11 @@ terminal host of the place it recorded for the agent, a workspace's or a
 chat's. A client driving Shoal thus need not know each agent's key or each
 host, and the CLI interrupts a space on another machine through the hub. The
 request names only the space, and that daemon picks its running turns. The
-daemon records the turn's end, which no hook reports.
+daemon records the turn's end. Claude Code's `Interrupt` hook reports the end
+of any interrupted turn, the user's own included.
 
 The daemon keeps the interruption with the turn state the agent reported until
-a turn starts or ends again. `shoal resume` continues the interrupted turn, as
+a turn starts or ends again. Only Shoal's own interrupt records it. A hook's
+report leaves it as it was, so a turn the user ended in the agent's terminal
+gets no typed wake prompt while the user may be typing there. `shoal resume` continues the interrupted turn, as
 it continues stopped work, so a client pairs one command with each.

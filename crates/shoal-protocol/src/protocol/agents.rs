@@ -246,6 +246,10 @@ pub struct TurnEnd {
     /// marked the turn as asking the user in its chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_message: Option<String>,
+    /// Whether an interrupt ended the turn, such as the user's interrupt
+    /// key, rather than the agent finishing it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub interrupted: bool,
 }
 
 impl TurnEnd {

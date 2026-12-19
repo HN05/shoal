@@ -169,6 +169,20 @@ pub(crate) fn turn_failed(shoal: &str, integration: crate::ai::IntegrationKind) 
     }] })
 }
 
+/// The group that reports a turn an interrupt ended for an agent with
+/// `integration`, which leaves the agent idle. It never fails, as [`state`]
+/// does not.
+pub(crate) fn turn_interrupted(shoal: &str, integration: crate::ai::IntegrationKind) -> Value {
+    json!({ "hooks": [{
+        "type": "command",
+        "command": format!(
+            "{shoal} internal turn-interrupted --integration {} >/dev/null 2>&1 || true",
+            crate::shell::quote(&[integration.as_str()])
+        ),
+        "timeout": 10,
+    }] })
+}
+
 /// The group that reports the plan an agent with `integration` keeps in
 /// the plan tools `matcher` names, after each call of one. It never fails,
 /// as [`state`] does not.

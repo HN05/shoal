@@ -260,9 +260,9 @@ fn lifecycle_rules() -> Vec<String> {
 /// Each Claude Code hook event with the group that reports its state. A
 /// session that starts, resumes or clears waits for its first turn. A
 /// finished tool call, failed or not, means a permission prompt or question
-/// was answered. No hook follows an interrupted turn, so Claude Code's notice
-/// that its prompt has waited for input reports the turn finished. A turn an
-/// API error ends reports its failure, which leaves the agent idle.
+/// was answered. An interrupted turn runs `Interrupt` instead of `Stop`;
+/// Claude Code before 2.1.335 rejects that event and then runs no hooks. A
+/// turn an API error ends reports its failure, which leaves the agent idle.
 fn state_hooks(shoal: &str) -> Vec<(&'static str, Value)> {
     vec![
         hooks::session_start(shoal),
@@ -294,6 +294,10 @@ fn state_hooks(shoal: &str) -> Vec<(&'static str, Value)> {
         (
             "StopFailure",
             hooks::turn_failed(shoal, IntegrationKind::Claude),
+        ),
+        (
+            "Interrupt",
+            hooks::turn_interrupted(shoal, IntegrationKind::Claude),
         ),
     ]
 }

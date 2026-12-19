@@ -92,6 +92,39 @@ async fn an_interrupt_stays_with_the_execution_whose_turn_it_ended() {
 }
 
 #[tokio::test]
+async fn a_hook_reported_interrupt_leaves_the_working_agent_idle_and_unmarked() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("agent").await;
+    let id = workspace.id.clone();
+    (fixture.agents.store)
+        .write(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
+        .await
+        .unwrap();
+    let selected = SpaceSelector::id(&workspace.id);
+    let report = |state, turn_end| {
+        fixture.agents.report_agent_state(
+            &*fixture.daemon,
+            &selected,
+            state,
+            Some("agent".into()),
+            None,
+            turn_end,
+            None,
+        )
+    };
+    report(AgentState::Working, None).await.unwrap();
+    let interrupt = TurnEnd {
+        interrupted: true,
+        ..TurnEnd::default()
+    };
+
+    let status = report(AgentState::Idle, Some(interrupt)).await.unwrap();
+
+    assert_eq!(status.state, AgentState::Idle);
+    assert!(!interrupted(&fixture.agents.store.state(), &"agent".into()));
+}
+
+#[tokio::test]
 async fn a_failed_turn_leaves_the_agent_idle() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("agent").await;

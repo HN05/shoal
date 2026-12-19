@@ -328,7 +328,9 @@ impl Agents {
     /// idle, its prompt cache expiring the lifetime of its AI tool from now,
     /// and post the turn's final message in the thread it marked, for a
     /// report made at `made`, as [`Self::record_agent_state`] takes it,
-    /// while the caller claims the space's [`Self::report_order`].
+    /// while the caller claims the space's [`Self::report_order`]. A turn
+    /// that `turn_end` says an interrupt ended is recorded as
+    /// [`Self::end_interrupted_turn`] records one, without its mark.
     pub(crate) async fn end_turn(
         &self,
         daemon: &dyn Daemon,
@@ -338,6 +340,12 @@ impl Agents {
         turn_end: TurnEnd,
         made: Option<SystemTime>,
     ) -> Result<AgentStatus> {
+        if turn_end.interrupted {
+            let reported = (execution, session);
+            let interrupt = (Interrupt::Reported, &turn_end);
+            return (self.record_interrupted_turn(daemon, selector, reported, interrupt, made))
+                .await;
+        }
         let ending = TurnEnding {
             prompt_cache: Some(
                 self.prompt_cache(daemon, selector, execution.as_ref(), &turn_end)
@@ -440,15 +448,33 @@ impl Agents {
         execution: Option<ExecutionId>,
     ) -> Result<AgentStatus> {
         let _order = self.report_order(daemon, selector).await?;
+        let reported = (execution, None);
+        let interrupt = (Interrupt::Marked, &TurnEnd::default());
+        (self.record_interrupted_turn(daemon, selector, reported, interrupt, None)).await
+    }
+
+    /// Record that `interrupt` ended the turn of the agent `execution` runs,
+    /// which reports `session` and how long its prompt cache lives in
+    /// `turn_end`, for a report made at `made`, as
+    /// [`Self::record_agent_state`] takes it, while the caller claims the
+    /// space's [`Self::report_order`]. No final message ends such a turn.
+    async fn record_interrupted_turn(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        (execution, session): (Option<ExecutionId>, Option<AgentSessionId>),
+        (interrupt, turn_end): (Interrupt, &TurnEnd),
+        made: Option<SystemTime>,
+    ) -> Result<AgentStatus> {
         let ending = TurnEnding {
-            interrupted: true,
+            interrupt: Some(interrupt),
             prompt_cache: Some(
-                self.prompt_cache(daemon, selector, execution.as_ref(), &TurnEnd::default())
+                self.prompt_cache(daemon, selector, execution.as_ref(), turn_end)
                     .await,
             ),
             ..TurnEnding::ended()
         };
-        self.record_ended_turn(daemon, selector, (execution, None), ending, None)
+        self.record_ended_turn(daemon, selector, (execution, session), ending, made)
             .await
     }
 
@@ -659,8 +685,20 @@ pub(crate) struct TurnEnding {
     woken: bool,
     ends: bool,
     failed: bool,
-    interrupted: bool,
+    interrupt: Option<Interrupt>,
     prompt_cache: Option<Duration>,
+}
+
+/// Which interrupt ended the agent's turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Interrupt {
+    /// Shoal's own, which marks the agent so that the wrapper wakes it
+    /// and `shoal resume` continues the turn.
+    Marked,
+    /// One the agent's hook reported, such as the user's interrupt key. It
+    /// leaves the mark as it was: the user may be typing in the agent's
+    /// terminal, and the hook also reports Shoal's own interrupt.
+    Reported,
 }
 
 impl TurnEnding {
@@ -674,9 +712,13 @@ impl TurnEnding {
     /// Whether the agent idles after an interrupt once it reports `state`
     /// so: a turn that starts or ends says, while a report that the agent
     /// is still idle, such as Claude Code's notice of a waiting prompt,
-    /// leaves it as it was.
+    /// leaves it as it was, as an interrupt the agent's hook reports does.
     fn interrupted_after(self, state: AgentState) -> Option<bool> {
-        (self.ends || state != AgentState::Idle).then_some(self.interrupted)
+        match self.interrupt {
+            Some(Interrupt::Reported) => None,
+            interrupt => (self.ends || state != AgentState::Idle)
+                .then_some(interrupt == Some(Interrupt::Marked)),
+        }
     }
 }
 

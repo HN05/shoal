@@ -20,6 +20,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::ProxyReport(_)
         | InternalCommand::AgentState(_)
         | InternalCommand::TurnFailed(_)
+        | InternalCommand::TurnInterrupted(_)
         | InternalCommand::Plan(_)
         | InternalCommand::Edit(_)
         | InternalCommand::RefusedCall(_)
