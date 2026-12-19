@@ -6,7 +6,7 @@ use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::model::Workspace;
 use shoal_protocol::reviews::{InfluenceKind, ReviewId, ReviewRequest};
 use shoal_refs::CommitId;
-use shoal_spaces::daemon::{ReviewGate, ReviewerToStart};
+use shoal_spaces::daemon::{RequestedReview, ReviewGate, ReviewerToStart};
 
 use crate::daemon::{Manager, scope::Caller};
 
@@ -32,12 +32,12 @@ impl shoal_spaces::daemon::Reviews for Manager {
         )
     }
 
-    fn request_reviewer<'a>(
+    fn request_review<'a>(
         &'a self,
         request: ReviewRequest,
         caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<ReviewerToStart>> {
-        Box::pin(self.request_new_reviewer(request, caller))
+    ) -> BoxFuture<'a, Result<RequestedReview>> {
+        Box::pin(self.request_review_of_spaces(request, caller))
     }
 
     fn record_influence_on<'a>(
@@ -59,21 +59,25 @@ impl shoal_spaces::daemon::Reviews for Manager {
 }
 
 impl Manager {
-    /// Request `request` of a new reviewer for `caller`: the workspace it
-    /// made, with the agent to start there.
-    async fn request_new_reviewer(
+    /// Request `request` for `caller`, as the spaces see the request.
+    async fn request_review_of_spaces(
         &self,
         request: ReviewRequest,
         caller: &Caller,
-    ) -> Result<ReviewerToStart> {
+    ) -> Result<RequestedReview> {
         let requested = self.reviews.request(self, caller, request).await?;
-        let start = (requested.start).context("a request for a new reviewer made none")?;
-        Ok(ReviewerToStart {
-            review: requested.review.id,
+        let review = requested.review;
+        let reviewer = review.reviewer().context("a review without its reviewer")?;
+        let start = (requested.start).map(|start| ReviewerToStart {
             space: start.space,
             agent: start.agent,
             model: start.model,
             task: start.task,
+        });
+        Ok(RequestedReview {
+            review: review.id,
+            reviewer: reviewer.id.clone(),
+            start,
         })
     }
 }

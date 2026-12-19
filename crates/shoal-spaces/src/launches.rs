@@ -47,7 +47,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<LaunchAnswer> {
         launch.target = launches::decide_arguments(&launch)?;
-        if !review::starts_reviewer(&launch) {
+        if !launch.starts_reviewer() {
             return self.launch_given(daemon, launch, source, caller).await;
         }
         let started = self.reviewer_launch(&**daemon, launch, &source, caller);

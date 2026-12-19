@@ -18,7 +18,6 @@ fn controlled() -> Launch {
 
 fn reviewer() -> ReviewerToStart {
     ReviewerToStart {
-        review: ReviewId(3),
         space: "reviewer".into(),
         agent: "claude".into(),
         model: Default::default(),

@@ -2,7 +2,6 @@
 //! request makes a new reviewer's workspace, and the start begins its agent
 //! there. See `docs/design/reviews.md`.
 use anyhow::{Context as _, Result, bail, ensure};
-use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::ItemContext;
 use shoal_protocol::reviews::{InfluenceKind, RequestTarget, ReviewId, ReviewRequest};
@@ -11,15 +10,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::daemon::{Daemon, ReviewerToStart};
 use crate::scope::Caller;
 use crate::{Spaces, log};
-
-/// Whether `launch` starts a new reviewer: a start in the `review` mode
-/// that names no workspace to start in, made on this machine.
-pub(super) fn starts_reviewer(launch: &Launch) -> bool {
-    launch.mode.as_ref() == Some(&ModeName::REVIEW)
-        && launch.in_workspace.is_none()
-        && launch.forwarded.is_none()
-        && launch.pooled.is_none()
-}
 
 impl Spaces {
     /// The launch that carries out `launch`, a start of a new reviewer, as
@@ -47,15 +37,16 @@ impl Spaces {
             repository.as_ref().map(|repository| &repository.id),
         ))
         .await?;
+        let publish = matches!(source, LaunchSource::Trigger { .. });
         let request = ReviewRequest {
-            target: self.review_target(daemon, &launch, caller).await?,
-            agent: launch.agent.clone(),
-            model: launch.model.clone(),
             fresh: true,
-            publish: matches!(source, LaunchSource::Trigger { .. }),
+            ..self
+                .review_request(daemon, &launch, publish, caller)
+                .await?
         };
-        let start = daemon.reviews().request_reviewer(request, caller).await?;
-        let review = start.review;
+        let requested = daemon.reviews().request_review(request, caller).await?;
+        let review = requested.review;
+        let start = (requested.start).context("a request for a new reviewer made none")?;
         if launch.prompt.is_some()
             && let Err(error) = daemon
                 .reviews()
@@ -66,6 +57,26 @@ impl Spaces {
             return Err(error);
         }
         Ok((reviewer_start(launch, start), review))
+    }
+
+    /// The review request `shoal review request` makes of what `launch`, a
+    /// start in the `review` mode, names: of the reviewer it already has,
+    /// at its current head, else of a new one. With `publish`, the review
+    /// publishes itself to its PR once finished.
+    async fn review_request(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        publish: bool,
+        caller: &Caller,
+    ) -> Result<ReviewRequest> {
+        Ok(ReviewRequest {
+            target: self.review_target(daemon, launch, caller).await?,
+            agent: launch.agent.clone(),
+            model: launch.model.clone(),
+            fresh: false,
+            publish,
+        })
     }
 
     /// Cancel `review`, whose reviewer's launch failed.

@@ -1222,13 +1222,13 @@ pub trait Reviews: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Request the review `request` asks of a new reviewer for `caller`:
-    /// the workspace it made the reviewer, with the agent to start there.
-    fn request_reviewer<'a>(
+    /// Request the review `request` asks for `caller`, as `shoal review
+    /// request` does.
+    fn request_review<'a>(
         &'a self,
         request: ReviewRequest,
         caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<ReviewerToStart>>;
+    ) -> BoxFuture<'a, Result<RequestedReview>>;
 
     fn record_influence_on<'a>(
         &'a self,
@@ -1247,11 +1247,17 @@ pub trait Reviews: Send + Sync {
     fn ensure_no_review_written<'a>(&'a self, spaces: &'a [SpaceId]) -> BoxFuture<'a, Result<()>>;
 }
 
-/// A new reviewer's workspace `space`, where `agent` starts, with `model`
-/// over its configured model and effort, in the `review` mode, told `task`.
-pub struct ReviewerToStart {
-    /// The review it is asked for.
+/// The review a request asked for, of the reviewer in the space `reviewer`.
+pub struct RequestedReview {
     pub review: ReviewId,
+    pub reviewer: SpaceId,
+    /// The reviewer's agent to start, where none runs.
+    pub start: Option<ReviewerToStart>,
+}
+
+/// A reviewer's workspace `space`, where `agent` starts, with `model` over
+/// its configured model and effort, in the `review` mode, told `task`.
+pub struct ReviewerToStart {
     pub space: SpaceId,
     pub agent: crate::agent::Agent,
     pub model: crate::agent::ModelChoice,

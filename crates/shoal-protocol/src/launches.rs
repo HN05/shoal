@@ -149,6 +149,15 @@ impl Launch {
         }
     }
 
+    /// Whether the launch starts a new reviewer: a start in the `review`
+    /// mode that names no workspace to start in, made on this machine.
+    pub fn starts_reviewer(&self) -> bool {
+        self.mode.as_ref() == Some(&ModeName::REVIEW)
+            && self.in_workspace.is_none()
+            && self.forwarded.is_none()
+            && self.pooled.is_none()
+    }
+
     pub fn carried_source(&self) -> Option<&LaunchSource> {
         self.forwarded.as_ref()?.source.as_ref()
     }

@@ -5,7 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Workspace;
 use shoal_refs::CommitId;
 
-use crate::daemon::{ReviewGate, ReviewerToStart, Reviews};
+use crate::daemon::{RequestedReview, ReviewGate, Reviews};
 use crate::scope::Caller;
 use shoal_daemon_base::Absent;
 use shoal_protocol::reviews::{InfluenceKind, ReviewId, ReviewRequest};
@@ -24,12 +24,12 @@ impl Reviews for Unreviewed {
         Box::pin(async { Ok(()) })
     }
 
-    fn request_reviewer<'a>(
+    fn request_review<'a>(
         &'a self,
         request: ReviewRequest,
         caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<ReviewerToStart>> {
-        Reviews::request_reviewer(&Absent, request, caller)
+    ) -> BoxFuture<'a, Result<RequestedReview>> {
+        Reviews::request_review(&Absent, request, caller)
     }
 
     fn record_influence_on<'a>(

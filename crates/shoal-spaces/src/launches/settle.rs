@@ -102,7 +102,7 @@ impl Spaces {
         settled!(arguments::settle(&mut launch, dialogue)?);
         // A new reviewer's start is a review request, which its launch makes
         // with its own checks, so nothing of a workspace's start applies.
-        if super::review::starts_reviewer(&launch) {
+        if launch.starts_reviewer() {
             return Ok(Settling::Settled(Box::new(Settled {
                 mode: ModeName::REVIEW,
                 agent: launch.agent.clone(),
