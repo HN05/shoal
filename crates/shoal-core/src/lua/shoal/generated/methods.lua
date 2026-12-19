@@ -5,13 +5,13 @@
 ---@field details? shoal.Details What a client acts on, such as the approval request.
 ---@field rpc_code integer The JSON-RPC error code.
 
----What a host supplies to send requests. `request` sends one and passes
----the JSON-RPC error and result through `decode`. With a callback, it
----calls the callback with what `decode` returns, `(err, result)`, and
----returns nothing. Without one, it returns `result, err`, as a call
----without a callback does.
+---What sends the methods' requests. `request` sends one and passes the
+---JSON-RPC error and result through `decode`. With a callback, it calls
+---the callback once with what `decode` returns, `(err, result)`. A call
+---returns what `request` returns: `require("shoal")` gives the request
+---with a callback, and the result inside `shoal.async`.
 ---@class shoal.Runtime
----@field request fun(method: string, params: table, decode: fun(err: table?, result: any): (shoal.Error?, any), callback?: function, notification?: {method: string, handler: function}): any?, shoal.Error?
+---@field request fun(method: string, params: table, decode: fun(err: table?, result: any): (shoal.Error?, any), callback?: function, notification?: {method: string, handler: function}): any
 
 ---Turn a JSON-RPC error into a `shoal.Error`.
 ---@param err table
@@ -44,8 +44,7 @@ return function(runtime)
     ---than the server's fails with `protocol_mismatch`, naming both.
     ---@param opts {client: string, protocol: string}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Initialized?)
-    ---@return shoal.Initialized? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Initialized|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.initialize = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -60,8 +59,7 @@ return function(runtime)
     ---with the turn state each reported last.
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: shoal.RunningAgent[]?)
-    ---@return shoal.RunningAgent[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.RunningAgent[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.agents.list = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -77,8 +75,7 @@ return function(runtime)
     ---@param space shoal.SpaceSelector
     ---@param opts? {expected?: shoal.Expected}
     ---@param callback? fun(err: shoal.Error?, result: shoal.InterruptedTurns?)
-    ---@return shoal.InterruptedTurns? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.InterruptedTurns|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.agents.interrupt = function(space, opts, callback)
         opts = opts or {}
         local params = {
@@ -93,8 +90,7 @@ return function(runtime)
     ---space.
     ---@param opts? {space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest[]?)
-    ---@return shoal.ApprovalRequest[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ApprovalRequest[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.approvals.list = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -107,8 +103,7 @@ return function(runtime)
     ---@param request shoal.ApprovalSelector
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
-    ---@return shoal.ApprovalRequest? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ApprovalRequest|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.approvals.show = function(request, opts, callback)
         opts = opts or {}
         local params = {
@@ -125,8 +120,7 @@ return function(runtime)
     ---@param request shoal.ApprovalSelector
     ---@param opts? {body?: string, color?: shoal.LabelColor, description?: string, name?: string, title?: string}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
-    ---@return shoal.ApprovalRequest? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ApprovalRequest|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.approvals.approve = function(request, opts, callback)
         opts = opts or {}
         local params = {
@@ -145,8 +139,7 @@ return function(runtime)
     ---@param request shoal.ApprovalSelector
     ---@param opts? {duplicate_of?: shoal.Duplicate, reason?: string}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
-    ---@return shoal.ApprovalRequest? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ApprovalRequest|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.approvals.deny = function(request, opts, callback)
         opts = opts or {}
         local params = {
@@ -162,8 +155,7 @@ return function(runtime)
     ---@param request shoal.ApprovalSelector
     ---@param opts? {space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
-    ---@return shoal.ApprovalRequest? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ApprovalRequest|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.approvals.escalate = function(request, opts, callback)
         opts = opts or {}
         local params = {
@@ -178,8 +170,7 @@ return function(runtime)
     ---@param request shoal.ApprovalSelector
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ApprovalRequest?)
-    ---@return shoal.ApprovalRequest? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ApprovalRequest|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.approvals.withdraw = function(request, opts, callback)
         opts = opts or {}
         local params = {
@@ -194,8 +185,7 @@ return function(runtime)
     ---it was for.
     ---@param opts? {since?: integer, space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
-    ---@return shoal.Edit2[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Edit2[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.edits.list = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -210,8 +200,7 @@ return function(runtime)
     ---removed and added.
     ---@param opts? {since?: integer, space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.EditDiff[]?)
-    ---@return shoal.EditDiff[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.EditDiff[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.edits.diffs = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -227,8 +216,7 @@ return function(runtime)
     ---@param edits shoal.EditSelector[]
     ---@param opts? {space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
-    ---@return shoal.Edit2[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Edit2[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.edits.claim = function(edits, opts, callback)
         opts = opts or {}
         local params = {
@@ -244,8 +232,7 @@ return function(runtime)
     ---@param edits shoal.EditSelector[]
     ---@param opts? {space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
-    ---@return shoal.Edit2[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Edit2[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.edits.unclaim = function(edits, opts, callback)
         opts = opts or {}
         local params = {
@@ -260,8 +247,7 @@ return function(runtime)
     ---`control` those it controls, its own first, workspaces and chats alike.
     ---@param opts? {question?: shoal.Question}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Space[]?)
-    ---@return shoal.Space[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Space[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.spaces.list = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -276,8 +262,7 @@ return function(runtime)
     ---@param space shoal.SpaceSelector
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: shoal.StatusReply?)
-    ---@return shoal.StatusReply? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.StatusReply|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.spaces.status = function(space, opts, callback)
         opts = opts or {}
         local params = {
@@ -291,8 +276,7 @@ return function(runtime)
     ---@param selector shoal.Selector
     ---@param opts? {space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Resolved?)
-    ---@return shoal.Resolved? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Resolved|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.spaces.resolve = function(selector, opts, callback)
         opts = opts or {}
         local params = {
@@ -307,8 +291,7 @@ return function(runtime)
     ---@param selectors shoal.Query[]
     ---@param opts? {after?: shoal.Selector, limit?: integer, space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Members?)
-    ---@return shoal.Members? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Members|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.spaces.resolve_set = function(selectors, opts, callback)
         opts = opts or {}
         local params = {
@@ -326,8 +309,7 @@ return function(runtime)
     ---@param current shoal.Current
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Resolved?)
-    ---@return shoal.Resolved? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Resolved|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.spaces.resolve_current = function(current, opts, callback)
         opts = opts or {}
         local params = {
@@ -345,8 +327,7 @@ return function(runtime)
     ---@param opts {topics: shoal.Topic[]}
     ---@param on_update fun(params: shoal.SubscriptionUpdate)
     ---@param callback? fun(err: shoal.Error?, result: shoal.Subscribed?)
-    ---@return shoal.Subscribed? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Subscribed|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.subscriptions.subscribe = function(opts, on_update, callback)
         opts = opts or {}
         local params = {
@@ -359,8 +340,7 @@ return function(runtime)
     ---@param subscription string
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: nil?)
-    ---@return nil? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return nil|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.subscriptions.unsubscribe = function(subscription, opts, callback)
         opts = opts or {}
         local params = {
@@ -374,8 +354,7 @@ return function(runtime)
     ---controls.
     ---@param opts? {space?: shoal.SpaceSelector, state?: shoal.ThreadState}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Listing?)
-    ---@return shoal.Listing? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Listing|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.list = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -388,8 +367,7 @@ return function(runtime)
     ---Read the inbox: the open threads that wait for the user.
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Listing?)
-    ---@return shoal.Listing? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Listing|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.inbox = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -401,8 +379,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts? {}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.show = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -415,8 +392,7 @@ return function(runtime)
     ---such as a request on code with `kind` `request` and `code`.
     ---@param opts {name: string, body?: string, code?: shoal.NewCodeRef[], from?: shoal.SpaceSelector, kind?: shoal.ThreadKind, severity?: shoal.FindingSeverity, to?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.open = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -437,8 +413,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts {text: string, answer?: shoal.Answer, code?: shoal.NewCodeRef[], from?: shoal.SpaceSelector, ui?: shoal.Surface}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.post = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -456,8 +431,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts {outcome: shoal.Outcome, from?: shoal.SpaceSelector, issue?: string, of?: shoal.ThreadSelector, reason?: string}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.resolve = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -476,8 +450,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts {after: string}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.await_post = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -491,8 +464,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts? {from?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.reopen = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -508,8 +480,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts? {from?: shoal.SpaceSelector, note?: string, to?: shoal.SpaceSelector, unlink?: boolean}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.forward = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -527,8 +498,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts {spaces: shoal.SpaceSelector[], from?: shoal.SpaceSelector, note?: string}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.invite = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -545,8 +515,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts? {space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.link = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -561,8 +530,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts? {space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Thread?)
-    ---@return shoal.Thread? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Thread|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.unlink = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -577,8 +545,7 @@ return function(runtime)
     ---they are for then.
     ---@param opts? {space?: shoal.SpaceSelector, thread?: shoal.ThreadSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ThreadsSwitchResult?)
-    ---@return shoal.ThreadsSwitchResult? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ThreadsSwitchResult|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.switch = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -592,8 +559,7 @@ return function(runtime)
     ---`space`, else the caller's own.
     ---@param opts? {space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.ThreadsCurrentResult?)
-    ---@return shoal.ThreadsCurrentResult? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.ThreadsCurrentResult|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.current = function(opts, callback)
         opts = opts or {}
         local params = {
@@ -607,8 +573,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts {edits: shoal.EditSelector[], space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
-    ---@return shoal.Edit2[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Edit2[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.add_edits = function(thread, opts, callback)
         opts = opts or {}
         local params = {
@@ -624,8 +589,7 @@ return function(runtime)
     ---@param thread shoal.ThreadSelector
     ---@param opts {edits: shoal.EditSelector[], space?: shoal.SpaceSelector}
     ---@param callback? fun(err: shoal.Error?, result: shoal.Edit2[]?)
-    ---@return shoal.Edit2[]? result Without a callback, the result,
-    ---@return shoal.Error? err or the failure.
+    ---@return shoal.Edit2[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
     api.threads.remove_edits = function(thread, opts, callback)
         opts = opts or {}
         local params = {

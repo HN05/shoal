@@ -57,6 +57,7 @@ x25519-dalek = { version = "3", features = ["static_secrets"] }
 [dev-dependencies]
 gix-index = "0.59"
 itf = "0.4"
+mlua = { version = "0.12", features = ["lua51", "vendored"] }
 proptest.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 shoal-http = { workspace = true, features = ["test-support"] }
