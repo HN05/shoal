@@ -445,7 +445,7 @@ fn an_approver_edit_of_a_label_edit_keeps_what_the_approver_leaves_out() {
     let specification = Specification::Label(LabelSpecification {
         repository: "https://forge.example/team/repo".into(),
         change: ProposedLabelChange::Edit { current, edit },
-        result: label("type/defect"),
+        result: Some(label("type/defect")),
         agent: None,
     });
     let mut edited = request(Target::LabelChange, specification);

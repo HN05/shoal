@@ -2551,6 +2551,22 @@
         ],
         "type": "object"
       },
+      "DeletionPlan": {
+        "description": "What deleting a label would remove, as Shoal read it. Deleting it\nreads both again and refuses when either differs.",
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Identified"
+          },
+          "uses": {
+            "$ref": "#/components/schemas/LabelUses"
+          }
+        },
+        "required": [
+          "label",
+          "uses"
+        ],
+        "type": "object"
+      },
       "Demand": {
         "properties": {
           "busy_seconds": {
@@ -6558,13 +6574,32 @@
                 "$ref": "#/components/schemas/Label"
               }
             ],
-            "description": "The label as the change leaves it."
+            "description": "The label as the change leaves it; none for a deletion."
           }
         },
         "required": [
           "repository",
-          "change",
-          "result"
+          "change"
+        ],
+        "type": "object"
+      },
+      "LabelUses": {
+        "description": "Open PRs include drafts.",
+        "properties": {
+          "open_issues": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "open_prs": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "open_issues",
+          "open_prs"
         ],
         "type": "object"
       },
@@ -8975,6 +9010,19 @@
             },
             "required": [
               "edit"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Delete the label while it and its uses are as the plan read them.\nThe approver cannot change what it deletes.",
+            "properties": {
+              "delete": {
+                "$ref": "#/components/schemas/DeletionPlan"
+              }
+            },
+            "required": [
+              "delete"
             ],
             "type": "object"
           }
@@ -13076,7 +13124,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.8"
+    "version": "0.9"
   },
   "methods": [
     {

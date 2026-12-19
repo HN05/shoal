@@ -995,5 +995,46 @@
     },
     "status": "pending",
     "target": "label"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-30",
+    "lifetime": "workspace",
+    "name": "type/bug",
+    "number": {
+      "item": 30,
+      "number": "3.30",
+      "space_number": 3
+    },
+    "order": 30,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "agent": "claude",
+      "change": {
+        "delete": {
+          "label": {
+            "id": 4,
+            "label": {
+              "color": "#d73a4a",
+              "description": "Something is broken",
+              "exclusive": false,
+              "name": "type/bug",
+              "source": "repository"
+            }
+          },
+          "uses": {
+            "open_issues": 3,
+            "open_prs": 1
+          }
+        }
+      },
+      "repository": "https://forge.example/team/repo"
+    },
+    "status": "pending",
+    "target": "label"
   }
 ]

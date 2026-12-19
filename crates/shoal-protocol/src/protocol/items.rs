@@ -135,6 +135,13 @@ pub enum ItemMethod {
         target: RepoTarget,
         change: crate::links::label::LabelChange,
     },
+    /// Plan or make the deletion of one of the target repository's own
+    /// labels, or propose it where the `labels` permission asks approval.
+    DeleteLabel {
+        #[serde(flatten)]
+        target: RepoTarget,
+        step: crate::links::label::DeletionStep,
+    },
     /// Who the PR `item` names in the target repository, or the space's
     /// linked PR, can ask for a review, answered in one or more `reviewers`
     /// frames and then `ok`.
@@ -334,6 +341,7 @@ impl ItemMethod {
             | Self::ListItems { .. }
             | Self::Labels { .. }
             | Self::ChangeLabel { .. }
+            | Self::DeleteLabel { .. }
             | Self::Reviewers { .. }
             | Self::ViewItems { .. }
             | Self::ForgeApi { .. }
@@ -376,6 +384,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::ChangeLabel { .. }
+            | Self::DeleteLabel { .. }
             | Self::EditIssueBlockers { .. }
             | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
@@ -412,6 +421,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::ChangeLabel { .. }
+            | Self::DeleteLabel { .. }
             | Self::EditIssueBlockers { .. }
             | Self::EditSubIssues { .. }
             | Self::ItemAction { .. }
@@ -439,6 +449,7 @@ impl ItemMethod {
             | Self::ListItems { .. }
             | Self::Labels { .. }
             | Self::ChangeLabel { .. }
+            | Self::DeleteLabel { .. }
             | Self::Reviewers { .. }
             | Self::ViewItems { .. }
             | Self::ForgeApi { .. }
@@ -475,6 +486,7 @@ impl ItemMethod {
             | Self::ListItems { target, .. }
             | Self::Labels { target }
             | Self::ChangeLabel { target, .. }
+            | Self::DeleteLabel { target, .. }
             | Self::Reviewers { target, .. }
             | Self::ViewItems { target, .. }
             | Self::ForgeApi { target, .. }

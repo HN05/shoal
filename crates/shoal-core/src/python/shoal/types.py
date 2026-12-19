@@ -1716,6 +1716,12 @@ class DeletedBranch:
 
 
 @dataclass(frozen=True)
+class DeletionPlan:
+    label: Identified
+    uses: LabelUses
+
+
+@dataclass(frozen=True)
 class Demand:
     busy_seconds: int
     heavy_waiting: int
@@ -3843,8 +3849,14 @@ class LabelEdit:
 class LabelSpecification:
     repository: str
     change: ProposedLabelChange
-    result: Label
+    result: Optional[Label] = _runtime.field(absent=None)
     agent: Optional[Agent] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LabelUses:
+    open_issues: int
+    open_prs: int
 
 
 @dataclass(frozen=True)
@@ -6019,6 +6031,11 @@ class ProposedAt:
 @dataclass(frozen=True)
 class ProposedLabelChangeCreate:
     create: NewLabel
+
+
+@dataclass(frozen=True)
+class ProposedLabelChangeDelete:
+    delete: DeletionPlan
 
 
 @dataclass(frozen=True)
@@ -9439,7 +9456,11 @@ PressureReading = Union[
     PressureReadingCriticalLevel,
 ]
 Priority = int
-ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit]
+ProposedLabelChange = Union[
+    ProposedLabelChangeCreate,
+    ProposedLabelChangeEdit,
+    ProposedLabelChangeDelete,
+]
 Publication = Union[PublicationSending, PublicationPublished, PublicationFailed]
 Pushes = Literal["deny", "propose", "gate", "direct"]
 Queue = Union[ListingOfQueues, QueueEntry, PooledEntry, Granted]

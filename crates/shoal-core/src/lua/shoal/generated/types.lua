@@ -623,6 +623,12 @@
 ---@field reason? string
 ---@field resources table<string, shoal.ResourceConfig>
 
+---What deleting a label would remove, as Shoal read it. Deleting it
+---reads both again and refuses when either differs.
+---@class shoal.DeletionPlan
+---@field label shoal.Identified
+---@field uses shoal.LabelUses
+
 ---@class shoal.Demand
 ---@field busy_seconds string
 ---@field heavy_waiting integer
@@ -1991,7 +1997,12 @@
 ---@field agent? shoal.Agent
 ---@field change shoal.ProposedLabelChange
 ---@field repository string The URL of the repository whose label changes.
----@field result shoal.Label The label as the change leaves it.
+---@field result? shoal.Label The label as the change leaves it; none for a deletion.
+
+---Open PRs include drafts.
+---@class shoal.LabelUses
+---@field open_issues string
+---@field open_prs string
 
 ---Work that ranks after every priority while no waiting work needs it,
 ---and starts only in memory nothing else takes.
@@ -3211,10 +3222,13 @@
 ---@field branch? shoal.BranchName
 ---@field commit shoal.CommitId
 
----@alias shoal.ProposedLabelChange shoal.ProposedLabelChangeCreate|shoal.ProposedLabelChangeEdit2
+---@alias shoal.ProposedLabelChange shoal.ProposedLabelChangeCreate|shoal.ProposedLabelChangeEdit2|shoal.ProposedLabelChangeDelete
 
 ---@class shoal.ProposedLabelChangeCreate
 ---@field create shoal.NewLabel
+
+---@class shoal.ProposedLabelChangeDelete
+---@field delete shoal.DeletionPlan
 
 ---@class shoal.ProposedLabelChangeEdit
 ---@field current shoal.Identified

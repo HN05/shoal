@@ -499,7 +499,8 @@ proposal. Shoal checks this at approval and when the agent proposes again.
 
 Every issue and PR of a repository can carry its labels, and the user filters
 and configures by them, so a change to a label reaches beyond the space that
-asks for it. The `labels` key governs creating, renaming and editing them,
+asks for it. The `labels` key governs creating, renaming, editing and
+deleting them,
 apart from `api_writes`, which binds raw requests. It proposes by default,
 since a coordinator can judge a label, and the `orchestrate` mode, which acts
 for the user, makes changes directly.
@@ -517,6 +518,15 @@ edits as a proposal is planned, so the forge refuses a bad edit before
 anything is stored. It then stores them before the write, so a retry makes
 the same change. The proposal belongs to its space, since its
 agent waits for the result, and goes with the space.
+
+Deleting a label removes it from closed items too, which no count shows, so a
+deletion is confirmed rather than adjusted. The CLI asks the user, or takes
+`--yes`, only where the caller deletes directly. A proposal binds the plan the
+agent's command made, its label and its counts of open issues and PRs, and the
+approval is that plan's confirmation. The daemon reads both again before the
+delete and outdates the proposal when either differs, rather than delete a
+label whose reach the approver never saw. It never finds a refused deletion
+made, since a label that went may have been deleted by someone else.
 
 ## Pushes
 

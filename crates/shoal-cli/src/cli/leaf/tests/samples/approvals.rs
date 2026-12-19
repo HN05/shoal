@@ -211,7 +211,20 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
         ),
         request(26, "label", created_label(), json!({"name": "area/quay"})),
         request(27, "label", edited_label(), json!({"name": "type/bug"})),
+        request(28, "label", deleted_label(), json!({"name": "type/bug"})),
     ])
+}
+
+fn deleted_label() -> Value {
+    json!({
+        "repository": "https://git.example.com/owner/repo",
+        "change": {"delete": {
+            "label": {"id": 4, "label": {"name": "type/bug", "description": "Something is broken",
+                "color": "#d73a4a", "exclusive": false, "source": "repository"}},
+            "uses": {"open_issues": 3, "open_prs": 1},
+        }},
+        "agent": "claude",
+    })
 }
 
 fn created_label() -> Value {

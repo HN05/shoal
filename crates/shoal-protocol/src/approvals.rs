@@ -21,6 +21,7 @@ use crate::{
     forge::conventions::labels::{
         Identified, Label,
         change::{LabelColor, LabelEdit, NewLabel},
+        deletion::DeletionPlan,
     },
     forge::items::{
         action::Edit,
@@ -60,8 +61,8 @@ pub enum Target {
     IssueOpen,
     PrOpen,
     Push,
-    /// Creating or editing one of the repository's own labels, which the
-    /// request's name names.
+    /// Creating, editing or deleting one of the repository's own labels,
+    /// which the request's name names.
     LabelChange,
     Hold(String),
     Action(PermissionKey),
@@ -766,8 +767,9 @@ pub struct LabelSpecification {
     /// The URL of the repository whose label changes.
     pub repository: String,
     pub change: ProposedLabelChange,
-    /// The label as the change leaves it.
-    pub result: Label,
+    /// The label as the change leaves it; none for a deletion.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<Label>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Agent>,
 }
@@ -780,23 +782,30 @@ pub enum ProposedLabelChange {
         current: Identified,
         edit: LabelEdit,
     },
+    /// Delete the label while it and its uses are as the plan read them.
+    /// The approver cannot change what it deletes.
+    Delete(DeletionPlan),
 }
 
 impl ProposedLabelChange {
     /// The name of the label the change targets: the new one's, or the
-    /// edited one's before the edit.
+    /// edited or deleted one's before the change.
     pub fn target_name(&self) -> &str {
         match self {
             Self::Create(label) => &label.name,
             Self::Edit { current, .. } => &current.label.name,
+            Self::Delete(plan) => &plan.label.label.name,
         }
     }
 
-    /// The name the change gives the label.
-    pub fn new_name(&self) -> &str {
+    /// The name the change gives the label; none for a deletion.
+    pub fn new_name(&self) -> Option<&str> {
         match self {
-            Self::Create(label) => &label.name,
-            Self::Edit { current, edit } => edit.name.as_deref().unwrap_or(&current.label.name),
+            Self::Create(label) => Some(&label.name),
+            Self::Edit { current, edit } => {
+                Some(edit.name.as_deref().unwrap_or(&current.label.name))
+            }
+            Self::Delete(_) => None,
         }
     }
 
@@ -824,6 +833,7 @@ impl ProposedLabelChange {
                     edit.description.clone_from(&decision.description);
                 }
             }
+            Self::Delete(_) => {}
         }
     }
 
@@ -837,6 +847,7 @@ impl ProposedLabelChange {
                     None => format!("edit label \"{name}\""),
                 }
             }
+            Self::Delete(plan) => format!("delete label \"{}\"", plan.label.label.name),
         }
     }
 }

@@ -1090,6 +1090,21 @@
       ],
       "type": "object"
     },
+    "DeletionPlan": {
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/Identified"
+        },
+        "uses": {
+          "$ref": "#/$defs/LabelUses"
+        }
+      },
+      "required": [
+        "label",
+        "uses"
+      ],
+      "type": "object"
+    },
     "Done": {
       "properties": {
         "cleanup": {
@@ -2872,13 +2887,38 @@
           "type": "string"
         },
         "result": {
-          "$ref": "#/$defs/Label"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "repository",
-        "change",
-        "result"
+        "change"
+      ],
+      "type": "object"
+    },
+    "LabelUses": {
+      "properties": {
+        "open_issues": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open_prs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "open_issues",
+        "open_prs"
       ],
       "type": "object"
     },
@@ -4626,6 +4666,18 @@
           },
           "required": [
             "edit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "delete": {
+              "$ref": "#/$defs/DeletionPlan"
+            }
+          },
+          "required": [
+            "delete"
           ],
           "type": "object"
         }

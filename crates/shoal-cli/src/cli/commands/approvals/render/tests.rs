@@ -101,3 +101,33 @@ fn a_label_proposal_shows_its_repository_the_current_label_and_the_result() {
         ]
     );
 }
+
+#[test]
+fn a_label_deletion_proposal_shows_both_counts_and_warns_about_closed_items() {
+    let request: ApprovalRequest = serde_json::from_value(serde_json::json!({
+        "space_number": 1, "item": 3, "space_id": "workspace-id", "space": "worker",
+        "target": "label", "name": "type/bug", "reason": "",
+        "specification": {
+            "repository": "https://git.example.com/owner/repo",
+            "change": {"delete": {
+                "label": {"id": 4, "label": {"name": "type/bug", "description": "Broken",
+                    "color": "#d73a4a", "exclusive": false, "source": "repository"}},
+                "uses": {"open_issues": 0, "open_prs": 2}
+            }}
+        },
+        "lifetime": "lease", "status": "pending", "created_at": 123, "active": true
+    }))
+    .unwrap();
+    assert_eq!(request.subject(), "delete label \"type/bug\"");
+    assert_eq!(
+        details(&request),
+        [
+            "Repository: https://git.example.com/owner/repo",
+            "Change: delete",
+            "Current: type/bug (#d73a4a): Broken",
+            "Open issues: 0",
+            "Open PRs: 2, drafts included",
+            "Closed items: lose the label too",
+        ]
+    );
+}

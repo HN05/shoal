@@ -124,7 +124,7 @@ pub(super) fn records() -> Vec<StoredRequest> {
                 23 => ("push", "refs/heads/main".to_owned()),
                 24 => ("pr_open", "pr".to_owned()),
                 27 => ("label", "area/quay".to_owned()),
-                28 => ("label", "type/bug".to_owned()),
+                28 | 29 => ("label", "type/bug".to_owned()),
                 _ => ("hold", format!("review-{}", index + 1)),
             };
             let target = match target {
@@ -307,6 +307,16 @@ fn specifications() -> Vec<serde_json::Value> {
             }},
             "result": {"name": "type/defect", "description": "", "color": "#b60205",
                 "exclusive": true, "source": "repository"},
+        }),
+        serde_json::json!({
+            "repository": "https://forge.example/team/repo",
+            "change": {"delete": {
+                "label": {"id": 4, "label": {"name": "type/bug",
+                    "description": "Something is broken", "color": "#d73a4a",
+                    "exclusive": false, "source": "repository"}},
+                "uses": {"open_issues": 3, "open_prs": 1},
+            }},
+            "agent": "claude",
         }),
     ]
 }

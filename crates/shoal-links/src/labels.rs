@@ -1,5 +1,5 @@
-//! Creating and editing a repository's own labels, directly or through a
-//! proposal the `labels` permission asks for.
+//! Creating, editing and deleting a repository's own labels, directly or
+//! through a proposal the `labels` permission asks for.
 mod proposals;
 
 use std::sync::Arc;
@@ -7,13 +7,21 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge::{
-    conventions::labels::{LabelRequests, change::LabelChangeRequests},
+    conventions::labels::{
+        LabelRequests, change::LabelChangeRequests, deletion::LabelDeletionRequests,
+    },
     transport::account::Account,
 };
-use shoal_forge_types::{ForgeRepo, conventions::labels::Label};
+use shoal_forge_types::{
+    ForgeRepo,
+    conventions::labels::{Label, LabelRefusal},
+};
 use shoal_protocol::{
+    approvals::ProposedLabelChange,
     config::permissions::{Acting, PermissionKey, Permissions},
-    links::label::{Changed, LabelChange, LabelOutcome},
+    links::label::{
+        Changed, DeletionStep, LabelChange, LabelDeletion, LabelOutcome, PlannedDeletion,
+    },
     protocol::RepoTarget,
 };
 
@@ -47,6 +55,42 @@ impl Links {
         let proposed =
             self.propose_label(daemon, space, forge, &changing.account, change, proposer);
         Ok(LabelOutcome::Proposed(proposed.await?))
+    }
+
+    /// Take the deletion `step` of a label of the `target` repository as
+    /// the account the caller changes it as: plan it for the caller to
+    /// confirm, or delete the label as the confirmed plan read it. Where the
+    /// caller's `labels` permission asks approval, either step proposes the
+    /// deletion as it is planned now instead.
+    pub async fn delete_label(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        target: &RepoTarget,
+        step: DeletionStep,
+        caller: &Caller,
+    ) -> Result<LabelDeletion> {
+        let changing = self.changing_labels(daemon, target, caller).await?;
+        let forge = changing.target.forge()?;
+        let account = &changing.account;
+        if changing.acting != Acting::Direct {
+            let plan = forge.plan_label_deletion(account, step.name()).await?;
+            let (space, proposer) = changing.proposer(daemon, caller).await?;
+            let change = ProposedLabelChange::Delete(plan);
+            let proposed = self.record_label_proposal(daemon, space, forge, change, None, proposer);
+            return Ok(LabelDeletion::Proposed(proposed.await?));
+        }
+        let repository = forge.repository_url();
+        Ok(match step {
+            DeletionStep::Plan { name } => {
+                let plan = forge.plan_label_deletion(account, &name).await?;
+                LabelDeletion::Planned(PlannedDeletion { repository, plan })
+            }
+            DeletionStep::Confirm { plan } => {
+                let deleted = forge.delete_label(account, plan.clone()).await;
+                deleted.map_err(unconfirmed)?;
+                LabelDeletion::Deleted(PlannedDeletion { repository, plan })
+            }
+        })
     }
 
     /// Where and as whom `caller` changes the labels of the `target`
@@ -88,6 +132,15 @@ impl Changing {
         let space = (self.target.own_place().and_then(Place::space))
             .context("only a space proposes a label change")?;
         Ok((space, proposer(daemon, caller).await))
+    }
+}
+
+/// The error of a confirmed deletion that `error` stopped. A refusal comes
+/// before any write, so it says that the label stays.
+fn unconfirmed(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast_ref::<LabelRefusal>() {
+        Some(refusal) => anyhow::anyhow!("{refusal}, so Shoal deleted nothing"),
+        None => error,
     }
 }
 

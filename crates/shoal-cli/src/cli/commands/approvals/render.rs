@@ -81,7 +81,8 @@ fn detail_rows(request: &ApprovalRequest) -> Vec<[Cell; 2]> {
 }
 
 /// What a proposed label change shows: where, what it changes, the label as
-/// it was read and as the change leaves it.
+/// it was read and as the change leaves it, or for a deletion, the open
+/// issues and PRs that lose it.
 fn label_rows(proposed: &LabelSpecification) -> Vec<(&'static str, String)> {
     let mut rows = vec![("Repository", proposed.repository.clone())];
     match &proposed.change {
@@ -90,8 +91,20 @@ fn label_rows(proposed: &LabelSpecification) -> Vec<(&'static str, String)> {
             rows.push(("Change", "edit".to_owned()));
             rows.push(("Current", current.label.described()));
         }
+        ProposedLabelChange::Delete(plan) => {
+            rows.push(("Change", "delete".to_owned()));
+            rows.push(("Current", plan.label.label.described()));
+            rows.push(("Open issues", plan.uses.open_issues.to_string()));
+            rows.push((
+                "Open PRs",
+                format!("{}, drafts included", plan.uses.open_prs),
+            ));
+            rows.push(("Closed items", "lose the label too".to_owned()));
+        }
     }
-    rows.push(("Result", proposed.result.described()));
+    if let Some(result) = &proposed.result {
+        rows.push(("Result", result.described()));
+    }
     rows
 }
 
