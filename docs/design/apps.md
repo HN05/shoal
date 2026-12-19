@@ -181,7 +181,8 @@ the failure. The required parameter that `x-shoal-target` names comes first
 and by position; the others go by name. A method that starts notifications
 also takes their handler, which receives each notification decoded.
 Transports, `shoal/initialize`, cancellation, reconnection and sharing
-subscriptions belong to the runtimes. Each generated Python call marks a
+subscriptions belong to the runtimes, such as the
+[Lua library](#the-lua-library). Each generated Python call marks a
 method that `x-shoal-effect` declares a write, so the runtime never sends one
 twice.
 
@@ -257,6 +258,50 @@ The tests drive both languages through a minimal test transport against an
 isolated session, and check that both send `shoal/threads/post` with the
 same params for the same call. The Lua tests run under `mlua` with a
 vendored Lua 5.1, and compare the selector parser with the Rust one.
+
+### The Lua library
+
+The Lua library is the runtime of the Lua bindings. Its modules sit beside
+`generated/` in `crates/shoal-core/src/lua/shoal/`, in pure Lua that Lua 5.1
+and LuaJIT load without a host. The [reference](../reference/apps.md#lua)
+says how to use it.
+
+- `client` binds the generated methods to one transport. It implements each
+  request once, with an error-first callback. `async` builds coroutines on
+  those callbacks: a call without a callback yields to its task, which
+  resumes with the result or raises the failure. Callbacks reach the host's
+  event loop through its `schedule`, and what they raise reaches the
+  client's error handler.
+- A transport sends requests and subscriptions. `stream` is one over a byte
+  stream the host's adapter keeps, such as the pipes of a `shoal rpc`
+  child: it frames messages, initializes each connection first, cancels with
+  `$/cancelRequest` and subscribes again after a reconnect. Process I/O and
+  lifecycle stay in the adapter, and a host with a session of its own, such
+  as Neovim's LSP client, supplies a transport over it.
+- `subscriptions` shares one transport subscription among a client's
+  listeners of the same topics. It keeps the records by the key each one
+  carries on the wire, so a late listener starts from them. `events` builds
+  `shoal.on` on those listeners and compares a snapshot after a reconnect
+  with them, so a handler hears only what differs.
+- `host` holds what the application supplies: the default transport,
+  scheduling, reporting, the UI hooks that `actions` call, and its own
+  options and modules. Without a host, every capability is absent and a call
+  fails with `unsupported`.
+- `init` delegates each module function to the default client at call
+  time. A keymap that holds `shoal.spaces.pick` thus follows a later
+  `shoal.setup` that replaces the client.
+
+The binary embeds the library. `shoal lua path` writes its release's files
+below `<state>/lua/<release>/lua/` and prints that runtime directory. Unlike
+the Python package, which the daemon writes, the release that answers is the
+one the host ran, so an upgrade or a downgrade never mixes files of two
+releases. An installation rewrites a changed file, removes a Lua module
+its release lacks, and removes the runtime directories of other releases;
+a host that runs another release keeps the modules it loaded.
+
+The tests run the library under a vendored Lua 5.1 against a fake
+transport in `shoal-core`, and `shoal-bindings` drives it over the stream
+transport against an isolated `shoal rpc` session.
 
 ### Wire representation
 

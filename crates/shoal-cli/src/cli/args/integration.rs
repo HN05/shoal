@@ -22,6 +22,11 @@ pub enum IntegrationCommand {
         #[command(subcommand)]
         command: PythonCommand,
     },
+    /// Locate the Lua library for scripting Shoal from editors and terminals.
+    Lua {
+        #[command(subcommand)]
+        command: LuaCommand,
+    },
     /// Serve Shoal's public API to a program over JSON-RPC on standard input and output.
     Rpc(RpcArgs),
 }
@@ -41,6 +46,18 @@ pub enum PythonCommand {
 
 #[derive(Debug, Args)]
 pub struct PythonPathArgs {}
+
+#[derive(Debug, Subcommand)]
+pub enum LuaCommand {
+    /// Install this release's Lua library and print its runtime directory.
+    ///
+    /// Its modules are below lua/ there: add the directory to Neovim's
+    /// runtimepath, or its lua/?.lua and lua/?/init.lua to package.path.
+    Path(LuaPathArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct LuaPathArgs {}
 
 // `shoal skill`, which prints the skill. A doc comment here would replace
 // the command's description.
