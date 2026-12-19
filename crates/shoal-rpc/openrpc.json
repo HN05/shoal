@@ -2511,6 +2511,9 @@
         ],
         "type": "object"
       },
+      "Current": {
+        "type": "string"
+      },
       "DecisionStatus": {
         "enum": [
           "pending",
@@ -13037,7 +13040,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.7"
+    "version": "0.8"
   },
   "methods": [
     {
@@ -13302,6 +13305,44 @@
         }
       },
       "x-shoal-target": "selectors"
+    },
+    {
+      "description": "Resolve a selector of what the client's working directory is in: `.`\nfor its innermost space, `..` for that space's parent, `s.`, `r.` for\nits repository, `m.` for its machine or `pr.` for its PR.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/resolve_current",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "current",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Current"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Resolved"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::resolve_current",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "current"
     },
     {
       "description": "List the agents running on this machine in the spaces the caller reads,\nwith the turn state each reported last.",

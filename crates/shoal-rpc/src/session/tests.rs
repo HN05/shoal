@@ -32,9 +32,15 @@ struct Client {
 
 impl Client {
     fn connect(connector: Connector) -> Self {
+        Self::connect_in(connector, None)
+    }
+
+    /// A client that runs in `directory`.
+    fn connect_in(connector: Connector, directory: Option<std::path::PathBuf>) -> Self {
         let (client, server) = tokio::io::duplex(1024 * 1024);
         let (reads, writes) = tokio::io::split(server);
-        let server = tokio::spawn(serve(connector, RELEASE, reads, writes));
+        let local = Local { directory };
+        let server = tokio::spawn(serve(connector, RELEASE, local, reads, writes));
         let (output, input) = tokio::io::split(client);
         Self {
             input,
@@ -281,6 +287,7 @@ fn call(effect: Effect) -> (Call, mpsc::UnboundedReceiver<Outgoing>) {
     let (sender, outgoing) = mpsc::unbounded_channel();
     let connection = Arc::new(Connection {
         outgoing: sender,
+        local: Local::default(),
         catalog: Arc::new(Catalog::build()),
         subscriptions: Subscriptions::default(),
     });

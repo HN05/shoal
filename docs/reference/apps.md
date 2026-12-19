@@ -87,6 +87,7 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/spaces/status` | Inspect a space: links, agents, leases and assignment |
 | `shoal/spaces/resolve` | Resolve one [selector](../design/cli.md#selectors), such as `s12/t3` |
 | `shoal/spaces/resolve_set` | Resolve a page of what selectors name together, such as `s:-done` |
+| `shoal/spaces/resolve_current` | Resolve what the client's directory is in, such as `.` or `pr.` |
 | `shoal/agents/list` | List the running agents with their turn state |
 | `shoal/agents/interrupt` | Cancel a space's running turn, keeping its agent running |
 | `shoal/threads/list` | List a space's threads, or those of the spaces the caller controls |
@@ -107,6 +108,9 @@ The OpenRPC description gives each method's parameters, result and the
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
+- A space parameter also takes `.`, `..` or `s.`, which name the space the
+  client's working directory is in, as `shoal rpc` resolves it from the
+  directory it runs in.
 - A 64-bit integer, such as a post's `id`, is a decimal string, so every
   language keeps it exact. Counts and other integers are numbers.
 - Timestamps are Unix seconds.

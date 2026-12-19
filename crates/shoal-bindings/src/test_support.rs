@@ -109,6 +109,7 @@ pub fn serve_sessions(daemon: &shoal_daemon::test_daemon::TestDaemon, socket: &s
             tokio::spawn(shoal_rpc::session::serve(
                 connector.clone(),
                 "0.0.0",
+                shoal_rpc::session::Local::default(),
                 input,
                 output,
             ));

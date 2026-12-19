@@ -7,6 +7,7 @@ use shoal_protocol::{
 
 use super::threads::ThreadSelector;
 use crate::{
+    current,
     declaration::{Declaration, Effect, Method},
     session::Context,
 };
@@ -44,7 +45,7 @@ impl Method for List {
         context: &Context<D>,
     ) -> anyhow::Result<Vec<Edit>> {
         let filter = EditFilter {
-            space: self.space,
+            space: current::optional_space(context, self.space).await?,
             thread: self.thread.map(|thread| thread.0),
             since: self.since,
         };

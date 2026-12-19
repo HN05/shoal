@@ -391,6 +391,36 @@ async fn refusals_carry_their_code() {
 }
 
 #[tokio::test]
+async fn the_current_space_is_the_one_the_clients_directory_is_in() {
+    let fixture = Fixture::start().await;
+    let worktree = fixture.workspace.repository.worktree.path.clone();
+    let mut client = Client::connect_in(fixture.user(), Some(worktree));
+    client.initialize().await;
+
+    let opened = fixture.open_request(&mut client).await;
+
+    let resolved = (client.result("shoal/spaces/resolve_current", json!({"current": "."}))).await;
+    let listing = client
+        .result("shoal/threads/list", json!({"space": "."}))
+        .await;
+    let previous = client
+        .call("shoal/threads/list", json!({"space": "-"}))
+        .await;
+
+    assert_eq!(resolved["selector"], json!(fixture.space()), "{resolved}");
+    let threads = listing["threads"].as_array().unwrap();
+    assert!(
+        threads.iter().any(|thread| thread["id"] == opened["id"]),
+        "{listing}"
+    );
+    assert_eq!(
+        error_code(&previous),
+        (codes::SHOAL_FAILURE, Some("invalid_target")),
+        "{previous}"
+    );
+}
+
+#[tokio::test]
 async fn resolves_selectors_alone_and_in_sets() {
     let fixture = Fixture::start().await;
     fixture.daemon.workspace("second").await;

@@ -4,6 +4,7 @@ use shoal_client::{approvals, connection::Daemon};
 use shoal_protocol::{approvals::ApprovalRequest, protocol::ErrorCode, space_names::SpaceSelector};
 
 use crate::{
+    current,
     declaration::{Declaration, Effect, Method},
     session::Context,
 };
@@ -31,6 +32,7 @@ impl Method for List {
         self,
         context: &Context<D>,
     ) -> anyhow::Result<Vec<ApprovalRequest>> {
-        approvals::list(&context.daemon, self.space).await
+        let space = current::optional_space(context, self.space).await?;
+        approvals::list(&context.daemon, space).await
     }
 }

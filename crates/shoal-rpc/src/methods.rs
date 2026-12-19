@@ -16,6 +16,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<spaces::Status>();
     visit.method::<spaces::Resolve>();
     visit.method::<spaces::ResolveSet>();
+    visit.method::<spaces::ResolveCurrent>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
     visit.method::<threads::List>();

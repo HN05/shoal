@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shoal_rpc::session::Local;
 
 use crate::cli::{
     args::integration::RpcArgs,
@@ -22,9 +23,12 @@ pub(in crate::cli::commands) fn schema() -> Result<i32> {
 }
 
 /// Serve the session until standard input ends, as the caller this
-/// process acts as, inherited scope included.
+/// process acts as, inherited scope included, from its working directory.
 pub(in crate::cli::commands) async fn serve(ctx: &CommandContext<RpcArgs>) -> Result<i32> {
     let (input, output) = (tokio::io::stdin(), tokio::io::stdout());
-    shoal_rpc::session::serve(ctx.paths.clone(), RELEASE, input, output).await?;
+    let local = Local {
+        directory: crate::fsutil::current_dir::current_directory()?,
+    };
+    shoal_rpc::session::serve(ctx.paths.clone(), RELEASE, local, input, output).await?;
     Ok(0)
 }

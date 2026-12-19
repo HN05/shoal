@@ -6903,6 +6903,7 @@ CleanupReason = Union[CleanupReasonNotReady, CleanupReasonHeld, CleanupReasonWai
 CommandKey = Union[CommandKeyNamed, CommandKeyArgv]
 CommandStop = Union[CommandStopProtection, CommandStopDisplaced, CommandStopLongPause]
 CommitId = str
+Current = str
 Details = Union[DetailsApproval, DetailsHeld, DetailsOutsideReach, DetailsProtocolMismatch]
 EndCause = Union[EndCauseIdleSleep, EndCauseMakingRoom, EndCauseBlocked, EndCauseRateLimited, EndCauseTurnRetry, EndCausePressure, EndCauseDiskSpace, EndCauseRestart, EndCauseUnrecorded, EndCauseUserStop, EndCauseRestoreCancelled, EndCauseMoving, EndCauseTakenOver, EndCauseRepair, EndCauseConversion, EndCauseHandoff, EndCauseRemoval, EndCauseShutdown, EndCauseDaemonStop, EndCauseWalkedAway, EndCauseMachineSleep, EndCauseMachinePause, EndCauseMachineDown, EndCauseUnreported, EndCauseSignal, EndCausePlaceClosed, EndCauseOomKill, EndCauseRefused, EndCauseRecoveryDisabled, EndCauseRestoreFailed, EndCauseWorkDone, EndCauseRestartsElsewhere, EndCauseDemoStop, EndCauseDemoReplaced, EndCauseJobRunFinished, EndCauseJobUntaken, EndCauseJobRerun, EndCauseUnknown]
 Entity = Union[EntitySpace, EntityMachine, EntityRepository, EntityAlert, EntityItem, EntityThread, EntityApproval, EntityThreadPost, EntityItemPost, EntityReview, EntityPrReview]
