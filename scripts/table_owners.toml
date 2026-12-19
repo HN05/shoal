@@ -1,0 +1,36 @@
+# The crate that owns each table of the generated schemas, which
+# `scripts/check_table_owners.py` checks. The crate that declares a table's
+# schema names it in SQL too.
+
+[tables]
+# The change log, its snapshots and the schemas' versions.
+dictionaries = "shoal-store"
+log = "shoal-store"
+log_block_kinds = "shoal-store"
+log_blocks = "shoal-store"
+log_forgotten = "shoal-store"
+schema_versions = "shoal-store"
+snapshots = "shoal-store"
+
+# Tables whose rows migrations moved into records, by the crate that owns
+# those records.
+access_requests = "shoal-coordination"
+agent_queue = "shoal-agents"
+claims = "shoal-daemon-base"
+executions = "shoal-agents"
+moving_spaces = "shoal-spaces"
+removed_spaces = "shoal-spaces"
+repositories = "shoal-repositories"
+repository_operations = "shoal-repositories"
+space_agent_state = "shoal-agents"
+space_completion = "shoal-spaces"
+space_issue = "shoal-links"
+space_items = "shoal-links"
+space_operations = "shoal-spaces"
+space_reads = "shoal-spaces"
+space_review = "shoal-spaces"
+space_turn_retries = "shoal-agents"
+spaces = "shoal-spaces"
+threads = "shoal-coordination"
+workspace_renames = "shoal-spaces"
+workspaces = "shoal-spaces"

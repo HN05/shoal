@@ -448,6 +448,15 @@ floor still reads it, and goes once the floor passes that migration. A test
 in `shoal-daemon` refuses any other table, and any view or trigger, in a new
 database.
 
+Only the crate that owns a table's records, and the crate that declares
+its schema, name the table in SQL. For the change log's tables that is
+`shoal-store` alone, so other crates reach the log through its functions.
+`scripts/table_owners.toml` names each table's owner, and CI's
+`scripts/check_table_owners.py` refuses SQL over the table anywhere else.
+The migration samples, which hold the floor release's rows, are exempt. A
+test that needs the store to refuse a write, as a full disk does, imposes
+a refusal from `shoal-store`'s `test_support::refusals`.
+
 ### Spaces
 
 Every space has one record of core's `spaces` kind, and every worktree one

@@ -201,6 +201,9 @@ jobs:
       - name: Only its owner makes a core record kind's public writer
         run: python3 scripts/check_record_writers.py
 
+      - name: Only its owner names a table in SQL
+        run: python3 scripts/check_table_owners.py
+
       - name: Assertions over contains show the searched text
         run: python3 scripts/check_assert_messages.py
 

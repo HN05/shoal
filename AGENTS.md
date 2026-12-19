@@ -105,6 +105,10 @@ or `write_with` for schema-specific records.
   core writer in `scripts/record_writers.toml`. Move a lifecycle field
   through a transition that reports its `Transition`. Journal a change in
   its writer, or derive it in the kind's `change_event` or `removal_event`.
+- Write SQL over a table only in the crate that owns it or declares its
+  schema. Name each table's owner in `scripts/table_owners.toml`. Other
+  crates' tests go through `shoal-store`'s `test_support`, such as
+  `refusals` to fail a write.
 - Change a kind's shape through its [schema](docs/design/daemon.md#schemas).
   Migrations write only their schema and the change log. References may
   target the same schema or core. Use `Step::Fields` or `Step::Records` for
