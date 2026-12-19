@@ -235,7 +235,7 @@ jobs:
           rm -rf source
           sh checkout-release.sh
           for helper in build-release.sh release-targets.txt sign-macos.sh archive-app.py \
-              macos-toolchain.sh lock-target-dir.sh; do
+              ci-toolchain.sh lock-target-dir.sh; do
             curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/$helper" -o "$helper"
             chmod +x "$helper"
           done
@@ -252,8 +252,8 @@ jobs:
           printf '%s\n' "$MACOS_SIGNING_PEM" > "$pem"
           unset MACOS_SIGNING_PEM
           cd source
-          . ../macos-toolchain.sh
-          CARGO_TARGET_DIR=$MACOS_CI_DIR/target
+          . ../ci-toolchain.sh
+          CARGO_TARGET_DIR=$CI_DIR/target
           . ../lock-target-dir.sh
           mkdir -p dist
           # The app archive is reproducible for a tag, except for the

@@ -292,9 +292,12 @@ with that user's Xcode. A job that needs it waits while the Mac is offline.
 While the Mac's Shoal has `runner.enabled` for this repository, its Shoal
 runner, which registers `macos`, also takes these jobs.
 
-`.forgejo/scripts/macos-toolchain.sh` installs the Rust toolchain at
-`rust-version`, cargo-nextest and rcodesign in `~/ci/shoal`, apart from any
-Rust of the Mac's user, and the jobs build in target directory slots there.
+`.forgejo/scripts/ci-toolchain.sh` installs the Rust toolchain at
+`rust-version`, Zig, cargo-zigbuild and rcodesign in `~/ci/shoal`, apart from
+any Rust of the Mac's user, and the jobs build in target directory slots
+there. On Linux, it installs the same toolchain without rcodesign. With
+`quint`, it also installs Bun, Quint and Quint's evaluator at the
+Containerfile's versions.
 The Mac needs Xcode, and the tools the tests spawn.
 
 ## Other workflows

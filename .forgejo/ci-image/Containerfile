@@ -78,16 +78,18 @@ RUN rustup target add $(awk '$3 == "linux" { print $1 }' /tmp/release-targets.tx
  && rm -rf "$CARGO_HOME/registry"
 
 # Quint fetches its Rust evaluator from GitHub's API on first use, which
-# rate-limits a runner, so the image carries it. Its release publishes no
-# checksums, so they are pinned here.
+# rate-limits a runner, so the image carries it. quint-evaluator.sha256 pins
+# the evaluator's checksums for each platform. .forgejo/scripts/ci-toolchain.sh
+# installs these versions on the hosts of the jobs that build.
 ARG BUN=1.4.5
 ARG QUINT=0.35.0
 ARG QUINT_EVALUATOR=v0.8.0
+COPY .forgejo/ci-image/quint-evaluator.sha256 /tmp/quint-evaluator.sha256
 RUN set -eu \
  && case "$(uname -m)" in \
-      x86_64) bun_arch=x64; eval_sum=774020b648a887f511d040fd564a8223c62a996b80f8dc50ea24d8630235be51 ;; \
-      aarch64) bun_arch=aarch64; eval_sum=bba4edec6fc51a0491cc54add445b7204819cbcb013bd32222f5e97c00f126ef ;; \
-      *) echo "no Bun or Quint evaluator for $(uname -m)" >&2; exit 1 ;; \
+      x86_64) bun_arch=x64 ;; \
+      aarch64) bun_arch=aarch64 ;; \
+      *) echo "no Bun for $(uname -m)" >&2; exit 1 ;; \
     esac \
  && base="https://github.com/oven-sh/bun/releases/download/bun-v$BUN" \
  && curl -fsSL "$base/bun-linux-$bun_arch.zip" -o /tmp/bun.zip \
@@ -99,11 +101,12 @@ RUN set -eu \
  && BUN_INSTALL=/usr/local bun add -g "@informalsystems/quint@$QUINT" \
  && evaluator="/usr/local/share/quint/rust-evaluator-$QUINT_EVALUATOR" \
  && mkdir -p "$evaluator" \
- && curl -fsSL "https://github.com/quint-co/quint/releases/download/evaluator%2F$QUINT_EVALUATOR/quint_evaluator-$(uname -m)-unknown-linux-gnu.tar.gz" -o /tmp/evaluator.tar.gz \
- && echo "$eval_sum  /tmp/evaluator.tar.gz" | sha256sum -c - \
- && tar -xzf /tmp/evaluator.tar.gz -C "$evaluator" \
+ && name="quint_evaluator-$(uname -m)-unknown-linux-gnu.tar.gz" \
+ && curl -fsSL "https://github.com/quint-co/quint/releases/download/evaluator%2F$QUINT_EVALUATOR/$name" -o "/tmp/$name" \
+ && (cd /tmp && grep " $name\$" quint-evaluator.sha256 | sha256sum -c -) \
+ && tar -xzf "/tmp/$name" -C "$evaluator" \
  && chmod -R a+rX /usr/local/share/quint \
- && rm -f /tmp/evaluator.tar.gz /usr/local/bin/quint
+ && rm -f "/tmp/$name" /tmp/quint-evaluator.sha256 /usr/local/bin/quint
 # Quint's CLI names Node in its shebang; the wrapper runs it under Bun.
 COPY --chmod=755 .forgejo/ci-image/quint /usr/local/bin/quint
 

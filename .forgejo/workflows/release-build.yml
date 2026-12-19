@@ -55,8 +55,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          . .forgejo/scripts/macos-toolchain.sh
-          CARGO_TARGET_DIR=$MACOS_CI_DIR/target
+          . .forgejo/scripts/ci-toolchain.sh
+          CARGO_TARGET_DIR=$CI_DIR/target
           . .forgejo/scripts/lock-target-dir.sh
           while read -r target _platform os _arch <&3; do
             [ "$os" = macos ] || continue
