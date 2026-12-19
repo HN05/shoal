@@ -61,6 +61,7 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
         "checkpoint expiry",
         spaces.expire_checkpoints(manager).await,
     );
+    step("ACP session files", spaces.expire_acp_sessions().await);
     step("result expiry", spaces.expire_results(manager).await);
     step("fetched copies", spaces.expire_fetched(manager).await);
     step("event expiry", manager.expire_events().await);

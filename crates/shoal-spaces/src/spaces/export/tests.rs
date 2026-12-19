@@ -1195,3 +1195,55 @@ async fn a_package_carries_the_acp_session_file_of_its_own_space_only() {
     let carried = fs::read_to_string(import.sessions[0].contents.path()).unwrap();
     assert_eq!(carried, "copied\n");
 }
+
+/// The last session `session` of `agent`, as a stopped agent saves it.
+fn last_session(agent: &str, session: &str) -> crate::execution::recovery::SavedEntry {
+    use crate::execution::recovery::{Record, RecordExt as _, Restorer, SavedValue, Stage};
+    let tracked = shoal_protocol::executions::TrackedAgent::named(agent);
+    let mut record = Record::new(&tracked, None, Stage::Stopped, None);
+    record.session = Some(session.into());
+    let execution = shoal_ids::execution_ids::ExecutionId::generate();
+    let last = record.into_last_session(execution.clone(), None);
+    crate::execution::recovery::SavedEntry {
+        execution,
+        saved_at: crate::time::UnixTime::from_seconds(1),
+        restorer: Restorer::User,
+        claimed: false,
+        value: SavedValue::LastSession(Box::new(last)),
+    }
+}
+
+#[tokio::test]
+async fn a_removed_spaces_package_carries_its_acp_session_file() {
+    let manager = Fixture::new().await;
+    let text = "[agents.profiles.mock]\ncommand = ['mock-acp']\ntransport = 'acp'\n";
+    crate::stand_in::configure(&manager, text).await;
+    let repo = manager.repository("repo").await;
+    let chat = manager.chat("talk", "chat", Some(&repo), None).await;
+    manager.save_entry(&chat.id, last_session("mock", "ses_1"));
+    let sessions = manager.paths.acp_sessions(&chat.id);
+    fs::create_dir_all(&sessions).unwrap();
+    fs::write(sessions.join("ses_1.jsonl"), "talk\n").unwrap();
+    (manager.spaces.remove_selected(
+        &*manager,
+        &SpaceSelector::id(&chat.id),
+        UnsavedWork::All,
+        InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+    let file = manager.root.path().join("talk.shoal");
+
+    let exported = export_removed(&manager, &chat.id, &file).await.unwrap();
+
+    let files = &exported.manifest.session_files;
+    let packaged: Vec<_> = (files.iter())
+        .map(|packaged| packaged.file.path.as_path())
+        .collect();
+    assert_eq!(
+        packaged,
+        [Path::new("ses_1.jsonl")],
+        "{:?}",
+        exported.warnings
+    );
+}

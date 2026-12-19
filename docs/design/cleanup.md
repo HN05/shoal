@@ -388,8 +388,9 @@ Core keeps the part of a record that other subsystems read: the space, its
 repository and when the record expires. `shoal-spaces` keeps the rest, which
 goes with that part.
 
-A record also keeps the space's threads, changes and handoffs, which go once
-neither the space nor its record is left. The threads lose the space's number
+A record also keeps the space's threads, changes, handoffs and the session
+files of its [ACP agents](agents.md#acp-agents), which go once neither the
+space nor its record is left. The threads lose the space's number
 until a restore gives it one.
 
 ### Reopening a space

@@ -303,7 +303,8 @@ impl Layout {
     }
 }
 
-fn session_owners(state: &State) -> HashSet<String> {
+/// The IDs of the spaces that exist or have a removal record.
+pub(crate) fn session_owners(state: &State) -> HashSet<String> {
     let spaces = shoal_store::spaces::ids(state).into_iter();
     let removed = shoal_store::removed_spaces::all(state).map(|removed| removed.space_id.clone());
     (spaces.chain(removed)).map(|id| id.to_string()).collect()

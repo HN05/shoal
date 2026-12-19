@@ -424,6 +424,7 @@ impl StandIn {
             kept_branches::sweep(self, &mut timers.kept_branches).await,
         );
         step("checkpoint expiry", spaces.expire_checkpoints(self).await);
+        step("ACP session files", spaces.expire_acp_sessions().await);
         step("result expiry", spaces.expire_results(self).await);
         step("fetched copies", spaces.expire_fetched(self).await);
         step(

@@ -29,6 +29,7 @@ pub use migrations::SCHEMA;
 
 pub mod absorb;
 pub mod accesses;
+pub mod acp_sessions;
 pub mod agent_peaks;
 mod byte_streams;
 pub mod carried_commits;

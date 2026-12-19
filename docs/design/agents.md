@@ -350,7 +350,10 @@ The wrapper sends the space's updates to the agent as prompts, as
 [Prompts to ACP agents](coordination.md#prompts-to-acp-agents) says.
 
 The wrapper writes the conversation to a session file under Shoal's state,
-named by the session's ID in a directory per space, which goes with the space.
+named by the session's ID in a directory per space. The directory stays while
+the space or its [removal record](cleanup.md#removal-records) does, so a
+restore or an export of the removed space finds the file where the agent
+wrote it. The cleanup sweep deletes it once neither is left.
 A lookup finds it only in the directory of the space that reported the
 session, so a space never reads another's conversation through an ID they
 share. A move or an export carries the file of each space it carries, which
