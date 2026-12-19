@@ -834,7 +834,8 @@ Shoal logs and delivers comments and reviews, edits, changes to issue
 dependencies, CI results, merge conflicts, closing, reopening, merging
 and lookup failures. Shoal keeps reporting activity on a merged
 PR until the space is done. A failed check comes with its failing step,
-and passed checks once none on the PR's head is pending. A dependency names
+its failed tests and whether its runner stopped mid-step, and passed
+checks once none on the PR's head is pending. A dependency names
 the item that blocks the issue. Edit the issue to change its dependencies.
 Shoal leaves out what the space itself did through Shoal, and the assignees
 it adds or removes on its own. Watches treat earlier comments and edits as

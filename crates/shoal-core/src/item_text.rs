@@ -7,7 +7,11 @@ use crate::forge::{
     },
     backends::Routes,
     capability::Capability,
-    ci::{check_state::CheckState, checks::CheckLog},
+    ci::{
+        check_state::CheckState,
+        checks::CheckLog,
+        job_failure::{FailedTests, JobEnding},
+    },
     items::{reaction::Reaction, reference::ItemRef},
 };
 
@@ -80,9 +84,10 @@ pub fn check_log(log: &CheckLog) -> String {
     if let Some(job) = &log.job_url {
         let _ = writeln!(text, "Job: {job}");
     }
-    if let Some(step) = &log.failed_step {
+    if let Some(step) = &log.failure.step {
         let _ = writeln!(text, "Failed step: {step}");
     }
+    failed_tests(&mut text, &log.failure.failed_tests);
     if log.truncated {
         text.push_str("[showing the end of the log]\n");
     }
@@ -90,7 +95,23 @@ pub fn check_log(log: &CheckLog) -> String {
     if !log.text.ends_with('\n') {
         text.push('\n');
     }
+    if let Some(ending) = log.failure.ending.and_then(JobEnding::explanation) {
+        let _ = writeln!(text, "[{ending}]");
+    }
     text
+}
+
+fn failed_tests(text: &mut String, tests: &FailedTests) {
+    if tests.is_empty() {
+        return;
+    }
+    text.push_str("Failed tests:\n");
+    for name in &tests.names {
+        let _ = writeln!(text, "  {name}");
+    }
+    if tests.unlisted > 0 {
+        let _ = writeln!(text, "  and {} more", tests.unlisted);
+    }
 }
 
 pub fn waiting_runs_line(pull: &ItemRef, waiting: usize) -> String {

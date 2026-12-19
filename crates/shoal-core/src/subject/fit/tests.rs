@@ -98,7 +98,7 @@ fn a_cut_keeps_a_check_log_ahead_of_the_comments() {
         job_url: None,
         text: "assertion failed".into(),
         truncated: false,
-        failed_step: None,
+        failure: Default::default(),
     }];
     let shortest = super::text(&without_oldest_comments(&view, 40));
     let (text, left_out) = fitted(&view, shortest.len() - 1);

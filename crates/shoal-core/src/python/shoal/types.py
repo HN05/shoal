@@ -598,7 +598,7 @@ class CheckLog:
     job_url: Optional[str] = _runtime.field(absent=None)
     text: str
     truncated: bool
-    failed_step: Optional[str] = _runtime.field(absent=None)
+    failure: JobFailure
 
 
 @dataclass(frozen=True)
@@ -2231,6 +2231,12 @@ class ExpectedDuration:
 
 
 @dataclass(frozen=True)
+class FailedTests:
+    names: List[str]
+    unlisted: Optional[int] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class Failure:
     workspace: str
     error: str
@@ -2970,6 +2976,13 @@ class JobEndedEvent:
     reason: str
     stopped: List[StoppedProcess]
     omitted: Optional[int] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class JobFailure:
+    step: Optional[str] = _runtime.field(absent=None)
+    ending: Optional[JobEnding] = _runtime.field(absent=None)
+    failed_tests: Optional[FailedTests] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -9133,6 +9146,7 @@ ItemOpened = Union[Opened, Proposed]
 ItemRef = str
 ItemRole = Literal["assigned", "opened"]
 ItemState = Literal["open", "closed", "merged"]
+JobEnding = Literal["reported", "cancelled", "cut_off"]
 JobState = Literal["failed", "waiting", "running", "finished", "cancelled"]
 JournaledSpaceEvent = Union[
     JournaledSpaceEventCreated,

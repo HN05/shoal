@@ -6,13 +6,17 @@
       "body": "Login fails after a restart.",
       "check_logs": [
         {
+          "failure": {},
           "name": "fix-login",
           "text": "text 0",
           "truncated": true,
           "url": "https://git.example.com/owner/repo/actions/runs/2765"
         },
         {
-          "failed_step": "failed_step 1",
+          "failure": {
+            "ending": "reported",
+            "step": "failed_step 1"
+          },
           "job_url": "https://git.example.com/owner/repo/actions/runs/2766",
           "name": "laptop",
           "text": "text 1",
@@ -1164,6 +1168,7 @@
       "kind": "ci",
       "logs": [
         {
+          "failure": {},
           "name": "laptop",
           "text": "text 7",
           "truncated": false,
@@ -1203,6 +1208,7 @@
     "workspace_number": 1
   },
   {
+    "failure": {},
     "name": "Plan",
     "text": "text 2",
     "truncated": true,
@@ -21293,7 +21299,16 @@
   {
     "logs": [
       {
-        "failed_step": "cargo nextest run",
+        "failure": {
+          "ending": "cut_off",
+          "failed_tests": {
+            "names": [
+              "shoal-daemon tests::reattaches"
+            ],
+            "unlisted": 2
+          },
+          "step": "cargo nextest run"
+        },
         "job_url": "https://git.example.com/owner/repo/actions/runs/7/jobs/1",
         "name": "test",
         "text": "error: boom\n",
@@ -21301,8 +21316,23 @@
         "url": "https://git.example.com/owner/repo/actions/runs/7"
       },
       {
+        "failure": {},
         "name": "lint",
         "text": "warning\n",
+        "truncated": false,
+        "url": "https://git.example.com/owner/repo/actions/runs/7"
+      },
+      {
+        "failure": {
+          "ending": "cancelled",
+          "failed_tests": {
+            "names": [
+              "tests::login"
+            ]
+          }
+        },
+        "name": "lint",
+        "text": "",
         "truncated": false,
         "url": "https://git.example.com/owner/repo/actions/runs/7"
       }
@@ -21524,13 +21554,17 @@
       "body": "Login fails after a restart.",
       "check_logs": [
         {
+          "failure": {},
           "name": "fix-login",
           "text": "text 0",
           "truncated": true,
           "url": "https://git.example.com/owner/repo/actions/runs/2765"
         },
         {
-          "failed_step": "failed_step 1",
+          "failure": {
+            "ending": "reported",
+            "step": "failed_step 1"
+          },
           "job_url": "https://git.example.com/owner/repo/actions/runs/2766",
           "name": "laptop",
           "text": "text 1",
@@ -22538,6 +22572,7 @@
       "kind": "ci",
       "logs": [
         {
+          "failure": {},
           "name": "laptop",
           "text": "text 7",
           "truncated": false,
@@ -28522,13 +28557,17 @@
       "body": "Login fails after a restart.",
       "check_logs": [
         {
+          "failure": {},
           "name": "fix-login",
           "text": "text 0",
           "truncated": true,
           "url": "https://git.example.com/owner/repo/actions/runs/2765"
         },
         {
-          "failed_step": "failed_step 1",
+          "failure": {
+            "ending": "reported",
+            "step": "failed_step 1"
+          },
           "job_url": "https://git.example.com/owner/repo/actions/runs/2766",
           "name": "laptop",
           "text": "text 1",
@@ -29681,6 +29720,7 @@
       "kind": "ci",
       "logs": [
         {
+          "failure": {},
           "name": "laptop",
           "text": "text 7",
           "truncated": false,
@@ -29710,13 +29750,17 @@
       "body": "Login fails after a restart.",
       "check_logs": [
         {
+          "failure": {},
           "name": "fix-login",
           "text": "text 0",
           "truncated": true,
           "url": "https://git.example.com/owner/repo/actions/runs/2765"
         },
         {
-          "failed_step": "failed_step 1",
+          "failure": {
+            "ending": "reported",
+            "step": "failed_step 1"
+          },
           "job_url": "https://git.example.com/owner/repo/actions/runs/2766",
           "name": "laptop",
           "text": "text 1",
@@ -30869,6 +30913,7 @@
       "kind": "ci",
       "logs": [
         {
+          "failure": {},
           "name": "laptop",
           "text": "text 7",
           "truncated": false,
@@ -30887,13 +30932,17 @@
       "body": "Login fails after a restart.",
       "check_logs": [
         {
+          "failure": {},
           "name": "fix-login",
           "text": "text 0",
           "truncated": true,
           "url": "https://git.example.com/owner/repo/actions/runs/2765"
         },
         {
-          "failed_step": "failed_step 1",
+          "failure": {
+            "ending": "reported",
+            "step": "failed_step 1"
+          },
           "job_url": "https://git.example.com/owner/repo/actions/runs/2766",
           "name": "laptop",
           "text": "text 1",
@@ -32042,6 +32091,7 @@
       "kind": "ci",
       "logs": [
         {
+          "failure": {},
           "name": "laptop",
           "text": "text 7",
           "truncated": false,
@@ -32060,13 +32110,17 @@
       "body": "Login fails after a restart.",
       "check_logs": [
         {
+          "failure": {},
           "name": "fix-login",
           "text": "text 0",
           "truncated": true,
           "url": "https://git.example.com/owner/repo/actions/runs/2765"
         },
         {
-          "failed_step": "failed_step 1",
+          "failure": {
+            "ending": "reported",
+            "step": "failed_step 1"
+          },
           "job_url": "https://git.example.com/owner/repo/actions/runs/2766",
           "name": "laptop",
           "text": "text 1",
@@ -33214,6 +33268,7 @@
       "kind": "ci",
       "logs": [
         {
+          "failure": {},
           "name": "laptop",
           "text": "text 7",
           "truncated": false,

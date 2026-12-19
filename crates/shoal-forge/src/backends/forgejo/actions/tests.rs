@@ -99,6 +99,22 @@ fn failed_steps_are_the_marked_or_unfinished_step() {
 }
 
 #[test]
+fn a_job_log_without_the_runner_s_end_was_cut_off() {
+    let start = "⭐ Run Main cargo nextest run\n   Compiling shoal-cli v0.16.0\n";
+    let reported = format!(
+        "{start}error: test run failed\n⚙️ [runner]: RUN exit status 100\n🏁  Job failed\n\
+         Job 'rust' failed\n"
+    );
+    let cancelled = format!(
+        "{start}⚙️ [runner]: this step has been cancelled: ctx: context canceled, exec: RUN \
+         signal: killed\n🏁  Job failed\ncontext canceled\n"
+    );
+    assert_eq!(job_ending(&reported), JobEnding::Reported);
+    assert_eq!(job_ending(&cancelled), JobEnding::Cancelled);
+    assert_eq!(job_ending(start), JobEnding::CutOff);
+}
+
+#[test]
 fn listed_failed_steps_are_the_first_step_marked_failing() {
     let job = |steps: Value| json!({"id": 7, "steps": steps});
     let listed = job(json!([

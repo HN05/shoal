@@ -1,5 +1,5 @@
 use super::*;
-use shoal_forge_types::numbers::JobId;
+use shoal_forge_types::{ci::job_failure::FailedTests, numbers::JobId};
 
 #[test]
 fn logs_come_from_the_failed_job_a_check_links_where_the_forge_serves_them() {
@@ -42,11 +42,26 @@ fn logs_come_from_the_failed_job_a_check_links_where_the_forge_serves_them() {
 }
 
 #[test]
-fn a_failed_check_update_names_the_failed_step_or_why_its_log_is_unavailable() {
-    let log = |step: Option<&str>| Ok(CheckLog::from_text("pr", "rust", "", step.map(Into::into)));
-    let summary = failed_log_summary(log(Some("Test"))).unwrap();
-    assert!(summary.contains("Test"), "{summary}");
-    assert_eq!(failed_log_summary(log(None)).as_deref(), Some(""));
+fn a_failed_check_update_names_the_failure_or_why_its_log_is_unavailable() {
+    let log = |failure| Ok(CheckLog::from_text("pr", "rust", "", failure));
+    let cut_off = JobFailure {
+        step: Some("Test".into()),
+        ending: Some(JobEnding::CutOff),
+        failed_tests: FailedTests {
+            names: (1..=6).map(|test| format!("test {test}")).collect(),
+            unlisted: 0,
+        },
+    };
+    let summary = failed_log_summary(log(cut_off)).unwrap();
+    assert!(
+        summary.starts_with("; failed step: Test; the log stops mid-step")
+            && summary.ends_with("; failed tests: test 1, test 2, test 3, test 4, test 5, 1 more"),
+        "{summary}"
+    );
+    assert_eq!(
+        failed_log_summary(log(JobFailure::default())).as_deref(),
+        Some("")
+    );
     let external = anyhow::Error::new(NoJobLog {
         name: "coverage".into(),
     });

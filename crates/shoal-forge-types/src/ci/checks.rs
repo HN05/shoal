@@ -1,6 +1,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::ci::job_failure::JobFailure;
+
 pub const TAIL_BYTES: usize = 8192;
 
 const LINE_BYTES: usize = 1024;
@@ -15,23 +17,23 @@ pub struct CheckLog {
     pub job_url: Option<String>,
     pub text: String,
     pub truncated: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failed_step: Option<String>,
+    #[serde(default)]
+    pub failure: JobFailure,
 }
 
 impl CheckLog {
-    pub fn from_text(url: &str, name: &str, text: &str, failed_step: Option<String>) -> Self {
-        Self::whole(url, name, text.into(), failed_step).tail()
+    pub fn from_text(url: &str, name: &str, text: &str, failure: JobFailure) -> Self {
+        Self::whole(url, name, text.into(), failure).tail()
     }
 
-    pub fn whole(url: &str, name: &str, text: String, failed_step: Option<String>) -> Self {
+    pub fn whole(url: &str, name: &str, text: String, failure: JobFailure) -> Self {
         Self {
             url: url.into(),
             name: name.into(),
             job_url: None,
             text,
             truncated: false,
-            failed_step,
+            failure,
         }
     }
 

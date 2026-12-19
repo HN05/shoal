@@ -321,9 +321,15 @@ its start and end. Shoal takes the tail after removing:
 - the timestamps that GitHub and Forgejo start each line with.
 
 The tail comes with the job's URL, and with its failing step where the runner
-records it or Forgejo 17 and later lists it. Successful and pending checks show
-no log. The daemon fetches logs as the repository's agent account. Of a log
-over 8 MiB, it keeps the last 8 MiB and starts at its first whole line there.
+records it or Forgejo 17 and later lists it. On Forgejo, a note after the tail
+says when the runner cancelled the job, or when the log stops without the
+runner's end of the job, as a killed or disconnected runner leaves it. Then the
+failing step's own commands may not have failed. Before the tail, the view
+names up to eight tests that the log reports failed, with a count of the rest.
+It reads the failures of cargo-nextest, the Rust test harness, Python's
+`unittest` and pytest. Successful and pending checks show no log. The daemon
+fetches logs as the repository's agent account. Of a log over 8 MiB, it keeps
+the last 8 MiB and starts at its first whole line there.
 
 `--check NAME` shows only that failed check's log, on one PR: the one given, or
 else the assigned one. It takes the names `ci rerun --check` does, which
@@ -416,8 +422,9 @@ Bitbucket, a watch reports none. [Implementing agents](progress.md#a-blocked-age
 wait on these dependencies automatically.
 
 A failed check's update names its failing step where the runner records it,
-and a command to read the log. A failed log lookup stays on that check's
-update.
+a cancelled or cut-off job and up to five failed tests, as
+[failed job logs](#failed-job-logs) describes, and a command to read the log.
+A failed log lookup stays on that check's update.
 
 `shoal view` and `item_activity` events show each check as it completes.
 

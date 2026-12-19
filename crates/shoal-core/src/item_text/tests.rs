@@ -4,7 +4,7 @@ use crate::forge::{
         status::CheckResult,
         view::{Comment, IssueDependencies, ReviewComment, SubmittedReviewState},
     },
-    ci::checks::CheckLog,
+    ci::{checks::CheckLog, job_failure::JobFailure},
     items::{item::ItemState, link::ItemKind},
     numbers::CommentId,
 };
@@ -309,7 +309,11 @@ fn a_pr_ends_with_the_logs_of_its_failed_checks() {
         job_url: Some("https://forge.example/team/app/actions/runs/9/jobs/1".into()),
         text: "assertion failed".into(),
         truncated: true,
-        failed_step: Some("cargo test".into()),
+        failure: JobFailure {
+            step: Some("cargo test".into()),
+            ending: Some(JobEnding::Reported),
+            failed_tests: FailedTests::default(),
+        },
     }];
     let text = plain(&pull);
     let log = format!(
@@ -317,6 +321,30 @@ fn a_pr_ends_with_the_logs_of_its_failed_checks() {
          Failed step: cargo test\n[showing the end of the log]\nassertion failed\n"
     );
     assert!(text.ends_with(&log), "{text}");
+}
+
+#[test]
+fn a_cut_off_check_log_names_its_failed_tests_and_ends_with_the_cut() {
+    let log = CheckLog {
+        url: PR.into(),
+        name: "test".into(),
+        job_url: None,
+        text: "FAIL [ 0.1s] app tests::login\nPASS [ 0.1s] app tests::logout".into(),
+        truncated: false,
+        failure: JobFailure {
+            step: Some("cargo nextest run".into()),
+            ending: Some(JobEnding::CutOff),
+            failed_tests: FailedTests {
+                names: vec!["app tests::login".into()],
+                unlisted: 2,
+            },
+        },
+    };
+    let text = check_log(&log);
+    let header =
+        "Failed step: cargo nextest run\nFailed tests:\n  app tests::login\n  and 2 more\nFAIL";
+    assert!(text.contains(header), "{text}");
+    assert!(text.contains("logout\n[the log stops mid-step"), "{text}");
 }
 
 #[test]

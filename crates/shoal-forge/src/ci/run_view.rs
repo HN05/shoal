@@ -16,6 +16,7 @@ use shoal_forge_types::{
     ci::{
         JobState,
         checks::CheckLog,
+        job_failure::JobFailure,
         run_action::Run,
         run_view::{JobRef, RunFilter, RunJob, RunView},
     },
@@ -108,12 +109,18 @@ impl ForgeRepo {
         let jobs = self.jobs_of(account, &run).await?;
         let job = find_job(&run, &jobs, job)?;
         let log = self.kind().run_job_log(self, account, &run, job).await?;
-        let step = match self.kind().listed_failed_step(self, account, job.id).await {
-            None => self.kind().failed_step(&log.text),
-            listed => listed,
+        let listed = self.kind().listed_failed_step(self, account, job.id).await;
+        let failure = self.kind().job_failure(&log.text, listed);
+        // A running job's log has no end of the job yet.
+        let failure = match job.state.unfinished() {
+            true => JobFailure {
+                ending: None,
+                ..failure
+            },
+            false => failure,
         };
-        let log =
-            CheckLog::whole(&run.url, &job.name, log.text, step).lacking_start(log.start_left_out);
+        let log = CheckLog::whole(&run.url, &job.name, log.text, failure)
+            .lacking_start(log.start_left_out);
         Ok(match &job.url {
             Some(url) => log.with_job(url.clone()),
             None => log,

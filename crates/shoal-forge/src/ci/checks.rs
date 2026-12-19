@@ -7,7 +7,11 @@ use shoal_forge_types::{
     activity::view::ItemView,
     backends::ForgeKind,
     capability::{Capability, Supports},
-    ci::{CiAction, JobState, checks::CheckLog},
+    ci::{
+        CiAction, JobState,
+        checks::CheckLog,
+        job_failure::{JobEnding, JobFailure, TEST_NAME_BYTES},
+    },
     items::{
         link::{ItemKind, LinkKind},
         reference::ItemRef,
@@ -86,6 +90,17 @@ pub(crate) trait Checks: Supports {
         None
     }
 
+    fn job_ending(&self, _log: &str) -> Option<JobEnding> {
+        None
+    }
+
+    /// The forge's own listing of the failed step, where it has one, names
+    /// it better than the log.
+    fn job_failure(&self, log: &str, listed_step: Option<String>) -> JobFailure {
+        let step = listed_step.or_else(|| self.failed_step(log));
+        JobFailure::new(step, self.job_ending(log), log)
+    }
+
     async fn listed_failed_step(
         &self,
         _repo: &ForgeRepo,
@@ -119,12 +134,13 @@ impl std::error::Error for NoJobLog {}
 
 const MAX_LOG_ERROR: usize = 512;
 
+const SUMMARY_TESTS: usize = 5;
+
 pub fn failed_log_summary(read: Result<CheckLog>) -> Option<String> {
     Some(match read {
-        Ok(log) => log
-            .failed_step
-            .map(|step| format!("; failed step: {step}"))
-            .unwrap_or_default(),
+        Ok(log) => (log.failure.clauses(SUMMARY_TESTS, TEST_NAME_BYTES).iter())
+            .map(|clause| format!("; {clause}"))
+            .collect(),
         Err(error) if error.downcast_ref::<NoJobLog>().is_some() => return None,
         Err(error) => format!(
             "; log unavailable: {}",
@@ -197,8 +213,8 @@ impl ForgeRepo {
         let checks = self.kind().ci_checks(self, account, head.as_str()).await?;
         let (name, location, target) = self.failed_job(&checks, name)?;
         let log = self.job_log(account, location).await?;
-        let step = self.kind().failed_step(&log.text);
-        Ok(CheckLog::from_text(pull.url(), &name, &log.text, step)
+        let failure = self.kind().job_failure(&log.text, None);
+        Ok(CheckLog::from_text(pull.url(), &name, &log.text, failure)
             .lacking_start(log.start_left_out)
             .with_job(target))
     }

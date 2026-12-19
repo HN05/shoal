@@ -416,3 +416,42 @@ async fn a_job_log_over_the_bound_keeps_its_end() -> Result<()> {
     assert!(log.text.starts_with("PASS early\n"), "{}", &log.text[..100]);
     Ok(())
 }
+
+#[tokio::test]
+async fn only_a_finished_job_s_log_tells_how_the_job_ended() -> Result<()> {
+    use crate::test_support::{Server, agent_on, repo_on};
+    use shoal_forge_types::{
+        backends::ForgeKind,
+        ci::{job_failure::JobEnding, run_view::JobRef},
+        items::{link::LinkKind, reference::ItemRef},
+    };
+    let server = Server::start(|request| {
+        let body = match request.line.as_str() {
+            "GET /api/v1/repos/team/repo/actions/runs?run_number=7" => json!({"workflow_runs": [
+                {"id": 30, "index_in_repo": 7, "status": "running", "prettyref": "main",
+                    "workflow_id": "ci.yml", "commit_sha": "abc"}
+            ]}),
+            "GET /api/v1/repos/team/repo/actions/runs/30/jobs" => json!([
+                {"id": 2, "name": "rust", "status": "running", "run_id": 30, "task_id": 6},
+                {"id": 3, "name": "lint", "status": "failure", "run_id": 30, "task_id": 7}
+            ]),
+            "GET /api/v1/repos/team/repo/actions/jobs/2/logs"
+            | "GET /api/v1/repos/team/repo/actions/jobs/3/logs" => {
+                return (200, Vec::new(), "   Compiling app v0.1.0\n".into());
+            }
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let forgejo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let run = ItemRef::numbered(&forgejo, LinkKind::Ci, 7)?;
+    let ending = async |job: &str| {
+        let job = JobRef::Name(job.into());
+        let log = forgejo.run_job_log(&account, &run, &job).await?;
+        anyhow::Ok(log.failure.ending)
+    };
+    assert_eq!(ending("rust").await?, None);
+    assert_eq!(ending("lint").await?, Some(JobEnding::CutOff));
+    Ok(())
+}

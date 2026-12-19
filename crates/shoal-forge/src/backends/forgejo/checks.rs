@@ -11,7 +11,7 @@ use crate::{
 };
 use shoal_forge_types::{
     ForgeRepo,
-    ci::{CiAction, checks::CheckLog},
+    ci::{CiAction, checks::CheckLog, job_failure::JobEnding},
     numbers::JobId,
 };
 
@@ -100,6 +100,10 @@ impl Checks for Forgejo {
 
     fn failed_step(&self, log: &str) -> Option<String> {
         actions::failed_step(log)
+    }
+
+    fn job_ending(&self, log: &str) -> Option<JobEnding> {
+        Some(actions::job_ending(log))
     }
 
     async fn listed_failed_step(

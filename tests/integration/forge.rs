@@ -553,7 +553,7 @@ fn apps_read_forge_items_through_the_daemon() {
         assert_eq!(
             view.check_logs
                 .iter()
-                .map(|log| log.failed_step.as_deref())
+                .map(|log| log.failure.step.as_deref())
                 .collect::<Vec<_>>(),
             [Some("Main Test")],
             "{:?}",
@@ -3441,7 +3441,7 @@ fn scoped_check_logs_resolve_web_indices_and_use_the_agent_account() {
     let method = json!({"check_log": {"space": {"space": fixture.id("topic")}, "selection": {"kind": "pr", "input": "8"}, "check": "rust"}});
     let result = fixture.request_as(method.clone(), Some(scope));
     assert_eq!(result["type"], "check_log", "{result}");
-    assert_eq!(result["data"]["failed_step"], "Main Test");
+    assert_eq!(result["data"]["failure"]["step"], "Main Test");
     assert_eq!(
         result["data"]["job_url"],
         format!("{}/actions/runs/2765/jobs/1", fixture.web)
@@ -3624,7 +3624,7 @@ fn view_prints_check_logs_and_reports_lookup_errors() {
                 "--check",
                 "rust",
             ]);
-            assert_eq!(log["failed_step"], "Main Test");
+            assert_eq!(log["failure"]["step"], "Main Test");
         } else {
             let result = fixture.run(&[
                 "view",
@@ -3672,14 +3672,14 @@ fn check_logs_are_read_from_a_registered_checkout_as_its_agent_account() {
     let views = in_checkout(&["view", "pr8", "--no-comments"]);
     let logs = views[0]["check_logs"].as_array().unwrap();
     assert_eq!(logs.len(), 1, "{views}");
-    assert_eq!(logs[0]["failed_step"], "Main Test");
+    assert_eq!(logs[0]["failure"]["step"], "Main Test");
     assert!(agent_read_log(&fixture));
     let log = in_checkout(&["view", "pr8", "--check", "rust"]);
-    assert_eq!(log["failed_step"], "Main Test", "{log}");
+    assert_eq!(log["failure"]["step"], "Main Test", "{log}");
     assert!(agent_read_log(&fixture));
     let repo = fixture.repo.to_str().unwrap();
     let log = fixture.ok(&["view", "pr8", "--check", "rust", "--repo", repo]);
-    assert_eq!(log["failed_step"], "Main Test", "{log}");
+    assert_eq!(log["failure"]["step"], "Main Test", "{log}");
     let output = (fixture.command().current_dir(&fixture.repo))
         .args(["view", "pr", "--check", "rust"])
         .output()
@@ -3750,7 +3750,7 @@ fn view_automatically_includes_failed_logs_and_leaves_successful_checks_quiet(ou
                 let logs = views[0]["check_logs"].as_array().unwrap();
                 assert_eq!(logs.len(), 1);
                 assert_eq!(logs[0]["name"], "rust");
-                assert_eq!(logs[0]["failed_step"], "Main Test");
+                assert_eq!(logs[0]["failure"]["step"], "Main Test");
                 let text = logs[0]["text"].as_str().unwrap();
                 assert!(text.contains("assertion failed"), "{text}");
             }
@@ -5221,7 +5221,7 @@ fn forgejo_ci_runs_are_viewed_with_failed_logs_and_listed_by_branch_or_pr() {
     assert_eq!(logs.len(), 1, "{view}");
     assert_eq!(logs[0]["name"], "audit");
     // Forgejo 17 lists the job's steps, which name the failing one.
-    assert_eq!(logs[0]["failed_step"], "Audit dependencies");
+    assert_eq!(logs[0]["failure"]["step"], "Audit dependencies");
     assert_eq!(logs[0]["job_url"], format!("{url}/jobs/1"));
     assert_eq!(logs[0]["truncated"], true);
     assert!(audit.ends_with(logs[0]["text"].as_str().unwrap()), "{view}");

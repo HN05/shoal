@@ -833,11 +833,9 @@
     },
     "CheckLog": {
       "properties": {
-        "failed_step": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "failure": {
+          "$ref": "#/$defs/JobFailure",
+          "default": {}
         },
         "job_url": {
           "type": [
@@ -862,7 +860,8 @@
         "url",
         "name",
         "text",
-        "truncated"
+        "truncated",
+        "failure"
       ],
       "type": "object"
     },
@@ -3774,6 +3773,25 @@
       ],
       "type": "object"
     },
+    "FailedTests": {
+      "properties": {
+        "names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unlisted": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "names"
+      ],
+      "type": "object"
+    },
     "FileEvent": {
       "properties": {
         "created_at": {
@@ -4820,6 +4838,38 @@
         "reason",
         "stopped"
       ],
+      "type": "object"
+    },
+    "JobEnding": {
+      "enum": [
+        "reported",
+        "cancelled",
+        "cut_off"
+      ],
+      "type": "string"
+    },
+    "JobFailure": {
+      "properties": {
+        "ending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobEnding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failed_tests": {
+          "$ref": "#/$defs/FailedTests"
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "JobRun": {

@@ -22,7 +22,7 @@ use crate::{
 use shoal_forge_types::{
     ForgeRepo,
     backends::forgejo::runs_path,
-    ci::{CiAction, JobState, check_state::CheckState, checks::CheckLog},
+    ci::{CiAction, JobState, check_state::CheckState, checks::CheckLog, job_failure::JobEnding},
     items::link::ItemKind,
     numbers::{JobId, RunId, RunNumber},
 };
@@ -67,11 +67,9 @@ pub(crate) async fn failed_check_log(
         .id;
     let endpoint = repo.repo_endpoint(&format!("actions/jobs/{job_id}/logs"));
     let log = job_log(repo, account, &endpoint).await?;
-    let step = match listed_failed_step(repo, account, job_id).await {
-        None => failed_step(&log.text),
-        listed => listed,
-    };
-    Ok(CheckLog::from_text(url, name, &log.text, step)
+    let listed = listed_failed_step(repo, account, job_id).await;
+    let failure = Forgejo.job_failure(&log.text, listed);
+    Ok(CheckLog::from_text(url, name, &log.text, failure)
         .lacking_start(log.start_left_out)
         .with_job(job_url(repo, target)))
 }
@@ -215,6 +213,19 @@ pub(crate) fn failed_step(log: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The runner ends every job it finishes with a line such as `🏁  Job
+/// failed`, after a line naming the cancelled step when it cancelled one.
+pub(crate) fn job_ending(log: &str) -> JobEnding {
+    let has_line = |found: fn(&str) -> bool| log.lines().any(|line| found(line.trim_start()));
+    if has_line(|line| line.contains("[runner]: this step has been cancelled")) {
+        JobEnding::Cancelled
+    } else if has_line(|line| line.starts_with("🏁  Job ")) {
+        JobEnding::Reported
+    } else {
+        JobEnding::CutOff
+    }
 }
 
 /// Forgejo links a job by its path on the host.
