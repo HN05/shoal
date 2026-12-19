@@ -438,6 +438,80 @@ async fn a_method_without_a_space_acts_on_the_one_the_clients_directory_is_in() 
 }
 
 #[tokio::test]
+async fn an_agent_alerts_up_with_a_file_and_the_user_reads_it_once() {
+    let fixture = Fixture::start().await;
+    let worktree = fixture.workspace.repository.worktree.path.clone();
+    std::fs::write(worktree.join("report.md"), "All green\n").unwrap();
+    let local = Local {
+        directory: Some(worktree),
+        in_own_space: true,
+        ..Local::default()
+    };
+    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
+    agent.initialize().await;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let alert = json!({"text": "Done.", "attach": [{"path": "report.md"}]});
+    let sent = agent.result("shoal/alerts/send", alert).await;
+    let unread = json!({"unread": true});
+    let first = user.result("shoal/alerts/list", unread.clone()).await;
+    let again = user.result("shoal/alerts/list", unread).await;
+
+    conforms(&sent, "shoal/alerts/send");
+    let alerts = first.as_array().unwrap();
+    let done = (alerts.iter()).find(|alert| alert["message"] == "Done.");
+    let done = done.unwrap_or_else(|| panic!("no alert of the agent: {first}"));
+    assert_eq!(done["files"].as_array().map(Vec::len), Some(1), "{done}");
+    let read_again = (again.as_array().unwrap().iter()).any(|alert| alert["message"] == "Done.");
+    assert!(!read_again, "{again}");
+}
+
+#[tokio::test]
+async fn alert_listings_and_recipients_default_to_the_callers_own_space() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let local = Local {
+        in_own_space: true,
+        ..Local::default()
+    };
+    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
+    agent.initialize().await;
+
+    let to = json!({"kind": "space", "space": fixture.space()});
+    user.result("shoal/alerts/send", json!({"text": "Rebase.", "to": to}))
+        .await;
+    let unnamed = user
+        .call("shoal/alerts/send", json!({"text": "Lost."}))
+        .await;
+    let both = json!({"of": {"kind": "every", "space": fixture.space()}});
+    let conflicting = user.call("shoal/alerts/list", both).await;
+    let own = agent
+        .result("shoal/alerts/list", json!({"keep_unread": true}))
+        .await;
+    let of = json!({"kind": "space", "space": fixture.space()});
+    let named = json!({"of": of, "keep_unread": true});
+    let named = user.result("shoal/alerts/list", named).await;
+
+    assert_eq!(
+        error_code(&unnamed),
+        (codes::SHOAL_FAILURE, Some("invalid_target")),
+        "{unnamed}"
+    );
+    assert_eq!(
+        error_code(&conflicting).0,
+        codes::INVALID_PARAMS,
+        "{conflicting}"
+    );
+    for listing in [&own, &named] {
+        let alerts = listing.as_array().unwrap();
+        assert!(
+            alerts.iter().any(|alert| alert["message"] == "Rebase."),
+            "{listing}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_post_carries_files_from_the_clients_directory_and_choices() {
     let fixture = Fixture::start().await;
     let worktree = fixture.workspace.repository.worktree.path.clone();

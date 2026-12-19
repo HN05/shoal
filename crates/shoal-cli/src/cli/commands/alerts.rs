@@ -20,7 +20,7 @@ use crate::{
     installed::{self, arguments::arguments_with},
 };
 use shoal_protocol::{
-    alerts::{Alert, AlertCursor, ListedOn, Sender, ShownAlert},
+    alerts::{Alert, AlertCursor, Sender, ShownAlert},
     hub::SelectedMachine,
     protocol::AlertsFor,
     space_names::SpaceSelector,
@@ -83,32 +83,12 @@ pub(super) async fn list(ctx: &CommandContext<AlertListArgs>, args: AlertListArg
     // Shown once: exactly what this listing showed does not come back as
     // new.
     if listing.marks_read && !args.keep_unread && !shown.is_empty() {
-        mark_read(ctx, &listing.to, &shown).await?;
+        alerts::mark_listing_read(&ctx.paths, &listing.to, &shown).await?;
     }
     if machine.is_none() && !picked && args.unread && matches!(listing.to, AlertsFor::User) {
         remaining(ctx, &shown, args.keep_unread).await?;
     }
     Ok(code)
-}
-
-/// Mark the alerts a listing for `to` `shown` read: a space's on the
-/// machine that answered the listing, which the space may have left since,
-/// and the user's where each is kept.
-async fn mark_read(ctx: &Context, to: &AlertsFor, shown: &[Alert]) -> Result<()> {
-    match listed_on(to, shown) {
-        Some(listed) => alerts::mark_listed_read(&ctx.paths, shown, listed).await,
-        None => alerts::mark_shown_read(&ctx.paths, shown).await,
-    }
-}
-
-/// Where a listing for `to` that `shown` was answered, for one of a
-/// space's alerts: the space by the ID they name, which a later space never
-/// takes, as its number may, and the machine that answered.
-fn listed_on(to: &AlertsFor, shown: &[Alert]) -> Option<ListedOn> {
-    match to {
-        AlertsFor::Space { .. } => shown.first().and_then(ListedOn::of),
-        AlertsFor::User | AlertsFor::Every => None,
-    }
 }
 
 async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {

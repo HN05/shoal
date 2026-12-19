@@ -4,6 +4,7 @@
 use shoal_client::{connection::Daemon, spaces};
 use shoal_protocol::{
     entities::{Entity, Resolved},
+    repository,
     space_names::SpaceSelector,
 };
 use shoal_selectors::Current;
@@ -78,4 +79,23 @@ pub(crate) async fn own_space<D: Daemon>(
         selector.unwrap_or(SpaceSelector::Current(Current::Innermost)),
     )
     .await
+}
+
+/// The repository `text` names: the one the client's working directory is
+/// in for `r.` or `.`, else the name, number or path as given.
+pub(crate) async fn repository<D: Daemon>(
+    context: &Context<D>,
+    text: String,
+) -> anyhow::Result<repository::Selector> {
+    if Current::parse(&text).is_none() {
+        return Ok(repository::Selector::Value(text));
+    }
+    let resolved = resolved(context, Current::Repository).await?;
+    match resolved.entity {
+        Entity::Repository { id, .. } => Ok(repository::Selector::Id(id)),
+        _ => Err(invalid(format!(
+            "`{text}` names {} here, where a repository belongs: name one",
+            resolved.selector
+        ))),
+    }
 }

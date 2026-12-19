@@ -422,13 +422,13 @@ coverage! {
         DeleteForgeBranches => Planned,
     }
     Alert(AlertMethod) {
-        ListAlerts => Planned,
-        MarkAlertsRead => Planned,
-        ClearAlerts => Planned,
+        ListAlerts => Exposed(&["shoal/alerts/list"]),
+        MarkAlertsRead => Exposed(&["shoal/alerts/list"]),
+        ClearAlerts => Exposed(&["shoal/alerts/clear"]),
         WatchAlerts => Planned,
-        SendAlert => Planned,
+        SendAlert => Exposed(&["shoal/alerts/send"]),
         AlertInChat => Excluded(HOOKS),
-        WithdrawAlert => Planned,
+        WithdrawAlert => Exposed(&["shoal/alerts/withdraw"]),
     }
     Operations(OperationMethod) {
         StartOperation => Planned,

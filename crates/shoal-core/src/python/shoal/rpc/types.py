@@ -155,6 +155,11 @@ class AlertKind(str, enum.Enum):
     COMMAND_RUNS_LONG = "command_runs_long"
 
 
+class AlertsOfKind(str, enum.Enum):
+    SPACE = "space"
+    EVERY = "every"
+
+
 class Allowed(str, enum.Enum):
     DENY = "deny"
     DIRECT = "direct"
@@ -963,6 +968,12 @@ class QueueState(str, enum.Enum):
     FAILED = "failed"
 
 
+class RecipientsKind(str, enum.Enum):
+    UP = "up"
+    SPACE = "space"
+    ALL = "all"
+
+
 class RecordKind(str, enum.Enum):
     REPOSITORY = "repository"
     SPACE = "space"
@@ -1408,6 +1419,19 @@ class AlertRecipient:
     id: SpaceId
     name: Optional[SpaceName] = None
     number: Optional[SpaceNumber] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class AlertsOfEvery:
+    _tag = ("kind", "every")
+    kind: Literal["every"] = "every"
+
+
+@dataclasses.dataclass(frozen=True)
+class AlertsOfSpace:
+    _tag = ("kind", "space")
+    space: SpaceSelector
+    kind: Literal["space"] = "space"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1976,6 +2000,11 @@ class CleanupReasonUnpushed:
 class CleanupReasonWaitingThread:
     _tag = ("reason", "waiting_thread")
     reason: Literal["waiting_thread"] = "waiting_thread"
+
+
+@dataclasses.dataclass(frozen=True)
+class Cleared:
+    cleared: _codec.Wide
 
 
 @dataclasses.dataclass(frozen=True)
@@ -5491,6 +5520,34 @@ class QueuedLaunch:
 
 
 @dataclasses.dataclass(frozen=True)
+class ReachedSpace:
+    id: SpaceId
+    name: SpaceName
+    number: SpaceNumber
+    worktree: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class RecipientsAll:
+    _tag = ("kind", "all")
+    kind: Literal["all"] = "all"
+    repository: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class RecipientsSpace:
+    _tag = ("kind", "space")
+    space: SpaceSelector
+    kind: Literal["space"] = "space"
+
+
+@dataclasses.dataclass(frozen=True)
+class RecipientsUp:
+    _tag = ("kind", "up")
+    kind: Literal["up"] = "up"
+
+
+@dataclasses.dataclass(frozen=True)
 class RecordAlert:
     _tag = ("kind", "alert")
     record: Alert
@@ -5580,6 +5637,15 @@ class RecordedBlocker:
 @dataclasses.dataclass(frozen=True)
 class RefWorktree:
     branch: Optional[BranchName] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class RefusedSpace:
+    error: str
+    id: SpaceId
+    name: SpaceName
+    number: SpaceNumber
+    worktree: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -5862,6 +5928,17 @@ class SecretSpecification:
     tools it serves needs a new decision."""
     tools: List[str]
     value: Value
+
+
+@dataclasses.dataclass(frozen=True)
+class Sent:
+    now: List[ReachedSpace]
+    on_start: List[ReachedSpace]
+    alerts: Optional[List[_codec.Wide]] = None
+    passed_up: Optional[bool] = None
+    refused: Optional[List[RefusedSpace]] = None
+    user: Optional[bool] = None
+    without_agent: Optional[List[ReachedSpace]] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6847,6 +6924,7 @@ Acquirer = Union[AcquirerUser, AcquirerAgent, AcquirerDemo]
 Agent = str
 AgentSessionId = str
 AgentStage = Union[AgentStageNone, AgentStageQueued, AgentStageStarting, AgentStageFailed, AgentStageRunning, AgentStageRestarting, AgentStageUnknown, AgentStageAsleep, AgentStageStopped]
+AlertsOf = Union[AlertsOfSpace, AlertsOfEvery]
 ApprovalSelector = str
 Asking = Union[AskingSpace, AskingWorktree]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]
@@ -6891,6 +6969,7 @@ PressureReading = Union[PressureReadingInUse, PressureReadingFullStall, Pressure
 Priority = int
 Query = str
 QueueEntryId = str
+Recipients = Union[RecipientsUp, RecipientsSpace, RecipientsAll]
 Record = Union[RecordRepository, RecordSpace, RecordLink, RecordSessions, RecordThread, RecordApproval, RecordAlert, RecordLogEntry, RecordOpenItems, RecordOpenItem]
 RepositoryId = str
 RepositoryNumber = int

@@ -13,7 +13,7 @@ from .types import (
 from ._runtime import ResponseError, install
 from ._session import REQUEST_CANCELLED, Call, Disconnected, Session, Updates, follow, start
 from .errors import RpcError
-from . import agents, approvals, edits, errors, events, spaces, subscriptions, threads, types
+from . import agents, alerts, approvals, edits, errors, events, spaces, subscriptions, threads, types
 
 PROTOCOL = "0.8"
 """The public protocol these bindings speak, which `initialize` names."""

@@ -9,7 +9,7 @@ import traceback
 sys.path[:0] = [sys.argv[1]]
 
 from shoal import rpc  # noqa: E402
-from shoal.rpc import approvals, edits, spaces, threads, types  # noqa: E402
+from shoal.rpc import alerts, approvals, edits, spaces, threads, types  # noqa: E402
 from shoal.rpc.types import ThreadKind, Topic  # noqa: E402
 
 SOCKET, SPACE = sys.argv[2], sys.argv[3]
@@ -56,6 +56,15 @@ def test_the_coordination_methods_decode_their_results():
         reopened = threads.reopen(threads.resolve(opened.selector,
                                                   outcome=types.Outcome.WITHDRAWN).selector)
         assert reopened.resolution is None, reopened.resolution
+
+
+def test_an_alert_to_a_space_decodes_and_lists():
+    with rpc.Session([sys.executable, BRIDGE, SOCKET]) as session:
+        rpc.install(session.request)
+        sent = alerts.send(text="Rebased.", to=types.RecipientsSpace(space=SPACE))
+        assert isinstance(sent, types.Sent), sent
+        listed = alerts.list(of=types.AlertsOfSpace(space=SPACE), keep_unread=True)
+        assert any(alert.message == "Rebased." for alert in listed), listed
 
 
 if __name__ == "__main__":

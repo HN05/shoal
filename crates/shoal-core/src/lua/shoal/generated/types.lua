@@ -146,6 +146,18 @@
 ---@field name? shoal.SpaceName
 ---@field number? shoal.SpaceNumber
 
+---Whose alerts a listing shows.
+---@alias shoal.AlertsOf shoal.AlertsOfSpace|shoal.AlertsOfEvery
+
+---@class shoal.AlertsOfEvery
+---@field kind "every"
+
+---@alias shoal.AlertsOfKind "space"|"every"
+
+---@class shoal.AlertsOfSpace
+---@field kind "space"
+---@field space shoal.SpaceSelector
+
 ---@alias shoal.Allowed "deny"|"direct"
 
 ---@class shoal.Answer
@@ -527,6 +539,9 @@
 
 ---@class shoal.CleanupReasonWaitingThread
 ---@field reason "waiting_thread"
+
+---@class shoal.Cleared
+---@field cleared string
 
 ---@alias shoal.CloseCause "completion"|"removal"
 
@@ -3273,6 +3288,28 @@
 ---@field entry shoal.QueueEntryId
 ---@field held_by? shoal.HeldBy
 
+---@class shoal.ReachedSpace
+---@field id shoal.SpaceId
+---@field name shoal.SpaceName
+---@field number shoal.SpaceNumber
+---@field worktree boolean
+
+---Whom an alert goes to.
+---@alias shoal.Recipients shoal.RecipientsUp|shoal.RecipientsSpace|shoal.RecipientsAll
+
+---@class shoal.RecipientsAll
+---@field kind "all"
+---@field repository? string
+
+---@alias shoal.RecipientsKind "up"|"space"|"all"
+
+---@class shoal.RecipientsSpace
+---@field kind "space"
+---@field space shoal.SpaceSelector
+
+---@class shoal.RecipientsUp
+---@field kind "up"
+
 ---@alias shoal.Record shoal.RecordRepository|shoal.RecordSpace|shoal.RecordLink|shoal.RecordSessions|shoal.RecordThread|shoal.RecordApproval|shoal.RecordAlert|shoal.RecordLogEntry|shoal.RecordOpenItems|shoal.RecordOpenItem
 
 ---@class shoal.RecordAlert
@@ -3332,6 +3369,13 @@
 
 ---@class shoal.RefWorktree
 ---@field branch? shoal.BranchName
+
+---@class shoal.RefusedSpace
+---@field error string
+---@field id shoal.SpaceId
+---@field name shoal.SpaceName
+---@field number shoal.SpaceNumber
+---@field worktree boolean
 
 ---@class shoal.Registered
 ---@field agents? string[]
@@ -3560,6 +3604,15 @@
 ---@alias shoal.Selector string
 
 ---@alias shoal.Sender "user"|"space"|"shoal"
+
+---@class shoal.Sent
+---@field alerts? string[]
+---@field now shoal.ReachedSpace[]
+---@field on_start shoal.ReachedSpace[]
+---@field passed_up? boolean
+---@field refused? shoal.RefusedSpace[]
+---@field user? boolean
+---@field without_agent? shoal.ReachedSpace[]
 
 ---@alias shoal.SentFile shoal.SentFilePath|shoal.SentFileMachine
 

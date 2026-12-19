@@ -42,6 +42,9 @@ fn params(method: &str) -> Value {
         | "shoal/approvals/withdraw" => json!({"request": "s1/ap1"}),
         "shoal/approvals/escalate" => json!({"request": "s1/ap1", "space": "s1"}),
         "shoal/subscriptions/subscribe" => json!({"topics": ["spaces"]}),
+        "shoal/alerts/list" | "shoal/alerts/clear" => json!({}),
+        "shoal/alerts/send" => json!({"text": "Done.", "to": {"kind": "space", "space": "s1"}}),
+        "shoal/alerts/withdraw" => json!({"alert": "7"}),
         _ => panic!("give {method} parameters here"),
     }
 }
