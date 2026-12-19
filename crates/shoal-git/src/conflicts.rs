@@ -2,13 +2,13 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use crate::merge_tree::Merge;
+use crate::merge_tree::{Merge, trial};
 
 mod copies;
 
 pub async fn merge_conflicts(repo: &Path, head: &str, target: &str) -> Result<Vec<String>> {
     let args = ["--name-only", "--no-messages", "-z", head, target];
-    let stdout = match crate::merge_tree::write_tree(repo, &args)
+    let stdout = match trial::write_tree(repo, target, &args)
         .await
         .context("check merge conflicts")?
     {

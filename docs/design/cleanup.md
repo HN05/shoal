@@ -437,9 +437,16 @@ branch:
 
 - records HEAD's tree,
 - contains HEAD,
-- takes HEAD's merge without changing its tree, as after a squash merge, or
+- takes HEAD's [trial merge](git.md#trial-merges) without changing its tree,
+  as after a squash merge, or
 - has an equivalent patch for every commit since the fork point, as after a
   rebase merge.
+
+A trial merge runs no merge driver. A squash merge whose driver resolved a
+conflict therefore leaves a branch that none of these tests finds merged.
+Merged cleanup skips such a workspace. Completion cleanup removes it once
+its merged PR contains HEAD, or once `shoal done --integrated` records its
+work as integrated.
 
 Merged commits count as kept. So do commits whose changes the branch the
 workspace builds on has: its base workspace's branch, or else the local branch

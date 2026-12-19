@@ -289,7 +289,7 @@ async fn target_has_changes(repo: &Path, head: &str, target: &str) -> Result<boo
         return Ok(false);
     }
     let target_tree = super::revision(repo, &format!("{target}^{{tree}}"), run).await?;
-    let merged = super::merge_tree::merged_tree(repo, target, head)
+    let merged = super::merge_tree::trial::merged_tree(repo, target, head)
         .await
         .context("trial merge")?;
     if merged.as_deref() == Some(target_tree.trim()) {

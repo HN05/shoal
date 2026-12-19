@@ -6,11 +6,22 @@ use anyhow::Result;
 
 use super::version::{self, Release};
 
+pub(crate) mod trial;
+
 const WRITE_TREE: Release = (2, 38);
 
 pub(crate) enum Merge {
     Clean(String),
     Conflicted(Vec<u8>),
+}
+
+impl Merge {
+    fn into_tree(self) -> Option<String> {
+        match self {
+            Merge::Clean(stdout) => stdout.lines().next().map(str::to_owned),
+            Merge::Conflicted(_) => None,
+        }
+    }
 }
 
 /// `git merge-tree --write-tree` with `args`, which exits 0 for a clean
@@ -20,23 +31,23 @@ pub(crate) enum Merge {
 pub(crate) async fn write_tree(repo: &Path, args: &[&str]) -> Result<Merge> {
     let mut command = super::isolated_command_without_submodules(repo);
     command.args(["merge-tree", "--write-tree"]).args(args);
+    run(command, WRITE_TREE).await
+}
+
+async fn run(command: tokio::process::Command, needed: Release) -> Result<Merge> {
     match super::bounded(command).capture().await {
         Ok(output) if output.status.code() == Some(1) && starts_with_tree_id(&output.stdout) => {
             Ok(Merge::Conflicted(output.stdout))
         }
-        output => version::checked_output("git merge-tree", output, WRITE_TREE)
+        output => version::checked_output("git merge-tree", output, needed)
             .await
             .map(Merge::Clean),
     }
 }
 
 pub(crate) async fn merged_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>> {
-    Ok(
-        match write_tree(repo, &["--no-messages", ours, theirs]).await? {
-            Merge::Clean(stdout) => stdout.lines().next().map(str::to_owned),
-            Merge::Conflicted(_) => None,
-        },
-    )
+    let args = ["--no-messages", ours, theirs];
+    Ok(write_tree(repo, &args).await?.into_tree())
 }
 
 pub(crate) enum Merged {

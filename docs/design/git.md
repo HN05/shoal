@@ -309,6 +309,25 @@ it finds the fork point.
 `shoal conflicts` asks `git merge-tree` whether committed HEAD merges cleanly
 into a target. It writes only objects, so it changes no worktree, index or ref.
 
+### Trial merges
+
+The conflict checks and the [merged check](cleanup.md#merged-branches) run
+trial merges in the background. A trial merge changes no workspace's files
+and runs no code the repository configures.
+
+A trial merge reads attributes from the target commit, as a merge in the
+target's checkout does, rather than from a worktree. Built-in attributes such
+as `merge=union` and `-merge` therefore decide its result.
+
+Git writes an external merge driver's inputs into the directory it runs in.
+In a worktree, a `shoal merge` would refuse them as untracked files, so a
+trial merge runs in the repository's common directory. There each
+`merge.<driver>.driver` the config names gives way to `git merge-file`, Git's
+own text merge, so a slow driver cannot hold up the check. A file whose driver
+would resolve a conflict that a text merge cannot is reported as conflicted.
+The forge reports it the same way, since forges run no merge drivers. Merges
+that Shoal performs, such as `shoal merge`, run the drivers.
+
 ### Files changed on both sides
 
 Git merges two branches that pick the same migration or protocol version
@@ -367,7 +386,7 @@ its last check, in two stages that keep it cheap:
    [files changed on both sides](#files-changed-on-both-sides).
 
 Every Git read of the check runs in the repository's common directory, never
-in a worktree. No worktree's attributes or merge drivers apply there, so a
+in a worktree, and its merges are [trial merges](#trial-merges), so a
 background check writes nothing into a workspace.
 
 The store keeps what each pair's last check covered, by this machine's
