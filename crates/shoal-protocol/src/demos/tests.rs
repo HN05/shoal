@@ -177,10 +177,10 @@ fn a_screen_keeps_its_last_lines_without_trailing_blanks() {
 
 #[test]
 fn start_options_that_no_demo_takes_are_refused() {
-    let overrides = |open: Option<&str>, ports: &[&str]| Overrides {
+    let overrides = |opener: Option<&str>, ports: &[&str]| Overrides {
         preset: None,
         scheme: None,
-        open: open.map(str::to_owned),
+        opener: opener.map(str::to_owned),
         ports: ports.iter().map(|port| (*port).to_owned()).collect(),
     };
     assert!(overrides(Some("echo"), &["web"]).validate().is_ok());
@@ -189,7 +189,7 @@ fn start_options_that_no_demo_takes_are_refused() {
     let https = |preset| Overrides {
         preset: Some(preset),
         scheme: Some(Scheme::Https),
-        open: None,
+        opener: None,
         ports: Vec::new(),
     };
     assert!(https(Preset::Web).validate().is_ok());

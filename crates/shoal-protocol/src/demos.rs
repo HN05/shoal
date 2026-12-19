@@ -234,7 +234,7 @@ pub struct Overrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheme: Option<Scheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub open: Option<String>,
+    pub opener: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<String>,
 }
@@ -245,8 +245,8 @@ impl Overrides {
             crate::validate::lowercase_name("port", port)?;
         }
         ensure!(
-            (self.open.as_ref()).is_none_or(|open| !open.trim().is_empty()),
-            "--open needs a command"
+            (self.opener.as_ref()).is_none_or(|opener| !opener.trim().is_empty()),
+            "--opener needs a command"
         );
         ensure!(
             self.scheme.is_none() || self.preset.is_none_or(|preset| preset == Preset::Web),

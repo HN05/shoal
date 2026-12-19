@@ -56,7 +56,7 @@ fn start_options_replace_the_configured_parts() {
     .with(Overrides {
         preset: Some(Preset::Web),
         scheme: None,
-        open: Some("echo $PORT".into()),
+        opener: Some("echo $PORT".into()),
         ports: vec!["api".into()],
     });
     assert_eq!(chosen.demo.preset, Some(Preset::Web));
@@ -73,7 +73,7 @@ fn start_options_are_checked_before_anything_is_chosen() {
         name: None,
         command: Vec::new(),
         overrides: Overrides {
-            open: Some(" ".into()),
+            opener: Some(" ".into()),
             ..Overrides::default()
         },
         queue: false,
@@ -81,7 +81,7 @@ fn start_options_are_checked_before_anything_is_chosen() {
         env: None,
     };
     let error = chosen(&BTreeMap::new(), &start).unwrap_err().to_string();
-    assert!(error.contains("--open"), "{error}");
+    assert!(error.contains("--opener"), "{error}");
 }
 
 #[test]

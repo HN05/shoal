@@ -39,26 +39,7 @@ pub(super) async fn run(ctx: Context, command: DemoCommand) -> Result<i32> {
         shoal_protocol::demos::validate_name(name)?;
     }
     match command {
-        DemoCommand::Start(args) => {
-            let ctx = ctx.typed(&args);
-            let workspace = args.by_item.or(args.workspace)?;
-            let overrides = shoal_protocol::demos::Overrides {
-                preset: args.preset,
-                scheme: args.scheme,
-                open: args.open,
-                ports: args.ports,
-            };
-            (start::start(
-                &ctx,
-                workspace,
-                args.name,
-                overrides,
-                args.queue,
-                args.command,
-                args.launch,
-            ))
-            .await
-        }
+        DemoCommand::Start(args) => start::start(&ctx.typed(&args), args).await,
         DemoCommand::Open(args) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;

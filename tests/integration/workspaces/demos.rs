@@ -473,7 +473,7 @@ fn a_demo_opener_leaves_the_terminal_as_it_found_it() {
             "site",
             "--workspace",
             &fixture.id("tried"),
-            "--open",
+            "--opener",
             "stty -echo",
             "--",
             "sh",
@@ -482,16 +482,9 @@ fn a_demo_opener_leaves_the_terminal_as_it_found_it() {
         ],
     );
     let mut processes = DemoProcesses::of(&fixture, "tried");
-    let (mut master, slave) = pty::open();
-    let mut driver = support::isolated(fixture.root.path(), "python3");
-    let mut child = driver
-        .env("TERM", "xterm-256color")
-        .args([
-            "-c",
-            r#"import fcntl, os, subprocess, sys, termios
-binary, workspace = sys.argv[1:]
-os.setsid()
-fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    drive_in_terminal(
+        &fixture,
+        r#"
 def terminal_settings():
     settings = termios.tcgetattr(0)
     settings[3] &= ~getattr(termios, 'PENDIN', 0)
@@ -503,9 +496,53 @@ assert opened.returncode == 0, opened.returncode
 assert os.tcgetpgrp(0) == group, 'foreground group was not restored'
 assert terminal_settings() == before, (before, terminal_settings())
 "#,
-            support::shoal_binary(),
-            &fixture.id("tried"),
-        ])
+    );
+    demo(&fixture, &["stop", "--workspace", &fixture.id("tried")]);
+    processes.await_end();
+}
+
+#[test]
+fn a_start_prints_a_working_open_command_and_opens_only_with_open() {
+    let fixture = Fixture::new();
+    let workspace = fixture.add("tried");
+    let opens = Path::new(workspace["path"].as_str().unwrap()).join("opens");
+    // Installs the zmx that places the demos the driver starts.
+    demo_path(&fixture);
+    drive_in_terminal(
+        &fixture,
+        r#"
+def start(*args):
+    command = [binary, 'demo', 'start', '--workspace', workspace, *args]
+    return subprocess.run(command, timeout=60, stdout=subprocess.PIPE, text=True)
+running = ('--', 'sh', '-c', 'exec sleep 600')
+plain = start('site', '--opener', 'echo plain >> opens', *running)
+assert plain.returncode == 0, plain
+printed = plain.stdout.split('open it with ')[1].split()
+assert printed[0] == 'shoal', printed
+assert subprocess.run([binary, *printed[1:]], timeout=30).returncode == 0, printed
+assert start('site', '--open', '--opener', 'echo opened >> opens', *running).returncode == 0
+failed = start('broken', '--open', '--opener', 'echo broken >> opens', '--', '/nonexistent/program')
+assert failed.returncode != 0, failed
+"#,
+    );
+    assert_eq!(fs::read_to_string(&opens).unwrap(), "plain\nopened\n");
+    demo(&fixture, &["stop", "--workspace", &fixture.id("tried")]);
+}
+
+/// Run the Python `script` as the session leader of a new terminal, with
+/// `binary` and `workspace` set to Shoal and the workspace `tried`, and
+/// require it to succeed.
+fn drive_in_terminal(fixture: &Fixture, script: &str) {
+    let prelude = "import fcntl, os, subprocess, sys, termios\n\
+                   binary, workspace = sys.argv[1:]\n\
+                   os.setsid()\n\
+                   fcntl.ioctl(0, termios.TIOCSCTTY, 0)\n";
+    let (mut master, slave) = pty::open();
+    let mut driver = support::isolated(fixture.root.path(), "python3");
+    let mut child = driver
+        .env("TERM", "xterm-256color")
+        .args(["-c", &format!("{prelude}{script}")])
+        .args([support::shoal_binary(), &fixture.id("tried")])
         .stdin(slave.try_clone().unwrap())
         .stdout(slave.try_clone().unwrap())
         .stderr(slave.try_clone().unwrap())
@@ -526,6 +563,4 @@ assert terminal_settings() == before, (before, terminal_settings())
     drop(slave);
     let _ = master.read_to_string(&mut transcript);
     assert!(finished.unwrap().success(), "{transcript}");
-    demo(&fixture, &["stop", "--workspace", &fixture.id("tried")]);
-    processes.await_end();
 }

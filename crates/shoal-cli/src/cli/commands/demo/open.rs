@@ -10,11 +10,12 @@ use crate::cli::{
     args::sessions::DemoOpenArgs,
     commands::viewer,
     context::{CommandContext, Context},
-    leaf::{Effect, LeafCommand},
+    leaf::{Effect, LeafCommand, Prints},
     output::Palette,
     ui,
 };
 use crate::client::output::demo::Forwarding;
+use crate::model::Workspace;
 use shoal_protocol::demos::{DemoUse, Kind, Running};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
@@ -42,6 +43,22 @@ pub(super) async fn open(
         Some(name) => find(demos, &name, start_in)?,
         None => pick(ctx, demos)?,
     };
+    open_demo(ctx, demo).await
+}
+
+/// Open the demo `name` that a start has just started in `workspace`, as
+/// `shoal demo open` would.
+pub(super) async fn open_started<C: Prints<Forwarding>>(
+    ctx: &CommandContext<C>,
+    workspace: &Workspace,
+    name: &str,
+) -> Result<i32> {
+    let demos = running(ctx, Some(workspace), DemoUse::Operate).await?;
+    let named = Selector::from(workspace.number);
+    open_demo(ctx, find(demos, name, Some(named))?).await
+}
+
+async fn open_demo<C: Prints<Forwarding>>(ctx: &CommandContext<C>, demo: Running) -> Result<i32> {
     if let Some(machine) = demo.machine.clone() {
         return open_elsewhere(ctx, demo, &machine.name).await;
     }
@@ -50,8 +67,8 @@ pub(super) async fn open(
     Ok(0)
 }
 
-async fn open_elsewhere(
-    ctx: &CommandContext<DemoOpenArgs>,
+async fn open_elsewhere<C: Prints<Forwarding>>(
+    ctx: &CommandContext<C>,
     demo: Running,
     machine: &str,
 ) -> Result<i32> {
