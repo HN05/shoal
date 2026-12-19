@@ -372,6 +372,40 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
 }
 
 #[test]
+fn label_deletion_asks_for_confirmation_and_deletes_the_label_it_counted() {
+    let fixture = Fixture::new(Forge::Forgejo, "");
+    let delete = "DELETE repos/team/project/labels/7";
+    let count = |total: &str| json!({"body": [], "headers": {"X-Total-Count": total}});
+    fixture.respond(json!({
+        "GET repos/team/project/labels?limit=50&page=1":
+            {"body": [{"id": 7, "name": "bug", "color": "e11d21", "description": ""}]},
+        "GET orgs/team": {"status": 404, "body": {"message": "GetOrgByName"}},
+        "GET repos/team/project/issues?state=open&type=issues&labels=bug&limit=1": count("3"),
+        "GET repos/team/project/issues?state=open&type=pulls&labels=bug&limit=1": count("1"),
+        delete: {"status": 204, "body": ""},
+    }));
+    let deletes = || {
+        let requests = fixture.requests().into_iter();
+        requests.filter(|request| request[0] == delete).count()
+    };
+
+    let unconfirmed = fixture.run_in_topic(&["--json", "label", "delete", "bug"]);
+    assert!(!unconfirmed.status.success(), "{}", printed(&unconfirmed));
+    let error = printed(&unconfirmed).to_string();
+    assert!(error.contains("Open issues  3"), "{error}");
+    assert!(error.contains("pass --yes"), "{error}");
+    assert_eq!(deletes(), 0);
+
+    let deleted = fixture.ok_in_topic(&["label", "delete", "bug", "--yes"]);
+    assert_eq!(deleted["outcome"], "deleted", "{deleted}");
+    assert_eq!(
+        deleted["plan"]["uses"],
+        json!({"open_issues": 3, "open_prs": 1})
+    );
+    assert_eq!(deletes(), 1);
+}
+
+#[test]
 fn a_workspace_process_names_a_registered_repository_by_its_number_or_name() {
     let fixture = Fixture::new(Forge::Forgejo, "");
     fixture.respond(json!({

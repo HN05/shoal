@@ -593,6 +593,7 @@ shoal issue ls <words> [--match keyword|meaning|both] [--state all] [--label L] 
 shoal label ls [--repo R]
 shoal label create NAME [--color d73a4a] [--description D] [--exclusive]
 shoal label edit NAME [--name NEW] [--color C] [--description D] [--no-exclusive]
+shoal label delete NAME --yes
 ```
 
 These commands act on the linked item, or on the number or URL given. Shoal
@@ -613,6 +614,13 @@ and `propose`, most modes' value, exits 0 with `proposed`. The approver may
 adjust the name, color and description, and approval makes the change and
 tells you the result. `edit` keeps what its options leave out, renames with
 `--name`, and clears the description with `--description ""`.
+
+`label delete` takes the label off every issue and PR, closed ones too. It
+counts the open issues and PRs, drafts included, that carry the label. Under
+`direct` it needs `--yes` and then deletes the label. Under `propose` it
+proposes the deletion with those counts, and approval deletes the label. If
+the label or either count changes before the delete, Shoal deletes nothing.
+Run the command again for a fresh plan.
 
 `pr edit` also takes `--body-file`, `--add-reviewer`, `--add-assignee`,
 `--milestone` and `--draft`; `shoal pr reviewers` lists who can review.

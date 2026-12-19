@@ -3838,6 +3838,26 @@ class Label:
 
 
 @dataclass(frozen=True)
+class LabelDeletionDeleted:
+    outcome: Literal["deleted"]
+    repository: str
+    plan: DeletionPlan
+
+
+@dataclass(frozen=True)
+class LabelDeletionPlanned:
+    outcome: Literal["planned"]
+    repository: str
+    plan: DeletionPlan
+
+
+@dataclass(frozen=True)
+class LabelDeletionProposed:
+    outcome: Literal["proposed"]
+    proposed: ApprovalRequest
+
+
+@dataclass(frozen=True)
 class LabelEdit:
     name: Optional[str]
     color: Optional[LabelColor]
@@ -5754,6 +5774,12 @@ class PlanStep:
     name: str
     state: StepState
     key: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class PlannedDeletion:
+    repository: str
+    plan: DeletionPlan
 
 
 @dataclass(frozen=True)
@@ -9231,6 +9257,7 @@ Kind3 = Literal[
     "review",
 ]
 LabelColor = str
+LabelDeletion = Union[LabelDeletionPlanned, LabelDeletionDeleted, LabelDeletionProposed]
 LabelOutcome = Union[Proposed, Changed]
 LabelSource = Literal["repository", "inherited"]
 Last = Literal["seed_build"]
