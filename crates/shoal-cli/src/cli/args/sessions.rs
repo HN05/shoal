@@ -522,9 +522,13 @@ pub struct DemoStartArgs {
     /// A web demo's URL scheme, replacing the configured one; http by default.
     #[arg(long, value_enum)]
     pub scheme: Option<shoal_protocol::demos::Scheme>,
-    /// Shell command `shoal demo open NAME` runs instead of opening the demo.
+    /// Open the demo once it runs, as shoal demo open does.
+    #[arg(long)]
+    pub open: bool,
+    /// Shell command that opening the demo runs instead, replacing the
+    /// configured open command.
     #[arg(long, value_name = "COMMAND")]
-    pub open: Option<String>,
+    pub opener: Option<String>,
     /// Port to reserve before the demo starts; repeat for more.
     #[arg(long = "port", value_name = "NAME")]
     pub ports: Vec<String>,

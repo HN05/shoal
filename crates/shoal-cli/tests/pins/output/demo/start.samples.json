@@ -941,5 +941,11 @@
   },
   {
     "acquired": false
+  },
+  {
+    "location": "http://localhost:5173",
+    "machine": "laptop",
+    "name": "site",
+    "port": 5173
   }
 ]

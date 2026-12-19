@@ -396,6 +396,32 @@
       ],
       "type": "object"
     },
+    "Forwarding": {
+      "properties": {
+        "location": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "machine",
+        "location",
+        "port"
+      ],
+      "type": "object"
+    },
     "GateStep": {
       "oneOf": [
         {
@@ -1781,6 +1807,9 @@
     },
     {
       "$ref": "#/$defs/NotAcquired"
+    },
+    {
+      "$ref": "#/$defs/Forwarding"
     }
   ],
   "title": "DemoStart"

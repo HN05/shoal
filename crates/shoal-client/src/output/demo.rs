@@ -35,9 +35,10 @@ pub struct Forwarding {
 }
 
 one_of! {
-    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    #[expect(clippy::large_enum_variant, reason = "a command prints few of them")]
     pub enum DemoStart {
         Started(Running),
         Refused(NotAcquired),
+        Forwarding(Forwarding),
     }
 }

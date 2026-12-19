@@ -8954,7 +8954,7 @@ Decision = Union[
 ]
 DecisionStatus = Literal["pending", "approved", "denied", "outdated", "withdrawn"]
 Delivered = Union[Sent2, ChatMarked, Thread]
-DemoStart = Union[Running2, NotAcquired]
+DemoStart = Union[Running2, NotAcquired, Forwarding]
 Dependency = Literal["blocked", "parent", "thread", "stacked", "lease", "serves"]
 DeviceGrant = Literal["user"]
 DeviceId = str

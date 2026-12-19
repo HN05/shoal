@@ -31,18 +31,19 @@ ends with the demo. A lease the user acquired keeps
 ## Start a demo
 
 ```sh
-shoal demo start [NAME] [--workspace W] [--preset P] [--scheme S] [--port NAME]... [--open COMMAND] [--queue] [-- COMMAND...]
+shoal demo start [NAME] [--workspace W] [--preset P] [--scheme S] [--port NAME]... [--opener COMMAND] [--open] [--queue] [-- COMMAND...]
 ```
 
 `shoal demo start` starts the configured demo `NAME`, or the only configured
 one. A command after `--` replaces the configured command. With no demo
 configured under `NAME`, it defines one, named `demo` when `NAME` is left out.
 
-`--preset`, `--scheme` and `--port` replace the configured values. `--open`
-replaces the configured `open` with a shell command.
+`--preset`, `--scheme` and `--port` replace the configured values.
+`--opener` replaces the configured `open` with a shell command.
 
 Starting a demo that runs already replaces it. The start returns once the demo
-runs and prints how to open it. When the demo's command never runs, the start
+runs and prints how to open it. With `--open`, it then opens the demo as
+[`shoal demo open`](#open-a-demo) does. A start that fails opens nothing. When the demo's command never runs, the start
 fails with the last lines its place shows. A start from an agent also tells
 its coordinator how to open the demo.
 

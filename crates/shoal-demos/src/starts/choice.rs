@@ -83,8 +83,8 @@ impl Chosen {
         if overrides.scheme.is_some() {
             self.demo.scheme = overrides.scheme;
         }
-        if let Some(open) = overrides.open {
-            self.demo.open = Some(vec!["sh".into(), "-c".into(), open]);
+        if let Some(opener) = overrides.opener {
+            self.demo.open = Some(vec!["sh".into(), "-c".into(), opener]);
         }
         if !overrides.ports.is_empty() {
             self.demo.ports = Some(overrides.ports);
