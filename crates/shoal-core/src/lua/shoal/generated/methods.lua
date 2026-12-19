@@ -84,6 +84,68 @@ return function(runtime)
         }
         return request("shoal/agents/interrupt", params, decode, callback)
     end
+    api.alerts = {}
+
+    ---List alerts, oldest first: those `of` names, else the caller's own
+    ---space's, or the user's for a caller without one. A listing of one
+    ---party's alerts marks those it shows read, unless `keep_unread`.
+    ---@param opts? {keep_unread?: boolean, limit?: integer, of?: shoal.AlertsOf, unread?: boolean}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Alert[]?)
+    ---@return shoal.Alert[]|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.alerts.list = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            keep_unread = opts.keep_unread,
+            limit = opts.limit,
+            of = opts.of,
+            unread = opts.unread,
+        }
+        return request("shoal/alerts/list", params, decode, callback)
+    end
+
+    ---Send an alert: a one-way notice, with files attached by path, which a
+    ---relative path names from the client's working directory.
+    ---@param opts {text: string, attach?: shoal.NewFile[], from?: shoal.SpaceSelector, to?: shoal.Recipients, wake?: boolean}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Sent?)
+    ---@return shoal.Sent|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.alerts.send = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            text = opts.text,
+            attach = opts.attach,
+            from = opts.from,
+            to = opts.to,
+            wake = opts.wake,
+        }
+        return request("shoal/alerts/send", params, decode, callback)
+    end
+
+    ---Clear the user's alerts.
+    ---@param opts? {}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Cleared?)
+    ---@return shoal.Cleared|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.alerts.clear = function(opts, callback)
+        opts = opts or {}
+        local params = {
+        }
+        return request("shoal/alerts/clear", params, decode, callback)
+    end
+
+    ---Withdraw an alert the caller sent, until its recipient reads it. The
+    ---space it went to finds it on that space's machine.
+    ---@param alert string
+    ---@param opts? {from?: shoal.SpaceSelector, space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Alert?)
+    ---@return shoal.Alert|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.alerts.withdraw = function(alert, opts, callback)
+        opts = opts or {}
+        local params = {
+            alert = alert,
+            from = opts.from,
+            space = opts.space,
+        }
+        return request("shoal/alerts/withdraw", params, decode, callback)
+    end
     api.approvals = {}
 
     ---List the pending approval requests the caller decides, or those of a

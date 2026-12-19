@@ -116,6 +116,10 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/approvals/deny` | Deny a request, with a reason or as a duplicate |
 | `shoal/approvals/escalate` | Pass a request to the next party above |
 | `shoal/approvals/withdraw` | Withdraw a request the caller's space made |
+| `shoal/alerts/list` | List alerts, marking those it shows read |
+| `shoal/alerts/send` | Send an alert up, to a space or to several, with files |
+| `shoal/alerts/clear` | Clear the user's alerts |
+| `shoal/alerts/withdraw` | Withdraw an alert before it is read |
 | `shoal/subscriptions/subscribe` | Follow records as they change |
 | `shoal/subscriptions/unsubscribe` | Stop following them |
 

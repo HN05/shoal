@@ -3,6 +3,7 @@
 use crate::declaration::Visit;
 
 pub mod agents;
+pub mod alerts;
 pub mod approvals;
 pub mod edits;
 mod selectors;
@@ -46,6 +47,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<approvals::Deny>();
     visit.method::<approvals::Escalate>();
     visit.method::<approvals::Withdraw>();
+    visit.method::<alerts::List>();
+    visit.method::<alerts::SendAlert>();
+    visit.method::<alerts::Clear>();
+    visit.method::<alerts::Withdraw>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

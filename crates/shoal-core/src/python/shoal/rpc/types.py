@@ -159,6 +159,11 @@ class AlertKind(str, enum.Enum):
     REVIEW_CANCELLED = "review_cancelled"
 
 
+class AlertsOfKind(str, enum.Enum):
+    SPACE = "space"
+    EVERY = "every"
+
+
 class Allowed(str, enum.Enum):
     DENY = "deny"
     DIRECT = "direct"
@@ -1003,6 +1008,12 @@ class QueueState(str, enum.Enum):
     FAILED = "failed"
 
 
+class RecipientsKind(str, enum.Enum):
+    UP = "up"
+    SPACE = "space"
+    SPACES = "spaces"
+
+
 class RecordKind(str, enum.Enum):
     REPOSITORY = "repository"
     SPACE = "space"
@@ -1456,6 +1467,19 @@ class AlertRecipient:
     id: SpaceId
     name: Optional[SpaceName] = None
     number: Optional[SpaceNumber] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class AlertsOfEvery:
+    _tag = ("kind", "every")
+    kind: Literal["every"] = "every"
+
+
+@dataclasses.dataclass(frozen=True)
+class AlertsOfSpace:
+    _tag = ("kind", "space")
+    space: SpaceSelector
+    kind: Literal["space"] = "space"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2025,6 +2049,11 @@ class CleanupReasonUnpushed:
 class CleanupReasonWaitingThread:
     _tag = ("reason", "waiting_thread")
     reason: Literal["waiting_thread"] = "waiting_thread"
+
+
+@dataclasses.dataclass(frozen=True)
+class Cleared:
+    cleared: _codec.Wide
 
 
 @dataclasses.dataclass(frozen=True)
@@ -5176,6 +5205,12 @@ class MilestoneChangeSet:
 
 
 @dataclasses.dataclass(frozen=True)
+class MissingSpace:
+    error: str
+    space: SpaceSelector
+
+
+@dataclasses.dataclass(frozen=True)
 class Mode:
     branch: bool
     name: str
@@ -5757,6 +5792,34 @@ class QueuedLaunch:
 
 
 @dataclasses.dataclass(frozen=True)
+class ReachedSpace:
+    id: SpaceId
+    name: SpaceName
+    number: SpaceNumber
+    worktree: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class RecipientsSpace:
+    _tag = ("kind", "space")
+    space: SpaceSelector
+    kind: Literal["space"] = "space"
+
+
+@dataclasses.dataclass(frozen=True)
+class RecipientsSpaces:
+    _tag = ("kind", "spaces")
+    spaces: List[SpaceSelector]
+    kind: Literal["spaces"] = "spaces"
+
+
+@dataclasses.dataclass(frozen=True)
+class RecipientsUp:
+    _tag = ("kind", "up")
+    kind: Literal["up"] = "up"
+
+
+@dataclasses.dataclass(frozen=True)
 class RecordKey:
     """What names a record among those of its kind. The ID is opaque: compare
     it, never parse it."""
@@ -5808,6 +5871,15 @@ class ReferenceEntities:
     target: Literal["entities"] = "entities"
     entities: Optional[List[Mentioned]] = None
     """The entities it named, at most [`MAX_MEMBERS`]."""
+
+
+@dataclasses.dataclass(frozen=True)
+class RefusedSpace:
+    error: str
+    id: SpaceId
+    name: SpaceName
+    number: SpaceNumber
+    worktree: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6090,6 +6162,20 @@ class SecretSpecification:
     tools it serves needs a new decision."""
     tools: List[str]
     value: Value
+
+
+@dataclasses.dataclass(frozen=True)
+class Sent:
+    now: List[ReachedSpace]
+    on_start: List[ReachedSpace]
+    alerts: Optional[List[_codec.Wide]] = None
+    missing: Optional[List[MissingSpace]] = None
+    """Members of a set that no machine has any more, as a removal since
+    the set resolved leaves them."""
+    passed_up: Optional[bool] = None
+    refused: Optional[List[RefusedSpace]] = None
+    user: Optional[bool] = None
+    without_agent: Optional[List[ReachedSpace]] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -7075,6 +7161,7 @@ Acquirer = Union[AcquirerUser, AcquirerAgent, AcquirerDemo]
 Agent = str
 AgentSessionId = str
 AgentStage = Union[AgentStageNone, AgentStageQueued, AgentStageStarting, AgentStageFailed, AgentStageRunning, AgentStageRestarting, AgentStageUnknown, AgentStageAsleep, AgentStageStopped]
+AlertsOf = Union[AlertsOfSpace, AlertsOfEvery]
 ApprovalSelector = str
 Asking = Union[AskingSpace, AskingWorktree]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]
@@ -7122,6 +7209,7 @@ Priority = int
 ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit2, ProposedLabelChangeDelete]
 Query = str
 QueueEntryId = str
+Recipients = Union[RecipientsUp, RecipientsSpace, RecipientsSpaces]
 Reference = Union[ReferenceEntities, ReferenceCode]
 RepositoryId = str
 RepositoryNumber = int

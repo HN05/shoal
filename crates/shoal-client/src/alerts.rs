@@ -100,6 +100,30 @@ pub async fn mark_listed_read(
     request(daemon, method).await
 }
 
+/// Mark the alerts that a listing for `to` showed, `shown`, read: a
+/// space's on the machine that answered the listing, which the space may
+/// have left since, and the user's where each is kept.
+pub async fn mark_listing_read(
+    daemon: &impl Daemon,
+    to: &AlertsFor,
+    shown: &[Alert],
+) -> Result<()> {
+    match listed_on(to, shown) {
+        Some(listed) => mark_listed_read(daemon, shown, listed).await,
+        None => mark_shown_read(daemon, shown).await,
+    }
+}
+
+/// Where a listing for `to` that `shown` was answered, for one of a
+/// space's alerts: the space by the ID they name, which a later space never
+/// takes, as its number may, and the machine that answered.
+fn listed_on(to: &AlertsFor, shown: &[Alert]) -> Option<ListedOn> {
+    match to {
+        AlertsFor::Space { .. } => shown.first().and_then(ListedOn::of),
+        AlertsFor::User | AlertsFor::Every => None,
+    }
+}
+
 pub async fn clear(daemon: &impl Daemon) -> Result<Cleared> {
     request(daemon, AlertMethod::ClearAlerts).await
 }
@@ -223,3 +247,6 @@ fn watch(keep_unread: bool, after: AlertCursor, recorded_on: Option<Location>) -
         recorded_on,
     }
 }
+
+#[cfg(test)]
+mod tests;

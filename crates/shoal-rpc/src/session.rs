@@ -62,6 +62,11 @@ impl<D> Context<D> {
         self.connection.local.directory.as_deref()
     }
 
+    /// Whether the client acts in a space of its own.
+    pub(crate) fn in_own_space(&self) -> bool {
+        self.connection.local.in_own_space
+    }
+
     /// The client's environment, without secrets, which an approval it
     /// gives runs the approved command with.
     pub(crate) fn env(&self) -> &BTreeMap<String, String> {
@@ -84,6 +89,10 @@ impl<D> Context<D> {
 pub struct Local {
     pub directory: Option<PathBuf>,
     pub env: BTreeMap<String, String>,
+    /// Whether the client acts in a space of its own, as a scoped process
+    /// or its chat's agent does, whose alerts are its own and whose alerts
+    /// go up.
+    pub in_own_space: bool,
 }
 
 /// What every call of a connection shares.

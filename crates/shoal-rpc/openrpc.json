@@ -706,6 +706,43 @@
         ],
         "type": "object"
       },
+      "AlertsOf": {
+        "description": "Whose alerts a listing shows.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "A space's.",
+            "properties": {
+              "kind": {
+                "const": "space",
+                "type": "string"
+              },
+              "space": {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            },
+            "required": [
+              "kind",
+              "space"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Every party's the caller reads.",
+            "properties": {
+              "kind": {
+                "const": "every",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Allowed": {
         "enum": [
           "deny",
@@ -2171,6 +2208,19 @@
             "type": "object"
           }
         ]
+      },
+      "Cleared": {
+        "properties": {
+          "cleared": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "type": "object"
       },
       "CloseCause": {
         "enum": [
@@ -7810,6 +7860,21 @@
           }
         ]
       },
+      "MissingSpace": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceSelector"
+          }
+        },
+        "required": [
+          "space",
+          "error"
+        ],
+        "type": "object"
+      },
       "Mode": {
         "properties": {
           "branch": {
@@ -9805,6 +9870,87 @@
         ],
         "type": "object"
       },
+      "ReachedSpace": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "number": {
+            "$ref": "#/components/schemas/SpaceNumber"
+          },
+          "worktree": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "id",
+          "name",
+          "worktree"
+        ],
+        "type": "object"
+      },
+      "Recipients": {
+        "description": "Whom an alert goes to.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The coordinator of the caller's own space.",
+            "properties": {
+              "kind": {
+                "const": "up",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The agent of a space below the caller.",
+            "properties": {
+              "kind": {
+                "const": "space",
+                "type": "string"
+              },
+              "space": {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            },
+            "required": [
+              "kind",
+              "space"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The agents of these spaces, one alert to each but the sender's\nown, such as the members of a set `spaces/resolve_set` gave.",
+            "properties": {
+              "kind": {
+                "const": "spaces",
+                "type": "string"
+              },
+              "spaces": {
+                "items": {
+                  "$ref": "#/components/schemas/SpaceSelector"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "spaces"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "RecordKey": {
         "description": "What names a record among those of its kind. The ID is opaque: compare\nit, never parse it.",
         "properties": {
@@ -9911,6 +10057,33 @@
             "type": "object"
           }
         ]
+      },
+      "RefusedSpace": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "number": {
+            "$ref": "#/components/schemas/SpaceNumber"
+          },
+          "worktree": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "id",
+          "name",
+          "worktree",
+          "error"
+        ],
+        "type": "object"
       },
       "Registered": {
         "properties": {
@@ -10722,6 +10895,60 @@
           "shoal"
         ],
         "type": "string"
+      },
+      "Sent": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "format": "int64",
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "description": "Members of a set that no machine has any more, as a removal since\nthe set resolved leaves them.",
+            "items": {
+              "$ref": "#/components/schemas/MissingSpace"
+            },
+            "type": "array"
+          },
+          "now": {
+            "items": {
+              "$ref": "#/components/schemas/ReachedSpace"
+            },
+            "type": "array"
+          },
+          "on_start": {
+            "items": {
+              "$ref": "#/components/schemas/ReachedSpace"
+            },
+            "type": "array"
+          },
+          "passed_up": {
+            "type": "boolean"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedSpace"
+            },
+            "type": "array"
+          },
+          "user": {
+            "type": "boolean"
+          },
+          "without_agent": {
+            "items": {
+              "$ref": "#/components/schemas/ReachedSpace"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "now",
+          "on_start"
+        ],
+        "type": "object"
       },
       "SentFile": {
         "anyOf": [
@@ -15387,6 +15614,260 @@
         }
       },
       "x-shoal-target": "request"
+    },
+    {
+      "description": "List alerts, oldest first: those `of` names, else the caller's own\nspace's, or the user's for a caller without one. A listing of one\nparty's alerts marks those it shows read, unless `keep_unread`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/alerts/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "keep_unread",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "The most alerts it shows, 50 unless given.",
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The most alerts it shows, 50 unless given.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "of",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AlertsOf"
+              }
+            ]
+          }
+        },
+        {
+          "description": "Only the oldest unread alerts, else the newest.",
+          "name": "unread",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Only the oldest unread alerts, else the newest.",
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Alert"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::alerts::list",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "of"
+    },
+    {
+      "description": "Send an alert: a one-way notice, with files attached by path, which a\nrelative path names from the client's working directory.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/alerts/send",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "attach",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NewFile"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "The space the caller sends as, for a caller without a scope.",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null,
+            "description": "The space the caller sends as, for a caller without a scope."
+          }
+        },
+        {
+          "description": "Up for a caller in a space of its own unless given.",
+          "name": "to",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Recipients"
+              }
+            ],
+            "description": "Up for a caller in a space of its own unless given."
+          }
+        },
+        {
+          "description": "Wake each recipient's agent at once; else the alert waits for its\nnext activity.",
+          "name": "wake",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Wake each recipient's agent at once; else the alert waits for its\nnext activity.",
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Sent"
+        }
+      },
+      "x-shoal-client": "shoal_client::alerts::send",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Clear the user's alerts.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/alerts/clear",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Cleared"
+        }
+      },
+      "x-shoal-client": "shoal_client::alerts::clear",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Withdraw an alert the caller sent, until its recipient reads it. The\nspace it went to finds it on that space's machine.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/alerts/withdraw",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The alert's number: 7 for a7.",
+          "name": "alert",
+          "required": true,
+          "schema": {
+            "description": "The alert's number: 7 for a7.",
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "The space the caller sent it as, for a caller without a scope.",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null,
+            "description": "The space the caller sent it as, for a caller without a scope."
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Alert"
+        }
+      },
+      "x-shoal-client": "shoal_client::alerts::withdraw",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "alert"
     },
     {
       "description": "Follow the records of `topics`: the reply gives the subscription's ID,\nthen `shoal/subscriptions/update` notifications bring a snapshot of\nevery record and each change after it, in order. Spaces, their links and\nsessions are those the caller reads; threads, approval requests and\nalerts those of the spaces it controls.",

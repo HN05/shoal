@@ -349,7 +349,10 @@ notifications share one ordered queue to the output.
 secrets, once at startup. A space parameter of `.`, `..` or `s.` resolves
 from that directory before the request names the space, as the CLI resolves
 it. An approval the client gives runs the approved command with that
-environment, as one from the CLI runs with the terminal's.
+environment, as one from the CLI runs with the terminal's. It also notes whether
+the client acts in a space of its own, as a scoped process or its chat's
+agent does: such a client's alerts go up and list its space's alerts by
+default, as the CLI's do.
 
 `shoal rpc` runs without the CLI's supervision. A request that would reach
 spaces outside the caller's scope therefore fails with `scope_denied` and the
