@@ -1856,9 +1856,7 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
 async fn disk_stop_keeps_a_job_that_launches_after_the_snapshot() {
     let fixture = fixture(vec![job("h6", 8, 6)], "").await;
     let manager = &fixture.manager;
-    refresh_waiting_jobs(manager).await;
-    manager.agents.dispatch_queue(&**manager).await.unwrap();
-    let entry = admitted_jobs(manager).await.remove(0);
+    let entry = the_admitted_job(manager).await;
     let claiming = manager
         .runner
         .begin_claim(&entry.id)
@@ -1947,12 +1945,9 @@ async fn load_protection_passes_over_a_job_whose_runner_ended() {
 async fn a_job_admitted_as_the_system_shuts_down_waits_in_the_queue() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let manager = &fixture.manager;
-    refresh_waiting_jobs(manager).await;
-    manager.agents.dispatch_queue(&**manager).await.unwrap();
-    let admitted = admitted_jobs(manager).await;
-    assert_eq!(admitted.len(), 1);
+    let entry = the_admitted_job(manager).await;
     manager.agents.suspend_queue(true).await;
-    claim_job(manager, &admitted[0]).await;
+    claim_job(manager, &entry).await;
     let waiting = job_entries(manager).await;
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].state, QueueState::Queued);
@@ -1975,11 +1970,7 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
     )
     .await;
     let manager = &fixture.manager;
-    refresh_waiting_jobs(manager).await;
-    manager.agents.dispatch_queue(&**manager).await.unwrap();
-    let admitted = admitted_jobs(manager).await;
-    assert_eq!(admitted.len(), 1);
-    let entry = &admitted[0];
+    let entry = &the_admitted_job(manager).await;
     let job = entry.job.as_deref().unwrap();
     // As if the daemon stopped once the claim's workspace held the permit.
     let forge = crate::forge::ForgeRepo::resolve(
@@ -2035,10 +2026,8 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
 /// but still preparing.
 async fn workspace_a_restart_caught_preparing(fixture: &Fixture) -> Workspace {
     let manager = &fixture.manager;
-    refresh_waiting_jobs(manager).await;
-    manager.agents.dispatch_queue(&**manager).await.unwrap();
-    let admitted = admitted_jobs(manager).await;
-    let (entry, job) = (&admitted[0], admitted[0].job.as_deref().unwrap());
+    let entry = &the_admitted_job(manager).await;
+    let job = entry.job.as_deref().unwrap();
     let forge = crate::forge::ForgeRepo::resolve(
         &format!("http://{}/team/repo", fixture.server.host),
         &manager.forges.hosts(),
@@ -2102,10 +2091,8 @@ async fn add_worktree(fixture: &Fixture, workspace: &Workspace) {
 async fn a_claim_a_crash_cut_off_before_recording_it_is_made_again_in_the_jobs_space() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let manager = &fixture.manager;
-    refresh_waiting_jobs(manager).await;
-    manager.agents.dispatch_queue(&**manager).await.unwrap();
-    let admitted = admitted_jobs(manager).await;
-    let (entry, job) = (&admitted[0], admitted[0].job.as_deref().unwrap());
+    let entry = &the_admitted_job(manager).await;
+    let job = entry.job.as_deref().unwrap();
     let space = entry.space().unwrap();
     // As if the daemon stopped once the job's space was its workspace,
     // before the claim was recorded.
@@ -2425,6 +2412,22 @@ pub(super) async fn refresh_waiting_jobs(manager: &Manager) {
 /// The job entries admission admitted.
 pub(super) async fn admitted_jobs(manager: &Manager) -> Vec<QueueEntry> {
     manager.runner.admitted_jobs(manager).await.unwrap()
+}
+
+/// Queue the forge's waiting jobs and dispatch the queue, which must
+/// admit exactly one of them, and return its entry.
+async fn the_admitted_job(manager: &Manager) -> QueueEntry {
+    refresh_waiting_jobs(manager).await;
+    manager.agents.dispatch_queue(manager).await.unwrap();
+    let mut admitted = admitted_jobs(manager).await;
+    if admitted.len() != 1 {
+        let entries = job_entries(manager).await;
+        panic!(
+            "admitted {} jobs, not one; job entries: {entries:#?}",
+            admitted.len()
+        );
+    }
+    admitted.remove(0)
 }
 
 /// Claim the admitted job `entry`.
