@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Optional, Union
 from ._runtime import Text
 from . import _runtime
-from .types import Label, LabelOutcome
+from .types import Label, LabelDeletion, LabelOutcome
 
 
 def create(
@@ -59,3 +59,18 @@ def edit(
 
 def ls(*, repo: Optional[Text] = None, stdin: Optional[Union[str, bytes]] = None) -> List[Label]:
     return _runtime.call("label ls", [_runtime.value("--repo", repo)], stdin=stdin)
+
+
+def rm(
+    name: Text,
+    *,
+    repo: Optional[Text] = None,
+    yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> LabelDeletion:
+    return _runtime.call(
+        "label rm",
+        [_runtime.value("--repo", repo), _runtime.switch("--yes", yes)],
+        [name],
+        stdin=stdin,
+    )

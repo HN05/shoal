@@ -770,6 +770,8 @@ shoal label create area/quay          # a new label, color ededed
 shoal label create type/bug --color d73a4a --description "Something is broken" --exclusive
 shoal label edit type/bug --name type/defect --no-exclusive
 shoal label edit area/quay --description ""
+shoal label rm area/quay              # show its open issues and PRs, then ask
+shoal label rm area/quay --yes        # without a terminal
 ```
 
 ### Labels
@@ -842,6 +844,46 @@ default, `"propose"`, records a [label proposal](approvals.md#propose-a-label-ch
 and exits 0. `"deny"` refuses the change. Reading labels and putting existing
 ones on issues and PRs need no permission. The user's terminal changes labels
 directly.
+
+### Delete labels
+
+`shoal label rm NAME` deletes the repository's own label named `NAME`, as
+the forge matches names. Every issue and PR that carries it loses it, closed
+ones included. First the daemon plans the deletion without changing anything:
+it reads the label and counts the open issues and the open PRs, drafts
+included, that carry it. The command shows the plan and asks:
+
+```text
+Delete label area/quay from https://git.example.com/team/repo
+  Label        area/quay (#ededed): Quay
+  Open issues  3
+  Open PRs     1, drafts included
+Closed issues and PRs lose the label too.
+Are you sure? [y/N]
+```
+
+`--yes` answers the question. Without a terminal or with `--json`, which
+includes every agent, the command needs `--yes`, and without it fails with the
+plan in its error. `--yes` skips only the question: the `labels` permission
+still applies.
+
+Just before it deletes, the daemon reads the label and both counts again. When
+the label changed, went or was replaced, or either count differs from the plan,
+it deletes nothing and says to run `shoal label rm` again for a fresh plan.
+It deletes nothing either when the forge cannot count every open issue and PR,
+such as a Forgejo label whose name has a comma. Inherited labels, missing names
+and names that match several labels are refused as for `label edit`.
+
+```text
+Deleted label area/quay from https://git.example.com/team/repo, which was on 3 open issues and 1 open PR.
+Closed issues and PRs lost it too.
+```
+
+`--json` gives `{"outcome": "deleted", "repository": ..., "plan": ...}`. The
+plan holds the `label` with its forge `id`, and `uses` with `open_issues` and
+`open_prs`. Under `"propose"`, the command records a
+[label proposal](approvals.md#propose-a-label-change) with the same plan
+instead of asking, and gives `{"outcome": "proposed", "proposed": ...}`.
 
 ### Required labels
 

@@ -1,8 +1,10 @@
 mod change;
+mod deletion;
 
 use anyhow::Result;
 
 pub(super) use change::{create, edit};
+pub(super) use deletion::delete;
 
 use crate::{
     cli::{

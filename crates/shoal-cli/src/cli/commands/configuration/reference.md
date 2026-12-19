@@ -897,9 +897,10 @@ Each key governs these actions:
   [skill source](#content-sources) with `shoal skill add` and `rm`. Under
   `"propose"`, the request shows the skill's diff, and approval lets the
   same command, with the same files, proceed once.
-- `labels`: creating, renaming and editing the repository's labels with
-  `shoal label create` and `edit`. Under `"propose"`, the command records a
-  proposal that the approver may adjust, and approval makes the change.
+- `labels`: creating, renaming, editing and deleting the repository's labels
+  with `shoal label create`, `edit` and `delete`. Under `"propose"`, the
+  command records a proposal, and approval makes the change. The approver may
+  adjust a creation or edit, but not which label a deletion removes.
   Reading labels and putting existing ones on issues and PRs need none.
 - `read_any_space`: reading spaces outside the agent's own space and those
   below it, as those below it. Under `"propose"`, a command that reads such a

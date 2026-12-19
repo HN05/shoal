@@ -22,7 +22,8 @@ pub enum RepositoryCommand {
         #[command(subcommand)]
         command: ForgeCommand,
     },
-    /// List, create and edit the labels a repository's issues and PRs can take.
+    /// List, create, edit and delete the labels a repository's issues and PRs
+    /// can take.
     Label {
         #[command(subcommand)]
         command: LabelCommand,
@@ -69,6 +70,14 @@ pub enum LabelCommand {
     /// Config and filters that name the label keep its old name. Workspace
     /// processes edit it as their space's `labels` permission allows.
     Edit(LabelEditArgs),
+    /// Delete one of the repository's own labels, which every issue and PR
+    /// loses.
+    ///
+    /// Shows the open issues and PRs that carry the label and asks before
+    /// deleting; `--yes` answers without a terminal. Workspace processes
+    /// delete it as their space's `labels` permission allows: `propose`
+    /// shows the same counts to the approver instead.
+    Rm(LabelRmArgs),
 }
 
 #[derive(Debug, Args)]
@@ -115,6 +124,16 @@ pub struct LabelEditArgs {
     pub exclusivity: ExclusivityArgs,
     #[command(flatten)]
     pub repo: TargetRepo,
+}
+
+#[derive(Debug, Args)]
+pub struct LabelRmArgs {
+    /// Name of the label.
+    pub name: String,
+    #[command(flatten)]
+    pub repo: TargetRepo,
+    #[command(flatten)]
+    pub confirmation: ConfirmationArgs,
 }
 
 #[derive(Debug, Args)]

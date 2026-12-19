@@ -19,7 +19,7 @@ use shoal_protocol::{
     links::{
         OpenOutcome, Updates,
         issue::Claim,
-        label::{LabelChange, LabelOutcome},
+        label::{DeletionStep, LabelChange, LabelDeletion, LabelOutcome},
     },
     model::Relation,
     protocol::{Body, ItemMethod, RepoTarget},
@@ -175,6 +175,14 @@ pub fn open_issue(
 /// change where the caller's `labels` permission asks approval.
 pub fn change_label(target: RepoTarget, change: LabelChange) -> Prepared<LabelOutcome> {
     Prepared::new(ItemMethod::ChangeLabel { target, change })
+}
+
+/// Take the deletion `step` of a label of the `target` repository: plan it
+/// for the caller to confirm, or delete the label as the confirmed plan read
+/// it. Where the caller's `labels` permission asks approval, the daemon
+/// proposes the deletion instead.
+pub fn delete_label(target: RepoTarget, step: DeletionStep) -> Prepared<LabelDeletion> {
+    Prepared::new(ItemMethod::DeleteLabel { target, step })
 }
 
 /// Add and remove the blockers `changes` names of the issue `item` names in

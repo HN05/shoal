@@ -61,7 +61,7 @@ own effective permission is `"direct"` for every key that governs it:
 | A PR that pushes first           | `pr_open` and `push`       |
 | A push                           | `push`                     |
 | A merge or unmerge               | `merge` and `push`         |
-| A label change                   | `labels`                   |
+| A label change or deletion       | `labels`                   |
 | A [permitted action](modes.md#permitted-actions) | the key that governs it |
 
 It approves any other request only where it holds an approved grant with the
@@ -197,6 +197,18 @@ leaves it, as after an approval whose decision went unrecorded, the approval
 finds the change made and succeeds without writing. A name only the approver chose that another label holds
 refuses the approval and leaves the request pending. Denial and withdrawal
 change nothing. Removing the space deletes its label proposals.
+
+`shoal label rm` proposes the deletion it plans, without asking the agent
+to confirm or needing `--yes`. The request shows the repository, the label and
+the counts of open issues and open PRs, drafts included, that carry it, and
+warns that closed issues and PRs lose the label too. The approver cannot change
+which label it deletes, so a deletion takes no `--name`, `--color` or
+`--description`. Approval confirms that deletion and makes it at once as the
+agent account, which the agent is told with the counts. Shoal first reads the
+label and both counts again. When the label changed or went, or either count
+differs, Shoal deletes nothing, and the request becomes outdated and the agent
+is told to run the command again for a fresh plan. A count the forge cannot
+complete refuses the approval and leaves the request pending.
 
 ### Attached files
 

@@ -22,6 +22,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: RepositoryComma
             LabelCommand::Ls(args) => labels::list(&ctx.typed(&args), args.repository).await,
             LabelCommand::Create(args) => labels::create(&ctx.typed(&args), args).await,
             LabelCommand::Edit(args) => labels::edit(&ctx.typed(&args), args).await,
+            LabelCommand::Rm(args) => labels::delete(&ctx.typed(&args), args).await,
         },
         RepositoryCommand::Repo {
             command: Some(command),
