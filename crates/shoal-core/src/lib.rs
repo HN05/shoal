@@ -26,6 +26,7 @@ pub mod installed;
 pub mod item_text;
 pub mod jobserver;
 pub mod launches;
+pub mod lua;
 pub mod named_commands;
 pub mod paths;
 pub mod percent;

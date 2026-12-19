@@ -5082,6 +5082,7 @@ dependencies = [
  "itf",
  "jiff 1.1.1",
  "libc",
+ "mlua",
  "percent-encoding",
  "plist",
  "proptest",

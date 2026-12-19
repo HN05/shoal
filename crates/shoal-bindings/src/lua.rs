@@ -351,13 +351,13 @@ fn methods(model: &Model) -> String {
          ---@field message string\n\
          ---@field details? shoal.Details What a client acts on, such as the approval request.\n\
          ---@field rpc_code integer The JSON-RPC error code.\n\n\
-         ---What a host supplies to send requests. `request` sends one and passes\n\
-         ---the JSON-RPC error and result through `decode`. With a callback, it\n\
-         ---calls the callback with what `decode` returns, `(err, result)`, and\n\
-         ---returns nothing. Without one, it returns `result, err`, as a call\n\
-         ---without a callback does.\n\
+         ---What sends the methods' requests. `request` sends one and passes the\n\
+         ---JSON-RPC error and result through `decode`. With a callback, it calls\n\
+         ---the callback once with what `decode` returns, `(err, result)`. A call\n\
+         ---returns what `request` returns: `require(\"shoal\")` gives the request\n\
+         ---with a callback, and the result inside `shoal.async`.\n\
          ---@class shoal.Runtime\n\
-         ---@field request fun(method: string, params: table, decode: fun(err: table?, result: any): (shoal.Error?, any), callback?: function, notification?: {{method: string, handler: function}}): any?, shoal.Error?\n\n\
+         ---@field request fun(method: string, params: table, decode: fun(err: table?, result: any): (shoal.Error?, any), callback?: function, notification?: {{method: string, handler: function}}): any\n\n\
          ---Turn a JSON-RPC error into a `shoal.Error`.\n\
          ---@param err table\n\
          ---@return shoal.Error\n\
@@ -443,12 +443,11 @@ fn function(method: &Method, table: &str) -> String {
         annotation(&method.result)
     );
     arguments.push("callback".to_owned());
-    let result = annotation(&method.result);
     let _ = writeln!(
         text,
-        "    ---@return {result}? result Without a callback, the result,"
+        "    ---@return {}|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.",
+        annotation(&method.result)
     );
-    let _ = writeln!(text, "    ---@return shoal.Error? err or the failure.");
     let _ = writeln!(
         text,
         "    {} = function({})",
