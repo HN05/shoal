@@ -209,7 +209,7 @@ impl Command {
         Some(match self {
             Command::Workspace(WorkspaceCommand::Cd(_)) => "cd".into(),
             Command::Sessions(SessionsCommand::Attach(_)) => shoal_workers::history::ATTACH.into(),
-            Command::Sessions(SessionsCommand::Demo(_)) => "demo".into(),
+            Command::Sessions(SessionsCommand::Demo { .. }) => "demo".into(),
             Command::Workspace(WorkspaceCommand::Edit(_)) => "edit".into(),
             Command::Space(SpaceCommand::Open(_)) => "open".into(),
             Command::Changes(ChangesCommand::Diff(_)) => "diff".into(),

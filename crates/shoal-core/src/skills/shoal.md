@@ -1493,8 +1493,8 @@ shoal demo stop tui
 ```
 
 Shoal keeps a demo's command running and restarts it when it exits. It tells
-the user how to open the demo, and `shoal demo` and the inbox open it for
-them. Chats have no demos.
+the user how to open the demo, and `shoal demo open` and the inbox open it
+for them. Chats have no demos.
 
 A preset prepares what the demo needs:
 
@@ -1503,10 +1503,10 @@ A preset prepares what the demo needs:
 - `simulator` leases the workspace's simulator and passes its UDID as
   `SHOAL_SIM_UDID`.
 
-`shoal demo NAME --workspace W` reaches a `server`, `web` or `simulator` demo
-that another machine of the network runs. It forwards the demo to a port of this
-machine and prints where, until stopped. For a simulator demo, that is its
-viewer: a page that shows the device and takes touches. A terminal demo there
+`shoal demo open NAME --workspace W` reaches a `server`, `web` or `simulator`
+demo that another machine of the network runs. It forwards the demo to a port
+of this machine and prints where, until stopped. For a simulator demo, that is
+its viewer: a page that shows the device and takes touches. A terminal demo there
 opens in the calling terminal as `shoal attach` does, so it needs one.
 
 ## Triggers

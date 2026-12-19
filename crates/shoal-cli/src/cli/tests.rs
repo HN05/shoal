@@ -683,3 +683,32 @@ fn machine_listings_keep_filters_and_reject_space_targets() {
         );
     }
 }
+
+#[test]
+fn demos_open_by_name_and_bare_demo_shows_group_help() {
+    use crate::cli::args::sessions::{DemoCommand, DemoOpenArgs, SessionsCommand};
+    use clap::error::ErrorKind;
+
+    let opened = Cli::try_parse_from(["shoal", "demo", "open", "ios", "-w", "s3"]).unwrap();
+    let Some(Command::Sessions(SessionsCommand::Demo {
+        command: Some(DemoCommand::Open(DemoOpenArgs {
+            name, workspace, ..
+        })),
+        ..
+    })) = opened.command
+    else {
+        panic!("{opened:?}");
+    };
+    assert_eq!(name.as_deref(), Some("ios"));
+    assert!(workspace.is_some());
+    let bare = Cli::try_parse_from(["shoal", "demo"]).unwrap();
+    assert_eq!(
+        crate::cli::commands::group_help_path(bare.command.as_ref()),
+        Some(&["demo"][..])
+    );
+    let refused = Cli::try_parse_from(["shoal", "demo", "ios"]).err();
+    assert_eq!(
+        refused.map(|error| error.kind()),
+        Some(ErrorKind::InvalidSubcommand)
+    );
+}

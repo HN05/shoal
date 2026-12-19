@@ -21,7 +21,13 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
                 sessions::attach(&ctx, target, args.session).await
             }
         },
-        SessionsCommand::Demo(args) => demo::run(ctx, args).await,
+        SessionsCommand::Demo {
+            command: Some(command),
+            ..
+        } => demo::run(ctx, command).await,
+        SessionsCommand::Demo { command: None, .. } => {
+            unreachable!("bare shoal demo prints the group's help")
+        }
         SessionsCommand::Resume(args) => {
             // A queued restore's agent takes the slot of its entry.
             let ctx = match &args.queue_entry {

@@ -7,26 +7,6 @@ from . import _runtime
 from .types import DemoStart, Forwarding, Listing, Screen, Sent, Stopping
 
 
-def __call__(
-    name: Optional[Text] = None,
-    *,
-    workspace: Optional[Text] = None,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Forwarding:
-    return _runtime.call(
-        "demo",
-        [
-            _runtime.value("--workspace", workspace),
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-        ],
-        [name],
-        stdin=stdin,
-    )
-
-
 def ls(
     *,
     workspace: Optional[Text] = None,
@@ -41,6 +21,26 @@ def ls(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
         ],
+        stdin=stdin,
+    )
+
+
+def open(
+    name: Optional[Text] = None,
+    *,
+    workspace: Optional[Text] = None,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Forwarding:
+    return _runtime.call(
+        "demo open",
+        [
+            _runtime.value("--workspace", workspace),
+            _runtime.value("--pr", pr),
+            _runtime.value("--issue", issue),
+        ],
+        [name],
         stdin=stdin,
     )
 
@@ -139,6 +139,3 @@ def stop(
         [name],
         stdin=stdin,
     )
-
-
-_runtime.callable_module(__name__)

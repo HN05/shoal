@@ -47,6 +47,7 @@ fn showing(target: &TerminalTarget) -> Vec<String> {
         TerminalTarget::Agent { space } => vec!["attach".to_owned(), space.to_string()],
         TerminalTarget::Demo { space, name } => vec![
             "demo".to_owned(),
+            "open".to_owned(),
             name.clone(),
             "--workspace".to_owned(),
             space.to_string(),

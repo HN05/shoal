@@ -13,7 +13,7 @@ use crate::cli::{
         items::{ItemArgs, ItemWord, ItemsCommand, ViewArgs},
         lifecycle::{LifecycleCommand, RmArgs, StopArgs},
         repository::{RepoCommand, RepoMenuArgs, RepoSyncArgs, RepositoryCommand},
-        sessions::{AttachArgs, DemoArgs, SessionsCommand},
+        sessions::{AttachArgs, DemoCommand, DemoHelpArgs, DemoOpenArgs, SessionsCommand},
         space::{SpaceCommand, StatusArgs},
         space_arg::{ItemSpace, SpaceArg},
         workspace::{AdoptArgs, CdArgs, WorkspaceCommand},
@@ -225,12 +225,14 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                 })),
             }
         }
-        Row::Demo { workspace, name } => Command::Sessions(SessionsCommand::Demo(DemoArgs {
-            command: None,
-            name: Some(name),
-            workspace: Some(SpaceSelector::Id(workspace).into()),
-            by_item: ItemSpace::default(),
-        })),
+        Row::Demo { workspace, name } => Command::Sessions(SessionsCommand::Demo {
+            help: DemoHelpArgs {},
+            command: Some(DemoCommand::Open(DemoOpenArgs {
+                name: Some(name),
+                workspace: Some(SpaceSelector::Id(workspace).into()),
+                by_item: ItemSpace::default(),
+            })),
+        }),
         Row::Untracked(path) => Command::Workspace(WorkspaceCommand::Adopt(AdoptArgs {
             path,
             repository: None,

@@ -324,7 +324,7 @@ async fn a_scoped_start_tells_its_coordinator_how_to_open_the_demo() {
     run(&fixture, &execution).await;
     granted(answer.await.unwrap().unwrap());
     let opening = format!(
-        "shoal demo site --workspace {}",
+        "shoal demo open site --workspace {}",
         Selector::from(workspace.number)
     );
     let told = fixture.told(1).await;

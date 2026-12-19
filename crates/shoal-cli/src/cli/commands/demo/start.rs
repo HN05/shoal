@@ -65,7 +65,7 @@ pub(super) async fn start(
         |running| {
             let name = &running.launch.name;
             let opening = format!(
-                "shoal demo {name} --workspace {}",
+                "shoal demo open {name} --workspace {}",
                 Selector::from(workspace.number)
             );
             ctx.emit_styled(

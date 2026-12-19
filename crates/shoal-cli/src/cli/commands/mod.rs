@@ -121,6 +121,7 @@ use crate::{
         args::{
             integration::{IntegrationCommand, RpcArgs, ShellCommand, ShellRecoverArgs},
             repository::RepositoryCommand,
+            sessions::SessionsCommand,
             space::{InboxArgs, ListArgs, SpaceCommand},
         },
         context::Context,
@@ -165,6 +166,16 @@ fn menu_path(command: Option<&Command>) -> Option<&'static [&'static str]> {
         None => Some(&[]),
         Some(Command::Repository(RepositoryCommand::Repo { command: None, .. })) => Some(&["repo"]),
         Some(_) => None,
+    }
+}
+
+/// The group whose help `command` prints because it names no subcommand.
+pub(in crate::cli) fn group_help_path(
+    command: Option<&Command>,
+) -> Option<&'static [&'static str]> {
+    match command {
+        Some(Command::Sessions(SessionsCommand::Demo { command: None, .. })) => Some(&["demo"]),
+        _ => None,
     }
 }
 
@@ -214,6 +225,10 @@ pub(crate) async fn run(
     if let Some(path) = menu_path(cli.command.as_ref())
         && !Context::is_interactive(cli.json)
     {
+        print_help(path)?;
+        return Ok(0);
+    }
+    if let Some(path) = group_help_path(cli.command.as_ref()) {
         print_help(path)?;
         return Ok(0);
     }

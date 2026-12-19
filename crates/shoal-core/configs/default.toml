@@ -358,7 +358,7 @@
 # scope = "shared"
 
 # Example: a command `shoal demo start` keeps running for the user to try;
-# `preset` ("server", "web" or "simulator") says how `shoal demo` opens it.
+# `preset` ("server", "web" or "simulator") says how `shoal demo open` opens it.
 # [demos.web]
 # preset = "web"
 # cmd = ["npm", "run", "dev"]

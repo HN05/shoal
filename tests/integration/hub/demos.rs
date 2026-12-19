@@ -148,7 +148,7 @@ fn an_app_opens_a_web_demo_on_another_machine_both_ways() {
 }
 
 #[test]
-fn shoal_demo_forwards_another_machine_s_web_demo_from_a_local_port() {
+fn shoal_demo_open_forwards_another_machine_s_web_demo_from_a_local_port() {
     let hub = machine(true, "app");
     let (_laptop, space, laptop_id) = laptop_demo(&hub);
     let desk = machine(false, "app");
@@ -156,7 +156,7 @@ fn shoal_demo_forwards_another_machine_s_web_demo_from_a_local_port() {
     listed(&desk, &space, &laptop_id);
     let mut forwarding = desk
         .command()
-        .args(["--json", "demo", "site", "--workspace", &space])
+        .args(["--json", "demo", "open", "site", "--workspace", &space])
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -303,7 +303,7 @@ fn a_device_s_stream_shows_a_terminal_demo_on_another_machine_and_types_into_it(
 }
 
 #[test]
-fn shoal_demo_shows_another_machine_s_terminal_demo_in_this_terminal() {
+fn shoal_demo_open_shows_another_machine_s_terminal_demo_in_this_terminal() {
     let hub = machine(true, "app");
     let (laptop, space, laptop_id) = laptop_terminal_demo(&hub);
     let desk = machine(false, "app");
@@ -311,7 +311,7 @@ fn shoal_demo_shows_another_machine_s_terminal_demo_in_this_terminal() {
     listed(&desk, &space, &laptop_id);
     let (mut master, terminal) = pty::open();
     let mut opening = (desk.command())
-        .args(["demo", "tui", "--workspace", &space])
+        .args(["demo", "open", "tui", "--workspace", &space])
         .stdin(terminal.try_clone().unwrap())
         .stdout(terminal.try_clone().unwrap())
         .stderr(terminal.try_clone().unwrap())

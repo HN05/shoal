@@ -1,7 +1,6 @@
 use crate::cli::{
     args::sessions::{
-        DemoArgs, QueueArgs, QueueCommand, RestartArgs, RestoreArgs, SessionsCommand,
-        TriggerCommand,
+        QueueArgs, QueueCommand, RestartArgs, RestoreArgs, SessionsCommand, TriggerCommand,
     },
     commands::{demo, restart, restore, sessions},
     ui::Acting,
@@ -10,7 +9,11 @@ use crate::cli::{
 pub(super) fn acting(command: &SessionsCommand) -> Option<Acting> {
     Some(match command {
         SessionsCommand::Attach(_) => sessions::attaching(),
-        SessionsCommand::Demo(DemoArgs { command, .. }) => return demo::acting(command.as_ref()),
+        SessionsCommand::Demo {
+            command: Some(command),
+            ..
+        } => return demo::acting(command),
+        SessionsCommand::Demo { command: None, .. } => return None,
         SessionsCommand::Restore(RestoreArgs {
             checkpoint: Some(_),
             ..

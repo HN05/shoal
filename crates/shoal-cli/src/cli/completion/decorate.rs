@@ -288,9 +288,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("execution", "", "resume") => Some(Target::SavedExecutions),
         ("execution", "", "restore") => Some(Target::DiscardableExecutions),
         ("checkpoint", "", "restore" | "start" | "create" | "move") => Some(Target::Checkpoints),
-        ("name", "", "demo") | ("name", "demo", "stop" | "screen" | "send") => {
-            Some(Target::RunningDemos)
-        }
+        ("name", "demo", "open" | "stop" | "screen" | "send") => Some(Target::RunningDemos),
         ("machine" | "machines", _, _) => Some(Target::Machines),
         ("member" | "target", "network", _) => Some(Target::Machines),
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
