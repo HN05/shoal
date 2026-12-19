@@ -6,7 +6,7 @@ what it used of the machine.
 The store must have the shape this checkout reads, so run it from the
 release the machine runs, or after the machine upgraded. The machine has
 this machine's cores unless --cores says otherwise.
-Running it from two checkouts over the same copy compares a changed policy:
+scripts/replay_compare.py compares a branch with the default branch:
 
   python3 scripts/replay_queue.py ~/.local/state/shoal/state.db --memory-gib 48
   python3 scripts/replay_queue.py copy.db --memory-gib 48 --critical-gib 56 --estimates recorded

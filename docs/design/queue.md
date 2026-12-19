@@ -2149,6 +2149,12 @@ The report also gives, overall and by kind:
 
 Waits and times give their 50th and 90th percentiles and their maximum.
 
+`scripts/replay_compare.py` measures a changed policy. It replays one copy of
+a store with the default branch and with the checkout it runs in, and prints
+each metric of the two side by side with the difference. It builds the
+default branch from an export of its commit, in a target directory of its
+own.
+
 #### Pooled work across machines
 
 A replay of several machines places their pooled starts and CI jobs again,
