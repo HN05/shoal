@@ -77,7 +77,7 @@ def validate(commit):
     tested = tested_commit(commit)
     await_passed_ci(tested, required_checks(git("show", f"{tested}:{CI_WORKFLOW}")))
     check_only_versions_changed(tested)
-    check_versions_build()
+    check_version_change_formatting_and_lock()
     return tested
 
 
@@ -91,9 +91,9 @@ def check_only_versions_changed(tested):
         raise ValueError(f"the release changes more than the versions of main commit {tested}")
 
 
-def check_versions_build():
+def check_version_change_formatting_and_lock():
     run("cargo", "fmt", "--all", "--check")
-    run("env", "CARGO_BUILD_WARNINGS=deny", "cargo", "clippy", "--locked", "--all-targets")
+    run("cargo", "metadata", "--locked", "--format-version", "1", capture=True)
 
 
 def tested_commit(commit):
@@ -194,8 +194,8 @@ def prepare(requested, dry_run, automated=False):
     shoal_api(f"/repos/{repository}/pulls", {
         "title": f"Release v{version}", "base": "main", "head": branch,
         "body": f"Prepare Shoal {version}. Both Cargo versions are updated.\n\n"
-                f"CI passed on main at {tested}; formatting and Clippy pass with the new "
-                "versions.\n\n"
+                f"CI passed on main at {tested}; formatting passes and the lockfile "
+                "matches the new versions.\n\n"
                 f"After merging, run `python3 scripts/release.py publish {version}`. "
                 "Alternatively use Actions → release for the fully automated process.\n",
     })
@@ -205,7 +205,7 @@ def open_release_pr(repository, version, tested):
     return api(f"/repos/{repository}/pulls", {
         "title": f"Release v{version}", "base": "main", "head": release_branch(version),
         "body": f"Prepare Shoal {version}. CI passed on main at {tested}; "
-                "formatting and Clippy pass with the new versions. "
+                "formatting passes and the lockfile matches the new versions. "
                 "The Release workflow will merge this version change and publish it automatically.",
     })
 

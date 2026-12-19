@@ -294,7 +294,7 @@ class ReleaseTests(unittest.TestCase):
         forge.assert_called_once_with(f"/repos/HN05/shoal/commits/{'m' * 40}/status")
         versions_only.assert_called_once_with("m" * 40)
         self.assertEqual([c.args[1:3] for c in run.call_args_list],
-                         [("fmt", "--all"), ("CARGO_BUILD_WARNINGS=deny", "cargo")])
+                         [("fmt", "--all"), ("metadata", "--locked")])
 
     def test_the_current_workflow_posts_every_required_check(self):
         workflow = (release.ROOT / release.CI_WORKFLOW).read_text()

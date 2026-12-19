@@ -162,8 +162,9 @@ finishes without another version.
 
 A release runs no tests of its own. Its version commit changes only versions,
 so the workflow accepts it once `ci.yml`'s required checks passed on the
-`main` commit below it. It checks the version change with fmt and Clippy before
-it opens the PR. CI runs no checks on the release PR or on its version commit
+`main` commit below it. Before it opens the PR, it checks that the version
+change is formatted and that `Cargo.lock` matches it, which builds nothing:
+the version change cannot alter what Clippy found on that `main` commit. CI runs no checks on the release PR or on its version commit
 on `main`.
 
 Checking waits for `main`'s CI, and `main` often moves on meanwhile. The
