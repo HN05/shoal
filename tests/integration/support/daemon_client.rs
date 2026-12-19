@@ -1,10 +1,13 @@
 use serde_json::{Value, json};
 use shoal_protocol::protocol;
 use std::{
-    io::{BufRead, BufReader, ErrorKind, Read, Write},
+    io::{ErrorKind, Read, Write},
     os::unix::net::UnixStream,
     path::Path,
+    time::Duration,
 };
+
+use shoal_core::test_support::stalls::HangGuard;
 
 pub fn connect(root: &Path) -> UnixStream {
     let stream = UnixStream::connect(root.join("state/daemon.sock")).unwrap();
@@ -30,21 +33,53 @@ pub fn send_line(mut stream: &UnixStream, opening: &Value) {
     writeln!(stream, "{opening}").unwrap();
 }
 
+/// Reads byte by byte, so the stream keeps what follows the line.
 pub fn receive_line(stream: &UnixStream) -> Value {
-    let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line).unwrap();
+    let guard = HangGuard::start(super::HANG_GUARD);
+    let mut read = Vec::new();
+    let mut byte = [0];
+    while fill(stream, &mut byte, &guard) && byte[0] != b'\n' {
+        read.push(byte[0]);
+    }
+    let line = String::from_utf8_lossy(&read);
     serde_json::from_str(&line).unwrap_or_else(|error| panic!("daemon response {line:?}: {error}"))
 }
 
-pub fn read_frame(mut stream: &UnixStream) -> Option<Vec<u8>> {
+pub fn read_frame(stream: &UnixStream) -> Option<Vec<u8>> {
+    let guard = HangGuard::start(super::HANG_GUARD);
     let mut length = [0; 4];
-    match stream.read_exact(&mut length) {
-        Err(error) if error.kind() == ErrorKind::UnexpectedEof => return None,
-        read => read.unwrap(),
+    if !fill(stream, &mut length, &guard) {
+        return None;
     }
     let mut payload = vec![0; u32::from_be_bytes(length) as usize];
-    stream.read_exact(&mut payload).unwrap();
+    assert!(
+        fill(stream, &mut payload, &guard),
+        "the connection closed within a frame"
+    );
     Some(payload)
+}
+
+/// Fills `buffer` unless the stream ends first, reading again after each read
+/// timeout until `guard` expires.
+fn fill(mut stream: &UnixStream, buffer: &mut [u8], guard: &HangGuard) -> bool {
+    let mut filled = 0;
+    while filled < buffer.len() {
+        let wait = guard.remaining().max(Duration::from_millis(1));
+        // macOS refuses socket options once the peer has shut the connection
+        // down, and the read then reports the end.
+        let _ = stream.set_read_timeout(Some(wait));
+        match stream.read(&mut buffer[filled..]) {
+            Ok(0) => return false,
+            Ok(count) => filled += count,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                ) && !guard.expired() => {}
+            Err(error) => panic!("read a frame: {error}"),
+        }
+    }
+    true
 }
 
 pub fn exchange(root: &Path, request: &Value) -> Value {

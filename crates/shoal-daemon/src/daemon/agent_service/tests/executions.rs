@@ -44,7 +44,7 @@ pub(super) async fn fixture(hook: &str) -> (tempfile::TempDir, Arc<Manager>, Wor
 }
 
 pub(super) async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
+    shoal_core::test_support::stalls::within(Duration::from_secs(60), future)
         .await
         .expect("execution operation timed out")
 }

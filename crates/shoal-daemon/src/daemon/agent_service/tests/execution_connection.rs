@@ -15,7 +15,7 @@ use tokio::io::BufReader;
 use tokio::net::UnixStream;
 
 async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(std::time::Duration::from_secs(60), future)
+    shoal_core::test_support::stalls::within(std::time::Duration::from_secs(60), future)
         .await
         .expect("execution connection stalled")
 }

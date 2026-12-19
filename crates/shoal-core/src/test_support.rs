@@ -18,6 +18,7 @@ pub mod ports;
 pub mod properties;
 pub mod replay;
 mod repositories;
+pub mod stalls;
 pub mod subvolumes;
 #[cfg(test)]
 mod tests;

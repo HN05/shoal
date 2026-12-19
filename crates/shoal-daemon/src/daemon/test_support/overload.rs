@@ -11,12 +11,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::{net::UnixListener, task::JoinSet, time::timeout};
+use tokio::{net::UnixListener, task::JoinSet};
 
 use super::{install_test_script, manager, repository};
 use crate::daemon::{Manager, Server, connections, notifications::AlertKind, serve, store};
 use crate::execution::recovery::Record;
 use crate::model::Execution;
+use shoal_core::test_support::stalls;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -27,9 +28,9 @@ use shoal_protocol::space_names::SpaceSelector;
 pub fn bounded<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
     let caller = std::panic::Location::caller();
     async move {
-        timeout(Duration::from_secs(60), future)
+        stalls::within(Duration::from_secs(60), future)
             .await
-            .unwrap_or_else(|_| panic!("overload exchange at {caller} timed out"))
+            .unwrap_or_else(|| panic!("overload exchange at {caller} timed out"))
     }
 }
 

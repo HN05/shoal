@@ -1,7 +1,6 @@
-use std::{
-    thread,
-    time::{Duration, Instant},
-};
+use std::{thread, time::Duration};
+
+use shoal_core::test_support::stalls::HangGuard;
 
 pub fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     wait_for(what, || done().then_some(()));
@@ -16,13 +15,13 @@ pub fn try_wait_for<T>(poll: impl FnMut() -> Option<T>) -> Option<T> {
 }
 
 pub fn try_wait_within<T>(limit: Duration, mut poll: impl FnMut() -> Option<T>) -> Option<T> {
-    let deadline = Instant::now() + limit;
+    let guard = HangGuard::start(limit);
     let mut pause = FIRST_PAUSE;
     loop {
         if let Some(value) = poll() {
             return Some(value);
         }
-        if Instant::now() >= deadline {
+        if guard.expired() {
             return None;
         }
         thread::sleep(pause);

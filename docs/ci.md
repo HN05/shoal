@@ -148,6 +148,12 @@ The test fixtures' daemons commit SQLite with fsync under `TMPDIR`, which Shoal
 puts in the repository directory. Where that disk stalls on fsync, the
 machine's local config sets `TMPDIR` in `[env]` to a tmpfs.
 
+A stalled disk or memory pressure can hold every process on a runner for
+minutes. The integration tests' and the daemon tests' shared hang guards leave
+that time out, so a stall delays them but fails no test. `shoal-core`'s
+`test_support::stalls` detects stalls with a probe under `TMPDIR`. A test that
+hangs while the machine keeps up still fails at its guard's limit.
+
 Each job runs in a workspace at its commit that starts from the `cargo`
 preset's seed build of `main`. It has no checkout step and rebuilds only what
 its commit changed. Keep settings that change Cargo's fingerprints out of the

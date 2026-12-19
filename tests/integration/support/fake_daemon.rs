@@ -1,4 +1,5 @@
 use serde_json::Value;
+use shoal_core::test_support::stalls;
 use shoal_protocol::protocol;
 use std::{
     io::Write,
@@ -62,14 +63,14 @@ pub fn answer(stream: UnixStream, f: impl FnOnce(&Value) -> Value) -> Value {
 }
 
 pub async fn read_request_async(stream: &mut tokio::net::UnixStream) -> Value {
-    tokio::time::timeout(HANG_GUARD, protocol::read(stream))
+    stalls::within(HANG_GUARD, protocol::read(stream))
         .await
         .expect("missing fake daemon request")
         .unwrap()
 }
 
 pub async fn write_reply_async(stream: &mut tokio::net::UnixStream, request: &Value, reply: Value) {
-    tokio::time::timeout(HANG_GUARD, stream.write_all(&frame(request, reply)))
+    stalls::within(HANG_GUARD, stream.write_all(&frame(request, reply)))
         .await
         .expect("fake daemon reply stalled")
         .unwrap();

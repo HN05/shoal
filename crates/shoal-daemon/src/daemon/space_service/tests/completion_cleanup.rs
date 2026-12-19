@@ -31,9 +31,9 @@ async fn fixture() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
 fn bounded<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
     let caller = std::panic::Location::caller();
     async move {
-        tokio::time::timeout(std::time::Duration::from_secs(60), future)
+        shoal_core::test_support::stalls::within(std::time::Duration::from_secs(60), future)
             .await
-            .unwrap_or_else(|_| panic!("cleanup test timed out at {caller}"))
+            .unwrap_or_else(|| panic!("cleanup test timed out at {caller}"))
     }
 }
 

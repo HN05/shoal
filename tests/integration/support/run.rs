@@ -4,8 +4,10 @@ use std::{
     process::{Child, Command, Output, Stdio},
     sync::{Arc, Mutex, PoisonError, mpsc},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
+
+use shoal_core::test_support::stalls::HangGuard;
 
 #[track_caller]
 pub fn output(command: &mut Command) -> Output {
@@ -48,11 +50,11 @@ fn run(command: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::Resu
         .stderr(Stdio::piped())
         .spawn()?;
     feed(child.stdin.take(), input);
-    let deadline = Instant::now() + limit;
+    let guard = HangGuard::start(limit);
     let (closing, closed) = mpsc::channel();
     let stdout = Pipe::drain(child.stdout.take(), closing.clone());
     let stderr = Pipe::drain(child.stderr.take(), closing);
-    let status = ended(&mut child, &closed, deadline);
+    let status = ended(&mut child, &closed, &guard);
     let Some(status) = status else {
         let _ = child.kill();
         let _ = child.wait();
@@ -90,18 +92,21 @@ fn feed(stdin: Option<impl Write + Send + 'static>, input: Option<&[u8]>) {
 fn ended(
     child: &mut Child,
     closed: &mpsc::Receiver<()>,
-    deadline: Instant,
+    guard: &HangGuard,
 ) -> Option<io::Result<std::process::ExitStatus>> {
-    for _ in 0..2 {
-        closed
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .ok()?;
+    let mut open = 2;
+    while open > 0 {
+        match closed.recv_timeout(guard.remaining()) {
+            Ok(()) => open -= 1,
+            Err(mpsc::RecvTimeoutError::Timeout) if !guard.expired() => {}
+            Err(_) => return None,
+        }
     }
     loop {
         if let Some(status) = child.try_wait().transpose() {
             return Some(status);
         }
-        if Instant::now() >= deadline {
+        if guard.expired() {
             return None;
         }
         thread::sleep(Duration::from_millis(1));

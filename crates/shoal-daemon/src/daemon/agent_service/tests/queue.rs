@@ -218,7 +218,7 @@ pub(crate) async fn connected_agent(
 
 /// A hang guard, not a deadline: the awaited step is already admitted.
 pub(super) async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
+    shoal_core::test_support::stalls::within(Duration::from_secs(60), future)
         .await
         .expect("queue step hung")
 }
