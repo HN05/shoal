@@ -324,13 +324,17 @@ shoal view review             # The latest review in full
 
 Agents' Python, and a shell that loads `shoal shell init`, can
 `import shoal`: each command is a function that returns typed values.
+`shoal.rpc` calls Shoal's public API over one session instead, and the
+commands it covers, such as `send`, have moved there.
 
 ```python
 import shoal
+from shoal import rpc
+from shoal.rpc.types import RecipientsSpace
 
 for space in shoal.list():
     print(space.number, space.name)
-shoal.send("hello", space=12)
+rpc.alerts.send(text="hello", to=RecipientsSpace(space="s12"))
 ```
 
 `shoal python path` prints the directory to put on `PYTHONPATH` elsewhere.

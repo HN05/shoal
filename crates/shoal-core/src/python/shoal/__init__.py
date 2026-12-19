@@ -21,7 +21,6 @@ from .types import (
     CommandDefinition,
     ConflictCheck,
     Created,
-    Delivered,
     Directory,
     Done2,
     EditDiff,
@@ -818,53 +817,6 @@ def run(
         separated=False,
         stdin=stdin,
         passthrough=_runtime.given(name) or _runtime.given(args),
-    )
-
-
-def send(
-    *args: Text,
-    body_file: Optional[PathArg] = None,
-    in_chat: bool = False,
-    attach: Optional[List[Text]] = None,
-    space: Optional[Text] = None,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    all: bool = False,
-    repo: Optional[Union[bool, Text]] = None,
-    ui: Optional[PathArg] = None,
-    choice: Optional[List[Text]] = None,
-    recommend: Optional[Text] = None,
-    reason: Optional[Text] = None,
-    action: Optional[Text] = None,
-    value: Optional[List[Text]] = None,
-    code: Optional[List[Text]] = None,
-    edits: Optional[List[Text]] = None,
-    wait: bool = False,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Delivered:
-    return _runtime.call(
-        "send",
-        [
-            _runtime.value("--body-file", body_file),
-            _runtime.switch("--in-chat", in_chat),
-            _runtime.value("--attach", attach),
-            _runtime.value("--space", space),
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-            _runtime.switch("--all", all),
-            _runtime.optional_value("--repo", repo),
-            _runtime.value("--ui", ui),
-            _runtime.value("--choice", choice),
-            _runtime.value("--recommend", recommend),
-            _runtime.value("--reason", reason),
-            _runtime.value("--action", action),
-            _runtime.value("--value", value),
-            _runtime.value("--code", code),
-            _runtime.delimited("--edits", edits, ","),
-            _runtime.switch("--wait", wait),
-        ],
-        [*args],
-        stdin=stdin,
     )
 
 

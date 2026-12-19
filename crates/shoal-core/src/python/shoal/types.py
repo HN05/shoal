@@ -569,24 +569,6 @@ class ChainedMode:
 
 
 @dataclass(frozen=True)
-class ChatMarkAlert:
-    kind: Literal["alert"]
-    to: MarkedRecipients
-
-
-@dataclass(frozen=True)
-class ChatMarkPost:
-    kind: Literal["post"]
-    thread: ItemNumber
-
-
-@dataclass(frozen=True)
-class ChatMarked:
-    mark: ChatMark
-    replaced: Optional[ChatMark] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
 class CheckLog:
     url: str
     name: str
@@ -1039,11 +1021,6 @@ class CleanupReasonUnpushed:
 @dataclass(frozen=True)
 class CleanupReasonWaitingThread:
     reason: Literal["waiting_thread"]
-
-
-@dataclass(frozen=True)
-class Cleared:
-    cleared: int
 
 
 @dataclass(frozen=True)
@@ -5142,35 +5119,6 @@ class MarkedAlert:
 
 
 @dataclass(frozen=True)
-class MarkedRecipientsAll:
-    kind: Literal["all"]
-    repository: Optional[str] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class MarkedRecipientsCoordinator:
-    kind: Literal["coordinator"]
-    space: Recipient
-
-
-@dataclass(frozen=True)
-class MarkedRecipientsCoordinatorOnAnotherMachine:
-    kind: Literal["coordinator_on_another_machine"]
-
-
-@dataclass(frozen=True)
-class MarkedRecipientsSpace:
-    kind: Literal["space"]
-    space: Recipient
-    machine: Optional[str] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class MarkedRecipientsUser:
-    kind: Literal["user"]
-
-
-@dataclass(frozen=True)
 class Member:
     id: MemberId
     number: MemberNumber
@@ -6119,14 +6067,6 @@ class Queues:
 
 
 @dataclass(frozen=True)
-class ReachedSpace:
-    number: SpaceNumber
-    id: SpaceId
-    name: SpaceName
-    worktree: bool
-
-
-@dataclass(frozen=True)
 class Reaction:
     content: str
     count: int
@@ -6136,13 +6076,6 @@ class Reaction:
 @dataclass(frozen=True)
 class Reads:
     reader: Space2
-
-
-@dataclass(frozen=True)
-class Recipient:
-    number: SpaceNumber
-    id: SpaceId
-    name: SpaceName
 
 
 @dataclass(frozen=True)
@@ -6206,15 +6139,6 @@ class Refreshed:
     to: CommitId
     up_to_date: bool
     setup: bool
-
-
-@dataclass(frozen=True)
-class RefusedSpace:
-    number: SpaceNumber
-    id: SpaceId
-    name: SpaceName
-    worktree: bool
-    error: str
 
 
 @dataclass(frozen=True)
@@ -6972,17 +6896,6 @@ class SelectedMachine:
 @dataclass(frozen=True)
 class Sent:
     sent: bool
-
-
-@dataclass(frozen=True)
-class Sent2:
-    alerts: Optional[List[int]] = _runtime.field(absent=None)
-    user: Optional[bool] = _runtime.field(absent=None)
-    passed_up: Optional[bool] = _runtime.field(absent=None)
-    now: List[ReachedSpace]
-    on_start: List[ReachedSpace]
-    without_agent: Optional[List[ReachedSpace]] = _runtime.field(absent=None)
-    refused: Optional[List[RefusedSpace]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -8709,7 +8622,6 @@ Catalogs = Union[
     Catalog2,
     SecretCatalog,
 ]
-ChatMark = Union[ChatMarkPost, ChatMarkAlert]
 CheckState = Literal[
     "pending",
     "queued",
@@ -8859,7 +8771,6 @@ Decision = Union[
     DecisionCaller,
 ]
 DecisionStatus = Literal["pending", "approved", "denied", "outdated", "withdrawn"]
-Delivered = Union[Sent2, ChatMarked, Thread]
 DemoStart = Union[Running2, NotAcquired]
 Dependency = Literal["blocked", "parent", "thread", "stacked", "lease", "serves"]
 DeviceGrant = Literal["user"]
@@ -9235,13 +9146,6 @@ LogEntry = Union[
 ]
 ListingOfNullable_LogEntry = Union[ListingOfNullable_LogEntryVariant1, Optional[LogEntry]]
 MadeFor = Union[MadeForRef, MadeForPr]
-MarkedRecipients = Union[
-    MarkedRecipientsUser,
-    MarkedRecipientsCoordinator,
-    MarkedRecipientsCoordinatorOnAnotherMachine,
-    MarkedRecipientsSpace,
-    MarkedRecipientsAll,
-]
 Measured = Union[Literal["machine"], Literal["work"]]
 MemberId = str
 MemberNumber = int

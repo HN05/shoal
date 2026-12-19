@@ -7,6 +7,8 @@ use serde_json::Value;
 
 /// Each superseded command's path, with the public methods that replace it.
 pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
+    (&["alert", "clear"], &["shoal/alerts/clear"]),
+    (&["alert", "withdraw"], &["shoal/alerts/withdraw"]),
     (
         &["approvals"],
         &[
@@ -22,6 +24,14 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["edits"], &["shoal/edits/list"]),
     (&["edits", "claim"], &["shoal/edits/claim"]),
     (&["edits", "unclaim"], &["shoal/edits/unclaim"]),
+    (
+        &["send"],
+        &[
+            "shoal/alerts/send",
+            "shoal/threads/post",
+            "shoal/threads/await_post",
+        ],
+    ),
     (&["thread", "add"], &["shoal/threads/add_edits"]),
     (&["thread", "forward"], &["shoal/threads/forward"]),
     (&["thread", "invite"], &["shoal/threads/invite"]),
