@@ -48,10 +48,10 @@ pub struct Code {
     begun: bool,
     /// The worker's report of the step of the state it names.
     report: Option<(PullOpeningState, PullOpeningEvent)>,
-    held: bool,
+    push_needs_approval: bool,
     pushed: bool,
     prs: i64,
-    proposed: bool,
+    push_proposed: bool,
 }
 
 impl Default for Code {
@@ -63,10 +63,10 @@ impl Default for Code {
             working: false,
             begun: false,
             report: None,
-            held: false,
+            push_needs_approval: false,
             pushed: false,
             prs: 0,
-            proposed: false,
+            push_proposed: false,
         }
     }
 }
@@ -124,7 +124,7 @@ fn begin(code: &mut Code, picks: &Picks) -> Result<()> {
     *code = Code {
         state: Some(decide::FIRST),
         working: true,
-        held: picks.get("isHeld")?,
+        push_needs_approval: picks.get("needsApproval")?,
         ..Code::default()
     };
     Ok(())
@@ -136,13 +136,15 @@ fn worker_begins(code: &mut Code, _: &Picks) -> Result<()> {
 }
 
 fn branch_pushed(code: &mut Code, _: &Picks) -> Result<()> {
-    code.pushed |= !code.held;
-    code.took(PullOpeningEvent::Pushed { held: code.held })
+    code.pushed |= !code.push_needs_approval;
+    code.took(PullOpeningEvent::Pushed {
+        held: code.push_needs_approval,
+    })
 }
 
 fn pr_opened(code: &mut Code, _: &Picks) -> Result<()> {
     match code.record.push_held {
-        true => code.proposed = true,
+        true => code.push_proposed = true,
         false => code.prs = code.prs.max(1),
     }
     code.took(PullOpeningEvent::Opened { outcome: opened() })
@@ -204,10 +206,10 @@ fn observe(code: &Code) -> Spec {
         begun: code.begun,
         report,
         reported_at,
-        held: code.held,
+        push_needs_approval: code.push_needs_approval,
         pushed: code.pushed,
         prs: code.prs,
-        proposed: code.proposed,
+        push_proposed: code.push_proposed,
     }
 }
 

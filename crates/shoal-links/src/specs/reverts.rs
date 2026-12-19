@@ -60,7 +60,7 @@ pub struct Code {
     commits: i64,
     prs: i64,
     done: bool,
-    asked: i64,
+    forge_revert_requests: i64,
 }
 
 impl Default for Code {
@@ -75,7 +75,7 @@ impl Default for Code {
             commits: 0,
             prs: 0,
             done: false,
-            asked: 0,
+            forge_revert_requests: 0,
         }
     }
 }
@@ -140,7 +140,7 @@ fn begin(code: &mut Code, picks: &Picks) -> Result<()> {
 }
 
 fn forge_reverts(code: &mut Code, _: &Picks) -> Result<()> {
-    code.asked += 1;
+    code.forge_revert_requests += 1;
     code.prs += 1;
     code.took(RevertEvent::Opened { outcome: opened() })
 }
@@ -250,12 +250,12 @@ fn observe(code: &Code) -> Spec {
         working: code.working,
         report,
         reported_at,
-        git: code.record.git.is_some(),
+        reverts_with_git: code.record.git.is_some(),
         workspaces: code.workspaces,
         commits: code.commits,
         prs: code.prs,
         done: code.done,
-        asked: code.asked,
+        forge_revert_requests: code.forge_revert_requests,
     }
 }
 
