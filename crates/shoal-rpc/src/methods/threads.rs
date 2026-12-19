@@ -3,6 +3,7 @@ use serde::Deserialize;
 use shoal_client::{connection::Daemon, threads};
 use shoal_protocol::{
     code::NewCodeRef,
+    files::NewFile,
     item_numbers::ItemNumber,
     protocol::ErrorCode,
     reviews::Severity,
@@ -14,7 +15,7 @@ use shoal_protocol::{
     },
 };
 
-use super::selectors::ThreadSelector;
+use super::selectors::{EditSelector, ThreadSelector};
 
 pub mod following;
 pub mod roles;
@@ -23,6 +24,7 @@ use crate::{
     current,
     declaration::{Declaration, Effect, Method},
     failures::{Refused, SessionCode},
+    files,
     session::Context,
 };
 
@@ -157,9 +159,9 @@ impl Method for Open {
     }
 }
 
-/// Post in a thread: text, and optionally the code it points at, a surface
-/// for the other side to answer, or an answer to the other side's latest
-/// surface.
+/// Post in a thread: text, and optionally the code, edits and files it
+/// points at, a surface for the other side to answer, or an answer to the
+/// other side's latest surface.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Post {
@@ -167,8 +169,16 @@ pub struct Post {
     pub text: String,
     #[serde(default)]
     pub code: Vec<NewCodeRef>,
+    /// Files attached by path, a relative one from the client's working
+    /// directory.
     #[serde(default)]
-    pub ui: Option<Surface>,
+    pub attach: Vec<NewFile>,
+    /// The edits the post points at; a bare number names one of the
+    /// caller's own space.
+    #[serde(default)]
+    pub edits: Vec<EditSelector>,
+    #[serde(default)]
+    pub offer: Option<Offer>,
     #[serde(default)]
     pub answer: Option<Answer>,
     /// The space the caller posts as, for a caller without a scope.
@@ -192,10 +202,11 @@ impl Method for Post {
     ) -> anyhow::Result<Thread> {
         let post = NewPost {
             text: self.text,
-            ui: self.ui,
+            ui: self.offer.map(Surface::from),
             answer: self.answer,
         };
-        let (attachments, edits) = (Vec::new(), Vec::new());
+        let attachments = files::attached(context, self.attach)?;
+        let edits = self.edits.into_iter().map(|edit| edit.0).collect();
         let thread = self.thread.0;
         let from = current::optional_space(context, self.from).await?;
         let daemon = &context.daemon;
@@ -210,6 +221,36 @@ impl Method for Post {
             from,
         )
         .await
+    }
+}
+
+/// What a post offers the other side to answer.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Offer {
+    /// An A2UI surface.
+    Surface { surface: Surface },
+    /// One button for each choice, numbered from 1, marking the one
+    /// `recommend` names by its number or text, for `reason`.
+    Choices {
+        choices: Vec<String>,
+        #[serde(default)]
+        recommend: Option<String>,
+        #[serde(default)]
+        reason: Option<String>,
+    },
+}
+
+impl From<Offer> for Surface {
+    fn from(offer: Offer) -> Self {
+        match offer {
+            Offer::Surface { surface } => surface,
+            Offer::Choices {
+                choices,
+                recommend,
+                reason,
+            } => Surface::choices(&choices, recommend.as_deref(), reason.as_deref()),
+        }
     }
 }
 
@@ -357,3 +398,6 @@ fn full(selector: ThreadSelector) -> anyhow::Result<ItemNumber> {
         .into()),
     }
 }
+
+#[cfg(test)]
+mod tests;

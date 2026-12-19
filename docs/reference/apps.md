@@ -94,7 +94,7 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/threads/inbox` | Read the threads that wait for the user |
 | `shoal/threads/show` | Read a thread with its posts and edits |
 | `shoal/threads/open` | Open a thread, such as a request on code |
-| `shoal/threads/post` | Post in a thread, with code, a surface or an answer |
+| `shoal/threads/post` | Post in a thread, with code, edits, files, choices, a surface or an answer |
 | `shoal/threads/resolve` | Resolve a thread |
 | `shoal/threads/await_post` | Wait for the other side's next post |
 | `shoal/threads/reopen` | Reopen a resolved thread |

@@ -7456,6 +7456,21 @@
         ],
         "type": "object"
       },
+      "NewFile": {
+        "description": "A file to attach, by absolute path.",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "NewIssue": {
         "properties": {
           "assignees": {
@@ -7560,6 +7575,58 @@
           "attachments"
         ],
         "type": "object"
+      },
+      "Offer": {
+        "description": "What a post offers the other side to answer.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "An A2UI surface.",
+            "properties": {
+              "kind": {
+                "const": "surface",
+                "type": "string"
+              },
+              "surface": {
+                "$ref": "#/components/schemas/Surface"
+              }
+            },
+            "required": [
+              "kind",
+              "surface"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "One button for each choice, numbered from 1, marking the one\n`recommend` names by its number or text, for `reason`.",
+            "properties": {
+              "choices": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "choices",
+                "type": "string"
+              },
+              "reason": {
+                "default": null,
+                "type": "string"
+              },
+              "recommend": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "choices"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "OomBackoff": {
         "properties": {
@@ -12870,7 +12937,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.7"
+    "version": "0.8"
   },
   "methods": [
     {
@@ -13496,7 +13563,7 @@
       "x-shoal-target": "to"
     },
     {
-      "description": "Post in a thread: text, and optionally the code it points at, a surface\nfor the other side to answer, or an answer to the other side's latest\nsurface.",
+      "description": "Post in a thread: text, and optionally the code, edits and files it\npoints at, a surface for the other side to answer, or an answer to the\nother side's latest surface.",
       "errors": [
         {
           "code": 1,
@@ -13533,12 +13600,37 @@
           }
         },
         {
+          "description": "Files attached by path, a relative one from the client's working\ndirectory.",
+          "name": "attach",
+          "required": false,
+          "schema": {
+            "default": [],
+            "description": "Files attached by path, a relative one from the client's working\ndirectory.",
+            "items": {
+              "$ref": "#/components/schemas/NewFile"
+            },
+            "type": "array"
+          }
+        },
+        {
           "name": "code",
           "required": false,
           "schema": {
             "default": [],
             "items": {
               "$ref": "#/components/schemas/NewCodeRef"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "The edits the post points at; a bare number names one of the\ncaller's own space.",
+          "name": "edits",
+          "required": false,
+          "schema": {
+            "description": "The edits the post points at; a bare number names one of the\ncaller's own space.",
+            "items": {
+              "$ref": "#/components/schemas/EditSelector"
             },
             "type": "array"
           }
@@ -13558,15 +13650,14 @@
           }
         },
         {
-          "name": "ui",
+          "name": "offer",
           "required": false,
           "schema": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/Surface"
+                "$ref": "#/components/schemas/Offer"
               }
-            ],
-            "default": null
+            ]
           }
         }
       ],

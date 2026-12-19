@@ -832,6 +832,11 @@ class NativePressure(str, enum.Enum):
     CRITICAL = "critical"
 
 
+class OfferKind(str, enum.Enum):
+    SURFACE = "surface"
+    CHOICES = "choices"
+
+
 class Opening(str, enum.Enum):
     DENY = "deny"
     PROPOSE = "propose"
@@ -4967,6 +4972,13 @@ class NewCodeRef:
 
 
 @dataclasses.dataclass(frozen=True)
+class NewFile:
+    """A file to attach, by absolute path."""
+    path: str
+    title: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
 class NewIssue:
     assignees: List[str]
     attachments: List[Attachment]
@@ -4989,6 +5001,22 @@ class NewPull:
     title: str
     head_repository: Optional[str] = None
     milestone: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class OfferChoices:
+    _tag = ("kind", "choices")
+    choices: List[str]
+    kind: Literal["choices"] = "choices"
+    reason: Optional[str] = None
+    recommend: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class OfferSurface:
+    _tag = ("kind", "surface")
+    surface: Surface
+    kind: Literal["surface"] = "surface"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6855,6 +6883,7 @@ MadeFor = Union[MadeForRef, MadeForPr]
 MemberId = str
 MemberNumber = int
 MilestoneChange = Union[MilestoneChange1, MilestoneChangeSet]
+Offer = Union[OfferSurface, OfferChoices]
 Percent = float
 PreparationWait = Union[PreparationWaitBlockers, PreparationWaitBase, PreparationWaitCopy, PreparationWaitDisk, PreparationWaitStopped]
 Presence = Union[PresencePreparing, PresenceReady, PresenceStopping, PresenceUpdating, PresenceReconciling, PresenceRestoring, PresenceRemoving, PresenceFailed, PresenceMoving]
