@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # ci.yml's crates job's settings, so the /ci-target slots serve both.
+  # ci.yml's crates job's settings, so the target directory slots serve both.
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
@@ -22,14 +22,13 @@ jobs:
   publish:
     outputs:
       tag: ${{ steps.publish.outputs.tag }}
-    runs-on: [docker, linux-amd64]
+    # A `shoal` job's steps may not push, and this one builds nothing.
+    runs-on: docker
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     defaults:
       run:
         shell: bash
-    env:
-      CARGO_TARGET_DIR: /ci-target
     steps:
       - name: Check configuration
         env:
@@ -70,9 +69,6 @@ jobs:
           export GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           unset TOKEN
           cd source
-          # release.py runs Clippy in /ci-target.
-          . .forgejo/scripts/lock-target-dir.sh
-          cargo clean --workspace
           if [ -n "$REQUESTED_VERSION" ]; then
             python3 scripts/release.py run "$REQUESTED_VERSION"
           else
@@ -159,49 +155,44 @@ jobs:
 
   linux-binaries:
     needs: publish
-    runs-on: [docker, linux-amd64]
-    container:
-      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    # A Mac builds the Linux binaries too.
+    runs-on: shoal
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
-      CARGO_TARGET_DIR: /ci-target
       RELEASE_TAG: ${{ needs.publish.outputs.tag }}
     steps:
+      # The workspace is at the workflow commit, so resuming an older tag
+      # needs no helper there.
       - name: Check out release
         env:
           FORGEJO_SERVER: ${{ github.server_url }}
           REPOSITORY: ${{ github.repository }}
-          WORKFLOW_SHA: ${{ github.sha }}
-        # Load from the workflow commit so resuming older tags needs no helper there.
         run: |
           set -eu
-          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/checkout-release.sh" -o checkout-release.sh
-          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
-          sh checkout-release.sh
-          for helper in build-release.sh release-targets.txt; do
-            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/$helper" -o "$helper"
-            chmod +x "$helper"
-          done
-          for helper in publish-assets.py release_metadata.py release_notes.py; do
-            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/$helper" -o "source/scripts/$helper"
-          done
+          PYTHONPATH=scripts sh .forgejo/scripts/checkout-release.sh
+          cp scripts/publish-assets.py scripts/release_metadata.py scripts/release_notes.py source/scripts/
       # One step, so the Linux targets share one slot's host build scripts and
       # proc macros.
-      - name: Build release binaries (holding a /ci-target slot)
+      - name: Build release binaries (holding a target directory slot)
         run: |
           set -euo pipefail
           cd source
+          . ../.forgejo/scripts/ci-toolchain.sh
+          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
           . .forgejo/scripts/lock-target-dir.sh
           mkdir -p dist
           while read -r target platform os _arch <&3; do
             [ "$os" = linux ] || continue
-            ../build-release.sh "$target" 3<&-
+            ../.forgejo/scripts/build-release.sh "$target" 3<&-
             for binary in shoal quay; do
               cp "$CARGO_TARGET_DIR/$target/release/$binary" "dist/$binary-$RELEASE_TAG-$platform"
             done
-          done 3< ../release-targets.txt
+          done 3< ../.forgejo/scripts/release-targets.txt
       - name: Add the public API's OpenRPC document
         run: cp source/crates/shoal-rpc/openrpc.json source/dist/openrpc.json
       - name: Attach to the Forgejo release

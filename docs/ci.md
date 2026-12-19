@@ -137,8 +137,9 @@ The release workflow's PR and version commit skip the checks, as
 
 ## Shoal runners
 
-Every job of `ci.yml` that builds the workspace runs on Shoal runners. A Shoal
-runner is any Linux or macOS machine whose Shoal has `runner.enabled` for this
+Every job that builds the workspace runs on Shoal runners, except the
+release's macOS jobs on [the Mac runner](#the-mac-runner). A Shoal runner is
+any Linux or macOS machine whose Shoal has `runner.enabled` for this
 repository, such as `desktop`, `devmini` or `laptop`. No such job asks for
 Docker or a particular machine. Only `musl-tests` asks for Linux, and the
 `macos` job for macOS.
@@ -153,7 +154,9 @@ that time out, so a stall delays them but fails no test. `shoal-core`'s
 `test_support::stalls` detects stalls with a probe under `TMPDIR`. A test that
 hangs while the machine keeps up still fails at its guard's limit.
 
-Each job runs in a workspace at its commit, with no checkout step.
+Each job runs in a workspace at its commit, with no checkout step. A release
+job whose release commit differs from the workspace's checks that commit out
+in the workspace.
 
 ### Jobs that start from the seed
 
@@ -174,10 +177,11 @@ They build with the machine's own Rust, which needs:
 
 ### Jobs that build in target directory slots
 
-`ci.yml`'s `crates`, `musl-tests` and `spec (fresh traces)` jobs build with
-feature sets or targets the seed lacks. They build with the toolchain that
-`.forgejo/scripts/ci-toolchain.sh` installs in `~/ci/shoal` on a job's first
-use, apart from the machine's own Rust:
+`ci.yml`'s `crates`, `musl-tests` and `spec (fresh traces)` jobs,
+`release.yml`'s `linux-binaries` job and `release-build.yml`'s `linux` job
+build with feature sets, targets or profiles the seed lacks. They
+build with the toolchain that `.forgejo/scripts/ci-toolchain.sh` installs in
+`~/ci/shoal` on a job's first use, apart from the machine's own Rust:
 
 - Rust at `rust-version`, with Clippy, rustfmt, the Linux musl targets of
   `.forgejo/scripts/release-targets.txt`, `wasm32-unknown-unknown` and, on a
@@ -211,16 +215,12 @@ and debuginfo off alike, so their units match.
 
 Light jobs that build nothing of the workspace run with `runs-on: docker`:
 `gate`, `undraft`, `scripts`, `spec (quint)`, `deps.yml`'s job and
-`release.yml`'s `update-tap`, `checksums` and `github-release`. Any Docker
+`release.yml`'s `publish`, `update-tap`, `checksums` and `github-release`.
+`publish` pushes the release, which the steps of a `runs-on: shoal` job may
+not do. Any Docker
 runner takes them, the standalone Forgejo runner on Proxmox or a
 [Shoal runner with a container runtime](reference/ci.md#container-jobs).
 None of them needs a host mount.
-
-The release's `publish` and `linux-binaries` jobs and `release-build.yml`'s
-`linux` job still build in the image with `runs-on: [docker, linux-amd64]`.
-Only the Proxmox runner advertises both labels, and it mounts the Cargo
-caches and `/ci-target` for them, whose slots `lock-target-dir.sh` manages
-as above.
 
 Docker jobs use the image built from
 `.forgejo/ci-image/Containerfile`,
@@ -316,12 +316,12 @@ same Rust as the image and `ci-toolchain.sh`.
 
 ## Where each platform builds
 
-Each platform's release binaries build on that platform. `release.yml` builds
-the Linux targets on the Docker runner, statically against musl with Zig, and
-the macOS targets on the Mac runner with Apple's toolchain, which also signs
-them. `.forgejo/scripts/build-release.sh` refuses a target on any other
-platform, and a binary that kept its symbols, since rustc only warns when it
-cannot strip one.
+`release.yml` builds the Linux targets on any Shoal runner, Linux or Mac,
+statically against musl with Zig. It builds the macOS targets on the
+[Mac runner](#the-mac-runner) with Apple's toolchain, which also signs them,
+since linking for macOS needs Apple's SDK. `.forgejo/scripts/build-release.sh`
+refuses a macOS target off a Mac, and a binary that kept its symbols, since
+rustc only warns when it cannot strip one.
 
 ## The Mac runner
 
@@ -347,8 +347,8 @@ None of these is a required check.
   every workspace member. Findings do not fail it; a tool that could not run
   does.
 - `release-build.yml` runs only on `shoal ci run release-build.yml --branch
-  <branch>`, and builds every release target there, each on its own
-  platform.
+  <branch>`, and builds every release target there, as [where each platform
+  builds](#where-each-platform-builds) says.
 - `flaky.yml` runs `cargo nextest run` repeatedly on `main` every night, and on
   `shoal ci run flaky.yml --branch main`. It rewrites the evergreen `Flaky test
   report` issue with every test that failed, and a failure fails the run. The

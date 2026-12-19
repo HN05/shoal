@@ -17,8 +17,8 @@ directory, so it travels as an archive.
 One table of release targets drives the builds, the asset names and the
 Homebrew formula's platform selectors. A new target thus needs one entry.
 
-Each platform's binaries build on that platform, as
-[CI](../ci.md#where-each-platform-builds) says. The macOS binaries thus link
+The macOS binaries build on a Mac, and the Linux binaries on Linux or a Mac,
+as [CI](../ci.md#where-each-platform-builds) says. The macOS binaries thus link
 Apple's frameworks from Apple's SDK, like any other library. Shoal calls them
 through the `objc2` crates, whose bindings are generated from Apple's
 headers, and declares no framework function itself.

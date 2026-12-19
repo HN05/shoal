@@ -1,5 +1,6 @@
 #!/bin/sh
-# Run from the job's empty working directory; leave the release in source/.
+# Run where the release's checkout goes, with release_metadata.py there or on
+# PYTHONPATH; leave the release in source/.
 set -eu
 
 python3 - <<'PY'

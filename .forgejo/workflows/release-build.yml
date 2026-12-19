@@ -10,25 +10,26 @@ env:
 jobs:
   linux:
     name: build Linux release binaries
-    runs-on: [docker, linux-amd64]
-    container:
-      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    # A Mac builds the Linux binaries too.
+    runs-on: shoal
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 120
     env:
-      CARGO_TARGET_DIR: /ci-target
+      # The Cargo preset turns incremental builds on, which release.yml's
+      # builds leave off.
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     steps:
-      - name: Checkout
-        run: |
-          git init -q .
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:${{ github.token }}' | base64 | tr -d '\n')" \
-            fetch -q --depth 1 origin "${{ github.sha }}"
-          git checkout -q FETCH_HEAD
-
-      # One step, because the /ci-target slot lasts as long as the step's shell.
-      - name: Build (holding a /ci-target slot)
+      # One step, because the target directory slot lasts as long as the
+      # step's shell.
+      - name: Build (holding a target directory slot)
         shell: bash
         run: |
           set -euo pipefail
+          . .forgejo/scripts/ci-toolchain.sh
+          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
           . .forgejo/scripts/lock-target-dir.sh
           while read -r target _platform os _arch <&3; do
             [ "$os" = linux ] || continue

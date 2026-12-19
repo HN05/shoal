@@ -44,7 +44,8 @@ token. There is no separate Homebrew or GitHub workflow to run.
   --validity-days 7300` made. A new certificate changes the requirement in
   `.forgejo/scripts/sign-macos.sh`, and
   [every user grants access again](design/distribution.md#macos-signing).
-- A `docker` Actions runner with HTTPS access to the forge, registries, and GitHub.
+- A [Shoal runner](ci.md#shoal-runners) and a `docker` Actions runner, each
+  with HTTPS access to the forge, registries, and GitHub.
 - The `macos` Actions runner, which [CI](ci.md#the-mac-runner) describes.
 
 No SSH access is needed. The workflow respects branch protection and will stop
@@ -58,6 +59,8 @@ jobs in the same workflow run; they reuse the published tag rather than creating
 another release, and a release whose `SHA256SUMS` is attached keeps its assets,
 while a partial upload is replaced whole.
 
-The Docker jobs run in the CI image described in [ci.md](ci.md), which carries
-the pinned Rust toolchain, cargo-nextest, Zig and cargo-zigbuild; rebuild it
-after changing its Containerfile.
+The jobs that build run on Shoal runners and the Mac runner, with the
+toolchain that `.forgejo/scripts/ci-toolchain.sh` installs, as
+[ci.md](ci.md#jobs-that-build-in-target-directory-slots) describes. The other
+jobs run in the CI image that [ci.md](ci.md#docker-runner) describes; rebuild
+it after changing its Containerfile.

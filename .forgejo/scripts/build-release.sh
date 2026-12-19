@@ -26,10 +26,11 @@ case "$target_os:$(uname -s)" in
     export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-headerpad_max_install_names"
     build=build
     ;;
-  linux:Linux)
+  linux:Linux | linux:Darwin)
     build=zigbuild
     ;;
   *)
+    # Linking for macOS needs Apple's SDK, which only a Mac has.
     echo "Build $target on $target_os, not on $(uname -s)" >&2
     exit 1
     ;;

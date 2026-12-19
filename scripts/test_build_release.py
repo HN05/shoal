@@ -37,7 +37,8 @@ class BuildLoopTests(unittest.TestCase):
             (source / "dist").mkdir(parents=True)
             script_dir = source / ".forgejo/scripts"
             script_dir.mkdir(parents=True)
-            for directory in (root, script_dir):
+            for directory in (root, root / ".forgejo/scripts", script_dir):
+                directory.mkdir(parents=True, exist_ok=True)
                 (directory / "release-targets.txt").write_bytes((SCRIPTS / "release-targets.txt").read_bytes())
                 # A helper that reads stdin must not consume the loop's target rows.
                 executable(directory / "build-release.sh", 'read -r ignored || true\nprintf "%s\\n" "$1"')
@@ -114,17 +115,18 @@ class BuildReleaseTests(unittest.TestCase):
             return subprocess.run(["bash", str(script), target], env=env,
                                   capture_output=True, text=True, check=False)
 
-    def test_linux_targets_build_with_zig_on_linux(self):
+    def test_linux_targets_build_with_zig_on_linux_and_macos(self):
         for target, _, target_os, _ in release_targets():
             if target_os != "linux":
                 continue
-            with self.subTest(target=target):
-                result = self.build(target, "Linux")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.splitlines(), [
-                    f"clean --workspace --release --target {target}|",
-                    f"zigbuild --locked --release --target {target}|",
-                ])
+            for system in ("Linux", "Darwin"):
+                with self.subTest(target=target, system=system):
+                    result = self.build(target, system)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines(), [
+                        f"clean --workspace --release --target {target}|",
+                        f"zigbuild --locked --release --target {target}|",
+                    ])
 
     def test_macos_targets_build_with_header_room_on_macos(self):
         headerpad = "-C link-arg=-Wl,-headerpad_max_install_names"
@@ -155,13 +157,14 @@ class BuildReleaseTests(unittest.TestCase):
                     self.assertIn(f"release/{binary}, found 10001 symbols", result.stderr,
                                   result.stderr)
 
-    def test_a_target_builds_only_on_its_own_platform(self):
+    def test_a_macos_target_builds_only_on_macos(self):
         for target, _, target_os, _ in release_targets():
-            system = "Linux" if target_os == "macos" else "Darwin"
+            if target_os != "macos":
+                continue
             with self.subTest(target=target):
-                result = self.build(target, system)
+                result = self.build(target, "Linux")
                 self.assertEqual(result.returncode, 1)
-                self.assertEqual(result.stderr, f"Build {target} on {target_os}, not on {system}\n")
+                self.assertEqual(result.stderr, f"Build {target} on macos, not on Linux\n")
                 self.assertEqual(result.stdout, "")
 
     def test_targets_follow_the_table_beside_the_helper(self):
