@@ -154,6 +154,7 @@ pins! {
     link: items::LinkArgs,
     list: space::ListArgs,
     log: space::LogArgs => samples::log::entries(),
+    lua_path: integration::LuaPathArgs,
     merge: merge::MergeArgs,
     network_join: network::JoinArgs,
     network_leave: network::NetworkLeaveArgs,

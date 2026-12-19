@@ -2,10 +2,10 @@ use anyhow::Result;
 
 use crate::cli::{
     args::integration::{
-        IntegrationCommand, PythonCommand, RpcArgs, ShellCommand, ShellCompletionsArgs,
+        IntegrationCommand, LuaCommand, PythonCommand, RpcArgs, ShellCommand, ShellCompletionsArgs,
         ShellInitArgs, ShellRecoverArgs, SkillCommand,
     },
-    commands::{python, rpc, skill},
+    commands::{lua, python, rpc, skill},
     context::Context,
     leaf::{Effect, LeafCommand},
     shell,
@@ -71,6 +71,9 @@ pub(in crate::cli::commands) async fn run(
         IntegrationCommand::Python {
             command: PythonCommand::Path(args),
         } => python::path(&ctx.typed(&args)),
+        IntegrationCommand::Lua {
+            command: LuaCommand::Path(args),
+        } => lua::path(&ctx.typed(&args)),
         IntegrationCommand::Rpc(RpcArgs { schema: true }) => rpc::schema(),
         IntegrationCommand::Rpc(args) => rpc::serve(&ctx.typed(&args)).await,
     }

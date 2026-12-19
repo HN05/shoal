@@ -20,6 +20,7 @@ pub mod hub;
 pub mod inbox;
 pub mod items;
 pub mod leases;
+pub mod lua;
 pub mod menu;
 pub mod overviews;
 pub mod python;

@@ -8,6 +8,7 @@ mod fixtures;
 mod forge;
 mod gateway;
 mod hub;
+mod lua;
 mod output;
 mod overviews;
 mod runner;

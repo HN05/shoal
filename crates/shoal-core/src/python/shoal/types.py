@@ -5127,6 +5127,12 @@ class LogEntryTurn:
 
 
 @dataclass(frozen=True)
+class LuaPath:
+    path: str
+    package_path: str
+
+
+@dataclass(frozen=True)
 class Machine:
     id: MemberId
     name: str

@@ -267,16 +267,10 @@ In Lua, `require("shoal.generated.methods")` returns a function that binds
 the methods to a runtime. Its `request(method, params, decode, callback,
 notification)` sends the request and passes the error and result through
 `decode`, which turns a failure into a table with `code`, `message`,
-`details` and `rpc_code`. Given a callback, `request` calls it with what
-`decode` returns, `(err, result)`. Without one, it returns `result, err`,
-which a method's call returns in turn. A 64-bit integer stays an exact
-decimal string.
-`require("shoal.generated.selectors").parse("s12/t3")` reads a selector
-without a connection.
-
-Shoal ships no Lua runtime yet and installs no Lua files: the generated
-modules live in `crates/shoal-core/src/lua/` of the repository, and a host
-that loads them from there supplies its own `request`.
+`details` and `rpc_code`. Given a callback, `request` calls it once with
+what `decode` returns, `(err, result)`. A call returns what `request`
+returns. A 64-bit integer stays an exact decimal string. The
+[Lua library](#lua) is the runtime Shoal ships.
 
 ## Python
 
@@ -372,6 +366,286 @@ method covers what it does:
 `issue=` to name a space, name the space itself, such as `s12`, or `.` for
 the one the working directory is in. Read a body file in Python and pass
 its text as `body`.
+
+## Lua
+
+The Lua library `shoal` calls Shoal's [JSON-RPC](#json-rpc) API from an
+editor, a terminal or a script. It is pure Lua that runs on Lua 5.1 and
+LuaJIT, and loads without Neovim, Rex or any other host. Loading it, setting
+it up and parsing selectors open no connection; the first call does.
+
+### Load it
+
+`shoal lua path` installs the library of the release that runs it and prints
+its runtime directory, such as `~/.local/state/shoal/lua/0.28.7`. Each
+release has its own directory, so a host that asks the `shoal` it runs gets
+that release's files after an upgrade or a downgrade. The modules are below
+`lua/`, where Neovim's runtime path looks for them. With `--json`, the
+command also prints the `package_path` entries for other hosts.
+
+```lua
+local runtime = vim.trim(vim.fn.system({ "shoal", "lua", "path" }))
+vim.opt.runtimepath:prepend(runtime)
+```
+
+```lua
+package.path = runtime .. "/lua/?.lua;" .. runtime .. "/lua/?/init.lua;" .. package.path
+```
+
+### Calls
+
+Functions are grouped by subject under `require("shoal")`, as in the
+[generated bindings](#generated-bindings). A call that acts on one entity
+takes it first, as a selector or its [reference](#selectors); other inputs
+go by name in a table, and a list takes its filters there. The callback
+comes last and receives `(err, result)`:
+
+```lua
+local shoal = require("shoal")
+
+shoal.spaces.list({}, function(err, spaces)
+    if err then
+        print(err.message)
+        return
+    end
+    print(#spaces)
+end)
+shoal.threads.post("s12/t3", { text = "Looks good!" }, function(err) end)
+```
+
+Inside `shoal.async`, a call without a callback waits for its result and
+returns it. A failure raises and stops the coroutine, so the next call never
+runs. `shoal.async(fn, on_error)` passes the failure to `on_error` once;
+without one, the error handler of `shoal.setup`, else the host, reports it.
+Lua 5.1 cannot wait inside `pcall`, so catch a failure with `shoal.pcall`:
+
+```lua
+shoal.async(function()
+    local threads = shoal.threads.list({ space = "s12", state = "open" })
+    local ok, err = shoal.pcall(shoal.threads.show, "s12/t3")
+    print(#threads.threads, ok or err.code)
+end)
+```
+
+A call without a callback outside such a coroutine raises `needs_callback`.
+Callbacks run on the host's event loop, and what a callback raises reaches
+the error handler.
+
+### Errors
+
+A failure is a table with a `code`, a `message` and the `details` a program
+acts on. A server's failure keeps its code, such as `not_found`, and its
+`rpc_code`. `shoal.errors` names the server's codes under `server` and the
+library's own:
+
+| Code | Means |
+| --- | --- |
+| `cancelled` | The server confirmed a cancellation |
+| `closed` | The client or transport was closed |
+| `disconnected` | The `shoal rpc` session ended or could not start |
+| `invalid_argument` | An option, event or argument is unknown or malformed |
+| `needs_callback` | A call ran without a callback outside `shoal.async` |
+| `not_one` | `:one()` found no single member |
+| `unsupported` | The host lacks what the call needs, such as a transport |
+
+### Cancel
+
+A call with a callback returns its request. `request:cancel()` asks the
+server to cancel it. The callback still runs once: with the outcome, since a
+change that started runs to its end, or with `cancelled` once the server
+confirms. `shoal.async` returns a task, and `task:cancel()` cancels the call
+it waits for and stops it without a report.
+
+### Selectors
+
+`shoal.selectors.parse("s12/t3")` checks the syntax only, without a
+connection. It returns a reference such as `{ kind = "thread", number = "3",
+owner = "s12" }`, or `nil` and the reason. The number stays an exact string,
+and an unqualified selector such as `t3` has no `owner`. A reference goes
+wherever its selector does, and grants no access.
+
+`shoal.selectors.resolve` reads what one selector or a set names, such as
+`s12/t3` or `s12/t:open`, and returns a collection: `members`, the `total`
+across pages, the `next` cursor and the `partial` sources that listed only
+their newest members. Each member has its `selector` and `entity`, whose
+`kind` tells its type. A selector without an owner belongs to `space`, else
+to the caller's space. `:one()` returns the only member, and raises
+`not_one` for none, several, a member on another page or a partial result.
+A missing or hidden target fails with the server's code.
+
+```lua
+shoal.async(function()
+    local member = shoal.selectors.resolve("s12/t3"):one()
+    print(member.entity.kind)
+end)
+```
+
+### Subscriptions and events
+
+`shoal.subscriptions.subscribe({ topics = { "spaces", "threads" } }, fn)`
+calls `fn(err, event)` with a snapshot, then each change and removal, as
+[Subscriptions](#subscriptions) describes. `event.kind` is `snapshot`,
+`changed` or `removed`. A snapshot after a reconnect replaces what came
+before. A failure ends it.
+
+`shoal.on(name, handler)` builds automation on those subscriptions.
+`shoal.events` lists the names: each kind of record `changed` or `removed`,
+such as `thread.changed`, and `approval.requested` for a new approval
+request. The handler receives the record's value and its key; a removal
+passes the last value known. An unknown name raises.
+
+```lua
+shoal.on("approval.requested", { initial = true, id = "approvals" }, function(approval)
+    vim.notify("Approval requested: " .. approval.key)
+end)
+```
+
+A handler starts silently, from the records as they are. With
+`initial = true`, it receives each matching record that exists already,
+once. Registering again with the same `id`, as a reloaded configuration
+does, replaces the earlier handler.
+
+After a reconnect, the library compares the fresh snapshot with the records
+it knew and calls handlers only for what differs, removals included. It
+recovers the current state, not the changes made while the session was
+down.
+
+Both return a handle whose `:close()` stops it. Listeners of the same topics
+in one client share one subscription, which ends with its last listener.
+
+### Actions
+
+Actions show the host's native UI. Each works as a keymap callback: without
+a callback, it does its default and reports a failure.
+
+| Action | Does |
+| --- | --- |
+| `shoal.spaces.pick(opts)` | Pick a space, then attach to it |
+| `shoal.spaces.attach("s12")` | Show a space's agent |
+| `shoal.threads.pick(opts)` | Pick a thread, then open it |
+| `shoal.inbox.open()` | Show the threads that wait for the user |
+
+With a callback, a picker passes the item picked instead. Data calls such as
+`shoal.spaces.list` never prompt.
+
+```lua
+vim.keymap.set("n", "<leader>ss", shoal.spaces.pick)
+vim.keymap.set("n", "<leader>st", function()
+    shoal.threads.pick({ state = "open" }, function(err, thread)
+        if thread then
+            print(thread.selector)
+        end
+    end)
+end)
+```
+
+A picker of your own uses the data calls:
+
+```lua
+shoal.async(function()
+    local listing = shoal.threads.inbox()
+    vim.ui.select(listing.threads, {
+        format_item = function(thread) return thread.selector .. " " .. thread.name end,
+    }, function(thread)
+        if thread then
+            shoal.threads.post(thread.selector, { text = "On it." }, function() end)
+        end
+    end)
+end)
+```
+
+### Setup and clients
+
+`require("shoal")` works with the host's defaults. `shoal.setup(opts)`
+configures the default client: `transport`, `on_error`, and each option the
+host adds, such as `editor`. It refuses an unknown option. Setting up again
+with the same transport keeps the client with its subscriptions and
+handlers. Another transport closes the earlier client with its handles, and
+late replies never reach the new one. Module functions, and keymaps that
+hold them, always call the current default.
+
+`shoal.new({ transport = t })` makes a client of its own with the same
+functions. Its requests, handlers and subscriptions stay apart from every
+other client's, and `client:close()` releases them and closes its transport.
+Give each client its own transport.
+
+### Hosts and transports
+
+An application that hosts the library registers itself before user code
+loads it:
+
+```lua
+require("shoal.host").set({
+    transport = function() return my_transport() end,
+    schedule = vim.schedule,
+    report = function(err) vim.notify(tostring(err), vim.log.levels.ERROR) end,
+    ui = { select = ..., attach = ..., open_thread = ..., open_inbox = ... },
+    options = { editor = function(value) return type(value) == "table", "must be a table" end },
+    modules = { editor = require("my.editor") },
+})
+```
+
+`schedule` runs callbacks where they may call the host's API. `ui` holds the
+hooks the actions call: `select(items, { prompt, format }, on_choice)`,
+`attach(space, done)`, `open_thread(thread, done)` and
+`open_inbox(listing, done)`. `options` validates and applies each option of
+`shoal.setup` it names, and `modules` adds modules, such as `shoal.editor`,
+whose names may not clash with the library's. A missing capability fails
+with `unsupported`.
+
+A transport has three methods:
+
+- `transport:request(method, params, callback)` sends a request and calls
+  `callback(err, result)` once, with the JSON-RPC error object or a failure
+  of its own. It returns a handle whose `:cancel()` sends `$/cancelRequest`
+  for that request.
+- `transport:subscribe(topics, callback)` subscribes and calls
+  `callback(err, update)` with each update until its handle's `:close()`,
+  which unsubscribes. After a reconnect it subscribes again, which brings a
+  fresh snapshot.
+- `transport:close()` releases what the client used. A host that shares one
+  session among clients gives each its own transport.
+
+A transport over a connection the host initialized already, such as Neovim's
+LSP client, skips `shoal/initialize`.
+
+`require("shoal.stream").new(adapter)` is a transport over one persistent
+`shoal rpc` session. It frames the messages, initializes each connection
+before other requests and subscribes again after a reconnect. The adapter
+keeps the I/O and the process: `connect(on_data, on_closed)` returns
+`{ write = fn(bytes), close = fn() }`, and `encode` and `decode` convert
+JSON, leaving out nulls and writing an empty table as an object. With luv,
+as in Neovim:
+
+```lua
+local uv = vim.uv
+local transport = require("shoal.stream").new({
+    client = "my-plugin",
+    encode = vim.json.encode,
+    decode = function(text) return vim.json.decode(text, { luanil = { object = true } }) end,
+    connect = function(on_data, on_closed)
+        local stdin, stdout = uv.new_pipe(), uv.new_pipe()
+        local process = uv.spawn("shoal", { args = { "rpc" }, stdio = { stdin, stdout, nil } }, function()
+            on_closed("shoal rpc exited")
+        end)
+        if not process then
+            return nil, "cannot start shoal rpc"
+        end
+        stdout:read_start(function(_, bytes)
+            if bytes then on_data(bytes) end
+        end)
+        return {
+            write = function(bytes) stdin:write(bytes) end,
+            close = function() stdin:close(); process:kill() end,
+        }
+    end,
+})
+require("shoal").setup({ transport = transport })
+```
+
+A host whose child processes offer no pipes in both directions cannot drive
+a session this way. WezTerm's documented child process functions, for
+example, only run a command to its end.
 
 ## Connect
 

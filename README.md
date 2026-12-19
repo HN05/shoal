@@ -339,6 +339,9 @@ See [Python](docs/reference/apps.md#python).
 A program in another language can run `shoal rpc` and speak JSON-RPC to it
 on standard input and output. See [JSON-RPC](docs/reference/apps.md#json-rpc).
 
+Lua in an editor or terminal can `require("shoal")` from the runtime
+directory that `shoal lua path` prints. See [Lua](docs/reference/apps.md#lua).
+
 ## Share resources
 
 From a workspace:
