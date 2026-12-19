@@ -1,6 +1,6 @@
-# docs/ci.md describes these jobs. release.py names the rust, scripts, crates
-# and macos statuses, and the undraft job the rust and gate ones: keep them in
-# step with the job names.
+# docs/ci.md describes these jobs. release.py names the rust, scripts, crates,
+# musl-tests and macos statuses, and the undraft job the rust and gate ones:
+# keep them in step with the job names.
 #
 # Leaving Forgejo's draft state is a title edit, whose payload carries no
 # previous title. The undraft job runs the checks on an edit only when the
@@ -82,7 +82,8 @@ jobs:
     outputs:
       checks: fmt, clippy, test
       scripts_checks: checks, script tests
-      crates_checks: each crate alone on musl, musl tests
+      crates_checks: each crate alone on musl and wasm32
+      musl_tests_checks: ownership, allocators
       macos_checks: build, tests of macOS code
     steps:
       - name: Admit the checks
@@ -103,7 +104,7 @@ jobs:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
       PR_BASE: ${{ github.event.pull_request.base.sha }}
-      # Builds as the seed did (docs/ci.md#shoal-runners).
+      # Builds as the seed did (docs/ci.md#jobs-that-start-from-the-seed).
       CARGO_INCREMENTAL: "1"
       SHOAL_TEST_REX_ARCHIVE: download
     steps:
@@ -232,41 +233,39 @@ jobs:
     strategy:
       matrix:
         checks: ["${{ needs.gate.outputs.crates_checks }}"]
-    runs-on: [docker, linux-amd64]
-    container:
-      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    runs-on: shoal
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
-      CARGO_TARGET_DIR: /ci-target
       RUSTFLAGS: '-D warnings'
-      # Linking tests with full debuginfo and incremental state outgrows the
-      # runner LXC's memory. release.yml matches these to share the slots.
+      # Debuginfo and incremental state cost only memory and disk here.
+      # spec-fresh, musl-tests and release.yml match these to share the
+      # target directory slots.
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      - name: Checkout
-        id: checkout
+      - name: Base
+        id: base
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
-        run: |
-          git init -q .
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
-          git checkout -q FETCH_HEAD
-          .forgejo/scripts/fetch-base.sh
+        run: .forgejo/scripts/fetch-base.sh
 
-      # One step, because the /ci-target slot lasts as long as the step's
-      # shell.
-      - name: cargo check of each crate alone for musl and wasm32, and the musl tests, as the change needs (holding a /ci-target slot)
+      # One step, because the target directory slot lasts as long as the
+      # step's shell.
+      - name: cargo check of each crate alone for musl and wasm32, as the change needs (holding a target directory slot)
         shell: bash
         env:
-          BASE: ${{ steps.checkout.outputs.base }}
+          BASE: ${{ steps.base.outputs.base }}
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
           set -euo pipefail
+          . .forgejo/scripts/ci-toolchain.sh
           mode=
           if [ "$PULL_REQUEST" = true ]; then
             mode=--pull-request
@@ -277,23 +276,73 @@ jobs:
             exit 0
           fi
           printf 'steps:\n%s\n' "$steps"
-          # rustup would download a missing target from the network, which a
-          # runner cannot always reach.
-          if grep -q '^wasm ' <<< "$steps" &&
-              ! rustup target list --installed | grep -x wasm32-unknown-unknown >/dev/null; then
-            echo "the CI image lacks the wasm32-unknown-unknown target: rebuild it with .forgejo/ci-image/build.sh" >&2
-            exit 1
-          fi
+          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
           . .forgejo/scripts/lock-target-dir.sh
-          musl_target="$(uname -m)-unknown-linux-musl"
           # The steps come in on fd 3, so a tool that reads stdin cannot eat them.
           while read -r step package <&3; do
             case "$step" in
-              check) cargo-zigbuild check --locked --target "$musl_target" -p "$package" ;;
-              check-tests) cargo-zigbuild check --locked --target "$musl_target" -p "$package" --tests ;;
+              check) cargo-zigbuild check --locked --target "$CI_MUSL_TARGET" -p "$package" ;;
+              check-tests) cargo-zigbuild check --locked --target "$CI_MUSL_TARGET" -p "$package" --tests ;;
               wasm) RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package" ;;
-              ownership) cargo-zigbuild test --locked --target "$musl_target" -p shoal-daemon-base --lib ownership ;;
-              allocator) cargo-zigbuild test --locked --target "$musl_target" -p "$package" --bin "$package" -- --test-threads=1 ;;
+              *) echo "unknown step: $step" >&2; exit 1 ;;
+            esac
+          done 3<<< "$steps"
+
+  musl-tests:
+    name: musl-tests
+    needs: gate
+    if: "!cancelled()"
+    strategy:
+      matrix:
+        checks: ["${{ needs.gate.outputs.musl_tests_checks }}"]
+    # Only Linux runs the musl binaries the tests build.
+    runs-on: [shoal, linux]
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
+    env:
+      RUSTFLAGS: '-D warnings'
+      # The crates job's settings, so the target directory slots serve both.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - name: Base
+        id: base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SHA: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: .forgejo/scripts/fetch-base.sh
+
+      # One step, because the target directory slot lasts as long as the
+      # step's shell.
+      - name: Musl tests of the ownership module and the allocators, as the change needs (holding a target directory slot)
+        shell: bash
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          . .forgejo/scripts/ci-toolchain.sh
+          mode=
+          if [ "$PULL_REQUEST" = true ]; then
+            mode=--pull-request
+          fi
+          steps=$(python3 scripts/crates_checks.py --musl-tests $mode ${BASE:+"$BASE"})
+          if [ -z "$steps" ]; then
+            echo "the change reaches no musl test: skipping the tests"
+            exit 0
+          fi
+          printf 'steps:\n%s\n' "$steps"
+          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
+          . .forgejo/scripts/lock-target-dir.sh
+          while read -r step package <&3; do
+            case "$step" in
+              ownership) cargo-zigbuild test --locked --target "$CI_MUSL_TARGET" -p shoal-daemon-base --lib ownership ;;
+              allocator) cargo-zigbuild test --locked --target "$CI_MUSL_TARGET" -p "$package" --bin "$package" -- --test-threads=1 ;;
               *) echo "unknown step: $step" >&2; exit 1 ;;
             esac
           done 3<<< "$steps"
@@ -314,7 +363,7 @@ jobs:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
-      # Builds as the seed did (docs/ci.md#shoal-runners).
+      # Builds as the seed did (docs/ci.md#jobs-that-start-from-the-seed).
       CARGO_INCREMENTAL: "1"
       CARGO_BUILD_WARNINGS: deny
       SHOAL_TEST_REX_ARCHIVE: download
@@ -372,32 +421,25 @@ jobs:
     name: spec (fresh traces)
     needs: gate
     if: "!cancelled() && github.event_name == 'push'"
-    runs-on: [docker, linux-amd64]
-    container:
-      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    runs-on: shoal
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
-      # The crates job's settings, so the /ci-target slots serve both.
-      CARGO_TARGET_DIR: /ci-target
+      # The crates job's settings, so the target directory slots serve both.
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      - name: Checkout
-        env:
-          SHA: ${{ github.sha }}
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q .
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
-          git checkout -q FETCH_HEAD
-
-      # One step, because the /ci-target slot lasts as long as the step's
-      # shell.
-      - name: Replay fresh traces of each spec (holding a /ci-target slot)
+      # One step, because the target directory slot lasts as long as the
+      # step's shell.
+      - name: Replay fresh traces of each spec (holding a target directory slot)
         shell: bash
         run: |
           set -euo pipefail
+          . .forgejo/scripts/ci-toolchain.sh quint
+          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
           . .forgejo/scripts/lock-target-dir.sh
           python3 scripts/spec_traces.py fresh

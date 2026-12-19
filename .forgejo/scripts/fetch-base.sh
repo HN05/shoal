@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Deepens the shallow checkout until it meets BASE, and writes BASE to the
+# Deepens a shallow checkout until it meets BASE, and writes BASE to the
 # step's `base` output only once it shares a merge base with HEAD, and on a
 # push only once HEAD contains it: a rewritten branch's diff would miss what
 # changed. Without that output, the job's steps check everything.
@@ -13,13 +13,21 @@ case "$BASE" in
 esac
 [ -n "$BASE" ] || exit 0
 auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-git -c http.extraheader="$auth" fetch -q --depth 1 origin "$BASE" ||
-  echo "could not fetch the base $BASE"
-for depth in 50 500; do
-  git merge-base "$BASE" HEAD > /dev/null 2>&1 && break
-  git -c http.extraheader="$auth" fetch -q --depth "$depth" origin "$SHA" "$BASE" ||
-    break
-done
+# A Shoal workspace has the repository's whole history, which a fetch with
+# --depth would cut for every workspace.
+if [ "$(git rev-parse --is-shallow-repository)" = false ]; then
+  git cat-file -e "$BASE^{commit}" 2>/dev/null ||
+    git -c http.extraheader="$auth" fetch -q origin "$BASE" ||
+    echo "could not fetch the base $BASE"
+else
+  git -c http.extraheader="$auth" fetch -q --depth 1 origin "$BASE" ||
+    echo "could not fetch the base $BASE"
+  for depth in 50 500; do
+    git merge-base "$BASE" HEAD > /dev/null 2>&1 && break
+    git -c http.extraheader="$auth" fetch -q --depth "$depth" origin "$SHA" "$BASE" ||
+      break
+  done
+fi
 if ! git merge-base "$BASE" HEAD > /dev/null 2>&1; then
   echo "no merge base with $BASE: checking everything"
 elif [ "$GITHUB_EVENT_NAME" = push ] && ! git merge-base --is-ancestor "$BASE" HEAD; then

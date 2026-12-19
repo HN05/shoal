@@ -26,7 +26,7 @@ done
 export CARGO_TARGET_DIR
 echo "building in $CARGO_TARGET_DIR"
 
-# docs/ci.md#docker-runner says why slots fingerprint by content.
+# docs/ci.md#target-directory-slots says why slots fingerprint by content.
 export __CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS=nightly
 export CARGO_UNSTABLE_CHECKSUM_FRESHNESS=true
 export CARGO_BUILD_FINGERPRINT=content

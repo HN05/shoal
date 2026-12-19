@@ -14,20 +14,23 @@ these jobs:
 - `scripts` runs the Python scripts' tests, the Python package's tests and
   the checks below that read only the manifests and sources, whatever the
   change affects.
-- `crates` uses cargo-zigbuild to check each package alone for the host's musl
-  target. It runs `cargo check` and `cargo check --tests` separately so a
-  package's dev-dependencies cannot mask missing production features and
-  other packages cannot supply features its tests need. It checks that each
-  crate whose manifest sets `wasm32 = true` under
-  `[package.metadata.shoal]` builds for `wasm32-unknown-unknown`, as a browser
-  runs it. It runs the ownership module's tests and each binary's allocator
-  tests on musl.
+- `crates` uses cargo-zigbuild to check each package alone for the musl
+  target of the runner's architecture, on Linux or macOS. It runs `cargo
+  check` and `cargo check --tests` separately so a package's dev-dependencies
+  cannot mask missing production features and other packages cannot supply
+  features its tests need. It checks that each crate whose manifest sets
+  `wasm32 = true` under `[package.metadata.shoal]` builds for
+  `wasm32-unknown-unknown`, as a browser runs it.
+- `musl-tests` runs the ownership module's tests and each binary's allocator
+  tests on musl. It asks for `[shoal, linux]`, since only Linux runs the musl
+  binaries the tests build.
 
-`crates` runs only what a change needs, which `scripts/crates_checks.py`
-decides. A PR checks the tests of each package it changes. For packages where
-the PR changes files outside the tests, it also checks the production build
-and any marked wasm builds that depend on that code. A push to `main` checks
-every package to catch failures specific to a dependent's feature set.
+`crates` and `musl-tests` run only what a change needs, which
+`scripts/crates_checks.py` decides. A PR checks the tests of each package it
+changes. For packages where the PR changes files outside the tests, it also
+checks the production build and any marked wasm builds that depend on that
+code. A push to `main` checks every package to catch failures specific to a
+dependent's feature set.
 
 A change to the workspace dependencies checks every package. A change to
 `Cargo.lock` counts only when its external packages change, since an edit that
@@ -59,12 +62,14 @@ installation if available, and the client test skips a release that speaks
 another API revision.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
-[space states](design/states.md#the-spec) describes, on the Docker runner,
-whose image carries Bun and Quint. A PR checks the specs it changes, those
-whose corpus of traces it changes, and those that import them, in parallel;
-pushes to `main` and dispatches check every spec. The
-`spec (fresh traces)` job, also not required, replays traces of new random
-seeds on pushes to `main`, as [replay](design/states.md#replay) describes.
+[space states](design/states.md#the-spec) describes, on a
+[Docker runner](#docker-runner), whose image carries Bun and Quint. A PR
+checks the specs it changes, those whose corpus of traces it changes, and
+those that import them, in parallel; pushes to `main` and dispatches check
+every spec. The `spec (fresh traces)` job, also not required, replays traces
+of new random seeds on pushes to `main`, as [replay](design/states.md#replay)
+describes. It runs on a [Shoal runner](#shoal-runners), with the image's
+version of Quint.
 
 The `scripts` job runs `scripts/check_record_writers.py`. It refuses the
 public writer of a core record kind made outside the crate that
@@ -119,9 +124,9 @@ files the PR changes.
 
 `shoal run test-affected` runs the same selection of tests locally.
 
-On `main`, `rust` runs everything. `crates` compares a push with the previous `main`
-head only to choose its musl tests. A dispatch, a new or force-pushed branch,
-and a base a job cannot fetch run everything.
+On `main`, `rust` and `crates` run everything. `musl-tests` compares a push
+with the previous `main` head to choose its tests. A dispatch, a new or
+force-pushed branch, and a base a job cannot fetch run everything.
 
 A draft PR runs no checks. Taking it out of draft starts one run: `shoal ready`
 does this by removing the `WIP:` title prefix.
@@ -132,17 +137,11 @@ The release workflow's PR and version commit skip the checks, as
 
 ## Shoal runners
 
-The `rust` job and `flaky.yml`'s job run with `runs-on: shoal` on Shoal
-runners, and the `macos` job on those of Macs, because they gain from the seed
-build below. A Shoal runner is any
-Linux or macOS machine whose Shoal has `runner.enabled` for this repository.
-It needs:
-
-- Rust at `rust-version`, with Clippy, rustfmt and cargo-nextest. The jobs
-  check each of these.
-- The tools the tests spawn, installed on the host. They are the tools
-  `.forgejo/ci-image/Containerfile` installs for the tests. Shoal runners need
-  no Zig, cargo-zigbuild or musl targets.
+Every job of `ci.yml` that builds the workspace runs on Shoal runners. A Shoal
+runner is any Linux or macOS machine whose Shoal has `runner.enabled` for this
+repository, such as `desktop`, `devmini` or `laptop`. No such job asks for
+Docker or a particular machine. Only `musl-tests` asks for Linux, and the
+`macos` job for macOS.
 
 The test fixtures' daemons commit SQLite with fsync under `TMPDIR`, which Shoal
 puts in the repository directory. Where that disk stalls on fsync, the
@@ -154,24 +153,74 @@ that time out, so a stall delays them but fails no test. `shoal-core`'s
 `test_support::stalls` detects stalls with a probe under `TMPDIR`. A test that
 hangs while the machine keeps up still fails at its guard's limit.
 
-Each job runs in a workspace at its commit that starts from the `cargo`
-preset's seed build of `main`. It has no checkout step and rebuilds only what
-its commit changed. Keep settings that change Cargo's fingerprints out of the
-workflows. The runner sets `CI`, under which Cargo turns incremental
-compilation off, so those jobs set `CARGO_INCREMENTAL=1` to build as the seed
-did.
+Each job runs in a workspace at its commit, with no checkout step.
+
+### Jobs that start from the seed
+
+The `rust` job and `flaky.yml`'s job run with `runs-on: shoal`, and the `macos`
+job with `runs-on: [shoal, macos]`, because they gain from the `cargo`
+preset's seed build of `main`. Their workspace starts from it and rebuilds
+only what its commit changed. Keep settings that change Cargo's fingerprints
+out of these workflows. The runner sets `CI`, under which Cargo turns
+incremental compilation off, so these jobs set `CARGO_INCREMENTAL=1` to build
+as the seed did.
+
+They build with the machine's own Rust, which needs:
+
+- Rust at `rust-version`, with Clippy, rustfmt and cargo-nextest. The jobs
+  check each of these.
+- The tools the tests spawn, installed on the host. They are the tools
+  `.forgejo/ci-image/Containerfile` installs for the tests.
+
+### Jobs that build in target directory slots
+
+`ci.yml`'s `crates`, `musl-tests` and `spec (fresh traces)` jobs build with
+feature sets or targets the seed lacks. They build with the toolchain that
+`.forgejo/scripts/ci-toolchain.sh` installs in `~/ci/shoal` on a job's first
+use, apart from the machine's own Rust:
+
+- Rust at `rust-version`, with Clippy, rustfmt, the Linux musl targets of
+  `.forgejo/scripts/release-targets.txt`, `wasm32-unknown-unknown` and, on a
+  Mac, the macOS targets;
+- Zig and cargo-zigbuild;
+- for `spec (fresh traces)`, Bun, Quint and Quint's evaluator at the
+  Containerfile's versions;
+- on a Mac, rcodesign.
+
+The machine needs Python 3, curl and Git, and on Linux a C toolchain. Cargo's
+registry and Git caches are in `~/ci/shoal/cargo`, which every such job on the
+machine shares.
+
+#### Target directory slots
+
+These jobs build in the shared cache `ci-target`, which `.shoal.toml` passes
+to every job as `CI_TARGET_DIR` through `[env]`.
+`.forgejo/scripts/lock-target-dir.sh` takes the first free slot there and
+holds it until the step's shell exits, so the step that builds also takes the
+slot. Cargo fingerprints a slot's units by their files' contents, so a job
+rebuilds only the units its change alters, whichever branch or workspace
+built the slot last. Every job that builds in a slot fingerprints that way,
+since switching between mtime and content fingerprints rebuilds every unit.
+Content fingerprints are unstable: the lock script runs cargo as nightly, and
+lets rustc take only the checksum flag, so the code still builds as on stable.
+A build script's `rerun-if-changed` still goes by mtime, so the workspace's
+packages have no build scripts. These jobs also turn incremental compilation
+and debuginfo off alike, so their units match.
 
 ## Docker runner
 
-Jobs that gain nothing from the seed build run on the Docker runner. Examples
-are jobs that only query the forge, build nothing, or build with feature sets
-the seed lacks. The `crates` job also needs the image's Zig and musl targets.
+Light jobs that build nothing of the workspace run with `runs-on: docker`:
+`gate`, `undraft`, `scripts`, `spec (quint)`, `deps.yml`'s job and
+`release.yml`'s `update-tap`, `checksums` and `github-release`. Any Docker
+runner takes them, the standalone Forgejo runner on Proxmox or a
+[Shoal runner with a container runtime](reference/ci.md#container-jobs).
+None of them needs a host mount.
 
-Jobs with `runs-on: docker` can run on the standalone Forgejo runner on
-Proxmox or on any [Shoal runner with a container runtime](reference/ci.md#container-jobs).
-Jobs that need host mounts use `runs-on: [docker, linux-amd64]`. Only the
-Proxmox runner advertises both labels. It mounts the Cargo caches for jobs
-that build in `/ci-target`. Shoal uses `linux-x86_64` on x86 Linux hosts.
+The release's `publish` and `linux-binaries` jobs and `release-build.yml`'s
+`linux` job still build in the image with `runs-on: [docker, linux-amd64]`.
+Only the Proxmox runner advertises both labels, and it mounts the Cargo
+caches and `/ci-target` for them, whose slots `lock-target-dir.sh` manages
+as above.
 
 Docker jobs use the image built from
 `.forgejo/ci-image/Containerfile`,
@@ -179,6 +228,10 @@ Docker jobs use the image built from
 nothing. New tooling for them goes into the Containerfile. Keep the workspace's
 `rust-version` in `Cargo.toml`, the Containerfile's `ARG RUST` and all workflow
 image tags in sync.
+
+`[shoal, docker]` jobs do not fit the building jobs: Shoal runs them only on
+Linux with a rootless container runtime, as
+[workspace container jobs](reference/ci.md#workspace-container-jobs) says.
 
 ### Publish the CI image
 
@@ -255,25 +308,11 @@ Keep Quay's PNPM version in sync with `package.json`. Quay copies the entire
 workspace, so the example omits `with.paths` to archive the full commit.
 For a smaller context, pass one tracked path per line as Shoal does.
 
-### Rust and Cargo caches
+### Rust version
 
 Rust follows current stable, so the code can use its newest features. CI
-builds with the locked dependencies.
-
-The Shoal runners' machines install the same Rust.
-
-The Docker jobs' Cargo builds share the runner-mounted `/ci-target` through
-`.forgejo/scripts/lock-target-dir.sh`, as the Containerfile describes. They
-also share the runner's Cargo registry and Git caches, and the image keeps
-Cargo's lock on them in the shared registry, so jobs take turns to unpack a
-crate. Cargo fingerprints a slot's units by their files' contents, so a job
-rebuilds only the units its change alters, whichever branch built the slot
-last. Every job that builds in a slot fingerprints that way, since switching
-between mtime and content fingerprints rebuilds every unit. Content fingerprints are
-unstable: the lock script runs cargo as nightly, and lets rustc take only the
-checksum flag, so the code still builds as on stable. A build script's
-`rerun-if-changed` still goes by mtime, so the workspace's packages have no
-build scripts.
+builds with the locked dependencies. The Shoal runners' machines install the
+same Rust as the image and `ci-toolchain.sh`.
 
 ## Where each platform builds
 
@@ -292,13 +331,11 @@ with that user's Xcode. A job that needs it waits while the Mac is offline.
 While the Mac's Shoal has `runner.enabled` for this repository, its Shoal
 runner, which registers `macos`, also takes these jobs.
 
-`.forgejo/scripts/ci-toolchain.sh` installs the Rust toolchain at
-`rust-version`, Zig, cargo-zigbuild and rcodesign in `~/ci/shoal`, apart from
-any Rust of the Mac's user, and the jobs build in target directory slots
-there. On Linux, it installs the same toolchain without rcodesign. With
-`quint`, it also installs Bun, Quint and Quint's evaluator at the
-Containerfile's versions.
-The Mac needs Xcode, and the tools the tests spawn.
+These jobs build with the toolchain that `.forgejo/scripts/ci-toolchain.sh`
+installs, as [jobs that build in target directory
+slots](#jobs-that-build-in-target-directory-slots) do. They run outside a Shoal
+workspace, so their slots are in `~/ci/shoal/target`. The Mac needs Xcode, and
+the tools the tests spawn.
 
 ## Other workflows
 

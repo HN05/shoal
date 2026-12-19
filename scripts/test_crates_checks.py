@@ -1,7 +1,7 @@
 import unittest
 
 from affected_packages import Workspace
-from crates_checks import steps, wasm_packages, without_member_lockfile_edit
+from crates_checks import job_steps, steps, wasm_packages, without_member_lockfile_edit
 from test_affected_packages import package
 
 
@@ -87,6 +87,13 @@ class StepsTests(unittest.TestCase):
         self.assertEqual(pull_request("crates/quay/src/main.rs"),
                          ["check quay", "check-tests quay", "allocator quay"])
         self.assertEqual(push("crates/shoal-daemon-base/src/ownership.rs"), EVERY_CHECK + ["ownership"])
+
+
+class JobStepsTests(unittest.TestCase):
+    def test_the_musl_tests_go_to_their_own_job(self):
+        chosen = ["check ids", "wasm web", "ownership", "allocator quay"]
+        self.assertEqual(job_steps(chosen, musl_tests=False), ["check ids", "wasm web"])
+        self.assertEqual(job_steps(chosen, musl_tests=True), ["ownership", "allocator quay"])
 
 
 LOCK = """version = 4

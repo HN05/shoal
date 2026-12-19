@@ -43,7 +43,7 @@ allocator page. A long-lived block can otherwise keep up to 4 MiB resident
 after neighboring blocks return to the free list. Separate pages cost more
 bookkeeping and can leave unused space in the last 64 KiB arena slice.
 
-CI's `crates` job checks that both musl binaries allocate through mimalloc,
+CI's `musl-tests` job checks that both musl binaries allocate through mimalloc,
 including C's `malloc` in `shoal`. Tests also bound memory growth during host
 polling and [retention after freeing large blocks](../profiling.md#sparse-allocations).
 

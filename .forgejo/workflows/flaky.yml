@@ -13,7 +13,7 @@ concurrency:
 
 env:
   ROUNDS: "10"
-  # Builds as the seed did (docs/ci.md#shoal-runners).
+  # Builds as the seed did (docs/ci.md#jobs-that-start-from-the-seed).
   CARGO_INCREMENTAL: "1"
 
 jobs:

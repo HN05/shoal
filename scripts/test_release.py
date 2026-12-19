@@ -306,8 +306,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotEqual(older, workflow)
         self.assertEqual(release.required_checks(older),
                          tuple(check for check in release.REQUIRED_CHECKS if check != self.CONTEXTS["macos"]))
-        with patch.object(release, "forge", return_value=self.statuses(rust="success", scripts="success",
-                                                                       crates="success")):
+        older_passed = {name: state for name, state in self.all_passed().items() if name != "macos"}
+        with patch.object(release, "forge", return_value=self.statuses(**older_passed)):
             release.await_passed_ci("m" * 40, release.required_checks(older))
 
     def test_ci_status_waits_while_a_check_is_pending_or_not_posted(self):

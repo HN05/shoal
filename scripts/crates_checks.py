@@ -1,5 +1,5 @@
-"""Print the steps ci.yml's crates job runs for the commits since a base, one
-per line:
+"""Print the steps ci.yml's crates job, or with `--musl-tests` its musl-tests
+job, runs for the commits since a base, one per line:
 
 - `check <package>`: `cargo check` of the package alone for the host's musl
   target.
@@ -21,6 +21,7 @@ DEPENDENCIES = ("Cargo.toml", LOCKFILE, ".cargo/")
 # A PR that changes the job runs every step, so it shows the job still works.
 JOB = (
     ".forgejo/workflows/ci.yml",
+    ".forgejo/scripts/ci-toolchain.sh",
     ".forgejo/scripts/fetch-base.sh",
     ".forgejo/scripts/lock-target-dir.sh",
     ".forgejo/scripts/rustc-checksums.sh",
@@ -91,6 +92,12 @@ def steps(workspace, wasm, paths, pull_request):
                   [package for package in reached(workspace, production) if package in wasm]) + tests
 
 
+def job_steps(chosen, musl_tests):
+    """The steps of *chosen* that the musl-tests job runs when *musl_tests*,
+    and otherwise those the crates job runs."""
+    return [step for step in chosen if (step in MUSL_TESTS) == musl_tests]
+
+
 def external_packages(lockfile):
     """The format and the packages from outside the workspace that the
     Cargo.lock text *lockfile* records: the workspace's own carry no
@@ -131,11 +138,14 @@ def main():
     parser.add_argument("base", nargs="?", help="the commit the change is compared with")
     parser.add_argument("--pull-request", action="store_true",
                         help="choose the steps for a PR rather than a push to main")
+    parser.add_argument("--musl-tests", action="store_true",
+                        help="print the musl tests rather than the checks")
     arguments = parser.parse_args()
     metadata = cargo_metadata()
     paths = changes(arguments.base) if arguments.base else None
-    for step in steps(Workspace.from_metadata(metadata), wasm_packages(metadata), paths,
-                      arguments.pull_request):
+    chosen = steps(Workspace.from_metadata(metadata), wasm_packages(metadata), paths,
+                   arguments.pull_request)
+    for step in job_steps(chosen, arguments.musl_tests):
         print(step)
 
 
