@@ -17,9 +17,11 @@ use shoal_protocol::{
 
 use crate::{
     Links,
-    actions::proposer,
+    actions::{Proposer, proposer},
     daemon::Daemon,
     place::{Access, Place},
+    space::LinkSpace,
+    target::ForgeTarget,
 };
 
 impl Links {
@@ -30,21 +32,52 @@ impl Links {
         change: LabelChange,
         caller: &Caller,
     ) -> Result<LabelOutcome> {
+        let changing = self.changing_labels(daemon, target, caller).await?;
+        let forge = changing.target.forge()?;
+        if changing.acting == Acting::Direct {
+            let label = apply(forge, &changing.account, &change).await?;
+            return Ok(LabelOutcome::Changed(Changed { label }));
+        }
+        let (space, proposer) = changing.proposer(daemon, caller).await?;
+        let proposed =
+            self.propose_label(daemon, space, forge, &changing.account, change, proposer);
+        Ok(LabelOutcome::Proposed(proposed.await?))
+    }
+
+    async fn changing_labels(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        target: &RepoTarget,
+        caller: &Caller,
+    ) -> Result<Changing> {
         let target = (self.forge_target(daemon, target, None, Access::Change, caller)).await?;
         let account = self.target_account(&target, Access::Change, caller);
         let repository = target.own_place().map(Place::repository_id);
         let permissions = daemon.permissions().caller_permissions(caller, repository);
         let acting = labels_acting(&permissions.await?)?;
-        let forge = target.forge()?;
-        if acting == Acting::Direct {
-            let label = apply(forge, &account, &change).await?;
-            return Ok(LabelOutcome::Changed(Changed { label }));
-        }
-        let space = (target.own_place().and_then(Place::space))
+        Ok(Changing {
+            target,
+            account,
+            acting,
+        })
+    }
+}
+
+struct Changing {
+    target: ForgeTarget,
+    account: Account,
+    acting: Acting,
+}
+
+impl Changing {
+    async fn proposer(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+    ) -> Result<(&LinkSpace, Proposer)> {
+        let space = (self.target.own_place().and_then(Place::space))
             .context("only a space proposes a label change")?;
-        let proposer = proposer(daemon, caller).await;
-        let proposed = (self.propose_label(daemon, space, forge, &account, change, proposer)).await;
-        Ok(LabelOutcome::Proposed(proposed?))
+        Ok((space, proposer(daemon, caller).await))
     }
 }
 
