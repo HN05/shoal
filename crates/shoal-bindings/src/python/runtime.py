@@ -1,7 +1,9 @@
-"""What the generated functions call: the request function a runtime
-installs, which sends one request and returns its result."""
+"""What the generated functions call: the request function that sends one
+request and returns its result. Without one that `install` names, each
+call goes through the caller's own `shoal rpc` session."""
 from __future__ import annotations
 
+import threading
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import _codec
@@ -27,6 +29,7 @@ class ResponseError(Exception):
 
 
 _installed: List[Request] = []
+_bound = threading.local()
 
 
 def install(request: Request) -> None:
@@ -34,13 +37,28 @@ def install(request: Request) -> None:
     _installed[:] = [request]
 
 
+def bind(request: Optional[Request]) -> None:
+    """Send this thread's calls through `request`, whatever `install` named;
+    None ends that."""
+    _bound.request = request
+
+
+def current() -> Request:
+    """The request function this thread's next call goes through."""
+    bound = getattr(_bound, "request", None)
+    if bound is not None:
+        return bound
+    if _installed:
+        return _installed[0]
+    from . import _session
+    return _session.default().request
+
+
 def call(method: str, params: List[Tuple[str, Any, Any]], result: Any,
          notification: Optional[Tuple[str, Any, Callable[[Any], None]]] = None,
          write: bool = False) -> Any:
     """Send `method` with `params`, each a JSON name, a type and a value that
     None leaves out, and decode its result as `result`."""
-    if not _installed:
-        raise RuntimeError("no runtime sends shoal.rpc's requests: call shoal.rpc.install first")
     encoded: Dict[str, Any] = {name: _codec.encode(kind, value)
                                for name, kind, value in params if value is not None}
     arguments: List[Any] = [method, encoded]
@@ -48,7 +66,7 @@ def call(method: str, params: List[Tuple[str, Any, Any]], result: Any,
         name, kind, handler = notification
         arguments.append((name, lambda value: handler(_codec.decode(kind, value))))
     try:
-        value = _installed[0](*arguments, write=write)
+        value = current()(*arguments, write=write)
     except ResponseError as error:
         from .errors import RpcError
         raise RpcError.of(error) from None

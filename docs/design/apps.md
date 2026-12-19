@@ -208,6 +208,38 @@ installs, and `rpc_files.rs` embeds its files. Its types are frozen
 dataclasses and string enums, its type hints run on Python 3.9, and a
 runtime passes its request function to `shoal.rpc.install`.
 
+#### The Python runtime
+
+Without a runtime that `install` names, `shoal.rpc` sends each call through
+its caller's session. The caller is the working directory and Shoal's
+variables, such as the scope token, so a change of either starts another
+session: the space a call acts on may follow either. A session starts
+`shoal rpc` on its first request, sends `shoal/initialize` with `PROTOCOL`
+before any other request, and ends the process's input when the program
+exits.
+
+When the process ends, the session settles what it carried:
+
+- A write in flight raises `Disconnected`, with the end of the process's
+  standard error. It may have run, so the session never sends it again.
+- A read in flight goes again on a new process, after a new
+  `shoal/initialize`.
+- Each subscription subscribes again under the ID it first reported. Its
+  first snapshot is marked `resynced`.
+
+A new release that changes the contract fails the new `shoal/initialize`
+with `protocol_mismatch`, which names both protocols.
+
+`start` sends a call without waiting for it and returns a `Call`. `cancel`
+sends `$/cancelRequest` once the request went out, and drops a request that
+has not. The call completes once, with Shoal's reply: its outcome, or -32800
+once Shoal confirms the cancellation. `follow` returns an iterator of a
+subscription's updates, and its `close` unsubscribes. An `ended` update
+raises the failure it carries. Notification handlers run in order on one
+thread per session, so a handler may send requests. Each listener gets a
+subscription of its own: sharing one would deny a late listener its
+snapshot.
+
 Lua's generated files live in `crates/shoal-core/src/lua/shoal/generated/`:
 `types.lua` holds Lua language server annotations, `constants.lua` the
 protocol, the failure codes, the events and each enum under the subject

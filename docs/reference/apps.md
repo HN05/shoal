@@ -200,12 +200,45 @@ and the events a subscription reports `Event.SPACE_CHANGED` and
 `constants.events.SPACE_CHANGED`. `PROTOCOL` is the version
 `shoal/initialize` names.
 
-In Python, a runtime passes its request function to `shoal.rpc.install`. The
-function takes the method, the params as a dict and, for a subscription, the
-notification's method with a handler of its params. It returns the result or
-raises `shoal.rpc.ResponseError`. A call returns frozen dataclasses and raises
+In Python, a call returns frozen dataclasses and raises
 `shoal.rpc.RpcError`, whose `code` is the failure's code and whose `details`
-carry what a client acts on. A 64-bit integer is an `int`.
+carry what a client acts on. A 64-bit integer is an `int`. Calls go through
+one `shoal rpc` process per working directory and scope, which the package
+starts on the first call and ends when the program exits:
+
+```python
+from shoal import rpc
+from shoal.rpc import threads
+from shoal.rpc.types import Topic, UpdateChanged
+
+opened = threads.open(name="Check the retry limit", body="Is 5 enough?", to="s12")
+with rpc.follow([Topic.THREADS]) as updates:
+    for update in updates:
+        if isinstance(update, UpdateChanged) and update.record.record.id == opened.id:
+            print(update.record)
+            break
+
+waiting = rpc.start(threads.await_post, opened.selector, after=opened.posts[-1].id)
+waiting.cancel()
+```
+
+`follow` iterates over a subscription's updates until `close`, or the end of
+the `with` block, unsubscribes. An `ended` update raises its failure. `start`
+returns a `Call` without waiting: `result()` waits for the reply, and
+`cancel()` asks Shoal to drop the request. A cancelled read raises `RpcError`
+with `rpc_code` `rpc.REQUEST_CANCELLED`, and a write that already started
+returns its outcome.
+
+When the process ends, a write in flight raises `rpc.Disconnected`, since it
+may have run: read what it changes before repeating it. A read goes again on
+a new process, and a subscription resumes with a snapshot marked `resynced`.
+`rpc.Session` runs another command or working directory, and
+`rpc.install(session.request)` sends every later call through it. A runtime
+of your own passes its request function to `rpc.install`. The function takes
+the method, the params as a dict and, for a subscription, the notification's
+method with a handler of its params, and the keyword `write`, true for a
+method that changes something. It returns the result or raises
+`shoal.rpc.ResponseError`.
 
 In Lua, `require("shoal.generated.methods")` returns a function that binds
 the methods to a runtime. Its `request(method, params, decode, callback,

@@ -132,23 +132,43 @@ async fn the_bindings_call_an_isolated_session() {
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let socket = root.path().join("rpc.sock");
     serve_sessions(&daemon, &socket);
-    let package = manifest_dir().join("../shoal-core/src/python");
-    let script = manifest_dir().join("src/python/tests/test_session.py");
+    let space = SpaceSelector::Number(workspace.number).to_string();
 
-    let output = tokio::process::Command::new("python3")
+    for script in ["test_session.py", "test_live_session.py"] {
+        let socket = socket.as_os_str().to_owned();
+        let output = run_python(script, &[socket, space.clone().into()]).await;
+
+        assert!(output.status.success(), "{script}: {}", printed(&output));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_session_runtime_handles_a_scripted_shoal_rpc() {
+    let server = manifest_dir().join("src/python/tests/scripted_server.py");
+
+    let output = run_python("test_runtime.py", &[server.into_os_string()]).await;
+
+    assert!(output.status.success(), "{}", printed(&output));
+}
+
+/// Run the test script `script` with the package's directory and `arguments`.
+async fn run_python(script: &str, arguments: &[std::ffi::OsString]) -> std::process::Output {
+    let package = manifest_dir().join("../shoal-core/src/python");
+    let script = manifest_dir().join("src/python/tests").join(script);
+    tokio::process::Command::new("python3")
         .args(["-B", "-I"])
         .arg(script)
         .arg(package)
-        .arg(&socket)
-        .arg(SpaceSelector::Number(workspace.number).to_string())
+        .args(arguments)
         .output()
         .await
-        .unwrap();
+        .unwrap()
+}
 
-    let printed = format!(
+fn printed(output: &std::process::Output) -> String {
+    format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(output.status.success(), "{printed}");
+    )
 }

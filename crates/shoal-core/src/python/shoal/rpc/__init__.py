@@ -1,6 +1,7 @@
 # Generated from crates/shoal-rpc/openrpc.json by `shoal run generate`.
 """Shoal's public API over JSON-RPC: a function for each method, which
-sends its request through the function a runtime passes to `install`."""
+sends its request through the caller's `shoal rpc` session, or the function
+a runtime passes to `install`."""
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
@@ -10,6 +11,7 @@ from .types import (
     Initialized,
 )
 from ._runtime import ResponseError, install
+from ._session import REQUEST_CANCELLED, Call, Disconnected, Session, Updates, follow, start
 from .errors import RpcError
 from . import agents, approvals, edits, errors, events, spaces, subscriptions, threads, types
 
