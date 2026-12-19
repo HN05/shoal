@@ -22,7 +22,6 @@ from .types import (
     ConflictCheck,
     Conversed,
     Created,
-    Delivered,
     Directory,
     Done2,
     EditDiff,
@@ -852,47 +851,6 @@ def run(
         separated=False,
         stdin=stdin,
         passthrough=_runtime.given(name) or _runtime.given(args),
-    )
-
-
-def send(
-    *args: Text,
-    body_file: Optional[PathArg] = None,
-    in_chat: bool = False,
-    attach: Optional[List[Text]] = None,
-    wake: bool = False,
-    ui: Optional[PathArg] = None,
-    choice: Optional[List[Text]] = None,
-    recommend: Optional[Text] = None,
-    reason: Optional[Text] = None,
-    action: Optional[Text] = None,
-    value: Optional[List[Text]] = None,
-    code: Optional[List[Text]] = None,
-    edits: Optional[List[Text]] = None,
-    wait: bool = False,
-    yes: bool = False,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Delivered:
-    return _runtime.call(
-        "send",
-        [
-            _runtime.value("--body-file", body_file),
-            _runtime.switch("--in-chat", in_chat),
-            _runtime.value("--attach", attach),
-            _runtime.switch("--wake", wake),
-            _runtime.value("--ui", ui),
-            _runtime.value("--choice", choice),
-            _runtime.value("--recommend", recommend),
-            _runtime.value("--reason", reason),
-            _runtime.value("--action", action),
-            _runtime.value("--value", value),
-            _runtime.value("--code", code),
-            _runtime.delimited("--edits", edits, ","),
-            _runtime.switch("--wait", wait),
-            _runtime.switch("--yes", yes),
-        ],
-        [*args],
-        stdin=stdin,
     )
 
 

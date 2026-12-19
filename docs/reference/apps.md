@@ -365,8 +365,19 @@ method covers what it does:
 | `shoal.approvals("ap2", deny=True, reason=r)` | `shoal.rpc.approvals.deny("ap2", reason=r)` |
 | `shoal.approvals("ap2", escalate=True)` | `shoal.rpc.approvals.escalate("ap2")` |
 | `shoal.approvals.withdraw("ap2")` | `shoal.rpc.approvals.withdraw("ap2")` |
+| `shoal.alert.clear()` | `shoal.rpc.alerts.clear()` |
+| `shoal.alert.withdraw(7)` | `shoal.rpc.alerts.withdraw(7)` |
+| `shoal.send("Done")` | `shoal.rpc.alerts.send(text="Done")` |
+| `shoal.send("s3", "Done")` | `shoal.rpc.alerts.send(text="Done", to=RecipientsSpace(space="s3"))` |
+| `shoal.send("s", "Done")` | `shoal.rpc.alerts.send(text="Done", to=RecipientsSpaces(spaces=[...]))`, the members `spaces.resolve_set(["s"])` gives |
+| `shoal.send("Done", wake=True)` | `shoal.rpc.alerts.send(text="Done", wake=True)` |
+| `shoal.send(t, "Yes", attach=[f])` | `shoal.rpc.threads.post(t, text="Yes", attach=[NewFile(path=f)])` |
+| `shoal.send(t, "Pick", choice=[a, b])` | `shoal.rpc.threads.post(t, text="Pick", offer=OfferChoices(choices=[a, b]))` |
+| `shoal.send(t, "Yes", wait=True)` | `post`, then `shoal.rpc.threads.await_post(t, after=posted.posts[-1].id)` |
 
-`Outcome` comes from `shoal.rpc.types`. Where a function took `pr=` or
+`Outcome`, `NewFile` and the `Recipients` and `Offer` classes come from
+`shoal.rpc.types`. An agent's turn-final message, `send(in_chat=True)`,
+stays with the CLI, since a script has no turn. Where a function took `pr=` or
 `issue=` to name a space, name the space itself, such as `s12`, or `.` for
 the one the working directory is in. Read a body file in Python and pass
 its text as `body`.

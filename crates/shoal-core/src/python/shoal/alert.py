@@ -4,11 +4,7 @@ from __future__ import annotations
 from typing import Literal, Optional, Union, overload
 from ._runtime import Text
 from . import _runtime
-from .types import Alert, Cleared, ListingOfAlert, ListingOfArray_of_Alert
-
-
-def clear(*, stdin: Optional[Union[str, bytes]] = None) -> Cleared:
-    return _runtime.call("alert clear", [], stdin=stdin)
+from .types import ListingOfAlert, ListingOfArray_of_Alert
 
 
 @overload
@@ -92,24 +88,4 @@ def list(
         ],
         stdin=stdin,
         stream_item=ListingOfAlert if follow else None,
-    )
-
-
-def withdraw(
-    id: int,
-    *,
-    space: Optional[Text] = None,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Alert:
-    return _runtime.call(
-        "alert withdraw",
-        [
-            _runtime.value("--space", space),
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-        ],
-        [id],
-        stdin=stdin,
     )
