@@ -91,34 +91,41 @@ impl ProtectionStops {
 /// How long work waited before it started, and what held it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Waits {
+    /// All work's, none where none started.
+    pub overall: Option<Stats>,
     /// By the tier the work had before it waited.
-    pub by_tier: BTreeMap<Tier, WaitStats>,
-    pub by_kind: BTreeMap<WaitKind, WaitStats>,
+    pub by_tier: BTreeMap<Tier, Stats>,
+    pub by_kind: BTreeMap<WaitKind, Stats>,
     /// The seconds waiting work spent held by each reason.
     pub held: BTreeMap<WaitReason, u64>,
 }
 
-/// The waits of a group of entries, in seconds.
+/// The seconds of a group of entries, such as their waits.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-pub struct WaitStats {
+pub struct Stats {
     pub count: usize,
-    pub median: u64,
-    pub p95: u64,
+    pub p50: u64,
+    pub p90: u64,
     pub max: u64,
 }
 
-impl WaitStats {
-    /// The stats of `waits`, at least one.
-    pub(super) fn of(mut waits: Vec<u64>) -> Self {
-        waits.sort_unstable();
-        let at = |share: f64| waits[((waits.len() - 1) as f64 * share).round() as usize];
+impl Stats {
+    /// The stats of `seconds`, at least one.
+    pub(super) fn of(mut seconds: Vec<u64>) -> Self {
+        seconds.sort_unstable();
+        let at = |share: f64| seconds[percentile(seconds.len(), share)];
         Self {
-            count: waits.len(),
-            median: at(0.5),
-            p95: at(0.95),
-            max: waits[waits.len() - 1],
+            count: seconds.len(),
+            p50: at(0.5),
+            p90: at(0.9),
+            max: seconds[seconds.len() - 1],
         }
     }
+}
+
+/// The index of the `share` percentile among `count` sorted values.
+fn percentile(count: usize, share: f64) -> usize {
+    ((count - 1) as f64 * share).round() as usize
 }
 
 impl Waits {
@@ -142,9 +149,11 @@ impl Waits {
         waits: impl IntoIterator<Item = (Tier, WaitKind, Duration)>,
         held: impl IntoIterator<Item = (WaitReason, Duration)>,
     ) -> Self {
+        let mut all = Vec::new();
         let mut tiers: BTreeMap<Tier, Vec<u64>> = BTreeMap::new();
         let mut kinds: BTreeMap<WaitKind, Vec<u64>> = BTreeMap::new();
         for (tier, kind, waited) in waits {
+            all.push(waited.as_secs());
             tiers.entry(tier).or_default().push(waited.as_secs());
             kinds.entry(kind).or_default().push(waited.as_secs());
         }
@@ -153,6 +162,7 @@ impl Waits {
             *reasons.entry(reason).or_default() += held.as_secs();
         }
         Self {
+            overall: (!all.is_empty()).then(|| Stats::of(all)),
             by_tier: stats(tiers),
             by_kind: stats(kinds),
             held: reasons,
@@ -162,12 +172,15 @@ impl Waits {
     /// The waits as a table for people to read.
     pub fn render(&self) -> String {
         let mut text = String::new();
-        let header = "count  median     p95     max";
-        let _ = writeln!(text, "Wait by tier        {header}");
+        let _ = writeln!(text, "Wait                {STATS_HEADER}");
+        if let Some(overall) = &self.overall {
+            let _ = writeln!(text, "  {:<17} {}", "all", overall.render());
+        }
+        let _ = writeln!(text, "Wait by tier        {STATS_HEADER}");
         for (tier, stats) in &self.by_tier {
             let _ = writeln!(text, "  {:<17} {}", name(tier), stats.render());
         }
-        let _ = writeln!(text, "Wait by kind        {header}");
+        let _ = writeln!(text, "Wait by kind        {STATS_HEADER}");
         for (kind, stats) in &self.by_kind {
             let _ = writeln!(text, "  {:<17} {}", name(kind), stats.render());
         }
@@ -179,13 +192,16 @@ impl Waits {
     }
 }
 
-impl WaitStats {
+/// The columns [`Stats::render`] fills.
+const STATS_HEADER: &str = "count     p50     p90     max";
+
+impl Stats {
     pub(super) fn render(&self) -> String {
         format!(
             "{:>5} {:>7} {:>7} {:>7}",
             self.count,
-            duration(self.median),
-            duration(self.p95),
+            duration(self.p50),
+            duration(self.p90),
             duration(self.max)
         )
     }
@@ -218,9 +234,9 @@ impl Report {
 }
 
 /// The stats of each group's waits.
-fn stats<K: Ord>(groups: BTreeMap<K, Vec<u64>>) -> BTreeMap<K, WaitStats> {
+fn stats<K: Ord>(groups: BTreeMap<K, Vec<u64>>) -> BTreeMap<K, Stats> {
     (groups.into_iter())
-        .map(|(key, waits)| (key, WaitStats::of(waits)))
+        .map(|(key, waits)| (key, Stats::of(waits)))
         .collect()
 }
 

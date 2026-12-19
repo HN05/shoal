@@ -24,7 +24,7 @@ pub mod recording;
 pub mod report;
 mod seeds;
 
-pub use report::{KeyStops, ProtectionStops, Report, WaitStats, Waits};
+pub use report::{KeyStops, ProtectionStops, Report, Stats, Waits};
 
 /// How far the simulated clock moves between admission passes: within the
 /// stagger, so a pass sees each start the stagger lets through.

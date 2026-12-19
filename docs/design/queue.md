@@ -2104,14 +2104,16 @@ time it had left.
 
 #### Report
 
-The report gives the waits by tier and by kind, how long each reason held
-waiting work, the runs that finished, the pauses and stops, and the memory
-left free while work waited for memory. It counts protection's stops of each
-key, and those that repeat: a stop of work that protection stopped before at
-the same estimate, which its peak passes, so the earlier stop taught its
-estimate nothing. `scripts/replay_queue.py` copies a store and prints the
-recorded waits with the replay. A changed policy is measured by replaying the
-same copy with it and without it.
+The report gives the waits overall, by tier and by kind, how long each
+reason held waiting work, the runs that finished, the pauses and stops, and
+the memory left free while work waited for memory. It counts protection's
+stops of each key, and those that repeat: a stop of work that protection
+stopped before at the same estimate, which its peak passes, so the earlier
+stop taught its estimate nothing. `scripts/replay_queue.py` copies a store
+and prints the recorded waits with the replay. A changed policy is measured
+by replaying the same copy with it and without it.
+
+Waits give their 50th and 90th percentiles and their maximum.
 
 #### Pooled work across machines
 

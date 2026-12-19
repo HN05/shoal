@@ -95,7 +95,7 @@ fn a_build_that_does_not_fit_books_its_start_and_no_agent_starts_past_it() {
     assert_eq!(launches.count, 14);
     // Booked for the end of the lint build, 240 minutes in.
     assert!(
-        commands.max <= minutes(240).as_secs() && launches.median >= minutes(180).as_secs(),
+        commands.max <= minutes(240).as_secs() && launches.p50 >= minutes(180).as_secs(),
         "{}",
         report.render()
     );
@@ -124,7 +124,7 @@ fn launches_that_waited_for_hours_start_after_a_later_finishing_build() {
     let finishing = report.waits.by_tier[&Tier::Finishing];
     let launches = report.waits.by_kind[&WaitKind::Launch];
     assert!(
-        finishing.max <= minutes(31).as_secs() && launches.median >= minutes(120).as_secs(),
+        finishing.max <= minutes(31).as_secs() && launches.p50 >= minutes(120).as_secs(),
         "{}",
         report.render()
     );

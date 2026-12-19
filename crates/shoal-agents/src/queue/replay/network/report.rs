@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
 use serde::Serialize;
 
 use super::Policy;
-use crate::queue::replay::report::{Report, WaitStats, duration};
+use crate::queue::replay::report::{Report, Stats, duration};
 use crate::queue::waits::WaitKind;
 
 /// The replays of one network under each policy.
@@ -37,13 +37,13 @@ pub struct MachineReport {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct PooledStats {
     /// From joining the pool until starting on the machine the hub granted.
-    pub waits: Option<WaitStats>,
+    pub waits: Option<Stats>,
     /// How long a CI job took there, from its start until it ran whole,
     /// stops and runs again included.
-    pub runs: Option<WaitStats>,
+    pub runs: Option<Stats>,
     /// How far behind that machine's seed was as the hub granted it, of the
     /// work whose machine could tell.
-    pub seed_delays: Option<WaitStats>,
+    pub seed_delays: Option<Stats>,
     /// Those that never started before the replay ended.
     pub unstarted: usize,
     /// The CI jobs that started but never ran whole before the replay
@@ -86,7 +86,7 @@ impl PooledStats {
         let jobs = |kind: WaitKind| kind == WaitKind::Job;
         let stats = |seconds: Vec<Duration>| {
             let seconds: Vec<u64> = seconds.iter().map(Duration::as_secs).collect();
-            (!seconds.is_empty()).then(|| WaitStats::of(seconds))
+            (!seconds.is_empty()).then(|| Stats::of(seconds))
         };
         Self {
             waits: stats(started.iter().map(|task| task.waited).collect()),
@@ -109,7 +109,7 @@ impl PooledStats {
     /// `name`.
     fn rows(name: &str, each: &[&Self]) -> Vec<(String, Vec<String>)> {
         let count = |stats: &Self| stats.waits.map_or(0, |waits| waits.count);
-        let column = |stat: fn(&Self) -> Option<WaitStats>| {
+        let column = |stat: fn(&Self) -> Option<Stats>| {
             (each.iter())
                 .map(|stats| stat(stats).map_or_else(|| "-".to_owned(), summary))
                 .collect()
@@ -167,7 +167,7 @@ impl Comparison {
             rows.push((format!("Started on {name}"), started));
         }
         let mut text = table(&rows);
-        text += "(median / p95 / max)\n";
+        text += "(p50 / p90 / max)\n";
         for (policy, report) in &self.policies {
             for (name, machine) in &report.machines {
                 let _ = write!(
@@ -190,10 +190,10 @@ fn title(policy: Policy) -> &'static str {
     }
 }
 
-/// `stats` as its median, 95th percentile and maximum.
-fn summary(stats: WaitStats) -> String {
-    let [median, p95, max] = [stats.median, stats.p95, stats.max].map(duration);
-    format!("{median} / {p95} / {max}")
+/// `stats` as its median, 90th percentile and maximum.
+fn summary(stats: Stats) -> String {
+    let [p50, p90, max] = [stats.p50, stats.p90, stats.max].map(duration);
+    format!("{p50} / {p90} / {max}")
 }
 
 /// `rows` as a table whose columns line up.
