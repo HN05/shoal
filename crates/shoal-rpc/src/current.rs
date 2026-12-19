@@ -67,3 +67,15 @@ fn invalid(message: String) -> anyhow::Error {
     .into()
 }
 
+/// [`space`] of `selector`, else the caller's own space: its scope's, or
+/// the one its working directory is in.
+pub(crate) async fn own_space<D: Daemon>(
+    context: &Context<D>,
+    selector: Option<SpaceSelector>,
+) -> anyhow::Result<SpaceSelector> {
+    space(
+        context,
+        selector.unwrap_or(SpaceSelector::Current(Current::Innermost)),
+    )
+    .await
+}

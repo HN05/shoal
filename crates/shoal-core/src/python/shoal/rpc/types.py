@@ -2145,6 +2145,16 @@ class Done:
 
 
 @dataclasses.dataclass(frozen=True)
+class DuplicateApproval:
+    approval: ItemNumber
+
+
+@dataclasses.dataclass(frozen=True)
+class DuplicateIssue:
+    issue: ItemInput
+
+
+@dataclasses.dataclass(frozen=True)
 class Edit:
     add_assignees: List[str]
     add_labels: List[str]
@@ -6809,6 +6819,7 @@ Acquirer = Union[AcquirerUser, AcquirerAgent, AcquirerDemo]
 Agent = str
 AgentSessionId = str
 AgentStage = Union[AgentStageNone, AgentStageQueued, AgentStageStarting, AgentStageFailed, AgentStageRunning, AgentStageRestarting, AgentStageUnknown, AgentStageAsleep, AgentStageStopped]
+ApprovalSelector = str
 Asking = Union[AskingSpace, AskingWorktree]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]
 Attacher = Union[AttacherUser, AttacherAgent]
@@ -6823,6 +6834,8 @@ CommandStop = Union[CommandStopProtection, CommandStopDisplaced, CommandStopLong
 CommitId = str
 Current = str
 Details = Union[DetailsApproval, DetailsHeld, DetailsOutsideReach, DetailsProtocolMismatch]
+Duplicate = Union[DuplicateIssue, DuplicateApproval]
+EditSelector = str
 EndCause = Union[EndCauseIdleSleep, EndCauseMakingRoom, EndCauseBlocked, EndCauseRateLimited, EndCauseTurnRetry, EndCausePressure, EndCauseDiskSpace, EndCauseRestart, EndCauseUnrecorded, EndCauseUserStop, EndCauseRestoreCancelled, EndCauseMoving, EndCauseTakenOver, EndCauseRepair, EndCauseConversion, EndCauseHandoff, EndCauseRemoval, EndCauseShutdown, EndCauseDaemonStop, EndCauseWalkedAway, EndCauseMachineSleep, EndCauseMachinePause, EndCauseMachineDown, EndCauseUnreported, EndCauseSignal, EndCauseOomKill, EndCauseRefused, EndCauseRecoveryDisabled, EndCauseRestoreFailed, EndCauseWorkDone, EndCauseRestartsElsewhere, EndCauseDemoStop, EndCauseDemoReplaced, EndCauseJobRunFinished, EndCauseJobUntaken, EndCauseJobRerun, EndCauseUnknown]
 Entity = Union[EntitySpace, EntityMachine, EntityRepository, EntityAlert, EntityItem, EntityThread, EntityApproval, EntityThreadPost, EntityItemPost, EntityReview, EntityPrReview]
 EntryWait = Union[EntryWaitNext, EntryWaitHeld, EntryWaitWaitsForUpdate, EntryWaitBlocked]
@@ -6873,6 +6886,8 @@ Surface = Any
 Target = str
 ThreadHold = Union[ThreadHoldUser, ThreadHoldSpace, ThreadHoldReview]
 ThreadSelector = str
+ThreadsCurrentResult = Union[Thread, None]
+ThreadsSwitchResult = Union[Thread, None]
 Trigger = Union[Trigger1, TriggerPull2, TriggerBranch]
 UnixTime = int
 Update = Union[UpdateSnapshot, UpdateChanged, UpdateRemoved, UpdateEnded]

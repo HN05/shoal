@@ -97,8 +97,25 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/threads/post` | Post in a thread, with code, a surface or an answer |
 | `shoal/threads/resolve` | Resolve a thread |
 | `shoal/threads/await_post` | Wait for the other side's next post |
+| `shoal/threads/reopen` | Reopen a resolved thread |
+| `shoal/threads/forward` | Hand the caller's role in a thread to another space |
+| `shoal/threads/invite` | Bring spaces into a thread as participants |
+| `shoal/threads/link` | Hear a thread's new posts in a space |
+| `shoal/threads/unlink` | Stop hearing them |
+| `shoal/threads/switch` | Choose the thread a space's edits are for |
+| `shoal/threads/current` | Read the thread a space's edits are for |
+| `shoal/threads/add_edits` | Put edits into a thread |
+| `shoal/threads/remove_edits` | Take edits out of a thread |
 | `shoal/edits/list` | List the edits Shoal attributed in a worktree |
+| `shoal/edits/diffs` | Read those edits with their lines |
+| `shoal/edits/claim` | Make edits the caller's own |
+| `shoal/edits/unclaim` | Make edits someone else's |
 | `shoal/approvals/list` | List pending approval requests |
+| `shoal/approvals/show` | Read an approval request |
+| `shoal/approvals/approve` | Approve a request, editing a proposal's title and body |
+| `shoal/approvals/deny` | Deny a request, with a reason or as a duplicate |
+| `shoal/approvals/escalate` | Pass a request to the next party above |
+| `shoal/approvals/withdraw` | Withdraw a request the caller's space made |
 | `shoal/subscriptions/subscribe` | Follow records as they change |
 | `shoal/subscriptions/unsubscribe` | Stop following them |
 

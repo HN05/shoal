@@ -9,7 +9,7 @@ import traceback
 sys.path[:0] = [sys.argv[1]]
 
 from shoal import rpc  # noqa: E402
-from shoal.rpc import spaces, threads, types  # noqa: E402
+from shoal.rpc import approvals, edits, spaces, threads, types  # noqa: E402
 from shoal.rpc.types import ThreadKind, Topic  # noqa: E402
 
 SOCKET, SPACE = sys.argv[2], sys.argv[3]
@@ -40,6 +40,22 @@ def test_one_session_calls_follows_and_cancels():
         else:
             raise AssertionError("the cancelled wait returned")
         assert threads.show(opened.selector).id == opened.id
+
+
+def test_the_coordination_methods_decode_their_results():
+    with rpc.Session([sys.executable, BRIDGE, SOCKET]) as session:
+        rpc.install(session.request)
+        opened = threads.open(name="Edits for this", body="Track them.", to=SPACE)
+        switched = threads.switch(thread=opened.selector, space=SPACE)
+        assert switched is not None and switched.id == opened.id, switched
+        assert threads.current(space=SPACE).id == opened.id
+        assert threads.switch(space=SPACE) is None
+        assert threads.current(space=SPACE) is None
+        assert edits.list(space=SPACE) == []
+        assert isinstance(approvals.list(), list)
+        reopened = threads.reopen(threads.resolve(opened.selector,
+                                                  outcome=types.Outcome.WITHDRAWN).selector)
+        assert reopened.resolution is None, reopened.resolution
 
 
 if __name__ == "__main__":
