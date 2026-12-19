@@ -104,10 +104,16 @@ async fn the_host_looks_for_and_creates_a_group_under_its_lock() -> Result<()> {
     };
 
     let env = Environment::default();
+    let space = shoal_ids::space_ids::SpaceId::generate();
+    let space = GroupSpace {
+        id: &space,
+        name: "work",
+    };
     let group = labelled_group(
         state.path(),
         &host,
         None,
+        space,
         ("repo", state.path()),
         &env,
         &Default::default(),

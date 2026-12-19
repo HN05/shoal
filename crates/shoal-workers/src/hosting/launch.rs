@@ -18,8 +18,8 @@ use crate::{
     sessions::HostName,
     terminal::place_plan::{PlacePlan, open_place},
     terminal::{
-        Attaches, Configured, Host, Owner, Placement, Places, Start, chat_session_name, current,
-        left_open, place_env, report_detach,
+        Attaches, Configured, GroupSpace, Host, Owner, Placement, Places, Start, chat_session_name,
+        current, left_open, place_env, report_detach,
     },
 };
 
@@ -57,7 +57,11 @@ pub async fn start_place(
     }
     let cwd = std::env::current_dir()?;
     let repo = groups::Repo::of_space(space);
-    let origin = groups::beside(caller, &host, &repo, &cwd).await?;
+    let group = GroupSpace {
+        id: &space.id,
+        name: &space.name,
+    };
+    let origin = groups::beside(caller, &host, (group, &repo), &cwd).await?;
     let beside = host.beside(origin.as_ref());
     let process = (&**caller.paths, caller.env);
     open_place(process, &host, places, beside, plan, space, focus).await?;
@@ -183,7 +187,11 @@ pub async fn run_agent(
     let Some(run) = AgentRun::of(&current, caller.env) else {
         return Ok(None);
     };
-    let origin = groups::beside(caller, &current, &space.repo, space.directory).await?;
+    let group = GroupSpace {
+        id: space.owner.id(),
+        name: space.label,
+    };
+    let origin = groups::beside(caller, &current, (group, &space.repo), space.directory).await?;
     let beside = current.beside(origin.as_ref());
     let worker = agent_worker(
         caller,

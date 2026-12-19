@@ -81,6 +81,21 @@ pub(super) async fn connect_with(
     }
 }
 
+/// The server that runs for `state`, without starting one.
+pub async fn running(state: &Path) -> Result<Option<Endpoint>> {
+    let root = state.join("rex");
+    if !root.is_dir() {
+        return Ok(None);
+    }
+    let _start = startup_lock(root.clone()).await?;
+    match claim(&root)? {
+        Claim::Running(hash) => Endpoint::running(&root, root.join("control"), hash)
+            .await
+            .map(Some),
+        Claim::Stopped(_) => Ok(None),
+    }
+}
+
 async fn startup_lock(root: PathBuf) -> Result<File> {
     tokio::task::spawn_blocking(move || {
         fs::DirBuilder::new()

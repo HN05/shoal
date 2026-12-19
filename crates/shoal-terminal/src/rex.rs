@@ -1,6 +1,7 @@
 //! Rex as a terminal host: a block per place, in a window of its own or
 //! splitting the caller's block. Rex sets no environment for a new terminal,
 //! so the block runs Shoal's launch step and then the user's shell.
+pub(crate) mod groups;
 mod opening;
 mod viewer;
 

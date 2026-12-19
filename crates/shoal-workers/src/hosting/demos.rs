@@ -10,7 +10,10 @@ use crate::{
     env::{self, Environment},
     model::Workspace,
     sessions::Origin,
-    terminal::{Demo, DemoWorker, Demos, Elsewhere, Host, Nested, named, names_places, place_env},
+    terminal::{
+        Demo, DemoWorker, Demos, Elsewhere, GroupSpace, Host, Nested, named, names_places,
+        place_env,
+    },
 };
 use shoal_protocol::demos::Launch;
 
@@ -29,11 +32,15 @@ pub async fn start_demo(
 ) -> Result<Origin> {
     let repo = groups::Repo::Id(workspace.repository_id().as_str());
     let env = place_env(caller.paths, caller.env)?;
+    let group = GroupSpace {
+        id: &workspace.id,
+        name: &workspace.name,
+    };
     groups::first_queued(
         caller,
         settings,
         origin,
-        &repo,
+        (group, &repo),
         &workspace.path,
         async |host, group| {
             let Some(demos) = host.host.demos() else {

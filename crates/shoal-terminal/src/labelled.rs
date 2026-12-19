@@ -10,15 +10,18 @@ use std::{
 use anyhow::{Context as _, Result};
 use sha2::{Digest as _, Sha256};
 
-use super::Configured;
+use super::{Configured, Destination, GroupSpace};
 use crate::{env::Environment, sessions::Origin};
 
 const DIRECTORY: &str = "terminal-groups";
 
+/// The group `host` opens `space`'s start in: the space's own on a
+/// dedicated server, otherwise the one its config labels `label`.
 pub async fn labelled_group(
     state: &Path,
     host: &Configured,
     near: Option<&Origin>,
+    space: GroupSpace<'_>,
     (label, cwd): (&str, &Path),
     env: &Environment,
     http: &shoal_http::LazyClient,
@@ -26,18 +29,14 @@ pub async fn labelled_group(
     let Some(places) = host.host.places() else {
         return Ok(None);
     };
-    let path = lock_path(state, &host.host.name().to_string(), label);
-    let _lock = lock(path.clone()).await?;
     if let Some(server) = host.dedicated_for(near) {
-        let destination = crate::Destination::Configured {
-            label,
-            association: &path.with_extension("id"),
-        };
+        let destination = Destination { near, space };
         return server
             .connect(state, destination, env, http)
             .await
             .map(Some);
     }
+    let _lock = lock(lock_path(state, &host.host.name().to_string(), label)).await?;
     places.group(near, label, cwd, env).await
 }
 
@@ -50,7 +49,7 @@ fn lock_path(state: &Path, host: &str, label: &str) -> PathBuf {
 
 /// The lock at `path`, held until the file is dropped. Never unlinked:
 /// another process may already have opened the same inode.
-async fn lock(path: PathBuf) -> Result<File> {
+pub(crate) async fn lock(path: PathBuf) -> Result<File> {
     tokio::task::spawn_blocking(move || {
         let directory = path.parent().context("a group lock has no directory")?;
         std::fs::create_dir_all(directory)

@@ -8,7 +8,7 @@ use crate::{
     client::connection::CommandPaths,
     model::Repository,
     terminal::{
-        self, Configured,
+        self, Configured, GroupSpace,
         groups::{Group, fallbacks},
     },
 };
@@ -70,7 +70,7 @@ async fn configured(
     caller: Caller<'_>,
     host: &Configured,
     near: Option<&Origin>,
-    repo: &Repo<'_>,
+    (space, repo): (GroupSpace<'_>, &Repo<'_>),
     cwd: &Path,
 ) -> Result<Option<Origin>> {
     let paths = caller.paths;
@@ -82,6 +82,7 @@ async fn configured(
         &paths.state,
         host,
         near,
+        space,
         (&label, cwd),
         caller.env,
         caller.http,
@@ -89,12 +90,12 @@ async fn configured(
     .await
 }
 
-/// The place a start beside this terminal joins in `host`: the one `host`
-/// serves, otherwise its configured group.
+/// The place `space`'s start beside this terminal joins in `host`: the one
+/// `host` serves, otherwise its configured group.
 pub async fn beside(
     caller: Caller<'_>,
     host: &Configured,
-    repo: &Repo<'_>,
+    (space, repo): (GroupSpace<'_>, &Repo<'_>),
     cwd: &Path,
 ) -> Result<Option<Origin>> {
     let near = host
@@ -103,15 +104,15 @@ pub async fn beside(
         .and_then(|places| places.origin(caller.env));
     if let Some(origin) = &near
         && let Some(local) = host
-            .launch_origin(&caller.paths.state, origin, caller.env, caller.http)
+            .launch_origin(&caller.paths.state, origin, space, caller.env, caller.http)
             .await?
     {
         return Ok(Some(local));
     }
-    configured(caller, host, near.as_ref(), repo, cwd).await
+    configured(caller, host, near.as_ref(), (space, repo), cwd).await
 }
 
-/// Run `start` in the first host that opens a queued start from `origin`,
+/// Run `start`, of `space`, in the first host that opens a queued start from `origin`,
 /// trying the next one while they fail or `start` passes them over with
 /// `None`. Returns the last failure when none started it, and `None` when
 /// every host was passed over.
@@ -119,7 +120,7 @@ pub async fn first_queued<T>(
     caller: Caller<'_>,
     settings: &Effective,
     origin: Option<&Origin>,
-    repo: &Repo<'_>,
+    (space, repo): (GroupSpace<'_>, &Repo<'_>),
     cwd: &Path,
     mut start: impl AsyncFnMut(&Configured, Option<&Origin>) -> Result<Option<T>>,
 ) -> Result<Option<T>> {
@@ -130,7 +131,7 @@ pub async fn first_queued<T>(
             Group::Origin(origin) => {
                 let Some(local) = fallback
                     .host
-                    .launch_origin(&caller.paths.state, origin, caller.env, caller.http)
+                    .launch_origin(&caller.paths.state, origin, space, caller.env, caller.http)
                     .await?
                 else {
                     continue;
@@ -138,7 +139,7 @@ pub async fn first_queued<T>(
                 Some(local)
             }
             Group::Configured(near) => {
-                match configured(caller, &fallback.host, *near, repo, cwd).await {
+                match configured(caller, &fallback.host, *near, (space, repo), cwd).await {
                     Ok(group) => group,
                     Err(error) if !fallback.host.host.retry_elsewhere(&error) => return Err(error),
                     Err(error) => {

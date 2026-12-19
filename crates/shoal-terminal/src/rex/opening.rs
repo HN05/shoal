@@ -1,4 +1,4 @@
-use super::{Demo, Environment, HostName, Origin, Path, Server, Start, Typed};
+use super::{Demo, Environment, Origin, Path, Server, Start, Typed, groups::group};
 use crate::{sessions::rex::Shell, typed};
 use anyhow::{Context as _, Result};
 
@@ -32,35 +32,6 @@ fn opened(origin: &Origin, block: String) -> Origin {
     }
 }
 
-impl crate::Dedicated for super::Rex {
-    fn state<'a>(&self, origin: &'a Origin) -> Option<&'a Path> {
-        Server::managed_state(&origin.data)
-    }
-
-    fn connect<'a>(
-        &'a self,
-        state: &'a Path,
-        destination: crate::Destination<'a>,
-        env: &'a Environment,
-        http: &'a shoal_http::LazyClient,
-    ) -> futures_util::future::BoxFuture<'a, Result<Origin>> {
-        Box::pin(async move {
-            let endpoint = crate::managed_rex::connect(state, http.get()?, env).await?;
-            let server = Server::managed(endpoint)?;
-            match destination {
-                crate::Destination::Origin(origin) => Ok(Origin {
-                    data: server.data(),
-                    ..origin.clone()
-                }),
-                crate::Destination::Configured { label, association } => {
-                    let session = server.managed_session(label, association).await?;
-                    Ok(group(&server, session))
-                }
-            }
-        })
-    }
-}
-
 fn server_of(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
     match origin {
         Some(origin) => Server::recorded(&origin.data),
@@ -78,18 +49,6 @@ pub(super) async fn session(
     server.ensure_supported().await?;
     let session = server.session(label, cwd).await?;
     Ok(group(&server, session))
-}
-
-fn group(server: &Server, session: String) -> Origin {
-    Origin {
-        host: HostName::Rex,
-        group: Some(session),
-        place: None,
-        data: server.data(),
-        owned: false,
-        instance: None,
-        nested: None,
-    }
 }
 
 /// Open a block for `start` in its origin's session, in a window of its own

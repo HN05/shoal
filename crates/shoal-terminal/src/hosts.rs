@@ -120,10 +120,14 @@ impl Configured {
         })
     }
 
+    /// Where `space`'s start from `origin` opens: beside it, unless a
+    /// dedicated server keeps the space's places elsewhere. None for a
+    /// dedicated server of another state directory.
     pub async fn launch_origin(
         &self,
         state: &std::path::Path,
         origin: &Origin,
+        space: super::GroupSpace<'_>,
         env: &Environment,
         http: &shoal_http::LazyClient,
     ) -> anyhow::Result<Option<Origin>> {
@@ -133,8 +137,12 @@ impl Configured {
         if server.state(origin) != Some(state) {
             return Ok(None);
         }
+        let destination = super::Destination {
+            near: Some(origin),
+            space,
+        };
         server
-            .connect(state, super::Destination::Origin(origin), env, http)
+            .connect(state, destination, env, http)
             .await
             .map(Some)
     }

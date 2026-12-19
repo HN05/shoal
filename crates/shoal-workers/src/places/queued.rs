@@ -12,7 +12,7 @@ use crate::{
     sessions::Origin,
     terminal::place_plan::{PlacePlan, open_place},
     terminal::{
-        Beside, Configured, Places, chat_place_env, open_in_background, place_env,
+        Beside, Configured, GroupSpace, Places, chat_place_env, open_in_background, place_env,
         queued::{NO_QUEUED_HOST, queued_origin},
         shoal_command,
     },
@@ -30,11 +30,15 @@ pub async fn start_place(
     let paths = caller.paths;
     let origin = queued_origin(caller.env)?;
     let repo = groups::Repo::of_space(space);
+    let group = GroupSpace {
+        id: &space.id,
+        name: &space.name,
+    };
     groups::first_queued(
         caller,
         settings,
         origin.as_ref(),
-        &repo,
+        (group, &repo),
         space.workdir.path(),
         async |host, group| {
             let Some(places) = host.places() else {
@@ -71,11 +75,15 @@ pub async fn restore_in_background(
 ) -> Result<()> {
     let origin = queued_origin(caller.env)?;
     let repo = groups::Repo::Id(workspace.repository_id().as_str());
+    let group = GroupSpace {
+        id: &workspace.id,
+        name: &workspace.name,
+    };
     groups::first_queued(
         caller,
         settings,
         origin.as_ref(),
-        &repo,
+        (group, &repo),
         &workspace.path,
         async |host, group| {
             let Some(places) = host.places() else {
@@ -97,7 +105,7 @@ pub async fn restore_in_background(
     .context(NO_QUEUED_HOST)
 }
 
-/// Run Shoal's `argv` for the chat `name` of `repository`, or of none, in
+/// Run Shoal's `argv` for the chat `space` of `repository`, or of none, in
 /// `cwd`, its checkout, worktree or `root_dir`. It runs in a new background
 /// place of the first host that would start a queued agent, for the user to
 /// attach to. A `restore` records the place as the chat's, as a
@@ -107,18 +115,19 @@ pub async fn start_chat(
     settings: &Effective,
     repository: Option<&Repository>,
     cwd: &Path,
-    name: &str,
+    space: GroupSpace<'_>,
     argv: Vec<OsString>,
     restore: bool,
 ) -> Result<String> {
     let paths = caller.paths;
+    let name = space.name;
     let origin = queued_origin(caller.env)?;
     let repo = groups::Repo::of_chat(repository, cwd);
     groups::first_queued(
         caller,
         settings,
         origin.as_ref(),
-        &repo,
+        (space, &repo),
         cwd,
         async |host, group| {
             let Some(places) = host.places() else {
@@ -162,9 +171,12 @@ pub async fn restore_chat(
         HomeRecords::Chat { repository, .. } => repository.as_ref(),
         HomeRecords::Workspace(_) => None,
     };
-    let name = space.name.as_str();
+    let group = GroupSpace {
+        id: &space.id,
+        name: &space.name,
+    };
     let argv = shoal_command(paths, args)?;
-    start_chat(caller, settings, repository, home.path(), name, argv, true).await?;
+    start_chat(caller, settings, repository, home.path(), group, argv, true).await?;
     Ok(())
 }
 

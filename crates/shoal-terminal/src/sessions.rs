@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
+#[derive(Debug)]
 pub struct Session {
     pub name: String,
     pub space: SpaceId,

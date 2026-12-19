@@ -64,6 +64,8 @@ impl<'a> Planned<'a> {
                 "server",
                 "run",
                 "--exit-empty",
+                "--max-sessions",
+                "0",
                 "--max-windows",
                 "0",
                 "--socket-mode",

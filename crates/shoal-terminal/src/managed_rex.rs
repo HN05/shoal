@@ -1,7 +1,7 @@
 mod release;
 mod server;
 
-pub use server::{Endpoint, connect};
+pub use server::{Endpoint, connect, running};
 #[cfg(test)]
 pub(crate) mod fixture;
 #[cfg(test)]

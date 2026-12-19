@@ -87,12 +87,20 @@ pub trait Host: Sync {
     }
 }
 
-pub enum Destination<'a> {
-    Origin(&'a Origin),
-    Configured {
-        label: &'a str,
-        association: &'a Path,
-    },
+/// The space a start opens a place for, which a dedicated server keeps in a
+/// group of its own.
+#[derive(Clone, Copy)]
+pub struct GroupSpace<'a> {
+    pub id: &'a SpaceId,
+    pub name: &'a str,
+}
+
+/// Where a start on a dedicated server opens: in its space's group, beside
+/// `near` while that place is in the group.
+#[derive(Clone, Copy)]
+pub struct Destination<'a> {
+    pub near: Option<&'a Origin>,
+    pub space: GroupSpace<'a>,
 }
 
 pub trait Dedicated: Sync {

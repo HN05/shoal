@@ -591,12 +591,8 @@ another state directory's Rex. A launch from a managed block reconnects
 through the local state directory even after the default changes. Other
 defaults retain the existing integration inside a personal Rex block.
 
-Under the configured group's lock, Shoal records its Rex session ID
-beside that lock. A session without that association is manual, even
-if its label matches. A configured session starts empty, so a refused
-window leaves no extra shell. The session can serve several spaces.
-Removal follows the space's recorded block IDs and leaves the session
-available for later starts. Per-space sessions and Home belong to #5672.
+[Sessions by space](#sessions-by-space) says where the server's windows
+open.
 
 A startup lock serializes callers through readiness. On macOS, Shoal allows
 up to three minutes for Rex to bind its socket because macOS checks new
@@ -615,6 +611,33 @@ server alive, even without a viewer. Once the last session and control
 connection close, the next natural start can pick up a staged update.
 `crates/shoal-terminal/specs/rex_server.qnt` models the lock handoff,
 lost connections, restarts and upgrade boundary.
+
+### Sessions by space
+
+The dedicated server keeps one session for each space and Home, the
+user's own session. A start from outside its space's session opens a
+window there. A start from a block of that session opens beside the
+block, and a split needs a block there. So a background agent's session
+holds its own block, and a focused start from Home shows its block
+through the [view](#terminal-view) in the calling block.
+
+Shoal creates a session on demand, with the space's name as its label,
+or "Home". An association file names its ID: `rex/spaces/<space ID>`
+for a space's and `rex/home` for Home. One lock covers every space's
+association and another Home's, so no lock file outlives its space. Rex
+never reuses IDs, so a session is Shoal's while an association names
+it. Any other session is the user's, whatever its label. A new session
+starts empty, so a refused window leaves no extra shell.
+
+A block keeps its ID when the user moves it to another session. Records
+name blocks, never their sessions, so a space's blocks stay its own
+wherever they go. Removal closes the space's recorded blocks first, and
+then its session. The windows the session still holds are the user's
+terminals or other spaces' blocks that the user moved there. Shoal moves
+them to Home before it destroys the session, then deletes the
+association, also when the session had already ended. A stopped server
+keeps its sessions in its snapshots, so the association stays until a
+sweep finds the server running again.
 
 ### Managed Rex binary
 

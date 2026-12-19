@@ -119,15 +119,21 @@ Unix socket at `rex/control` inside the state directory. No remote
 listener runs. The managed server ignores your personal Rex address
 and installation.
 
-Shoal owns all sessions on that server. Starts from outside it open a
-window in the configured `session_name` session. Shoal remembers the
-session ID, so creating another session with the same label keeps your
-windows separate. Inside the server, starts open beside your block.
-Removing a space closes only its recorded blocks.
+On that server, each space gets a session of its own, named after the
+space, once something of it opens there: its agent, a restore, its chat
+or a demo. A start opens a window in that session, or beside your block
+when you start it from the same session. Shoal remembers each session's
+ID, so a session you create with the same label stays yours. Home is your session, which Shoal creates on demand.
 
-The server allows 64 sessions, 64 panes per window and 1,024 blocks
-in total. Shoal disables Rex's separate window limit. Close unused
-windows or sessions to free capacity. Disconnecting a viewer leaves
+You can move windows and blocks between sessions in Rex. Shoal follows
+a block by its ID, so it still stops, closes and removes the space's
+blocks wherever they are. Removing a space closes its blocks, moves any
+other windows still in its session to Home and then closes the session.
+
+The server allows 64 panes per window and 1,024 blocks in total.
+Shoal disables Rex's session and window limits, since each space has a
+session. Close unused windows or sessions to free capacity.
+Disconnecting a viewer leaves
 the programs running. Restarting or updating Shoal keeps the server
 running too. Close all sessions, including empty ones, and disconnect
 all clients to let Rex exit and use a staged update on its next start.

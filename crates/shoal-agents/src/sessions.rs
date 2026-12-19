@@ -20,8 +20,11 @@ use shoal_terminal::sessions::PlaceClose;
 impl Agents {
     /// End the places of the space `id`, named `name`, which every removal
     /// runs once it committed; failures are visible and the next orphan
-    /// sweep retries them without restoring the space.
+    /// sweep retries them without restoring the space. Its recorded places
+    /// close before its sessions, whose hosts may keep what a session still
+    /// holds, as Rex moves its windows to Home.
     pub async fn close_space_places(&self, daemon: &dyn Daemon, id: &SpaceId, name: &SpaceName) {
+        self.close_owned_places(daemon, Some(id.clone())).await;
         for host in &self.session_hosts {
             if let Err(error) = self
                 .close_host_space_sessions(daemon, host.as_ref(), id)
@@ -31,7 +34,6 @@ impl Agents {
                     .await;
             }
         }
-        self.close_owned_places(daemon, Some(id.clone())).await;
     }
 
     async fn close_host_space_sessions(
@@ -70,12 +72,12 @@ impl Agents {
     /// newly registered workspace as removed.
     pub async fn cleanup_orphan_sessions(&self, daemon: &dyn Daemon) {
         self.retry_session_closes(daemon, None).await;
+        self.close_owned_places(daemon, None).await;
         for host in &self.session_hosts {
             if let Err(error) = self.cleanup_host_sessions(daemon, host.as_ref()).await {
                 self.session_cleanup_failed(daemon, None, &error).await;
             }
         }
-        self.close_owned_places(daemon, None).await;
     }
 
     async fn cleanup_host_sessions(

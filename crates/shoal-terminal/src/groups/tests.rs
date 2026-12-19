@@ -159,17 +159,22 @@ async fn a_foreign_managed_origin_cannot_redirect_a_launch_after_a_default_chang
     let state = std::path::Path::new("/state");
     let env = crate::env::Environment::default();
     let http = shoal_http::LazyClient::default();
+    let id = shoal_ids::space_ids::SpaceId::generate();
+    let space = crate::GroupSpace {
+        id: &id,
+        name: "work",
+    };
     block.data.insert("server".into(), "/personal".into());
     assert!(
         default
-            .launch_origin(state, &block, &env, &http)
+            .launch_origin(state, &block, space, &env, &http)
             .await
             .unwrap()
             .is_none()
     );
     assert_eq!(
         other
-            .launch_origin(state, &block, &env, &http)
+            .launch_origin(state, &block, space, &env, &http)
             .await
             .unwrap(),
         Some(block.clone())
@@ -179,7 +184,7 @@ async fn a_foreign_managed_origin_cannot_redirect_a_launch_after_a_default_chang
         .insert("server".into(), "/other/rex/control".into());
     for host in [default, other] {
         assert!(
-            host.launch_origin(state, &block, &env, &http)
+            host.launch_origin(state, &block, space, &env, &http)
                 .await
                 .unwrap()
                 .is_none()

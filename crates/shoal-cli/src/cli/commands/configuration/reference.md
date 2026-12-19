@@ -1267,7 +1267,8 @@ close_when_done = true     # Optional
 nested_zmx = true          # Optional
 ```
 
-`session_name` takes only `{repo}`. See
+`session_name` takes only `{repo}`. Shoal's dedicated server ignores it and
+opens each space's windows in the space's own session. See
 [Rex](../../../../../../docs/reference/terminals.md#rex).
 
 ### tmux

@@ -25,6 +25,8 @@ const SERVER: &str = "server";
 const BIN_DIR: &str = "bin_dir";
 const APP_BIN_DIR: &str = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS";
 const SHELL_FLAVOR: &str = "com.superlogical.terminal.shell";
+/// Rex's IDs name their kind.
+const SESSION_PREFIX: &str = "session:";
 /// Only a hang guard: a `rex` that never ends, or leaves a process holding its
 /// output open, would hold the daemon's operation on it forever.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -371,6 +373,44 @@ impl Rex {
             .find(|open| open.window_id == *window))
     }
 
+    /// The IDs of `session`'s windows, none when the session is gone.
+    pub(crate) async fn window_ids(&self, session: &str) -> Result<Option<Vec<String>>> {
+        let Some(windows) = self
+            .run_found(&["window", "ls", "-s", session, "--json"])
+            .await?
+        else {
+            return Ok(None);
+        };
+        let windows: Windows =
+            serde_json::from_slice(&windows).context("invalid Rex window list")?;
+        Ok(Some(
+            windows
+                .windows
+                .into_iter()
+                .map(|window| window.window_id)
+                .collect(),
+        ))
+    }
+
+    /// Move `window` and its running blocks from `session` to `to`.
+    pub(crate) async fn transfer_window(
+        &self,
+        session: &str,
+        window: &str,
+        to: &str,
+    ) -> Result<()> {
+        let input = json!({"session_id": session, "window_id": window, "to_session_id": to});
+        self.call("session.transfer_window", input).await?;
+        Ok(())
+    }
+
+    pub(crate) async fn destroy_session(&self, session: &str) -> Result<()> {
+        let input = json!({"session_id": session}).to_string();
+        self.run_found(&["api", "call", "session.destroy", &input])
+            .await?;
+        Ok(())
+    }
+
     /// Rex removes a window once its last block closes, so the user's other
     /// blocks in it stay.
     pub(crate) async fn close(&self, id: &str) -> Result<()> {
@@ -387,9 +427,10 @@ impl Rex {
 }
 
 /// Rex blocks carry no ownership marks, so the daemon's records of the blocks
-/// Shoal created are the only proof of ownership: discovery finds none, and
-/// a close needs a recorded block. Rex never reuses IDs, so a recorded block
-/// that still exists is the one Shoal created.
+/// Shoal created are the only proof of ownership, and a close needs a
+/// recorded block. Rex never reuses IDs, so a recorded block that still
+/// exists is the one Shoal created. Discovery finds the spaces' sessions on
+/// the dedicated server, which their associations prove.
 pub(super) struct Cleanup;
 
 impl super::Host for Cleanup {
@@ -405,21 +446,26 @@ impl super::Host for Cleanup {
         server(data)
     }
 
+    /// The sessions of spaces on the dedicated server, which their
+    /// associations name.
     fn sessions<'a>(
         &'a self,
-        _state: &'a Path,
+        state: &'a Path,
     ) -> futures_util::future::BoxFuture<'a, Result<Vec<super::Session>>> {
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(crate::rex::groups::space_sessions(state))
     }
 
     fn close<'a>(
         &'a self,
-        _state: &'a Path,
+        state: &'a Path,
         place: &'a super::Origin,
-        _owner: &'a super::Owner,
+        owner: &'a super::Owner,
         _env: &'a Environment,
     ) -> futures_util::future::BoxFuture<'a, Result<()>> {
         Box::pin(async move {
+            if place.id().starts_with(SESSION_PREFIX) {
+                return crate::rex::groups::close_space_session(state, place.id(), owner).await;
+            }
             anyhow::ensure!(place.owned, "Shoal did not create Rex block {}", place.id());
             Rex::recorded(&place.data)?.close(place.id()).await
         })
