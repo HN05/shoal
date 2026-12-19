@@ -1,4 +1,4 @@
-//! `shoal attach` and terminal `shoal demo` on another joined machine. That
+//! `shoal attach` and terminal `shoal demo open` on another joined machine. That
 //! machine shows the session or demo on a terminal of its own, which
 //! `shoal-client`'s follower follows across dropped links. This one shows it
 //! in raw mode, sending every key and each new size, so the host's own detach

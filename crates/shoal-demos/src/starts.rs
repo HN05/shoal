@@ -297,7 +297,7 @@ impl Demos {
         };
         let name = &start.name;
         let message = format!(
-            "Demo {name} is running; open it with shoal demo {name} --workspace {}",
+            "Demo {name} is running; open it with shoal demo open {name} --workspace {}",
             Selector::from(space.number)
         );
         daemon

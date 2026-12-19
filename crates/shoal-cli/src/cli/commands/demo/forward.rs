@@ -2,13 +2,13 @@ use anyhow::Result;
 use shoal_protocol::demos::Running;
 
 use crate::{
-    cli::{args::sessions::DemoArgs, context::CommandContext},
+    cli::{args::sessions::DemoOpenArgs, context::CommandContext},
     client::output::demo::Forwarding,
     demos,
 };
 
 pub(super) async fn forward(
-    ctx: &CommandContext<DemoArgs>,
+    ctx: &CommandContext<DemoOpenArgs>,
     demo: Running,
     machine: &str,
 ) -> Result<i32> {

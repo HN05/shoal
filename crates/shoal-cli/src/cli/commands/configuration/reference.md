@@ -1491,7 +1491,7 @@ which `shoal run review` runs. An entry may share a name with an agent. See
 ```toml
 [demos.tui]
 cmd = ["cargo", "run", "--", "inbox"]  # Run in the workspace, restarted when it exits
-open = ["scripts/open-demo.sh"]        # Optional: what `shoal demo tui` runs instead
+open = ["scripts/open-demo.sh"]        # Optional: what `shoal demo open tui` runs instead
 
 [demos.web]
 preset = "web"                         # "server", "web" or "simulator"

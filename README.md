@@ -242,7 +242,7 @@ shoal thread open "Which port?" --space 3       # Ask it a question; prints the 
 shoal send s3/t2 "Use 8080"   # Post in thread s3/t2
 shoal thread resolve s3/t2 answered
 shoal files 3                 # The files its agent handed back
-shoal demo                    # Open a demo an agent started for you to try
+shoal demo open               # Open a demo an agent started for you to try
 ```
 
 An agent runs `shoal ready` when it needs you: its work is ready for review,

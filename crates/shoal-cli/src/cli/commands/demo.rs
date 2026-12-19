@@ -12,39 +12,34 @@ use anyhow::{Result, ensure};
 
 use crate::cli::{
     args::sessions::{
-        DemoArgs, DemoCommand, DemoScreenArgs, DemoSendArgs, DemoStartArgs, DemoStopArgs,
+        DemoCommand, DemoHelpArgs, DemoOpenArgs, DemoScreenArgs, DemoSendArgs, DemoStartArgs,
+        DemoStopArgs,
     },
     context::Context,
     leaf::{Effect, LeafCommand},
     ui::{self, Acting},
 };
-use crate::client::output::demo::Forwarding;
+use crate::client::output::Text;
 
-/// Opening a demo of another machine forwards it here; one of this machine
-/// opens in its place.
-impl LeafCommand for DemoArgs {
+/// Bare `shoal demo` prints the group's help.
+impl LeafCommand for DemoHelpArgs {
     const PATH: &'static [&'static str] = &["demo"];
     const EFFECT: Effect = Effect::Read;
-    type Output = Forwarding;
+    type Output = Text;
 }
 
-pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
+pub(super) async fn run(ctx: Context, command: DemoCommand) -> Result<i32> {
     // Without its token, the daemon would answer a workspace process as the user.
     ensure!(
         ctx.paths.is_scoped() || !ctx.inherits_scope(),
         "a workspace process that cleared its scope token cannot use shoal demo"
     );
     // Before a picker opens or anything is stopped or replaced.
-    if let Some(name) = requested_name(args.command.as_ref(), args.name.as_deref()) {
+    if let Some(name) = requested_name(&command) {
         shoal_protocol::demos::validate_name(name)?;
     }
-    match args.command.take() {
-        None => {
-            let ctx = ctx.typed(&args);
-            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
-            open::open(&ctx, args.name, workspace).await
-        }
-        Some(DemoCommand::Start(args)) => {
+    match command {
+        DemoCommand::Start(args) => {
             let ctx = ctx.typed(&args);
             let workspace = args.by_item.or(args.workspace)?;
             let overrides = shoal_protocol::demos::Overrides {
@@ -64,22 +59,27 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
             ))
             .await
         }
-        Some(DemoCommand::Stop(args)) => {
+        DemoCommand::Open(args) => {
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            open::open(&ctx, args.name, workspace).await
+        }
+        DemoCommand::Stop(args) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             stop::stop(&ctx, workspace, args.name).await
         }
-        Some(DemoCommand::Ls(args)) => {
+        DemoCommand::Ls(args) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             list::list(&ctx, workspace).await
         }
-        Some(DemoCommand::Screen(args)) => {
+        DemoCommand::Screen(args) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             screen::screen(&ctx, workspace, args.name, args.lines).await
         }
-        Some(DemoCommand::Send(args)) => {
+        DemoCommand::Send(args) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             send::send(&ctx, workspace, args.name, args.keys).await
@@ -88,27 +88,23 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
 }
 
 /// Opening and listing demos pick no workspace.
-pub(super) fn acting(command: Option<&DemoCommand>) -> Option<Acting> {
+pub(super) fn acting(command: &DemoCommand) -> Option<Acting> {
     match command {
-        Some(DemoCommand::Start(_)) => Some(start::starting()),
-        Some(DemoCommand::Stop(_)) => Some(stop::stopping()),
-        Some(DemoCommand::Screen(args)) => Some(screen::reading(&args.name, args.lines)),
-        Some(DemoCommand::Send(args)) => Some(send::sending(&args.name, &args.keys)),
-        Some(DemoCommand::Ls(_)) | None => None,
+        DemoCommand::Start(_) => Some(start::starting()),
+        DemoCommand::Stop(_) => Some(stop::stopping()),
+        DemoCommand::Screen(args) => Some(screen::reading(&args.name, args.lines)),
+        DemoCommand::Send(args) => Some(send::sending(&args.name, &args.keys)),
+        DemoCommand::Open(_) | DemoCommand::Ls(_) => None,
     }
 }
 
-fn requested_name<'a>(command: Option<&'a DemoCommand>, name: Option<&'a str>) -> Option<&'a str> {
+fn requested_name(command: &DemoCommand) -> Option<&str> {
     match command {
-        None => name,
-        Some(
-            DemoCommand::Start(DemoStartArgs { name, .. })
-            | DemoCommand::Stop(DemoStopArgs { name, .. }),
-        ) => name.as_deref(),
-        Some(
-            DemoCommand::Screen(DemoScreenArgs { name, .. })
-            | DemoCommand::Send(DemoSendArgs { name, .. }),
-        ) => Some(name),
-        Some(DemoCommand::Ls(_)) => None,
+        DemoCommand::Start(DemoStartArgs { name, .. })
+        | DemoCommand::Open(DemoOpenArgs { name, .. })
+        | DemoCommand::Stop(DemoStopArgs { name, .. }) => name.as_deref(),
+        DemoCommand::Screen(DemoScreenArgs { name, .. })
+        | DemoCommand::Send(DemoSendArgs { name, .. }) => Some(name),
+        DemoCommand::Ls(_) => None,
     }
 }

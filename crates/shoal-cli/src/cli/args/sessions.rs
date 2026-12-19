@@ -100,12 +100,16 @@ pub enum SessionsCommand {
     /// names the workspace you are in. An agent that sleeps or is stopped wakes
     /// at once, whatever the agent limits, and attaches once it runs.
     Attach(AttachArgs),
-    /// Open a demo an agent started, or start, list and stop demos.
+    /// Start, open, list and stop demos.
     ///
     /// A demo is a command Shoal keeps running in a workspace for you to try:
     /// a terminal app, a web server or a simulator app.
-    #[command(args_conflicts_with_subcommands = true)]
-    Demo(DemoArgs),
+    Demo {
+        #[command(flatten)]
+        help: DemoHelpArgs,
+        #[command(subcommand)]
+        command: Option<DemoCommand>,
+    },
     /// Manage triggers that start agents automatically.
     ///
     /// A trigger is `[triggers.NAME]` config: a source, such as a timer,
@@ -374,20 +378,6 @@ fn viewed_again(json: &str) -> Result<ViewedAgain, String> {
 }
 
 #[derive(Debug, Args)]
-pub struct DemoArgs {
-    #[command(subcommand)]
-    pub command: Option<DemoCommand>,
-    /// Demo to open; without one, pick from the running demos.
-    pub name: Option<String>,
-    /// Workspace whose demos to offer; defaults to the current workspace,
-    /// otherwise every workspace.
-    #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceArg>,
-    #[command(flatten)]
-    pub by_item: crate::cli::args::space_arg::ItemSpace,
-}
-
-#[derive(Debug, Args)]
 pub struct CaffeinateArgs {
     /// The keep_awake level to put in effect; omit it to choose one.
     pub level: Option<shoal_protocol::keep_awake::KeepAwake>,
@@ -498,12 +488,19 @@ pub struct QueueCancelArgs {
     pub entry: Option<String>,
 }
 
+// `shoal demo` without a subcommand, which prints the group's help. A doc
+// comment here would replace the command's description.
+#[derive(Debug, Args)]
+pub struct DemoHelpArgs {}
+
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum DemoCommand {
     /// Start a demo and tell the user how to open it; replaces a running
     /// demo of the same name.
     Start(DemoStartArgs),
+    /// Open a running demo; opening never starts or restarts it.
+    Open(DemoOpenArgs),
     /// Stop a demo, or every demo of the workspace.
     Stop(DemoStopArgs),
     /// List configured and running demos.
@@ -525,7 +522,7 @@ pub struct DemoStartArgs {
     /// A web demo's URL scheme, replacing the configured one; http by default.
     #[arg(long, value_enum)]
     pub scheme: Option<shoal_protocol::demos::Scheme>,
-    /// Shell command `shoal demo NAME` runs instead of opening the demo.
+    /// Shell command `shoal demo open NAME` runs instead of opening the demo.
     #[arg(long, value_name = "COMMAND")]
     pub open: Option<String>,
     /// Port to reserve before the demo starts; repeat for more.
@@ -546,6 +543,18 @@ pub struct DemoStartArgs {
     /// The command to run instead of the configured one.
     #[arg(last = true)]
     pub command: Vec<OsString>,
+}
+
+#[derive(Debug, Args)]
+pub struct DemoOpenArgs {
+    /// Demo to open; without one, pick from the running demos.
+    pub name: Option<String>,
+    /// Workspace whose demos to offer; defaults to the current workspace,
+    /// otherwise every workspace.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]

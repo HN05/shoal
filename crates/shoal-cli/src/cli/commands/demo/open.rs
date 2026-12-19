@@ -7,24 +7,39 @@ use super::{
     presets,
 };
 use crate::cli::{
-    args::sessions::DemoArgs,
+    args::sessions::DemoOpenArgs,
     commands::viewer,
     context::{CommandContext, Context},
+    leaf::{Effect, LeafCommand},
     output::Palette,
     ui,
 };
+use crate::client::output::demo::Forwarding;
 use shoal_protocol::demos::{DemoUse, Kind, Running};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
+
+/// Opening a demo of another machine forwards it here; one of this machine
+/// opens in its place.
+impl LeafCommand for DemoOpenArgs {
+    const PATH: &'static [&'static str] = &["demo", "open"];
+    const EFFECT: Effect = Effect::Read;
+    type Output = Forwarding;
+}
 
 pub(super) async fn open(
-    ctx: &CommandContext<DemoArgs>,
+    ctx: &CommandContext<DemoOpenArgs>,
     name: Option<String>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
+    let selected = workspace.is_some();
     let workspace = scope(ctx, workspace).await?;
+    let start_in = (workspace.as_ref())
+        .filter(|_| selected)
+        .map(|workspace| Selector::from(workspace.number));
     let demos = running(ctx, workspace.as_ref(), DemoUse::Operate).await?;
     let demo = match name {
-        Some(name) => find(demos, &name, workspace.as_ref())?,
+        Some(name) => find(demos, &name, start_in)?,
         None => pick(ctx, demos)?,
     };
     if let Some(machine) = demo.machine.clone() {
@@ -36,7 +51,7 @@ pub(super) async fn open(
 }
 
 async fn open_elsewhere(
-    ctx: &CommandContext<DemoArgs>,
+    ctx: &CommandContext<DemoOpenArgs>,
     demo: Running,
     machine: &str,
 ) -> Result<i32> {

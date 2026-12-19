@@ -49,12 +49,14 @@ its coordinator how to open the demo.
 ## Open a demo
 
 ```sh
-shoal demo [NAME] [--workspace W]
+shoal demo open [NAME] [--workspace W]
 ```
 
-`shoal demo` opens the running demo `NAME`. Without a name, it offers a picker
-of the running demos: those of the current workspace, or of every workspace
-outside one.
+`shoal demo open` opens the running demo `NAME`. Without a name, it offers a
+picker of the running demos: those of the current workspace, or of every
+workspace outside one. Opening never starts, replaces or reloads a demo. When
+no demo `NAME` runs, it fails and names the `shoal demo start` command that
+starts it.
 
 Opening a demo on this machine needs a terminal and takes the first of these
 that applies:
@@ -84,7 +86,7 @@ naming the command that installs serve-sim.
 
 ### A demo on another machine
 
-`shoal demo [NAME] --workspace W` opens a demo that another
+`shoal demo open [NAME] --workspace W` opens a demo that another
 [machine of the network](network.md) runs.
 
 For a `server`, `web` or `simulator` demo, Shoal listens on this machine's

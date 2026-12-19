@@ -665,7 +665,7 @@ fn record_flags_complete_their_records() {
         (&["restore"], "checkpoint", Target::Checkpoints),
         (&["create"], "checkpoint", Target::Checkpoints),
         (&["move"], "checkpoint", Target::Checkpoints),
-        (&["demo"], "name", Target::RunningDemos),
+        (&["demo", "open"], "name", Target::RunningDemos),
         (&["demo", "stop"], "name", Target::RunningDemos),
         (&["demo", "start"], "port", Target::Ports),
         (&["resume"], "machine", Target::Machines),

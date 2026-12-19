@@ -14,5 +14,8 @@ fn a_demo_shows_by_its_name_in_its_space() {
         space: "w1".into(),
         name: "web".to_owned(),
     };
-    assert_eq!(showing(&target), ["demo", "web", "--workspace", "w1"]);
+    assert_eq!(
+        showing(&target),
+        ["demo", "open", "web", "--workspace", "w1"]
+    );
 }

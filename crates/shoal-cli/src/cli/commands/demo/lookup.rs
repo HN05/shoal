@@ -10,21 +10,27 @@ use crate::{
 };
 use shoal_protocol::demos::{DemoUse, Running};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
-pub(super) fn find(
-    demos: Vec<Running>,
-    name: &str,
-    workspace: Option<&Workspace>,
-) -> Result<Running> {
+pub(super) fn find(demos: Vec<Running>, name: &str, start_in: Option<Selector>) -> Result<Running> {
     let mut matching: Vec<_> = demos
         .into_iter()
         .filter(|demo| demo.launch.name == name)
         .collect();
-    match (matching.len(), workspace) {
-        (0, Some(workspace)) => bail!("{} has no running demo {name}", workspace.name),
-        (0, None) => bail!("no demo {name} is running"),
-        (1, _) => Ok(matching.remove(0)),
+    match matching.len() {
+        0 => bail!(
+            "demo {name} is not running; start it with {}",
+            start_command(name, start_in)
+        ),
+        1 => Ok(matching.remove(0)),
         _ => bail!("several workspaces run a demo {name}; pass --workspace"),
+    }
+}
+
+fn start_command(name: &str, workspace: Option<Selector>) -> String {
+    match workspace {
+        Some(workspace) => format!("shoal demo start {name} --workspace {workspace}"),
+        None => format!("shoal demo start {name}"),
     }
 }
 
@@ -58,3 +64,6 @@ pub(super) async fn running(
     let workspace = workspace.map(|workspace| SpaceSelector::id(&workspace.id));
     demos::running(&ctx.paths, workspace, purpose).await
 }
+
+#[cfg(test)]
+mod tests;

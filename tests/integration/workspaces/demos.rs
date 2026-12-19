@@ -498,7 +498,7 @@ def terminal_settings():
     return settings
 before = terminal_settings()
 group = os.tcgetpgrp(0)
-opened = subprocess.run([binary, 'demo', 'site', '--workspace', workspace], timeout=30)
+opened = subprocess.run([binary, 'demo', 'open', 'site', '--workspace', workspace], timeout=30)
 assert opened.returncode == 0, opened.returncode
 assert os.tcgetpgrp(0) == group, 'foreground group was not restored'
 assert terminal_settings() == before, (before, terminal_settings())
