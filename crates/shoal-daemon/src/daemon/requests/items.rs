@@ -73,6 +73,11 @@ pub(super) async fn handle(
                 .change_label(&**manager, &target, change, caller)
                 .await?,
         ),
+        ItemMethod::DeleteLabel { target, step } => Body::LabelDeletion(
+            (manager.links)
+                .delete_label(&**manager, &target, step, caller)
+                .await?,
+        ),
         ItemMethod::Reviewers { target, item } => {
             let reviewers = manager
                 .links
@@ -342,6 +347,7 @@ impl Checked for ItemMethod {
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
             | Self::ChangeLabel { .. }
+            | Self::DeleteLabel { .. }
             | Self::EditIssueBlockers { .. }
             | Self::EditSubIssues { .. }
             | Self::MergeWarning { .. }
@@ -469,6 +475,7 @@ impl Scoped for ItemMethod {
             }
             ItemMethod::OpenIssue { target, .. }
             | ItemMethod::ChangeLabel { target, .. }
+            | ItemMethod::DeleteLabel { target, .. }
             | ItemMethod::EditIssueBlockers { target, .. }
             | ItemMethod::EditSubIssues { target, .. }
             | ItemMethod::ForgeApi { target, .. }
@@ -536,6 +543,7 @@ impl Scoped for ItemMethod {
             | ItemMethod::RevertPull { .. }
             | ItemMethod::OpenIssue { .. }
             | ItemMethod::ChangeLabel { .. }
+            | ItemMethod::DeleteLabel { .. }
             | ItemMethod::EditIssueBlockers { .. }
             | ItemMethod::EditSubIssues { .. }
             | ItemMethod::MergeWarning { .. }

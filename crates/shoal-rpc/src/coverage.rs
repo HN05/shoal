@@ -396,6 +396,7 @@ coverage! {
         ListItems => Planned,
         Labels => Planned,
         ChangeLabel => Planned,
+        DeleteLabel => Planned,
         Reviewers => Planned,
         ViewItems => Planned,
         ForgeApi => Planned,

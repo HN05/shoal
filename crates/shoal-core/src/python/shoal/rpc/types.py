@@ -2125,6 +2125,14 @@ class Definition:
 
 
 @dataclasses.dataclass(frozen=True)
+class DeletionPlan:
+    """What deleting a label would remove, as Shoal read it. Deleting it
+    reads both again and refuses when either differs."""
+    label: Identified
+    uses: LabelUses
+
+
+@dataclasses.dataclass(frozen=True)
 class Demand:
     busy_seconds: _codec.Wide
     heavy_waiting: int
@@ -4012,9 +4020,16 @@ class LabelSpecification:
     change: ProposedLabelChange
     repository: str
     """The URL of the repository whose label changes."""
-    result: Label
-    """The label as the change leaves it."""
     agent: Optional[Agent] = None
+    result: Optional[Label] = None
+    """The label as the change leaves it; none for a deletion."""
+
+
+@dataclasses.dataclass(frozen=True)
+class LabelUses:
+    """Open PRs include drafts."""
+    open_issues: _codec.Wide
+    open_prs: _codec.Wide
 
 
 @dataclasses.dataclass(frozen=True)
@@ -5565,6 +5580,11 @@ class ProposedLabelChangeCreate:
 
 
 @dataclasses.dataclass(frozen=True)
+class ProposedLabelChangeDelete:
+    delete: DeletionPlan
+
+
+@dataclasses.dataclass(frozen=True)
 class ProposedLabelChangeEdit:
     current: Identified
     edit: LabelEdit
@@ -7056,7 +7076,7 @@ PreparationWait = Union[PreparationWaitBlockers, PreparationWaitBase, Preparatio
 Presence = Union[PresencePreparing, PresenceReady, PresenceStopping, PresenceUpdating, PresenceReconciling, PresenceRestoring, PresenceRemoving, PresenceFailed, PresenceMoving]
 PressureReading = Union[PressureReadingInUse, PressureReadingFullStall, PressureReadingCriticalLevel]
 Priority = int
-ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit2]
+ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit2, ProposedLabelChangeDelete]
 Query = str
 QueueEntryId = str
 Reference = Union[ReferenceEntities, ReferenceCode]
