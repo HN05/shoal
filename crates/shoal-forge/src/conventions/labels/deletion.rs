@@ -7,7 +7,7 @@ use crate::transport::{
 };
 use shoal_forge_types::{
     ForgeRepo,
-    conventions::labels::{LabelRefusal, check_unchanged, deletion::DeletionPlan},
+    conventions::labels::{LabelRefusal, LabelSource, check_unchanged, deletion::DeletionPlan},
     raw::HttpMethod,
 };
 
@@ -21,12 +21,18 @@ impl ForgeRepo {
         Ok(DeletionPlan { label, uses })
     }
 
-    /// Deletes the planned label as long as it and the open issues and PRs
-    /// that carry it are as the plan read them.
+    /// Deletes the planned label as long as it is the repository's own and
+    /// it and the open issues and PRs that carry it are as the plan read
+    /// them.
     pub async fn delete_label(&self, account: &Account, plan: DeletionPlan) -> Result<()> {
-        let labels = self.identified_labels(account).await?;
-        check_unchanged(&labels, &plan.label)?;
         let name = &plan.label.label.name;
+        if plan.label.label.source != LabelSource::Repository {
+            return Err(LabelRefusal::Inherited { name: name.clone() }.into());
+        }
+        let labels = self.identified_labels(account).await?;
+        if check_unchanged(&labels, &plan.label).is_err() {
+            return Err(LabelRefusal::PlanOutdated { name: name.clone() }.into());
+        }
         let uses = self.kind().label_uses(self, account, name).await?;
         if uses != plan.uses {
             return Err(LabelRefusal::UsesChanged {

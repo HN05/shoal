@@ -211,7 +211,7 @@ async fn a_plan_whose_label_or_uses_changed_deletes_nothing() {
     let refused = repo.delete_label(&account, recolored).await.unwrap_err();
     assert_eq!(
         refusal(&refused),
-        Some(&LabelRefusal::Changed { name: "bug".into() })
+        Some(&LabelRefusal::PlanOutdated { name: "bug".into() })
     );
     let mut fewer = plan;
     fewer.uses.open_issues = 1;
@@ -219,6 +219,22 @@ async fn a_plan_whose_label_or_uses_changed_deletes_nothing() {
     assert!(
         matches!(refusal(&refused), Some(LabelRefusal::UsesChanged { .. })),
         "{refused:#}"
+    );
+    assert!(deletes(&server).is_empty());
+}
+
+#[tokio::test]
+async fn a_plan_for_an_inherited_label_deletes_nothing() {
+    let server = forgejo("bug", "e11d21", totals(Some(2), Some(1)));
+    let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let plan = planned(&server, ForgeKind::Forgejo, "team/repo", "bug").await;
+    let mut inherited = plan.unwrap();
+    inherited.label.label.source = LabelSource::Inherited;
+    let refused = repo.delete_label(&account, inherited).await.unwrap_err();
+    assert_eq!(
+        refusal(&refused),
+        Some(&LabelRefusal::Inherited { name: "bug".into() })
     );
     assert!(deletes(&server).is_empty());
 }
