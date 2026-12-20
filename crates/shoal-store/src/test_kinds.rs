@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::state::QueueState;
+use shoal_protocol::subscriptions::changes::Affected;
 
 use crate::kinds::{Index, Info, Key, Kind, KindInfo, Lifecycle, OnRemove, Reference, Writer};
 use crate::schema::Schema;
@@ -143,6 +144,12 @@ impl Kind for Notes {
 
     fn key(note: &Note) -> Key {
         Key::new(note.id.as_str())
+    }
+
+    /// A hosted note shows in the space its host names.
+    fn affects(_: &crate::State, note: &Note) -> Vec<Affected> {
+        let host = note.host.as_deref().map(SpaceId::from);
+        host.map(Affected::Space).into_iter().collect()
     }
 
     /// A note that closes completes the space its text names.

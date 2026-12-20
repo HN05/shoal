@@ -162,6 +162,18 @@ fn dropping_a_watch_releases_all_its_registrations() {
     assert!(registry.index.is_empty());
 }
 
+#[tokio::test]
+async fn readiness_leaves_the_changes_for_the_next_drain() -> Result<()> {
+    let (_dir, store) = store().await?;
+    let mut watch = store.watch_records([Interest::all::<Notes>()]);
+    store.write(|tx| put_notes(tx, &["a"])).await?;
+    watch.ready().await;
+    assert_eq!(watch.drain(), Some(notes(&["a"])));
+    let mut ready = std::pin::pin!(watch.ready());
+    crate::test_support::watches::poll_pending(ready.as_mut());
+    Ok(())
+}
+
 enum NoteHosts {}
 
 impl Route for NoteHosts {
@@ -230,6 +242,94 @@ async fn a_move_wakes_both_owners_and_a_cascade_wakes_the_last_owner() -> Result
     assert_eq!(source.drain(), Some(notes(&["note"])));
     assert_eq!(waiting.wakes(), 0);
     drop(waiting);
+    Ok(())
+}
+
+enum DeclaredHosts {}
+
+impl Declared for DeclaredHosts {
+    type Target = Hosts;
+
+    fn affected(_: &State, _: &State, affected: Vec<Affected>) -> Vec<Key> {
+        (affected.into_iter())
+            .filter_map(|affected| match affected {
+                Affected::Space(id) => Some(Key::new(id.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_declared_route_maps_what_each_kind_declares_it_affects() -> Result<()> {
+    let (_dir, store) = store().await?;
+    store
+        .write(|tx| {
+            for id in ["first", "second"] {
+                tx.put(&HostWriter, Host { id: id.into() });
+            }
+            tx.put(&NoteWriter, hosted("first"));
+            Ok(())
+        })
+        .await?;
+    let mut declared = store.watch_records([Interest::declared::<DeclaredHosts>()]);
+
+    store
+        .write(|tx| {
+            tx.put(&NoteWriter, hosted("second"));
+            Ok(())
+        })
+        .await?;
+    assert_eq!(declared.drain(), Some(hosts(&["first", "second"])));
+
+    let waiting = wait(&mut declared);
+    store
+        .write(|tx| {
+            tx.put(&HostWriter, Host { id: "third".into() });
+            put_notes(tx, &["unhosted"])
+        })
+        .await?;
+    assert_eq!(waiting.wakes(), 0);
+    drop(waiting);
+    drop(declared);
+    assert_eq!(store.record_watchers(), 0);
+    Ok(())
+}
+
+/// Maps what hosts declare, but not notes.
+enum HostsAlone {}
+
+impl Declared for HostsAlone {
+    type Target = Hosts;
+
+    fn follows(kind: &str) -> bool {
+        kind != Notes::NAME
+    }
+
+    fn affected(before: &State, after: &State, affected: Vec<Affected>) -> Vec<Key> {
+        DeclaredHosts::affected(before, after, affected)
+    }
+}
+
+#[tokio::test]
+async fn a_declared_route_skips_the_kinds_it_does_not_follow() -> Result<()> {
+    let (_dir, store) = store().await?;
+    store
+        .write(|tx| {
+            tx.put(&HostWriter, Host { id: "first".into() });
+            Ok(())
+        })
+        .await?;
+    let mut every = store.watch_records([Interest::declared::<DeclaredHosts>()]);
+    let mut alone = store.watch_records([Interest::declared::<HostsAlone>()]);
+    store
+        .write(|tx| {
+            tx.put(&NoteWriter, hosted("first"));
+            Ok(())
+        })
+        .await?;
+    assert_eq!(every.drain(), Some(hosts(&["first"])));
+    assert_eq!(alone.drain(), None);
     Ok(())
 }
 

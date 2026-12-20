@@ -661,6 +661,14 @@ If a mapping panics, its watches rebuild.
 to its space before and after the commit. A kind whose key is already
 the space ID can use `Interest::one` directly.
 
+`Interest::declared` follows every kind through the subjects its
+`affects` declares for [subscriptions](#the-view). Its `Declared`
+mapping turns those subjects into target keys, such as the spaces whose
+records show a thread. A consumer that reads most of a space's records
+watches this way, so a new kind that declares its subjects reaches it
+without another interest. A mapping that finds a kind's subjects too
+coarse skips that kind and follows it through a route of its own.
+
 The [subscription view](#the-view) keeps its ordered batch stream.
 During migration, loops that still call `Store::watch_changes` wake
 together on writes that change rows, except for the unannounced writes

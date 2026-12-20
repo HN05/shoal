@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::subscriptions::changes::Affected;
 use tokio::sync::Notify;
 
 use crate::kinds::Kind;
@@ -45,6 +46,22 @@ impl<K: Kind> Route for BySpace<K> {
     }
 }
 
+/// Maps the subjects a change of any kind affects, as its kind's
+/// `affects` declares them for subscriptions, to target keys. This runs on
+/// the store thread for every changed record and must perform no I/O.
+pub trait Declared: 'static {
+    type Target: Kind;
+
+    /// Whether it maps the changes of the kind named `kind`, so a consumer
+    /// can route a kind whose declared subjects are too coarse for it
+    /// through a [`Route`] of its own.
+    fn follows(_kind: &str) -> bool {
+        true
+    }
+
+    fn affected(before: &State, after: &State, affected: Vec<Affected>) -> Vec<Key>;
+}
+
 pub struct Interest {
     mapping: Mapping,
     key: Option<Key>,
@@ -58,6 +75,14 @@ impl Interest {
     pub fn all<R: Route>() -> Self {
         Self {
             mapping: Mapping::of::<R>(),
+            key: None,
+        }
+    }
+
+    /// Every change of every kind, mapped through `D`.
+    pub fn declared<D: Declared>() -> Self {
+        Self {
+            mapping: Mapping::declared::<D>(),
             key: None,
         }
     }
@@ -173,6 +198,22 @@ impl Watch {
             .expect("registered watch")
             .changes
             .take()
+    }
+
+    /// Wait until changes are pending, and leave them for [`Self::drain`].
+    pub async fn ready(&mut self) {
+        loop {
+            if self.pending() {
+                return;
+            }
+            self.ready.notified().await;
+        }
+    }
+
+    fn pending(&self) -> bool {
+        let registry = self.registry.lock().unwrap();
+        let pending = registry.pending.get(&self.id).expect("registered watch");
+        pending.changes.is_some()
     }
 
     pub async fn changed(&mut self) -> Changes {

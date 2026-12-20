@@ -2,26 +2,49 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::{Batch, Interest, Key, Kind, Route, State};
+use super::{Batch, Declared, Interest, Key, Kind, Route, State};
 use crate::claims::ClaimsKind;
+
+type Mapper = fn(&State, &State, &'static str, &Key) -> Vec<Key>;
 
 #[derive(Clone, Copy)]
 pub(super) struct Mapping {
-    source: &'static str,
+    /// None for a mapping of every kind.
+    source: Option<&'static str>,
     target: &'static str,
     route: TypeId,
-    affected: fn(&State, &State, &Key) -> Vec<Key>,
+    affected: Mapper,
 }
 
 impl Mapping {
     pub fn of<R: Route>() -> Self {
         Self {
-            source: R::Source::NAME,
+            source: Some(R::Source::NAME),
             target: R::Target::NAME,
             route: TypeId::of::<R>(),
-            affected: R::affected,
+            affected: routed::<R>,
         }
     }
+
+    pub fn declared<D: Declared>() -> Self {
+        Self {
+            source: None,
+            target: D::Target::NAME,
+            route: TypeId::of::<D>(),
+            affected: declared::<D>,
+        }
+    }
+}
+
+fn routed<R: Route>(before: &State, after: &State, _: &'static str, key: &Key) -> Vec<Key> {
+    R::affected(before, after, key)
+}
+
+fn declared<D: Declared>(before: &State, after: &State, kind: &'static str, key: &Key) -> Vec<Key> {
+    if !D::follows(kind) {
+        return Vec::new();
+    }
+    D::affected(before, after, crate::affected(before, after, kind, key))
 }
 
 pub(super) enum Impact<'a> {
@@ -31,8 +54,11 @@ pub(super) enum Impact<'a> {
 
 #[derive(Default)]
 pub(super) struct Index {
-    kinds: HashMap<&'static str, BTreeMap<TypeId, Targets>>,
+    kinds: HashMap<&'static str, Routes>,
+    every: Routes,
 }
+
+type Routes = BTreeMap<TypeId, Targets>;
 
 struct Targets {
     mapping: Mapping,
@@ -44,7 +70,10 @@ impl Index {
     pub fn register(&mut self, id: usize, interests: &[Interest]) {
         for interest in interests {
             let mapping = interest.mapping;
-            let routes = self.kinds.entry(mapping.source).or_default();
+            let routes = match mapping.source {
+                Some(source) => self.kinds.entry(source).or_default(),
+                None => &mut self.every,
+            };
             let targets = routes.entry(mapping.route).or_insert_with(|| Targets {
                 mapping,
                 all: BTreeSet::new(),
@@ -57,17 +86,16 @@ impl Index {
     pub fn remove(&mut self, id: usize, interests: &[Interest]) {
         for interest in interests {
             let mapping = interest.mapping;
-            let Some(routes) = self.kinds.get_mut(mapping.source) else {
+            let Some(source) = mapping.source else {
+                remove_from(&mut self.every, id, interest);
                 continue;
             };
-            if let Some(targets) = routes.get_mut(&mapping.route) {
-                targets.remove(id, &interest.key);
-                if targets.all.is_empty() && targets.keys.is_empty() {
-                    routes.remove(&mapping.route);
-                }
-            }
+            let Some(routes) = self.kinds.get_mut(source) else {
+                continue;
+            };
+            remove_from(routes, id, interest);
             if routes.is_empty() {
-                self.kinds.remove(mapping.source);
+                self.kinds.remove(source);
             }
         }
     }
@@ -77,17 +105,26 @@ impl Index {
             if *kind == ClaimsKind::NAME {
                 continue;
             }
-            if let Some(routes) = self.kinds.get(kind) {
-                for targets in routes.values() {
-                    targets.route(before, &batch.state, key, &mut send);
-                }
+            let routes = self.kinds.get(kind).into_iter().chain([&self.every]);
+            for targets in routes.flat_map(BTreeMap::values) {
+                targets.route(before, &batch.state, kind, key, &mut send);
             }
         }
     }
 
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
-        self.kinds.is_empty()
+        self.kinds.is_empty() && self.every.is_empty()
+    }
+}
+
+fn remove_from(routes: &mut Routes, id: usize, interest: &Interest) {
+    let route = interest.mapping.route;
+    if let Some(targets) = routes.get_mut(&route) {
+        targets.remove(id, &interest.key);
+        if targets.all.is_empty() && targets.keys.is_empty() {
+            routes.remove(&route);
+        }
     }
 }
 
@@ -117,12 +154,13 @@ impl Targets {
         &self,
         before: &State,
         after: &State,
+        kind: &'static str,
         key: &Key,
         send: &mut impl FnMut(usize, Impact<'_>),
     ) {
         // SQLite already committed. A faulty mapping cannot undo the write
         // or prevent publication to the other consumers.
-        let affected = || (self.mapping.affected)(before, after, key);
+        let affected = || (self.mapping.affected)(before, after, kind, key);
         let Ok(keys) = catch_unwind(AssertUnwindSafe(affected)) else {
             for id in self.all.iter().chain(self.keys.values().flatten()) {
                 send(*id, Impact::Rebuild);
