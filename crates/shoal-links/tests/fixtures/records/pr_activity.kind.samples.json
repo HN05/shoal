@@ -577,5 +577,41 @@
       "inline"
     ],
     "url": "https://forge.example/team/repo/pulls/11"
+  },
+  {
+    "checks": {
+      "shoal/review": {
+        "description": "1/1 commit reviewed, 1 finding open: s3/t9",
+        "name": "shoal/review",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "failure"
+      }
+    },
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "held": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "updates": [
+        {
+          "check": {
+            "description": "1/1 commit reviewed, 1 finding open: s3/t9",
+            "name": "shoal/review",
+            "result": "failure"
+          },
+          "kind": "ci_completed",
+          "message": "shoal/review: failure",
+          "url": "https://forge.example/team/repo/pulls/12"
+        }
+      ]
+    },
+    "kind": "pr",
+    "reported": {},
+    "space_id": "work",
+    "url": "https://forge.example/team/repo/pulls/12"
   }
 ]

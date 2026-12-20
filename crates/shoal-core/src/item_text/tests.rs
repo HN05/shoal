@@ -205,10 +205,12 @@ fn pull() -> Details {
         CheckResult {
             name: "build".into(),
             result: CheckState::Success,
+            description: Some("Successful in 3m".into()),
         },
         CheckResult {
             name: "test".into(),
             result: CheckState::Failure,
+            description: None,
         },
     ];
     pr.review = Some(ReviewState::ChangesRequested);
@@ -231,6 +233,21 @@ fn a_pr_states_its_branches_review_and_each_checks_result() {
     assert!(text.contains("Review:   changes_requested\n"), "{text}");
     assert!(text.contains("  build: success\n"), "{text}");
     assert!(text.contains("  test: failure\n"), "{text}");
+}
+
+#[test]
+fn a_check_that_did_not_pass_shows_its_description() {
+    let mut pull = pull();
+    pull.pr.as_mut().unwrap().checks.push(CheckResult {
+        name: "shoal/review".into(),
+        result: CheckState::Failure,
+        description: Some("1/1 commit reviewed, 1 finding open: s3/t9".into()),
+    });
+    let text = plain(&view(PR, ItemKind::Pr, pull));
+    assert!(
+        text.contains("  shoal/review: failure (1/1 commit reviewed, 1 finding open: s3/t9)\n"),
+        "{text}"
+    );
 }
 
 fn commit(id: &str, subject: &str) -> PrCommit {

@@ -606,6 +606,7 @@ class CheckLog:
 class CheckResult:
     name: str
     result: CheckState
+    description: Optional[str] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)

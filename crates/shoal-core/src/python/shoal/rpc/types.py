@@ -1662,6 +1662,7 @@ class Check:
 class CheckResult:
     name: str
     result: CheckState
+    description: Optional[str] = None
 
 
 @dataclasses.dataclass(frozen=True)

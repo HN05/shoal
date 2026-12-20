@@ -10,7 +10,7 @@ use crate::{
         item::{ItemSteps, text},
     },
     transport::{account::Account, api::TransportRequests, backend::LoginHint},
-    updates::{Entry, HeadCheck, ReviewPart},
+    updates::{Entry, HeadCheck, ReviewPart, check_description},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -166,6 +166,7 @@ fn statuses(statuses: &[Value]) -> Result<Vec<HeadCheck>> {
             let check = HeadCheck {
                 name: name.into(),
                 state,
+                description: check_description(&status["description"]),
             };
             Ok((key, updated, check))
         })

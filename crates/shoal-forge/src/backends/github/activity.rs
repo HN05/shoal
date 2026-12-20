@@ -229,7 +229,8 @@ fn check_runs(head: &str, response: &Value) -> Result<Vec<(String, Check)>> {
                 .filter(|conclusion| !conclusion.is_empty())
                 .unwrap_or(status);
             let revision = revision(head, &run["completed_at"], &run["started_at"]);
-            let check = rolled_up(&run["name"], state, revision)?;
+            let check =
+                rolled_up(&run["name"], state, revision)?.described(&run["output"]["title"]);
             Ok((check_key(&run["details_url"], &check), check))
         })
         .collect()
@@ -250,7 +251,8 @@ fn commit_statuses(head: &str, combined: &Value) -> Result<Vec<(String, Check)>>
                 .as_str()
                 .context("commit status has no state")?;
             let revision = revision(head, &Value::Null, &status["created_at"]);
-            let check = rolled_up(&status["context"], state, revision)?;
+            let check =
+                rolled_up(&status["context"], state, revision)?.described(&status["description"]);
             Ok((check_key(&status["target_url"], &check), check))
         })
         .collect()
@@ -266,6 +268,7 @@ fn rolled_up(name: &Value, state: &str, revision: String) -> Result<Check> {
         state: CheckState::parse(state)
             .with_context(|| format!("unknown GitHub check state {state}"))?,
         revision,
+        description: None,
     })
 }
 

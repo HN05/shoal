@@ -34,6 +34,8 @@ pub struct CheckResult {
     pub name: String,
     #[serde(deserialize_with = "crate::ci::check_state::saved")]
     pub result: CheckState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 impl PrStatus {

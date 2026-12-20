@@ -32,6 +32,7 @@ fn completed(name: &str, result: &str) -> Update {
         check: Some(CheckResult {
             name: name.into(),
             result: CheckState::parse(result).unwrap(),
+            description: None,
         }),
         workspace: None,
     }

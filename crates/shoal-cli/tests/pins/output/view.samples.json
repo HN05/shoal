@@ -75,6 +75,7 @@
             "result": "pending"
           },
           {
+            "description": "1/1 commit reviewed, 1 finding open: s3/t9",
             "name": "laptop",
             "result": "queued"
           },

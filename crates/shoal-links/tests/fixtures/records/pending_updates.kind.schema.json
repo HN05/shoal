@@ -2,6 +2,12 @@
   "$defs": {
     "CheckResult": {
       "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },

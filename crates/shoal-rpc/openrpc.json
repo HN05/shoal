@@ -1339,6 +1339,9 @@
       },
       "CheckResult": {
         "properties": {
+          "description": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },

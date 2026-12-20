@@ -160,9 +160,32 @@ fn forgejo_review<T: serde::de::DeserializeOwned>() -> T {
     serde_json::from_value(snapshot).unwrap()
 }
 
+const REVIEW_DESCRIPTION: &str = "1/1 commit reviewed, 1 finding open: s3/t9";
+
+fn described_update() -> Value {
+    json!({"url": pull(12), "kind": "ci_completed", "message": "shoal/review: failure",
+        "check": {"name": "shoal/review", "result": "failure", "description": REVIEW_DESCRIPTION}})
+}
+
+/// A snapshot whose check carries its forge's description, the sample after
+/// the Forgejo review's; a watch record also holds an update of that check.
+fn described<T: serde::de::DeserializeOwned>(held: bool) -> T {
+    let check = json!({"name": "shoal/review", "state": "failure", "revision": COMMIT,
+        "description": REVIEW_DESCRIPTION});
+    let mut snapshot = json!({
+        "kind": "pr", "comments": {}, "conflict": null, "errors": {},
+        "checks": {"shoal/review": check},
+    });
+    if held {
+        snapshot["held"] = json!({"head": COMMIT, "updates": [described_update()]});
+    }
+    serde_json::from_value(snapshot).unwrap()
+}
+
 pub(super) fn cursors() -> Vec<StoredCursor> {
-    let records = watch_records().into_iter().chain(bare());
-    (records.chain([forgejo_review()]).enumerate())
+    let later = [forgejo_review(), described(true)];
+    let records = watch_records().into_iter().chain(bare()).chain(later);
+    (records.enumerate())
         .map(|(at, record)| StoredCursor {
             space_id: work(),
             url: pull(at),
@@ -173,8 +196,9 @@ pub(super) fn cursors() -> Vec<StoredCursor> {
 }
 
 pub(super) fn observed() -> Vec<StoredObserved> {
-    let snapshots = snapshots().into_iter().chain(bare());
-    (snapshots.chain([forgejo_review()]).enumerate())
+    let later = [forgejo_review(), described(false)];
+    let snapshots = snapshots().into_iter().chain(bare()).chain(later);
+    (snapshots.enumerate())
         .map(|(at, snapshot)| StoredObserved {
             space_id: work(),
             url: pull(at),
@@ -185,9 +209,13 @@ pub(super) fn observed() -> Vec<StoredObserved> {
 }
 
 pub(super) fn pending() -> Vec<StoredPending> {
-    vec![StoredPending {
+    let pending = |at: usize, updates: Vec<Value>| StoredPending {
         space_id: work(),
-        url: pull(0),
-        updates: serde_json::from_value(Value::Array(update_values())).unwrap(),
-    }]
+        url: pull(at),
+        updates: serde_json::from_value(Value::Array(updates)).unwrap(),
+    };
+    vec![
+        pending(0, update_values()),
+        pending(1, vec![described_update()]),
+    ]
 }

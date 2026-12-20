@@ -408,9 +408,9 @@ other settings say. A pure decision posts the status when it differs from
 what the daemon last posted on that commit of that repository, or when the
 forge shows it in another state. So
 settling a finding reaches the forge within a poll, and nothing posts while
-the head's reviews stay the same. The forge's checks carry no description, so
-the daemon remembers what it posted on recent commits, in memory: a restart
-posts each status once more.
+the head's reviews stay the same. The forge's checks carry no link to the
+deciding review, so the daemon remembers what it posted on recent commits,
+in memory: a restart posts each status once more.
 
 Shoal also posts right after its own pushes, by `shoal pr open` and by an
 approved push, so a rebase that keeps its attestation shows success without

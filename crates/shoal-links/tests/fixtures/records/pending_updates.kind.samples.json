@@ -222,5 +222,21 @@
       }
     ],
     "url": "https://forge.example/team/repo/pulls/0"
+  },
+  {
+    "space_id": "work",
+    "updates": [
+      {
+        "check": {
+          "description": "1/1 commit reviewed, 1 finding open: s3/t9",
+          "name": "shoal/review",
+          "result": "failure"
+        },
+        "kind": "ci_completed",
+        "message": "shoal/review: failure",
+        "url": "https://forge.example/team/repo/pulls/12"
+      }
+    ],
+    "url": "https://forge.example/team/repo/pulls/1"
   }
 ]

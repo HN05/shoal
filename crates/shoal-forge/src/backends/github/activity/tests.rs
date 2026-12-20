@@ -50,6 +50,7 @@ fn checks_keep_the_keys_states_and_revisions_gh_reported() {
         name: name.into(),
         state,
         revision: revision.into(),
+        description: None,
     };
     let expected = [
         (
@@ -80,6 +81,37 @@ fn checks_keep_the_keys_states_and_revisions_gh_reported() {
     assert_eq!(
         checks.into_iter().collect::<Vec<_>>(),
         expected.map(|(key, check)| (key.to_owned(), check))
+    );
+}
+
+#[test]
+fn github_checks_carry_a_status_description_or_a_runs_output_title() {
+    let runs = runs(json!([
+        {"name": "rust", "status": "completed", "conclusion": "failure",
+         "details_url": "rust/1", "output": {"title": "2 tests failed"},
+         "started_at": "2026-10-01T10:00:00Z", "completed_at": "2026-10-01T10:05:00Z"},
+    ]));
+    let statuses = statuses(json!([
+        {"context": "shoal/review", "state": "failure", "target_url": null,
+         "description": "1/1 commit reviewed, 1 finding open: s3/t9",
+         "created_at": "2026-10-01T11:00:00Z"},
+        {"context": "deploy", "state": "success", "target_url": null, "description": "",
+         "created_at": "2026-10-01T11:00:00Z"},
+    ]));
+    let checks = snapshot(json!(true), &runs, &statuses).checks;
+    let described: Vec<_> = (checks.values())
+        .map(|check| (check.name.as_str(), check.description.as_deref()))
+        .collect();
+    assert_eq!(
+        described,
+        [
+            ("deploy", None),
+            (
+                "shoal/review",
+                Some("1/1 commit reviewed, 1 finding open: s3/t9")
+            ),
+            ("rust", Some("2 tests failed")),
+        ]
     );
 }
 

@@ -120,12 +120,15 @@ pub(crate) struct Check {
     #[serde(deserialize_with = "check_state::saved")]
     pub(crate) state: CheckState,
     pub(crate) revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HeadCheck {
     pub name: String,
     pub state: CheckState,
+    pub description: Option<String>,
 }
 
 pub struct MergeCheck {
@@ -210,7 +213,11 @@ impl Snapshot {
             );
         }
         for (id, check) in &next.checks {
-            if check.state.complete() && self.checks.get(id) != Some(check) {
+            let reported = self
+                .checks
+                .get(id)
+                .is_some_and(|seen| seen.same_result(check));
+            if check.state.complete() && !reported {
                 emit(
                     UpdateKind::CiCompleted,
                     format!("{}: {}", check.name, check.state),
@@ -601,6 +608,13 @@ fn failed_job_text(job: &FailedJob) -> String {
     }
 }
 
+/// A forge sends an empty description for a check without one.
+pub(crate) fn check_description(description: &serde_json::Value) -> Option<String> {
+    (description.as_str())
+        .filter(|description| !description.is_empty())
+        .map(str::to_owned)
+}
+
 pub(crate) fn id_text(id: &serde_json::Value) -> String {
     match id {
         serde_json::Value::String(id) => id.clone(),
@@ -688,6 +702,7 @@ impl Snapshot {
                         state: check.state,
                         name: check.name.clone(),
                         revision: head.clone(),
+                        description: check.description,
                     };
                     (check.name, entry)
                 })
@@ -736,6 +751,21 @@ impl Check {
         CheckResult {
             name: self.name.clone(),
             result: self.state,
+            description: self.description.clone(),
+        }
+    }
+
+    /// Whether `other` reports the same result of the same run, whatever its
+    /// description says, so that a status reposted with a new description
+    /// reports no new result.
+    fn same_result(&self, other: &Self) -> bool {
+        self.name == other.name && self.state == other.state && self.revision == other.revision
+    }
+
+    pub(crate) fn described(self, description: &serde_json::Value) -> Self {
+        Self {
+            description: check_description(description),
+            ..self
         }
     }
 

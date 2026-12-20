@@ -13,6 +13,7 @@ fn status(checks: &[(&str, CheckState)]) -> PrStatus {
             .map(|(name, result)| CheckResult {
                 name: (*name).into(),
                 result: *result,
+                description: None,
             })
             .collect(),
         ..PrStatus::new(pr(), Some(ItemState::Open))

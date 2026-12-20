@@ -16,23 +16,28 @@ fn forgejo_statuses_need_every_status_and_known_states() {
         [
             HeadCheck {
                 name: "ci / rust".into(),
-                state: CheckState::Success
+                state: CheckState::Success,
+                description: None
             },
             HeadCheck {
                 name: "review".into(),
-                state: CheckState::Pending
+                state: CheckState::Pending,
+                description: Some("Has started running".into())
             },
             HeadCheck {
                 name: "ci / docs".into(),
-                state: CheckState::Waiting
+                state: CheckState::Waiting,
+                description: Some("Waiting to run".into())
             },
             HeadCheck {
                 name: "ci / musl".into(),
-                state: CheckState::Cancelled
+                state: CheckState::Cancelled,
+                description: Some("Has been cancelled".into())
             },
             HeadCheck {
                 name: "ci / crates".into(),
-                state: CheckState::Failure
+                state: CheckState::Failure,
+                description: Some("Failing after 2m".into())
             },
         ]
     );

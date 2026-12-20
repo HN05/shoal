@@ -44,8 +44,8 @@ impl PolledHead {
     }
 }
 
-/// The forge's checks say only a status's state, so what this daemon posted
-/// is known only from here.
+/// The forge's checks carry no link to the deciding review, so what this
+/// daemon posted, link included, is known only from here.
 #[derive(Default)]
 pub struct CommitStatuses(Mutex<VecDeque<(PostedOn, CommitStatus)>>);
 

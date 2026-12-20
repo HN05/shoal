@@ -21,6 +21,7 @@ fn activity_changes_report_finished_checks_without_waiting_for_the_set() {
             false => CheckState::Pending,
         },
         revision: "1".into(),
+        description: None,
     };
     pending.checks.insert("rust".into(), check("rust", false));
     pending
@@ -49,6 +50,25 @@ fn activity_changes_report_finished_checks_without_waiting_for_the_set() {
     closed.kind = Some(SnapshotKind::Pr);
     closed.state = Some(SnapshotState::Closed);
     assert_eq!(reviewed.changes(&closed, "pr")[0].kind, UpdateKind::Closed);
+}
+
+#[test]
+fn a_finished_check_reposted_with_a_new_description_reports_no_new_result() {
+    let check = |description: &str| Check {
+        name: "shoal/review".into(),
+        state: CheckState::Failure,
+        revision: "1".into(),
+        description: Some(description.into()),
+    };
+    let mut seen = Snapshot::default();
+    let failed = check("2/2 commits reviewed, 2 findings open: s3/t1, s3/t2");
+    seen.checks.insert("shoal/review".into(), failed);
+    let mut next = seen.clone();
+    let reposted = check("2/2 commits reviewed, 1 finding open: s3/t2");
+    next.checks.insert("shoal/review".into(), reposted);
+    next.normalize(&seen, UnixTime::from_seconds(1000));
+    let updates = seen.changes(&next, "pr");
+    assert!(updates.is_empty(), "{updates:?}");
 }
 
 #[test]
@@ -327,6 +347,7 @@ fn checks_saved_in_forge_casings_match_the_same_checks() {
             name: name.into(),
             state,
             revision: "1".into(),
+            description: None,
         };
         next.checks.insert(name.into(), check);
     }
@@ -477,6 +498,7 @@ fn rest_snapshot(head: &str, conflict: bool, checks: &[(&str, CheckState)]) -> S
         .map(|&(name, state)| HeadCheck {
             name: name.into(),
             state,
+            description: None,
         })
         .collect();
     let mut snapshot = Snapshot::default();
@@ -810,6 +832,7 @@ fn head_checks_leave_out_failures_kept_from_an_earlier_head() {
             name: key.into(),
             state: CheckState::Failure,
             revision: revision.into(),
+            description: None,
         };
         snapshot.checks.insert(key.into(), check);
     }
@@ -835,6 +858,7 @@ fn head_checks_keep_the_runs_a_forge_tells_apart_on_the_head() {
             name: key.into(),
             state: CheckState::Pending,
             revision,
+            description: None,
         };
         snapshot.checks.insert(key.into(), check);
     }

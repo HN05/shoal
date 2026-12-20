@@ -863,6 +863,7 @@ impl Forge for StandIn {
                         JobState::Finished => CheckState::Success,
                         _ => CheckState::InProgress,
                     },
+                    description: None,
                 })
                 .collect();
             PrStatus {

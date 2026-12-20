@@ -281,7 +281,9 @@ A PR adds:
 - its `auto_merge` while the forge is to merge it once it can, with the
   `method` where the forge reports it, which Forgejo and Gitea do not;
 - its merge conflicts, CI checks, runs waiting for approval and review state,
-  which its status line sums up;
+  which its status line sums up. A check that has not passed shows the
+  description its forge reports, such as the finding a failing `shoal/review`
+  waits for;
 - its commits, oldest first, with the first seven characters of each ID, the
   subject and the Git author's name. JSON gives the full `id`, `subject` and
   `author` in `pr.commits`. When GitHub lists 250 commits, the heading and

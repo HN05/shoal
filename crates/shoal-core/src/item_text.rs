@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fmt::Write as _};
 
 use crate::forge::{
     activity::{
-        status::ReviewState,
+        status::{CheckResult, ReviewState},
         view::{AutoMerge, DependentItem, Details, ItemView, PrCommit, PrDetails, Review},
     },
     backends::Routes,
@@ -112,6 +112,15 @@ fn failed_tests(text: &mut String, tests: &FailedTests) {
     }
     if tests.unlisted > 0 {
         let _ = writeln!(text, "  and {} more", tests.unlisted);
+    }
+}
+
+/// What the check's description says, such as the finding a review status
+/// waits for; a passed check needs no reason.
+fn why_not_passed(check: &CheckResult) -> String {
+    match &check.description {
+        Some(description) if !check.result.passed() => format!(" ({description})"),
+        Some(_) | None => String::new(),
     }
 }
 
@@ -253,7 +262,8 @@ impl<P: Paint> Text<'_, P> {
         self.line(&format!("Checks:   {}", pr.checks.len()));
         for check in &pr.checks {
             let result = paint.paint(Mark::Check(check.result), &check.result.to_string());
-            self.line(&format!("  {}: {result}", check.name));
+            let reason = why_not_passed(check);
+            self.line(&format!("  {}: {result}{reason}", check.name));
         }
         if !pr.waiting_runs.is_empty() {
             let line = waiting_runs_line(url, pr.waiting_runs.len());

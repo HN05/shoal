@@ -14,7 +14,7 @@ use crate::{
         api::{Request, TransportRequests},
         backend::LoginHint,
     },
-    updates::{Entry, HeadCheck, ReviewPart},
+    updates::{Entry, HeadCheck, ReviewPart, check_description},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -281,6 +281,7 @@ fn statuses(statuses: &[Value]) -> Result<Vec<HeadCheck>> {
             Ok(HeadCheck {
                 name: name.into(),
                 state,
+                description: check_description(&status["description"]),
             })
         })
         .collect()

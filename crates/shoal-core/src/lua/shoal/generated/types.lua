@@ -317,6 +317,7 @@
 ---@field state shoal.CheckState
 
 ---@class shoal.CheckResult
+---@field description? string
 ---@field name string
 ---@field result shoal.CheckState
 
