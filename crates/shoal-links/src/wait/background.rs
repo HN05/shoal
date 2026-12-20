@@ -80,6 +80,7 @@ impl Links {
         mut observations: Vec<(String, Snapshot)>,
         taken: &HashMap<String, UnixTime>,
     ) -> Result<FollowUps> {
+        (self.settle_forge_conflicts(daemon, id, &mut observations)).await;
         let _claim = self.claims.space_items([id]).await?;
         let began = |url: &String| taken[url];
         let recorded = (self.observed).recorded_since(id, Record::Baseline, taken.keys(), began);

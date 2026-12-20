@@ -583,9 +583,17 @@ A forge's conflict belongs to the head and base commits it was seen at. The
 forge says only whether the PR conflicts, so a push or base change that leaves
 it conflicting is reported again.
 
-A forge's conflict is reported once two polls in a row see it at the same
-commits. Forgejo shows the previous result until it rechecks, and shows a PR it
-is still checking as not mergeable.
+Forgejo shows a PR it is still checking as not mergeable, and its recheck
+against a base that keeps moving can outlast several polls. A forge's conflict
+at commits the space's repository has is therefore settled at once by a
+[trial merge](git.md#trial-merges) of them. A conflicting merge reports it. A
+clean merge drops it only where the base is the base branch's fetched tip:
+GitHub reports the tip from the PR's last update as its base, though it checks
+mergeability against the current tip. Otherwise a conflict is reported once two
+polls in a row see it at the same commits, since the forge shows the previous
+result until it rechecks. A commit the repository lacks also requests a sync of
+the repository, once per head and base, so that the next poll can run the trial
+merge.
 
 An unfiltered watch without an assigned PR runs the
 [`conflicts`](git.md#conflicts) check on each poll, as a cursor item named by

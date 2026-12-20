@@ -630,6 +630,42 @@ fn a_forgejo_push_waits_for_a_second_poll_to_report_a_conflict() {
 }
 
 #[test]
+fn a_trial_merge_settles_a_forgejo_conflict_at_once() {
+    let forgejo = ForgeRepo::parse("https://forge.example/team/repo").unwrap();
+    let observe = |previous: &Snapshot, mergeable: bool, trial: Option<bool>| {
+        let pull = json!({"number": 7, "title": "Fix", "state": "open", "mergeable": mergeable,
+                "head": {"ref": "topic", "sha": "rev-1"}, "base": {"ref": "main", "sha": "main-1"}});
+        let pull = forgejo.current(ItemKind::Pr, 7, &pull).unwrap();
+        let mut snapshot = Snapshot::default();
+        snapshot.record_checks(&pull, Ok(Vec::new()));
+        if let Some(conflicts) = trial {
+            let commits = snapshot
+                .unsettled_conflict()
+                .map(|(head, base)| (head.as_str(), base.as_str()));
+            assert_eq!(commits, Some(("rev-1", "main-1")));
+            snapshot.settle_conflict(conflicts);
+        }
+        snapshot.normalize(previous, UnixTime::from_seconds(1000));
+        let kinds = previous
+            .changes(&snapshot, "pr")
+            .iter()
+            .map(|update| update.kind)
+            .collect::<Vec<_>>();
+        (snapshot, kinds)
+    };
+    let (mergeable, _) = observe(&Snapshot::default(), true, None);
+    // Forgejo rechecks the PR against a new base for longer than two polls.
+    let (checking, kinds) = observe(&mergeable, false, Some(false));
+    assert!(kinds.is_empty());
+    let (checking, kinds) = observe(&checking, false, Some(false));
+    assert!(kinds.is_empty());
+    let (checked, kinds) = observe(&checking, true, None);
+    assert!(kinds.is_empty());
+    let (_, kinds) = observe(&checked, false, Some(true));
+    assert_eq!(kinds, [UpdateKind::MergeConflict]);
+}
+
+#[test]
 fn forgejo_drafts_report_no_conflicts() {
     let forgejo = ForgeRepo::parse("https://forge.example/team/repo").unwrap();
     let pull = json!({"number": 7, "title": "WIP: Fix", "state": "open", "mergeable": false,

@@ -20,6 +20,7 @@ pub mod sharing;
 pub mod start;
 pub mod starts;
 mod synced;
+mod trial_merges;
 mod turns;
 mod waits;
 pub mod wake_log;

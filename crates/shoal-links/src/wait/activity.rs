@@ -65,12 +65,13 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        observations: Vec<(String, Snapshot)>,
+        mut observations: Vec<(String, Snapshot)>,
         polled: Polled<'_>,
     ) -> Result<Vec<Update>> {
         if observations.is_empty() {
             return (self.check_unobserved(daemon, id, polled.selection)).await;
         }
+        (self.settle_forge_conflicts(daemon, id, &mut observations)).await;
         let recorded_at = UnixTime::now();
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;

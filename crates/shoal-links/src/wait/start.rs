@@ -91,11 +91,12 @@ impl Links {
     ) -> Result<()> {
         let StartRead {
             start: began,
-            reads,
+            mut reads,
         } = read;
         if reads.is_empty() {
             return Ok(());
         }
+        (self.settle_forge_conflicts(daemon, id, &mut reads)).await;
         let recorded_at = UnixTime::now();
         let starting = Starting {
             read_at: began.at,

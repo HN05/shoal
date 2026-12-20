@@ -484,6 +484,26 @@ impl Snapshot {
         })
     }
 
+    /// The head and base of a conflict the forge reported that no exact
+    /// observation settled yet. A trial merge of those commits can settle it,
+    /// since Forgejo shows a PR it is still checking as not mergeable.
+    pub fn unsettled_conflict(&self) -> Option<(&CommitId, &CommitId)> {
+        if self.conflict != Some(true) || self.conflict_exact {
+            return None;
+        }
+        Some((
+            self.conflict_at.head.as_ref()?,
+            self.conflict_at.base.as_ref()?,
+        ))
+    }
+
+    /// Takes the result of a trial merge of [`Self::unsettled_conflict`]'s
+    /// commits as an exact observation.
+    pub fn settle_conflict(&mut self, conflicts: bool) {
+        self.conflict = Some(conflicts);
+        self.conflict_exact = true;
+    }
+
     pub fn conflict_reported_at(&self, head: &CommitId) -> bool {
         (self.reported_conflict.as_ref())
             .is_some_and(|reported| reported.head.as_ref() == Some(head))
