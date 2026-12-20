@@ -1,7 +1,6 @@
 //! Which waiting preparations a change checks.
 use std::collections::HashSet;
 
-use shoal_agents::daemon::Preparations;
 use shoal_store::Key;
 use shoal_store::kinds::Kind;
 use shoal_store::space_records::SpaceKind;
@@ -11,9 +10,7 @@ use super::*;
 
 /// The watch the dispatcher keeps of what waiting preparations read.
 fn watch(manager: &Arc<Manager>) -> Watch {
-    let mut interests = Vec::from(shoal_agents::queue::blockers::dependents::interests());
-    interests.extend(Preparations::interests(&**manager));
-    manager.store.watch_records(interests)
+    shoal_agents::queued_starts::watch_inputs(&manager.agents, &**manager).1
 }
 
 fn only(workspaces: &[&Workspace]) -> Changes {

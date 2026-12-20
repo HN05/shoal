@@ -27,6 +27,13 @@ pub mod wake_log;
 
 pub use waits::{ActiveWait, ActiveWaits};
 
+/// Route each change to the updates queued for a space's agent to what `D`
+/// finds depending on that space.
+pub fn pending_dependents<D: shoal_store::watches::SpaceDependents>()
+-> shoal_store::watches::Interest {
+    shoal_store::watches::Interest::space_dependents::<records::PendingKind, D>()
+}
+
 use shoal_protocol::{alerts::Alert, links::Updates};
 
 pub trait UpdatesExt {

@@ -56,6 +56,11 @@ pub fn pool_claims(state: &shoal_store::State) -> Vec<claims::Claimed> {
     claims::all(state)
 }
 
+/// Every change to the claims [`pool_claims`] returns.
+pub fn claims_interest() -> shoal_store::watches::Interest {
+    shoal_store::watches::Interest::all::<claims::PoolClaimKind>()
+}
+
 impl Hub {
     pub async fn pool_task(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<SpaceNumber> {
         let space = task.space.clone();

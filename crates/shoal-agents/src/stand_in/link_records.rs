@@ -9,6 +9,11 @@ use super::Recorded;
 use crate::daemon::LinkRecords;
 
 impl LinkRecords for Recorded {
+    /// No update is ever queued.
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        Vec::new()
+    }
+
     fn receives_merge_update(&self, _: &Read, _: &SpaceId, _: &OwnAgents) -> Result<bool> {
         Ok(false)
     }

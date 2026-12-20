@@ -224,7 +224,7 @@ pub fn restores(state: &State) -> Vec<QueuedRestore> {
         .collect()
 }
 
-pub(super) fn restores_in(state: &State, space: &SpaceId) -> impl Iterator<Item = QueuedRestore> {
+pub(crate) fn restores_in(state: &State, space: &SpaceId) -> impl Iterator<Item = QueuedRestore> {
     record::of_space(state, space)
         .into_iter()
         .filter_map(queued_restore)

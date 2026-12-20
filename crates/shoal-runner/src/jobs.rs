@@ -58,6 +58,15 @@ pub use passes::run;
 pub use pooled::ClaimedHere;
 pub use registration::Registration;
 pub use registration::records::any_registered as runners_registered;
+
+/// Every change to the claimed jobs and registered runners that
+/// [`claimed_spaces`] and [`runners_registered`] read.
+pub fn claims_interests() -> [shoal_store::watches::Interest; 2] {
+    [
+        shoal_store::watches::Interest::all::<claimed::records::ClaimKind>(),
+        shoal_store::watches::Interest::all::<registration::records::RegistrationKind>(),
+    ]
+}
 pub use reruns::records::reruns_in;
 pub use waiting::queue_job;
 

@@ -15,6 +15,10 @@ use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 impl SpaceRecords for AgentRecords {
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        shoal_spaces::admission_inputs::interests().into()
+    }
+
     fn opened_chat(&self, tx: &Write<'_>, entry: &str, chat: &SpaceId) {
         progress::opened_chat(tx, entry, chat)
     }

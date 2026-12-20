@@ -27,6 +27,13 @@ pub use marks::{mark_in_chat, mark_read, mark_read_in_chat, mark_waking};
 pub use record::{Kept, delete, every, forget_space, get, of_recipient, unread_of};
 pub use retraction::{retract_unread, retract_unread_about};
 
+/// Route each change to an alert to what `D` finds depending on the space
+/// the alert goes to.
+pub fn space_dependents<D: shoal_store::watches::SpaceDependents>() -> shoal_store::watches::Interest
+{
+    shoal_store::watches::Interest::space_dependents::<record::KeptKind, D>()
+}
+
 /// A space's unread alerts.
 #[derive(Debug, Default)]
 pub struct Unread {

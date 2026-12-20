@@ -39,6 +39,11 @@ impl Pool for Recorded {
 }
 
 impl PoolRecords for Recorded {
+    /// A test's claims change in memory.
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        Vec::new()
+    }
+
     fn pool_claims(&self, _: &shoal_store::State) -> Vec<PoolClaim> {
         self.pool_claims.lock().unwrap().clone()
     }

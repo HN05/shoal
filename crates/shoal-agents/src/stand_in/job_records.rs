@@ -8,6 +8,11 @@ use super::Recorded;
 use crate::daemon::JobRecords;
 
 impl JobRecords for Recorded {
+    /// A test's job spaces change in memory.
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        Vec::new()
+    }
+
     fn recorded_job_spaces(&self, _: &shoal_store::State) -> HashSet<SpaceId> {
         self.job_spaces.lock().unwrap().clone()
     }

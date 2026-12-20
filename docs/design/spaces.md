@@ -927,7 +927,17 @@ starts.
 
 The queue's dispatcher starts the preparation once that allows, in the scope of
 the space that started it. A stopped agent leaves it waiting for an explicit
-preparation. `shoal setup` refuses to start it while its base space has no
+preparation.
+
+The dispatcher checks a waiting preparation when a record it reads changes:
+its own record, its space's blockers, its launch's entry and blockers, what
+those blockers name, such as a launch, a space's removal or a completion
+that settles a space or an issue, and the base space or copied workspace its
+creation waits on. A change checks only the preparations that depend on it,
+on either side of the commit. The dispatcher's other wakes, [What wakes the
+dispatcher](queue.md#what-wakes-the-dispatcher) lists them, check every
+waiting preparation, which covers free disk space and how the hub's directory
+lists a space elsewhere. `shoal setup` refuses to start it while its base space has no
 branch yet, and the preparation keeps waiting.
 
 ### Opening for an admitted agent

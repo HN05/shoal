@@ -14,6 +14,11 @@ use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
 
 impl SpaceRecords for Recorded {
+    /// A test's spaces change in memory.
+    fn admission_interests(&self) -> Vec<Interest> {
+        Vec::new()
+    }
+
     fn opened_chat(&self, _: &Write<'_>, _: &str, _: &SpaceId) {}
     fn progress(&self, _state: &State, id: &SpaceId) -> Option<shoal_protocol::progress::Progress> {
         self.spaces

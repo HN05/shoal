@@ -10,11 +10,16 @@ use crate::{
     model::Workspace,
 };
 use anyhow::Result;
+use shoal_agents::queued_starts::AwaitingRestores;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::wait::followed::{awaits_activity, watches_open_pr};
 use shoal_store::{Read, Write};
 
 impl LinkRecords for AgentRecords {
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        vec![shoal_links::wait::pending_dependents::<AwaitingRestores>()]
+    }
+
     fn receives_merge_update(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
         Ok(received(read, id, own)?.iter().any(|space| {
             shoal_links::wait::merge_lookups::merge_update_pending(read.state(), space)

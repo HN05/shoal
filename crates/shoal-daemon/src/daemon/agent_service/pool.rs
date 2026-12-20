@@ -153,6 +153,10 @@ impl Pool for Manager {
 }
 
 impl PoolRecords for AgentRecords {
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        vec![shoal_hub::pool_claims_interest()]
+    }
+
     fn pool_claims(&self, state: &shoal_store::State) -> Vec<PoolClaim> {
         (shoal_hub::pool_claims(state).into_iter())
             .filter_map(|claimed| {

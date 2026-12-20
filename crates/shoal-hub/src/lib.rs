@@ -26,7 +26,7 @@ pub use placement::Registration;
 pub use pool::{
     claimed_space_unsettled,
     claims::{Step as ClaimStep, Work as ClaimedWork},
-    pool_claims,
+    claims_interest as pool_claims_interest, pool_claims,
 };
 pub use routing::files_stay_here;
 pub use streams::{Answering, Incoming, Outgoing};

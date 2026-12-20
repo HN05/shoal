@@ -1012,6 +1012,9 @@ pub trait UsageRecords: Send + Sync {
 /// The claims of pooled starts and CI jobs this machine records.
 #[interface]
 pub trait PoolRecords: Send + Sync {
+    /// What admission reads of the claims.
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest>;
+
     /// Every claim of a pooled start or CI job this machine holds, but for
     /// the CI jobs it queued itself, whose entries count them.
     fn pool_claims(&self, state: &shoal_store::State) -> Vec<PoolClaim>;
@@ -1020,6 +1023,9 @@ pub trait PoolRecords: Send + Sync {
 /// The spaces' records.
 #[interface]
 pub trait SpaceRecords: Send + Sync {
+    /// What admission reads of the spaces' records.
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest>;
+
     fn removal_settled(&self, state: &State, id: &SpaceId) -> bool;
 
     fn opened_chat(&self, tx: &Write<'_>, entry: &str, chat: &SpaceId);
@@ -1098,6 +1104,10 @@ pub trait SetupRecords: Send + Sync {
 /// The links' records.
 #[interface]
 pub trait LinkRecords: Send + Sync {
+    /// What admission reads of the links: the updates queued for a space
+    /// where a restore waits for them.
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest>;
+
     fn receives_merge_update(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool>;
 
     /// Whether the agent of the space `id`, or of a space below it whose
@@ -1164,6 +1174,9 @@ pub trait LeaseRecords: Send + Sync {
 /// The CI runner's records.
 #[interface]
 pub trait JobRecords: Send + Sync {
+    /// What admission reads of the CI runner's records.
+    fn admission_interests(&self) -> Vec<shoal_store::watches::Interest>;
+
     fn recorded_job_spaces(&self, state: &shoal_store::State) -> HashSet<SpaceId>;
 
     fn runners_registered(&self, state: &shoal_store::State) -> bool;

@@ -1,8 +1,9 @@
 //! Starts queued agents and restores as slots free, and the waiting
-//! preparations of new workspaces as what they wait for allows, and keeps
-//! starting entries' slots while their launch runs.
+//! preparations of new workspaces as what they wait for allows, each when
+//! what it reads changes, and keeps starting entries' slots while their
+//! launch runs.
 use shoal_daemon_base::operations::Operations;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use anyhow::Result;
 
@@ -11,59 +12,49 @@ use crate::daemon::Daemon;
 use crate::log;
 use crate::paths::Paths;
 use crate::queue::Start;
+use wakes::{Wakes, Work};
 
-/// Bounds how long a freed slot can wait when nothing wakes the dispatcher,
-/// such as a stopped agent's forgotten record.
-pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
-/// Lets a burst of state changes settle into one pass. A unit test, which
-/// waits for each pass it starts, lets one settle only briefly.
-const SETTLE: Duration = if cfg!(test) {
-    Duration::from_millis(10)
-} else {
-    Duration::from_millis(500)
-};
+pub(crate) use wakes::SWEEP_INTERVAL;
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
+    let mut wakes = Wakes::new(
+        inputs::watch(&agents, &*daemon.clone().preparations()),
+        agents.config.watch(),
+        agents.overload_recovery.watch(),
+    );
     if let Err(error) = agents.refresh_starting_entries().await {
         log!("agent queue: {error:#}");
     }
-    let mut changed = agents.store.watch_changes();
-    let mut config = agents.config.watch();
-    // Restores wait for sustained healthy readings.
-    let mut recovered = agents.overload_recovery.watch();
+    let mut work = Work::everything();
     loop {
         {
             let _operation = agents.gates.operation().await;
             agents
                 .slow_record
-                .pass("agent queue", dispatch(&agents, &daemon))
+                .pass("agent queue", dispatch(&agents, &daemon, work))
                 .await;
         }
-        tokio::select! {
-            _ = changed.changed() => {}
-            _ = config.changed() => {}
-            _ = recovered.changed() => {}
-            _ = agents.agent_queue.woken() => {}
-            _ = tokio::time::sleep(SWEEP_INTERVAL) => {}
-        }
-        tokio::time::sleep(SETTLE).await;
-        changed.borrow_and_update();
-        config.borrow_and_update();
-        recovered.borrow_and_update();
+        work = wakes.next(agents.agent_queue.woken()).await;
     }
 }
 
-/// Start the queued agents and preparations that may start now.
-async fn dispatch(agents: &Agents, daemon: &Arc<dyn Daemon>) {
-    if let Err(error) = agents.dispatch_queue(&**daemon).await {
+/// Start the queued agents and preparations that may start now, as far as
+/// `work` says what changed.
+async fn dispatch(agents: &Agents, daemon: &Arc<dyn Daemon>, work: Work) {
+    if work.admission
+        && let Err(error) = agents.dispatch_queue(&**daemon).await
+    {
         log!("agent queue: {error:#}");
     }
+    let Some(changes) = work.preparations else {
+        return;
+    };
     // Under the caller's operation, so an update cannot quiesce between a
     // preparation's release and its operation's start.
     if let Err(error) = daemon
         .clone()
         .preparations()
-        .start_waiting_preparations(shoal_store::watches::Changes::Rebuild)
+        .start_waiting_preparations(changes)
         .await
     {
         log!("waiting preparations: {error:#}");
@@ -123,6 +114,9 @@ pub fn spawn_start(operations: &Operations, paths: &Paths, start: &Start) -> Res
 }
 
 mod hold;
+mod inputs;
+pub use inputs::{AwaitingRestores, watch as watch_inputs};
+mod wakes;
 pub use hold::hold;
 
 #[cfg(any(test, feature = "test-support"))]

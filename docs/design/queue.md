@@ -30,12 +30,50 @@ admits stays admitted while its agent starts.
 A pass first reads whether it has anything to do: an entry in the queue, a
 restore a stopped agent requested, a waiting one-shot run or a restart that
 starts from the queue. A pass with nothing to do claims nothing and writes
-nothing. Work added after that read wakes the queue again, through the
-store's [announced changes](daemon.md#announced-changes) or the queue's own
-wake, and the next pass takes the gate.
+nothing. Work added after that read wakes the queue again, as [What wakes
+the dispatcher](#what-wakes-the-dispatcher) says, and the next pass takes the
+gate.
 
 A machine's sleep holds admission back without the gate, since a start may
 hold it for longer than the platform waits for a sleep.
+
+### What wakes the dispatcher
+
+The dispatcher runs admission passes and checks the [preparations that
+wait](spaces.md#preparations-that-wait). It registers its
+[watches](daemon.md#announced-changes) before its first pass and starts the
+next pass as soon as something it reads changes. Changes that arrive during
+a pass wait together for the next one.
+
+Admission weighs every waiting entry against limits the whole machine
+shares, so any change to what it weighs reruns the whole policy:
+
+- the queue's entries and their blockers;
+- what holds a slot: executions, registrations that await reattachment
+  and the stopped agents' records;
+- what holds a restore back: stops, OOM kills, `shoal sleep`, the machine's
+  pause and restarts;
+- spaces, worktrees and repositories, and whether a space is done or
+  blocked, or a move or conversion takes it;
+- the hub's pool claims and the runner's claimed jobs.
+
+What wakes an asleep agent, an alert, queued item updates, a `shoal sleep`
+timer or a turn retry, reruns admission only where a restore waits in that
+space or in a space above it, which receives its activity. A turn's state,
+an edit or a thread post elsewhere wakes neither admission nor a
+preparation.
+
+Inputs outside the store wake the dispatcher themselves: the queue's own
+wake, a config reload and published healthy readings. Each of these, and a
+sweep at least every 15 seconds, reruns admission and checks every waiting
+preparation. The sweep catches what nothing announces, such as a freed
+memory reading, free disk space, a starting entry's expired grace period,
+a workspace's new HEAD after its completion and a label change that only
+reorders the queue.
+
+A pass's own writes, such as an entry it marks starting, wake one more
+pass. That pass finds nothing new and writes nothing, so the dispatcher then
+sleeps. A pass that admits nothing writes nothing and wakes nothing.
 
 ## Weight
 
