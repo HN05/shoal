@@ -34,12 +34,12 @@ pub(super) fn settle(
     let base = overlay.base.clone();
     let touched = std::mem::take(&mut overlay.touched);
     let state = overlay.into_state();
-    let Some(appended) = append(tx, &base, &state, touched)? else {
+    let Some(appended) = append(tx, &base, &state, &touched)? else {
         return Ok(None);
     };
     let state = state.at(appended.last);
     #[cfg(any(test, feature = "test-support"))]
-    crate::state::checks::after_commit(tx, &state, live)?;
+    crate::state::checks::after_commit(tx, &base, &state, &touched)?;
     Ok(Some(Committed {
         state,
         changed: appended.changed,
@@ -208,17 +208,17 @@ fn append(
     tx: &Connection,
     base: &State,
     state: &State,
-    touched: std::collections::BTreeSet<(&'static str, Key)>,
+    touched: &std::collections::BTreeSet<(&'static str, Key)>,
 ) -> Result<Option<Appended>> {
     let at = UnixTime::now();
     let mut last = None;
     let mut bytes = 0;
     let mut changed = Vec::new();
     for (kind, key) in touched {
-        let before = base.kind(kind).and_then(|records| records.get(&key));
+        let before = base.kind(kind).and_then(|records| records.get(key));
         let records = state.kind(kind).expect("a touched kind is in the state");
         let info = records.info;
-        let after = records.get(&key);
+        let after = records.get(key);
         let change = match (before, after) {
             (None, None) => continue,
             (Some(before), Some(after)) if Arc::ptr_eq(before, after) => continue,
@@ -243,7 +243,7 @@ fn append(
         let appended = log::append_state(tx, at, space.as_ref(), kind, key.as_str(), change)?;
         bytes += appended.bytes;
         last = Some(appended.sequence);
-        changed.push((kind, key));
+        changed.push((*kind, key.clone()));
     }
     Ok(last.map(|last| Appended {
         changed,

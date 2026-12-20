@@ -58,7 +58,41 @@ pub(crate) fn kept(db: &Connection) -> Result<Kept> {
 }
 
 /// Apply each state entry of `db` after `after` to `kept`.
-fn replay(db: &Connection, mut after: Sequence, kept: &mut Kept) -> Result<()> {
+fn replay(db: &Connection, after: Sequence, kept: &mut Kept) -> Result<()> {
+    each_state_entry(db, after, |kind, key, body| {
+        let records = kept.records.entry(kind.to_owned()).or_default();
+        match body {
+            Some(body) => records.insert(key, body),
+            None => records.remove(&key),
+        };
+    })
+}
+
+/// The record each of some state entries leaves, by kind and key: its
+/// body, or none for a removal.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) type Changes = BTreeMap<String, BTreeMap<Key, Option<Vec<u8>>>>;
+
+/// The records the state entries of `db` after `after` leave.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn changes_after(db: &Connection, after: Sequence) -> Result<Changes> {
+    let mut changes = Changes::new();
+    each_state_entry(db, after, |kind, key, body| {
+        changes
+            .entry(kind.to_owned())
+            .or_default()
+            .insert(key, body);
+    })?;
+    Ok(changes)
+}
+
+/// Pass each state entry of `db` after `after` to `apply`, oldest first,
+/// as its record's kind, key and body, none for a removal.
+fn each_state_entry(
+    db: &Connection,
+    mut after: Sequence,
+    mut apply: impl FnMut(&str, Key, Option<Vec<u8>>),
+) -> Result<()> {
     loop {
         let query = Query {
             class: Some(EntryClass::State),
@@ -74,11 +108,8 @@ fn replay(db: &Connection, mut after: Sequence, kept: &mut Kept) -> Result<()> {
             let (Some(kind), Some(key)) = (&header.kind, &header.key) else {
                 bail!("state entry {} names no record", header.sequence);
             };
-            let records = kept.records.entry(kind.clone()).or_default();
-            match entry.body {
-                Some(body) => records.insert(Key::new(key.as_str()), body.into_bytes()),
-                None => records.remove(&Key::new(key.as_str())),
-            };
+            let body = entry.body.map(|body| body.into_bytes());
+            apply(kind, Key::new(key.as_str()), body);
         }
     }
 }

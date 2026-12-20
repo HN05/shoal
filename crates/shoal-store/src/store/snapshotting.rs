@@ -49,7 +49,7 @@ impl Drop for Snapshots {
 
 /// Take a snapshot of `live`: build it off the store's thread, then insert
 /// it through `worker` in one write, which replaces the older ones.
-pub(super) async fn take(worker: &Worker, live: &Live) -> Result<()> {
+pub(super) async fn take(worker: &Worker, live: &Arc<Live>) -> Result<()> {
     if live.kinds().is_empty() {
         return Ok(());
     }
@@ -61,9 +61,21 @@ pub(super) async fn take(worker: &Worker, live: &Live) -> Result<()> {
         sequence: built.sequence,
         bytes: built.bytes(),
     };
+    #[cfg(any(test, feature = "test-support"))]
+    let checked = live.clone();
     let insert = move |db: &mut Connection| {
         let tx = db.transaction()?;
         let inserted = crate::snapshots::insert(&tx, &built)?;
+        // The snapshot task only reports its errors, and the store's thread
+        // catches panics, so only an abort fails the test.
+        #[cfg(any(test, feature = "test-support"))]
+        if inserted
+            && let Err(error) =
+                crate::state::checks::after_snapshot(&tx, &checked.state(), checked.kinds())
+        {
+            eprintln!("shoal: the snapshot fails its check: {error:#}");
+            std::process::abort();
+        }
         tx.commit()?;
         Ok(inserted)
     };

@@ -1015,10 +1015,15 @@ keys, over the overlay:
   appends the put. A write that changes a record several times journals the
   change once.
 
-Replay checks nothing, since it trusts the log. A test build checks after
-each commit that changes records that the indexes it kept match indexes
-built from the records, and that a replay of the log from the latest
-snapshot matches the live state.
+Replay checks nothing, since it trusts the log. A test build checks that a
+replay of the log from the latest snapshot matches the live state, and that
+the indexes it kept match indexes built from the records. Each snapshot it
+takes gets a full replay. A commit that changes records gets a check of what
+it changed: the indexes of each kind it touched, and its state entries, read
+back from the log and applied to the state it began from. A store's first
+state is a replay of the log, so these checks together cover every state it
+publishes, at a cost that follows the kinds each commit touches rather
+than the whole store.
 
 ### Snapshots
 

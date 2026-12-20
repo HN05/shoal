@@ -47,6 +47,8 @@ fn load_live(db: &mut Connection, schemas: &[&'static Schema]) -> Result<Live> {
             let built = snapshots::build(&state)?;
             let tx = db.transaction()?;
             snapshots::insert(&tx, &built)?;
+            #[cfg(any(test, feature = "test-support"))]
+            crate::state::checks::after_snapshot(&tx, &state, &kinds)?;
             tx.commit()?;
             Taken {
                 sequence: built.sequence,
