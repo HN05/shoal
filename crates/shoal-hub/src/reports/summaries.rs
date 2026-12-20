@@ -189,6 +189,7 @@ fn summary(facts: SpaceFacts, repository: Option<RepositoryOrigin>, machine: &st
         own_agent,
         agent,
         queued,
+        builds,
         unfinished,
     } = facts;
     let worktree = space.space_ref().worktree;
@@ -207,10 +208,7 @@ fn summary(facts: SpaceFacts, repository: Option<RepositoryOrigin>, machine: &st
     let items = (space.links.owned().into_iter())
         .filter(|item| item.url.kind().item().is_some())
         .collect();
-    let status = match space.into_workspace() {
-        Ok(workspace) => ListStatus::of_queued(&workspace, &queued),
-        Err(chat) => ListStatus::of_queued(&chat, &queued),
-    };
+    let status = ListStatus::of_queued_or_running(&space, &queued, &builds);
     let threads = numbered_by(threads, &id, machine);
     SpaceSummary {
         stoppable,

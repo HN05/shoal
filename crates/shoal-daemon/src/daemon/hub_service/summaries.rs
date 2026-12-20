@@ -7,7 +7,7 @@ use shoal_hub::daemon::{SpaceFacts, Summaries};
 use shoal_ids::{space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::{
     agent::Agent,
-    model::{QueueEntry, RunningAgent, Space},
+    model::{QueueEntry, RunningAgent, RunningBuild, Space},
     protocol::QueuedLaunches,
     subscriptions::changes::Affected,
 };
@@ -36,6 +36,10 @@ impl Summaries for Manager {
                 .into_iter()
                 .collect();
             tracked.extend(self.agents.agent_queue().waiting_command_spaces());
+            // A build's space whose build cannot be read now keeps its last
+            // summary until its records change.
+            let builds = self.agents.running_builds(self).await.unwrap_or_default();
+            tracked.extend(builds.into_iter().map(|build| build.space_id));
             tracked
         })
     }
@@ -52,6 +56,7 @@ impl Summaries for Manager {
                 working: self.agents.working_agent_spaces().await?,
                 running: running_agents(self.agents.running_agents().await?),
                 queue: self.coordination.visible_queue(self).await?,
+                builds: self.agents.running_builds(self).await?,
             };
             let (reader, among) = (self.spaces.reader(), among.cloned());
             (self.store)
@@ -81,6 +86,7 @@ struct Around {
     working: HashSet<SpaceId>,
     running: HashMap<SpaceId, Agent>,
     queue: Vec<QueueEntry>,
+    builds: Vec<RunningBuild>,
 }
 
 impl Around {
@@ -113,6 +119,10 @@ impl Around {
             agent: with_agents.has(read, &id)?,
             queued: (self.queue.iter())
                 .filter(|entry| entry.space() == Some(&id))
+                .cloned()
+                .collect(),
+            builds: (self.builds.iter())
+                .filter(|build| build.space_id == id)
                 .cloned()
                 .collect(),
             unfinished,

@@ -319,6 +319,7 @@ mod incremental {
             own_agent: false,
             agent: false,
             queued: Vec::new(),
+            builds: Vec::new(),
             unfinished: None,
         }
     }

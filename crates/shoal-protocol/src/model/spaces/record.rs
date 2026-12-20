@@ -274,6 +274,8 @@ pub trait RepositoryPart: std::fmt::Debug + Clone + PartialEq + Sized {
 
     fn worktree(&self) -> Option<&Worktree>;
 
+    fn task(instead: &Self::Instead) -> Option<SpaceTask>;
+
     /// The part of a space in the repository `id` with `worktree`, refusing
     /// a worktree without a repository, and a space without both for a
     /// part that needs them.
@@ -304,6 +306,10 @@ impl RepositoryPart for SpaceRepository<Worktree> {
     fn worktree(&self) -> Option<&Worktree> {
         Some(&self.worktree)
     }
+
+    fn task(_: &Nothing) -> Option<SpaceTask> {
+        None
+    }
 }
 
 impl RepositoryPart for Option<SpaceRepository> {
@@ -327,6 +333,10 @@ impl RepositoryPart for Option<SpaceRepository> {
 
     fn worktree(&self) -> Option<&Worktree> {
         self.as_ref()?.worktree.as_ref()
+    }
+
+    fn task(instead: &Instead) -> Option<SpaceTask> {
+        instead.task
     }
 }
 
@@ -418,6 +428,10 @@ impl<R: RepositoryPart> Space<R> {
         RepositoryPart::worktree(&self.repository)
     }
 
+    pub fn task(&self) -> Option<SpaceTask> {
+        R::task(&self.instead)
+    }
+
     pub fn space_ref(&self) -> SpaceRef {
         SpaceRef {
             id: self.id.clone(),
@@ -455,10 +469,6 @@ impl Space {
                 Err(self)
             }
         }
-    }
-
-    pub fn task(&self) -> Option<SpaceTask> {
-        self.instead.task
     }
 
     pub fn is_chat(&self) -> bool {

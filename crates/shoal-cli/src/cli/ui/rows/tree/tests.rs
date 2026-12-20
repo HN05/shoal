@@ -333,6 +333,7 @@ fn a_waiting_ci_job_s_row_leads_with_its_hidden_space_s_number() {
     let statuses = Statuses {
         queued: vec![job],
         numbers: crate::cli::ui::SpaceNumbers::from([("job-space".into(), 7.into())]),
+        ..Statuses::default()
     };
     let rows = workspace_tree_rows(&[], &[], &statuses, &[], plain, None);
     assert_eq!(rows.len(), 1, "{}", rows.join("\n"));

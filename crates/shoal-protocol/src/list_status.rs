@@ -1,5 +1,5 @@
 use crate::{
-    model::{QueueEntry, RepositoryPart, Space, Worktree},
+    model::{QueueEntry, RepositoryPart, RunningBuild, Space, Worktree},
     space_state::{AgentStage, Presence},
     state::{AgentState, QueueKind, QueueState, Sleep},
 };
@@ -105,6 +105,20 @@ impl ListStatus {
     pub fn of_queued<W: RepositoryPart>(space: &Space<W>, queued: &[QueueEntry]) -> Self {
         let entry = queued_in(space, queued).into_iter().next();
         Self::of_listed(space, entry)
+    }
+
+    /// As [`Self::of_queued`], but a task's space runs a process while a
+    /// build of `running` names it.
+    pub fn of_queued_or_running<W: RepositoryPart>(
+        space: &Space<W>,
+        queued: &[QueueEntry],
+        running: &[RunningBuild],
+    ) -> Self {
+        let builds = |build: &RunningBuild| build.space_id == space.id;
+        match space.task().is_some() && running.iter().any(builds) {
+            true => Self::ProcessRunning,
+            false => Self::of_queued(space, queued),
+        }
     }
 
     pub fn of_entry(entry: &QueueEntry) -> Self {

@@ -41,10 +41,14 @@ pub(in crate::cli::commands) async fn list(
     let numbers = queued_agents::numbers_anywhere(&everywhere);
     let controlled = everywhere.controlled;
     let (here, view) = (shown_here(everywhere.here, hidden), everywhere.elsewhere);
-    let queued = queued_agents::entries(ctx).await?;
+    let queues = queued_agents::here(ctx).await?;
+    let queued = (queues.entries.into_iter())
+        .map(|listed| listed.entry)
+        .collect();
     let (here, queued) = on_this_machine(here, queued, &machine);
     let (workspaces, kept_chats, mut statuses) = kept_here(here, queued, filter, chats);
     statuses.numbers = numbers;
+    statuses.running = queues.running;
     let elsewhere = kept_elsewhere(view.as_ref(), (filter, &machine), chats, hidden);
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let listing = ui::Listing {

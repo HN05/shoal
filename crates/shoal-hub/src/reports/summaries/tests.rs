@@ -1,6 +1,6 @@
 use serde_json::json;
 use shoal_protocol::{
-    model::{ItemRole, Workspace},
+    model::{ItemRole, RunningBuild, Workspace},
     state::WorkspaceState,
 };
 
@@ -31,7 +31,7 @@ fn a_workspace_whose_agent_waits_in_the_queue_reports_queued() {
 }
 
 #[test]
-fn a_task_space_whose_seed_build_waits_in_the_queue_reports_queued() {
+fn a_task_space_reports_its_queued_seed_build_until_the_build_runs() {
     let mut task =
         shoal_protocol::test_support::chat("task", Some("repo"), "chat", "/repo".as_ref());
     (task.hidden, task.instead.task) = (true, Some(shoal_protocol::model::SpaceTask::SeedBuild));
@@ -40,13 +40,23 @@ fn a_task_space_whose_seed_build_waits_in_the_queue_reports_queued() {
         "agent": "", "state": "queued", "position": 1, "created_at": 0, "space_id": "task",
     }))
     .unwrap();
-    let facts = SpaceFacts {
-        parent: SpaceId::system(),
-        queued: vec![entry],
-        ..facts(task)
+    let build: RunningBuild = serde_json::from_value(serde_json::json!({
+        "kind": "seed_build", "repository_id": "repo", "space_id": "task", "name": "seed build",
+        "reservation": {"holds": 0, "reserves": 0},
+    }))
+    .unwrap();
+    let status = |builds: Vec<RunningBuild>| {
+        let facts = SpaceFacts {
+            parent: SpaceId::system(),
+            queued: vec![entry.clone()],
+            builds,
+            ..facts(task.clone())
+        };
+        summary(facts, None, "laptop").status
     };
-    let summary = summary(facts, None, "laptop");
-    assert_eq!(summary.status, ListStatus::Queued);
+
+    assert_eq!(status(Vec::new()), ListStatus::Queued);
+    assert_eq!(status(vec![build]), ListStatus::ProcessRunning);
 }
 
 fn facts(space: Space) -> SpaceFacts {
@@ -63,6 +73,7 @@ fn facts(space: Space) -> SpaceFacts {
         own_agent: false,
         agent: false,
         queued: Vec::new(),
+        builds: Vec::new(),
         unfinished: None,
     }
 }

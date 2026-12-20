@@ -31,7 +31,7 @@ use shoal_protocol::{
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
     },
-    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, Space},
+    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningBuild, Space},
     placement::snapshot::{Capacity, Demand, SeedProgress},
     priority::Priority,
     protocol::{AppMethod, Request},
@@ -308,6 +308,8 @@ pub struct SpaceFacts {
     pub agent: bool,
     /// Its entries in the agent queue.
     pub queued: Vec<QueueEntry>,
+    /// The commands, seed builds and CI jobs this machine runs in it.
+    pub builds: Vec<RunningBuild>,
     pub unfinished: Option<UnfinishedBranch>,
 }
 

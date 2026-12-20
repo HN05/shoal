@@ -1,10 +1,12 @@
 use super::{Cell, status_cell, waiting_reasons};
 use crate::cli::list_status::{self, ListStatus};
-use crate::model::{QueueEntry, RepositoryPart, Space, Workspace};
+use crate::model::{QueueEntry, RepositoryPart, RunningBuild, Space, Workspace};
 
 #[derive(Default)]
 pub struct Statuses {
     pub queued: Vec<QueueEntry>,
+    /// The commands, seed builds and CI jobs this machine runs.
+    pub running: Vec<RunningBuild>,
     /// The number of each space, the hidden ones a waiting CI job or seed
     /// build waits in among them, which a queued task's row leads with.
     pub numbers: super::SpaceNumbers,
@@ -12,7 +14,7 @@ pub struct Statuses {
 
 impl Statuses {
     pub fn of<W: RepositoryPart>(&self, space: &Space<W>) -> ListStatus {
-        ListStatus::of_queued(space, &self.queued)
+        ListStatus::of_queued_or_running(space, &self.queued, &self.running)
     }
 
     pub fn shown<W: RepositoryPart>(&self, space: &Space<W>) -> Vec<ListStatus> {

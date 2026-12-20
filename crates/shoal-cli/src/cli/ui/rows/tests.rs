@@ -893,6 +893,24 @@ fn an_agent_shoal_brings_back_shows_asleep_rather_than_stopped_or_queued() {
 }
 
 #[test]
+fn a_task_space_lists_as_running_while_this_machine_runs_its_build() {
+    let path = std::path::Path::new("/checkout");
+    let mut task = shoal_protocol::test_support::chat("seed", Some("repo"), "chat", path);
+    task.instead.task = Some(crate::model::SpaceTask::SeedBuild);
+    let running: crate::model::RunningBuild = serde_json::from_value(serde_json::json!({
+        "kind": "seed_build", "repository_id": "repo", "space_id": "seed", "name": "seed",
+        "reservation": {"holds": 0, "reserves": 0},
+    }))
+    .unwrap();
+    let statuses = Statuses {
+        running: vec![running],
+        ..Statuses::default()
+    };
+
+    assert_eq!(statuses.of(&task), ListStatus::ProcessRunning);
+}
+
+#[test]
 fn durations_read_in_minutes_and_seconds() {
     assert_eq!(duration_label(std::time::Duration::from_secs(42)), "42s");
     assert_eq!(

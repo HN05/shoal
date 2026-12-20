@@ -39,6 +39,12 @@ pub(super) async fn current(ctx: &Context, launch: &QueueEntry) -> Result<Option
     Ok(entries.into_iter().find(|entry| entry.id == launch.id))
 }
 
+/// This machine's entries, with the commands, seed builds and CI jobs it
+/// runs.
+pub(super) async fn here(ctx: &Context) -> Result<Queues> {
+    queue::on_machine(&ctx.paths, shoal_protocol::hub::Location::Here).await
+}
+
 pub(super) async fn everywhere(ctx: &Context) -> Result<Queues> {
     queue::everywhere(&ctx.paths).await
 }
