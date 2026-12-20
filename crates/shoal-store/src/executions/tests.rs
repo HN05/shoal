@@ -19,6 +19,7 @@ pub(crate) fn details() -> Vec<StoredExecution> {
                     "instance": "16435:1795721037", "nested": {"host": "herdr"}}},
             "agent": "claude", "model": "opus", "effort": "high", "mode": "worker",
             "narrowing": {"control_any_space": "propose", "merge": "gate", "push": "propose"},
+            "worktree_id": "work",
         },
         {"shoal_run":true},
         {
@@ -46,15 +47,50 @@ pub(crate) fn samples() -> Vec<RecordedExecution> {
         ExecutionState::Verifying,
         ExecutionState::Unknown,
     ];
-    (details().into_iter().enumerate())
-        .map(|(at, details)| RecordedExecution {
-            id: format!("run-{at}").into(),
-            space_id: "work".into(),
-            state: states[at % states.len()],
-            number: at as i64 + 1,
-            details,
+    let details = details();
+    let last = details.len() - 1;
+    (details.into_iter().enumerate())
+        .map(|(at, details)| {
+            // Each runs in the worktree its space works in, but the last, a
+            // chat's, which has none.
+            let (space_id, worktree_id) = match at == last {
+                true => ("chat".into(), None),
+                false => ("work".into(), Some("work".into())),
+            };
+            RecordedExecution {
+                id: format!("run-{at}").into(),
+                space_id,
+                state: states[at % states.len()],
+                number: at as i64 + 1,
+                details: StoredExecution {
+                    worktree_id,
+                    ..details
+                },
+            }
         })
         .collect()
+}
+
+#[test]
+fn an_execution_names_its_worktree_no_more_once_the_worktree_goes() -> Result<()> {
+    let mut db = migrated()?;
+    let tx = crate::test_support::write(&mut db)?;
+    let topic = seeds::ready_workspace(&tx, "repo", "topic", "topic")?;
+    seeds::bare_execution(&tx, "run", &topic.id, ExecutionState::Running)?;
+    let worktree = topic.repository.worktree.id.clone();
+    let id = ExecutionId::from("run".to_owned());
+    let named = get(&tx.state(), &id).map(|run| run.details.worktree_id.clone());
+    tx.commit()?;
+
+    let tx = crate::test_support::write(&mut db)?;
+    seeds::forget_worktree(&tx, &worktree);
+    tx.commit()?;
+
+    assert_eq!(named, Some(Some(worktree)));
+    let tx = crate::test_support::write(&mut db)?;
+    let execution = get(&tx.state(), &id).map(|run| run.details.worktree_id.clone());
+    assert_eq!(execution, Some(None), "the execution stays with its space");
+    Ok(())
 }
 
 #[test]

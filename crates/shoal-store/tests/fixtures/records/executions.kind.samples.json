@@ -45,6 +45,7 @@
     },
     "space_id": "work",
     "state": "running",
+    "worktree_id": "work",
     "wrapper": {
       "birth": "Sat Nov 28 10:00:00 2026",
       "pid": 123
@@ -55,7 +56,8 @@
     "number": 2,
     "shoal_run": true,
     "space_id": "work",
-    "state": "stopping"
+    "state": "stopping",
+    "worktree_id": "work"
   },
   {
     "child": {
@@ -70,6 +72,7 @@
     },
     "space_id": "work",
     "state": "finished",
+    "worktree_id": "work",
     "wrapper": {
       "birth": "Sat Nov 28 10:00:01 2026",
       "pid": 456,
@@ -91,7 +94,8 @@
       "place": "place-2"
     },
     "space_id": "work",
-    "state": "stopping_survivors"
+    "state": "stopping_survivors",
+    "worktree_id": "work"
   },
   {
     "id": "run-4",
@@ -104,7 +108,8 @@
       "place": "place-3"
     },
     "space_id": "work",
-    "state": "verifying"
+    "state": "verifying",
+    "worktree_id": "work"
   },
   {
     "id": "run-5",
@@ -117,7 +122,8 @@
       "place": "place-4"
     },
     "space_id": "work",
-    "state": "unknown"
+    "state": "unknown",
+    "worktree_id": "work"
   },
   {
     "id": "run-6",
@@ -128,7 +134,7 @@
         "host": "terminal"
       }
     },
-    "space_id": "work",
+    "space_id": "chat",
     "state": "running"
   }
 ]

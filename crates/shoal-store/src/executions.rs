@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::agent::{Agent, ModelChoice};
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::model::Execution;
@@ -20,7 +20,7 @@ crate::stored_record! {
     /// An execution of a space: where its state stands, its processes,
     /// where it runs and the agent it runs. It goes with its space.
     pub RecordedExecutionKind(RecordedExecution) kind executions {
-        const REFERENCES: &'static [Reference<RecordedExecution>] = &[SPACE];
+        const REFERENCES: &'static [Reference<RecordedExecution>] = &[SPACE, WORKTREE];
         const INDEXES: &'static [Index<RecordedExecution>] = &[BY_SPACE];
         const LIFECYCLE: Option<Lifecycle<RecordedExecution>> = Some(Lifecycle {
             field: "state",
@@ -47,6 +47,19 @@ const SPACE: Reference<RecordedExecution> = Reference::kind::<crate::space_recor
     |execution| Some(Key::new(execution.space_id.as_str())),
     OnRemove::Cascade,
 );
+
+/// An execution whose worktree goes names it no more, so a worktree
+/// restored under the same ID finds no execution of the one that went.
+const WORKTREE: Reference<RecordedExecution> =
+    Reference::kind_cleared::<crate::workspace_records::WorkspaceKind>(
+        "worktree",
+        |execution| (execution.details.worktree_id.as_ref()).map(|id| Key::new(id.as_str())),
+        |execution| {
+            let mut cleared = execution.clone();
+            cleared.details.worktree_id = None;
+            cleared
+        },
+    );
 
 /// The executions of each space.
 const BY_SPACE: Index<RecordedExecution> = Index {
@@ -94,6 +107,10 @@ pub struct RecordedExecution {
 /// What an execution keeps beside its space and state.
 #[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct StoredExecution {
+    /// The worktree it runs in: the one its space works in, or another the
+    /// space reaches through its access. None for a chat's or a CI job's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_id: Option<WorktreeId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shoal_run: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,9 +135,11 @@ pub struct StoredExecution {
 }
 
 impl StoredExecution {
-    /// What `execution` keeps beside its space and state.
+    /// What `execution` keeps beside its space and state, which names no
+    /// worktree.
     pub fn of(execution: &Execution) -> Self {
         Self {
+            worktree_id: None,
             shoal_run: false,
             wrapper: execution.wrapper.clone(),
             child: execution.child.clone(),
@@ -150,6 +169,7 @@ impl RecordedExecution {
     /// The execution this record keeps.
     pub fn execution(&self) -> Result<Execution> {
         let StoredExecution {
+            worktree_id: _,
             shoal_run: _,
             wrapper,
             child,

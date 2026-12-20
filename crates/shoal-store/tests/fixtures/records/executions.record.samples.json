@@ -41,6 +41,7 @@
       "owned": true,
       "place": "place-0"
     },
+    "worktree_id": "work",
     "wrapper": {
       "birth": "Sat Nov 28 10:00:00 2026",
       "pid": 123

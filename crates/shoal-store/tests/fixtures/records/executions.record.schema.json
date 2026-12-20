@@ -153,6 +153,9 @@
         "id"
       ],
       "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -221,6 +224,16 @@
     },
     "shoal_run": {
       "type": "boolean"
+    },
+    "worktree_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "wrapper": {
       "anyOf": [

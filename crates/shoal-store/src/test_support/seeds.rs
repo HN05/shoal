@@ -223,6 +223,8 @@ fn record_execution(tx: &Write<'_>, execution: &Execution, shoal_run: bool) -> R
     let number = earlier.unwrap_or_else(|| crate::kind_ids::next(tx, &writer));
     let mut recorded = RecordedExecution::of(execution, number);
     recorded.details.shoal_run = shoal_run;
+    // It runs in the worktree its space works in, as registration records.
+    recorded.details.worktree_id = crate::spaces::worktree_of(&tx.state(), &execution.space_id);
     tx.put(&writer, recorded);
     Ok(())
 }
@@ -429,6 +431,12 @@ pub fn expire_removal_record(db: &Write<'_>, id: &SpaceId, at: shoal_protocol::t
 /// Give the workspace `id` the error `error`, or none.
 pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
     update_workspace(db, id, |row| row.record.error = error.map(str::to_owned))
+}
+
+/// Forget the worktree `id`, as its removal does, which leaves the spaces
+/// that worked there.
+pub fn forget_worktree(db: &Write<'_>, id: &shoal_ids::worktree_ids::WorktreeId) {
+    db.remove(&WorkspaceWriter::new(), &Key::new(id.as_str()));
 }
 
 /// Forget the space `id` and its workspace, as a removal that keeps no
