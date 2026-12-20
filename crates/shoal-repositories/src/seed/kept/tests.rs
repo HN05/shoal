@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::{Older, delete_retired, retained};
 use crate::seed::{
-    Layout, Snapshot, Toolchains,
+    Layout, Snapshot, Toolchains, TrackedFiles,
     tests::{built, copy, settings},
 };
 
@@ -37,7 +37,9 @@ async fn freeze(layout: &Layout, commit: &str, keep: &[&str]) {
         .await
         .unwrap();
     let built = (commit.into(), settings(), Toolchains::new());
-    staged.install(layout, built, Vec::new(), &dirs).unwrap();
+    staged
+        .install(layout, built, TrackedFiles::default(), &dirs)
+        .unwrap();
     layout.remove_retired().unwrap();
 }
 

@@ -529,7 +529,7 @@ impl Repositories {
             git::seed::head(&worktree).await? == *tip,
             "the seed worktree moved during its build"
         );
-        let files = git::seed::unmodified_files(&worktree).await?;
+        let files = git::seed::tracked_files(&worktree).await?;
         let snapshots = self.snapshots(layout).await?;
         let keep = kept::retained_beside(&worktree, snapshots, tip, &settings.build).await?;
         let built = (tip.to_owned().into(), settings.to_owned(), toolchains);

@@ -1,5 +1,6 @@
 //! A repository's seed: the default-branch build new workspaces start from,
 //! as `docs/design/repositories.md` describes it.
+use shoal_git::seed::TrackedFiles;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_refs::CommitId;
 use std::{
@@ -41,7 +42,7 @@ use build::{Settings, Toolchains};
 
 /// The snapshot's manifest. A manifest of an earlier shape has another name,
 /// so its snapshot counts as none and the next refresh rebuilds the seed.
-const MANIFEST: &str = "snapshot.v2.json";
+const MANIFEST: &str = "snapshot.v3.json";
 const OUTPUTS: &str = "outputs";
 const SPARE: &str = "spare";
 const SPARE_STAGING: &str = "spare.new";
@@ -211,8 +212,9 @@ impl Layout {
 }
 
 /// What a frozen snapshot holds: the commit it was built from, the outputs it
-/// cloned and the modification time of every tracked file the build saw and
-/// of the directories holding them.
+/// cloned, the modification time of every tracked file the build saw
+/// unmodified and of the directories holding them, and the tracked files the
+/// build saw modified.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub commit: CommitId,
@@ -222,6 +224,7 @@ pub struct Snapshot {
     pub toolchains: Toolchains,
     paths: Vec<String>,
     times: Vec<(String, u64, u32)>,
+    modified: Vec<String>,
     /// Where the snapshot lies: the current one's directory or a kept one's.
     #[serde(skip)]
     dir: PathBuf,
@@ -410,12 +413,52 @@ impl Snapshot {
         Ok(Some(moved))
     }
 
-    /// Give each file the seed's modification time unless the worktree's
-    /// commit `changed` it, and each directory unless it changed a path
-    /// inside, so build tools treat only changed files and directories as
-    /// new. Cargo's `rerun-if-changed` on a directory reads its time too.
-    pub fn restore_times(&self, worktree: &Path, changed: &HashSet<String>) -> Result<()> {
-        let stale = with_directories(changed.iter().map(String::as_str));
+    /// Give a new worktree's [stale](Self::stale) paths the current time and
+    /// the rest the seed's.
+    pub fn date_new_worktree(&self, worktree: &Path, changed: &HashSet<String>) -> Result<()> {
+        self.touch_changes(worktree, changed)?;
+        self.restore_times(worktree, changed)
+    }
+
+    /// The paths whose content may differ from what the outputs were built
+    /// from: those `changed` since the snapshot's commit, those the build
+    /// saw modified, and the directories holding either.
+    fn stale<'a>(&'a self, changed: &'a HashSet<String>) -> BTreeSet<&'a str> {
+        let paths = changed.iter().chain(&self.modified);
+        with_directories(paths.map(String::as_str))
+    }
+
+    fn touch_changes(&self, root: &Path, changed: &HashSet<String>) -> Result<()> {
+        let now = SystemTime::now();
+        for path in self.stale(changed) {
+            if self
+                .settings
+                .paths
+                .iter()
+                .any(|out| Path::new(path).starts_with(out))
+                || ensure_no_symlink(root, path).is_err()
+            {
+                continue;
+            }
+            let full = root.join(path);
+            match full.symlink_metadata() {
+                Ok(meta) if meta.is_file() || meta.is_dir() => {
+                    fs::File::open(full)?.set_modified(now)?
+                }
+                Err(error) if error.kind() != ErrorKind::NotFound => {
+                    return Err(error.into());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Give each recorded file and directory that is not
+    /// [stale](Self::stale) the seed's modification time. Cargo's
+    /// `rerun-if-changed` on a directory reads its time too.
+    fn restore_times(&self, worktree: &Path, changed: &HashSet<String>) -> Result<()> {
+        let stale = self.stale(changed);
         for (entry, seconds, nanos) in &self.times {
             if stale.contains(entry.as_str()) || ensure_no_symlink(worktree, entry).is_err() {
                 continue;
@@ -444,8 +487,8 @@ pub struct Staged {
 
 impl Staged {
     /// Make the staged outputs, built from `commit` under `settings` with
-    /// `toolchains`, the snapshot. `files` are the tracked files whose
-    /// content matches `commit`; only their times are recorded. The older
+    /// `toolchains`, the snapshot, recording the times of the unmodified
+    /// tracked `files` and the names of the modified ones. The older
     /// snapshots among `keep` stay, and the others, with the replaced
     /// snapshot's spare, wait for [`Layout::remove_retired`]. Callers
     /// exclude readers.
@@ -453,7 +496,7 @@ impl Staged {
         self,
         layout: &Layout,
         (commit, settings, toolchains): (String, Settings, Toolchains),
-        files: Vec<String>,
+        files: TrackedFiles,
         keep: &[PathBuf],
     ) -> Result<()> {
         layout.ensure_owned()?;
@@ -463,7 +506,8 @@ impl Staged {
             settings,
             toolchains,
             paths: self.paths,
-            times: modification_times(&layout.worktree(), files)?,
+            times: modification_times(&layout.worktree(), files.unmodified)?,
+            modified: files.modified,
             dir: layout.snapshot(),
         };
         fs::write(staging.join(MANIFEST), serde_json::to_vec(&snapshot)?)?;

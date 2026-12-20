@@ -116,7 +116,14 @@ fn changed_inputs(root: &Path, diff: &str, extra: &str) -> Result<Changes> {
     Ok(Changes::Paths(paths))
 }
 
-pub async fn unmodified_files(worktree: &Path) -> Result<Vec<String>> {
+/// A worktree's tracked files, split by whether their content matches HEAD.
+#[derive(Default)]
+pub struct TrackedFiles {
+    pub unmodified: Vec<String>,
+    pub modified: Vec<String>,
+}
+
+pub async fn tracked_files(worktree: &Path) -> Result<TrackedFiles> {
     let tracked = run(worktree, &["ls-files", "-z"]).await?;
     let modified = run(
         worktree,
@@ -124,9 +131,11 @@ pub async fn unmodified_files(worktree: &Path) -> Result<Vec<String>> {
     )
     .await?;
     let modified: HashSet<String> = names(&modified).collect();
-    Ok(names(&tracked)
-        .filter(|name| !modified.contains(name))
-        .collect())
+    let (modified, unmodified) = names(&tracked).partition(|name| modified.contains(name));
+    Ok(TrackedFiles {
+        unmodified,
+        modified,
+    })
 }
 
 /// The `outputs` of the worktree that hold no tracked file, its checked-out

@@ -5,7 +5,7 @@ use shoal_protocol::model::Repository;
 
 use crate::{
     seed::{
-        Layout, Snapshot,
+        Layout, Snapshot, TrackedFiles,
         builds::{Plan, SeedPlan},
         image::Fetch,
         tests::copy,
@@ -27,7 +27,9 @@ async fn freeze_at(layout: &Layout, plan: &Plan, commit: &str) {
         .await
         .unwrap();
     let built = (commit.into(), plan.settings.clone(), Default::default());
-    staged.install(layout, built, Vec::new(), &keep).unwrap();
+    staged
+        .install(layout, built, TrackedFiles::default(), &keep)
+        .unwrap();
     layout.remove_retired().unwrap();
 }
 

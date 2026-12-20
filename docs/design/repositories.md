@@ -453,7 +453,13 @@ commit left unchanged. It does the same for the directories holding them in
 which it changed no path, since Cargo's `rerun-if-changed` on a directory
 reads the directory's own time.
 
-Creation does so only when it cloned an output. Beside outputs the worktree
+A seed build that ends after the checkout leaves outputs newer than the
+checkout's times. Cargo would then reuse an artifact built from a source that
+differs from what the build read. So creation gives the current time to the
+files its commit changed, to the tracked files the seed build left modified,
+which the snapshot names, and to the directories holding either.
+
+Creation dates files only when it cloned an output. Beside outputs the worktree
 already had, older times could hide changed sources.
 
 ### Resetting outputs
@@ -511,7 +517,8 @@ restores the missing output.
 A branch edit may predate the seed build. Before swapping outputs, Shoal
 gives the current time to
 files that differ from the seed commit, including local edits and unignored
-new files, and to directories containing changes. A crash can then leave
+new files, to the files the seed build left modified, and to directories
+containing either. A crash can then leave
 extra work for the next build but cannot expose seed artifacts with stale
 source times. After the swap, Shoal restores the seed times
 for unchanged tracked paths. Cargo can then reuse the seed's artifacts

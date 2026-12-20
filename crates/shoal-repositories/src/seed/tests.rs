@@ -83,6 +83,10 @@ pub(super) async fn freeze_with(
     files: Vec<String>,
 ) -> Result<()> {
     let staged = Snapshot::stage_with(copy, volumes, layout, paths).await?;
+    let files = TrackedFiles {
+        unmodified: files,
+        modified: Vec::new(),
+    };
     staged.install(
         layout,
         (commit.into(), settings(), Toolchains::new()),
@@ -329,14 +333,20 @@ async fn new_worktrees_get_the_outputs_and_the_times_of_unchanged_files() {
     fs::write(seed.join("target/debug/app"), "binary").unwrap();
     set_time(&seed.join("target/debug/app"), 2_000);
     let copy = copier(root.path());
-    // The build modified one tracked file, so the caller leaves it out.
-    let files = vec![
-        "src/same.rs".into(),
-        "src/changed.rs".into(),
-        "configs/packaged/default.toml".into(),
-    ];
+    let files = TrackedFiles {
+        unmodified: vec![
+            "src/same.rs".into(),
+            "src/changed.rs".into(),
+            "configs/packaged/default.toml".into(),
+        ],
+        modified: vec!["src/modified.rs".into()],
+    };
     let paths = vec!["target".to_owned(), "missing".to_owned()];
-    freeze(&copy, &layout, "c1", &paths, files).await.unwrap();
+    let staged = Snapshot::stage_with(&copy, &Btrfs, &layout, &paths)
+        .await
+        .unwrap();
+    let built = ("c1".into(), settings(), Toolchains::new());
+    staged.install(&layout, built, files, &[]).unwrap();
     // A rebuild in the seed worktree does not reach the snapshot.
     fs::write(seed.join("target/debug/app"), "rebuilding").unwrap();
 
@@ -350,10 +360,11 @@ async fn new_worktrees_get_the_outputs_and_the_times_of_unchanged_files() {
         "configs/packaged/default.toml",
     ] {
         fs::write(workspace.join(file), "checkout").unwrap();
-        set_time(&workspace.join(file), 5_000);
+        set_time(&workspace.join(file), 1_800);
     }
+    // The checkout predates the seed build's outputs.
     for directory in ["src", "configs", "configs/packaged"] {
-        set_time(&workspace.join(directory), 5_000);
+        set_time(&workspace.join(directory), 1_800);
     }
     // Read-only tracked files still take the seed's time.
     use std::os::unix::fs::PermissionsExt as _;
@@ -375,13 +386,19 @@ async fn new_worktrees_get_the_outputs_and_the_times_of_unchanged_files() {
     );
     assert_eq!(time(&workspace.join("target/debug/app")), 2_000);
     let changed = HashSet::from(["src/changed.rs".to_owned()]);
-    snapshot.restore_times(&workspace, &changed).unwrap();
+    snapshot.date_new_worktree(&workspace, &changed).unwrap();
     assert_eq!(time(&workspace.join("src/same.rs")), 1_000);
-    assert_eq!(time(&workspace.join("src/changed.rs")), 5_000);
-    assert_eq!(time(&workspace.join("src/modified.rs")), 5_000);
-    // A directory holding a changed path keeps its time, so a build tool
-    // watching it, as Cargo's `rerun-if-changed` can, sees the change.
-    assert_eq!(time(&workspace.join("src")), 5_000);
+    // Files the commit changed or the build modified are newer than the
+    // outputs, so a build tool rebuilds what they feed.
+    for file in ["src/changed.rs", "src/modified.rs"] {
+        let file_time = time(&workspace.join(file));
+        assert!(file_time > 2_000, "{file}: {file_time}");
+    }
+    // A directory holding a changed path is newer than the outputs too, so a
+    // build tool watching it, as Cargo's `rerun-if-changed` can, sees the
+    // change.
+    let directory_time = time(&workspace.join("src"));
+    assert!(directory_time > 2_000, "{directory_time}");
     assert_eq!(time(&workspace.join("configs")), 1_500);
     assert_eq!(time(&workspace.join("configs/packaged")), 1_500);
     // Existing outputs are never replaced.
@@ -595,6 +612,7 @@ fn a_manifest_keeps_the_settings_and_toolchains_of_its_build() {
         toolchains,
         paths: vec!["target".into()],
         times: Vec::new(),
+        modified: Vec::new(),
         dir: layout.snapshot(),
     };
     let text = serde_json::to_vec(&recorded).unwrap();

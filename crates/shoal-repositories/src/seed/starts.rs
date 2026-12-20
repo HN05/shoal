@@ -119,7 +119,7 @@ impl Repositories {
         if outputs.is_empty() {
             return Ok(());
         }
-        snapshot.restore_times(worktree, &chosen.changed)
+        snapshot.date_new_worktree(worktree, &chosen.changed)
     }
 
     pub(super) async fn stage_outputs(
