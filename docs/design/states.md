@@ -363,12 +363,19 @@ changes back.
 
 ## Replay
 
-A Rust test replays traces of a spec against the decisions its actions stand
+A Rust test replays traces of a spec against the code its actions stand
 for, so a change that makes the code disagree with its spec fails
-`cargo nextest`. A spec gets a replay once the decisions of its actions are
-pure functions that return their record changes, so the replay only
-translates values. The executions spec, `crates/shoal-agents/specs/executions.qnt`,
-replays against the decisions of an execution's lifecycle and its connection.
+`cargo nextest`. A replay takes one of two forms:
+
+- A replay against decisions applies the pure functions that return each
+  action's record changes, so the replay only translates values. The
+  executions spec, `crates/shoal-agents/specs/executions.qnt`, replays
+  against the decisions of an execution's lifecycle and its connection.
+- A replay against a daemon sends each action through the services of a
+  temporary daemon and reads the result back through the production
+  readers. It covers what the services and their follow-ups do around the
+  decisions, as the [completion replay](#replaying-completion-through-the-daemon)
+  does.
 
 A spec's corpus of traces sits beside it, in `specs/traces/<spec>/`. These
 are `quint run --mbt` traces of fixed seeds, chosen so that together they
@@ -379,7 +386,9 @@ the spec rewrites its corpus. The tests then replay the same traces on every
 run, without Quint.
 
 The replay sits in the `specs::<spec>` module of the spec's crate, on the
-driver in `shoal-core`'s `test_support::replay`:
+driver in `shoal-core`'s `test_support::replay`. Its `AwaitedReplay` drives
+code whose steps are futures, such as a temporary daemon's services, on the
+test's own runtime:
 
 - It keeps the code's state across a trace: the records the decisions read
   and the connection they return, which the spec leaves out. Each action of
@@ -398,3 +407,41 @@ On pushes to `main`, the `spec (fresh traces)` job replays traces of new
 random seeds. It is not a required check. A failure names the trace's seed,
 and its fix adds that trace to the corpus with
 `scripts/spec_traces.py corpus <spec> --seed <seed>`.
+
+### Replaying completion through the daemon
+
+`crates/shoal-daemon/specs/completion.qnt` checks that a temporary daemon
+produces the state `spaces.qnt` predicts for completion on one machine. It
+starts from the model's ready lead chat with its workspace below, without
+agents, and takes only these actions of `spaces.qnt`, with their own guards
+and transitions: `hold`, `release`, `blockerAdded`, `blockersClear`,
+`threadOpens`, `threadAnswered`, `done` with and without cleanup, and
+`undoDone`. A driver can perform each step of its traces, so a replay never
+skips a step or invents its effect.
+
+The replay in `crates/shoal-daemon/src/specs/completion.rs` starts a daemon
+in a temporary state directory for each trace. Its first step records the
+chat and the workspace through the space service. Each later step goes
+through the service its request uses:
+
+- A hold is the user's hold, which they release.
+- A blocker is a PR that the space's agent records with
+  `shoal progress --add-blocker`. It clears when the blocker pass finds the
+  PR merged.
+- A thread is a question the space asks its coordinator. The space resolves
+  it as answered.
+- `done` and its undo go to the space service, as `shoal done` and
+  `shoal done --undo` do.
+
+After each step, the replay reads both spaces with `present_spaces`. It
+compares their presence on the one machine and their agent stage, both by
+tag. It also compares completion, its cleanup, `blocked`, and the `held`
+and `waiting_thread` claims. It reads each thread's resolution to tell a
+thread that completion closed from one the space answered.
+
+The scenario cannot observe the second machine, an agent's home, moves,
+removals and restores, the parent links, preparations, the agent's
+restores and wrapper, the hub's pool, seed builds and runner jobs. Its
+actions leave those fields as the model's initial state sets them, and the
+replay does not read them. Cleanup is an event of its own in the model, so
+the daemon's grace period outlasts the trace.

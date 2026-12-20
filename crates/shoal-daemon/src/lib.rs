@@ -17,6 +17,8 @@
 )]
 
 mod daemon;
+#[cfg(test)]
+mod specs;
 
 #[cfg(test)]
 use shoal_core::reviews;
