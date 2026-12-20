@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_daemon_base::Absent;
@@ -13,10 +13,6 @@ pub(super) struct NoSpaceRecords;
 impl SpaceRecords for NoSpaceRecords {
     fn parent_id(&self, _: &State, _: &SpaceId) -> Result<SpaceId> {
         anyhow::bail!("no space recorded")
-    }
-
-    fn parent_ids(&self, _: &State) -> HashMap<SpaceId, SpaceId> {
-        HashMap::new()
     }
 
     fn below_elsewhere(&self, _: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {

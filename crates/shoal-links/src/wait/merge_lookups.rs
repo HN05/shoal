@@ -360,12 +360,6 @@ pub fn awaiting_merge_runs(state: &State, among: &Among) -> HashSet<SpaceId> {
         .collect()
 }
 
-pub(crate) fn looking_spaces(state: &State) -> impl Iterator<Item = SpaceId> {
-    (state.all::<LookupKind>())
-        .filter(|lookup| lookup.state != LookupState::Ended)
-        .map(|lookup| lookup.space_id.clone())
-}
-
 /// Where a newer head may have `superseded` a linked run, the lookup goes on
 /// listing until the runs it linked are over, to link the run that follows a
 /// cancelled one.

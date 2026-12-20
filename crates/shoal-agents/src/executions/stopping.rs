@@ -39,6 +39,30 @@ pub struct SpaceStop {
     /// What becomes of its processes Shoal does not track.
     pub processes: UntrackedProcesses,
 }
+
+/// The spaces `shoal stop --all` stops whatever their restore requests,
+/// and what else it reads of each space.
+pub struct StopCandidates {
+    targets: HashSet<SpaceId>,
+    converting: HashSet<SpaceId>,
+    cancels: bool,
+}
+
+impl StopCandidates {
+    /// Whether `shoal stop --all` stops `space`, with the restore requests
+    /// `state` records for it.
+    pub fn stops(&self, state: &shoal_store::State, space: &Space) -> bool {
+        let id = &space.id;
+        let requested = || !crate::saved_agents::rows::restore_requests(state, id).is_empty();
+        shoal_protocol::target_checks::bulk_stop(
+            space,
+            self.converting.contains(id),
+            self.targets.contains(id) || requested(),
+            self.cancels,
+        )
+    }
+}
+
 /// The workspaces with a connected execution. One whose wrapper is gone is
 /// left for `shoal stop <workspace>` rather than failing every bulk stop.
 fn running_workspaces(state: &shoal_store::State) -> HashSet<SpaceId> {
@@ -123,38 +147,43 @@ impl Agents {
     }
 
     /// The spaces [`Self::stop_targets`] selects, read without the queue
-    /// gate, as a report that a later one corrects reads them: a restore or
-    /// launch moving between the queue and its agent meanwhile may leave
-    /// its space out.
-    pub async fn stop_targets_now(
+    /// gate.
+    async fn stop_targets_now(
         &self,
         daemon: &dyn Daemon,
         launches: QueuedLaunches,
     ) -> Result<Vec<Space>> {
+        let candidates = self.stop_candidates(launches)?;
+        let spaces = daemon.spaces().present_spaces().await?;
+        let state = self.store.state();
+        Ok((spaces.into_iter())
+            .filter(|space| candidates.stops(&state, space))
+            .collect())
+    }
+
+    /// What tells which spaces [`Self::stop_targets`] selects, read
+    /// without the queue gate, as a report that a later one corrects reads
+    /// them: a restore or launch moving between the queue and its agent
+    /// meanwhile may leave its space out.
+    pub fn stop_candidates(&self, launches: QueuedLaunches) -> Result<StopCandidates> {
         let state = self.store.state();
         let mut targets = running_workspaces(&state);
         let converting = self.records.spaces().converting_to_workspaces(&state);
         targets.extend(converting.iter().cloned());
-        targets.extend(crate::queue::stopped::pending_restore_workspaces(&state)?);
-        if launches == QueuedLaunches::Cancel {
+        targets.extend(crate::queue::stopped::queued_restore_workspaces(&state)?);
+        let cancels = launches == QueuedLaunches::Cancel;
+        if cancels {
             targets.extend(crate::queue::store::spaces_of_kinds(
                 &state,
                 &[QueueKind::Launch],
             ));
             targets.extend(self.agent_queue.waiting_command_spaces());
         }
-        let cancels = launches == QueuedLaunches::Cancel;
-        let spaces = daemon.spaces().present_spaces().await?;
-        Ok((spaces.into_iter())
-            .filter(|space| {
-                shoal_protocol::target_checks::bulk_stop(
-                    space,
-                    converting.contains(&space.id),
-                    targets.contains(&space.id),
-                    cancels,
-                )
-            })
-            .collect())
+        Ok(StopCandidates {
+            targets,
+            converting,
+            cancels,
+        })
     }
 
     /// Stop every execution of the space `selector` names, cancelling its

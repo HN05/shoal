@@ -19,7 +19,7 @@ use crate::{
 };
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
-    parent_id, parent_ids, receiving_paths, removal_depth, with_agents,
+    parent_id, parent_ids, receiving_paths, removal_depth,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::tree::space_refs;

@@ -262,6 +262,14 @@ fn ensure_base(
     Ok(())
 }
 
+/// The space that writes in the worktree the workspace `id` builds on.
+pub(super) fn base_writer(state: &State, id: &SpaceId) -> Option<SpaceId> {
+    let row = shoal_store::spaces::workspace_row(state, id)?;
+    let base = row.base_worktree_id.as_ref()?;
+    let written = crate::accesses::records::written(state, base)?;
+    Some(written.writer()?.id.clone())
+}
+
 pub(super) fn load(state: &State, workspace: &mut Workspace) {
     let worktree = &workspace.repository.worktree;
     let row = shoal_store::spaces::worktree_row(state, &worktree.id);

@@ -87,7 +87,7 @@ impl RepositoryState {
 
 /// A registered repository, as [`Repository`] describes it, and where it
 /// stands.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredRepository {
     id: RepositoryId,
     number: RepositoryNumber,
@@ -105,6 +105,15 @@ pub struct StoredRepository {
 }
 
 impl StoredRepository {
+    /// Whether it records what `other` does, but when either was last used.
+    pub fn same_but_use(&self, other: &Self) -> bool {
+        let unused = |repository: &Self| Self {
+            last_used: 0,
+            ..repository.clone()
+        };
+        unused(self) == unused(other)
+    }
+
     /// The record of `repository`, which registering it makes.
     pub fn registered(repository: &Repository) -> Self {
         Self::describing(repository, RepositoryState::Registered)

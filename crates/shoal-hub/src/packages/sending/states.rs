@@ -190,6 +190,10 @@ pub(in crate::packages) fn sent_state(state: &State, id: &SpaceId) -> Result<Opt
     Ok(recorded(state, id)?.and_then(|recorded| recorded.standing.sends.sent))
 }
 
+pub(in crate::packages) fn unsent_since(state: &State, id: &SpaceId) -> Result<Option<UnixTime>> {
+    Ok(recorded(state, id)?.and_then(|recorded| recorded.standing.sends.unsent_since))
+}
+
 pub(in crate::packages) fn unsent(state: &State) -> Result<HashMap<SpaceId, UnixTime>> {
     let operations =
         operation_kinds::of_kind::<MemberOperations>(state, MemberOperationKind::Package);

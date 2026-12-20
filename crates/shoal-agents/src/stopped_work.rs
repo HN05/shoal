@@ -22,6 +22,13 @@ pub struct PermissionTargets<'a> {
     pub launches: &'a [SpaceSelector],
 }
 
+/// Whether the space `id` saved anything for `shoal resume`, as `state`
+/// records it.
+pub fn saves_work(state: &shoal_store::State, id: &shoal_ids::space_ids::SpaceId) -> bool {
+    let entries = crate::saved_agents::rows::of_space(state, id);
+    !Saved::of_entries(&entries).is_empty()
+}
+
 impl Agents {
     /// What the existing space `selector` names saved for `shoal resume`.
     pub async fn saved_work(&self, daemon: &dyn Daemon, selector: &SpaceSelector) -> Result<Saved> {

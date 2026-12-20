@@ -61,7 +61,8 @@ pub(crate) use records::delete as delete_threads;
 #[cfg(test)]
 pub(crate) use records::give_to_user;
 pub use records::{
-    forget_space, number_space, renumber_alert, shown, shown_ids, shown_parties, thread_space,
+    forget_space, number_space, open_numbered_by, renumber_alert, shown, shown_ids, shown_parties,
+    thread_space,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::{give_to, numbers_of_space, seed, seed_post};

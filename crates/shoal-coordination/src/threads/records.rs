@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -398,6 +398,20 @@ fn takes_part(state: &State, stored: &StoredThread, space: &SpaceId) -> bool {
 pub(super) fn open_with_posts(read: &Read<'_>) -> Result<Vec<Thread>> {
     let state = read.state();
     let selected = stored::all(state)
+        .filter(|stored| stored.is_open() && !stored::posts(state, stored.id).is_empty());
+    let threads = query(read, selected)?;
+    Ok(threads.into_iter().filter(is_numbered).collect())
+}
+
+/// The open threads with posts that the space `id` numbers: those opened
+/// in it and those it takes part in under a number of its own, by ID.
+pub fn open_numbered_by(read: &Read<'_>, id: &SpaceId) -> Result<Vec<Thread>> {
+    let state = read.state();
+    let opened = stored::find(state, &stored::THREADS_BY_SPACE, &Key::new(id.as_str()));
+    let mut ids: BTreeSet<i64> = opened.map(|stored| stored.id).collect();
+    ids.extend(party_numbers::threads_of(state, id));
+    let selected = (ids.into_iter())
+        .filter_map(|thread| stored::get(state, thread))
         .filter(|stored| stored.is_open() && !stored::posts(state, stored.id).is_empty());
     let threads = query(read, selected)?;
     Ok(threads.into_iter().filter(is_numbered).collect())

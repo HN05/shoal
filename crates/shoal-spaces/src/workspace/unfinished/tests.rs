@@ -1,4 +1,9 @@
-use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
+use std::collections::HashMap;
+
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{
+    assignments::Done, hub::directory::UnfinishedBranch, space_names::SpaceSelector,
+};
 
 use crate::{stand_in::Fixture, workspace_files::Attacher};
 
@@ -26,7 +31,7 @@ async fn an_unfinished_branch_names_its_base_and_start_until_its_work_is_done() 
         })
         .await
         .unwrap();
-    let branches = fixture.spaces.unfinished_branches().await.unwrap();
+    let branches = unfinished(&fixture).await;
     let branch = &branches[&stacked.id];
     assert_eq!(branch.branch.as_str(), "stacked");
     assert_eq!(branch.stack, std::slice::from_ref(&base.id));
@@ -36,7 +41,14 @@ async fn an_unfinished_branch_names_its_base_and_start_until_its_work_is_done() 
         .mark_space_done(&*fixture, &selector, Done::default(), &Attacher::User)
         .await
         .unwrap();
-    let branches = fixture.spaces.unfinished_branches().await.unwrap();
+    let branches = unfinished(&fixture).await;
     assert!(!branches.contains_key(&stacked.id));
     assert!(branches.contains_key(&base.id));
+}
+
+async fn unfinished(fixture: &Fixture) -> HashMap<SpaceId, UnfinishedBranch> {
+    let records = fixture.spaces.unfinished_records().await.unwrap();
+    (records.into_iter())
+        .map(|(workspace, branch)| (workspace.id, branch))
+        .collect()
 }

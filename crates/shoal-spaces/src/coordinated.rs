@@ -70,7 +70,7 @@ impl Spaces {
     }
 }
 
-fn coordinator_state(
+pub(crate) fn coordinator_state(
     db: &Read<'_>,
     records: &dyn Records,
     id: &SpaceId,

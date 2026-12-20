@@ -21,11 +21,11 @@ fn a_workspace_whose_agent_waits_in_the_queue_reports_queued() {
         "space_id": workspace.id,
     }))
     .unwrap();
-    let around = Around {
+    let facts = SpaceFacts {
         queued: vec![entry],
-        ..around()
+        ..facts(Space::from(workspace))
     };
-    let summary = summary(Space::from(workspace), SpaceId::root(), None, &around);
+    let summary = summary(facts, None, "laptop");
     assert_eq!(summary.parent, SpaceId::root());
     assert_eq!(summary.status, ListStatus::Queued);
 }
@@ -40,50 +40,31 @@ fn a_task_space_whose_seed_build_waits_in_the_queue_reports_queued() {
         "agent": "", "state": "queued", "position": 1, "created_at": 0, "space_id": "task",
     }))
     .unwrap();
-    let around = Around {
+    let facts = SpaceFacts {
+        parent: SpaceId::system(),
         queued: vec![entry],
-        ..around()
+        ..facts(task)
     };
-    let summary = summary(task, SpaceId::system(), None, &around);
+    let summary = summary(facts, None, "laptop");
     assert_eq!(summary.status, ListStatus::Queued);
 }
 
-fn around() -> Around {
-    Around {
-        saved: HashSet::new(),
-        stoppable: HashSet::new(),
-        working: HashSet::new(),
-        awaiting: HashSet::new(),
-        own: OwnAgents::default(),
-        queued: Vec::new(),
+fn facts(space: Space) -> SpaceFacts {
+    SpaceFacts {
+        space,
+        parent: SpaceId::root(),
+        saved: false,
         threads: Vec::new(),
         approvals: Vec::new(),
-        agents: HashSet::new(),
-        running: HashMap::new(),
+        running: None,
+        stoppable: false,
+        works: false,
+        awaits_activity: false,
+        own_agent: false,
+        agent: false,
+        queued: Vec::new(),
+        unfinished: None,
     }
-}
-
-fn agent_of(space: &str, agent: Option<&str>, stopped: bool) -> RunningAgent {
-    let protection = json!({"cause": {"kind": "pressure", "load": "memory"}});
-    serde_json::from_value(json!({
-        "execution": format!("{space}-execution"), "space_id": space, "agent": agent,
-        "restorable": true, "stopped": stopped.then_some(protection),
-    }))
-    .unwrap()
-}
-
-#[test]
-fn a_space_reports_the_agent_it_runs_unless_shoal_stopped_it_or_its_name_is_unknown() {
-    let running = running_agents(vec![
-        agent_of("working", Some("codex"), false),
-        agent_of("protected", Some("claude"), true),
-        agent_of("disconnected", None, false),
-    ]);
-    let codex = Agent::from("codex");
-    assert_eq!(
-        running,
-        [(SpaceId::from("working".to_owned()), codex)].into()
-    );
 }
 
 #[test]
@@ -96,11 +77,12 @@ fn a_space_reports_its_parent_on_another_machine_and_its_agent() {
         WorkspaceState::Ready,
     );
     let elsewhere = SpaceId::from("coordinator-elsewhere".to_owned());
-    let around = Around {
-        agents: [workspace.id.clone()].into(),
-        ..around()
+    let facts = SpaceFacts {
+        parent: elsewhere.clone(),
+        agent: true,
+        ..facts(Space::from(workspace))
     };
-    let summary = summary(Space::from(workspace), elsewhere.clone(), None, &around);
+    let summary = summary(facts, None, "laptop");
     assert_eq!(summary.parent, elsewhere);
     assert!(summary.agent);
 }
@@ -146,7 +128,7 @@ fn links() -> shoal_protocol::model::SpaceLinks {
 fn a_done_space_reports_its_assigned_and_opened_issues_and_prs_but_works_none() {
     let mut done = workspace("done", true);
     done.links = links();
-    let summary = summary(Space::from(done), SpaceId::root(), None, &around());
+    let summary = summary(facts(Space::from(done)), None, "laptop");
     let items: Vec<(String, ItemRole)> = (summary.items.iter())
         .map(|item| (item.url.to_string(), item.role))
         .collect();
@@ -175,7 +157,7 @@ fn only_an_unfinished_plan_reports_a_planning_reservation() {
         space.links = links();
         let issue = space.links.related[0].url.clone();
         space.links.subject = Some(issue.clone());
-        let reported = summary(Space::from(space), SpaceId::root(), None, &around());
+        let reported = summary(facts(Space::from(space)), None, "laptop");
         assert_eq!(
             reported.planning,
             reserves.then_some(issue),
@@ -188,61 +170,37 @@ fn only_an_unfinished_plan_reports_a_planning_reservation() {
 fn an_open_space_works_only_its_assigned_issues() {
     let mut open = workspace("open", false);
     open.links = links();
-    let summary = summary(Space::from(open), SpaceId::root(), None, &around());
+    let summary = summary(facts(Space::from(open)), None, "laptop");
     let worked: Vec<String> = summary.worked_issues().map(ToString::to_string).collect();
     assert_eq!(worked, ["https://forge.example/team/repo/issues/1"]);
 }
 
 #[test]
-fn a_space_reports_whether_stop_all_would_stop_it() {
-    let (running, idle) = (workspace("running", false), workspace("idle", false));
-    let around = Around {
-        stoppable: [running.id.clone()].into(),
-        ..around()
-    };
-    assert!(summary(Space::from(running), SpaceId::root(), None, &around).stoppable);
-    assert!(!summary(Space::from(idle), SpaceId::root(), None, &around).stoppable);
-}
-
-#[test]
-fn a_space_reports_whether_its_agent_can_still_report() {
-    let (working, saved) = (workspace("working", false), workspace("saved", false));
-    let around = Around {
-        working: [working.id.clone()].into(),
-        awaiting: [saved.id.clone()].into(),
-        own: OwnAgents::new([], [saved.id.clone()]),
-        ..around()
-    };
-    let working = summary(Space::from(working), SpaceId::root(), None, &around);
-    assert!(working.works && !working.awaits_activity && !working.own_agent);
-    let saved = summary(Space::from(saved), SpaceId::root(), None, &around);
-    assert!(!saved.works && saved.awaits_activity && saved.own_agent);
-}
-
-#[test]
 fn a_space_reports_saved_work_before_a_failed_launch_unless_its_assignment_is_done() {
-    let saved = workspace("saved", false);
-    let done = workspace("done", true);
-    let failed = workspace("failed", false);
-    let done_and_failed = workspace("done-and-failed", true);
-    let nothing = workspace("nothing", false);
-    let around = Around {
-        saved: [&saved, &done, &done_and_failed]
-            .map(|workspace| workspace.id.clone())
-            .into(),
-        queued: [&saved, &failed, &done_and_failed]
-            .map(|workspace| failed_launch(&workspace.id))
-            .into(),
-        ..around()
+    let resumable = |name: &str, done: bool, saved: bool, failed: bool| {
+        let workspace = workspace(name, done);
+        let queued = failed.then(|| failed_launch(&workspace.id));
+        let facts = SpaceFacts {
+            saved,
+            queued: queued.into_iter().collect(),
+            ..facts(Space::from(workspace))
+        };
+        summary(facts, None, "laptop").resumable
     };
-    let resumable = |workspace: Workspace| {
-        summary(Space::from(workspace), SpaceId::root(), None, &around).resumable
-    };
-    assert_eq!(resumable(saved), Some(Resumable::Saved));
-    assert_eq!(resumable(done), Some(Resumable::Done));
-    assert_eq!(resumable(failed), Some(Resumable::FailedLaunch));
-    assert_eq!(resumable(done_and_failed), Some(Resumable::FailedLaunch));
-    assert_eq!(resumable(nothing), None);
+    assert_eq!(
+        resumable("saved", false, true, true),
+        Some(Resumable::Saved)
+    );
+    assert_eq!(resumable("done", true, true, false), Some(Resumable::Done));
+    assert_eq!(
+        resumable("failed", false, false, true),
+        Some(Resumable::FailedLaunch)
+    );
+    assert_eq!(
+        resumable("done-and-failed", true, true, true),
+        Some(Resumable::FailedLaunch)
+    );
+    assert_eq!(resumable("nothing", false, false, false), None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -280,7 +238,7 @@ fn a_space_reports_each_thread_it_numbers_by_its_own_number() {
     .unwrap();
     let numbers = |space: &str| -> Vec<String> {
         let space = SpaceId::from(space.to_owned());
-        (numbered_by(std::slice::from_ref(&thread), &space).iter())
+        (numbered_by(vec![thread.clone()], &space, "laptop").iter())
             .map(|thread| thread.number.thread().to_string())
             .collect()
     };

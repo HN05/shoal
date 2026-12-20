@@ -1,7 +1,6 @@
 use crate::log;
-use shoal_daemon_base::callers::Caller;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap},
     time::Duration,
 };
 
@@ -10,18 +9,18 @@ use tokio::time::Instant;
 use anyhow::Result;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    agent::Agent,
-    approvals::{ApprovalRequest, DecisionStatus},
     config::permissions::Permissions,
     hub::directory::{RegisteredRepository, RepositoryOrigin, Resumable, SpaceSummary},
     list_status::ListStatus,
-    model::{QueueEntry, Repository, RunningAgent, Space},
+    model::{QueueEntry, Repository, Space},
     state::QueueState,
     threads::Thread,
 };
-use shoal_store::tree::OwnAgents;
 
-use crate::{Hub, daemon::Daemon};
+use crate::{
+    Hub,
+    daemon::{Daemon, SpaceFacts},
+};
 
 /// Origins are read again only this often, so a changed origin reaches the hub without a Git read
 /// on every change.
@@ -52,68 +51,44 @@ impl Origins {
     }
 }
 
+/// A space's summary.
+pub(super) struct Derived {
+    pub summary: SpaceSummary,
+}
+
 impl Hub {
+    /// The summaries of the spaces `among` names, or of every space, each
+    /// naming its repository's origin as `origins` reads it.
     pub(super) async fn space_summaries(
         &self,
         daemon: &dyn Daemon,
         origins: &mut Origins,
-    ) -> Result<HashMap<SpaceId, SpaceSummary>> {
-        let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
-        let saved = daemon.saved().saved_summaries(Caller::root()).await?;
-        let mut threads = daemon.threads().open_threads().await?;
-        // Only a pending review's writer's side reads its comments, which
-        // another machine cannot check.
-        threads.retain(|thread| !thread.held);
+        among: Option<&BTreeSet<SpaceId>>,
+    ) -> Result<Vec<Derived>> {
+        let facts = daemon.summaries().space_facts(among).await?;
+        let repositories = daemon.registrations().repositories().await?;
         // Other machines read them, where their files' paths name nothing.
         let machine = self.machine_name(daemon).await;
-        (threads.iter_mut()).for_each(|thread| thread.files_kept_on(&machine));
-        let mut approvals = daemon.approvals().approval_requests(None).await?;
-        approvals.retain(|request| request.status == DecisionStatus::Pending);
-        let running = running_agents(daemon.agents().running_agents().await?);
-        let records = self.records.clone();
-        let mut parents = (self.store)
-            .read(move |db| Ok(records.spaces().parent_ids(db.state())))
-            .await?;
-        let with_agents = daemon.spaces().with_agents().await?;
-        let around = Around {
-            saved: saved.into_iter().map(|saved| saved.space).collect(),
-            stoppable: daemon.agents().stoppable().await?,
-            working: daemon.agents().working_agent_spaces().await?,
-            awaiting: daemon.links().awaiting_activity().await?,
-            own: daemon.agents().own_agents().await?,
-            queued: daemon.queue_view().visible_queue().await?,
-            threads,
-            approvals,
-            agents: with_agents,
-            running,
-        };
-        let repositories = daemon.registrations().repositories().await?;
-        let unsent = self.unsent_changes().await?;
-        let mut unfinished = daemon.spaces().unfinished_branches().await?;
-        let mut summaries = HashMap::new();
-        for space in spaces {
-            // A removal can commit between the listing and the parent read.
-            let Some(parent) = parents.remove(&space.id) else {
-                continue;
-            };
-            let repository = (space.repository_id())
-                .and_then(|id| repositories.iter().find(|repository| &repository.id == id));
-            let repository = match repository {
-                Some(repository) => Some(origins.of(repository).await),
+        let state = self.store.state();
+        let mut summaries = Vec::new();
+        for facts in facts {
+            let registered = (facts.space.repository_id())
+                .and_then(|id| repositories.iter().find(|registered| &registered.id == id));
+            let origin = match registered {
+                Some(registered) => Some(origins.of(registered).await),
                 None => None,
             };
-            let permissions = self.reported_permissions(daemon, &space).await;
+            let permissions = self.reported_permissions(daemon, &facts.space).await;
             let chat_modes = daemon
                 .permissions()
-                .chat_modes(&space)
+                .chat_modes(&facts.space)
                 .await
                 .unwrap_or_default();
-            let mut summary = summary(space, parent, repository, &around);
+            let mut summary = summary(facts, origin, &machine);
             summary.permissions = permissions;
             summary.chat_modes = chat_modes;
-            summary.unsent_since = unsent.get(&summary.id).copied();
-            summary.unfinished = unfinished.remove(&summary.id).map(Box::new);
-            summaries.insert(summary.id.clone(), summary);
+            summary.unsent_since = self.unsent_since(&state, &summary.id)?;
+            summaries.push(Derived { summary });
         }
         Ok(summaries)
     }
@@ -164,50 +139,44 @@ impl Hub {
     }
 }
 
-struct Around {
-    saved: HashSet<SpaceId>,
-    stoppable: HashSet<SpaceId>,
-    working: HashSet<SpaceId>,
-    awaiting: HashSet<SpaceId>,
-    own: OwnAgents,
-    queued: Vec<QueueEntry>,
-    threads: Vec<Thread>,
-    approvals: Vec<ApprovalRequest>,
-    agents: HashSet<SpaceId>,
-    running: HashMap<SpaceId, Agent>,
-}
-
-fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
-    (agents.into_iter())
-        .filter(|running| running.stopped.is_none())
-        .filter_map(|running| Some((running.space_id, running.agent?)))
-        .collect()
-}
-
 /// The threads among `threads` that the space `id` numbers, each with the
 /// number that space gives it, so that another machine resolves the
-/// space's selectors for them.
-fn numbered_by(threads: &[Thread], id: &SpaceId) -> Vec<Thread> {
-    (threads.iter())
+/// space's selectors for them. Only a pending review's writer's side reads
+/// its comments, which another machine cannot check.
+fn numbered_by(threads: Vec<Thread>, id: &SpaceId, machine: &str) -> Vec<Thread> {
+    (threads.into_iter())
+        .filter(|thread| !thread.held)
         .filter(|thread| thread.space_id == *id || thread.number_of(id).is_some())
-        .map(|thread| thread.clone().read_by(Some(id)))
+        .map(|thread| {
+            let mut thread = thread.read_by(Some(id));
+            thread.files_kept_on(machine);
+            thread
+        })
         .collect()
 }
 
-fn summary(
-    space: Space,
-    parent: SpaceId,
-    repository: Option<RepositoryOrigin>,
-    around: &Around,
-) -> SpaceSummary {
+fn summary(facts: SpaceFacts, repository: Option<RepositoryOrigin>, machine: &str) -> SpaceSummary {
+    let SpaceFacts {
+        space,
+        parent,
+        saved,
+        threads,
+        approvals,
+        running,
+        stoppable,
+        works,
+        awaits_activity,
+        own_agent,
+        agent,
+        queued,
+        unfinished,
+    } = facts;
     let worktree = space.space_ref().worktree;
     let (id, number, name) = (space.id.clone(), space.number, space.name.clone());
-    let agent = around.agents.contains(&space.id);
-    let running = around.running.get(&space.id).cloned();
     let (mode, progress, task) = (space.mode.clone(), space.progress.clone(), space.task());
     let hidden = space.hidden;
     let space_state = Some(space.space_state.clone());
-    let resumable = resumable(&space, around);
+    let resumable = resumable(&space, saved, &queued);
     let planning = if mode == Some(shoal_protocol::config::modes::ModeName::PLAN)
         && space.space_state.work.done.is_none()
     {
@@ -219,19 +188,15 @@ fn summary(
         .filter(|item| item.url.kind().item().is_some())
         .collect();
     let status = match space.into_workspace() {
-        Ok(workspace) => ListStatus::of_queued(&workspace, &around.queued),
-        Err(chat) => ListStatus::of_queued(&chat, &around.queued),
+        Ok(workspace) => ListStatus::of_queued(&workspace, &queued),
+        Err(chat) => ListStatus::of_queued(&chat, &queued),
     };
-    let threads = numbered_by(&around.threads, &id);
-    let approvals = (around.approvals.iter())
-        .filter(|request| request.space_id == id)
-        .cloned()
-        .collect();
+    let threads = numbered_by(threads, &id, machine);
     SpaceSummary {
-        stoppable: around.stoppable.contains(&id),
-        works: around.working.contains(&id),
-        awaits_activity: around.awaiting.contains(&id),
-        own_agent: around.own.has(&id),
+        stoppable,
+        works,
+        awaits_activity,
+        own_agent,
         resumable,
         id,
         number,
@@ -254,17 +219,17 @@ fn summary(
         unsent_since: None,
         planning,
         items,
-        unfinished: None,
+        unfinished: unfinished.map(Box::new),
         pooled: false,
     }
 }
 
-fn resumable(space: &Space, around: &Around) -> Option<Resumable> {
+fn resumable(space: &Space, saved: bool, queued: &[QueueEntry]) -> Option<Resumable> {
     let failed_launch = || {
-        (around.queued.iter())
+        (queued.iter())
             .any(|entry| entry.state == QueueState::Failed && entry.space() == Some(&space.id))
     };
-    match around.saved.contains(&space.id) {
+    match saved {
         true if !space.done() => Some(Resumable::Saved),
         _ if failed_launch() => Some(Resumable::FailedLaunch),
         true => Some(Resumable::Done),

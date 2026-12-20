@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use anyhow::Result;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::items::{
@@ -87,23 +85,6 @@ pub fn awaits_activity(state: &State, id: &SpaceId) -> Result<bool> {
     Ok(watches_open_pr(state, id)?
         || watches_unfinished_run(state, id)?
         || super::merge_lookups::awaits_merge_runs(state, id))
-}
-
-pub fn awaiting_activity(state: &State) -> Result<HashSet<SpaceId>> {
-    let mut awaiting = HashSet::new();
-    for space in following(state) {
-        if awaits_activity(state, &space)? {
-            awaiting.insert(space);
-        }
-    }
-    Ok(awaiting)
-}
-
-fn following(state: &State) -> HashSet<SpaceId> {
-    let watching = crate::pr::registered(state);
-    let linking = crate::records::items::spaces(state);
-    let merging = super::merge_lookups::looking_spaces(state);
-    watching.chain(linking).chain(merging).collect()
 }
 
 pub fn opened_open_prs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {

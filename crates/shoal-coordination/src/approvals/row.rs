@@ -469,6 +469,11 @@ pub fn shown(read: &Read<'_>, key: &str) -> Result<Option<(ApprovalRequest, Vec<
     Ok(Some((request, spaces)))
 }
 
+/// The space that made the request stored under `key`.
+pub fn space_of(state: &State, key: &str) -> Option<SpaceId> {
+    state.get::<RequestKind>(&Key::new(key))?.space_id.clone()
+}
+
 pub(crate) fn by_key(read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
     let Some(stored) = read.state().get::<RequestKind>(&Key::new(key)) else {
         return Ok(None);

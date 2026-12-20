@@ -1,6 +1,6 @@
 //! The reads of the space tree, over the store's one walk up and one walk
 //! down.
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
@@ -71,18 +71,6 @@ pub fn delegated_elsewhere(
         groups.push((above, spaces.collect()));
     }
     Ok(groups)
-}
-
-/// As [`has_agent`] counts one.
-pub fn with_agents(db: &Read<'_>, agents: &TrackedAgents) -> Result<HashSet<SpaceId>> {
-    let agents = agents.with_reporting(db.state());
-    let mut with = HashSet::new();
-    for id in shoal_store::spaces::ids(db.state()) {
-        if agents.has(db, &id)? {
-            with.insert(id);
-        }
-    }
-    Ok(with)
 }
 
 /// By name.

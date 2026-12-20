@@ -32,6 +32,14 @@ pub fn interest() -> Interest {
     Interest::all::<Pending>()
 }
 
+/// The requests the space `id` made that wait for a decision, whoever
+/// decides them.
+pub fn made_by(read: &Read<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
+    Selected::of_space(read.state(), id)
+        .filter(|request| request.0.status == DecisionStatus::Pending)
+        .requests(read)
+}
+
 pub fn decided_by(state: &State, space: &SpaceId) -> Vec<Key> {
     Selected::decided_by(state, space)
         .filter(|request| pending(request.0))

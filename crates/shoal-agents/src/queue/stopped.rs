@@ -279,18 +279,13 @@ fn recorded_executions(state: &State) -> HashSet<ExecutionId> {
         .collect()
 }
 
-/// The workspaces with a stopped agent whose restore is requested or in
-/// the queue, or that a restart starts in a new wrapper. Requires the
+/// The workspaces with a stopped agent whose restore is in the queue, or
+/// that a restart starts in a new wrapper. Requires the
 /// queue gate, which keeps restores in the queue, and a restart from
 /// recording its own, until it is released.
-pub(crate) fn pending_restore_workspaces(state: &State) -> Result<HashSet<SpaceId>> {
+pub(crate) fn queued_restore_workspaces(state: &State) -> Result<HashSet<SpaceId>> {
     let mut pending = restoring_workspaces(state);
     pending.extend(crate::restarts::record::renewing_spaces(state)?);
-    for space in shoal_store::spaces::all_facts(state) {
-        if !crate::saved_agents::rows::restore_requests(state, &space.id).is_empty() {
-            pending.insert(space.id);
-        }
-    }
     Ok(pending)
 }
 

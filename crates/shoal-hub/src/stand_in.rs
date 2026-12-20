@@ -26,9 +26,9 @@ use crate::{
     Hub,
     daemon::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Devices, Dispatch, Files,
-        GlobalConfig, GrantedAssignees, LinkRecords, Links, Messages, OpenItemReads, Packages,
-        PooledAssignees, PooledJobs, Queue, QueueView, Records, Registrations, Saved, Scopes,
-        Seeds, Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
+        GlobalConfig, GrantedAssignees, LinkRecords, Messages, OpenItemReads, Packages,
+        PooledAssignees, PooledJobs, Queue, QueueView, Records, Registrations, Scopes, Seeds,
+        Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Summaries,
     },
 };
 
@@ -44,13 +44,12 @@ mod packages;
 mod queue;
 mod queue_view;
 mod registrations;
-mod saved;
 mod seeds;
 mod settings;
 mod signals;
 mod space_records;
 mod spaces;
-mod threads;
+mod summaries;
 
 pub(crate) const HANG: Duration = Duration::from_secs(60);
 
@@ -128,8 +127,7 @@ pub(crate) struct StandIn {
     messages: Box<dyn Messages>,
     files: Box<dyn Files>,
     approvals: Box<dyn Approvals>,
-    threads: Box<dyn Threads>,
-    saved: Box<dyn Saved>,
+    summaries: Box<dyn Summaries>,
     queue_view: Box<dyn QueueView>,
     dispatch: Box<dyn Dispatch>,
     apps: Arc<dyn Apps>,
@@ -142,7 +140,6 @@ pub(crate) struct StandIn {
     coordinators: Box<dyn Coordinators>,
     devices: Box<dyn Devices>,
     seeds: Box<dyn Seeds>,
-    links: Box<dyn Links>,
     pooled_assignees: Box<dyn PooledAssignees>,
     granted_assignees: Box<dyn GrantedAssignees>,
 }
@@ -172,8 +169,7 @@ impl StandIn {
             messages: Box::new(Absent),
             files: Box::new(recorded.clone()),
             approvals: Box::new(Absent),
-            threads: Box::new(Absent),
-            saved: Box::new(Absent),
+            summaries: Box::new(Absent),
             queue_view: Box::new(Absent),
             dispatch: Box::new(Absent),
             apps: Arc::new(Absent),
@@ -186,7 +182,6 @@ impl StandIn {
             coordinators: Box::new(Absent),
             devices: Box::new(Absent),
             seeds: Box::new(recorded.clone()),
-            links: Box::new(Absent),
             pooled_assignees: Box::new(Absent),
             granted_assignees: Box::new(Absent),
             recorded,
@@ -207,12 +202,10 @@ impl StandIn {
         })))
     }
 
-    pub(crate) fn unreadable_approvals(error: &str) -> Self {
+    pub(crate) fn unreadable_facts(error: &str) -> Self {
         Self {
             signals: Box::new(signals::Quiet::default()),
-            saved: Box::new(saved::NothingSaved),
-            threads: Box::new(threads::NoThreads),
-            approvals: Box::new(approvals::Unreadable(error.to_owned())),
+            summaries: Box::new(summaries::Unreadable(error.to_owned())),
             queue: Box::new(queue::Idle),
             ..Self::default().without_spaces()
         }
@@ -225,10 +218,8 @@ impl StandIn {
         Self {
             signals: Box::new(signals::Watched(agents)),
             agents: Box::new(agents::NoAgents),
-            links: Box::new(links::FollowsNothing),
             queue_view: Box::new(queue_view::EmptyQueue),
-            saved: Box::new(saved::NothingSaved),
-            threads: Box::new(threads::NoThreads),
+            summaries: Box::new(summaries::NoFacts),
             approvals: Box::new(approvals::NoApprovals),
             queue: Box::new(queue::Measured(measured)),
             ..Self::default().without_spaces()
@@ -379,6 +370,10 @@ impl Daemon for StandIn {
         &*self.spaces
     }
 
+    fn summaries(&self) -> &dyn Summaries {
+        &*self.summaries
+    }
+
     fn signals(&self) -> &dyn Signals {
         &*self.signals
     }
@@ -413,14 +408,6 @@ impl Daemon for StandIn {
 
     fn approvals(&self) -> &dyn Approvals {
         &*self.approvals
-    }
-
-    fn threads(&self) -> &dyn Threads {
-        &*self.threads
-    }
-
-    fn saved(&self) -> &dyn Saved {
-        &*self.saved
     }
 
     fn queue_view(&self) -> &dyn QueueView {
@@ -469,10 +456,6 @@ impl Daemon for StandIn {
 
     fn seeds(&self) -> &dyn Seeds {
         &*self.seeds
-    }
-
-    fn links(&self) -> &dyn Links {
-        &*self.links
     }
 
     fn pooled_assignees(&self) -> &dyn PooledAssignees {

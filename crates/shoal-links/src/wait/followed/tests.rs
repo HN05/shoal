@@ -3,10 +3,7 @@ use shoal_forge::updates::Snapshot;
 use shoal_forge_types::updates::SnapshotState;
 use shoal_refs::CommitId;
 
-use super::{
-    Follower, awaiting_activity, awaits_activity, conflict_reported, merged_at,
-    watches_unfinished_run,
-};
+use super::{Follower, awaits_activity, conflict_reported, merged_at, watches_unfinished_run};
 use crate::wait::background::save_observation;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
@@ -136,7 +133,7 @@ async fn a_failed_run_is_finished() {
 }
 
 #[tokio::test]
-async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
+async fn a_space_awaits_activity_while_it_has_an_unfinished_run() {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -150,11 +147,15 @@ async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
                 shoal_store::test_support::seeds::bare_space(tx, &space.into())?;
             }
             related_run(tx, &"waiting".into())?;
-            awaiting_activity(&tx.state())
+            let state = tx.state();
+            Ok([
+                awaits_activity(&state, &"waiting".into())?,
+                awaits_activity(&state, &"idle".into())?,
+            ])
         })
         .await
         .unwrap();
-    assert_eq!(awaiting, ["waiting".into()].into());
+    assert_eq!(awaiting, [true, false]);
 }
 
 #[tokio::test]

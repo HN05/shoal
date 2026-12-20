@@ -66,13 +66,13 @@ async fn only_an_intermittent_machine_reports_since_when_a_package_lacks_changes
     let id = recorded_space(&hub, "plan").await;
     let now = UnixTime::now();
     hub.record_look(&id, "a".into(), now, LISTED).await.unwrap();
-    assert!(hub.unsent_changes().await.unwrap().is_empty());
+    let unsent = || hub.unsent_since(&hub.store.state(), &id).unwrap();
+    assert_eq!(unsent(), None);
     hub.member.told(Classified {
         availability: Availability::Intermittent,
         reason: AvailabilityReason::Set,
     });
-    let unsent = hub.unsent_changes().await.unwrap();
-    assert_eq!(unsent.get(&id), Some(&now));
+    assert_eq!(unsent(), Some(now));
 }
 
 #[tokio::test]

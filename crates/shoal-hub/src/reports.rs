@@ -173,7 +173,7 @@ impl Hub {
         let first = async {
             let read = self.reported.begin();
             let held = self.held().await?;
-            let sent = comparable(self.space_summaries(daemon, &mut origins).await?)?;
+            let sent = comparable(self.space_summaries(daemon, &mut origins, None).await?)?;
             let registered = (self.registrations(daemon, &mut registered_origins)).await?;
             let whole = sent.values().map(|(summary, _)| summary.clone()).collect();
             let mut medians = None;
@@ -206,7 +206,8 @@ impl Hub {
             let reporting = async {
                 let read = self.reported.begin();
                 let holds = self.held().await?;
-                let current = comparable(self.space_summaries(daemon, &mut origins).await?)?;
+                let summaries = self.space_summaries(daemon, &mut origins, None);
+                let current = comparable(summaries.await?)?;
                 let registrations = (self.registrations(daemon, &mut registered_origins)).await?;
                 let changes = changes(&sent, &current);
                 let repositories = (registrations != registered).then(|| registrations.clone());
@@ -421,11 +422,11 @@ fn unsent(measured: &mut watch::Receiver<Measured>, sent: &mut Option<Medians>) 
     measured
 }
 
-fn comparable(summaries: HashMap<SpaceId, SpaceSummary>) -> Result<Sent> {
-    (summaries.into_iter())
-        .map(|(id, summary)| {
-            let json = serde_json::to_string(&summary)?;
-            Ok((id, (summary, json)))
+fn comparable(derived: Vec<summaries::Derived>) -> Result<Sent> {
+    (derived.into_iter())
+        .map(|derived| {
+            let json = serde_json::to_string(&derived.summary)?;
+            Ok((derived.summary.id.clone(), (derived.summary, json)))
         })
         .collect()
 }

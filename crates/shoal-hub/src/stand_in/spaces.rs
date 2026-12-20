@@ -1,10 +1,8 @@
-use std::collections::{HashMap, HashSet};
-
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{Absent, callers::Caller};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::directory::UnfinishedBranch, model::Space, priority::Priority};
+use shoal_protocol::{model::Space, priority::Priority};
 
 use crate::daemon::{Receiver, Spaces};
 
@@ -41,14 +39,6 @@ impl Spaces for NoSpaces {
 
     fn receiver_from<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
         Box::pin(async { Ok(Receiver::Here(SpaceId::root())) })
-    }
-
-    fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(async { Ok(HashSet::new()) })
-    }
-
-    fn unfinished_branches(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnfinishedBranch>>> {
-        Box::pin(async { Ok(HashMap::new()) })
     }
 }
 
@@ -87,13 +77,5 @@ impl Spaces for Finds {
 
     fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
         Absent.receiver_from(id)
-    }
-
-    fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Absent.with_agents()
-    }
-
-    fn unfinished_branches(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnfinishedBranch>>> {
-        Absent.unfinished_branches()
     }
 }

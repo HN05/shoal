@@ -1,6 +1,6 @@
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
-use shoal_store::{Write, operations::OperationId};
+use shoal_store::{State, Write, operations::OperationId};
 use std::{
     collections::{HashMap, HashSet},
     convert::Infallible,
@@ -323,11 +323,13 @@ impl Hub {
         self.reported.lists(id) || self.listed(id).await
     }
 
-    pub(crate) async fn unsent_changes(&self) -> Result<HashMap<SpaceId, UnixTime>> {
+    /// On an intermittent machine, since when the hub's package of the
+    /// space `id` lacks its changes.
+    pub(crate) fn unsent_since(&self, state: &State, id: &SpaceId) -> Result<Option<UnixTime>> {
         if !self.member.has_availability(Availability::Intermittent) {
-            return Ok(HashMap::new());
+            return Ok(None);
         }
-        unsent(&self.store.state())
+        states::unsent_since(state, id)
     }
 }
 

@@ -12,7 +12,7 @@ fn summaries(spaces: &[(&str, &str)]) -> Sent {
             "status": status,
         }))
         .unwrap();
-        (summary.id.clone(), summary)
+        summaries::Derived { summary }
     });
     comparable(summaries.collect()).unwrap()
 }
@@ -48,7 +48,7 @@ async fn a_machine_whose_report_cannot_be_built_tells_the_hub_why() {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::default()).await;
     let own = hub.own_member().await.unwrap();
-    let daemon = StandIn::unreadable_approvals("approval request 8.1 has an invalid record");
+    let daemon = StandIn::unreadable_facts("approval request 8.1 has an invalid record");
     let reported = hub.report_spaces(&daemon, Sink::Hub(own.clone())).await;
     assert!(reported.is_err());
     let unreported = hub.capacities.unreported(&own, None).unwrap();

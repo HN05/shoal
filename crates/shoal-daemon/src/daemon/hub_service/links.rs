@@ -1,8 +1,6 @@
-use std::collections::HashSet;
-
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_hub::daemon::{GrantedAssignees, LeftPool, LinkRecords, Links, PooledAssignees};
+use shoal_hub::daemon::{GrantedAssignees, LeftPool, LinkRecords, PooledAssignees};
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::issue::{assignees::Dropped, pooled};
 use shoal_protocol::{
@@ -13,13 +11,6 @@ use shoal_store::Write;
 
 use super::HubRecords;
 use crate::daemon::Manager;
-
-impl Links for Manager {
-    fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        let awaiting = shoal_links::wait::followed::awaiting_activity(&self.store.state());
-        Box::pin(std::future::ready(awaiting))
-    }
-}
 
 impl PooledAssignees for Manager {
     fn settle_pooled_assignees<'a>(

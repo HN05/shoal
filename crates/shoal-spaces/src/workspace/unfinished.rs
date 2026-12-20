@@ -2,7 +2,6 @@
 //! [conflicts between spaces](../../../../docs/design/git.md#conflicts-between-spaces)
 //! checks against each other.
 use shoal_store::State;
-use std::collections::HashMap;
 
 use anyhow::Result;
 use shoal_forge_types::items::link::LinkKind;
@@ -12,73 +11,27 @@ use shoal_protocol::{hub::directory::UnfinishedBranch, state::WorkspaceState, ti
 use crate::{Spaces, model::Workspace};
 
 impl Spaces {
-    /// The branch of each of this machine's workspaces whose work is not
-    /// done, which the hub's directory carries to the other machines.
-    pub async fn unfinished_branches(&self) -> Result<HashMap<SpaceId, UnfinishedBranch>> {
-        Ok((self.unfinished_records().await?.into_iter())
-            .map(|(workspace, unfinished)| (workspace.id, unfinished))
-            .collect())
-    }
-
     /// Each ready workspace of this machine with a branch and no recorded
     /// completion, with that branch as other machines read it.
     pub(crate) async fn unfinished_records(&self) -> Result<Vec<(Workspace, UnfinishedBranch)>> {
         let workspaces = self.list_workspaces().await?;
-        let started = started_at(&self.store.state());
-        let bases = Bases::of(&workspaces);
+        let state = self.store.state();
         Ok((workspaces.into_iter())
-            .filter(|workspace| {
-                !workspace.done() && workspace.repository.worktree.state == WorkspaceState::Ready
-            })
             .filter_map(|workspace| {
-                let branch = unfinished_branch(&workspace, &started, &bases)?;
+                let branch = unfinished_branch(&state, &workspace)?;
                 Some((workspace, branch))
             })
             .collect())
     }
 }
 
-/// When each workspace was created.
-fn started_at(state: &State) -> HashMap<SpaceId, UnixTime> {
-    (shoal_store::spaces::workspace_rows(state))
-        .filter_map(|workspace| {
-            let space = shoal_store::spaces::worker(state, workspace)?;
-            Some((space.id.clone(), space.record.created_at))
-        })
-        .collect()
-}
-
-/// The base each of this machine's workspaces records, done or not.
-struct Bases(HashMap<SpaceId, SpaceId>);
-
-impl Bases {
-    fn of(workspaces: &[Workspace]) -> Self {
-        let based = workspaces.iter().filter_map(|workspace| {
-            let base = workspace.base_writer()?;
-            Some((workspace.id.clone(), base.id.clone()))
-        });
-        Self(based.collect())
+/// The branch of `workspace` while it is ready and its work is not done,
+/// with the stack below it, its PR and when it started, as `state` records
+/// them; none for a workspace at a commit.
+pub fn unfinished_branch(state: &State, workspace: &Workspace) -> Option<UnfinishedBranch> {
+    if workspace.done() || workspace.repository.worktree.state != WorkspaceState::Ready {
+        return None;
     }
-
-    /// The workspaces `id` builds on, nearest first.
-    fn stack(&self, id: &SpaceId) -> Vec<SpaceId> {
-        let mut stack: Vec<SpaceId> = Vec::new();
-        let mut below = self.0.get(id);
-        while let Some(base) = below.filter(|base| *base != id && !stack.contains(base)) {
-            stack.push(base.clone());
-            below = self.0.get(base);
-        }
-        stack
-    }
-}
-
-/// The branch of `workspace`, with the stack below it, its PR and when it
-/// started; none for a workspace at a commit.
-fn unfinished_branch(
-    workspace: &Workspace,
-    started: &HashMap<SpaceId, UnixTime>,
-    bases: &Bases,
-) -> Option<UnfinishedBranch> {
     let links = &workspace.links;
     let pr = (links.prs.iter())
         .chain(
@@ -91,10 +44,28 @@ fn unfinished_branch(
         .map(|item| item.url.to_string());
     Some(UnfinishedBranch {
         branch: workspace.branch()?.clone(),
-        stack: bases.stack(&workspace.id),
+        stack: stack(state, &workspace.id),
         pr,
-        started_at: started.get(&workspace.id).copied().unwrap_or_default(),
+        started_at: started_at(state, &workspace.id).unwrap_or_default(),
     })
+}
+
+/// When the workspace `id` was created.
+fn started_at(state: &State, id: &SpaceId) -> Option<UnixTime> {
+    let workspace = shoal_store::spaces::workspace_row(state, id)?;
+    let space = shoal_store::spaces::worker(state, workspace)?;
+    Some(space.record.created_at)
+}
+
+/// The spaces the workspace `id` builds on, nearest first, done or not.
+fn stack(state: &State, id: &SpaceId) -> Vec<SpaceId> {
+    let mut stack: Vec<SpaceId> = Vec::new();
+    let mut below = super::stack::base_writer(state, id);
+    while let Some(base) = below.filter(|base| base != id && !stack.contains(base)) {
+        below = super::stack::base_writer(state, &base);
+        stack.push(base);
+    }
+    stack
 }
 
 #[cfg(test)]

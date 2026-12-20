@@ -1,6 +1,6 @@
 use shoal_daemon_base::callers::reach::{Need, Reach};
-use shoal_store::{Key, Read, State, Write, tree::OwnAgents, watches::Interest};
-use std::collections::{HashMap, HashSet};
+use shoal_store::{Key, Read, State, Write, watches::Interest};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -16,6 +16,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_interface_derive::interface;
 use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::{
+    agent::Agent,
     alerts::AlertKind,
     approvals::ApprovalRequest,
     config::permissions::Permissions,
@@ -30,12 +31,11 @@ use shoal_protocol::{
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
     },
-    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
+    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, Space},
     placement::snapshot::{Capacity, Demand, SeedProgress},
     priority::Priority,
     protocol::{AppMethod, Request},
-    saved::SavedSummary,
-    space_names::{SpaceName, SpaceSelector},
+    space_names::SpaceName,
     threads::Thread,
 };
 
@@ -43,10 +43,10 @@ use crate::streams::{Incoming, Outgoing};
 
 pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &dyn Spaces;
+    fn summaries(&self) -> &dyn Summaries;
     fn signals(&self) -> &dyn Signals;
     fn scopes(&self) -> &dyn Scopes;
     fn agents(&self) -> &dyn Agents;
-    fn links(&self) -> &dyn Links;
     fn pooled_assignees(&self) -> &dyn PooledAssignees;
     fn granted_assignees(&self) -> &dyn GrantedAssignees;
     fn settings(&self) -> &dyn Settings;
@@ -55,8 +55,6 @@ pub trait Daemon: Send + Sync {
     fn messages(&self) -> &dyn Messages;
     fn files(&self) -> &dyn Files;
     fn approvals(&self) -> &dyn Approvals;
-    fn threads(&self) -> &dyn Threads;
-    fn saved(&self) -> &dyn Saved;
     fn queue_view(&self) -> &dyn QueueView;
     fn dispatch(&self) -> &dyn Dispatch;
     fn apps(self: Arc<Self>) -> Arc<dyn Apps>;
@@ -95,10 +93,6 @@ pub trait Spaces: Send + Sync {
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>>;
-
-    fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
-
-    fn unfinished_branches(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnfinishedBranch>>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,14 +116,6 @@ pub trait Scopes: Send + Sync {
 pub trait Agents: Send + Sync {
     fn attacher<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Attacher>;
 
-    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>>;
-
-    fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
-
-    fn working_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
-
-    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
-
     /// Returns the stopped commands no restored agent receives. No resume
     /// reruns them, so the caller tells the user.
     fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Vec<String>>>>;
@@ -139,11 +125,6 @@ pub trait Agents: Send + Sync {
     /// No boot starts a launch set aside. [`Self::resume_space`] queues it
     /// again.
     fn set_launch_aside<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
-}
-
-#[interface]
-pub trait Links: Send + Sync {
-    fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 }
 
 #[interface]
@@ -282,25 +263,49 @@ pub trait Files: Send + Sync {
 pub trait Approvals: Send + Sync {
     fn action_decision(&self, proposal: ActionProposal) -> BoxFuture<'_, Result<ActionDecision>>;
 
-    fn approval_requests<'a>(
-        &'a self,
-        selector: Option<&'a SpaceSelector>,
-    ) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>>;
-
     fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
 }
 
+/// What other machines read of this machine's spaces, one space at a time.
 #[interface]
-pub trait Threads: Send + Sync {
-    fn open_threads(&self) -> BoxFuture<'_, Result<Vec<Thread>>>;
+pub trait Summaries: Send + Sync {
+    /// Each routed to the spaces whose facts read what changed.
+    fn summary_interests(&self) -> Vec<Interest>;
+
+    /// The spaces whose agents or commands this daemon tracks in memory,
+    /// which change without a commit.
+    fn tracked_spaces(&self) -> BoxFuture<'_, BTreeSet<SpaceId>>;
+
+    /// The facts of each space `among` names, or of every space. A space
+    /// that is gone has none.
+    fn space_facts<'a>(
+        &'a self,
+        among: Option<&'a BTreeSet<SpaceId>>,
+    ) -> BoxFuture<'a, Result<Vec<SpaceFacts>>>;
 }
 
-#[interface]
-pub trait Saved: Send + Sync {
-    fn saved_summaries<'a>(
-        &'a self,
-        caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<Vec<SavedSummary>>>;
+/// What a space's summary reads of this machine's subsystems.
+#[derive(Debug, Clone)]
+pub struct SpaceFacts {
+    /// As listings show it, with its coordinator's turn state.
+    pub space: Space,
+    pub parent: SpaceId,
+    /// Whether it has agents saved for `shoal resume`.
+    pub saved: bool,
+    /// The open threads it numbers.
+    pub threads: Vec<Thread>,
+    /// Its pending approval requests.
+    pub approvals: Vec<ApprovalRequest>,
+    /// The agent that runs there, while one runs that Shoal did not stop.
+    pub running: Option<Agent>,
+    pub stoppable: bool,
+    pub works: bool,
+    pub awaits_activity: bool,
+    pub own_agent: bool,
+    pub agent: bool,
+    /// Its entries in the agent queue.
+    pub queued: Vec<QueueEntry>,
+    pub unfinished: Option<UnfinishedBranch>,
 }
 
 #[interface]
@@ -480,8 +485,6 @@ pub trait LinkRecords: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     fn parent_id(&self, state: &State, id: &SpaceId) -> Result<SpaceId>;
-
-    fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId>;
 
     fn below_elsewhere(&self, db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>>;
 

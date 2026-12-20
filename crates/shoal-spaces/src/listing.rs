@@ -6,6 +6,7 @@ use anyhow::Result;
 use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Read;
+use shoal_store::tree::{OwnAgents, TrackedAgents};
 use std::path::Path;
 
 use crate::{
@@ -132,6 +133,52 @@ impl SpaceReader {
         let recorded =
             crate::spaces::selection::recorded_space(read, &*self.records, &self.owner, id)?;
         Ok(recorded.map(|(space, stored)| crate::spaces::sessions::with_agent(space, stored)))
+    }
+
+    /// The space `id` as [`Spaces::listed_spaces`] shows it, as `read`
+    /// records it with `own` and `agents`: with its agent and, for a
+    /// workspace, its coordinator's turn state; none once it is gone.
+    pub fn listed(
+        &self,
+        read: &Read<'_>,
+        id: &SpaceId,
+        own: &OwnAgents,
+        agents: &TrackedAgents,
+    ) -> Result<Option<Space>> {
+        let Some(mut space) = self.space(read, id)? else {
+            return Ok(None);
+        };
+        self.load_coordinator_state(read, &mut space, own, agents)?;
+        Ok(Some(space))
+    }
+
+    /// Every space as [`Self::listed`] shows it.
+    pub fn every_listed(
+        &self,
+        read: &Read<'_>,
+        own: &OwnAgents,
+        agents: &TrackedAgents,
+    ) -> Result<Vec<Space>> {
+        let mut spaces = self.spaces(read)?;
+        for space in &mut spaces {
+            self.load_coordinator_state(read, space, own, agents)?;
+        }
+        Ok(spaces)
+    }
+
+    fn load_coordinator_state(
+        &self,
+        read: &Read<'_>,
+        space: &mut Space,
+        own: &OwnAgents,
+        agents: &TrackedAgents,
+    ) -> Result<()> {
+        if space.worktree().is_some() {
+            let records = &*self.records;
+            space.coordinator_state =
+                crate::coordinated::coordinator_state(read, records, &space.id, own, agents)?;
+        }
+        Ok(())
     }
 
     /// The sessions the agents of the space `id` reported, as `state`
