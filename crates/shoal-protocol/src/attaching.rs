@@ -62,7 +62,8 @@ pub struct ChosenSession {
 
 /// What an attach run for a viewer on another machine reports to the
 /// daemon that runs it, a line each: the session it chose, or that it shows
-/// a conversation, then whether that still runs once the viewer left it.
+/// a conversation, then whether that still runs once the viewer left it, or
+/// the machine a move took the space to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttachReport {
@@ -72,6 +73,9 @@ pub enum AttachReport {
     Conversation,
     Left {
         open: bool,
+    },
+    Moved {
+        machine: String,
     },
 }
 
@@ -92,6 +96,9 @@ pub enum FromSession {
     Conversation,
     /// The attach left its session, which still runs when `true`.
     Left(bool),
+    /// A move took the space to the joined machine of this name, where
+    /// attaching anew finds its agent.
+    Moved(String),
     /// The attach ended with this exit code; the last frame.
     Exited(i32),
 }
@@ -104,6 +111,7 @@ const EXITED: u8 = 5;
 const LEFT: u8 = 6;
 const CONVERSATION: u8 = 7;
 const PASTE_FILE: u8 = 8;
+const MOVED: u8 = 9;
 
 /// The bytes before a frame's own: its tag and its length.
 const HEADER: usize = 5;
@@ -195,6 +203,7 @@ impl AttachFrame for FromSession {
             ),
             Self::Conversation => (CONVERSATION, Cow::Borrowed(&[])),
             Self::Left(open) => (LEFT, Cow::Owned(vec![u8::from(*open)])),
+            Self::Moved(machine) => (MOVED, Cow::Borrowed(machine.as_bytes())),
             Self::Exited(code) => (EXITED, Cow::Owned(code.to_be_bytes().to_vec())),
         }
     }
@@ -208,6 +217,7 @@ impl AttachFrame for FromSession {
                 [open] => Self::Left(*open != 0),
                 _ => bail!("a left session's frame holds one byte"),
             },
+            MOVED => Self::Moved(String::from_utf8(bytes).context("a machine's name")?),
             EXITED => {
                 let code = <[u8; 4]>::try_from(bytes.as_slice()).context("an exit code")?;
                 Self::Exited(i32::from_be_bytes(code))

@@ -47,6 +47,7 @@ pub fn from_session() -> impl Strategy<Value = FromSession> {
         chosen.prop_map(FromSession::Session),
         Just(FromSession::Conversation),
         any::<bool>().prop_map(FromSession::Left),
+        line().prop_map(FromSession::Moved),
         any::<i32>().prop_map(FromSession::Exited),
     ]
 }

@@ -10,6 +10,12 @@ pub fn resume_with(arguments: impl FnOnce() -> Vec<OsString> + Send + 'static) {
     *lock() = Some(Box::new(arguments));
 }
 
+/// Drop the arguments [`resume_with`] registered, which no longer name
+/// what the command does.
+pub fn forget_resume() {
+    *lock() = None;
+}
+
 fn lock() -> std::sync::MutexGuard<'static, Option<Arguments>> {
     REGISTERED
         .lock()

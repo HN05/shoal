@@ -62,6 +62,11 @@ pub enum Event {
     /// The machine shows the conversation of an agent served over ACP,
     /// which attaching anew shows again.
     Conversation,
+    /// A move took the space to the joined machine `machine`, where the
+    /// follower attaches anew.
+    Moved {
+        machine: String,
+    },
     /// The link dropped. `running`, such as the session, keeps running
     /// there, and the follower attaches again after `wait`.
     Lost {
@@ -178,6 +183,16 @@ impl Followed {
             Self::Demo { name, .. } => Ok(format!("demo {name}")),
         }
     }
+
+    /// Aim the next attach at the space's agent anew, as a move took the
+    /// space to another machine, where no session or start of this one is.
+    fn moved(&mut self) {
+        if let Self::Session { viewer, .. } = self {
+            viewer.session = None;
+            viewer.again = None;
+            viewer.started = None;
+        }
+    }
 }
 
 /// Whether attaching failed because the link to the machine is down, which
@@ -192,6 +207,8 @@ fn lost(error: &anyhow::Error) -> bool {
 struct Reported {
     shown: Option<Shown>,
     left_open: bool,
+    /// The machine a move took the space to.
+    moved: Option<String>,
 }
 
 /// What the attach on the other machine shows.
@@ -240,8 +257,12 @@ impl<D: Daemon> Following<D> {
             self.waits.reset();
             let _ = events.send(Event::Attached).await;
             if let Some(code) = self.show(screen, keys, events).await {
-                let open = self.reported.left_open;
-                return Ok(Ended { code, open });
+                let Some(machine) = self.reported.moved.take() else {
+                    let open = self.reported.left_open;
+                    return Ok(Ended { code, open });
+                };
+                self.follow_move(machine, events).await;
+                continue;
             }
             let shown = self.reported.shown.as_ref();
             let running = self.followed.again(shown, &self.machine)?;
@@ -250,6 +271,16 @@ impl<D: Daemon> Following<D> {
             let _ = events.send(Event::Lost { running, wait }).await;
             self.input.while_down(crate::clock::sleep(wait)).await;
         }
+    }
+
+    /// Attach anew on `machine`, which a move took the space to. The
+    /// hub routes the attach there by the space's ID.
+    async fn follow_move(&mut self, machine: String, events: &mpsc::Sender<Event>) {
+        self.followed.moved();
+        self.reported = Reported::default();
+        self.machine.clone_from(&machine);
+        self.again = Again::Always;
+        let _ = events.send(Event::Moved { machine }).await;
     }
 
     /// The attach's exit code, or none once the link dropped. Keys go on
@@ -286,6 +317,10 @@ async fn show_screen(
             }
             Ok(Some(FromSession::Left(open))) => {
                 reported.left_open = open;
+                continue;
+            }
+            Ok(Some(FromSession::Moved(machine))) => {
+                reported.moved = Some(machine);
                 continue;
             }
             Ok(Some(FromSession::Exited(code))) => return Some(code),

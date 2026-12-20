@@ -224,6 +224,13 @@ impl Resume {
         self.register(View::Session { place });
     }
 
+    /// Follow the space to `machine`, where the attach has yet to choose
+    /// a session, so it has no place to return to until it does.
+    fn moved(&mut self, machine: &str) {
+        machine.clone_into(&mut self.machine);
+        installed::forget_resume();
+    }
+
     fn register(&self, view: View) {
         let again = ViewedAgain {
             space: self.space.clone(),

@@ -277,6 +277,7 @@ fn shown_report(report: AttachReport) -> FromSession {
         AttachReport::Chosen(chosen) => FromSession::Session(chosen),
         AttachReport::Conversation => FromSession::Conversation,
         AttachReport::Left { open } => FromSession::Left(open),
+        AttachReport::Moved { machine } => FromSession::Moved(machine),
     }
 }
 

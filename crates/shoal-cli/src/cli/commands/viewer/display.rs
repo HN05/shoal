@@ -16,8 +16,8 @@ use clipboard::Clipboard;
 
 const CTRL_C: u8 = 0x03;
 
-pub(super) struct Shown<'a> {
-    machine: &'a str,
+pub(super) struct Shown {
+    machine: String,
     link: Link,
     resume: Resume,
     clipboard: Clipboard,
@@ -30,8 +30,8 @@ enum Link {
     Down,
 }
 
-impl<'a> Shown<'a> {
-    pub(super) fn new(state: &Path, followed: &Followed, machine: &'a str) -> Self {
+impl Shown {
+    pub(super) fn new(state: &Path, followed: &Followed, machine: &str) -> Self {
         let resume = Resume {
             state: state.to_owned(),
             space: followed.space().clone(),
@@ -41,7 +41,7 @@ impl<'a> Shown<'a> {
             resume.register(view);
         }
         Self {
-            machine,
+            machine: machine.to_owned(),
             link: Link::Attaching,
             resume,
             clipboard: Clipboard::default(),
@@ -65,9 +65,14 @@ impl<'a> Shown<'a> {
             Event::Screen(bytes) => terminal::show_bytes(&self.clipboard.screen(bytes))?,
             Event::Chosen(session) => self.resume.chosen(session.place),
             Event::Conversation => self.resume.register(View::Conversation),
+            Event::Moved { machine } => {
+                self.link = Link::Attaching;
+                self.resume.moved(&machine);
+                self.machine = machine;
+            }
             Event::Lost { running, .. } => {
                 self.link = Link::Down;
-                terminal::lost_notice(self.machine, &running);
+                terminal::lost_notice(&self.machine, &running);
             }
             Event::Ended(ended) => return Ok(Some(ended)),
             Event::Failed(error) => return Err(error),
@@ -80,7 +85,7 @@ impl<'a> Shown<'a> {
             bail!("the terminal's input ended");
         };
         self.clipboard.input(&typed);
-        let machine = self.machine;
+        let machine = &self.machine;
         match self.link {
             Link::Attaching if typed.contains(&CTRL_C) => {
                 bail!("stopped attaching to machine {machine}")

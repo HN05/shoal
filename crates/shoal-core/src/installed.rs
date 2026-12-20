@@ -1,7 +1,7 @@
 pub mod arguments;
 mod resume;
 
-pub use resume::{hand_over, resume_with};
+pub use resume::{forget_resume, hand_over, resume_with};
 
 use std::{ffi::OsString, path::PathBuf};
 

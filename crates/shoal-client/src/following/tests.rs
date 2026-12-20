@@ -6,7 +6,6 @@ use shoal_protocol::{
     model::QueueEntry,
     paths::Paths,
     protocol::{self, Body, Method, Operation, Request, Response, SpaceMethod},
-    sessions::Origin,
 };
 use tokio::net::{
     UnixListener,
@@ -149,7 +148,7 @@ struct Attached {
     screen: FramedWrite<OwnedWriteHalf, AttachCodec<FromSession>>,
 }
 
-async fn answer(listener: &UnixListener) -> anyhow::Result<(Option<Origin>, Attached)> {
+async fn answer(listener: &UnixListener) -> anyhow::Result<(Viewer, Attached)> {
     let (mut stream, _) = bounded(listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;
     let Method::Operation(Operation::Space(SpaceMethod::AttachSession { viewer, .. })) =
@@ -163,7 +162,7 @@ async fn answer(listener: &UnixListener) -> anyhow::Result<(Option<Origin>, Atta
         keys: FramedRead::new(keys, AttachCodec::default()),
         screen: FramedWrite::new(screen, AttachCodec::default()),
     };
-    Ok((viewer.again, attached))
+    Ok((viewer, attached))
 }
 
 async fn next(follower: &mut Follower) -> Event {
@@ -193,8 +192,8 @@ async fn a_dropped_link_attaches_again_to_the_chosen_place_with_the_last_size() 
     }
     let mut follower = follow(&paths, followed, "fedora".into(), Again::OnceAttached);
 
-    let (again, mut attached) = answer(&listener).await?;
-    assert_eq!(again, None);
+    let (asked, mut attached) = answer(&listener).await?;
+    assert_eq!(asked.again, None);
     assert_eq!(sent(&mut attached).await, ToSession::Resize(size(24, 80)));
     assert!(matches!(next(&mut follower).await, Event::Attached));
     send(&mut attached, FromSession::Session(chosen())).await;
@@ -208,8 +207,8 @@ async fn a_dropped_link_attaches_again_to_the_chosen_place_with_the_last_size() 
     // Keys typed while the link is down go nowhere; the size waits.
     follower.input.send(ToSession::Keys(b"lost".to_vec()))?;
     follower.input.send(ToSession::Resize(size(40, 120)))?;
-    let (again, mut attached) = answer(&listener).await?;
-    assert_eq!(again, Some(chosen().place));
+    let (asked, mut attached) = answer(&listener).await?;
+    assert_eq!(asked.again, Some(chosen().place));
     assert_eq!(sent(&mut attached).await, ToSession::Resize(size(40, 120)));
     assert!(matches!(next(&mut follower).await, Event::Attached));
     follower.input.send(ToSession::Keys(b"back".to_vec()))?;
@@ -248,9 +247,44 @@ async fn a_dropped_link_while_a_conversation_shows_attaches_anew() -> anyhow::Re
     };
     assert_eq!(running, "the conversation");
 
-    let (again, _attached) = answer(&listener).await?;
-    assert_eq!(again, None);
+    let (asked, _attached) = answer(&listener).await?;
+    assert_eq!(asked.again, None);
     assert!(matches!(next(&mut follower).await, Event::Attached));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_move_of_the_space_attaches_anew_on_its_new_machine() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let followed = followed(Some(entry()));
+    let mut follower = follow(&paths, followed, "fedora".into(), Again::OnceAttached);
+
+    let (_, mut attached) = answer(&listener).await?;
+    assert!(matches!(next(&mut follower).await, Event::Attached));
+    send(&mut attached, FromSession::Session(chosen())).await;
+    assert!(matches!(next(&mut follower).await, Event::Chosen(_)));
+    send(&mut attached, FromSession::Moved("laptop".into())).await;
+    send(&mut attached, FromSession::Exited(0)).await;
+    let event = next(&mut follower).await;
+    assert!(
+        matches!(&event, Event::Moved { machine } if machine == "laptop"),
+        "{event:?}"
+    );
+
+    // Neither the session chosen on the first machine nor the start it
+    // followed is on the new one.
+    let (asked, attached) = answer(&listener).await?;
+    assert_eq!((asked.again, asked.started), (None, None));
+    assert!(matches!(next(&mut follower).await, Event::Attached));
+    drop(attached.screen);
+    let event = next(&mut follower).await;
+    assert!(
+        matches!(&event, Event::Failed(error) if format!("{error:#}").contains("machine laptop")),
+        "{event:?}"
+    );
     Ok(())
 }
 

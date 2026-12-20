@@ -28,7 +28,9 @@ use crate::{
 /// here, as `queue start --attach` does on this machine.
 ///
 /// A session that ends as its agent moves to a new place gives way to the
-/// agent's next, which is reported as chosen in turn. An agent served over
+/// agent's next, which is reported as chosen in turn. One that ends as a
+/// move takes the space to another joined machine reports that machine,
+/// where the viewer attaches anew. An agent served over
 /// ACP shows its conversation, which no session is chosen for. Attaching again after
 /// a lost connection finds the session at the place it names, without
 /// waking or restoring its agent a second time.
@@ -65,10 +67,7 @@ pub async fn for_viewer(
             let named = viewer.session.clone();
             match steps.first_session(target, named, sessions).await? {
                 Moved::Here(target, session) => (target, *session),
-                Moved::Elsewhere { .. } => {
-                    send_report(&mut report, &AttachReport::Left { open: false })?;
-                    return Ok(0);
-                }
+                Moved::Elsewhere { machine } => return report_moved(&mut report, machine),
             }
         }
     };
@@ -79,7 +78,8 @@ pub async fn for_viewer(
         }
         match steps.moved_session(target).await? {
             Some(Moved::Here(moved, next)) => (target, session) = (moved, *next),
-            Some(Moved::Elsewhere { .. }) | None => break false,
+            Some(Moved::Elsewhere { machine }) => return report_moved(&mut report, machine),
+            None => break false,
         }
     };
     send_report(&mut report, &AttachReport::Left { open })?;
@@ -111,6 +111,13 @@ async fn show_chosen(
         &shown,
     )
     .await
+}
+
+/// Report that a move took the space to `machine`, where the viewer
+/// attaches anew, which ends this attach.
+fn report_moved(report: &mut std::fs::File, machine: String) -> Result<i32> {
+    send_report(report, &AttachReport::Moved { machine })?;
+    Ok(0)
 }
 
 fn send_report(report: &mut std::fs::File, line: &AttachReport) -> Result<()> {

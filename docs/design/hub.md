@@ -988,6 +988,13 @@ or restoring it twice. An agent served over ACP has no
 place: the attach reports that it shows the agent's conversation, and the
 viewer attaches anew, which shows the same session's conversation again.
 
+A move that takes the space to another machine ends the session there. The
+attach reports the machine the space went to, and the viewer attaches anew
+by the space's ID, which the hub routes to that machine. The session it chose
+and the start it followed stay behind, so the new attach chooses a session as
+a first attach does. [Attaches during a move](moves.md#attaches-during-a-move)
+says how the attach waits for the move.
+
 `shoal-client` follows the terminal across dropped links for every caller,
 the CLI and the apps alike. It decides when to attach again and to what, and
 keeps the viewer's last size for the next attach. The caller keeps its own

@@ -108,6 +108,7 @@ fn a_device_attaches_to_an_agent_s_session_on_another_machine() {
                 }
                 FromSession::Screen(bytes) => screen.extend(bytes),
                 FromSession::Left(open) => left = Some(open),
+                FromSession::Moved(machine) => panic!("the space moved to {machine}"),
                 FromSession::Exited(code) => return (session, screen, left, code),
             }
         }
