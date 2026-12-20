@@ -393,9 +393,11 @@ a review of the others. A head nobody asked a reviewer to review gets no
 status, and a draft gets one as a ready PR does.
 
 The description sums up the series, such as "3/5 commits reviewed, 2
-findings open": its commits from the base the gates read it from, how many
-of them a finished review read, and its open findings, each counted once.
-The status links the deciding review where it was published to the PR.
+findings open: s3/t1, s3/t4": its commits from the base the gates read it
+from, how many of them a finished review read, and what a failure waits
+for. It names the open findings, each once and at most three, or the review
+whose reviewer was influenced or was cancelled. The status links the
+deciding review where it was published to the PR.
 
 ### The poll reconciles the status
 

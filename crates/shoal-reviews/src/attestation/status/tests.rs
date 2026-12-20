@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 use proptest::{collection::vec, prelude::*};
 use shoal_core::test_support::properties::config;
 
+use shoal_ids::space_ids::SpaceNumber;
+
 use super::*;
 use crate::attestation::fixtures::{influenced, review, reviewer};
 use crate::reviews::{Publication, ReviewState};
@@ -21,6 +23,14 @@ fn by_commit(reviews: &[Vec<Review>]) -> Vec<Part<'_>> {
             commits: 1,
         })
         .collect()
+}
+
+fn numbered(review: Review) -> Review {
+    Review {
+        number: 7,
+        workspace_number: Some(SpaceNumber::new(4)),
+        ..review
+    }
 }
 
 fn shown(parts: &[Part<'_>]) -> Option<(StatusState, String)> {
@@ -63,6 +73,7 @@ fn open_findings_fail_the_head_and_count_across_its_reviews() {
         let mut review = review.clone();
         for thread in &mut review.threads {
             thread.id += 10;
+            thread.number.item += 10;
         }
         review
     };
@@ -71,13 +82,22 @@ fn open_findings_fail_the_head_and_count_across_its_reviews() {
         shown(&whole(&reviews, 4)),
         Some((
             StatusState::Failure,
-            "4/4 commits reviewed, 3 findings open".into()
+            "4/4 commits reviewed, 3 findings open: s1/t2, s1/t3, s1/t11".into()
         ))
     );
     let one = [review(1, reviewer(), ReviewState::Finished, (2, 1))];
     assert_eq!(
         shown(&whole(&one, 1)).map(|(_, text)| text),
-        Some("1/1 commit reviewed, 1 finding open".into())
+        Some("1/1 commit reviewed, 1 finding open: s1/t2".into())
+    );
+}
+
+#[test]
+fn the_description_names_three_open_findings_and_counts_the_rest() {
+    let reviews = [review(1, reviewer(), ReviewState::Finished, (5, 0))];
+    assert_eq!(
+        shown(&whole(&reviews, 1)).map(|(_, text)| text),
+        Some("1/1 commit reviewed, 5 findings open: s1/t1, s1/t2, s1/t3 and 2 more".into())
     );
 }
 
@@ -88,7 +108,7 @@ fn a_finding_another_review_reopened_counts_once() {
     second.reopened = vec![first.threads[0].clone()];
     assert_eq!(
         shown(&whole(&[first, second], 2)).map(|(_, text)| text),
-        Some("2/2 commits reviewed, 2 findings open".into())
+        Some("2/2 commits reviewed, 2 findings open: s1/t1, s1/t2".into())
     );
 }
 
@@ -103,25 +123,30 @@ fn a_settled_review_succeeds() {
 
 #[test]
 fn an_influenced_or_cancelled_reviewer_fails_the_head() {
-    let steered = [influenced(review(
+    let steered = [numbered(influenced(review(
         1,
         reviewer(),
         ReviewState::Finished,
         (0, 0),
-    ))];
+    )))];
     assert_eq!(
         shown(&whole(&steered, 2)),
         Some((
             StatusState::Failure,
-            "2/2 commits reviewed, reviewer influenced".into()
+            "2/2 commits reviewed, reviewer influenced: s4/review7".into()
         ))
     );
-    let cancelled = [review(2, reviewer(), ReviewState::Cancelled, (0, 0))];
+    let cancelled = [numbered(review(
+        2,
+        reviewer(),
+        ReviewState::Cancelled,
+        (0, 0),
+    ))];
     assert_eq!(
         shown(&whole(&cancelled, 2)),
         Some((
             StatusState::Failure,
-            "0/2 commits reviewed, review cancelled".into()
+            "0/2 commits reviewed, review cancelled: s4/review7".into()
         ))
     );
 }
@@ -152,13 +177,18 @@ fn a_series_counts_the_commits_its_reviews_read() {
 
 #[test]
 fn a_commit_with_only_a_cancelled_review_fails_the_head_while_another_runs() {
-    let cancelled = vec![review(1, reviewer(), ReviewState::Cancelled, (0, 0))];
+    let cancelled = vec![numbered(review(
+        1,
+        reviewer(),
+        ReviewState::Cancelled,
+        (0, 0),
+    ))];
     let running = vec![review(2, reviewer(), ReviewState::Pending, (0, 0))];
     assert_eq!(
         shown(&by_commit(&[cancelled.clone(), running.clone()])),
         Some((
             StatusState::Failure,
-            "0/2 commits reviewed, review cancelled".into()
+            "0/2 commits reviewed, review cancelled: s4/review7".into()
         ))
     );
     let retried = [cancelled[0].clone(), running[0].clone()];

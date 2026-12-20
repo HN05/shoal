@@ -1,4 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
+
+use shoal_selectors::Selector;
 
 use crate::{
     attestation::{Attestation, attest},
@@ -14,24 +16,29 @@ pub struct Part<'a> {
     pub commits: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeadReview<'a> {
-    standing: Standing,
+    standing: Standing<'a>,
     reviewed: u64,
     commits: u64,
     link: Option<&'a str>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Standing {
+/// What the head's status waits for, named by selector so that the forge's
+/// description says which thread or review to act on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Standing<'a> {
     Running,
     Attested,
-    FindingsOpen(usize),
-    Influenced,
-    Cancelled,
+    FindingsOpen(Vec<Selector>),
+    Influenced(&'a Review),
+    Cancelled(&'a Review),
     /// No review of the unattested commits was asked.
     PartlyReviewed,
 }
+
+/// How many open findings the description names before it counts the rest.
+const NAMED_FINDINGS: usize = 3;
 
 pub fn head_review<'a>(parts: &[Part<'a>]) -> Option<HeadReview<'a>> {
     if parts.is_empty() {
@@ -41,23 +48,12 @@ pub fn head_review<'a>(parts: &[Part<'a>]) -> Option<HeadReview<'a>> {
         .map(|part| attest(part.reviews.iter().copied()))
         .collect();
     let any = |test: fn(&Attestation<'_>) -> bool| attested.iter().any(test);
-    let cancelled_only = |(part, attestation): (&Part<'_>, &Attestation<'_>)| {
-        matches!(attestation, Attestation::Unattested { influenced: None })
-            && part.reviews.iter().any(|review| cancelled(review))
-    };
     let standing = if any(|attestation| matches!(attestation, Attestation::Failure(_))) {
         Standing::FindingsOpen(open_findings(parts))
-    } else if any(|attestation| {
-        matches!(
-            attestation,
-            Attestation::Unattested {
-                influenced: Some(_)
-            }
-        )
-    }) {
-        Standing::Influenced
-    } else if parts.iter().zip(&attested).any(cancelled_only) {
-        Standing::Cancelled
+    } else if let Some(review) = attested.iter().find_map(influenced) {
+        Standing::Influenced(review)
+    } else if let Some(review) = parts.iter().zip(&attested).find_map(cancelled_only) {
+        Standing::Cancelled(review)
     } else if any(|attestation| matches!(attestation, Attestation::Pending(_))) {
         Standing::Running
     } else if !any(|attestation| !matches!(attestation, Attestation::Success(_))) {
@@ -84,8 +80,8 @@ impl HeadReview<'_> {
             Standing::Running => StatusState::Pending,
             Standing::Attested => StatusState::Success,
             Standing::FindingsOpen(_)
-            | Standing::Influenced
-            | Standing::Cancelled
+            | Standing::Influenced(_)
+            | Standing::Cancelled(_)
             | Standing::PartlyReviewed => StatusState::Failure,
         };
         CommitStatus {
@@ -100,26 +96,68 @@ impl HeadReview<'_> {
         let (reviewed, commits) = (self.reviewed, self.commits);
         let unit = if commits == 1 { "commit" } else { "commits" };
         let series = format!("{reviewed}/{commits} {unit} reviewed");
-        let standing = match self.standing {
+        let standing = match &self.standing {
             Standing::Attested | Standing::PartlyReviewed => return series,
             Standing::Running => "review running".to_owned(),
-            Standing::FindingsOpen(1) => "1 finding open".to_owned(),
-            Standing::FindingsOpen(count) => format!("{count} findings open"),
-            Standing::Influenced => "reviewer influenced".to_owned(),
-            Standing::Cancelled => "review cancelled".to_owned(),
+            Standing::FindingsOpen(threads) => findings_open(threads),
+            Standing::Influenced(review) => format!("reviewer influenced: {}", review.selector()),
+            Standing::Cancelled(review) => format!("review cancelled: {}", review.selector()),
         };
         format!("{series}, {standing}")
     }
 }
 
-fn open_findings(parts: &[Part<'_>]) -> usize {
+fn findings_open(threads: &[Selector]) -> String {
+    let count = match threads.len() {
+        1 => "1 finding open".to_owned(),
+        count => format!("{count} findings open"),
+    };
+    let named: Vec<String> = (threads.iter().take(NAMED_FINDINGS))
+        .map(Selector::to_string)
+        .collect();
+    let rest = match threads.len().saturating_sub(NAMED_FINDINGS) {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    format!("{count}: {}{rest}", named.join(", "))
+}
+
+/// The open findings of the head's finished reviews, each once, oldest
+/// thread first.
+fn open_findings(parts: &[Part<'_>]) -> Vec<Selector> {
     (parts.iter())
         .flat_map(|part| part.reviews.iter().copied())
         .filter(|review| finished(review))
         .flat_map(Review::unresolved)
-        .map(|thread| thread.id)
-        .collect::<BTreeSet<_>>()
-        .len()
+        .map(|thread| (thread.id, thread.number.thread()))
+        .collect::<BTreeMap<_, _>>()
+        .into_values()
+        .collect()
+}
+
+fn influenced<'a>(attestation: &Attestation<'a>) -> Option<&'a Review> {
+    match *attestation {
+        Attestation::Unattested { influenced } => influenced,
+        Attestation::Failure(_) | Attestation::Pending(_) | Attestation::Success(_) => None,
+    }
+}
+
+/// The newest cancelled review of a part that has no other review to
+/// attest it.
+fn cancelled_only<'a>((part, attestation): (&Part<'a>, &Attestation<'a>)) -> Option<&'a Review> {
+    match attestation {
+        Attestation::Unattested { influenced: None } => part
+            .reviews
+            .iter()
+            .rfind(|review| cancelled(review))
+            .copied(),
+        Attestation::Failure(_)
+        | Attestation::Pending(_)
+        | Attestation::Success(_)
+        | Attestation::Unattested {
+            influenced: Some(_),
+        } => None,
+    }
 }
 
 fn published<'a>(attestation: &Attestation<'a>) -> Option<&'a str> {
