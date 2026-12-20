@@ -93,7 +93,8 @@
         "seed_image_differs",
         "worktree_removed",
         "command_runs_long",
-        "unmerge_ended"
+        "unmerge_ended",
+        "merge_ended"
       ],
       "type": "string"
     },

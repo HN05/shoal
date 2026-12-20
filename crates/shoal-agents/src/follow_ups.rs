@@ -215,10 +215,7 @@ impl Agents {
                 }
             }
             Call::Attest(attestable) => daemon.attestations().attest(*attestable).await,
-            Call::Merge(change) => {
-                daemon.merges().update_merge_records(&change).await;
-                daemon.merges().follow_pushed_merge_runs(&change).await;
-            }
+            Call::Merge(change) => daemon.merges().update_merge_records(&change).await,
             Call::StartWarnings(space, warnings) => {
                 daemon
                     .openings()

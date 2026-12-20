@@ -45,7 +45,7 @@ impl PulledBranch {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct MergedBranch {
     pub workspace_id: SpaceId,
     pub repository_id: RepositoryId,
@@ -153,6 +153,10 @@ pub struct MergeOptions {
     /// What the user confirmed, which the merge must still be when it starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed: Option<MergeConfirmation>,
+    /// The worker of the recorded merge that runs this merge execution,
+    /// which records the execution's plan before it merges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

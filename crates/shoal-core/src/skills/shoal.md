@@ -1404,7 +1404,8 @@ default. `--message` sets a squash merge's commit message. `--auto` merges the
 PR once its checks pass, and `--cancel-auto` withdraws that. A local merge
 takes `-X` and `--message` too, squashing or rebasing the branch onto the
 default branch, and `--push` or `--no-push`. A flag of the other path is
-refused. `unmerge` undoes a workspace's latest local merge while the default
+refused. A local merge goes on after a daemon restart, and an alert then
+reports its end. `unmerge` undoes a workspace's latest local merge while the default
 branch is unpushed.
 
 Unless a workspace process's `merge` permission is `direct`, its `merge` or

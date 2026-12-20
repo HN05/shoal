@@ -60,7 +60,7 @@ impl Fixture {
     }
 
     /// Merge the workspace `name` as the user, which with `push` pushes
-    /// the default branch afterwards.
+    /// the default branch afterwards, as the merge's push step does.
     async fn merge_and_push(&self, name: &str, push: bool) -> anyhow::Result<MergedBranch> {
         let selector = self.manager.named(name).await;
         let _guard = self.manager.gates.lock_git(&self.repo_id).await;
@@ -71,7 +71,13 @@ impl Fixture {
         let plan = (self.manager.spaces)
             .prepare_merge(&*self.manager, &selector, &options, Caller::root())
             .await?;
-        crate::git::merge::finish_merge(plan).await
+        let push = plan.push.clone();
+        let mut merged = crate::git::merge::finish_merge(plan).await?;
+        if let Some(push) = push {
+            crate::git::merge::push_merge(&self.repo, &push, &merged.commit).await?;
+            merged.pushed_to = Some(push.remote);
+        }
+        Ok(merged)
     }
 }
 

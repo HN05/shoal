@@ -6,10 +6,12 @@ use shoal_interface_derive::interface;
 use shoal_protocol::protocol::operations::OperationSpec;
 use shoal_store::{Write, operations::OperationId};
 
+mod merges;
 mod moves;
 mod preparations;
 mod unmerges;
 
+pub use merges::MergeRecords;
 pub use moves::{MoveRecords, MoveWorker};
 pub use preparations::PreparationRecords;
 pub use unmerges::UnmergeRecords;
@@ -62,6 +64,7 @@ pub struct Records {
     pub reverts: Arc<dyn RevertRecords>,
     pub pull_openings: Arc<dyn PullOpeningRecords>,
     pub unmerges: Arc<dyn UnmergeRecords>,
+    pub merges: Arc<dyn MergeRecords>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -74,6 +77,7 @@ impl Default for Records {
             reverts: Arc::new(crate::Absent),
             pull_openings: Arc::new(crate::Absent),
             unmerges: Arc::new(crate::Absent),
+            merges: Arc::new(crate::Absent),
         }
     }
 }

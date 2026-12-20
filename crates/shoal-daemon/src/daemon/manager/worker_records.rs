@@ -4,8 +4,8 @@ use anyhow::Result;
 use shoal_daemon_base::{
     claims::ClaimId,
     operations::{
-        MoveRecords, MoveWorker, PreparationRecords, PullOpeningRecords, PushRecords, Records,
-        RevertRecords, UnmergeRecords,
+        MergeRecords, MoveRecords, MoveWorker, PreparationRecords, PullOpeningRecords, PushRecords,
+        Records, RevertRecords, UnmergeRecords,
     },
 };
 use shoal_ids::space_ids::SpaceId;
@@ -20,6 +20,7 @@ pub(super) fn records() -> Records {
         pushes: Arc::new(WorkerRecords),
         reverts: Arc::new(WorkerRecords),
         pull_openings: Arc::new(WorkerRecords),
+        merges: Arc::new(WorkerRecords),
         unmerges: Arc::new(WorkerRecords),
     }
 }
@@ -82,6 +83,18 @@ impl UnmergeRecords for WorkerRecords {
         worker: &str,
     ) -> Result<()> {
         shoal_spaces::unmerges::assign(tx, id, claim, worker)
+    }
+}
+
+impl MergeRecords for WorkerRecords {
+    fn assign_merge(
+        &self,
+        tx: &Write<'_>,
+        id: OperationId,
+        claim: ClaimId,
+        worker: &str,
+    ) -> Result<()> {
+        shoal_spaces::merges::assign(tx, id, claim, worker)
     }
 }
 

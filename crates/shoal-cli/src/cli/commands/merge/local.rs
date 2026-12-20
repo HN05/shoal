@@ -18,7 +18,7 @@ pub(super) async fn merge(
         push: args.push(),
         method: args.method,
         message: args.message.clone(),
-        confirmed: None,
+        ..MergeOptions::default()
     };
     if !args.confirmation.yes {
         options.confirmed = confirm_merge(ctx, &workspace, &options).await?;

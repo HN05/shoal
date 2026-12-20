@@ -787,15 +787,15 @@ impl Agents {
             ExecutionKind::Command => Ok(PreparedExecution::default()),
             ExecutionKind::Merge => {
                 let guard = self.gates.lock_git(workspace.repository_id()).await;
+                let options = merge.unwrap_or_default();
                 let merge = daemon
                     .merges()
-                    .prepare_merge(
-                        &SpaceSelector::id(&workspace.id),
-                        &merge.unwrap_or_default(),
-                        caller,
-                    )
+                    .prepare_merge(&SpaceSelector::id(&workspace.id), &options, caller)
                     .await?;
                 daemon.merges().authorize_merge(&merge, caller).await?;
+                if let Some(worker) = &options.worker {
+                    daemon.merges().record_merge_plan(worker, &merge).await?;
+                }
                 Ok(PreparedExecution {
                     merge: Some(Box::new(merge)),
                     lifetime_guard: Some(guard),

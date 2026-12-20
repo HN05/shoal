@@ -11,8 +11,8 @@ mod worker;
 
 pub use entry::Entry;
 pub use recorded::{
-    MoveRecords, MoveWorker, PreparationRecords, PullOpeningRecords, PushRecords, Recorded,
-    Records, RevertRecords, UnmergeRecords,
+    MergeRecords, MoveRecords, MoveWorker, PreparationRecords, PullOpeningRecords, PushRecords,
+    Recorded, Records, RevertRecords, UnmergeRecords,
 };
 pub use scopes::WorkerRequest;
 pub use unrecorded::Unrecorded;
@@ -77,6 +77,19 @@ impl Operations {
     #[cfg(any(test, feature = "test-support"))]
     pub fn fake_workers(&self) {
         self.faked.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Start a worker for `spec` in `workspace`, acting as `caller`,
+    /// without the record every operation otherwise starts from.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn start_unrecorded(
+        self: &Arc<Self>,
+        workspace: SpaceId,
+        spec: crate::protocol::operations::OperationSpec,
+        caller: &crate::callers::Caller,
+    ) -> Result<String> {
+        let reserved = self.reserve(workspace, spec.kind(), caller);
+        reserved.start(spec, None).await
     }
 
     #[cfg(any(test, feature = "test-support"))]

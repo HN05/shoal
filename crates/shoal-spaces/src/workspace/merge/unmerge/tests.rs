@@ -1,3 +1,4 @@
+use crate::merges::record::MergeState;
 use crate::scope::Caller;
 use crate::stand_in;
 use crate::{
@@ -629,4 +630,42 @@ async fn a_later_merge_editing_nearby_lines_stays_undoable_after_a_replay() {
     );
     f.unmerge("second").await.unwrap();
     assert_eq!(f.main(), before);
+}
+
+/// Assert that `unmerge` refuses, changing nothing, while another merge of
+/// the repository that pushes stands at `state`.
+async fn assert_unmerge_waits_for_a_merge_at(state: MergeState) {
+    let f = Fixture::new().await;
+    f.add("worker", "feature").await;
+    f.merge("worker").await;
+    let pusher = f.add("pusher", "other").await;
+    let (id, repository) = (pusher.id.clone(), f.repo_id.clone());
+    (f.manager.store)
+        .write(move |tx| {
+            crate::merges::tests::record_merge_that_pushes(tx, &id, &repository, state);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let main = f.main();
+
+    let refused = f.unmerge("worker").await.unwrap_err();
+
+    let message = format!("{refused:#}");
+    let pushing = Selector::from(pusher.number).to_string();
+    assert!(
+        message.contains(&format!("merge of workspace {pushing} has yet to push")),
+        "{message}"
+    );
+    assert_eq!(f.main(), main);
+}
+
+#[tokio::test]
+async fn unmerge_refuses_while_a_merge_of_the_repository_pushes() {
+    assert_unmerge_waits_for_a_merge_at(MergeState::Pushing).await;
+}
+
+#[tokio::test]
+async fn unmerge_refuses_while_a_planned_merge_of_the_repository_has_yet_to_push() {
+    assert_unmerge_waits_for_a_merge_at(MergeState::Merging).await;
 }

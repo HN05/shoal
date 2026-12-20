@@ -101,6 +101,7 @@ states!(AlertKind: Variants {
     WorktreeRemoved => "worktree_removed",
     CommandRunsLong => "command_runs_long",
     UnmergeEnded => "unmerge_ended",
+    MergeEnded => "merge_ended",
 });
 
 states!(Sender {

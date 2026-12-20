@@ -154,6 +154,7 @@ class AlertKind(str, enum.Enum):
     WORKTREE_REMOVED = "worktree_removed"
     COMMAND_RUNS_LONG = "command_runs_long"
     UNMERGE_ENDED = "unmerge_ended"
+    MERGE_ENDED = "merge_ended"
 
 
 class Allowed(str, enum.Enum):

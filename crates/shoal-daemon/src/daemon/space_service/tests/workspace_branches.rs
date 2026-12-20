@@ -183,6 +183,7 @@ impl Manager {
             push: Some(false),
             method: None,
             message: None,
+            worker: None,
             confirmed: None,
         };
         crate::git::merge::finish_merge(
@@ -1293,6 +1294,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
         push: Some(false),
         method: None,
         message: None,
+        worker: None,
         confirmed: Some(
             f.manager
                 .spaces

@@ -1,7 +1,6 @@
 //! The merges of spaces' PRs, for the tests whose spaces open none.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{MergePath, MergeWarning};
 use shoal_protocol::space_names::SpaceSelector;
@@ -19,8 +18,9 @@ impl Merges for Unmerged {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn follow_pushed_merge(&self, pushed: PushedMerge) -> BoxFuture<'_, Result<()>> {
-        Merges::follow_pushed_merge(&Absent, pushed)
+    /// Follows no runs, as where `[pr] watch_merge_runs` is off.
+    fn follow_pushed_merge(&self, _: PushedMerge) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 
     fn merged_unseen<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {

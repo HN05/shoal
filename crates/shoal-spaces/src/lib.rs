@@ -56,6 +56,7 @@ pub mod lifecycle;
 mod listing;
 pub use listing::SpaceReader;
 mod machine_work;
+pub mod merges;
 mod migrations;
 pub mod moves;
 pub mod opened_elsewhere;

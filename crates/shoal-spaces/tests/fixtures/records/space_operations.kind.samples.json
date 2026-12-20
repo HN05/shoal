@@ -3794,7 +3794,6 @@
     "subject": "space-66"
   },
   {
-    "claim": 7,
     "created_at": 1,
     "id": 68,
     "kind": "unmerge",
@@ -3813,5 +3812,2695 @@
     },
     "state": "moving",
     "subject": "space-67"
+  },
+  {
+    "created_at": 1,
+    "id": 69,
+    "kind": "merge",
+    "record": {
+      "cancelled": true,
+      "merge": {
+        "confirmed": {
+          "changed_on_both_sides": [
+            "migrations/7.sql"
+          ],
+          "default_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "message": "Add the feature",
+          "method": "rebase",
+          "push": {
+            "reference": "refs/heads/main",
+            "remote": "origin"
+          }
+        },
+        "message": "Add the feature",
+        "method": "squash",
+        "push": true,
+        "worker": "op-1/2"
+      },
+      "planned": {
+        "branch": "feature",
+        "default_refresh": {
+          "branch": "main",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "previous_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "repository_id": "repo-1",
+          "updated": false
+        },
+        "method": "merge",
+        "push": {
+          "reference": "refs/heads/main",
+          "remote": "origin"
+        },
+        "source": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "scope_space_id": "work-1",
+      "worker": "op-1/2"
+    },
+    "state": "merging",
+    "subject": "space-68"
+  },
+  {
+    "created_at": 1,
+    "id": 70,
+    "kind": "merge",
+    "record": {
+      "merge": {
+        "confirmed": {
+          "default_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "method": "merge"
+        }
+      },
+      "merged": {
+        "branch": "feature",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "default_branch": "main",
+        "default_refresh": {
+          "branch": "main",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "previous_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "repository_id": "repo-1",
+          "updated": false
+        },
+        "fast_forward": false,
+        "method": "merge",
+        "previous_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pushed_to": "origin",
+        "repository_id": "repo-1",
+        "updated": true,
+        "workspace_id": "work-1"
+      },
+      "planned": {
+        "branch": "feature",
+        "default_refresh": {
+          "branch": "main",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "previous_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "repository_id": "repo-1",
+          "updated": false
+        },
+        "method": "merge",
+        "push": {
+          "reference": "refs/heads/main",
+          "remote": "origin"
+        },
+        "source": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "resumed": true,
+      "worker": "op-2/1"
+    },
+    "state": "merging",
+    "subject": "space-69"
+  },
+  {
+    "created_at": 1,
+    "id": 71,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "merged": {
+        "branch": "feature",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "default_branch": "main",
+        "default_refresh": {
+          "branch": "main",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "previous_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "repository_id": "repo-1",
+          "skipped": "main has no upstream; merging on its local state",
+          "updated": false
+        },
+        "fast_forward": false,
+        "method": "merge",
+        "previous_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repository_id": "repo-1",
+        "updated": true,
+        "workspace_id": "work-1"
+      },
+      "planned": {
+        "branch": "feature",
+        "default_refresh": {
+          "branch": "main",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "previous_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "repository_id": "repo-1",
+          "skipped": "main has no upstream; merging on its local state",
+          "updated": false
+        },
+        "method": "merge",
+        "source": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    "state": "merging",
+    "subject": "space-70"
+  },
+  {
+    "created_at": 1,
+    "id": 72,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "controls_every_space": false,
+        "granted": {
+          "key": "issue_open"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-71"
+  },
+  {
+    "created_at": 1,
+    "id": 73,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "kind": "user"
+        },
+        "chat_modes": [
+          {
+            "given": {
+              "push": "deny"
+            },
+            "mode": "worker"
+          },
+          {
+            "given": {}
+          }
+        ],
+        "controls_every_space": true,
+        "granted": {
+          "key": "pr_open"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "read_only": true,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-72"
+  },
+  {
+    "created_at": 1,
+    "id": 74,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "claude",
+          "execution": "e1",
+          "kind": "agent",
+          "session": "s1"
+        },
+        "controls_every_space": false,
+        "granted": {
+          "key": "issue_other_repositories"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-73"
+  },
+  {
+    "created_at": 1,
+    "id": 75,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "codex",
+          "execution": "e2",
+          "kind": "agent"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "merge"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-74"
+  },
+  {
+    "created_at": 1,
+    "id": 76,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "controls_every_space": false,
+        "granted": {
+          "key": "push"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-75"
+  },
+  {
+    "created_at": 1,
+    "id": 77,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "kind": "user"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "api_writes"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-76"
+  },
+  {
+    "created_at": 1,
+    "id": 78,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "claude",
+          "execution": "e1",
+          "kind": "agent",
+          "session": "s1"
+        },
+        "controls_every_space": false,
+        "granted": {
+          "key": "daemon"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-77"
+  },
+  {
+    "created_at": 1,
+    "id": 79,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "codex",
+          "execution": "e2",
+          "kind": "agent"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "admin"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-78"
+  },
+  {
+    "created_at": 1,
+    "id": 80,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "controls_every_space": false,
+        "granted": {
+          "key": "skip_queue"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-79"
+  },
+  {
+    "created_at": 1,
+    "id": 81,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "kind": "user"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "user_holds"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-80"
+  },
+  {
+    "created_at": 1,
+    "id": 82,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "claude",
+          "execution": "e1",
+          "kind": "agent",
+          "session": "s1"
+        },
+        "controls_every_space": false,
+        "granted": {
+          "key": "notifications"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-81"
+  },
+  {
+    "created_at": 1,
+    "id": 83,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "codex",
+          "execution": "e2",
+          "kind": "agent"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "decide"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-82"
+  },
+  {
+    "created_at": 1,
+    "id": 84,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "controls_every_space": false,
+        "granted": {
+          "key": "ci_approve"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-83"
+  },
+  {
+    "created_at": 1,
+    "id": 85,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "kind": "user"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "pr_review"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-84"
+  },
+  {
+    "created_at": 1,
+    "id": 86,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "claude",
+          "execution": "e1",
+          "kind": "agent",
+          "session": "s1"
+        },
+        "controls_every_space": false,
+        "granted": {
+          "key": "triggers"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-85"
+  },
+  {
+    "created_at": 1,
+    "id": 87,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "codex",
+          "execution": "e2",
+          "kind": "agent"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "skills"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-86"
+  },
+  {
+    "created_at": 1,
+    "id": 88,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "controls_every_space": false,
+        "granted": {
+          "key": "read_any_space"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-87"
+  },
+  {
+    "created_at": 1,
+    "id": 89,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "kind": "user"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "control_any_space"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-88"
+  },
+  {
+    "created_at": 1,
+    "id": 90,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "claude",
+          "execution": "e1",
+          "kind": "agent",
+          "session": "s1"
+        },
+        "controls_every_space": false,
+        "granted": {
+          "control": [
+            "work-1"
+          ],
+          "control_worktrees": [
+            "tree-1"
+          ],
+          "read": [
+            "work-0"
+          ],
+          "read_worktrees": [
+            "tree-0"
+          ]
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-89"
+  },
+  {
+    "created_at": 1,
+    "id": 91,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "codex",
+          "execution": "e2",
+          "kind": "agent"
+        },
+        "controls_every_space": true,
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-90"
+  },
+  {
+    "created_at": 1,
+    "id": 92,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "controls_every_space": false,
+        "granted": {
+          "key": "agent_tool_calls"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-91"
+  },
+  {
+    "created_at": 1,
+    "id": 93,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "kind": "user"
+        },
+        "controls_every_space": true,
+        "granted": {
+          "key": "read_store"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": false,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-92"
+  },
+  {
+    "created_at": 1,
+    "id": 94,
+    "kind": "merge",
+    "record": {
+      "merge": {},
+      "scope_space_id": "hub-space",
+      "vouched": {
+        "agent": {
+          "agent": "claude",
+          "execution": "e1",
+          "kind": "agent",
+          "session": "s1"
+        },
+        "controls_every_space": false,
+        "granted": {
+          "key": "labels"
+        },
+        "permissions": {
+          "admin": {
+            "from": "given",
+            "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "api_writes": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
+            "from": "given",
+            "value": "direct"
+          },
+          "daemon": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "decide": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "issue_open": {
+            "from": "given",
+            "value": "direct"
+          },
+          "issue_other_repositories": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "labels": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "merge": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "notifications": {
+            "from": "given",
+            "value": "direct"
+          },
+          "pr_open": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "pr_review": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "push": {
+            "from": "given",
+            "value": "direct"
+          },
+          "read_any_space": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "read_store": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skills": {
+            "from": "mode",
+            "value": "deny"
+          },
+          "skip_queue": {
+            "from": "given",
+            "value": "direct"
+          },
+          "triggers": {
+            "from": "mode",
+            "value": "direct"
+          },
+          "user_holds": {
+            "from": "parent",
+            "value": "direct"
+          }
+        },
+        "priority": 50,
+        "reads_every_space": true,
+        "space": "hub-space"
+      }
+    },
+    "state": "merging",
+    "subject": "space-93"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 95,
+    "kind": "merge",
+    "record": {
+      "merge": {}
+    },
+    "state": "merging",
+    "subject": "space-94"
   }
 ]

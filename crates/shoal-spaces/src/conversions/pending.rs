@@ -160,6 +160,7 @@ impl Conversion {
             SpaceOperationKind::ToAgent => Step::ToAgent(operation.state()?),
             SpaceOperationKind::Move
             | SpaceOperationKind::Preparation
+            | SpaceOperationKind::Merge
             | SpaceOperationKind::Unmerge => {
                 bail!("operation {} is no conversion", operation.id)
             }

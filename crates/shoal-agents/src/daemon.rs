@@ -410,8 +410,13 @@ pub trait Merges: Send + Sync {
     /// `change` left the default branch at.
     fn update_merge_records<'a>(&'a self, change: &'a RecordChange) -> BoxFuture<'a, ()>;
 
-    /// Follow the CI runs of the merge behind `change`, once pushed.
-    fn follow_pushed_merge_runs<'a>(&'a self, change: &'a RecordChange) -> BoxFuture<'a, ()>;
+    /// Record that the merge execution of the recorded merge's worker
+    /// `worker` set out to carry out `plan`, before it merges anything.
+    fn record_merge_plan<'a>(
+        &'a self,
+        worker: &'a str,
+        plan: &'a MergePlan,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// What else ends with an agent's turn.

@@ -59,6 +59,7 @@ impl Spaces {
         let (merge, later) = latest_merge_of(&held, &branch)
             .with_context(|| format!("{default} holds no local merge of {branch} to undo"))?;
         ensure_unpushed(&repo, &default, merge).await?;
+        self.ensure_no_merge_pushes(&repo, &default).await?;
         self.ensure_unmanaged_checkout(&repo, &default, "unmerge")
             .await?;
         let checkout = clean_checkout(&repo, &default).await?;
@@ -95,6 +96,24 @@ fn latest_merge_of<'a>(
         .iter()
         .rposition(|recorded| recorded.merge.branch == *branch)?;
     Some((&held[index], &held[index + 1..]))
+}
+
+impl Spaces {
+    /// Refuses while a merge of the repository has yet to push, which would
+    /// publish the default branch the unmerge rewrites.
+    async fn ensure_no_merge_pushes(&self, repo: &Repository, default: &BranchName) -> Result<()> {
+        let pushing = crate::merges::operation::pending_pushes_in(&self.store.state(), &repo.id)?;
+        if let Some(id) = pushing.first() {
+            let workspace = match self.workspace_by_id(id).await {
+                Ok(workspace) => shoal_selectors::Selector::from(workspace.number).to_string(),
+                Err(_) => id.to_string(),
+            };
+            bail!(
+                "the merge of workspace {workspace} has yet to push {default}, which would publish what shoal unmerge undoes; run shoal unmerge again once that merge ends"
+            );
+        }
+        Ok(())
+    }
 }
 
 /// Refuses a merge whose result the upstream holds, as the last fetch saw

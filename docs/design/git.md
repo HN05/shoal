@@ -454,6 +454,47 @@ It also decides, from its own settings, whether and where the merge pushes and
 whether it asks first. An operation worker there merges. A merge or unmerge of
 another machine's workspace therefore runs on that machine.
 
+### Recorded merges
+
+A local merge is one of the spaces' [operation records](daemon.md#operations-recorded-in-the-store),
+so it survives a restart, a reboot and the loss of its worker. The daemon
+records the merge before its worker starts, with its options and the scope of
+the space that asked. It records each step's state before the worker takes
+the step: `merging` before the merge execution, `pushing` before the push.
+The merge execution records its plan before it merges: the branch's commit,
+the default branch's commit and where the merge pushes.
+
+The push is a step of its own. The worker pushes the commit that the merge
+left on the default branch, without forcing.
+
+A worker can exit before it reports a step, or a daemon can restart. The
+daemon then checks the repository before the step runs again. A default
+branch that holds the planned commit, by any method, holds the merge, so the
+merge goes on to its push. A remote branch that holds the merged commit holds
+the push, so the merge ends. Otherwise the next worker repeats the step. A
+step that reports a failure gets the same check, since a killed merge
+execution can fail after it moved the default branch, and a push can be
+rejected after a later push published the merge. The
+registry [replaces a lost worker](daemon.md#replacing-a-lost-worker) in the
+same operation. A restarted daemon resumes the merge in a new operation whose
+worker acts in the recorded scope. An alert tells the space that asked, or
+else the user, how the merge ended. A resumed merge whose worker does not
+start stays recorded for the next restart.
+
+The push runs outside the repository's Git gate, so `unmerge` refuses from
+the time a merge of the repository plans a push until that merge ends. The
+merge execution releases the gate before the merge records `pushing`, so the
+refusal starts at the plan. The push would publish the default branch the
+unmerge rewrites.
+
+The merge's point of no return is the default branch holding it. A cancel
+before then interrupts the merge execution and ends the merge, as
+[Cancellation](#cancellation) describes. From then on, the merge finishes,
+including its push.
+
+`crates/shoal-spaces/specs/merges.qnt` models the steps, lost workers,
+restarts and cancels.
+
 ### Confirmation and approval
 
 A push publishes the merge where a local reset cannot reach it, so a merge

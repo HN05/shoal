@@ -31,7 +31,11 @@ impl Merges for Manager {
         Box::pin(self.spaces.update_merge_records(change))
     }
 
-    fn follow_pushed_merge_runs<'a>(&'a self, change: &'a RecordChange) -> BoxFuture<'a, ()> {
-        Box::pin(self.spaces.follow_pushed_merge_runs(self, change))
+    fn record_merge_plan<'a>(
+        &'a self,
+        worker: &'a str,
+        plan: &'a MergePlan,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.record_merge_plan(worker, plan))
     }
 }

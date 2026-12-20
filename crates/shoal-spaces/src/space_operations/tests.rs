@@ -1,23 +1,26 @@
 use super::*;
 use crate::conversions::steps::Step;
+use crate::merges::record::MergeState;
 use crate::preparations::record::PreparationState;
 use crate::time::UnixTime;
 use crate::transfer::MovePhase;
 use crate::unmerges::record::UnmergeState;
 
 /// The records of each kind of operation: the conversions, the moves under
-/// way, the moves that wait, the preparations and the unmerges.
+/// way, the moves that wait, the preparations, the merges and the unmerges.
 fn records() -> Vec<SpaceOperation> {
     let conversions = crate::conversions::pending::tests::samples().into_iter();
     let moves = crate::spaces::export::records::tests::samples().into_iter();
     let waiting = crate::spaces::export::records::tests::waiting().into_iter();
     let preparations = crate::preparations::tests::samples().into_iter();
     let unmerges = crate::unmerges::tests::samples().into_iter();
+    let merges = crate::merges::tests::samples().into_iter();
     (conversions.map(SpaceOperation::Conversion))
         .chain(moves.map(|moved| SpaceOperation::Move(Box::new(moved))))
         .chain(waiting.map(|waits| SpaceOperation::Waiting(Box::new(waits))))
         .chain(preparations.map(|preparing| SpaceOperation::Preparation(Box::new(preparing))))
         .chain(unmerges.map(|unmerging| SpaceOperation::Unmerge(Box::new(unmerging))))
+        .chain(merges.map(|merging| SpaceOperation::Merge(Box::new(merging))))
         .collect()
 }
 
@@ -40,6 +43,9 @@ pub(super) fn operations() -> Vec<SpaceOperationRecord> {
                     SpaceOperationKind::Preparation,
                     PreparationState::Starting.to_string(),
                 ),
+                SpaceOperation::Merge(_) => {
+                    (SpaceOperationKind::Merge, MergeState::Merging.to_string())
+                }
                 SpaceOperation::Unmerge(_) => (
                     SpaceOperationKind::Unmerge,
                     UnmergeState::Moving.to_string(),

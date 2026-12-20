@@ -452,6 +452,7 @@ coverage! {
         StepPullOpening => Excluded(WORKERS),
         StepApprovedPush => Excluded(WORKERS),
         StepPreparation => Excluded(WORKERS),
+        StepMerge => Excluded(WORKERS),
         StepUnmerge => Excluded(WORKERS),
     }
     Thread(ThreadMethod) {

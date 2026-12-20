@@ -8,17 +8,62 @@ use crate::{
     execution::{self, MergeResult},
     model::{MergeOptions, MergePlan, MergedBranch},
     protocol::operations::Step,
+    protocol::operations::merge::{MergeAction, MergeEvent},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn merge_branch(
+/// Carry out the merge of `workspace` that `options` describe a step at a
+/// time, as the daemon answers, until the daemon ends it.
+pub(super) async fn merge(
     caller: Caller<'_>,
     workspace: SpaceSelector,
     options: MergeOptions,
     reporter: &Reporter<'_>,
-) -> Result<MergedBranch> {
-    reporter.step(Step::MergeStarted).await?;
-    run_merge(caller, workspace, options).await
+) -> Result<()> {
+    let mut event = MergeEvent::Begun;
+    loop {
+        let worker = reporter.id.to_owned();
+        let action = crate::client::operations::step_merge(caller.paths, worker, event).await?;
+        let Some(step) = action.step() else {
+            return Ok(());
+        };
+        let taken = take(caller, (&workspace, &options), action, reporter).await;
+        event = match taken {
+            Ok(event) => event,
+            Err(error) => MergeEvent::Failed {
+                step,
+                failure: crate::following::failure(error),
+            },
+        };
+    }
+}
+
+async fn take(
+    caller: Caller<'_>,
+    (workspace, options): (&SpaceSelector, &MergeOptions),
+    action: MergeAction,
+    reporter: &Reporter<'_>,
+) -> Result<MergeEvent> {
+    match action {
+        MergeAction::Merge => {
+            reporter.step(Step::MergeStarted).await?;
+            let options = MergeOptions {
+                worker: Some(reporter.id.to_owned()),
+                ..options.clone()
+            };
+            let merged = run_merge(caller, workspace.clone(), options).await?;
+            Ok(MergeEvent::Merged {
+                merged: Box::new(merged),
+            })
+        }
+        MergeAction::Push { path, push, commit } => {
+            reporter.step(Step::PushStarted).await?;
+            crate::git::merge::push_merge(&path, &push, &commit).await?;
+            reporter.reached(Step::Pushed).await?;
+            Ok(MergeEvent::Pushed)
+        }
+        MergeAction::End => anyhow::bail!("a merge that ended takes no step"),
+    }
 }
 
 async fn run_merge(

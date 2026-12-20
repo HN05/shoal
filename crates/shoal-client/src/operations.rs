@@ -12,6 +12,7 @@ use shoal_protocol::links::pull_opening::{PullOpeningAction, PullOpeningEvent};
 use shoal_protocol::links::revert::{RevertAction, RevertEvent};
 use shoal_protocol::protocol::{
     Body, OperationMethod, Responses,
+    operations::merge::{MergeAction, MergeEvent},
     operations::preparation::{PreparationAction, PreparationEvent},
     operations::unmerge::UnmergeStepped,
     operations::{Ended, OperationEvent, OperationRef, OperationSpec, Report, Started},
@@ -204,6 +205,17 @@ pub async fn step_preparation(
 /// the step the unmerge stands at, and return whether it goes on.
 pub async fn step_unmerge(daemon: &impl Daemon, worker: String) -> Result<UnmergeStepped> {
     connection::request(daemon, OperationMethod::StepUnmerge { worker }).await
+}
+
+/// From the worker `worker` of a local merge: report `event`, how its last
+/// step went, and return the step it takes next.
+pub async fn step_merge(
+    daemon: &impl Daemon,
+    worker: String,
+    event: MergeEvent,
+) -> Result<MergeAction> {
+    let method = OperationMethod::StepMerge { worker, event };
+    connection::request(daemon, method).await
 }
 
 pub async fn cancel(daemon: &impl Daemon, operation: OperationRef) -> Result<()> {

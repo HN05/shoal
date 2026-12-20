@@ -38,15 +38,8 @@ fn merge(workspace: &SpaceId) -> OperationSpec {
 async fn started(operations: &Arc<Operations>) -> (SpaceId, String, Arc<Entry>) {
     let workspace = SpaceId::generate();
     let spec = merge(&workspace);
-    let id = operations
-        .spawn(
-            workspace.clone(),
-            spec.try_into().unwrap(),
-            None,
-            Caller::root(),
-        )
-        .await
-        .unwrap();
+    let started = operations.start_unrecorded(workspace.clone(), spec, Caller::root());
+    let id = started.await.unwrap();
     let entry = operations.get(&id).unwrap();
     (workspace, id, entry)
 }

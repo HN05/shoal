@@ -435,6 +435,12 @@ pub async fn run(
         "interrupted unmerges",
         |manager| async move { manager.spaces.resume_unmerges(&manager.daemon()).await },
     );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "interrupted merges",
+        |manager| async move { manager.spaces.resume_merges(&manager.daemon()).await },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });

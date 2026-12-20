@@ -791,9 +791,9 @@ space for a commit that never arrives, such as one force-pushed away.
 
 A repository that merges locally hears of a broken default branch through the
 same path. A `shoal merge` that pushes the default branch starts the same
-lookup for the tip it published. It starts once the tip holds the merged branch
-and the upstream, as Git tracks it after the push, holds the tip. A retry that
-publishes a merge an earlier push failed to publish is thus followed too.
+lookup for the commit it published. It starts once the merge's push step
+publishes the commit, or once a [recovered merge](git.md#recorded-merges)
+finds that the remote branch holds it.
 
 The lookup lists the runs on the forge of the first URL Git pushed to on a
 network host, so a push only to local repositories starts none. A poll that

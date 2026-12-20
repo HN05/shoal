@@ -279,21 +279,22 @@ A failed write or start drops the reservation and wakes its followers.
 A restart can leave a recorded ID the daemon does not know even if the
 worker never started. The owners recover [approved pushes](permissions.md#the-recorded-push),
 [moves](moves.md#recovery), [reverts](forge.md#reverts),
-[PR openings](links.md#the-recorded-opening) and
-[unmerges](git.md#unmerge) from their records.
+[PR openings](links.md#the-recorded-opening),
+[local merges](git.md#recorded-merges) and [unmerges](git.md#unmerge) from
+their records.
 
 A client follows an operation by its ID: its typed steps and output as they
 come, then a result or a typed failure. The CLI starts and follows operations
 through `shoal_client`, as an app does, so the CLI and apps cannot drift.
 
 The daemon keeps an operation in memory until ten minutes after it ends, so a
-client follows it again by its ID from any event. A restart forgets it, and
-a merge fails with its daemon. A revert, an approved push, `pr open`'s push
-and PR opening and an unmerge go on from their
+client follows it again by its ID from any event. A restart forgets it. A
+revert, an approved push, `pr open`'s push and PR opening, a
+[local merge](git.md#recorded-merges) and an unmerge go on from their
 [records](#operations-recorded-in-the-store) under a new operation. The end
-of a resumed revert, PR opening or unmerge reaches its caller as an alert,
-and an approved push tells its workspace how its request was decided. A
-workspace's preparation
+of a resumed revert, PR opening, merge or unmerge reaches its caller as an
+alert, and an approved push tells its workspace how its request was decided.
+A workspace's preparation
 [records its steps](spaces.md#recorded-steps), so the next daemon resumes it
 in a new operation, and a preparation whose worker is lost goes on in the
 same one.

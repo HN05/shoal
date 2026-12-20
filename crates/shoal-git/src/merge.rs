@@ -54,27 +54,7 @@ pub async fn unfinished_operation(checkout: &Path) -> Result<Option<&'static str
 }
 
 /// Executed only by the merge worker, inside the tracked process group.
-/// When `plan` pushes, the default branch then goes to its upstream.
 pub async fn finish_merge(plan: MergePlan) -> Result<MergedBranch> {
-    let default = plan.default_refresh.branch.clone();
-    let target = plan.push.clone();
-    let repo = plan.repo.path.clone();
-    let mut merged = merge_branch(plan).await?;
-    if let Some(push) = target {
-        push_merge(&repo, &push, &merged.commit)
-            .await
-            .with_context(|| {
-                format!(
-                    "{} merged into {default} ({}), but pushing {default} to {} failed",
-                    merged.branch, merged.commit, push.remote
-                )
-            })?;
-        merged.pushed_to = Some(push.remote);
-    }
-    Ok(merged)
-}
-
-async fn merge_branch(plan: MergePlan) -> Result<MergedBranch> {
     ensure_unmoved(&plan).await?;
     let source = merge_into::Source {
         branch: &plan.branch,

@@ -207,6 +207,13 @@ invariants keep a preparation to one queued agent,
 queue nothing after a recorded cancel, never queue an agent it also leaves
 waiting, and give a prepared workspace every step its request asked for.
 
+`crates/shoal-spaces/specs/merges.qnt` models a [local
+merge](git.md#recorded-merges): its merge and push steps, the worker's
+reports, cancels, daemon restarts, lost workers and their replacements, and
+reports of a replaced worker. Its invariants keep a worker from merging a
+branch the default branch holds or pushing a commit the remote branch holds,
+and end a merge as merged only once both hold it.
+
 `crates/shoal-daemon/specs/machines.qnt` composes the operations that carry a
 space between machines: moves, packages on the hub, hand-overs and takeovers.
 It models one space on two machines and the hub, through link drops, daemon

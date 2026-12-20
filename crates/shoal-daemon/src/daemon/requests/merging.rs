@@ -33,7 +33,7 @@ pub(super) async fn handle(
                 push,
                 method,
                 message,
-                confirmed: None,
+                ..Default::default()
             };
             Body::MergePreview(
                 manager

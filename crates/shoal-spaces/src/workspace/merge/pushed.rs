@@ -4,23 +4,28 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::PushedMerge;
 use anyhow::Result;
+use shoal_ids::space_ids::SpaceId;
+use std::path::Path;
 
-use super::{RecordChange, tracking_ref};
-use shoal_refs::CommitId;
-
-use crate::{git, log, model::MergePlan};
+use crate::{
+    git, log,
+    model::{MergePush, MergedBranch},
+};
 
 impl Spaces {
-    /// Does nothing unless the execution merged and pushed. The caller holds
-    /// the repository's Git gate. A failure only logs, so the execution's
-    /// outcome stands.
-    pub async fn follow_pushed_merge_runs(&self, daemon: &dyn Daemon, change: &RecordChange) {
-        let RecordChange::Merge(plan) = change;
+    /// Follow the CI runs of `merged`, a merge of the workspace `workspace`
+    /// whose push to `push` published it from the repository at `path`. A
+    /// failure only logs, so the merge's outcome stands.
+    pub async fn follow_pushed_merge_runs(
+        &self,
+        daemon: &dyn Daemon,
+        (workspace, path): (&SpaceId, &Path),
+        push: &MergePush,
+        merged: &MergedBranch,
+    ) {
         let followed = async {
-            match pushed_merge(plan).await? {
-                Some(pushed) => daemon.merges().follow_pushed_merge(pushed).await,
-                None => Ok(()),
-            }
+            let pushed = pushed_merge((workspace, path), push, merged).await?;
+            daemon.merges().follow_pushed_merge(pushed).await
         };
         if let Err(error) = followed.await {
             log!("CI runs of the pushed merge not followed: {error:#}");
@@ -28,38 +33,15 @@ impl Spaces {
     }
 }
 
-/// The default branch's tip, once it holds the merge and its upstream, as
-/// Git tracks it after the push, holds the tip. A merge an earlier push
-/// failed to publish counts, though this execution merged nothing new,
-/// since its push publishes it.
-pub async fn pushed_merge(plan: &MergePlan) -> Result<Option<PushedMerge>> {
-    let Some(push) = &plan.push else {
-        return Ok(None);
-    };
-    let repo = &plan.repo.path;
-    let default = &plan.default_refresh.branch;
-    let Some(tip) = git::status::local_branch_commit(repo, default).await? else {
-        return Ok(None);
-    };
-    let Some(tracking) = tracking_ref(repo, default).await? else {
-        return Ok(None);
-    };
-    let holds = async |ancestor: &str, descendant: &str| {
-        git::is_ancestor(repo, ancestor, descendant, git::isolated_command).await
-    };
-    if !holds_merge(plan, &tip).await? || !holds(tip.as_str(), &tracking).await? {
-        return Ok(None);
-    }
-    Ok(Some(PushedMerge {
-        space: plan.workspace.id.clone(),
-        remotes: git::remote_push_urls(repo, &push.remote).await?,
+pub async fn pushed_merge(
+    (workspace, path): (&SpaceId, &Path),
+    push: &MergePush,
+    merged: &MergedBranch,
+) -> Result<PushedMerge> {
+    Ok(PushedMerge {
+        space: workspace.clone(),
+        remotes: git::remote_push_urls(path, &push.remote).await?,
         branch: push.branch().into(),
-        commit: tip,
-    }))
-}
-
-/// By any method: the merged branch, or its changes, which a squash or
-/// rebase copied, merged by this execution or an earlier one.
-async fn holds_merge(plan: &MergePlan, tip: &CommitId) -> Result<bool> {
-    git::status::merged_into(&plan.repo.path, plan.source.as_str(), tip.as_str()).await
+        commit: merged.commit.clone(),
+    })
 }

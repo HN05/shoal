@@ -189,12 +189,8 @@ async fn an_operation_named_with_its_space_is_found_here_after_its_space_left() 
     // A move's operation outlives the space it moved away.
     let gone = SpaceId::generate();
     let spec = merge(&other);
-    let id =
-        (manager
-            .operations
-            .spawn(gone.clone(), spec.try_into().unwrap(), None, Caller::root()))
-        .await
-        .unwrap();
+    let started = (manager.operations).start_unrecorded(gone.clone(), spec, Caller::root());
+    let id = started.await.unwrap();
     fake::take(&id);
     let named = OperationRef::in_space(id.clone(), SpaceSelector::id(&gone));
     let entry = named_operation(&manager, &named, Caller::root())
@@ -240,9 +236,8 @@ async fn a_scoped_caller_follows_and_reports_its_own_operation_in_a_space_no_lon
     // As a move's, once the space it moved left this machine and before
     // the hub lists it at its destination, below the starter.
     let gone = SpaceId::generate();
-    let id = manager
-        .operations
-        .spawn(gone, merge(&own).try_into().unwrap(), None, &starter)
+    let id = (manager.operations)
+        .start_unrecorded(gone, merge(&own), &starter)
         .await
         .unwrap();
     let worker = fake::take(&id);

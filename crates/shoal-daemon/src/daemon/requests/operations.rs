@@ -45,6 +45,7 @@ fn starts_work(method: &OperationMethod) -> bool {
         | OperationMethod::StepPullOpening { .. }
         | OperationMethod::StepApprovedPush { .. }
         | OperationMethod::StepPreparation { .. }
+        | OperationMethod::StepMerge { .. }
         | OperationMethod::StepUnmerge { .. } => false,
     }
 }
@@ -204,10 +205,10 @@ pub(super) async fn handle(
             let entry = entries::named_operation(manager, &operation, caller).await?;
             // Recorded first, so the end the interrupt brings finds the
             // conversion, the revert, the PR opening, the approved push, the
-            // preparation or the unmerge cancelled. A revert or an opening
-            // whose PR opens, a push its remote accepted, a preparation whose
-            // agent is queued and an unmerge whose default branch moves
-            // finish, so their workers go on.
+            // preparation, the merge or the unmerge cancelled. A revert or an
+            // opening whose PR opens, a push its remote accepted, a preparation
+            // whose agent is queued, a merge the default branch holds and an
+            // unmerge whose default branch moves finish, so their workers go on.
             let revert = (manager.links).cancel_revert(&operation.id).await?;
             let opening = (manager.links).cancel_pull_opening(&operation.id).await?;
             let push = (manager.links).cancel_approved_push(&operation.id).await?;
@@ -215,8 +216,10 @@ pub(super) async fn handle(
                 .cancel_conversion_waiting_on(&**manager, &entry.workspace, &operation.id)
                 .await?;
             let preparation = manager.spaces.cancel_preparation(&operation.id).await?;
+            let merge = manager.spaces.cancel_merge(&operation.id).await?;
             let unmerge = manager.spaces.cancel_unmerge(&operation.id).await?;
-            if revert.or(opening).or(push).or(preparation).or(unmerge) != Some(false) {
+            let recorded = revert.or(opening).or(push).or(preparation);
+            if recorded.or(merge).or(unmerge) != Some(false) {
                 entry.interrupt();
             }
             Body::Ok
@@ -273,6 +276,9 @@ pub(super) async fn handle(
         OperationMethod::StepUnmerge { worker } => {
             Body::UnmergeStepped(manager.spaces.step_unmerge(&**manager, &worker).await?)
         }
+        OperationMethod::StepMerge { worker, event } => {
+            Body::MergeAction((manager.spaces.step_merge(&**manager, worker, event)).await?)
+        }
         OperationMethod::ReportProgress { id, report } => {
             entries::report(manager, &id, report, caller).await?;
             Body::Ok
@@ -325,6 +331,7 @@ impl Checked for OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepMerge { .. }
             | Self::StepUnmerge { .. } => None,
         }
     }
@@ -401,6 +408,7 @@ impl Scoped for OperationMethod {
             | OperationMethod::StepPullOpening { worker: id, .. }
             | OperationMethod::StepApprovedPush { worker: id, .. }
             | OperationMethod::StepPreparation { worker: id, .. }
+            | OperationMethod::StepMerge { worker: id, .. }
             | OperationMethod::StepUnmerge { worker: id } => {
                 entries::authorize_worker(manager, id, caller).await?;
                 None

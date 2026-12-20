@@ -86,6 +86,7 @@ impl Fixture {
             push: Some(false),
             method: None,
             message: None,
+            worker: None,
             confirmed: None,
         };
         crate::git::merge::finish_merge(
@@ -1171,6 +1172,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
         push: Some(true),
         method: None,
         message: None,
+        worker: None,
         confirmed: Some(
             f.manager
                 .spaces

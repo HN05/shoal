@@ -1,7 +1,6 @@
 use crate::daemon::scope::Caller;
-use crate::daemon::workspace::merge::RecordChange;
 use crate::daemon::workspace::merge::pushed::*;
-use crate::model::MergePlan;
+use crate::model::{MergePlan, MergedBranch};
 use std::{fs, path::PathBuf, sync::Arc};
 
 use crate::{
@@ -52,17 +51,12 @@ impl Fixture {
     }
 
     /// Merge the workspace's branch into `main` as a merge execution does,
-    /// pushing with `push`, and return its plan and whether it succeeded.
-    async fn merge(&self, push: bool) -> (MergePlan, bool) {
-        self.merge_by(push, MergeMethod::Merge).await
-    }
-
-    /// [`Self::merge`] by `method`.
-    async fn merge_by(&self, push: bool, method: MergeMethod) -> (MergePlan, bool) {
+    /// then push it as the merge's push step does.
+    async fn merge_and_push(&self) -> (MergePlan, MergedBranch) {
         let selector = SpaceSelector::id(&self.workspace.id);
         let options = MergeOptions {
-            push: Some(push),
-            method: Some(method),
+            push: Some(true),
+            method: Some(MergeMethod::Merge),
             ..MergeOptions::default()
         };
         let plan = self
@@ -71,8 +65,12 @@ impl Fixture {
             .prepare_merge(&*self.manager, &selector, &options, Caller::root())
             .await;
         let plan = plan.unwrap();
-        let merged = crate::git::merge::finish_merge(plan.clone()).await;
-        (plan, merged.is_ok())
+        let merged = crate::git::merge::finish_merge(plan.clone()).await.unwrap();
+        let push = plan.push.as_ref().unwrap();
+        crate::git::merge::push_merge(&self.repo, push, &merged.commit)
+            .await
+            .unwrap();
+        (plan, merged)
     }
 
     /// Commit to the workspace's branch.
@@ -105,9 +103,10 @@ async fn a_push_names_the_tip_it_published_and_the_url_it_pushed_to() {
     let f = Fixture::new().await;
     let pushed_to = f.push_to("push.git");
     f.work();
-    let (plan, merged) = f.merge(true).await;
-    assert!(merged);
-    let pushed = pushed_merge(&plan).await.unwrap().unwrap();
+    let (plan, merged) = f.merge_and_push().await;
+    let workspace = (&f.workspace.id, f.repo.as_path());
+    let pushed = pushed_merge(workspace, plan.push.as_ref().unwrap(), &merged);
+    let pushed = pushed.await.unwrap();
     assert_eq!(
         (
             pushed.remotes,
@@ -118,66 +117,16 @@ async fn a_push_names_the_tip_it_published_and_the_url_it_pushed_to() {
     );
 }
 
-/// Merge by `method` with a push that fails, then again with one that
-/// works, which publishes the first merge and merges nothing new.
-async fn retried_push_publishes_the_merge_by(method: MergeMethod) {
-    let f = Fixture::new().await;
-    git(
-        &f.repo,
-        &["config", "remote.origin.pushurl", "/nonexistent/push.git"],
-    );
-    f.work();
-    // main moves on, so a squash or rebase makes commits of its own.
-    fs::write(f.repo.join("other"), "other\n").unwrap();
-    commit(&f.repo, "other");
-    let (plan, merged) = f.merge_by(true, method).await;
-    assert!(!merged);
-    assert!(pushed_merge(&plan).await.unwrap().is_none());
-
-    let merge = f.main();
-    git(&f.repo, &["config", "--unset", "remote.origin.pushurl"]);
-    let (plan, merged) = f.merge_by(true, method).await;
-    assert!(merged);
-    assert_eq!(f.main(), merge);
-    let pushed = pushed_merge(&plan).await.unwrap().unwrap();
-    assert_eq!(pushed.commit.as_str(), merge);
-}
-
-#[tokio::test]
-async fn a_retried_push_publishes_the_merge_a_failed_push_left() {
-    retried_push_publishes_the_merge_by(MergeMethod::Merge).await;
-}
-
-#[tokio::test]
-async fn a_retried_push_publishes_the_squash_a_failed_push_left() {
-    retried_push_publishes_the_merge_by(MergeMethod::Squash).await;
-}
-
-#[tokio::test]
-async fn a_retried_push_publishes_the_rebase_a_failed_push_left() {
-    retried_push_publishes_the_merge_by(MergeMethod::Rebase).await;
-}
-
-#[tokio::test]
-async fn a_merge_that_stays_local_pushed_nothing() {
-    let f = Fixture::new().await;
-    f.work();
-    let (plan, merged) = f.merge(false).await;
-    assert!(merged);
-    assert!(pushed_merge(&plan).await.unwrap().is_none());
-}
-
 #[tokio::test]
 async fn a_push_to_a_repository_on_no_forge_follows_no_runs() {
     let f = Fixture::new().await;
     configure(&f.manager, "[pr]\nwatch_merge_runs = true\n").await;
     f.work();
-    let (plan, merged) = f.merge(true).await;
-    assert!(merged);
-    let change = RecordChange::Merge(Box::new(plan));
+    let (plan, merged) = f.merge_and_push().await;
+    let workspace = (&f.workspace.id, f.repo.as_path());
     f.manager
         .spaces
-        .follow_pushed_merge_runs(&*f.manager, &change)
+        .follow_pushed_merge_runs(&*f.manager, workspace, plan.push.as_ref().unwrap(), &merged)
         .await;
     assert!(!f.manager.links.awaits_merge_runs(&f.workspace.id));
 }

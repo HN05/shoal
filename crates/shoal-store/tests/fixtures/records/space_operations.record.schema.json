@@ -457,6 +457,230 @@
     "MemberId": {
       "type": "string"
     },
+    "MergeConfirmation": {
+      "properties": {
+        "changed_on_both_sides": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "default_commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergePush"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "head",
+        "method",
+        "default_commit"
+      ],
+      "type": "object"
+    },
+    "MergeMethod": {
+      "enum": [
+        "merge",
+        "rebase",
+        "squash"
+      ],
+      "type": "string"
+    },
+    "MergeOptions": {
+      "properties": {
+        "confirmed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergeConfirmation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergeMethod"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "push": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MergePush": {
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "remote",
+        "reference"
+      ],
+      "type": "object"
+    },
+    "MergeRecord": {
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        },
+        "merge": {
+          "$ref": "#/$defs/MergeOptions"
+        },
+        "merged": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergedBranch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "planned": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlannedMerge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resumed": {
+          "type": "boolean"
+        },
+        "scope_space_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vouched": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VouchedSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "merge"
+      ],
+      "type": "object"
+    },
+    "MergedBranch": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "default_branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "default_refresh": {
+          "$ref": "#/$defs/PulledBranch"
+        },
+        "fast_forward": {
+          "type": "boolean"
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "previous_commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "pushed_to": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "updated": {
+          "type": "boolean"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "repository_id",
+        "branch",
+        "default_branch",
+        "previous_commit",
+        "commit",
+        "method",
+        "updated",
+        "fast_forward",
+        "default_refresh"
+      ],
+      "type": "object"
+    },
     "ModelChoice": {
       "properties": {
         "effort": {
@@ -1125,6 +1349,39 @@
       },
       "type": "object"
     },
+    "PlannedMerge": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "default_refresh": {
+          "$ref": "#/$defs/PulledBranch"
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergePush"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "branch",
+        "source",
+        "method",
+        "default_refresh"
+      ],
+      "type": "object"
+    },
     "PlannedUnmerge": {
       "properties": {
         "branch": {
@@ -1251,6 +1508,39 @@
       "maximum": 255,
       "minimum": 0,
       "type": "integer"
+    },
+    "PulledBranch": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "previous_commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "skipped": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "branch",
+        "repository_id",
+        "previous_commit",
+        "commit",
+        "updated"
+      ],
+      "type": "object"
     },
     "Pushes": {
       "enum": [
@@ -1946,6 +2236,9 @@
     },
     {
       "$ref": "#/$defs/UnmergeRecord"
+    },
+    {
+      "$ref": "#/$defs/MergeRecord"
     }
   ],
   "title": "SpaceOperation"

@@ -122,6 +122,14 @@ is on, the workspace follows the default branch's [runs](links.md#merge-runs) fo
 commit the push published, as it follows a merged PR's. It reads them on the
 forge of the first URL the push went to on a network host.
 
+### Interrupted merges
+
+A local merge goes on after its worker exits or the daemon restarts. Shoal
+checks the repository first, so it neither merges nor pushes twice. After a
+restart, an alert tells the space that asked for the merge how it ended. A
+cancel stops a merge until the default branch holds it. From then on, the
+merge finishes, including its push.
+
 ### Confirmation
 
 A local merge asks you first in two cases:
@@ -204,7 +212,9 @@ and after approval the agent's retry undoes it.
 - the default checkout has ignored files where the undone default branch has
   files, since Git would overwrite them; this happens when the merge stopped
   tracking a path that was then recreated locally,
-- the replay does not apply cleanly.
+- the replay does not apply cleanly,
+- a merge of the repository has yet to push the default branch, which would
+  publish what the unmerge undoes; run `unmerge` again once that merge ends.
 
 For a pushed merge, the refusal gives the revert that undoes it, for you to
 push:

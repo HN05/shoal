@@ -201,6 +201,13 @@ pub enum OperationMethod {
     StepUnmerge {
         worker: String,
     },
+    /// From the worker `worker` of a local merge: record how its last step
+    /// went, and answer with the step to take next as
+    /// [`super::Body::MergeAction`].
+    StepMerge {
+        worker: String,
+        event: merge::MergeEvent,
+    },
 }
 
 impl OperationMethod {
@@ -214,6 +221,7 @@ impl OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepMerge { .. }
             | Self::StepUnmerge { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
@@ -780,6 +788,7 @@ impl OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepMerge { .. }
             | Self::StepUnmerge { .. } => false,
         }
     }
@@ -800,6 +809,7 @@ impl OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepMerge { .. }
             | Self::StepUnmerge { .. } => false,
         }
     }
@@ -826,6 +836,7 @@ impl OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepMerge { .. }
             | Self::StepUnmerge { .. } => Forwarding::Never,
             Self::StartRevert { .. } => Forwarding::Online,
         }
@@ -849,6 +860,7 @@ impl OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepMerge { .. }
             | Self::StepUnmerge { .. } => None,
         }
     }
@@ -871,11 +883,13 @@ impl OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepMerge { .. }
             | Self::StepUnmerge { .. } => None,
         }
     }
 }
 
+pub mod merge;
 pub mod preparation;
 pub mod unmerge;
 

@@ -107,9 +107,8 @@ async fn work(
             return Ok(None);
         }
         OperationSpec::Merge { workspace, options } => {
-            merge::merge_branch(caller, workspace, options, reporter)
-                .await
-                .map(Outcome::Merged)
+            merge::merge(caller, workspace, options, reporter).await?;
+            return Ok(None);
         }
         OperationSpec::Unmerge { .. } => {
             unmerge::unmerge(caller, reporter).await?;
