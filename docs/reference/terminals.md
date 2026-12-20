@@ -283,5 +283,6 @@ protocols itself:
 - It forwards OSC 9, 99 and 777 notifications as its
   `host_notification_protocol` sets.
 - It forwards OSC 52 clipboard writes. Programs read no clipboard unless
-  `dangerously_enable_paste_buffer_read` is set.
+  `dangerously_enable_paste_buffer_read` is set. An attach from another
+  machine still [pastes images](network.md#paste-images-through-an-attach).
 - Attaching redraws Zellij's screen instead of replaying the output.

@@ -955,13 +955,32 @@ separate keyboard flags on the alternate screen. Otherwise an editor that
 switches to that screen can inherit extended keys from a previous program.
 The CLI also clears mouse tracking before the host sets its own modes.
 
-The CLI forwards all input unchanged, including the host's detach key.
-When the host enables focus reporting and the viewer loses focus,
+The CLI forwards all input unchanged, including the host's detach key,
+except an image paste. When the host enables focus reporting and the viewer loses focus,
 the CLI skips OSC 52 writes to the default or system clipboard until the
 viewer regains focus or the host disables reporting. This prevents a
 background viewer from copying the same selection as the active viewer
 when zmx broadcasts output. The CLI passes clipboard queries through and
 keeps each viewer's focus local to its connection.
+
+An agent reads a pasted image from its own machine's clipboard, which cannot
+see the viewer's. A pure decision classifies each read from the viewer's
+terminal: Ctrl-V alone, as its control byte or a kitty or modifyOtherKeys key
+report, a bracketed paste of one existing image file's path,
+or keys. For a paste, the CLI reads the image from its clipboard or the file
+and uploads it as one of the viewed space's
+[attached files](coordination.md#reading-another-machines-files). Then it
+sends a paste frame naming the file's record. The owning machine types that
+copy's path as a bracketed paste, escaped as terminals drop a file, which
+Claude Code reads as the image. The image
+travels as an attached file rather than inside the attach. The frame stays
+small and in order with the keys, and the file gets the space's listing,
+retention and size limit. Ctrl-V without an image goes on as a key, so a
+viewer without a clipboard tool behaves as before. A demo names no space, so
+the CLI sends its pastes as keys.
+
+The attach carries keys, sizes and paste frames up, and screen bytes and
+reports down. A frame tag that the other side does not know fails the attach.
 
 A dropped link hangs up the remote terminal and leaves the session running.
 The viewer attaches again to the session at the same place, without waking

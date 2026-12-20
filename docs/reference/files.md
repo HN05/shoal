@@ -63,8 +63,8 @@ The source says how the file came:
 - `result`: handed back with [`shoal done --attach`](completion.md).
 - `handoff`: a copy of an agent's session that a
   [handoff to another tool](chats.md#convert-a-chat-or-a-workspace) made.
-- `pasted`: an image pasted into an agent through an attach from another
-  machine.
+- `pasted`: an image pasted into an agent through an
+  [attach from another machine](network.md#paste-images-through-an-attach).
 
 `--path` lists only the paths of this machine's copies, one per file. It
 first fetches each file another machine keeps, as Ctrl-O does, and lists the

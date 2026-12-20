@@ -630,6 +630,34 @@ read, or run an agent's hooks. `shoal files add` instead sends the files to
 the space's machine.
 `resume` with `--focus` or `--execution` is refused the same way.
 
+## Paste images through an attach
+
+An agent reads a pasted image from the clipboard of the machine it runs on.
+Attached to an agent on another machine, `shoal attach` pastes your images
+there:
+
+- Ctrl-V pastes the image your clipboard holds, whether your terminal sends
+  it as a control character or as the extended key report some agents ask
+  for. With no image there, Ctrl-V reaches the agent as a key.
+- A dropped image file pastes that file. Your terminal pastes its path,
+  which names no file on the other machine.
+
+The image becomes one of the space's [attached files](files.md), listed as
+`pasted`, and the other machine types its copy's path into the agent as a
+paste, escaped as terminals drop a file. Claude Code reads that path as the
+image. Another agent receives the path as pasted text. An image above 100 MiB
+is not pasted, and the attach says so.
+
+Reading the clipboard needs `osascript` on macOS, `wl-paste` from
+`wl-clipboard` under Wayland, or `xclip` under X11. Without one, Ctrl-V
+reaches the agent as a key. A dropped file needs none of them. Dropped files
+are PNG, JPEG, GIF and WebP images.
+
+Only an attach through the hub pastes images. In a plain `ssh` session,
+Shoal sees none of your keys, so attach from your own machine to paste. A
+local attach needs nothing, since the agent reads your own clipboard, and a
+demo takes no images.
+
 ## Select another machine's spaces
 
 `shoal stop`, `shoal resume`, `shoal restart` and
