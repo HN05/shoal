@@ -157,8 +157,9 @@ impl Subscriber {
             let follows = OpenItemFollows::start(manager, &open_items).await?;
             let copies = topics.contains(&Topic::Alerts);
             let copies = copies.then(|| manager.notifications.watch());
-            let stored = Some(manager.store.watch_changes());
-            let others = Others::new(log, self.keeper.clone(), follows, copies, stored);
+            let listing = (!follows.is_empty())
+                .then(|| shoal_agents::queued_starts::watch_listing(&manager.agents, &**manager));
+            let others = Others::new(log, self.keeper.clone(), follows, copies, listing);
             let sent = self.first(&topics, &others).await?;
             anyhow::Ok((others, sent))
         };

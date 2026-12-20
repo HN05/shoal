@@ -28,12 +28,29 @@ use crate::wake_timers::TimerKind;
 /// The watches of admission's inputs and of the waiting preparations'
 /// inputs, registered before the first pass reads either.
 pub fn watch(agents: &Agents, preparations: &dyn Preparations) -> (Watch, Watch) {
-    let mut prepared = Vec::from(dependents::interests());
-    prepared.extend(preparations.interests());
+    let prepared = prepared(preparations);
     (admission(agents), agents.store.watch_records(prepared))
 }
 
+/// The watch of what the queue's listing reads to say why each entry
+/// waits: admission's inputs and what the launches wait for.
+pub fn watch_listing(agents: &Agents, preparations: &dyn Preparations) -> Watch {
+    let mut interests = admission_interests(agents);
+    interests.extend(prepared(preparations));
+    agents.store.watch_records(interests)
+}
+
+fn prepared(preparations: &dyn Preparations) -> Vec<Interest> {
+    let mut prepared = Vec::from(dependents::interests());
+    prepared.extend(preparations.interests());
+    prepared
+}
+
 pub(crate) fn admission(agents: &Agents) -> Watch {
+    agents.store.watch_records(admission_interests(agents))
+}
+
+fn admission_interests(agents: &Agents) -> Vec<Interest> {
     let mut interests = vec![
         // The entries, with what blocks them.
         Interest::all::<AgentQueueKind>(),
@@ -65,7 +82,7 @@ pub(crate) fn admission(agents: &Agents) -> Watch {
     interests.extend(records.links().admission_interests());
     interests.extend(records.jobs().admission_interests());
     interests.extend(records.pool().admission_interests());
-    agents.store.watch_records(interests)
+    interests
 }
 
 /// The restores queued in a space or in a space above it, whose agent

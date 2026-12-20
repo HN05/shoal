@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use shoal_protocol::log::LogTopic;
 use shoal_protocol::subscriptions::records::{Record, RecordKey};
+use shoal_store::watches::Watch;
 use tokio::sync::watch;
 
 use super::open_items::OpenItemFollows;
@@ -27,10 +28,10 @@ pub(super) struct Others {
     follows: OpenItemFollows,
     /// Changed as other machines' copies of the user's alerts do.
     copies: Option<watch::Receiver<u64>>,
-    /// Changed after each commit, which may change what Shoal does about
-    /// an open item, such as a queued launch's blockers, without changing
-    /// a record of the view.
-    stored: Option<watch::Receiver<()>>,
+    /// Changed with what the agent queue's listing reads, which may change
+    /// what Shoal does about an open item, such as a queued launch's
+    /// blockers, without changing a record of the view.
+    listing: Option<Watch>,
 }
 
 impl Others {
@@ -39,15 +40,14 @@ impl Others {
         keeper: Option<shoal_protocol::hub::Machine>,
         follows: OpenItemFollows,
         copies: Option<watch::Receiver<u64>>,
-        stored: Option<watch::Receiver<()>>,
+        listing: Option<Watch>,
     ) -> Self {
-        let stored = stored.filter(|_| !follows.is_empty());
         Self {
             log,
             keeper,
             follows,
             copies,
-            stored,
+            listing,
         }
     }
 
@@ -65,7 +65,7 @@ impl Others {
         tokio::select! {
             changed = self.follows.changed() => changed,
             changed = watched(&mut self.copies) => changed,
-            changed = watched(&mut self.stored) => changed,
+            () = listed(&mut self.listing) => Ok(()),
         }
     }
 
@@ -111,6 +111,15 @@ impl Others {
 async fn watched<T>(watch: &mut Option<watch::Receiver<T>>) -> Result<()> {
     match watch {
         Some(watch) => Ok(watch.changed().await?),
+        None => std::future::pending().await,
+    }
+}
+
+/// The next change of the agent queue's listing, which it takes; never
+/// without a watch of it.
+async fn listed(listing: &mut Option<Watch>) {
+    match listing {
+        Some(listing) => drop(listing.changed().await),
         None => std::future::pending().await,
     }
 }

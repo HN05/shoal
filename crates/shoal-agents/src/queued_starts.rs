@@ -115,7 +115,7 @@ pub fn spawn_start(operations: &Operations, paths: &Paths, start: &Start) -> Res
 
 mod hold;
 mod inputs;
-pub use inputs::{AwaitingRestores, watch as watch_inputs};
+pub use inputs::{AwaitingRestores, watch as watch_inputs, watch_listing};
 mod wakes;
 pub use hold::hold;
 

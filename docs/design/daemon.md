@@ -151,7 +151,10 @@ subscription at its next check.
 A space's log, the open items of repositories and other machines' copies of
 the user's alerts are not view records: the log is history, the open items
 come from forges and the copies from the hub. A subscription reads them
-again after a change and sends what differs.
+again after a change and sends what differs. Beside the view's changes, a
+subscription that follows open items watches what the agent queue's
+listing reads, the inputs of admission and of queued launches' blockers,
+since a queued launch's blockers or hold change no view record.
 
 A daemon restart closes a subscription. `shoal_client` then subscribes
 again and reports the new snapshot as a resync. Its `LogStream` follows a

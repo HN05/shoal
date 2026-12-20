@@ -65,6 +65,16 @@ impl OpenItemFollows {
         Ok(Self(follows))
     }
 
+    /// The follow of `repository`'s items through `following`, which a
+    /// test feeds instead of a forge.
+    #[cfg(test)]
+    pub(super) fn of(repository: RepositoryId, following: Following) -> Self {
+        Self(vec![Follow {
+            repository,
+            following: Ok(following),
+        }])
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

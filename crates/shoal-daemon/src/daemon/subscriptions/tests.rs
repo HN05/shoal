@@ -421,3 +421,89 @@ async fn a_subscription_carries_no_request_once_decided() {
     );
     assert_eq!(manager.shown_approvals(None).await.unwrap().len(), 1);
 }
+
+/// A feed that reads `0` once and then nothing more.
+struct Listed(Vec<shoal_protocol::forge::items::item::Item>);
+
+impl shoal_daemon_base::open_items::Feed for Listed {
+    fn feed(
+        self: Arc<Self>,
+        _origin: String,
+        sink: shoal_daemon_base::open_items::Sink,
+    ) -> futures_util::future::BoxFuture<'static, ()> {
+        Box::pin(async move {
+            sink.read(self.0.clone(), crate::time::UnixTime::from_seconds(60));
+            std::future::pending().await
+        })
+    }
+}
+
+/// A queued launch's blockers change no record of the view, so the
+/// subscription learns of them through the queue listing's watch.
+#[tokio::test]
+async fn a_queued_launch_s_cleared_blocker_reaches_its_open_item() {
+    use crate::daemon::agent_service::tests::queue::{register, request};
+    use crate::daemon::{scope::Caller, test_support};
+    use crate::model::QueueRequest;
+    use crate::state::BlockerKind;
+    use shoal_daemon_base::blockers::Lookup;
+    use shoal_protocol::forge::items::{item, link::ItemKind, reference::ItemInput};
+    use shoal_protocol::progress::Blocker;
+    use shoal_protocol::subscriptions::records::Record;
+
+    const PR: &str = "https://forge.example/team/repo/pull/8";
+    const BLOCKER: &str = "https://forge.example/team/repo/issues/1";
+    let (temp, manager) = test_support::manager().await;
+    let repository = register(&manager, &temp, "repo").await;
+    let mut launch = request(&manager, &repository, "launch", false).await;
+    launch.start.pr = Some(ItemInput::Url(PR.parse().unwrap()));
+    let launch = QueueRequest {
+        blockers: vec![Blocker::Issue(BLOCKER.parse().unwrap())],
+        ..launch
+    };
+    (manager.agents.queue_add(&*manager, launch)).await.unwrap();
+    let pr = item::Item {
+        kind: ItemKind::Pr,
+        number: 8,
+        url: PR.parse().unwrap(),
+        title: "Fix the login".into(),
+        state: item::ItemState::Open,
+        labels: Vec::new(),
+        assignees: Vec::new(),
+        milestone: None,
+        pr: None,
+    };
+    let lists = Arc::new(shoal_daemon_base::open_items::OpenItemLists::default());
+    let mut following = lists.follow(PR, Arc::new(Listed(vec![pr])));
+    following.changed().await.unwrap();
+    let follows = open_items::OpenItemFollows::of(repository.id.clone(), following);
+    let listing = shoal_agents::queued_starts::watch_listing(&manager.agents, &*manager);
+    let mut others = Others::new(None, None, follows, None, Some(listing));
+    let topics = HashSet::from([Topic::Spaces]);
+    let blockers = async |others: &Others| {
+        let caller = Caller::root();
+        let current = manager.view.current().await.unwrap();
+        let sight = Sight::load(&manager, caller, &topics, true).await.unwrap();
+        let records = others.records(&manager, caller, &current, &sight);
+        let open = (records.await.unwrap().into_values())
+            .find_map(|(record, _)| match record {
+                Record::OpenItem(open) => Some(open),
+                _ => None,
+            })
+            .unwrap();
+        (open.queued.iter())
+            .flat_map(|queued| queued.blockers.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(blockers(&others).await, [BLOCKER]);
+
+    let cleared = Lookup::Cleared("it closed".into());
+    let lookups = [((BlockerKind::Issue, BLOCKER.to_owned()), cleared)].into();
+    (manager.agents.forget_cleared_launch_blockers(&lookups))
+        .await
+        .unwrap();
+
+    let refreshed = tokio::time::timeout(std::time::Duration::from_secs(30), others.changed());
+    refreshed.await.expect("the listing never woke").unwrap();
+    assert_eq!(blockers(&others).await, Vec::<String>::new());
+}
