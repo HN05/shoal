@@ -504,15 +504,14 @@ async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
 }
 
 #[tokio::test]
-async fn an_edit_wakes_neither_admission_nor_a_waiting_preparation() {
+async fn an_edit_wakes_no_background_consumer() {
+    use crate::daemon::test_support::consumers::Consumers;
     let fixture = fixture().await;
-    let manager = &fixture.manager;
-    let (mut admission, mut preparations) =
-        shoal_agents::queued_starts::watch_inputs(&manager.agents, &**manager);
+    let mut consumers = Consumers::watch(&fixture.manager, &[&fixture.workspace.id]);
     fixture.write("lib.rs", "a\n");
 
     fixture.edit("lib.rs", "a\n", "a\nb\n").await;
 
-    assert_eq!(admission.drain(), None);
-    assert_eq!(preparations.drain(), None);
+    let woken = consumers.woken();
+    assert!(woken.is_empty(), "{woken:?}");
 }

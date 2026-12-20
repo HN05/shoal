@@ -4,6 +4,8 @@
 pub mod decision;
 pub mod facts;
 mod inputs;
+#[cfg(any(test, feature = "test-support"))]
+pub use inputs::watch as watch_inputs;
 
 use std::time::Duration;
 

@@ -21,7 +21,7 @@ use crate::{
 /// Register for every change that can change a space's contribution, each
 /// as its space. Ownership of an agent changes which spaces above receive
 /// the activity of the spaces below.
-pub(super) fn watch(agents: &Agents) -> Watch {
+pub fn watch(agents: &Agents) -> Watch {
     let mut interests = vec![
         Interest::in_any_space::<StateKind>(),
         Interest::in_any_space::<AgentStateKind>(),

@@ -16,9 +16,15 @@ use crate::{Demos, daemon::Daemon, log, time::UnixTime};
 use work::{Deadlines, Work};
 
 impl Demos {
+    /// The watch of what a pass of [`Self::run_starts`] reads: the starts
+    /// and the launches that requested them.
+    pub fn watch_start_inputs(&self) -> Watch {
+        self.store.watch_records(records::driver_interests())
+    }
+
     /// The first pass checks every start, so a restart misses no change.
     pub async fn run_starts(&self, daemon: &dyn Daemon) {
-        let mut changes = self.store.watch_records(records::driver_interests());
+        let mut changes = self.watch_start_inputs();
         let mut deadlines = Deadlines::default();
         let mut retries = Delays::new(pass_retries());
         let mut work = Work::every_start();

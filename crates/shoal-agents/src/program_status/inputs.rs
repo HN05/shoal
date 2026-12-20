@@ -15,7 +15,7 @@ use crate::queue::store::record::{self, QueuedEntryKind, StoredQueued};
 use crate::turn_retry::unretried::UnretriedKind;
 use crate::turn_state::store::StateKind;
 
-pub(super) fn watch(agents: &Agents, id: &SpaceId, execution: &ExecutionId) -> Watch {
+pub fn watch(agents: &Agents, id: &SpaceId, execution: &ExecutionId) -> Watch {
     let space = Key::new(id.as_str());
     let mut interests = agents.records.spaces().status_interests(id);
     interests.extend([

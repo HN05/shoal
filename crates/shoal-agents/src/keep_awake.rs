@@ -16,6 +16,8 @@ pub mod contributions;
 mod hold;
 mod inhibitor;
 mod inputs;
+#[cfg(any(test, feature = "test-support"))]
+pub use inputs::watch as watch_inputs;
 mod lock;
 
 use contributions::Following;

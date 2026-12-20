@@ -14,6 +14,8 @@ use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
 
 mod chats;
+#[cfg(test)]
+pub(crate) mod consumers;
 #[cfg_attr(
     not(feature = "test-support"),
     expect(

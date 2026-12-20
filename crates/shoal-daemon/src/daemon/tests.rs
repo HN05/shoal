@@ -296,3 +296,5 @@ fn only_a_hub_link_opens_in_json() {
     });
     assert!(read(exit).is_err(), "only a hub link opens in JSON");
 }
+
+mod wakes;
