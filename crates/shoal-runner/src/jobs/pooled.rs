@@ -1,7 +1,3 @@
-//! The CI jobs this machine claims from the hub's pool: the runner queues
-//! each in the space the pool kept for it, says where it stands, and takes
-//! it out again when the machine gives it back, as
-//! `docs/design/runner.md#the-hub-pools-the-jobs` says.
 use anyhow::{Context as _, Result};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -13,25 +9,20 @@ use shoal_protocol::{
 use super::{host_labels, reports::takes_as_matched};
 use crate::{Runner, daemon::Daemon};
 
-/// Where a job this machine claimed from the pool stands here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimedHere {
-    /// Its entry waits in the queue, or its claim here has yet to launch
-    /// its runner, which a failure to start passes the job over from.
+    /// The job's entry waits in the queue, or its claim here has yet to launch
+    /// its runner.
     Waiting,
-    /// Its entry waits in the queue while its repository's permit pool is
-    /// full, which holds it back here.
+    /// The job's entry waits while its repository's permit pool is full.
     Held,
-    /// Its runner launched, so it stays this machine's.
+    /// The job's runner launched, so the job stays this machine's.
     Started,
-    /// Neither its entry nor its claim is here.
     Gone,
 }
 
 impl Runner {
-    /// Whether this machine's runner runs `job` of the repository of
-    /// `origin`, whatever room it has: it registers the repository, runs
-    /// its jobs, has every label of the job and did not pass the job over.
+    /// Answers whatever room the machine has.
     pub async fn runs_pooled_job(
         &self,
         daemon: &dyn Daemon,
@@ -75,10 +66,8 @@ impl Runner {
         ))
     }
 
-    /// The job of `task`, which waits in the hub's pool, as this machine
-    /// queues it: its repository here, and the job linked to the spaces here
-    /// its run is for. Without its repository here, the job stays linked as
-    /// the pool links it.
+    /// Without the job's repository here, the job stays linked as the pool
+    /// links it.
     pub async fn pooled_job_here(
         &self,
         daemon: &dyn Daemon,
@@ -95,9 +84,7 @@ impl Runner {
         Ok((Some(repository.id), job))
     }
 
-    /// Queue the job of `task`, which this machine claimed from the pool,
-    /// in the task's space under its number, as [`Self::pooled_job_here`]
-    /// links it, unless an earlier run here queued it. Returns its entry.
+    /// Queues nothing when an earlier run here queued the job.
     pub async fn queue_claimed_job(
         &self,
         daemon: &dyn Daemon,
@@ -125,7 +112,6 @@ impl Runner {
         Ok(entry)
     }
 
-    /// Where the job this machine claimed in `space` stands here.
     pub async fn claimed_job(&self, space: &SpaceId) -> Result<ClaimedHere> {
         let state = self.store.state();
         let entry = self.records.queue().job_entry_of_space(&state, space);
@@ -144,16 +130,13 @@ impl Runner {
         })
     }
 
-    /// The entry of the job of `space` while it waits in the queue here.
     pub async fn waiting_job(&self, space: &SpaceId) -> Result<Option<QueueEntryId>> {
         let job = (self.records.queue()).job_entry_of_space(&self.store.state(), space);
         let waiting = job.filter(|job| job.state == QueueState::Queued);
         Ok(waiting.map(|job| job.entry))
     }
 
-    /// Take the job of `space`, which waits in the queue here, out of it
-    /// with its space, as this machine gives it back to the pool. Returns
-    /// whether it still waited: one admission took meanwhile stays.
+    /// Returns whether it still waited: one admission took meanwhile stays.
     pub async fn drop_claimed_job(&self, space: &SpaceId) -> Result<bool> {
         let (records, space) = (self.records.clone(), space.clone());
         self.store
@@ -174,7 +157,6 @@ impl Runner {
     }
 }
 
-/// The repository of `origin` this machine registers, if any.
 pub(super) async fn repository_of(daemon: &dyn Daemon, origin: &str) -> Result<Option<Repository>> {
     for repository in daemon.repositories().repositories().await? {
         let identity = shoal_git::origins().identity(&repository.source).await?;

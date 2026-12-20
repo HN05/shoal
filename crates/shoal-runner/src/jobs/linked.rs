@@ -1,5 +1,5 @@
-//! The spaces a job's run is for. Links change after a job is queued, so
-//! whatever reads the spaces a job is for links it again first.
+//! Links change after a job is queued, so whatever reads the spaces a job is
+//! for links it again first.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -14,8 +14,6 @@ use shoal_protocol::model::{QueuedJob, Space, SpaceLinks};
 use crate::{Runner, daemon::Daemon, log};
 
 impl Runner {
-    /// `job` of `run` in `repository_id`, linked to the spaces its run is
-    /// for now.
     pub async fn link_job(
         &self,
         daemon: &dyn Daemon,
@@ -35,7 +33,6 @@ impl Runner {
         })
     }
 
-    /// The spaces each waiting job's run is for now, by its entry's ID.
     pub async fn waiting_job_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -54,9 +51,8 @@ impl Runner {
         Ok(linked)
     }
 
-    /// Link `job` of `repository_id` again to the spaces its run is for
-    /// among `spaces`; one whose run names no forge Shoal can resolve keeps
-    /// the spaces it had.
+    /// A job whose run names no forge Shoal can resolve keeps the spaces it
+    /// had.
     pub async fn relink_job(
         &self,
         spaces: &[Space],
@@ -70,8 +66,6 @@ impl Runner {
     }
 }
 
-/// The spaces among `spaces`, of `repository_id` or of no repository,
-/// that the run `run` of `forge` is for, in their order there.
 fn run_spaces(
     spaces: &[Space],
     forge: &ForgeRepo,
@@ -87,8 +81,6 @@ fn run_spaces(
         .collect()
 }
 
-/// Whether the run `run` of `forge` is for `space`: it links the PR the
-/// run ran for, or its worktree has the branch it ran on.
 fn runs_for(space: &Space, forge: &ForgeRepo, run: &JobRun) -> bool {
     match &run.trigger {
         Trigger::Pull { number } => links_pull(forge, &space.links, *number),

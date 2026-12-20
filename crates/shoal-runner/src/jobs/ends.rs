@@ -1,5 +1,3 @@
-//! The end of a claimed job: once its runner's execution ends, however it
-//! ended, its workspace and runner directory go.
 use anyhow::Result;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
@@ -12,9 +10,9 @@ use super::{ClaimedJob, overrun::ended_job};
 use crate::{Runner, daemon::Daemon, log};
 
 impl Runner {
-    /// Remove the workspace of each claimed job whose execution ended, or
-    /// that never started one and whose claim no longer runs, as after a
-    /// daemon restart. A removal that fails is tried again on the next pass.
+    /// Also removes the workspace of a claimed job that never started an
+    /// execution and whose claim no longer runs, as after a daemon restart. A
+    /// removal that fails is tried again on the next pass.
     pub async fn finish_ended_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         let jobs = self.claimed_jobs().await?;
         (self.jobs).keep_claimed(&jobs.iter().map(|job| job.id.clone()).collect());
@@ -39,8 +37,6 @@ impl Runner {
         self.remove_unclaimed_job_directories().await
     }
 
-    /// Have the runner end the job the ended execution `id` ran now, instead
-    /// of on its next poll, so its workspace goes as soon as it can.
     pub async fn wake_runner_for_ended_job(&self, id: &ExecutionId) {
         let id = id.to_owned();
         let ran_job = self
@@ -56,8 +52,8 @@ impl Runner {
         }
     }
 
-    /// Finish the ended `job`. A removal that fails is told to the user and
-    /// tried again on the next pass.
+    /// A removal that fails is told to the user and tried again on the next
+    /// pass.
     async fn finish_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
         self.keep_job_usage(job).await?;
         if job.execution_id.is_some() {
@@ -85,9 +81,8 @@ impl Runner {
         Ok(())
     }
 
-    /// Stop what the steps of the ended `job` left running in its
-    /// workspace, naming it in the workspace's log; a stop that fails is
-    /// logged, and the workspace's removal stops what it left.
+    /// A stop that fails is logged, and the workspace's removal stops what it
+    /// left.
     async fn stop_job_leftovers(&self, daemon: &dyn Daemon, job: &ClaimedJob) {
         let stopped = match daemon.stops().stop_job_processes(&job.space_id).await {
             Ok(stopped) if stopped.is_empty() => return,
@@ -103,9 +98,8 @@ impl Runner {
         record_job_ended(&self.store, &job.space_id, ended).await;
     }
 
-    /// Whether Shoal ended `job`, whose runner outlived its run; a job it
-    /// could not end, or whose run could not be read, is tried again on a
-    /// later pass.
+    /// A job it could not end, or whose run could not be read, is tried again
+    /// on a later pass.
     async fn ended_overrun_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> bool {
         (self.end_overrun_job(daemon, job).await).unwrap_or_else(|error| {
             log!("runner: {}: {error:#}", job.job.job.name);
@@ -113,9 +107,8 @@ impl Runner {
         })
     }
 
-    /// Record the execution running in the workspace of `job`, whose claim
-    /// a restart cut short after its command started but before its
-    /// execution was recorded, returning whether there is one.
+    /// A restart cut the claim short after its command started but before its
+    /// execution was recorded. Returns whether there is one.
     async fn adopt_job_execution(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<bool> {
         let Some(execution) = daemon.executions().space_execution(&job.space_id).await? else {
             return Ok(false);
@@ -124,9 +117,7 @@ impl Runner {
         Ok(true)
     }
 
-    /// Delete the runner's directory of each job no longer claimed, however
-    /// its workspace went; one that cannot be deleted is tried again on the
-    /// next pass.
+    /// A directory that cannot be deleted is tried again on the next pass.
     async fn remove_unclaimed_job_directories(&self) -> Result<()> {
         let parent = self.paths.state.join("runner");
         let entries = match std::fs::read_dir(&parent) {
@@ -150,7 +141,6 @@ impl Runner {
         Ok(())
     }
 
-    /// Whether the job `id` is being claimed or its claim is recorded.
     async fn job_claimed(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         self.store

@@ -18,8 +18,7 @@ use crate::{Runner, daemon::Daemon, log};
 const PATIENCE: Duration = Duration::from_secs(24 * 60 * 60);
 
 impl StoppedJob {
-    /// This job as the hub reruns it in this machine's place, none for one
-    /// load protection stopped, which this machine reruns.
+    /// None for a job load protection stopped, which this machine reruns.
     fn cut_off(&self) -> Option<CutOffJob> {
         Some(CutOffJob {
             run: self.run.clone(),
@@ -33,9 +32,7 @@ impl StoppedJob {
 }
 
 impl Runner {
-    /// Hand the hub the jobs a sleep or shutdown cut off, to rerun while this
-    /// machine is away. Forget each one the hub keeps, so this machine never
-    /// reruns it again.
+    /// Forgets each one the hub keeps, so this machine never reruns it again.
     pub(super) async fn hand_over_cut_off_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         let _rerunning = self.claims.take(Wanted::sole(ClaimKind::JobReruns)).await?;
         let stopped = self.stopped_jobs().await?;
@@ -103,8 +100,7 @@ impl Runner {
         })
     }
 
-    /// Whether `job` is done waiting, given what its `rerun` found: rerun,
-    /// needing none, or past [`PATIENCE`], which tells the user.
+    /// Past [`PATIENCE`], it tells the user.
     async fn rerun_settled(&self, job: &StoppedJob, rerun: Result<JobRerun>) -> bool {
         let (name, run) = (&job.name, &job.run);
         let expired = UnixTime::now().duration_since(job.stopped_at) >= PATIENCE;
@@ -133,8 +129,6 @@ impl Runner {
         self.store.write(move |tx| records::forget(tx, &job)).await
     }
 
-    /// Tell the user of the jobs a sleep or shutdown cut off that `reran`
-    /// names, if any.
     async fn notify_reruns(&self, reran: &[String]) {
         if reran.is_empty() {
             return;

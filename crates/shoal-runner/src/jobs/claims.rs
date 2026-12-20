@@ -1,5 +1,3 @@
-//! Claiming the jobs admission admitted: each runs the forge's runner in a
-//! workspace of its own, or in its task space when it needs no worktree.
 use std::{
     collections::BTreeMap,
     io::Write as _,
@@ -39,51 +37,39 @@ use crate::{
     time::UnixTime,
 };
 
-/// The name of the lease a job holds from the repository's permit pool.
 const PERMIT: &str = "ci-job";
 
-/// How a claim ended.
 enum Claim {
     Started,
-    /// The job's PR moved on, so its run is superseded and was cancelled.
     Superseded,
-    /// The permit pool is full, so the job waits again.
     PermitsBusy,
-    /// The repository's runner was turned off, so the job leaves the queue.
     Withdrawn,
-    /// The system shuts down, so the job waits for the queue to admit it again.
     Suspended,
 }
 
-/// What starting a claimed job needs.
 struct Claimed<'a> {
     entry: &'a QueueEntry,
-    /// The space the job runs in and the directory its runner runs in.
     place: &'a JobPlace,
-    /// The workspace the job runs in; none for a job in its task space.
     workspace: Option<&'a Workspace>,
     forge: &'a ForgeRepo,
     registration: &'a Registration,
     runner: &'a RunnerSettings,
-    /// The runtime of this machine's container jobs, if any.
     runtime: Option<&'a JobRuntime>,
     backend: &'a Backend,
 }
 
 impl Claimed<'_> {
-    /// The workspace of a job that needs one, which every host job and
-    /// every job whose containers reach its workspace does.
+    /// Every host job, and every job whose containers reach its workspace,
+    /// needs one.
     fn workspace(&self) -> Result<&Workspace> {
         self.workspace
             .context("the job runs in its task space, which has no worktree")
     }
 }
 
-/// Where a claimed job runs.
 enum ClaimedSpace {
-    /// A workspace from the seed at the job's commit.
     Workspace(Box<Workspace>),
-    /// Its task space, for a job whose containers check out their own code.
+    /// The task space holds a job whose containers check out their own code.
     Task(SpaceId),
 }
 
@@ -104,7 +90,6 @@ impl ClaimedSpace {
 }
 
 impl Runner {
-    /// The job entries admission admitted, which the runner claims.
     pub async fn admitted_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
         Ok((daemon.queue().queue_entries().await?)
             .into_iter()
@@ -112,8 +97,7 @@ impl Runner {
             .collect())
     }
 
-    /// Claim the admitted job `entry`. One that cannot start is passed over,
-    /// which the user hears about.
+    /// A job that cannot start is passed over, which the user hears about.
     pub async fn claim_job(&self, daemon: &dyn Daemon, entry: &QueueEntry) {
         let error = match self.try_claim_job(daemon, entry).await {
             Ok(Claim::Started) => return,
@@ -187,9 +171,6 @@ impl Runner {
         started
     }
 
-    /// Record the claim of `entry`'s job in the space it runs in: a
-    /// workspace from the seed for a job whose `backend` needs a worktree,
-    /// else its task space.
     async fn claim_space(
         &self,
         daemon: &dyn Daemon,
@@ -207,8 +188,6 @@ impl Runner {
         })
     }
 
-    /// Where the runner of `entry`'s job runs in `space`: a workspace's
-    /// worktree, or the job's directory under the state directory.
     fn claimed_place(&self, entry: &QueueEntry, space: &ClaimedSpace) -> JobPlace {
         let directory = match space {
             ClaimedSpace::Workspace(workspace) => workspace.path.clone(),
@@ -220,11 +199,8 @@ impl Runner {
         }
     }
 
-    /// Record the claim of `entry`'s job in its task space, which shows it
-    /// from then on, without a worktree, a fetch or the repository's Git
-    /// gate. It records the claim before it takes a permit or runs
-    /// anything, so the claim's end removes the space with what it holds,
-    /// also after a restart.
+    /// Records the claim before it takes a permit or runs anything, so the
+    /// claim's end removes the space with what it holds, also after a restart.
     async fn claim_task_space(
         &self,
         daemon: &dyn Daemon,
@@ -244,9 +220,8 @@ impl Runner {
         Ok(space.clone())
     }
 
-    /// Give `space`, whose claim gave way before the job started, back to
-    /// the job as the task space it waits in again. Should that fail, the
-    /// space goes with its entry, and the next poll queues the job anew.
+    /// Should that fail, the space goes with its entry, and the next poll
+    /// queues the job anew.
     async fn give_way(&self, daemon: &dyn Daemon, space: &ClaimedSpace) {
         let returned = match space {
             ClaimedSpace::Workspace(workspace) => {
@@ -263,8 +238,6 @@ impl Runner {
         }
     }
 
-    /// Forget the claim of the task space `id` and hide it again without
-    /// the claim's permit, where its job waits under its entry.
     async fn return_task_space(&self, id: &SpaceId) -> Result<()> {
         let (records, id) = (self.records.clone(), id.clone());
         self.store
@@ -275,9 +248,7 @@ impl Runner {
             .await
     }
 
-    /// Create the workspace `entry`'s job runs in, claimed by the job, and
-    /// remove one whose checkout failed; a removal that fails is tried again
-    /// until it succeeds.
+    /// A removal that fails is tried again until it succeeds.
     pub async fn create_claimed_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -294,10 +265,9 @@ impl Runner {
         created
     }
 
-    /// Record the workspace `entry`'s job runs in, in the job's own space,
-    /// and the job's claim there. It records them before the workspace is
-    /// checked out, takes a permit or runs anything, so the claim's end
-    /// removes the workspace with what it holds, also after a restart.
+    /// Records them before the workspace is checked out, takes a permit or runs
+    /// anything, so the claim's end removes the workspace with what it holds,
+    /// also after a restart.
     pub async fn record_claimed_workspace<'a>(
         &self,
         daemon: &'a dyn Daemon,
@@ -356,9 +326,6 @@ impl Runner {
         launched
     }
 
-    /// Put in place what `command` needs and run it for `claim`'s job under
-    /// `wrapper`, keeping the runner it registered for the job alone with
-    /// the claim.
     async fn launch_claimed(
         &self,
         daemon: &dyn Daemon,
@@ -390,10 +357,8 @@ impl Runner {
         Ok(Claim::Started)
     }
 
-    /// Record the job of `entry` as claimed in `space`, with the spaces
-    /// its run links now. Its entry keeps the job's slot until
-    /// [`Self::take_over_entry`], so a claim that cannot go on puts the job
-    /// back.
+    /// The entry keeps the job's slot until [`Self::take_over_entry`], so a
+    /// claim that cannot go on puts the job back.
     async fn record_claim(
         &self,
         daemon: &dyn Daemon,
@@ -406,8 +371,6 @@ impl Runner {
         self.store.write(move |tx| records::add(tx, &claim)).await
     }
 
-    /// The claim of `entry`'s job in `space`, with the spaces its run links
-    /// now, which nothing ran yet.
     async fn new_claim(
         &self,
         daemon: &dyn Daemon,
@@ -436,7 +399,6 @@ impl Runner {
         })
     }
 
-    /// The claimed job of the entry `id` takes over the slot its entry held.
     async fn take_over_entry(&self, id: &shoal_ids::queue_entry_ids::QueueEntryId) -> Result<()> {
         let (records, id) = (self.records.clone(), id.to_owned());
         self.store
@@ -444,8 +406,6 @@ impl Runner {
             .await
     }
 
-    /// The command that runs `claim`'s job on its backend, with its files in
-    /// the job's directory, and what its wrapper holds for it.
     async fn job_command(
         &self,
         daemon: &dyn Daemon,
@@ -480,9 +440,6 @@ impl Runner {
         Ok((command, wrapper))
     }
 
-    /// The fifo of the jobserver `claim`'s job runs under, as
-    /// [`super::jobserver::fifo`] places it; none for a job that runs under
-    /// none, as its cost says.
     async fn job_fifo(&self, claim: &Claimed<'_>, job: &QueuedJob) -> Result<Option<PathBuf>> {
         let repository_id = claim.entry.job_repository()?;
         if self.job_cost(repository_id, job).await?.jobs.is_none() {
@@ -493,9 +450,6 @@ impl Runner {
         super::jobserver::fifo(&Layout::of(&repository), &claim.place.space)
     }
 
-    /// The command that runs `claim`'s job on the host, with the variables
-    /// of its workspace and those its workspace's presets give jobs, and
-    /// `jobserver` named to its steps.
     async fn host_job_command(
         &self,
         daemon: &dyn Daemon,
@@ -512,9 +466,6 @@ impl Runner {
         Ok(command)
     }
 
-    /// The containers of `claim`'s `job` on the runtime API at `docker_host`,
-    /// labelled with the job's space as this daemon's, with what `reach`
-    /// gives them of the job's workspace and of `jobserver`.
     async fn job_containers(
         &self,
         daemon: &dyn Daemon,
@@ -568,8 +519,6 @@ impl Runner {
             .await
     }
 
-    /// Take the jobs of `entry`'s repository out of the queue, as its runner
-    /// was turned off, logging a failure.
     async fn withdraw_claimed(&self, entry: &QueueEntry) {
         let forgotten = match entry.job_repository() {
             Ok(repository) => self.forget_job_entries(repository).await,
@@ -580,10 +529,8 @@ impl Runner {
         }
     }
 
-    /// Put the admitted job of `entry` back in the queue, where it waits
-    /// again in its space, logging a failure. One whose entry went
-    /// meanwhile, as its repository's runner was turned off, leaves no
-    /// space behind.
+    /// An entry that went meanwhile, as its repository's runner was turned off,
+    /// leaves no space behind.
     async fn return_claimed(&self, entry: &QueueEntry) {
         let (records, id, space) = (
             self.records.clone(),
@@ -601,8 +548,7 @@ impl Runner {
         }
     }
 
-    /// Leave the job of `entry`, which the runner did not start, to other
-    /// runners, removing its space unless the claim took it for the job's
+    /// Removes the job's space unless the claim took it for the job's
     /// workspace, whose discard removes it.
     async fn pass_over_claimed(&self, entry: &QueueEntry) -> Result<()> {
         let job = entry.job.as_deref().context("the entry names no job")?;
@@ -622,18 +568,15 @@ impl Runner {
     }
 }
 
-/// Remove the space `id` that a claim could not use, a workspace or a task
-/// space, logging a removal that fails.
 async fn discard_claimed_space(daemon: &dyn Daemon, id: &SpaceId) {
     if let Err(error) = daemon.workspaces().remove_claimed_space(id).await {
         log!("runner: {error:#}");
     }
 }
 
-/// The variables the presets of the job workspace `workspace` give its job
-/// where `[env]` does not set them. They reach the steps through the
-/// runner's own environment, which a workflow's `env` replaces on both
-/// forges, unlike the variables [`job_env`] gives the runner.
+/// The preset variables reach the steps through the runner's own environment,
+/// which a workflow's `env` replaces on both forges, unlike the variables
+/// [`job_env`] gives the runner.
 pub(super) async fn preset_job_environment(
     daemon: &dyn Daemon,
     workspace: &Workspace,
@@ -643,9 +586,8 @@ pub(super) async fn preset_job_environment(
     Ok(presets::job_environment(names, &settings.env))
 }
 
-/// Put in place what `command` needs before it runs: its files, readable by
-/// the user alone, a copy of the runner's installation, and the links to the
-/// job's `workspace` where the runner looks for its working directory.
+/// The files are readable by the user alone, and the links to the job's
+/// `workspace` go where the runner looks for its working directory.
 async fn prepare_job_files(workspace: Option<&Workspace>, command: &JobCommand) -> Result<()> {
     for (path, contents) in &command.files {
         write_private(path, contents)?;
@@ -683,8 +625,6 @@ fn write_private(path: &Path, contents: &str) -> Result<()> {
         .with_context(|| format!("write {}", path.display()))
 }
 
-/// Copy the entries of `installation`, cloned where the filesystem clones
-/// files and copied otherwise.
 async fn copy_installation(installation: &Installation) -> Result<()> {
     std::fs::create_dir_all(&installation.destination)
         .with_context(|| format!("create {}", installation.destination.display()))?;
@@ -698,10 +638,8 @@ async fn copy_installation(installation: &Installation) -> Result<()> {
     Ok(())
 }
 
-/// The variables the workflow's `env` context and every step of a job get
-/// besides the runner's own environment. With them, a job's steps find
-/// their workspace, tell that they run on Shoal and reach the fifo of the
-/// `jobserver` they run under.
+/// The workflow's `env` context and every step of a job get them besides the
+/// runner's own environment.
 pub(super) fn job_env(workspace: &Workspace, jobserver: Option<&Path>) -> Vec<(String, String)> {
     let mut env = vec![
         (
@@ -714,9 +652,8 @@ pub(super) fn job_env(workspace: &Workspace, jobserver: Option<&Path>) -> Vec<(S
     env
 }
 
-/// The API through which a job whose directory is `directory` reaches the
-/// runtime at `docker_host`: its wrapper serves it in the job's directory,
-/// which only the user reaches and no container mounts.
+/// The job's wrapper serves the API in the job's directory, which only the user
+/// reaches and no container mounts.
 fn job_engine(directory: &Path, docker_host: &str) -> Result<JobEngine> {
     let upstream = (docker_host.strip_prefix("unix://"))
         .with_context(|| format!("the container API {docker_host} is no Unix socket"))?;

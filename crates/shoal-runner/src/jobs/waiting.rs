@@ -1,5 +1,3 @@
-//! The forge's waiting jobs, which a poll reports to the hub's pool, or
-//! queues here in no hub or one that does not answer.
 use shoal_store::Write;
 use std::collections::HashSet;
 
@@ -27,9 +25,6 @@ use super::{
 use crate::{Runner, daemon::Daemon, log};
 
 impl Runner {
-    /// Read the forge's waiting jobs while one could start, and every
-    /// [`INTERVAL`](super::INTERVAL) while none can, so that new jobs show
-    /// in the queue and those another runner took leave it.
     pub async fn poll_waiting_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         if self.jobs.waiting_jobs_due() || daemon.queue().job_could_start().await? {
             self.refresh_waiting_jobs(daemon).await?;
@@ -37,8 +32,6 @@ impl Runner {
         Ok(())
     }
 
-    /// Bring the job entries of each repository whose runner is registered
-    /// and enabled in line with the jobs its forge lists as waiting.
     pub async fn refresh_waiting_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         self.jobs.read_waiting_jobs();
         let config = self.config();
@@ -115,8 +108,6 @@ impl Runner {
         (self.pass_over_superseded_jobs(daemon, &repository.id, &forge)).await
     }
 
-    /// Forget `repository`'s waiting job entries, with their spaces, that
-    /// `listed` leaves out, returning the handles the runner still knows.
     async fn forget_unlisted(
         &self,
         repository: &RepositoryId,
@@ -128,8 +119,6 @@ impl Runner {
             .await
     }
 
-    /// The jobs of `waiting`, which this machine sees for the first time,
-    /// each with its run and the spaces here that run is for.
     async fn read_new_jobs(
         &self,
         daemon: &dyn Daemon,
@@ -152,8 +141,6 @@ impl Runner {
         Ok(fresh)
     }
 
-    /// Queue `jobs` of `repository` here, each in a space of its own, as no
-    /// hub's pool took the report of the poll that found them.
     async fn queue_new_jobs(&self, repository: &RepositoryId, jobs: Vec<QueuedJob>) -> Result<()> {
         for job in jobs {
             let (records, id) = (self.records.clone(), repository.clone());
@@ -165,8 +152,6 @@ impl Runner {
     }
 }
 
-/// Queue `job` of `repository` in a space recorded for it, named after the
-/// job, which its entry names from then on. Returns the space.
 pub fn queue_job(
     records: &dyn crate::daemon::Records,
     tx: &Write<'_>,
@@ -179,13 +164,11 @@ pub fn queue_job(
     Ok(space)
 }
 
-/// Whether `run` is on `branch`, the repository's default branch when known.
 fn on_branch(run: &JobRun, branch: Option<&str>) -> bool {
     matches!(&run.trigger, Trigger::Branch(on) if Some(on.as_str()) == branch)
 }
 
-/// Forget `repository_id`'s waiting job entries that name no space, as an
-/// earlier release queued them, so the poll queues their jobs again, each in
+/// An earlier release queued them, so the poll queues their jobs again, each in
 /// a space of its own.
 fn forget_spaceless_jobs(
     records: &dyn crate::daemon::Records,
@@ -201,10 +184,6 @@ fn forget_spaceless_jobs(
     Ok(())
 }
 
-/// Drop `repository_id`'s waiting job entries, with their spaces, and
-/// passed-over jobs whose handles the forge no longer lists among `listed`,
-/// returning the handles the runner still knows: queued, starting, claimed
-/// or passed over.
 fn forget_unlisted_jobs(
     records: &dyn crate::daemon::Records,
     tx: &Write<'_>,

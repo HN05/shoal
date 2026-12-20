@@ -35,10 +35,8 @@ const CANCEL_LIMIT: Duration = Duration::from_secs(10);
 /// bound, before it stops without it.
 const TELL_LIMIT: Duration = Duration::from_secs(10);
 
-/// A job a runner runs, as its forge names it.
 struct TakenJob {
     run: ItemRef,
-    /// The forge's ID of its run.
     run_id: RunId,
     id: JobId,
     handle: String,
@@ -46,9 +44,8 @@ struct TakenJob {
 }
 
 impl TakenJob {
-    /// Whether this is `job`: the job of its run and name. The run is the
-    /// one the forge listed `job` in, which a claim that could not read the
-    /// run its runner took keeps.
+    /// The run is the one the forge listed `job` in, which a claim that could
+    /// not read the run its runner took keeps.
     fn is(&self, job: &QueuedJob) -> bool {
         self.run_id == job.job.run && self.name == job.job.name
     }
@@ -89,13 +86,11 @@ impl Runner {
         Ok(true)
     }
 
-    /// Tell the hub's pool what `job`, whose runner took `taken`, needs at
-    /// least as protection stops it, before its rerun is recorded, so the
-    /// rerun's estimate starts from that bound on every machine. A runner
-    /// that took another job than the claimed one tells nothing: the
-    /// claim's runs and bound say nothing of that job. A hub that does not
-    /// hear it within [`TELL_LIMIT`] leaves the rerun to the machines' own
-    /// estimates.
+    /// Tells the hub before the rerun is recorded, so the rerun's estimate
+    /// starts from that bound on every machine. A runner that took another job
+    /// than the claimed one tells nothing: the claim's runs and bound say
+    /// nothing of that job. A hub that does not hear it within [`TELL_LIMIT`]
+    /// leaves the rerun to the machines' own estimates.
     async fn tell_lower_bound(&self, daemon: &dyn Daemon, job: &ClaimedJob, taken: &TakenJob) {
         if !taken.is(&job.job) {
             return;
@@ -167,8 +162,7 @@ impl Runner {
         Ok(())
     }
 
-    /// The claimed jobs whose runner's execution is recorded, which run
-    /// whatever their claims' removals wait for.
+    /// A claim with a recorded execution runs whatever its removal waits for.
     pub async fn running_claims(&self, daemon: &dyn Daemon) -> Result<Vec<ClaimedJob>> {
         let mut running = Vec::new();
         for job in self.claimed_jobs().await? {
@@ -179,23 +173,17 @@ impl Runner {
         Ok(running)
     }
 
-    /// The job the runner of `job` took, as its forge names it within
-    /// [`IDENTIFY_LIMIT`], before it stops.
     async fn identified_job(&self, job: &ClaimedJob) -> Result<TakenJob> {
         tokio::time::timeout(IDENTIFY_LIMIT, self.taken_job(job))
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("its forge did not answer in time")))
     }
 
-    /// Stop the processes of `job`'s workspace under its lifecycle, and have
-    /// its forge cancel it. Returns the processes stopped and whether the forge
-    /// cancelled the job.
-    ///
-    /// Before it signals anything, it records the run as cut short and
-    /// `taken`, when known, as to rerun for `cause`, after telling the hub
-    /// its lower bound where protection stops it. That record outlives a
-    /// failed stop or a daemon that exits. A stop another lifecycle operation
-    /// refuses records, tells and cancels nothing.
+    /// Before it signals anything, it records the run as cut short and `taken`,
+    /// when known, as to rerun for `cause`, after telling the hub its lower
+    /// bound where protection stops it. That record outlives a failed stop or a
+    /// daemon that exits. A stop another lifecycle operation refuses records,
+    /// tells and cancels nothing.
     async fn interrupt_job(
         &self,
         daemon: &dyn Daemon,
@@ -222,10 +210,9 @@ impl Runner {
         Ok((stopped, cancelled))
     }
 
-    /// Have the forge cancel `taken`, which `job`'s runner runs, before the
-    /// runner is stopped, so its report of the stop does not fail the job,
-    /// returning whether it did. A forge that cannot, or does not answer
-    /// within [`CANCEL_LIMIT`], leaves the job to fail.
+    /// Cancels before the runner is stopped, so its report of the stop does not
+    /// fail the job. A forge that cannot, or does not answer within
+    /// [`CANCEL_LIMIT`], leaves the job to fail.
     async fn cancel_stopping_job(&self, job: &ClaimedJob, taken: &TakenJob) -> bool {
         let cancel = async {
             let forge = self.forges.item_forge(&taken.run).await?;
@@ -246,8 +233,7 @@ impl Runner {
         })
     }
 
-    /// Whether the execution running `job`'s runner is still recorded, so
-    /// the job runs, whatever its claim's removal waits for.
+    /// The job runs whatever its claim's removal waits for.
     async fn job_execution_recorded(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<bool> {
         match &job.execution_id {
             Some(execution) => daemon.executions().execution_recorded(execution).await,
@@ -262,7 +248,6 @@ impl Runner {
     /// error: rerunning a guess could rerun an unrelated failure.
     async fn taken_job(&self, job: &ClaimedJob) -> Result<TakenJob> {
         let forge = self.forges.item_forge(&job.job.run.url).await?;
-        // One read of the report names both the run and the job taken of it.
         let reported = reported_run(&self.job_directory(&job.id))?;
         let run_id = reported.map_or(job.job.job.run, |took| took.run);
         let run = match run_id == job.job.job.run {
@@ -291,8 +276,6 @@ impl Runner {
         })
     }
 
-    /// Record that the job `taken`, which `job`'s runner runs, is to rerun,
-    /// having stopped for `cause`.
     async fn record_job_rerun(
         &self,
         job: &ClaimedJob,
@@ -313,8 +296,6 @@ impl Runner {
             .await
     }
 
-    /// Tell the user that the job `name`, which Shoal stopped for `cause`,
-    /// is not rerun, since the job its runner took is unknown for `error`.
     async fn alert_not_rerun(&self, name: &str, cause: JobStop, error: &anyhow::Error, run: &str) {
         let message = format!(
             "CI job {name}, which Shoal stopped for {cause}, is not rerun, since the job its runner took is unknown ({error:#}); rerun it on its forge from {run}"
@@ -328,8 +309,7 @@ impl Runner {
     }
 }
 
-/// What a stop for `cause` records as what cut the job off, which its
-/// rerun tells the user: none for load protection's.
+/// None for a stop of load protection's.
 fn cut_off_by(cause: JobStop) -> Option<String> {
     match cause {
         JobStop::Overload(_) => None,
@@ -337,8 +317,6 @@ fn cut_off_by(cause: JobStop) -> Option<String> {
     }
 }
 
-/// What Shoal's log says becomes of a job it stopped, whether the job its
-/// runner took is `known` and its forge `cancelled` it.
 fn rerun_outcome(known: bool, cancelled: bool) -> &'static str {
     match (known, cancelled) {
         (true, true) => "cancelled on its forge, automatic retry pending",

@@ -19,8 +19,6 @@ use crate::jobs::costs::CURVE_STEP;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A job the runner claimed, which goes with the space it runs in: the
-    /// job, what runs it and what it used.
     pub(crate) ClaimKind(StoredClaim) kind ci_job_claims {
         const REFERENCES: &'static [Reference<StoredClaim>] = &[
             Reference::kind::<shoal_store::space_records::SpaceKind>("space",
@@ -48,7 +46,6 @@ shoal_store::stored_record! {
     samples = tests::claims();
 }
 
-/// The claim of each space, of which there is one at most.
 const BY_SPACE: Index<StoredClaim> = Index {
     name: "by_space",
     key: |claim| Some(Key::new(claim.space_id.as_str())),
@@ -58,7 +55,6 @@ const BY_SPACE: Index<StoredClaim> = Index {
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredClaim {
     id: QueueEntryId,
-    /// The order the runner claimed it in, which no other claim takes.
     number: i64,
     repository_id: RepositoryId,
     space_id: SpaceId,
@@ -78,32 +74,22 @@ pub(crate) struct StoredClaim {
     band: Option<Band>,
 }
 
-/// A job the runner claimed, with what its row keeps of its run.
 pub struct Claim {
     pub job: ClaimedJob,
-    /// When the runner claimed it.
     pub started_at: UnixTime,
-    /// The most memory a sample saw its workspace use.
     pub peak_memory: Option<u64>,
-    /// What the samples saw its workspace hold and use over time, from its
-    /// claim.
     pub curve: Recording,
-    /// Whether a run of it is kept for its job's cost, or discarded.
     pub usage_recorded: bool,
-    /// What Shoal stopped its run for, once it did.
     pub stop: Option<RunStop>,
-    /// Whether the kernel's OOM killer killed a process of it.
     pub oom_killed: bool,
     /// The bytes an idle machine let it use as its margin gave way to
     /// memory outside Shoal, none where its whole estimate fit.
     pub may_use: Option<u64>,
-    /// The band it ranked in as admission let it start, none where a
-    /// restart lost that before its claim.
+    /// None where a restart lost it before its claim.
     pub band: Option<Band>,
 }
 
 impl Claim {
-    /// A claim of `job` at `now`, which nothing ran yet.
     pub fn new(job: ClaimedJob, now: UnixTime) -> Self {
         Self {
             job,
@@ -168,7 +154,6 @@ impl StoredClaim {
     }
 }
 
-/// The jobs the runner claimed, in the order it claimed them.
 pub fn claims(state: &State) -> Vec<Claim> {
     let mut claims: Vec<&StoredClaim> = state.all::<ClaimKind>().collect();
     claims.sort_by_key(|claim| claim.number);
@@ -179,13 +164,10 @@ pub fn get(state: &State, id: &QueueEntryId) -> Option<Claim> {
     (state.get::<ClaimKind>(&Key::new(id.as_str()))).map(StoredClaim::claim)
 }
 
-/// The spaces of the jobs the runner claimed.
 pub fn spaces(state: &State) -> impl Iterator<Item = &SpaceId> {
     state.all::<ClaimKind>().map(|claim| &claim.space_id)
 }
 
-/// Forget the claim of the job that runs in the space `id`, which gives
-/// way to the job's task space again.
 pub fn forget_of(tx: &Write<'_>, id: &SpaceId) {
     let key = Key::new(id.as_str());
     let claimed: Vec<Key> = (tx.state().find::<ClaimKind>(&BY_SPACE, &key))
@@ -196,7 +178,6 @@ pub fn forget_of(tx: &Write<'_>, id: &SpaceId) {
     }
 }
 
-/// Record `claim` as a job the runner claimed.
 pub fn add(tx: &Write<'_>, claim: &Claim) -> Result<()> {
     let writer = ClaimWriter::new();
     let number = shoal_store::kind_ids::next(tx, &writer);
@@ -204,8 +185,6 @@ pub fn add(tx: &Write<'_>, claim: &Claim) -> Result<()> {
     Ok(())
 }
 
-/// Change the claimed job `id` with `change`, when the runner still
-/// claims it.
 pub fn amend(tx: &Write<'_>, id: &QueueEntryId, change: impl FnOnce(&mut Claim)) -> Result<()> {
     let state = tx.state();
     let Some(stored) = state.get::<ClaimKind>(&Key::new(id.as_str())) else {

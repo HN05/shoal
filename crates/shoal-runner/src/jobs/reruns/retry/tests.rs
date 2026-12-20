@@ -2,8 +2,6 @@ use super::*;
 use crate::stand_in::Fixture;
 use shoal_forge_types::numbers::JobId;
 
-/// Record the job `id` of a run to rerun, cut off by `cut_off_by`, none
-/// for a stop of load protection's.
 async fn record(fixture: &Fixture, id: u64, cut_off_by: Option<&str>) {
     let job = StoppedJob {
         run: "https://forge.example/team/repo/actions/runs/7"
@@ -22,7 +20,6 @@ async fn record(fixture: &Fixture, id: u64, cut_off_by: Option<&str>) {
         .unwrap();
 }
 
-/// The names of the jobs waiting to rerun here.
 async fn waiting(fixture: &Fixture) -> Vec<String> {
     let stopped = fixture.runner.stopped_jobs().await.unwrap();
     let mut names: Vec<_> = stopped.into_iter().map(|job| job.name).collect();

@@ -1,5 +1,3 @@
-//! What the scope a job's runner ran in recorded of its memory, which the
-//! wrapper reports as the runner ends.
 use anyhow::Result;
 use shoal_daemon_base::events::record_job_ended;
 use shoal_ids::execution_ids::ExecutionId;
@@ -9,8 +7,6 @@ use super::overrun::ended_job;
 use crate::{Runner, log};
 
 impl Runner {
-    /// Keep what the scope of the job the ended execution `id` ran recorded
-    /// of its `memory`; nothing for an execution that ran no job.
     pub async fn record_job_memory(&self, id: &ExecutionId, memory: ScopeMemory) -> Result<()> {
         let jobs = self.claimed_jobs().await?;
         let Some(job) = (jobs.into_iter()).find(|job| job.execution_id.as_ref() == Some(id)) else {

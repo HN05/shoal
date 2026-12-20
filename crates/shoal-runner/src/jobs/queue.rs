@@ -1,4 +1,3 @@
-//! The runner's entries in the agent queue.
 use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::QueuedJob;
@@ -8,8 +7,7 @@ use std::collections::HashSet;
 use crate::{Runner, daemon::Records};
 
 impl Runner {
-    /// Take `repository_id`'s jobs out of the queue, as once its runner is
-    /// turned off; the forge keeps them for other runners.
+    /// The forge keeps the jobs for other runners.
     pub async fn forget_job_entries(&self, repository_id: &RepositoryId) -> Result<()> {
         let (records, id) = (self.records.clone(), repository_id.to_owned());
         self.store
@@ -20,8 +18,7 @@ impl Runner {
             .await
     }
 
-    /// Delete `repository`'s job entry `id` if it still waits, leaving its
-    /// `job` to other runners, returning whether it still waited.
+    /// Returns whether it still waited.
     pub async fn pass_over_job(
         &self,
         id: &QueueEntryId,
@@ -44,8 +41,6 @@ impl Runner {
     }
 }
 
-/// Leave `repository`'s job `handle`, whose entry left the queue
-/// unclaimed, to other runners, and remove the space its entry named.
 pub(super) fn pass_over(
     records: &dyn Records,
     tx: &Write<'_>,
@@ -56,15 +51,12 @@ pub(super) fn pass_over(
     remove_job_spaces(records, tx, space)
 }
 
-/// Whether the runner passed `repository`'s job `handle` over, leaving it
-/// to other runners while the forge lists it.
 pub(super) fn passed_over(state: &State, repository: &RepositoryId, handle: &str) -> bool {
     super::passed_over::passed(state, repository, handle)
 }
 
-/// Remove the spaces of jobs that left the queue unclaimed. A claim keeps
-/// the space it took for its job's workspace or runs its job in, which the
-/// claim's own end removes.
+/// A claim keeps the space it took for its job's workspace or runs its job in,
+/// which the claim's own end removes.
 pub(super) fn remove_job_spaces<'a>(
     records: &dyn Records,
     tx: &Write<'_>,

@@ -75,17 +75,11 @@ async fn waiting_jobs_are_read_every_interval_while_none_could_start() {
     assert_eq!(reads(), 1);
 }
 
-/// A fixture whose repository's runner is registered on a forge that lists
-/// the waiting job `h1` of run 1, a push to `main`, with that forge's
-/// server.
 async fn polling_fixture() -> (crate::stand_in::Fixture, shoal_forge::test_support::Server) {
     let fixture = crate::stand_in::Fixture::new("[runner]\nenabled = true\n").await;
     serve_jobs(fixture, &["shoal"]).await
 }
 
-/// A fixture whose repository's runner is registered on a forge that lists
-/// the waiting job `h1` of run 1 on `labels`, a push to `main`, with that
-/// forge's server.
 async fn serve_jobs(
     fixture: crate::stand_in::Fixture,
     labels: &[&str],
@@ -126,8 +120,6 @@ async fn serve_jobs(
     (fixture, server)
 }
 
-/// Set what the fixture's hub answers a report with: no drops, or the
-/// error `away` as when it does not answer.
 fn hub_answers(fixture: &crate::stand_in::Fixture, answers: bool) {
     let answer = match answers {
         true => Ok(Some(Vec::new())),

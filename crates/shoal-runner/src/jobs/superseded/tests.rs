@@ -7,7 +7,6 @@ use shoal_protocol::model::QueuedJob;
 use super::pooled_pull_jobs;
 use crate::daemon::WaitingEntry;
 
-/// The job `handle` of a run for PR `pull`, or of a push without one.
 fn job(handle: &str, pull: Option<u64>) -> QueuedJob {
     let trigger = match pull {
         Some(number) => json!({"pull": {"number": number}}),

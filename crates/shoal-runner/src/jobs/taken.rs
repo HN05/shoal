@@ -1,5 +1,5 @@
-//! The job that a runner registered for one job took, which the forge chose
-//! and its job-started hook reports.
+//! The forge chooses the job a single-job runner takes, and the runner's
+//! job-started hook reports it.
 use super::claimed::records;
 use anyhow::Result;
 use shoal_forge::ci::runner::{RunnerRequests, TookRun, answer_took_run, reported_run, took_run};
@@ -16,9 +16,8 @@ use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon, log};
 
 impl Runner {
-    /// Follow each running job whose runner reported the run of the job it
-    /// took and has no answer yet. One whose report cannot be read or
-    /// answered is tried again on the next pass.
+    /// A job whose report cannot be read or answered is tried again on the next
+    /// pass.
     pub async fn follow_taken_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         for job in self.claimed_jobs().await? {
             let Some(runner) = job.runner_id else {
@@ -47,9 +46,8 @@ impl Runner {
         Ok(())
     }
 
-    /// Record that `runner`, registered for `job` alone, took a job of the run
-    /// `took` names. When its hook holds the job back, move the workspace to
-    /// that run's commit first. Then name the job it took.
+    /// When the runner's hook holds the job back, moves the workspace to that
+    /// run's commit first.
     async fn follow_taken_job(
         &self,
         daemon: &dyn Daemon,
@@ -97,9 +95,8 @@ impl Runner {
         Ok(())
     }
 
-    /// The run with API ID `run` that the runner of `job` took a job of. One
-    /// that cannot be read is still recorded by its URL, so stopping the job
-    /// cancels it.
+    /// A run that cannot be read is still recorded by its URL, so stopping the
+    /// job cancels it.
     async fn taken_run(&self, forge: &ForgeRepo, job: &ClaimedJob, run: RunId) -> Result<JobRun> {
         if run == job.job.job.run {
             return Ok(job.job.run.clone());
@@ -122,9 +119,8 @@ impl Runner {
         Err(error)
     }
 
-    /// The web URL of the run `job`'s runner took a job of: the one it
-    /// reported, which a claim read before the daemon followed the report
-    /// does not name yet, else the claim's.
+    /// A claim read before the daemon followed the report does not name the
+    /// reported run yet.
     pub fn reported_run_url(&self, forge: &ForgeRepo, job: &ClaimedJob) -> ItemRef {
         match reported_run(&self.job_directory(&job.id)) {
             Ok(Some(took)) if took.run != job.job.job.run => forge

@@ -1,6 +1,3 @@
-//! The waiting jobs the forge lists for this machine's labels that its
-//! runner does not run: those in a workspace's containers, where it runs
-//! none. The runner leaves them to other runners and tells the user why.
 use anyhow::Result;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
@@ -16,9 +13,6 @@ use super::{lock, reports::takes_as_matched};
 use crate::Runner;
 
 impl Runner {
-    /// Pass over each job of `waiting` on `forge` that the runner, which
-    /// takes jobs on `labels` beside `runtime`, does not run, and tell the
-    /// user why. Returns the jobs it runs.
     pub(super) async fn hold_back_jobs(
         &self,
         (repository, forge): (&Repository, &ForgeRepo),
@@ -49,8 +43,7 @@ impl Runner {
         Ok(taken)
     }
 
-    /// Tell the user that this machine's runner left `job` to other runners
-    /// for `refusal`, unless it told them of that reason before.
+    /// Tells each reason once.
     async fn tell_held_back(
         &self,
         repository: &Repository,

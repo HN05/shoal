@@ -1,8 +1,6 @@
-//! The images that jobs in their workspace's containers run in. A job's
-//! workspace starts from the seed built in `[setup.seed] image` before Shoal
-//! can see the job's own image, since the forge's listing of waiting jobs
-//! does not name it. Shoal reads the image once the job starts, and tells
-//! the user when its name differs, once per pair of names.
+//! A job's workspace starts from the seed built in `[setup.seed] image` before
+//! Shoal can see the job's own image, since the forge's listing of waiting jobs
+//! does not name it.
 use std::collections::HashSet;
 
 use shoal_daemon_base::alerts::{About, NewAlert};
@@ -12,21 +10,13 @@ use shoal_protocol::{alerts::AlertKind, model::in_workspace_containers};
 use super::{ClaimedJob, claimed, containers::records, lock};
 use crate::{Runner, daemon::Daemon, log};
 
-/// What the runner keeps of the images of jobs in their workspace's
-/// containers.
 #[derive(Default)]
 pub(crate) struct JobImages {
-    /// The workspaces of the running jobs whose image was read.
     read: std::sync::Mutex<HashSet<SpaceId>>,
-    /// The pairs of a repository's seed image and a job's image whose
-    /// difference the user heard of.
     told: std::sync::Mutex<HashSet<(RepositoryId, Option<String>, String)>>,
 }
 
 impl Runner {
-    /// Read the image of each running job in its workspace's containers
-    /// once its container exists, and tell the user of one whose name
-    /// differs from the one its repository's seed builds in.
     pub(super) async fn check_job_images(&self, daemon: &dyn Daemon) {
         let state = self.store.state();
         let claims = claimed::claims(&state);
@@ -63,9 +53,8 @@ impl Runner {
         }
     }
 
-    /// Tell the user when `job` runs in `image`, whose name differs from
-    /// the one its repository's seed builds in, unless they heard of that
-    /// pair of names or the repository builds no seed.
+    /// Tells each pair of names once, and nothing where the repository builds
+    /// no seed.
     async fn compare_job_image(&self, daemon: &dyn Daemon, job: &ClaimedJob, image: String) {
         let config = self.config();
         let settings = daemon
@@ -92,15 +81,10 @@ impl Runner {
     }
 }
 
-/// Whether a job in `image` starts without a seed built in `seed`, the
-/// image `[setup.seed] image` names, by their names in full.
 fn differs(seed: Option<&str>, image: &str) -> bool {
     seed.is_none_or(|seed| canonical_image(seed) != canonical_image(image))
 }
 
-/// What tells the user that the job `name` runs in `image` while the seed
-/// builds in `seed`: its workspace may have started from outputs built in
-/// `seed`, or without the seed where none builds in an image.
 fn mismatch_message(name: &str, seed: Option<&str>, image: &str) -> String {
     let consequence = match seed {
         Some(seed) => format!(
@@ -115,10 +99,9 @@ fn mismatch_message(name: &str, seed: Option<&str>, image: &str) -> String {
     )
 }
 
-/// `name` as its registry names it in full: Docker Hub's images under
-/// `docker.io` and their official ones under `library`, and the tag
-/// `latest` where it names no tag or digest. Docker and Podman list one
-/// image under either form.
+/// Docker Hub's images go under `docker.io` and their official ones under
+/// `library`, with the tag `latest` where the name has no tag or digest. Docker
+/// and Podman list one image under either form.
 fn canonical_image(name: &str) -> String {
     let (named, digest) = match name.split_once('@') {
         Some((named, digest)) => (named, Some(digest)),

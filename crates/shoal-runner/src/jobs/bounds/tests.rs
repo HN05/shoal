@@ -2,7 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// The job `name` of run `run`, carrying `lower_bound`.
 fn job(run: u64, name: &str, lower_bound: Option<u64>) -> QueuedJob {
     let mut job: QueuedJob = serde_json::from_value(json!({
         "job": {"handle": "h", "id": 3, "run": run, "name": name, "labels": ["shoal"]},

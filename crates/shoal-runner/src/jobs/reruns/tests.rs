@@ -1,8 +1,6 @@
 use super::*;
 use crate::stand_in::Fixture;
 
-/// A claimed job of run 7 that carries `lower_bound` and whose claim no
-/// sample saw run.
 fn claimed(lower_bound: Option<u64>) -> ClaimedJob {
     let mut job: shoal_protocol::model::QueuedJob = serde_json::from_value(serde_json::json!({
         "job": {"handle": "h", "id": 3, "run": 7, "name": "rust", "labels": ["shoal"]},

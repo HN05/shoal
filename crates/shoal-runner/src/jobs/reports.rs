@@ -1,7 +1,3 @@
-//! What a machine in a hub tells the hub's pool of a poll of a repository's
-//! waiting jobs: every job the forge lists, with the space of each this
-//! machine queued or claims, as
-//! `docs/design/runner.md#the-hub-pools-the-jobs` says.
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -23,35 +19,27 @@ use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
 use super::lock;
 use crate::{Runner, daemon::Daemon, log};
 
-/// How long a poll waits for the hub to take its report before it queues
-/// its new jobs here, so a hub that stops answering holds no poll up.
+/// A poll queues its new jobs here once this passes, so a hub that stops
+/// answering holds no poll up.
 pub const HUB_WAIT: Duration = Duration::from_secs(3);
 
-/// One poll of a repository's waiting jobs.
 pub(super) struct Poll<'a> {
     pub(super) repository: &'a Repository,
-    /// The forge it read, whose label matching the report keeps.
     pub(super) forge: &'a ForgeRepo,
-    /// The pool's latest revision this machine heard before it began to
-    /// read the forge's list.
+    /// The revision was heard before the poll began to read the forge's list.
     pub(super) heard: Option<HeardRevision>,
-    /// The labels the runner takes jobs on, whose names it asked for.
     pub(super) labels: &'a RunnerLabels,
-    /// The handles the forge listed.
     pub(super) listed: &'a HashSet<String>,
 }
 
-/// Where a poll's new jobs go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reported {
-    /// The hub's pool took the report, and the jobs wait there.
     Pooled,
-    /// In no hub, or one that did not answer, this machine queues them.
+    /// In no hub, or one that did not answer.
     Local,
 }
 
-/// The waiting jobs the polls of this machine reported, by repository and
-/// handle, so a later poll reports them without reading their runs again.
+/// Kept so a later poll reports these jobs without reading their runs again.
 #[derive(Default)]
 pub struct ReportedJobs(std::sync::Mutex<HashMap<(RepositoryId, String), QueuedJob>>);
 
@@ -61,13 +49,10 @@ impl ReportedJobs {
         lock(&self.0).get(&key).cloned()
     }
 
-    /// Whether a poll reported `repository`'s job `handle` before.
     pub(super) fn knows(&self, repository: &RepositoryId, handle: &str) -> bool {
         self.get(repository, handle).is_some()
     }
 
-    /// Every job of `repository` that a poll reported, which the forge
-    /// listed at the last poll.
     pub(super) fn all(&self, repository: &RepositoryId) -> Vec<QueuedJob> {
         (lock(&self.0).iter())
             .filter(|((of, _), _)| of == repository)
@@ -75,7 +60,6 @@ impl ReportedJobs {
             .collect()
     }
 
-    /// The jobs of `waiting` of `repository` that a poll reported before.
     pub(super) fn jobs(&self, repository: &RepositoryId, waiting: &[WaitingJob]) -> Vec<QueuedJob> {
         (waiting.iter())
             .filter_map(|job| self.get(repository, &job.handle))
@@ -89,17 +73,13 @@ impl ReportedJobs {
         }
     }
 
-    /// Forget the jobs of `repository` that `listed` leaves out, which the
-    /// forge no longer lists.
     pub(super) fn keep_listed(&self, repository: &RepositoryId, listed: &HashSet<String>) {
         lock(&self.0).retain(|(of, handle), _| of != repository || listed.contains(handle));
     }
 }
 
 impl Runner {
-    /// Report `poll`, with `fresh`, the listed jobs it read for the first
-    /// time, to the hub's pool, and drop the jobs this machine queued
-    /// itself that another machine claims. Returns where `fresh` goes.
+    /// Drops the jobs this machine queued itself that another machine claims.
     pub(super) async fn report_poll(
         &self,
         daemon: &dyn Daemon,
@@ -140,9 +120,6 @@ impl Runner {
         Reported::Pooled
     }
 
-    /// The report of `poll`: every handle it listed, and each listed job this
-    /// machine knows, linked to the spaces here its run is for now, with the
-    /// space of each it queued or claims.
     async fn job_report(
         &self,
         daemon: &dyn Daemon,
@@ -187,8 +164,6 @@ impl Runner {
         })
     }
 
-    /// `repository`'s jobs this machine queued, waiting or admitted, and
-    /// those it claimed, by handle, each with its space.
     async fn local_jobs(
         &self,
         repository: &RepositoryId,
@@ -218,8 +193,6 @@ impl Runner {
     }
 }
 
-/// The job this machine has in the space `space`, `admitted` there or
-/// waiting; none once the space is gone.
 fn local_job(state: &shoal_store::State, space: &SpaceId, admitted: bool) -> Option<LocalJob> {
     let number = shoal_store::space_records::number_of(state, space)?;
     Some(LocalJob {
@@ -229,7 +202,6 @@ fn local_job(state: &shoal_store::State, space: &SpaceId, admitted: bool) -> Opt
     })
 }
 
-/// `labels` with their names as `forge` matches them against a job's.
 pub(super) fn runner_labels_as_matched(forge: &ForgeRepo, labels: &RunnerLabels) -> RunnerLabels {
     RunnerLabels {
         names: labels_as_matched(forge, &labels.names),
@@ -237,15 +209,13 @@ pub(super) fn runner_labels_as_matched(forge: &ForgeRepo, labels: &RunnerLabels)
     }
 }
 
-/// Whether a runner that takes jobs on `labels` takes one that runs on
-/// `job`, compared as `forge` matches them, such as GitHub whatever their
+/// Labels compare as `forge` matches them, such as GitHub's whatever their
 /// case.
 pub(super) fn takes_as_matched(forge: &ForgeRepo, labels: &RunnerLabels, job: &[String]) -> bool {
     runner_labels_as_matched(forge, labels).take(&labels_as_matched(forge, job))
 }
 
-/// `labels` as `forge` matches runner labels against a job's, so the hub,
-/// which knows no forge, compares them as the forge does.
+/// The hub knows no forge, so it compares the labels as the forge would.
 pub(super) fn labels_as_matched(forge: &ForgeRepo, labels: &[String]) -> Vec<String> {
     labels
         .iter()

@@ -7,8 +7,6 @@ use shoal_protocol::alerts::Alert;
 use super::*;
 use crate::stand_in::{Fixture, runner_program};
 
-/// A Forgejo that registers runner 5 as `u` and deletes it, and the
-/// requests it saw that changed something.
 fn forgejo() -> (Server, Arc<Mutex<Vec<String>>>) {
     let changes = Arc::new(Mutex::new(Vec::new()));
     let seen = changes.clone();
@@ -30,8 +28,6 @@ fn forgejo() -> (Server, Arc<Mutex<Vec<String>>>) {
     (server, changes)
 }
 
-/// The repository of `fixture` on `server`, whose runner program `program`
-/// the runner finds.
 fn on_forge(fixture: &Fixture, server: &Server, program: &str) {
     let url = format!("http://{}/team/repo", server.host);
     fixture.place_on_forge(&url);

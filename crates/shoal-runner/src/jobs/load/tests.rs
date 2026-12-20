@@ -14,14 +14,12 @@ fn queued() -> QueuedJob {
     .unwrap()
 }
 
-/// Record `execution` as one the daemon runs in `workspace`.
 fn record_execution(fixture: &Fixture, execution: &ExecutionId, workspace: &SpaceId) {
     let mut executions = fixture.recorded.executions.lock().unwrap();
     executions.ids.insert(execution.clone());
     executions.spaces.insert(workspace.clone());
 }
 
-/// How long ago the runner of each job that loads the machine started.
 async fn ages(fixture: &Fixture) -> Vec<Duration> {
     let loads = fixture.runner.job_loads(&*fixture.daemon()).await.unwrap();
     loads.into_iter().map(|load| load.age).collect()
@@ -66,7 +64,6 @@ async fn a_job_whose_runner_ended_reserves_nothing_while_its_workspace_remains()
     fixture
         .record_claim("ended", &job, Some(UnixTime::now()), Some(execution))
         .await;
-    // The daemon no longer records the execution that ran its runner.
     assert!(ages(&fixture).await.is_empty());
 
     // A claim whose runner is not recorded counts only while it runs.

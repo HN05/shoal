@@ -1,5 +1,5 @@
-//! Ending a job whose runner keeps running after the forge finished its run,
-//! as when a process a step left holds the runner's output open.
+//! A runner may keep running after the forge finished its run, as when a
+//! process a step left holds the runner's output open.
 use shoal_protocol::agent_ends::EndCause;
 use std::time::Duration;
 
@@ -16,13 +16,11 @@ use shoal_daemon_base::jobs::JobStop;
 /// reports the job's end.
 pub const GRACE: Duration = Duration::from_secs(60);
 
-/// The most stopped processes a job's end lists, so its event fits in a
-/// protocol frame; it counts the rest.
+/// Caps the stopped processes a job's end lists, so its event fits in a
+/// protocol frame. The end counts the rest.
 const LISTED: usize = 20;
 
 impl Runner {
-    /// End `job`, whose runner still runs, once it has outlived the job's
-    /// run on the forge by [`GRACE`], returning whether it did.
     pub async fn end_overrun_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<bool> {
         let Some(run) = self.outlived_run(job).await? else {
             return Ok(false);
@@ -40,10 +38,8 @@ impl Runner {
         Ok(true)
     }
 
-    /// The web URL of the run of `job` once its runner has outlived it by
-    /// [`GRACE`], reading the run on the forge when due. A runner registered
-    /// for one job that has taken none may still take one of another run,
-    /// so it outlives nothing.
+    /// A runner registered for one job that has taken none may still take one
+    /// of another run, so it outlives nothing.
     async fn outlived_run(&self, job: &ClaimedJob) -> Result<Option<String>> {
         if job.runner_id.is_some() && !took_job(&self.job_directory(&job.id)) {
             return Ok(None);
@@ -64,8 +60,6 @@ impl Runner {
     }
 }
 
-/// The event of the job `name` of `run` that Shoal ended for `reason`
-/// after stopping `stopped`.
 pub(super) fn ended_job(
     name: String,
     run: String,

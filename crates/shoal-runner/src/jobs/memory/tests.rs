@@ -8,7 +8,6 @@ use crate::jobs::claimed::records::{self, Claim};
 use crate::stand_in::Fixture;
 use crate::time::UnixTime;
 
-/// Claim a job whose runner the execution `execution` runs, at `peak`.
 async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, SpaceId) {
     let workspace = fixture.record_workspace(execution).await;
     let job: QueuedJob = serde_json::from_value(json!({
@@ -37,7 +36,6 @@ async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, 
     (id, workspace)
 }
 
-/// The peak memory recorded for the claimed job `id`.
 async fn peak(fixture: &Fixture, id: &QueueEntryId) -> i64 {
     let id = id.clone();
     (fixture.runner.store)
@@ -49,7 +47,6 @@ async fn peak(fixture: &Fixture, id: &QueueEntryId) -> i64 {
         .unwrap()
 }
 
-/// The reasons of the job ends logged in `workspace`.
 async fn ends(fixture: &Fixture, workspace: &SpaceId) -> Vec<String> {
     let workspace = workspace.clone();
     (fixture.runner.store)

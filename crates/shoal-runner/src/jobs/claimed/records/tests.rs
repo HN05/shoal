@@ -97,7 +97,6 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             band: None,
         },
     ];
-    // A run of each other cause Shoal stops one for, of the first job.
     let stops = [RunStop::Protection, RunStop::Displaced, RunStop::LongPause];
     let stopped = stops.into_iter().enumerate().map(|(n, stop)| StoredClaim {
         id: format!("job-{}", n + 3).into(),
@@ -205,7 +204,6 @@ fn read_then_ignored() -> Recording {
     recording
 }
 
-/// A job's curve after a sample of it, as a claim keeps it.
 fn sampled() -> Recording {
     let mut recording = Recording::new(CURVE_STEP);
     recording.record(Reading {

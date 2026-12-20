@@ -11,7 +11,6 @@ use shoal_store::{Key, State, Write};
 use super::Registration;
 
 shoal_store::stored_record! {
-    /// A repository's runner registration, which goes with the repository.
     pub(crate) RegistrationKind(StoredRegistration) kind runners {
         const REFERENCES: &'static [Reference<StoredRegistration>] = &[Reference::kind::<RepositoryKind>(
             "repository",
@@ -33,7 +32,6 @@ shoal_store::stored_record! {
 pub(crate) struct StoredRegistration {
     repository_id: RepositoryId,
     forge_repository: String,
-    /// The repository's runner, on a forge that keeps one.
     runner: Option<StoredRunner>,
 }
 
@@ -70,7 +68,6 @@ impl StoredRegistration {
     }
 }
 
-/// Keep `registration` as the runner of the repository `id`.
 pub fn keep(tx: &Write<'_>, id: &RepositoryId, registration: &Registration) -> Result<()> {
     let stored = StoredRegistration::of(id, registration);
     tx.put(&RegistrationWriter::new(), stored);
@@ -82,7 +79,6 @@ pub fn registration(state: &State, id: &RepositoryId) -> Option<Registration> {
     stored.map(StoredRegistration::registration)
 }
 
-/// Whether any repository has a runner registered.
 pub fn any_registered(state: &State) -> bool {
     state.all::<RegistrationKind>().next().is_some()
 }

@@ -1,5 +1,4 @@
-//! What the runner's jobs load the machine with, as admission counts it. A
-//! job whose runner ended adds nothing, however long its workspace remains.
+//! A job whose runner ended adds nothing, however long its workspace remains.
 use std::time::Duration;
 
 use anyhow::Result;
@@ -16,40 +15,27 @@ use shoal_protocol::{
 use crate::{Runner, daemon::Daemon, time::UnixTime};
 use shoal_daemon_base::jobs::JobCost;
 
-/// A job starting or running, as admission counts it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JobLoad {
-    /// The workspace it runs in, once claimed.
     pub space: Option<SpaceId>,
-    /// How long ago its runner started; zero for one still starting, so it holds
-    /// back the next start until it runs.
+    /// Zero for a job still starting, so it holds back the next start until it
+    /// runs.
     pub age: Duration,
-    /// What its runs are expected to use, or a running job is predicted
-    /// to need from now on.
     pub cost: JobCost,
-    /// What a running job is predicted to need, where its curve so far
-    /// matches its key's earlier runs.
     pub prediction: Option<Prediction>,
-    /// What its workspace holds now, as its peaks count it.
     pub memory: Option<u64>,
-    /// What of that its end frees no RAM of: what its workspace holds in
-    /// swap and its active page cache; none where no slice reads it.
+    /// What of `memory` its end frees no RAM of: swap and active page cache.
+    /// None where no slice reads it.
     pub outlasting: Option<u64>,
-    /// The band it ranked in as admission let it start, once claimed.
     pub band: Option<Band>,
 }
 
-/// A job starting or running, as the records hold it.
 struct ActiveJob {
     repository_id: RepositoryId,
-    /// The space it runs in, once claimed.
     space_id: Option<SpaceId>,
-    /// When its runner's execution started.
     launched_at: Option<UnixTime>,
     job: QueuedJob,
-    /// Its claim's entry and its curve so far, once claimed.
     claimed: Option<(QueueEntryId, Curve)>,
-    /// The band its claim keeps.
     band: Option<Band>,
 }
 
@@ -59,8 +45,6 @@ impl Runner {
         Ok(loaded.into_iter().map(|(_, load)| load).collect())
     }
 
-    /// The running jobs, with what each holds and what admission reserves
-    /// for it beyond that.
     pub async fn running_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
         let loaded = self.loaded_jobs(daemon).await?;
         let state = self.store.state();
@@ -91,10 +75,9 @@ impl Runner {
         Ok(loads)
     }
 
-    /// The jobs admitted and not yet claimed, and the claimed jobs whose
-    /// runner's execution is recorded, running or awaiting reattachment, or
-    /// is still to start: under a claim that runs, or, after a restart cut
-    /// one short, once its workspace runs an execution the next pass adopts.
+    /// A claimed job counts while its runner's execution is recorded or is
+    /// still to start: under a claim that runs, or, after a restart cut one
+    /// short, once its workspace runs an execution the next pass adopts.
     async fn starting_or_running_jobs(&self) -> Result<Vec<ActiveJob>> {
         let state = self.store.state();
         let admitted = self.records.queue().admitted_jobs(&state);
@@ -132,9 +115,6 @@ impl Runner {
         Ok(starting.chain(running).collect())
     }
 
-    /// What the claimed `job` is predicted to need from now on, matching
-    /// its curve against its key's earlier runs, whose curves and
-    /// shortfalls the first match reads.
     fn prediction(&self, job: &ActiveJob) -> Option<Prediction> {
         let (id, curve) = job.claimed.as_ref()?;
         let mut forecasts = self.jobs.forecasts.lock().unwrap();
@@ -150,8 +130,6 @@ impl Runner {
         matcher.prediction()
     }
 
-    /// How far the claimed job `id` used more than its prediction said,
-    /// to the end of its final `curve`, none where nothing predicted it.
     pub(super) fn shortfall(&self, id: &QueueEntryId, curve: &Curve) -> Option<u64> {
         let mut forecasts = self.jobs.forecasts.lock().unwrap();
         let matcher = forecasts.get_mut(id)?.as_mut()?;
@@ -159,8 +137,6 @@ impl Runner {
         matcher.shortfall()
     }
 
-    /// Forget the matching of the jobs whose run is kept, or whose claim
-    /// ended without one.
     fn keep_forecasts(&self, state: &shoal_store::State) {
         let unkept: std::collections::HashSet<QueueEntryId> =
             (super::claimed::records::claims(state).into_iter())
@@ -171,8 +147,6 @@ impl Runner {
     }
 }
 
-/// The claimed `job`, whose `load` says what it holds and what admission
-/// counts it at; none for a job still starting.
 fn running_build(
     state: &shoal_store::State,
     job: ActiveJob,
@@ -200,7 +174,6 @@ fn running_build(
     })
 }
 
-/// What the job's workspace `id` holds now, as its peaks count it.
 fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
     let usage = daemon.usage();
     let working_set = shoal_core::process::work_slice::space_working_set(id);
@@ -213,9 +186,7 @@ fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
     )
 }
 
-/// The working set of the scopes the job's work runs in, with what its
-/// containers hold, since they run in the runtime's own; or the latest
-/// usage sample of the workspace, `sampled`, where it runs in none.
+/// Adds the containers' memory, since they run in the runtime's own scopes.
 fn held_memory(
     working_set: Option<u64>,
     sampled: Option<u64>,
@@ -227,8 +198,6 @@ fn held_memory(
     }
 }
 
-/// What of what the workspace `id` holds its end frees no RAM of, none
-/// where no slice reads it.
 fn workspace_outlasting(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
     let scopes = shoal_core::process::work_slice::space_outlasting(id);
     let containers = daemon.usage().workspace_containers(id);
@@ -238,9 +207,6 @@ fn workspace_outlasting(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
     )
 }
 
-/// What of its scopes' working set their end frees no RAM of, with what of
-/// its containers' memory their removal frees none of: what they swapped
-/// out and their active page cache.
 fn outlasting(scopes: Option<u64>, containers: Option<u64>) -> Option<u64> {
     scopes.map(|scopes| scopes.saturating_add(containers.unwrap_or_default()))
 }

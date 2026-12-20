@@ -1,5 +1,3 @@
-//! What each repository's CI jobs use, and what admission expects a run of a
-//! job to use.
 use std::time::Duration;
 
 use anyhow::Result;
@@ -24,13 +22,10 @@ use crate::{
     time::UnixTime,
 };
 
-/// The step of a job's curve, which reads the workspace usage samples
-/// taken every 10 seconds.
+/// Matches the interval of the workspace usage samples.
 pub(crate) const CURVE_STEP: Duration = Duration::from_secs(10);
 
 impl Runner {
-    /// Add each claimed job's workspace's latest usage sample to the job's
-    /// peak memory and curve.
     pub async fn sample_job_usage(&self, daemon: &dyn Daemon) -> Result<()> {
         for job in self.claimed_jobs().await? {
             let Some(sample) = daemon.usage().workspace_sample(&job.space_id) else {
@@ -45,7 +40,6 @@ impl Runner {
         Ok(())
     }
 
-    /// Raise the peak memory of the claimed job `id` to `memory` bytes.
     pub(super) async fn raise_job_peak(&self, id: &QueueEntryId, memory: u64) -> Result<()> {
         let id = id.clone();
         self.store
@@ -57,9 +51,8 @@ impl Runner {
             .await
     }
 
-    /// Record that `cause` cut the run of the claimed job `id` short, so
-    /// its estimate counts it above its peak where it passed the estimate
-    /// and leaves it out otherwise.
+    /// The job's estimate counts the run above its peak where the run passed
+    /// the estimate, and leaves the run out otherwise.
     pub(super) async fn mark_job_cut_short(&self, id: &QueueEntryId, cause: JobStop) -> Result<()> {
         let (id, stop) = (id.clone(), RunStop::of_job(cause));
         self.store
@@ -67,8 +60,7 @@ impl Runner {
             .await
     }
 
-    /// Record that the kernel's OOM killer killed a process of the claimed
-    /// job `id`, so its estimate counts it above its peak.
+    /// The job's estimate counts the run above its peak.
     pub(super) async fn mark_job_oom_killed(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
@@ -76,9 +68,8 @@ impl Runner {
             .await
     }
 
-    /// Keep what the ended `job` used as the latest run of its job. Nothing is
-    /// kept when no sample saw it run, or when a removal tried again kept it
-    /// already.
+    /// Keeps nothing when no sample saw the run, or when a removal tried again
+    /// kept it already.
     pub async fn record_job_usage(&self, job: &ClaimedJob) -> Result<()> {
         let (id, repository, queued) = (job.id.clone(), job.repository_id.clone(), job.job.clone());
         let key = RunKey::ci_job(&queued);
@@ -111,15 +102,13 @@ impl Runner {
             .await
     }
 
-    /// Whether a sample saw the claimed job `id` run and no run of it is
-    /// kept or discarded yet.
     pub(super) async fn job_usage_unkept(&self, id: &QueueEntryId) -> Result<bool> {
         let claim = records::get(&self.store.state(), id);
         Ok(claim.is_some_and(|claim| usage_unkept(&claim)))
     }
 
-    /// Keep no run of the claimed job `id` for its job's cost, as for one
-    /// whose runner never took it and so used nothing a run does.
+    /// Used for a job whose runner never took it, which used nothing a run
+    /// does.
     pub(super) async fn discard_job_usage(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
@@ -127,10 +116,9 @@ impl Runner {
             .await
     }
 
-    /// The bytes the claimed `job` needs at least as protection stops its
-    /// run now, as its runs here, its run's peak so far, the room an idle
-    /// machine let it use and the lower bound it carries tell; none where
-    /// nothing says it needs more than it reached.
+    /// Reads its runs here, its run's peak so far, the room an idle machine let
+    /// it use and the lower bound it carries. None where nothing says it needs
+    /// more than it reached.
     pub(super) async fn lower_bound_at_stop(&self, job: &ClaimedJob) -> Result<Option<u64>> {
         let state = self.store.state();
         let claim = records::get(&state, &job.id);
@@ -147,9 +135,6 @@ impl Runner {
         })
     }
 
-    /// What a run of `job` in `repository_id` is expected to use, none
-    /// while its estimate is unknown, with what its runs say of its jobs
-    /// where it runs under a jobserver.
     pub async fn job_cost(&self, repository_id: &RepositoryId, job: &QueuedJob) -> Result<JobCost> {
         let state = self.store.state();
         let estimate = expected_job_memory(&state, repository_id, job);
@@ -170,10 +155,8 @@ impl Runner {
     }
 }
 
-/// Raise `claim`'s peak to the memory `sample`, a usage sample of its
-/// workspace, shows, and add the sample to its curve with the jobs and
-/// fifo use its jobserver's `tokens` show, unless the claim took it, or a
-/// later one, before: the runner's passes do not wait for the next sample.
+/// Skips a sample the claim took before, or an earlier one: the runner's passes
+/// do not wait for the next sample.
 fn add_sample(claim: &mut Claim, sample: WorkspaceSample, tokens: Option<Tokens>) {
     let WorkspaceSample {
         usage,
@@ -196,23 +179,17 @@ fn add_sample(claim: &mut Claim, sample: WorkspaceSample, tokens: Option<Tokens>
     });
 }
 
-/// Whether a sample saw `claim` run and no run of it is kept or discarded
-/// yet.
 fn usage_unkept(claim: &Claim) -> bool {
     !claim.usage_recorded && claim.peak_memory.is_some()
 }
 
-/// How admission counted a job's run.
 #[derive(Debug, Clone, Copy, Default)]
 struct Counted {
     /// The bytes admission counted the run at, or the less it may use.
     estimate: Option<u64>,
-    /// The most bytes the run used beyond its prediction.
     shortfall: Option<u64>,
 }
 
-/// What `claim`, which ended at `now` and was `counted`, used, unless no
-/// sample saw it run or it is kept already.
 fn ended_run(claim: &Claim, now: UnixTime, counted: Counted) -> Option<RunUsage> {
     if !usage_unkept(claim) {
         return None;

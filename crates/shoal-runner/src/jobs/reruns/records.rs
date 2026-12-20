@@ -9,7 +9,6 @@ use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// A job Shoal stopped, which waits to rerun while its repository stays.
     pub(crate) StoppedJobKind(StoredJob) kind ci_job_reruns {
         const REFERENCES: &'static [Reference<StoredJob>] = &[Reference::kind::<RepositoryKind>(
             "repository",
@@ -48,7 +47,6 @@ pub(crate) struct StoredJob {
     handle: Option<String>,
 }
 
-/// A job Shoal ended, waiting to rerun.
 pub struct StoppedJob {
     pub run: ItemRef,
     pub id: JobId,
@@ -56,12 +54,12 @@ pub struct StoppedJob {
     pub name: String,
     pub repository_id: RepositoryId,
     pub stopped_at: UnixTime,
-    /// What cut it off, which its rerun tells the user; none for a stop of
-    /// load protection's.
+    /// The job's rerun tells the user what cut it off. None for a stop of load
+    /// protection's.
     pub cut_off_by: Option<String>,
 }
 
-/// Keep `job` to rerun, in place of an earlier stop of the same job.
+/// Replaces an earlier stop of the same job.
 pub fn keep(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
     let stored = StoredJob {
         run: job.run.clone(),
@@ -89,7 +87,6 @@ pub fn stopped(state: &State) -> Vec<StoppedJob> {
     jobs.collect()
 }
 
-/// Whether a job of `repository` waits to rerun.
 pub fn reruns_in(state: &State, repository: &RepositoryId) -> bool {
     let key = Key::new(repository.as_str());
     state

@@ -1,4 +1,3 @@
-//! The runner's background passes.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -7,7 +6,6 @@ use tokio::time::Instant;
 use super::INTERVAL;
 use crate::{Runner, daemon::Daemon, log};
 
-/// How often the forge's waiting jobs are read while one could start.
 const POLL_INTERVAL: Duration = Duration::from_secs(10);
 
 pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
@@ -32,8 +30,6 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// Reconcile the runners when a setting changed or they are due, then run
-/// one pass.
 async fn reconcile_and_pass(
     runner: &Arc<Runner>,
     daemon: &Arc<dyn Daemon>,
@@ -66,8 +62,7 @@ async fn pass(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
     runner.poll_waiting_jobs(&**daemon).await
 }
 
-/// Claim each admitted job no claim runs for yet, each in a task of its own
-/// that a daemon update waits for, and wake admission once it ends.
+/// A daemon update waits for each claim's task.
 async fn claim_admitted_jobs(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
     for entry in runner.admitted_jobs(&**daemon).await? {
         let Some(claiming) = runner.begin_claim(&entry.id).await? else {

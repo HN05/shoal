@@ -1,5 +1,3 @@
-//! The runner each repository with `runner.enabled` registers on its forge.
-//! On a forge whose runners each take one job, it keeps no runner.
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -15,25 +13,19 @@ use shoal_protocol::{alerts::AlertKind, model::Repository};
 
 use crate::{Runner, daemon::Daemon};
 
-/// A repository's runner as the daemon keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registration {
-    /// The web URL of the forge repository it serves.
     pub forge_repository: String,
-    /// The repository's runner, on a forge that keeps one.
+    /// None on a forge whose runners each take one job.
     pub runner: Option<RegisteredRunner>,
 }
 
-/// What a repository's runner needs on its forge.
 #[derive(Debug, PartialEq, Eq)]
 enum RunnerChange {
     Register,
     Delete(Registration),
 }
 
-/// What the runner of a repository with `runner.enabled` set to `enabled`
-/// needs, as `registered` it is, when `due` says one that failed to change
-/// may be tried again.
 fn runner_change(
     enabled: bool,
     registered: Option<Registration>,
@@ -47,9 +39,8 @@ fn runner_change(
 }
 
 impl Runner {
-    /// Register a runner for each repository that has `runner.enabled` on
-    /// and none, and delete the runner of each that turned it off. A failure
-    /// leaves that repository for the next pass and tells the user once.
+    /// A failure leaves that repository for the next pass and tells the user
+    /// once.
     pub async fn reconcile_runners(&self, daemon: &dyn Daemon) -> Result<()> {
         let config = self.config();
         for repository in daemon.repositories().repositories().await? {
@@ -89,9 +80,8 @@ impl Runner {
         Ok(())
     }
 
-    /// Delete `repository`'s runner on the forge before the repository goes;
-    /// a forge that cannot be reached leaves the runner there, which the
-    /// user is told to delete.
+    /// A forge that cannot be reached leaves the runner there, which the user
+    /// is told to delete.
     pub async fn delete_runner_of_removed(&self, repository: &Repository) -> Result<()> {
         let Some(registration) = self.runner_registration(&repository.id).await? else {
             return Ok(());
@@ -114,9 +104,6 @@ impl Runner {
         Ok(records::registration(&self.store.state(), repository_id))
     }
 
-    /// The forge of `repository`'s checkout, refused unless this machine
-    /// can run its jobs as `account`: the forge supports it and its runner
-    /// program is on the daemon's `PATH`.
     async fn runner_forge(&self, repository: &Repository, account: &Account) -> Result<ForgeRepo> {
         let forge = self.forges.checkout_forge(repository).await?;
         self.runner_program(&forge)?;
@@ -124,8 +111,6 @@ impl Runner {
         Ok(forge)
     }
 
-    /// Where `forge`'s runner program is on the daemon's `PATH`, which each
-    /// job's command inherits.
     pub fn runner_program(&self, forge: &ForgeRepo) -> Result<PathBuf> {
         let program = forge.runner_program()?;
         let path = self.jobs.search_path();
@@ -133,8 +118,7 @@ impl Runner {
             .with_context(|| format!("{program} is not on the daemon's PATH; install it"))
     }
 
-    /// Register a runner for `repository` unless it is being removed, under
-    /// the registry claim removal holds, so removal, which deletes the
+    /// Holds the registry claim removal holds, so removal, which deletes the
     /// runner, never misses one registered meanwhile.
     async fn register_runner_unless_removed(
         &self,
@@ -189,8 +173,6 @@ impl Runner {
             .await
     }
 
-    /// Delete `registration`, `repository`'s runner, on the forge it serves
-    /// and forget it.
     async fn delete_runner(
         &self,
         repository: &Repository,

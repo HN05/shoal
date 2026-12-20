@@ -13,7 +13,6 @@ fn queued(workflow: &str, name: &str) -> QueuedJob {
     .unwrap()
 }
 
-/// A claimed run `n` of `job` whose workspace reached `memory` at its peak.
 async fn claimed(fixture: &Fixture, n: usize, job: &QueuedJob, memory: i64) -> ClaimedJob {
     let workspace = fixture.record_workspace(&format!("ci-{n}")).await;
     let claimed = ClaimedJob {
@@ -37,8 +36,6 @@ async fn claimed(fixture: &Fixture, n: usize, job: &QueuedJob, memory: i64) -> C
 
 const GIB: i64 = 1 << 30;
 
-/// Record that runs of `job` ended with the peaks `memory`, the last one
-/// latest, numbering them from `first`.
 async fn end_runs(fixture: &Fixture, first: usize, job: &QueuedJob, memory: &[i64]) {
     for (n, memory) in memory.iter().enumerate() {
         let claimed = claimed(fixture, first + n, job, *memory).await;
@@ -107,8 +104,6 @@ async fn a_run_cut_short_within_the_cost_leaves_it_and_one_past_it_raises_it() {
     assert!(raised > Some(14 << 30), "{raised:?}");
 }
 
-/// A claim at second 100 of a job whose workspace reached `peak` bytes,
-/// launched at `launched`.
 fn claim(peak: Option<u64>, launched: Option<i64>) -> Claim {
     let job = ClaimedJob {
         id: "job".into(),
@@ -187,9 +182,6 @@ fn a_run_no_sample_saw_or_one_kept_already_keeps_nothing() {
     assert!(ended_run(&kept, now, Counted::default()).is_none());
 }
 
-/// A sample, read `seconds` after the epoch, of a workspace holding
-/// `memory` bytes, using `cpu_percent` and running `program` in each
-/// process.
 fn sample(seconds: i64, memory: u64, cpu_percent: Option<f64>, program: &str) -> WorkspaceSample {
     let usage = WorkspaceUsage {
         cpu_percent,

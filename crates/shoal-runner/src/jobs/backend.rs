@@ -1,5 +1,3 @@
-//! Which backend runs a claimed job's steps: containers for a job that asks
-//! for them, the host for every other.
 use anyhow::{Context, Result};
 use shoal_core::config::{Runner as RunnerSettings, repo::CONTAINER_LABEL};
 use shoal_daemon_base::containers::{
@@ -13,30 +11,23 @@ use shoal_protocol::model::{RunnerLabels, WORKSPACE_LABEL, in_workspace_containe
 
 use crate::{Runner, daemon::Daemon};
 
-/// Where a claimed job's steps run.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Backend {
     Host,
-    /// In containers of the runtime whose API `docker_host` names.
-    Container {
-        docker_host: String,
-        reach: Reach,
-    },
+    Container { docker_host: String, reach: Reach },
 }
 
-/// What of the host a job's containers reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reach {
-    /// Nothing: the job runs as on any other Docker runner.
+    /// The job's containers reach nothing of the host, as on any other Docker
+    /// runner.
     Nothing,
     /// The job's workspace, its repository's caches and its `TMPDIR`.
     Workspace,
 }
 
 impl Backend {
-    /// Whether the job runs in a workspace from the seed: every job but one
-    /// whose steps run in containers that reach nothing of the host, which
-    /// check out their own code.
+    /// Containers that reach nothing of the host check out their own code.
     pub(super) fn needs_worktree(&self) -> bool {
         !matches!(
             self,
@@ -48,8 +39,7 @@ impl Backend {
     }
 }
 
-/// Whether the runner `settings` configure, of `labels` on `forge`, takes a
-/// job that asks for a workspace's containers, `[shoal, docker]`. A runner
+/// A job asks for a workspace's containers with `[shoal, docker]`. A runner
 /// whose `runner.enabled` is off takes none, whatever registration the forge
 /// still keeps.
 fn takes_workspace_container_jobs(
@@ -61,8 +51,6 @@ fn takes_workspace_container_jobs(
     settings.enabled && super::reports::takes_as_matched(forge, labels, &job)
 }
 
-/// The backend of a job that runs on `labels`, on a machine of `os` whose
-/// container runtime is `runtime`, if any.
 pub(super) fn job_backend(
     labels: &[String],
     os: &str,
@@ -88,10 +76,7 @@ pub(super) fn job_backend(
 }
 
 impl Runner {
-    /// Whether this machine's runner runs the jobs of `repository` that ask
-    /// for a workspace's containers: the repository's runner is enabled and
-    /// registered, and its labels on this machine, with its forge and
-    /// runtime, take such a job. A lookup that fails leaves it unanswered.
+    /// A lookup that fails leaves it unanswered.
     pub async fn runs_workspace_containers(
         &self,
         daemon: &dyn Daemon,
@@ -135,8 +120,6 @@ impl Runner {
         daemon.job_containers().job_runtime_answer().await
     }
 
-    /// The runtime that runs `forge`'s container jobs here, none where its
-    /// runner runs none or no runtime serves its API.
     pub(super) async fn job_runtime(
         &self,
         daemon: &dyn Daemon,

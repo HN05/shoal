@@ -20,8 +20,7 @@ pub(crate) mod records;
 use records::ContainerJob;
 
 impl Runner {
-    /// Record that the job in `space` runs its containers on the API at
-    /// `docker_host`, before it starts them.
+    /// Records the job's `docker_host` before the job starts its containers.
     pub(super) async fn record_container_job(
         &self,
         space: &SpaceId,
@@ -35,9 +34,8 @@ impl Runner {
         self.put_container_job(job).await
     }
 
-    /// Add `created`, which the runtime of the job in `space` is about to
-    /// create, to what removing the job's containers deletes. Only a job
-    /// recorded as running in containers creates anything.
+    /// Only a job recorded as running in containers creates anything, so this
+    /// records nothing for another.
     pub async fn record_created_job_containers(
         &self,
         space: &SpaceId,
@@ -49,9 +47,7 @@ impl Runner {
         self.put_container_job(recorded.removing(created)).await
     }
 
-    /// Remove the containers of `job`, whose runner a stop just ended, with
-    /// their volumes and networks, logging a failure. Its record stays for
-    /// its end, which tries again.
+    /// The job's record stays for its end, which tries again.
     pub(super) async fn remove_stopped_job_containers(
         &self,
         daemon: &dyn Daemon,
@@ -75,8 +71,6 @@ impl Runner {
         self.put_container_job(removed).await
     }
 
-    /// Remove the containers of the ended `job`, and forget it once they
-    /// are gone.
     pub(super) async fn finish_job_containers(
         &self,
         daemon: &dyn Daemon,
@@ -89,9 +83,7 @@ impl Runner {
         self.finish_containers(daemon, &recorded).await
     }
 
-    /// Remove the containers of every job no claim holds, logging each
-    /// failure, which the next pass retries: those a recorded removal left,
-    /// and those a runtime lists for a job no record names.
+    /// The next pass retries each failure.
     pub(super) async fn sweep_job_containers(&self, daemon: &dyn Daemon) {
         for job in self.unclaimed_container_jobs(daemon).await {
             log!(
@@ -107,7 +99,6 @@ impl Runner {
         }
     }
 
-    /// The container jobs no claim holds.
     async fn unclaimed_container_jobs(&self, daemon: &dyn Daemon) -> Vec<ContainerJob> {
         // List before reading the claims and records: a job's claim and
         // record come before its containers start, so a job listed here
@@ -118,16 +109,13 @@ impl Runner {
         unclaimed(records::all(&state), listed, &claimed)
     }
 
-    /// Finish the removal of `job`'s containers, from its record as it
-    /// stands once no other removal of them runs.
     async fn finish_unclaimed(&self, daemon: &dyn Daemon, job: ContainerJob) -> Result<()> {
         let _removing = self.claim_removal(&job.space).await?;
         let job = records::get(&self.store.state(), &job.space).unwrap_or(job);
         self.finish_containers(daemon, &job).await
     }
 
-    /// Wait until no other removal of the containers of the job in `space`
-    /// runs, and keep them from starting until the claim drops.
+    /// Keeps the containers from starting until the claim drops.
     async fn claim_removal(&self, space: &SpaceId) -> Result<Claim> {
         let wanted = Wanted::exclusive(ClaimKind::JobContainers, [space]);
         self.claims.take(wanted).await
@@ -145,16 +133,13 @@ impl Runner {
         self.store.write(move |tx| records::put(tx, &job)).await
     }
 
-    /// The APIs recorded jobs started containers on, those of running
-    /// jobs apart.
     pub fn container_job_hosts(&self) -> JobContainerHosts {
         let state = self.store.state();
         let claimed = super::claimed::records::spaces(&state).cloned().collect();
         container_hosts(records::all(&state), &claimed)
     }
 
-    /// Remove what the runtime of `job` lists of its containers, and what a
-    /// removal cut short left, recording that before deleting any of it.
+    /// Records what it removes before deleting any of it.
     async fn remove_containers(&self, daemon: &dyn Daemon, job: &ContainerJob) -> Result<()> {
         let containers = daemon.job_containers();
         let listed = containers
@@ -175,9 +160,6 @@ impl Runner {
     }
 }
 
-/// The APIs of `recorded` jobs: running those of the jobs a space of
-/// `claimed` runs, ended those that only jobs no claim holds name, whose
-/// removal failed and whose containers may still run.
 fn container_hosts(recorded: Vec<ContainerJob>, claimed: &HashSet<SpaceId>) -> JobContainerHosts {
     let (running, ended): (Vec<_>, Vec<_>) =
         (recorded.into_iter()).partition(|job| claimed.contains(&job.space));
@@ -189,9 +171,6 @@ fn container_hosts(recorded: Vec<ContainerJob>, claimed: &HashSet<SpaceId>) -> J
     JobContainerHosts { running, ended }
 }
 
-/// The jobs whose containers the sweep removes: those of `recorded` that no
-/// space of `claimed` runs, and those of `listed` that none runs and no
-/// record names, on the API that lists them.
 fn unclaimed(
     recorded: Vec<ContainerJob>,
     listed: Vec<(String, SpaceId)>,

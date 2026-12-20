@@ -1,5 +1,4 @@
-//! The runners a forge registers for one job each. Such a runner takes any
-//! job its labels match, not only the claimed one.
+//! Such a runner takes any job its labels match, not only the claimed one.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::{path::PathBuf, time::Duration};
 
@@ -21,16 +20,12 @@ impl Runner {
         self.paths.state.join("runner").join(id)
     }
 
-    /// The directory of the job claimed in the space `id`, if a claim
-    /// names it.
     pub fn claimed_job_directory(&self, id: &SpaceId) -> Option<PathBuf> {
         let claims = super::claimed::claims(&self.store.state());
         let claim = claims.into_iter().find(|claim| claim.space_id == *id)?;
         Some(self.job_directory(&claim.id))
     }
 
-    /// Keep `runner`, registered for the claimed job `id` alone, with its
-    /// claim.
     pub async fn record_job_runner(&self, id: &QueueEntryId, runner: RunnerId) -> Result<()> {
         let id = id.to_owned();
         self.store
@@ -48,9 +43,8 @@ impl Runner {
             .await
     }
 
-    /// Delete each single-job runner that waited for a job, took none and has
-    /// none left to take, so it exits and its workspace goes. One that cannot
-    /// be checked is checked again on the next pass.
+    /// Deleting such a runner makes it exit, and its workspace goes. A runner
+    /// that cannot be checked is checked again on the next pass.
     pub async fn release_idle_runners(&self) -> Result<()> {
         let now = UnixTime::now();
         for job in self.claimed_jobs().await? {
@@ -69,8 +63,6 @@ impl Runner {
     }
 }
 
-/// Delete `runner`, registered for `job` alone, when it runs nothing and the
-/// forge lists no job waiting for the labels it was registered with.
 async fn release_if_idle(forges: &ForgeAccess, job: &ClaimedJob, runner: RunnerId) -> Result<()> {
     let forge = forges.item_forge(&job.job.run.url).await?;
     let account = forges.user_account();

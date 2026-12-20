@@ -1,5 +1,3 @@
-//! Passing over the jobs of a PR whose head moved past their run's commit,
-//! and cancelling that run.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -22,8 +20,6 @@ use crate::{
 };
 
 impl Runner {
-    /// Whether `run`, of the job of the entry `name`, is for a PR that moved
-    /// past its commit, cancelling the run when it is.
     pub async fn cancel_if_superseded(
         &self,
         daemon: &dyn Daemon,
@@ -41,10 +37,8 @@ impl Runner {
         Ok(true)
     }
 
-    /// Cancel the runs of `repository_id`'s queued PR jobs whose PR moved
-    /// past their commit, and pass the jobs over, and cancel those of the
-    /// jobs a poll reported to the hub's pool, which wait there. A PR whose
-    /// head cannot be read keeps its jobs queued until the next poll.
+    /// A PR whose head cannot be read keeps its jobs queued until the next
+    /// poll.
     pub async fn pass_over_superseded_jobs(
         &self,
         daemon: &dyn Daemon,
@@ -73,9 +67,8 @@ impl Runner {
         Ok(())
     }
 
-    /// Cancel the run of each of the superseded jobs `pooled`, which wait in
-    /// the hub's pool, once. The forge then lists them no more, so the pool
-    /// removes them at the next report.
+    /// The forge then lists them no more, so the pool removes them at the next
+    /// report.
     async fn cancel_superseded_pooled(
         &self,
         daemon: &dyn Daemon,
@@ -91,8 +84,6 @@ impl Runner {
         }
     }
 
-    /// `repository_id`'s job entries waiting for admission whose runs are
-    /// for a PR, by PR.
     async fn waiting_pull_jobs(
         &self,
         repository_id: &RepositoryId,
@@ -108,11 +99,9 @@ impl Runner {
         Ok(by_pull)
     }
 
-    /// Cancel the run of each of the superseded `entries` of
-    /// `repository_id` once, and pass each over while it still waits for
-    /// admission; one admitted since is left to its claim, which checks it
-    /// again. Passing a job over keeps one whose run the forge did not
-    /// cancel from joining the queue again.
+    /// A job admitted since is left to its claim, which checks it again.
+    /// Passing a job over keeps one whose run the forge did not cancel from
+    /// joining the queue again.
     async fn pass_over_superseded(
         &self,
         daemon: &dyn Daemon,
@@ -131,8 +120,7 @@ impl Runner {
         Ok(())
     }
 
-    /// Cancel the superseded `run` of the job of the entry `name` unless it
-    /// finished. A cancel that fails tells the user.
+    /// A cancel that fails tells the user.
     async fn cancel_superseded(
         &self,
         daemon: &dyn Daemon,
@@ -159,8 +147,6 @@ impl Runner {
     }
 }
 
-/// The jobs of `reported`, which a poll reported to the hub's pool, whose
-/// runs are for a PR, by PR, but those `waiting` holds here.
 fn pooled_pull_jobs(
     reported: Vec<QueuedJob>,
     waiting: &BTreeMap<PullNumber, Vec<WaitingEntry>>,
@@ -180,8 +166,6 @@ fn pooled_pull_jobs(
     by_pull
 }
 
-/// The head of PR `number`, whose jobs wait, or `None`, logged, when it
-/// cannot be read.
 async fn waiting_pull_head(
     forges: &ForgeAccess,
     forge: &ForgeRepo,

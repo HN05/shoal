@@ -1,6 +1,4 @@
-//! Claimed jobs whose runner never takes them, which the waiting-jobs poll
-//! stops. Such a runner keeps no run for its job's cost: it used nothing a
-//! run does.
+//! Such a runner keeps no run for its job's cost: it used nothing a run does.
 use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 
@@ -13,17 +11,13 @@ use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon, log};
 use shoal_daemon_base::jobs::JobStop;
 
-/// Whether `job` runs a runner, which may have taken it, though the forge
-/// no longer lists it among `listed` and has not said it took it.
 fn awaits_taker(job: &ClaimedJob, listed: &HashSet<String>) -> bool {
     job.execution_id.is_some() && !listed.contains(&job.job.job.handle) && !job.taken
 }
 
 impl Runner {
-    /// Stop the runner of each running job of `repository_id` that `forge`
-    /// no longer lists among the `listed` handles and that a runner other
-    /// than `ours` took, or none. A job whose taker cannot be read, or
-    /// whose runner cannot be stopped, is checked again on the next poll.
+    /// A job whose taker cannot be read, or whose runner cannot be stopped, is
+    /// checked again on the next poll.
     pub(super) async fn end_untaken_jobs(
         &self,
         daemon: &dyn Daemon,
@@ -49,8 +43,7 @@ impl Runner {
         Ok(())
     }
 
-    /// Whether the forge says a runner other than `ours` took `job`, or
-    /// none will, recording one `ours` took.
+    /// Records a take by `ours`.
     async fn taken_elsewhere(
         &self,
         forge: &ForgeRepo,
@@ -68,8 +61,6 @@ impl Runner {
         })
     }
 
-    /// Stop the runner of `job`, which never took it, keeping no run of it
-    /// for its job's cost.
     async fn end_untaken_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
         self.discard_job_usage(&job.id).await?;
         daemon
@@ -80,8 +71,8 @@ impl Runner {
         Ok(())
     }
 
-    /// Keep what the ended `job` used as a run of its job, unless its runner
-    /// never took it, as one that found its job taken already and exited.
+    /// Keeps nothing when its runner never took it, as one that found its job
+    /// taken already and exited.
     pub(super) async fn keep_job_usage(&self, job: &ClaimedJob) -> Result<()> {
         if !self.job_usage_unkept(&job.id).await? {
             return Ok(());
@@ -93,11 +84,11 @@ impl Runner {
         }
     }
 
-    /// Whether the runner of the ended `job` took a job: one registered for
-    /// one job by its hook's report, one that claimed its job by handle by
-    /// the forge's word that this machine's runner took it. One the forge
-    /// cannot be asked about counts as having taken none, as does one that
-    /// ended before the forge names it, having run nothing of the job.
+    /// A runner registered for one job took one by its hook's report, and one
+    /// that claimed its job by handle by the forge's word that this machine's
+    /// runner took it. One the forge cannot be asked about counts as having
+    /// taken none, as does one that ended before the forge names it, having run
+    /// nothing of the job.
     async fn runner_took_job(&self, job: &ClaimedJob) -> bool {
         if job.runner_id.is_some() {
             return took_job(&self.job_directory(&job.id));
@@ -111,8 +102,6 @@ impl Runner {
         })
     }
 
-    /// Whether the forge names the repository's runner as the one that took
-    /// `job`.
     async fn taken_by_ours(&self, job: &ClaimedJob) -> Result<bool> {
         let registration = (self.runner_registration(&job.repository_id).await?)
             .context("the repository's runner is no longer registered")?;

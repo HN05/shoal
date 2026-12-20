@@ -1,5 +1,5 @@
-//! Cancelling a claimed job's run on the forge before its runner stops, since
-//! a job ends only on the forge's word.
+//! A job ends only on the forge's word, so a stop cancels the job's run there
+//! before its runner stops.
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -17,9 +17,7 @@ use crate::{Runner, daemon::Daemon, log};
 use shoal_daemon_base::jobs::JobStop;
 
 impl Runner {
-    /// Cancel on the forge the run of the job in the space `selector`
-    /// names, as `cause` stops it. Returns the run's URL, or `None` when the
-    /// space runs no job.
+    /// Returns the run's URL, or `None` when the space runs no job.
     pub async fn cancel_job_in(
         &self,
         daemon: &dyn Daemon,
@@ -33,10 +31,8 @@ impl Runner {
         Ok(Some(self.cancel_for_stop(&job, cause).await?.to_string()))
     }
 
-    /// Cancel on the forge the run of a job still running in the space
-    /// `space_id` before `cause` has the daemon stop its runner, returning
-    /// whether the space holds a job; a forge that refuses is told to the
-    /// user, and the run times out there.
+    /// Returns whether the space holds a job. A forge that refuses is told to
+    /// the user, and the run times out there.
     pub async fn cancel_job_before_stopping(
         &self,
         daemon: &dyn Daemon,
@@ -61,9 +57,7 @@ impl Runner {
         true
     }
 
-    /// Cancel on the forge the job the execution of `caller` runs, if it
-    /// runs one, to rerun, before `signal`, which ends its session, has its
-    /// wrapper stop the runner. Another execution in the job's workspace,
+    /// Cancels the run to rerun it. Another execution in the job's workspace,
     /// such as a step's command, cancels nothing.
     pub async fn cancel_job_for_signal(
         &self,
@@ -89,15 +83,13 @@ impl Runner {
         Ok(())
     }
 
-    /// Whether the space `space_id` runs a claimed job, whose runner's
-    /// wrapper reports the signal that ends its session.
     pub async fn runs_job(&self, space_id: &SpaceId) -> bool {
         self.space_claim(space_id)
             .await
             .is_ok_and(|job| job.is_some())
     }
 
-    /// The spaces of the claimed jobs, none when they cannot be read.
+    /// Empty when the claims cannot be read.
     pub async fn job_spaces(&self) -> HashSet<SpaceId> {
         match self.claimed_jobs().await {
             Ok(jobs) => jobs.into_iter().map(|job| job.space_id).collect(),
@@ -108,7 +100,6 @@ impl Runner {
         }
     }
 
-    /// Tell the user that stopping `job` could not cancel its run.
     async fn notify_cancel_failed(&self, job: &ClaimedJob, error: &anyhow::Error) {
         let message = format!(
             "Stopping CI job {} could not cancel {} on the forge, where it times out: {error:#}",
@@ -124,9 +115,6 @@ impl Runner {
             .find(|job| job.space_id == *space_id))
     }
 
-    /// Cancel `job`'s run as `cause` stops its runner, cutting it short,
-    /// recording in Shoal's log what stopped it and whether the run was
-    /// cancelled, returning the cancelled run's URL.
     async fn cancel_for_stop(&self, job: &ClaimedJob, cause: JobStop) -> Result<ItemRef> {
         self.mark_job_cut_short(&job.id, cause.clone()).await?;
         let cancelled = self.cancel_job_run(job).await;
@@ -138,9 +126,8 @@ impl Runner {
         cancelled
     }
 
-    /// Cancel `job`'s run on the forge its URL names, or the run its
-    /// runner reported taking a job of, also once its runner is gone,
-    /// returning the cancelled run's URL.
+    /// Cancels the run its URL names, else the run its runner reported taking a
+    /// job of, also once its runner is gone.
     pub async fn cancel_job_run(&self, job: &ClaimedJob) -> Result<ItemRef> {
         let forge = self.forges.item_forge(&job.job.run.url).await?;
         let account = self.forges.user_account();
