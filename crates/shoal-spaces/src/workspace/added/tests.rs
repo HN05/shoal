@@ -109,3 +109,42 @@ async fn a_space_adds_two_worktrees_at_once() {
     let (first, second) = (first.unwrap(), second.unwrap());
     assert_ne!(first.repository.worktree.id, second.repository.worktree.id);
 }
+
+#[tokio::test]
+async fn a_held_worktree_takes_its_seed_at_once_and_an_own_one_after_the_build() {
+    use crate::stand_in::{Supplied, seeds::Recorded};
+    use shoal_daemon_base::seed_starts::SeedStart;
+    let recorded = Recorded::default();
+    let seeds = recorded.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let repository = manager.repository("repo").await;
+    let space = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let options = CreationOptions {
+        skip_setup: true,
+        ..Default::default()
+    };
+
+    let added = (manager.spaces)
+        .add_held_worktree(
+            &*manager,
+            &SpaceSelector::id(&space.id),
+            "second".into(),
+            None,
+            options,
+        )
+        .await
+        .unwrap();
+
+    let own = (
+        space.repository.worktree.id.clone(),
+        SeedStart::AfterPendingBuild,
+    );
+    let held = (added.repository.worktree.id.clone(), SeedStart::AtOnce);
+    assert_eq!(*recorded.starts.lock().unwrap(), [own, held]);
+}

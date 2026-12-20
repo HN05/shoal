@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::seed_starts::SeedStart;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::{Repository, Workspace};
 
 use crate::config::Effective;
@@ -18,6 +20,7 @@ impl Seeds for Unseeded {
         _: &'a Repository,
         _: &'a Workspace,
         _: &'a Effective,
+        _: SeedStart,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
@@ -50,6 +53,7 @@ impl Seeds for Paused {
         _: &'a Repository,
         _: &'a Workspace,
         _: &'a Effective,
+        _: SeedStart,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             self.entered.notify_one();
@@ -64,6 +68,40 @@ impl Seeds for Paused {
     fn stop_seed_wait(&self, id: &SpaceId) {
         self.stopped.lock().unwrap().push(id.clone());
     }
+
+    fn verified_seed_worktree<'a>(
+        &'a self,
+        repo: &'a Repository,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Option<PathBuf>> {
+        Unseeded.verified_seed_worktree(repo, root)
+    }
+}
+
+/// Records when each new worktree takes its snapshot.
+#[derive(Clone, Default)]
+pub(crate) struct Recorded {
+    pub(crate) starts: std::sync::Arc<std::sync::Mutex<Vec<(WorktreeId, SeedStart)>>>,
+}
+
+impl Seeds for Recorded {
+    fn apply_seed<'a>(
+        &'a self,
+        _: &'a Repository,
+        workspace: &'a Workspace,
+        _: &'a Effective,
+        start: SeedStart,
+    ) -> BoxFuture<'a, ()> {
+        let worktree = workspace.repository.worktree.id.clone();
+        self.starts.lock().unwrap().push((worktree, start));
+        Box::pin(async {})
+    }
+
+    fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
+        Unseeded.destroy_seed_outputs(workspace)
+    }
+
+    fn stop_seed_wait(&self, _: &SpaceId) {}
 
     fn verified_seed_worktree<'a>(
         &'a self,

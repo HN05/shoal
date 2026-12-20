@@ -89,10 +89,11 @@ impl shoal_spaces::daemon::Seeds for Manager {
         repo: &'a Repository,
         workspace: &'a Workspace,
         settings: &'a Effective,
+        start: shoal_daemon_base::seed_starts::SeedStart,
     ) -> BoxFuture<'a, ()> {
         Box::pin(
             self.repositories
-                .apply_seed(self, repo, workspace, settings),
+                .apply_seed(self, repo, workspace, settings, start),
         )
     }
 

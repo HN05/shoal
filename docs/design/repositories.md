@@ -338,6 +338,13 @@ what the seed builds, it waits for nothing. It checks again whenever the seed's 
 build change, so a published, failed or discarded build ends the wait. The
 daemon log names the workspace that waits.
 
+A worktree a space holds without working there starts at once from the best
+snapshot there is, whether `shoal worktree add` gives it to the space or a
+restore reopens it for its holder. The space's agent goes on working in its
+own worktree meanwhile, so no agent in the held worktree learns of a wait.
+A wait would also hold up `shoal worktree add`, which returns only once the
+held worktree's setup ends.
+
 ### Seeds in an image
 
 A seed built on the host serves a `[shoal, docker]` job only when the host's

@@ -5,6 +5,7 @@ use super::super::workspace::{NewWorktreeOptions, branches, checkpoints, stack};
 use super::base_space::NamedBase;
 use insertion::{Inserted, Placement};
 pub(super) use insertion::{RecordedWorkspace, WorktreePlan};
+use shoal_daemon_base::seed_starts::SeedStart;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -364,7 +365,17 @@ impl Spaces {
     ) -> Result<bool> {
         let configured = materialized?;
         if let Some(settings) = &configured.seed {
-            daemon.seeds().apply_seed(repo, workspace, settings).await;
+            // A worktree its space only holds, such as one `shoal worktree
+            // add` gives it, has no agent of its own to wait for a build.
+            let own = shoal_store::spaces::worktree_of(&self.store.state(), &workspace.id);
+            let start = match own.as_ref() == Some(&workspace.repository.worktree.id) {
+                true => SeedStart::AfterPendingBuild,
+                false => SeedStart::AtOnce,
+            };
+            daemon
+                .seeds()
+                .apply_seed(repo, workspace, settings, start)
+                .await;
         }
         Ok(configured.needs_setup)
     }

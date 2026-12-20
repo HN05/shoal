@@ -40,6 +40,7 @@ pub mod readers;
 pub mod retention;
 pub mod root_moves;
 pub mod run_usage;
+pub mod seed_starts;
 pub mod shared_limits;
 pub mod shared_polls;
 pub mod signals;

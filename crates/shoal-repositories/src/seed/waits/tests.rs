@@ -1,3 +1,4 @@
+use shoal_daemon_base::seed_starts::SeedStart;
 use std::{
     collections::HashSet,
     fs,
@@ -182,7 +183,13 @@ async fn a_new_worktree_waits_for_the_first_seed_build_before_it_takes_a_snapsho
     builds.hold(&repo.id);
     let preparing = async {
         builds.asked_for(1).await;
-        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings);
+        let applying = repositories.apply_seed(
+            daemon,
+            &repo,
+            &workspace,
+            &settings,
+            SeedStart::AfterPendingBuild,
+        );
         tokio::pin!(applying);
         let waiting = async {
             while !repositories.prepares_for_seed_build(&workspace.id) {
@@ -223,12 +230,42 @@ async fn a_new_worktree_whose_settings_the_pending_build_cannot_suit_starts_at_o
     builds.hold(&repo.id);
     let preparing = async {
         builds.asked_for(1).await;
-        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings);
+        let applying = repositories.apply_seed(
+            daemon,
+            &repo,
+            &workspace,
+            &settings,
+            SeedStart::AfterPendingBuild,
+        );
         let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
         builds.release(&repo.id);
         applied.expect("the worktree waited for a build it could not use");
     };
     tokio::join!(repositories.refresh_seeds(daemon), preparing);
+}
+
+#[tokio::test]
+async fn a_new_worktree_that_waits_for_no_build_starts_at_once() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let workspace = fixture.record_workspace(&repo, "held", None).await;
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    let settings = settings.unwrap();
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let preparing = async {
+        builds.asked_for(1).await;
+        let applying =
+            repositories.apply_seed(daemon, &repo, &workspace, &settings, SeedStart::AtOnce);
+        let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
+        builds.release(&repo.id);
+        applied
+    };
+    let ((), applied) = tokio::join!(repositories.refresh_seeds(daemon), preparing);
+
+    applied.expect("the worktree waited for the pending build");
 }
 
 #[tokio::test]
@@ -244,7 +281,13 @@ async fn a_removal_ends_the_seed_wait_of_a_new_worktree() {
     builds.hold(&repo.id);
     let preparing = async {
         builds.asked_for(1).await;
-        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings);
+        let applying = repositories.apply_seed(
+            daemon,
+            &repo,
+            &workspace,
+            &settings,
+            SeedStart::AfterPendingBuild,
+        );
         tokio::pin!(applying);
         let waiting = async {
             while !repositories.prepares_for_seed_build(&workspace.id) {
@@ -280,7 +323,13 @@ async fn a_removal_before_the_seed_wait_begins_ends_it_too() {
     let preparing = async {
         builds.asked_for(1).await;
         repositories.stop_seed_wait(&workspace.id);
-        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings);
+        let applying = repositories.apply_seed(
+            daemon,
+            &repo,
+            &workspace,
+            &settings,
+            SeedStart::AfterPendingBuild,
+        );
         let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
         builds.release(&repo.id);
         applied.expect("the earlier removal did not end the seed wait");

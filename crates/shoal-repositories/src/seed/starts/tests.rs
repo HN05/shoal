@@ -1,3 +1,4 @@
+use shoal_daemon_base::seed_starts::SeedStart;
 use std::{fs, path::Path};
 
 use shoal_core::test_support::{commit, git, native_cloning, repository};
@@ -47,7 +48,14 @@ async fn started_from(fixture: &Fixture, repo: &Repository, name: &str, at: &str
     git(&workspace.path, &["reset", "-q", "--hard", at]);
     let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
     let settings = repositories.workspace_settings(daemon, &workspace).await;
-    (repositories.apply_seed(daemon, repo, &workspace, &settings.unwrap())).await;
+    (repositories.apply_seed(
+        daemon,
+        repo,
+        &workspace,
+        &settings.unwrap(),
+        SeedStart::AfterPendingBuild,
+    ))
+    .await;
     fs::read_to_string(workspace.path.join("target/commit")).unwrap()
 }
 

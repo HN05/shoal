@@ -1,3 +1,4 @@
+use shoal_daemon_base::seed_starts::SeedStart;
 use std::{fs, path::PathBuf, sync::Arc, time::Duration};
 
 use rustix::process::{Pid, test_kill_process};
@@ -23,7 +24,14 @@ async fn start(fixture: &Fixture, repo: &Repository, name: &str) -> Workspace {
     let workspace = fixture.record_workspace(repo, name, None).await;
     let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
     let settings = repositories.workspace_settings(daemon, &workspace).await;
-    (repositories.apply_seed(daemon, repo, &workspace, &settings.unwrap())).await;
+    (repositories.apply_seed(
+        daemon,
+        repo,
+        &workspace,
+        &settings.unwrap(),
+        SeedStart::AfterPendingBuild,
+    ))
+    .await;
     workspace
 }
 
@@ -373,7 +381,14 @@ async fn a_job_in_its_workspace_s_containers_starts_without_a_seed_built_on_the_
     fixture.recorded.run_job_in_containers(&workspace.id);
     let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
     let settings = repositories.workspace_settings(daemon, &workspace).await;
-    (repositories.apply_seed(daemon, &repo, &workspace, &settings.unwrap())).await;
+    (repositories.apply_seed(
+        daemon,
+        &repo,
+        &workspace,
+        &settings.unwrap(),
+        SeedStart::AfterPendingBuild,
+    ))
+    .await;
     assert!(!workspace.path.join("out").exists());
     let on_host = start(&fixture, &repo, "feature").await;
     assert!(on_host.path.join("out/built").exists());

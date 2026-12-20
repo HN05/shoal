@@ -3,6 +3,7 @@
 use shoal_core::execution::recovery::{Carried, LastSession, SavedEntry, StoppedAgent};
 use shoal_core::repository::ChildRepository;
 use shoal_daemon_base::callers::reach::{Need, Question};
+use shoal_daemon_base::seed_starts::SeedStart;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::among::Among;
 use shoal_store::{Read, State, Write};
@@ -874,6 +875,7 @@ pub trait Seeds: Send + Sync {
         repo: &'a Repository,
         workspace: &'a Workspace,
         settings: &'a Effective,
+        start: SeedStart,
     ) -> BoxFuture<'a, ()>;
 
     /// Destroys the subvolumes among the seed outputs, so that removing the

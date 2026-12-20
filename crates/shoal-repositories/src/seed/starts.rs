@@ -10,7 +10,7 @@ use shoal_core::{
         subvolume::{self, Btrfs},
     },
 };
-use shoal_daemon_base::{log, notifications::About};
+use shoal_daemon_base::{log, notifications::About, seed_starts::SeedStart};
 use shoal_git as git;
 use shoal_protocol::model::{Repository, Workspace};
 
@@ -27,10 +27,9 @@ mod choice;
 pub(super) mod decide;
 
 impl Repositories {
-    /// Start a new worktree from its repository's seed snapshot when the
-    /// worktree's own settings may use the build that made it, once the
-    /// seed build that brings it build inputs no snapshot has ends. The
-    /// caller holds the workspace's creation claim and not the repository's
+    /// Start a new worktree from its repository's seed snapshot, as `start`
+    /// says, when the worktree's own settings may use the build that made
+    /// it. The caller holds the workspace's creation claim and not the repository's
     /// Git gate.
     pub async fn apply_seed(
         &self,
@@ -38,6 +37,7 @@ impl Repositories {
         repo: &Repository,
         workspace: &Workspace,
         settings: &Effective,
+        start: SeedStart,
     ) {
         let layout = Layout::of(repo);
         let started = async {
@@ -46,7 +46,9 @@ impl Repositories {
             else {
                 return Ok(());
             };
-            if !self.await_seed_build(daemon, repo, workspace, &plan).await {
+            if start == SeedStart::AfterPendingBuild
+                && !self.await_seed_build(daemon, repo, workspace, &plan).await
+            {
                 return Ok(());
             }
             let slot = self.seeds.slot(&repo.id);
