@@ -34,8 +34,23 @@ fn conversations_and_their_posts_parse() {
 }
 
 #[test]
+fn an_issue_or_pr_url_is_a_conversation() {
+    let url = "https://forge.example/team/project/issues/5";
+    let Ok(ConversationArg::Item(item)) = conversation_arg(url) else {
+        panic!("{url} is not an issue");
+    };
+    assert_eq!(
+        (item.kind, item.input.to_string(), item.repository),
+        (LinkKind::Issue, url.to_owned(), None)
+    );
+}
+
+#[test]
 fn other_kinds_are_not_conversations() {
     let refused = conversation_arg("s3").unwrap_err();
     assert!(refused.contains("s3"), "{refused}");
     assert!(conversation_arg("ci2765").is_err());
+    let run = "https://forge.example/team/project/actions/runs/7";
+    let refused = conversation_arg(run).unwrap_err();
+    assert!(refused.contains("not a conversation"), "{refused}");
 }

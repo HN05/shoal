@@ -7,7 +7,10 @@ use shoal_selectors::{
 use crate::cli::args::{
     ConfirmationArgs, items::NamedItem, space_arg::SpaceArg, threads::OutcomeData,
 };
-use crate::forge::items::{link::LinkKind, reference::ItemInput};
+use crate::forge::items::{
+    link::LinkKind,
+    reference::{ItemInput, ItemRef},
+};
 use shoal_protocol::threads::OutcomeKind;
 
 /// A conversation, or one of its posts, as the conversation verbs name it.
@@ -22,6 +25,9 @@ pub enum ConversationArg {
 const CONVERSATIONS: Position = Position::of(&[Kind::Thread, Kind::Post, Kind::Issue, Kind::Pr]);
 
 pub(in crate::cli) fn conversation_arg(input: &str) -> Result<ConversationArg, String> {
+    if crate::forge::IssueInput::parse(input) == crate::forge::IssueInput::Url {
+        return item_url(input);
+    }
     let selector = (CONVERSATIONS.parse(input)).map_err(|refusal| refusal.to_string())?;
     Ok(match selector {
         Selector::Thread(item) => ConversationArg::Thread(thread_number(item)),
@@ -50,6 +56,23 @@ pub(in crate::cli) fn conversation_arg(input: &str) -> Result<ConversationArg, S
             ));
         }
     })
+}
+
+fn item_url(input: &str) -> Result<ConversationArg, String> {
+    let url: ItemRef = input
+        .parse()
+        .map_err(|error: anyhow::Error| error.to_string())?;
+    match url.kind() {
+        LinkKind::Issue | LinkKind::Pr => Ok(ConversationArg::Item(NamedItem {
+            kind: url.kind(),
+            input: ItemInput::Url(url),
+            repository: None,
+        })),
+        kind => Err(format!(
+            "{input} is a {}, which is not a conversation: name an issue or PR",
+            kind.noun()
+        )),
+    }
 }
 
 fn thread_number(item: SpaceItem) -> ThreadNumber {

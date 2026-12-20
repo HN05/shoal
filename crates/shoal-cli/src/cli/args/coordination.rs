@@ -62,8 +62,9 @@ pub struct SendArgs {
     /// The text, such as "Stop the dev server before running tests",
     /// after a thread to post there, such as s3/t2 or t2 for one
     /// of your own space, or an issue, PR or review comment to comment
-    /// on, such as i42, pr42 or pr42/post5. A single argument without
-    /// --body-file, or an option only posts take, is an alert's text.
+    /// on, such as i42, pr42, pr42/post5 or an issue's or PR's URL. A
+    /// single argument without --body-file, or an option only posts take,
+    /// is an alert's text.
     #[arg(value_name = "[CONVERSATION] TEXT", num_args = 0..=2)]
     pub args: Vec<String>,
     /// Read the text from a file, such as multi-line instructions.

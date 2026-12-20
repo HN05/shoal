@@ -453,7 +453,7 @@ workspace process's edit back.
 `shoal view` numbers an issue's or PR's posts: its body is post 1, and its
 comments and review comments follow in the order they were posted, a review's
 comments when the review was submitted.
-`shoal send` comments on an issue or PR its selector names, with text,
+`shoal send` comments on an issue or PR its selector or URL names, with text,
 `--body-file` and `--attach`. With `--attach` and no text, a lone selector
 sends only the files. Sent to a review comment's post, such as
 `pr12/post5`, it replies in that comment's review thread, which takes no
