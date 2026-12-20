@@ -3,6 +3,7 @@
 //! without a Rex app. Closing the view leaves the block, its program and other viewers running.
 mod input;
 mod output;
+mod redraw;
 mod size;
 mod terminal;
 
@@ -22,6 +23,7 @@ use tokio::{io::AsyncWriteExt as _, time::Instant};
 
 use input::{Input, Typed};
 use output::Output;
+use redraw::Redraw;
 use size::{Sizing, Step};
 use terminal::Screen;
 
@@ -293,48 +295,28 @@ impl Viewer {
             return self.apply(steps).await.map(|()| None);
         }
         let before = self.control.terminal_size(&self.block).await;
-        if let Some(ended) = self.show_arrived().await? {
-            return Ok(Some(ended));
-        }
         self.apply(steps).await?;
         let size = *self.screen.size.borrow();
         match before {
             Ok(before) if (before.columns, before.rows) == (size.columns, size.rows) => Ok(None),
-            _ => self.redrawn().await,
+            _ => self.redrawn(Redraw::at(size)).await,
         }
     }
 
-    /// Shows the stream events that already arrived, so only output after a resize counts as
-    /// the program's redraw. Events that arrive meanwhile wait, so a program that floods output
-    /// cannot hold the keys.
-    async fn show_arrived(&mut self) -> Result<Option<Ended>> {
-        for _ in 0..self.stream.arrived() {
-            // Painting a snapshot reads events too, so fewer may remain than were counted.
-            let event = tokio::select! {
-                biased;
-                event = self.stream.next() => event?,
-                () = std::future::ready(()) => return Ok(None),
-            };
-            if let Some(ended) = self.streamed(event).await? {
-                return Ok(Some(ended));
-            }
-        }
-        Ok(None)
-    }
-
-    /// Shows the stream until the program writes, or for at most [`REDRAW_WAIT`].
-    async fn redrawn(&mut self) -> Result<Option<Ended>> {
+    /// Shows the stream until `redraw` happens, or for at most [`REDRAW_WAIT`], so a program
+    /// that never redraws or floods output cannot hold the keys.
+    async fn redrawn(&mut self, mut redraw: Redraw) -> Result<Option<Ended>> {
         let deadline = Instant::now() + REDRAW_WAIT;
         loop {
             let event = tokio::select! {
                 () = tokio::time::sleep_until(deadline) => return Ok(None),
                 event = self.stream.next() => event?,
             };
-            let output = matches!(event, StreamEvent::Output(_));
+            let redrawn = redraw.redrawn_by(&event);
             if let Some(ended) = self.streamed(event).await? {
                 return Ok(Some(ended));
             }
-            if output {
+            if redrawn {
                 return Ok(None);
             }
         }

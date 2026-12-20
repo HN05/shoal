@@ -114,11 +114,6 @@ impl BlockStream {
         self.events.recv().await.unwrap_or(Err(Error::StreamEnded))
     }
 
-    /// How many events [`Self::next`] returns without waiting.
-    pub fn arrived(&self) -> usize {
-        self.events.len()
-    }
-
     /// Ends the stream. The block, its program and other viewers continue.
     pub async fn detach(mut self) {
         self.events.close();

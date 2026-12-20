@@ -800,10 +800,12 @@ view that a person types, pastes or clicks in first claims the block, then
 resizes it, then types the input once. Rex delivers input from every client,
 so the first key of a view reaches the program, unlike with zmx. A program
 can still drop a key it reads as the resize's SIGWINCH arrives, as nano does.
-So when the resize changes the size, the view shows the output that already
-arrived, resizes, then holds the input until the program's next output, its
-redraw, or for 250 ms. A view
-takes a block nobody owns, as when it opens first or the owner's view
+So when the resize changes the size, the view holds the input until the
+program redraws, or for 250 ms. Rex reports each resize in the block's stream
+ahead of the output the program writes after it. The redraw is the first output
+after the report of the view's size, so output the program wrote before the
+resize, such as the echo of another view's last key, never releases the input.
+A view takes a block nobody owns, as when it opens first or the owner's view
 closes. Rex answers a program's queries itself, so the view drops its own
 terminal's answers. Focus reports, mouse motion and releases reach the
 program only from the owner and never move ownership. A cursor position
