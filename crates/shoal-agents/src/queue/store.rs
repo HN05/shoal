@@ -243,6 +243,12 @@ fn queued_restore(entry: Entry<'_>) -> Option<QueuedRestore> {
     })
 }
 
+/// Whether a restore of the agent of `space` waits in the queue or starts.
+pub(crate) fn restore_queued(state: &State, space: &SpaceId) -> bool {
+    (shoal_store::agent_queue::of_space(state, space).iter())
+        .any(|entry| entry.execution().is_some())
+}
+
 /// The restores that wait in the queue or start now, each with its space
 /// and the execution it restores.
 pub fn restoring(state: &State) -> Vec<(SpaceId, ExecutionId)> {
@@ -413,18 +419,29 @@ pub(super) fn waiting_launches(state: &State) -> impl Iterator<Item = (Entry<'_>
     })
 }
 
-pub(crate) fn handover_launches(state: &State) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
-    let mut carried = HashSet::new();
-    let mut held = HashSet::new();
-    for (entry, space) in waiting_launches(state) {
-        let waiting = waiting_entry(state, entry)?;
-        if waiting.kept().failed.is_some() {
-            held.insert(space.clone());
+/// What the launches of `space` that wait in the queue leave to a
+/// hand-over.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HandoverLaunches {
+    /// A launch a package carries to another machine.
+    pub carried: bool,
+    /// A launch no package can carry, which keeps the space on this
+    /// machine.
+    pub held: bool,
+}
+
+pub(crate) fn handover_launches(state: &State, space: &SpaceId) -> Result<HandoverLaunches> {
+    let mut launches = HandoverLaunches::default();
+    let waiting = (record::of_space(state, space).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued);
+    for entry in waiting {
+        if waiting_entry(state, entry)?.kept().failed.is_some() {
+            launches.held = true;
         } else {
-            carried.insert(space.clone());
+            launches.carried = true;
         }
     }
-    Ok((carried, held))
+    Ok(launches)
 }
 
 /// The launch waiting in the queue to start the agent of `space`, with its
@@ -464,12 +481,9 @@ pub(super) fn waited_for(state: &State, entry: &QueueEntryId) -> Vec<super::kept
         .collect()
 }
 
-/// The spaces whose agent's launch the queue starts now.
-pub fn starting_launches(state: &State) -> HashSet<SpaceId> {
-    (shoal_store::agent_queue::all(state).into_iter())
-        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state == EntryState::Starting)
-        .filter_map(|entry| entry.space_id.clone())
-        .collect()
+/// Whether the queue starts the launch of the agent of `space` now.
+pub(crate) fn launch_starts(state: &State, space: &SpaceId) -> bool {
+    of_space_kind(state, space, QueueKind::Launch).any(|entry| entry.state == EntryState::Starting)
 }
 
 /// The first start of the agent of each space `among` covers that waits in

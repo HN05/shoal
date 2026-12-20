@@ -348,7 +348,7 @@ async fn a_space_whose_restore_waits_for_the_queue_has_something_to_do() {
 #[tokio::test]
 async fn a_done_space_s_restore_request_waits_for_resume() {
     let fixture = Fixture::new().await;
-    let mut finished = fixture.workspace("finished").await;
+    let finished = fixture.workspace("finished").await;
     let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
     (fixture
@@ -361,16 +361,11 @@ async fn a_done_space_s_restore_request_waits_for_resume() {
         .seed_restore_request(&*fixture.daemon, &stopped, Default::default()))
     .await
     .unwrap();
-    let open = Space::from(finished.clone());
-    let state = fixture.agents.store.state();
-    assert_eq!(
-        super::restores_requested(&state, &[open]),
-        [finished.id.clone()]
-    );
-    shoal_protocol::test_support::finish(&mut finished);
-    let done = Space::from(finished);
-    let requested = super::restores_requested(&state, &[done]);
-    assert!(requested.is_empty(), "{requested:?}");
+    let handing = || fixture.agents.spaces_to_hand_over(&*fixture.daemon);
+    assert_eq!(handing().await.unwrap(), [finished.id.clone()].into());
+    fixture.update_space(&finished.id, shoal_protocol::test_support::finish);
+    let spaces = handing().await.unwrap();
+    assert!(spaces.is_empty(), "{spaces:?}");
 }
 
 #[tokio::test]

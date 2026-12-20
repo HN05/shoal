@@ -341,12 +341,16 @@ fn send_missed(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Fo
     Ok(follow_ups)
 }
 
-/// The spaces with a run that waits or runs, which a package carries.
-pub(crate) fn spaces_with_runs(state: &State) -> Vec<SpaceId> {
-    (state.all::<RunKind>())
-        .filter(|run| run.ended.is_none() && (run.handed.is_some() || run.carried_in.is_some()))
-        .map(|run| run.space_id.clone())
-        .collect()
+/// Whether the space `id` has a run that waits or runs, which a package
+/// carries.
+pub(crate) fn has_runs(state: &State, id: &SpaceId) -> bool {
+    (state.find::<RunKind>(&BY_SPACE, &Key::new(id.as_str())))
+        .any(|run| run.ended.is_none() && (run.handed.is_some() || run.carried_in.is_some()))
+}
+
+/// The spaces of every recorded run.
+pub(crate) fn run_spaces(state: &State) -> impl Iterator<Item = &SpaceId> {
+    state.all::<RunKind>().map(|run| &run.space_id)
 }
 
 /// The runs that have not ended, with their runners' processes where
