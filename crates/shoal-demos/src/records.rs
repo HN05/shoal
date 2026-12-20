@@ -10,6 +10,7 @@ use shoal_protocol::events::{DemoEvent, SpaceEvent};
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::watches::{Interest, Route};
 use shoal_store::{Key, RecordedExecutionKind, State, Write};
 
 use crate::starts::records as starts;
@@ -51,8 +52,12 @@ shoal_store::stored_record! {
 
 const BY_NAME: Index<StoredDemo> = Index {
     name: "by_name",
-    key: |demo| Some(Key::of(&[demo.workspace_id.as_str(), &demo.name])),
+    key: |demo| Some(name_key(&demo.workspace_id, &demo.name)),
 };
+
+fn name_key(workspace: &SpaceId, name: &str) -> Key {
+    Key::of(&[workspace.as_str(), name])
+}
 
 const BY_WORKSPACE: Index<StoredDemo> = Index {
     name: "by_workspace",
@@ -154,8 +159,28 @@ pub fn runs_demo(state: &State, execution: &ExecutionId) -> bool {
 }
 
 fn named<'s>(state: &'s State, workspace: &SpaceId, name: &str) -> Option<&'s StoredDemo> {
-    let key = Key::of(&[workspace.as_str(), name]);
-    state.find::<DemoKind>(&BY_NAME, &key).next()
+    state.find::<DemoKind>(&BY_NAME, &name_key(workspace, name)).next()
+}
+
+struct Named;
+
+impl Route for Named {
+    type Source = DemoKind;
+    type Target = DemoKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let mut names: Vec<Key> = [before, after]
+            .into_iter()
+            .filter_map(|state| state.get::<DemoKind>(key))
+            .map(|demo| name_key(&demo.workspace_id, &demo.name))
+            .collect();
+        names.dedup();
+        names
+    }
+}
+
+pub(crate) fn name_interest(workspace: &SpaceId, name: &str) -> Interest {
+    Interest::one::<Named>(name_key(workspace, name))
 }
 
 pub(crate) fn named_launch(state: &State, workspace: &SpaceId, name: &str) -> Option<Launch> {

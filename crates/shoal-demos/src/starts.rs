@@ -157,10 +157,10 @@ impl Demos {
         launch: &str,
         client: &Client,
     ) -> Result<()> {
-        let mut changes = Changes::of(self, client.clone());
+        let interest = crate::records::name_interest(workspace, name);
+        let mut changes = Changes::of(self, interest, client.clone());
         let mut asked: Option<(ExecutionId, UnixTime)> = None;
         loop {
-            changes.mark_seen();
             let demos = self
                 .list(daemon, Some(&SpaceSelector::id(workspace)))
                 .await?;
@@ -251,9 +251,8 @@ impl Demos {
         launch: &str,
         client: Client,
     ) -> Result<Box<Running>> {
-        let mut changes = Changes::of(self, client);
+        let mut changes = Changes::of(self, records::interest(launch), client);
         loop {
-            changes.mark_seen();
             let state = self.find(launch).map(|start| start.state);
             match state {
                 Some(State::Placing) => changes.wait().await?,

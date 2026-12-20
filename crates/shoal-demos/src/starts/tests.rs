@@ -5,7 +5,7 @@ use std::sync::Arc;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::demos::{Demo, Launch, PORT, Preset};
 use shoal_protocol::model::Workspace;
-use shoal_store::test_support::seeds;
+use shoal_store::test_support::{seeds, watches};
 use tokio::task::JoinHandle;
 
 use super::*;
@@ -281,6 +281,62 @@ async fn a_later_start_of_the_name_takes_the_place_of_one_still_placing() {
         granted(second.await.unwrap().unwrap()).execution_id,
         execution
     );
+}
+
+#[tokio::test]
+async fn starts_of_one_name_in_two_workspaces_each_answer_their_own_demo() {
+    let (fixture, first) = configured().await;
+    let second = fixture.workspace("second").await;
+    let mut ours = spawn(&fixture, &first, root(), start("ours"));
+    let mut theirs = spawn(&fixture, &second, root(), start("theirs"));
+    let placements = tokio::select! {
+        placements = fixture.placements(2) => placements,
+        ended = &mut ours => panic!("our start ended: {:?}", ended.unwrap().err()),
+        ended = &mut theirs => panic!("their start ended: {:?}", ended.unwrap().err()),
+    };
+    let mut executions = BTreeMap::new();
+    for placement in &placements {
+        let execution = record(&fixture, placement).await;
+        executions.insert(placement.demo.id.clone(), execution);
+    }
+    run(&fixture, &executions["theirs"]).await;
+    let demo = granted(theirs.await.unwrap().unwrap());
+    assert_eq!(demo.execution_id, executions["theirs"]);
+    assert_eq!(state(&fixture, "ours").await, Some(State::Placing));
+    run(&fixture, &executions["ours"]).await;
+    let demo = granted(ours.await.unwrap().unwrap());
+    assert_eq!(demo.execution_id, executions["ours"]);
+}
+
+#[tokio::test]
+async fn a_waiting_request_wakes_only_for_its_start_or_its_name() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("first").await;
+    let other = fixture.workspace("second").await;
+    let store = &fixture.demos.store;
+    let mut outcome = store.watch_records([records::interest("ours")]);
+    let mut replacement =
+        store.watch_records([crate::records::name_interest(&workspace.id, "site")]);
+    let waiting = (watches::wait(&mut outcome), watches::wait(&mut replacement));
+    expired(&fixture, &other, "theirs", "site").await;
+    let mut theirs: Launch = crate::test_support::launch(None);
+    (theirs.id, theirs.name) = ("theirs".into(), "site".into());
+    fixture.demo(&other.id, theirs).await;
+    let mut tui: Launch = crate::test_support::launch(None);
+    (tui.id, tui.name) = ("tui".into(), "tui".into());
+    fixture.demo(&workspace.id, tui).await;
+    assert_eq!((waiting.0.wakes(), waiting.1.wakes()), (0, 0));
+    drop(waiting);
+    let waiting = (watches::wait(&mut outcome), watches::wait(&mut replacement));
+    let mut site: Launch = crate::test_support::launch(None);
+    (site.id, site.name) = ("earlier".into(), "site".into());
+    fixture.demo(&workspace.id, site).await;
+    assert_eq!(waiting.0.wakes(), 0);
+    assert_ne!(waiting.1.wakes(), 0);
+    drop(waiting);
+    let waiting = watches::wait(&mut outcome);
+    expired(&fixture, &workspace, "ours", "app").await;
+    assert_ne!(waiting.wakes(), 0);
 }
 
 #[tokio::test]

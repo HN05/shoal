@@ -71,9 +71,11 @@ start too: the worker's failure, a wrapper that ends before its command runs,
 with what its place showed, and the forgetting of an execution in recovery.
 
 The request then waits for its start to run or fail, without a timer, and
-answers its demo or its error. Nothing of the start lives in the request. A
-request sent again after a daemon restart finds its start by its launch, and
-a hangup ends only the wait. A start that ran or failed stays for an hour for
+answers its demo or its error. It wakes only for changes to its own start,
+and waits for a replaced demo only on the demos of that name in its
+workspace. Nothing of the start lives in the request. A request sent again
+after a daemon restart finds its start by its launch, and a hangup ends only
+the wait. A start that ran or failed stays for an hour for
 such a request. One generous limit fails a start whose replaced demo never
 ends or whose wrapper never records its demo. A start whose demo is recorded
 ends with that demo instead: the demo runs, or its execution ends first and

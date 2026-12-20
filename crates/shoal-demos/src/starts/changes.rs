@@ -1,4 +1,5 @@
 use anyhow::{Result, bail};
+use shoal_store::watches::{Interest, Watch};
 use tokio::sync::watch;
 
 use crate::{Demos, time::UnixTime};
@@ -7,27 +8,23 @@ use crate::{Demos, time::UnixTime};
 pub type Client = watch::Receiver<()>;
 
 pub(super) struct Changes {
-    store: watch::Receiver<()>,
+    records: Watch,
     client: Client,
 }
 
 impl Changes {
-    pub(super) fn of(demos: &Demos, client: Client) -> Self {
+    /// Call this before the first read, so a change during any read wakes the
+    /// next wait.
+    pub(super) fn of(demos: &Demos, interest: Interest, client: Client) -> Self {
         Self {
-            store: demos.store.watch_changes(),
+            records: demos.store.watch_records([interest]),
             client,
         }
     }
 
-    /// Call this before reading, so a change during the read wakes the next
-    /// wait.
-    pub(super) fn mark_seen(&mut self) {
-        self.store.borrow_and_update();
-    }
-
     pub(super) async fn wait(&mut self) -> Result<()> {
         tokio::select! {
-            _ = self.store.changed() => Ok(()),
+            _ = self.records.changed() => Ok(()),
             () = hung_up(&mut self.client) => bail!("the client hung up"),
         }
     }

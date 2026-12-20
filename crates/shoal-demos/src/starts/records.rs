@@ -8,6 +8,7 @@ use shoal_protocol::demos::{Preset, Scheme, Unplaced};
 use shoal_protocol::sessions::Origin;
 use shoal_states::states;
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
+use shoal_store::watches::Interest;
 use shoal_store::{Key, State as RecordState, Write};
 
 use super::decide::Effect;
@@ -292,6 +293,10 @@ pub(crate) fn forget_ended(tx: &Write<'_>, before: UnixTime) {
     for launch in ended.collect::<Vec<_>>() {
         tx.remove(&StartWriter::new(), &launch);
     }
+}
+
+pub(crate) fn interest(launch: &str) -> Interest {
+    Interest::one::<StartKind>(Key::new(launch))
 }
 
 impl Start {
