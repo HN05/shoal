@@ -31,6 +31,8 @@ mod merge_tree;
 pub(crate) mod predicates;
 pub use predicates::{contains, has_commit, is_ancestor, ref_exists};
 pub mod push_gate;
+mod pushed_commit;
+pub use pushed_commit::pushed_commit;
 pub mod push_gates;
 mod push_target;
 pub(crate) use push_target::add_push_refspecs;
@@ -261,22 +263,6 @@ pub async fn remote_has_branch(repo: &Path, remote: &str, branch: &BranchName) -
     )
     .await?;
     Ok(!heads.trim().is_empty())
-}
-
-pub async fn pushed_commit(
-    repo: &Path,
-    remote: &str,
-    branch: &BranchName,
-) -> Result<Option<CommitId>> {
-    let url = run_isolated(repo, &["remote", "get-url", "--push", remote]).await?;
-    let heads = run_isolated(
-        repo,
-        &["ls-remote", "--heads", "--", url.trim(), &local_ref(branch)],
-    )
-    .await?;
-    Ok(heads
-        .split_once('\t')
-        .map(|(commit, _)| commit.trim().into()))
 }
 
 /// Queries skip optional locks, so a status that refreshes the index never holds the

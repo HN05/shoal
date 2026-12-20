@@ -51,8 +51,9 @@ impl Links {
             return Ok(false);
         }
         let push = branch_push(workspace, None).await?;
-        let destination = push.short_destination().into();
-        let pushed = git::pushed_commit(&workspace.path, &push.remote, &destination).await?;
+        let url = push.url.as_deref();
+        let pushed = git::pushed_commit(&workspace.path, &push.remote, url, &push.destination);
+        let pushed = pushed.await?;
         if pushed.as_ref().map(CommitId::as_str) == push.commit.as_ref().map(CommitId::as_str) {
             return Ok(false);
         }

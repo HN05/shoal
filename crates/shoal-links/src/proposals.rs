@@ -713,7 +713,8 @@ async fn head_commit(
         None => {
             let branch = workspace.require_branch("opening a PR")?;
             let remote = shoal_git::push_remote(&workspace.path, branch).await?;
-            shoal_git::pushed_commit(&workspace.path, &remote, &head.branch).await
+            let destination = shoal_git::local_ref(&head.branch);
+            shoal_git::pushed_commit(&workspace.path, &remote, None, &destination).await
         }
     }
 }
