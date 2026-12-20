@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the tests
-//! of the triggers and the runner build, with one registered repository.
-//! Each interface is `Absent` unless the fixture's records stand in for it.
 use shoal_core::test_support::git;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::collections::{HashMap, HashSet};
@@ -56,19 +53,14 @@ mod settings;
 mod spaces;
 mod usage;
 
-/// The service over the stand-ins of the fixture's records, with one
-/// registered repository.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) runner: Arc<Runner>,
     pub(crate) daemon: Arc<Supplied>,
-    /// What the stand-ins record of the rest of the daemon.
     pub(crate) recorded: Recorded,
 }
 
 impl Fixture {
-    /// Make the repository's checkout one whose `origin` is the forge
-    /// repository at `url`.
     pub(crate) fn place_on_forge(&self, url: &str) {
         let path = &self.recorded.repository.path;
         std::fs::create_dir_all(path).unwrap();
@@ -76,14 +68,10 @@ impl Fixture {
         git(path, &["remote", "add", "origin", url]);
     }
 
-    /// A registered repository whose local config is `local`, under a
-    /// global config without triggers.
     pub(crate) async fn new(local: &str) -> Self {
         Self::supplying(local, |_| {}).await
     }
 
-    /// [`Self::new`] over the stand-ins `supply` puts in place of the
-    /// fixture's own.
     pub(crate) async fn supplying(local: &str, supply: impl FnOnce(&mut Supplied)) -> Self {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("repo");
@@ -146,13 +134,11 @@ impl Fixture {
         }
     }
 
-    /// Stop the service and start it again over the same store, as a
-    /// daemon restart does, keeping the stand-ins.
     pub(crate) async fn restart(&mut self) {
         self.runner.store.shutdown().await;
         let restarted = runner(&self.root, &self.recorded).await;
-        // As the daemon's startup does: a claim the stopped service dropped
-        // may never have been released, since its store refuses writes.
+        // A claim the stopped service dropped may never have been released,
+        // since its store refuses writes.
         restarted.claims.release_earlier_runs().await.unwrap();
         let daemon =
             Arc::get_mut(&mut self.daemon).expect("no test holds the daemon across a restart");
@@ -170,7 +156,6 @@ impl Fixture {
         self.daemon.clone()
     }
 
-    /// The context of a request made in the repository's checkout.
     pub(crate) fn context(&self) -> Option<ItemContext> {
         Some(ItemContext::Checkout(self.recorded.repository.id.clone()))
     }
@@ -179,8 +164,6 @@ impl Fixture {
         &self.recorded.repository.id
     }
 
-    /// Record the claim `id` of `job` in a workspace of its own named
-    /// `name`, whose runner launched at `launched_at` as `execution`.
     pub(crate) async fn record_claim(
         &self,
         id: &str,
@@ -210,8 +193,6 @@ impl Fixture {
         claim
     }
 
-    /// Record a workspace of the repository named `name`, as a claimed
-    /// job's runs in.
     pub(crate) async fn record_workspace(&self, name: &str) -> SpaceId {
         let id = SpaceId::generate();
         let path = std::path::Path::new("/work").join(name);
@@ -229,8 +210,6 @@ impl Fixture {
     }
 }
 
-/// The service over the store in `root`, reading the config `recorded`
-/// holds and changing the queue rows it records.
 async fn runner(root: &tempfile::TempDir, recorded: &Recorded) -> Arc<Runner> {
     let path = root.path().join("state.sqlite3");
     let store = shoal_store::test_support::unsynced_store_with(path, crate::migrations::TESTED)
@@ -259,52 +238,29 @@ pub(crate) struct State {
     config: Arc<ConfigState>,
     pub(crate) tracked: Mutex<String>,
     pub(crate) local: Mutex<String>,
-    /// Whether `shoal contribute` registered the repository.
     pub(crate) contribution: AtomicBool,
     pub(crate) removing: AtomicBool,
-    /// What each launch asked for, with the space it opened, oldest first.
     pub(crate) launched: Mutex<Vec<(SpaceId, Launch)>>,
-    /// The space the launch from each firing opened.
     pub(crate) firings: Mutex<HashMap<FiringId, SpaceId>>,
-    /// The spaces whose agent runs or waits.
     pub(crate) agents: Mutex<HashSet<SpaceId>>,
-    /// Each message sent to a space's agent, with that space, oldest first.
     pub(crate) messages: Mutex<Vec<(SpaceId, String)>>,
-    /// Each review request, with the reviewer that took it, oldest first.
     pub(crate) review_requests: Mutex<Vec<(SpaceId, Launch)>>,
-    /// The reviewer that takes every review request, as one that replaced
-    /// a reviewer someone influenced.
     pub(crate) new_reviewer: Mutex<Option<SpaceId>>,
-    /// The agent queue's entries that wait or start.
     pub(crate) queue: Mutex<HashSet<QueueEntryId>>,
-    /// The space each queued launch opened, once it did.
     pub(crate) opened: Mutex<HashMap<QueueEntryId, SpaceId>>,
-    /// The repositories whose job entries left the queue, in order.
     pub(crate) forgotten: Mutex<Vec<RepositoryId>>,
     pub(crate) spaces: Mutex<Vec<Space>>,
-    /// Whether reading the spaces fails.
     pub(crate) spaces_fail: AtomicBool,
-    /// Whether a job could start beside those in use.
     pub(crate) could_start: AtomicBool,
     pub(crate) admitted: Mutex<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>,
     pub(crate) executions: Mutex<crate::daemon::RecordedExecutions>,
-    /// The CI jobs cut off that the hub keeps, none for a machine in no
-    /// hub.
     pub(crate) handed: Mutex<Option<Vec<CutOffJob>>>,
-    /// The lower bounds of stopped jobs told to the hub.
     pub(crate) bounds: Mutex<Vec<shoal_protocol::hub::pool::JobLowerBound>>,
-    /// What the hub answers a report of waiting jobs with: the spaces
-    /// this machine drops, none in no hub, or an error.
     pub(crate) pooled: Mutex<Result<Option<Vec<SpaceId>>, String>>,
-    /// The reports of waiting jobs sent to the hub.
     pub(crate) reports: Mutex<Vec<shoal_protocol::hub::pool::JobReport>>,
-    /// The handles of the waiting jobs a poll queued here, in order.
     pub(crate) queued_jobs: Mutex<Vec<String>>,
-    /// The issues spaces not done link as assigned.
     pub(crate) assigned: Mutex<HashSet<ItemRef>>,
-    /// The issues spaces' blockers name, with those spaces.
     pub(crate) blocking: Mutex<HashMap<ItemRef, Vec<SpaceId>>>,
-    /// The issues queued launches start on.
     pub(crate) queued_issues: Mutex<HashSet<ItemRef>>,
 }
 
@@ -341,8 +297,6 @@ impl State {
     }
 }
 
-/// What the fixture records of the rest of the daemon, which its own
-/// stand-ins read.
 #[derive(Clone)]
 pub(crate) struct Recorded(Arc<State>);
 
@@ -354,8 +308,6 @@ impl std::ops::Deref for Recorded {
     }
 }
 
-/// One stand-in per interface the triggers and the runner take of the rest
-/// of the daemon.
 pub(crate) struct Supplied {
     repositories: Box<dyn Repositories>,
     settings: Box<dyn Settings>,
@@ -379,11 +331,6 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    /// The fixture's records for the repository, its settings, the agent
-    /// queue, the agents, their messages, launches and review requests, the
-    /// spaces, their issues and the hub; the user as every caller; space 0,
-    /// whose alerts are `notifications`, as every space's coordinator; no
-    /// container runtime; and `Absent` for the rest.
     fn recorded(recorded: &Recorded, notifications: Arc<Notifications>) -> Self {
         Self {
             repositories: Box::new(recorded.clone()),
@@ -409,7 +356,6 @@ impl Supplied {
     }
 }
 
-/// Supply usage samples of no workspace.
 pub(crate) fn unsampled(daemon: &mut Supplied) {
     daemon.usage = Box::new(usage::Unsampled);
 }
@@ -492,7 +438,6 @@ impl Daemon for Supplied {
     }
 }
 
-/// One stand-in per subsystem whose records the runner reads and writes.
 struct SuppliedRecords {
     queue: Box<dyn QueueRecords>,
     executions: Box<dyn ExecutionRecords>,
@@ -500,8 +445,6 @@ struct SuppliedRecords {
 }
 
 impl SuppliedRecords {
-    /// The fixture's records of the agent queue's rows, the executions and
-    /// the jobs' spaces.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             queue: Box::new(recorded.clone()),
@@ -525,8 +468,6 @@ impl Records for SuppliedRecords {
     }
 }
 
-/// A directory holding an executable `program`, as the runner finds a
-/// forge's runner program on its `PATH`.
 pub(crate) fn runner_program(root: &std::path::Path, program: &str) -> std::ffi::OsString {
     use std::os::unix::fs::PermissionsExt as _;
     let bin = root.join("bin");

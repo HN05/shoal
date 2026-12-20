@@ -1,4 +1,3 @@
-//! The messages a test sends to spaces' agents.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

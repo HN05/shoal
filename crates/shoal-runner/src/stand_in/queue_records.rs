@@ -1,6 +1,3 @@
-//! The agent queue's rows, of which the fixture records the admitted jobs,
-//! the jobs a poll queued and the repositories whose job entries left, and
-//! the jobs' spaces, which it numbers nowhere.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -23,8 +20,8 @@ impl QueueRecords for Recorded {
         Absent.waiting_jobs(state)
     }
 
-    // The jobs a poll queued keep no entry here, so a later poll finds
-    // none waiting, admitted or to forget.
+    // The jobs a poll queued keep no entry here, so a later poll finds none
+    // waiting, admitted or to forget.
     fn waiting_job_entries(&self, _: &State, _: &RepositoryId) -> Vec<WaitingEntry> {
         Vec::new()
     }

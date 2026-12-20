@@ -1,5 +1,3 @@
-//! A machine without a container runtime, and one whose Docker lists
-//! containers of given jobs and records what the runner removes.
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, bail};
@@ -9,7 +7,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::daemon::JobContainers;
 
-/// No runtime serves its API on this machine.
 pub(super) struct NoRuntime;
 
 impl JobContainers for NoRuntime {
@@ -50,19 +47,14 @@ impl JobContainers for NoRuntime {
     }
 }
 
-/// The API of the stand-in Docker.
 pub(crate) const DOCKER_HOST: &str = "unix:///run/docker.sock";
 
-/// A Docker that runs a container named after each of `spaces`, with a
-/// volume of the same name, and records each removal. It refuses them
-/// while `refusing`. It runs rootless unless `mode` says otherwise.
 #[derive(Clone)]
 pub(crate) struct Runtime {
     pub(crate) spaces: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) removed: Arc<Mutex<Vec<JobContainerRemoval>>>,
     pub(crate) refusing: Arc<Mutex<bool>>,
     pub(crate) mode: Arc<Mutex<RuntimeMode>>,
-    /// The image each job's container runs.
     pub(crate) images: Arc<Mutex<std::collections::HashMap<SpaceId, String>>>,
 }
 
@@ -79,7 +71,6 @@ impl Default for Runtime {
 }
 
 impl Runtime {
-    /// The removal of the container of `space`.
     pub(crate) fn removal(space: &SpaceId) -> JobContainerRemoval {
         JobContainerRemoval {
             containers: vec![space.to_string()],

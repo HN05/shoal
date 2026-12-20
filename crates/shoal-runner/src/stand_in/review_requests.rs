@@ -1,5 +1,3 @@
-//! The review requests a test makes, which the new reviewer the test names
-//! takes, else the reviewer that the latest launch of the same PR opened.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};

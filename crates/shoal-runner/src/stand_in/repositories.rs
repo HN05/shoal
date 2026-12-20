@@ -1,4 +1,3 @@
-//! The fixture's one registered repository.
 use std::sync::atomic::Ordering;
 
 use anyhow::Result;
@@ -25,7 +24,6 @@ impl Repositories for Recorded {
         })
     }
 
-    /// The repository is named by its ID.
     fn named_repository<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Repository>> {
         Box::pin(async move {
             let id = RepositoryId::from(name);
@@ -33,7 +31,6 @@ impl Repositories for Recorded {
         })
     }
 
-    /// Every request made with a context acts in the repository.
     fn context_repository(
         &self,
         context: Option<ItemContext>,

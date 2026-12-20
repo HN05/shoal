@@ -1,5 +1,3 @@
-//! An agent queue that is never suspended, whose live entries and opened
-//! launches a test records.
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 

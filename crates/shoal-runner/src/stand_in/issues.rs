@@ -1,4 +1,3 @@
-//! The issues spaces are assigned and wait for, as a test records them.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;

@@ -1,7 +1,5 @@
-//! The runner's schema: the record kinds of `shoal-runner`, and its tables
-//! that only it and the daemon use, with the migrations that bring an older database to this
-//! build's version. They live apart from the rest of the subsystem so that
-//! two changes that each add a migration conflict here.
+//! The migrations live apart from the rest of the subsystem so that two changes
+//! that each add a migration conflict here.
 use shoal_store::schema::{EACH, FieldChange, Migration, RecordEdit, Schema, Step};
 
 use crate::actions_cache::EndpointKind;
@@ -14,7 +12,6 @@ use crate::jobs::reruns::records::StoppedJobKind;
 use crate::triggers::state::{consumptions::TakenKind, records as runs};
 use crate::triggers::unowned::clock::ClockKind;
 
-/// The runner's schema.
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
@@ -39,12 +36,9 @@ pub static SCHEMA: Schema = Schema {
     ],
 };
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
 
-// Append schema changes in version order, each in
-// `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
     (
         17,
@@ -128,7 +122,6 @@ const MIGRATIONS: &[Migration] = &[
     ),
 ];
 
-/// The `workspace_id` of `kind`'s records, renamed `space_id`.
 const fn space_named(kind: &'static str) -> RecordEdit {
     let change = FieldChange::Rename("space_id");
     RecordEdit::Field {

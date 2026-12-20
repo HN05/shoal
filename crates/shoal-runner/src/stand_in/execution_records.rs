@@ -1,4 +1,3 @@
-//! The executions a test records.
 use shoal_store::State;
 
 use super::Recorded;

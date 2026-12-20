@@ -1,4 +1,3 @@
-//! The agents a test runs and stops.
 use std::collections::HashSet;
 
 use anyhow::Result;

@@ -1,4 +1,3 @@
-//! The spaces a test records.
 use std::sync::atomic::Ordering;
 
 use anyhow::Result;
@@ -30,7 +29,6 @@ impl Spaces for Recorded {
         Absent.space_by_id(id)
     }
 
-    /// A selector by ID names that space.
     fn select_space_id<'a>(
         &'a self,
         selector: &'a SpaceSelector,

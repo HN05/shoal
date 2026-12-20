@@ -1,5 +1,3 @@
-//! The hub, which keeps the cut-off jobs and pools the waiting ones as a
-//! test records.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

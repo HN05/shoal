@@ -28,8 +28,6 @@ pub mod test_support;
 pub struct Runner {
     store: Store,
     gates: Arc<Gates>,
-    /// The slow units of work the daemon keeps, which this service's
-    /// units join.
     slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,

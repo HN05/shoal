@@ -1,5 +1,3 @@
-//! Launches that open a space whose agent runs, assigned the issue the
-//! launch names, which the fixture records.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -23,7 +21,6 @@ impl Launches for Recorded {
                 let mut firings = self.firings.lock().unwrap();
                 firings.insert(firing.clone(), space.clone());
             }
-            // The space links the issue its launch names by URL as assigned.
             let named = launch.issue.as_ref().and_then(|issue| issue.named());
             if let Some(ItemInput::Url(issue)) = named {
                 self.assigned.lock().unwrap().insert(issue.clone());

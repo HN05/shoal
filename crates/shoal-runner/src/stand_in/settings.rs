@@ -1,5 +1,3 @@
-//! The settings of the repository, from the tracked and local config a test
-//! gives, for a daemon that acts on the global config.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
