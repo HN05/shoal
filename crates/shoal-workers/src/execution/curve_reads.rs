@@ -1,5 +1,3 @@
-//! The curve of a command's memory, CPU, concurrency and programs, which its
-//! watch builds from its reads each second.
 use std::sync::{
     Arc,
     atomic::{AtomicU32, AtomicU64, Ordering},
@@ -12,17 +10,14 @@ use tokio::sync::watch;
 
 use super::jobs::Concurrent;
 
-/// What the reads of a command's run recorded.
 #[derive(Debug, Default)]
 pub(super) struct Measured {
-    /// Its peak and kills, where it ran in a scope of its own or its tree
-    /// was read.
+    /// Present where the command ran in a scope of its own or its tree was
+    /// read.
     pub(super) memory: Option<ScopeMemory>,
     pub(super) curve: Curve,
 }
 
-/// The reads of a command's memory, CPU, concurrency and programs, kept as
-/// its curve.
 pub(super) struct CurveReads {
     recording: Recording,
     cpu: CpuCounter,
@@ -30,21 +25,17 @@ pub(super) struct CurveReads {
     reports: Option<ReadReports>,
 }
 
-/// Where a command's reads report to its admission what its usage reports
-/// send the daemon.
 #[derive(Clone)]
 pub(super) struct ReadReports {
-    /// The CPU time the command used since it started.
     pub(super) cpu_time: watch::Sender<Option<Duration>>,
     pub(super) peaks: Arc<ReadPeaks>,
 }
 
-/// The most memory and jobs the reads found since the latest usage report
-/// took them, as a curve's steps keep the most of their reads.
+/// Keeps the most of the reads, as a curve's steps do.
 #[derive(Debug, Default)]
 pub(super) struct ReadPeaks {
     memory: AtomicU64,
-    /// None as 0.
+    /// Holds 0 for none.
     jobs: AtomicU32,
 }
 
@@ -54,8 +45,7 @@ impl ReadPeaks {
         self.jobs.fetch_max(jobs.unwrap_or(0), Ordering::Relaxed);
     }
 
-    /// The most memory and jobs noted since the previous take, none for
-    /// jobs where no read found any.
+    /// None for jobs where no read found any.
     pub(super) fn take(&self) -> (u64, Option<u32>) {
         let memory = self.memory.swap(0, Ordering::Relaxed);
         let jobs = self.jobs.swap(0, Ordering::Relaxed);
@@ -79,9 +69,6 @@ impl CurveReads {
         }
     }
 
-    /// Add a read `at` after the command started, which found it holding
-    /// `memory`, running `programs` and, where its CPU time reads, having
-    /// used `cpu_time` since it started.
     pub(super) fn read(
         &mut self,
         at: Duration,
@@ -108,9 +95,7 @@ impl CurveReads {
         self.recording.record(reading);
     }
 
-    /// Count nothing over the time until `at` after the command started,
-    /// while it is paused, nor of the CPU time up to `cpu_time` where that
-    /// reads: what it used between its previous read and its pause.
+    /// What it used between its previous read and its pause.
     pub(super) fn skip(&mut self, at: Duration, cpu_time: Option<Duration>) {
         if let Some(total) = cpu_time {
             self.cpu.skip(at, total);
@@ -118,7 +103,6 @@ impl CurveReads {
         self.recording.skip(at);
     }
 
-    /// The curve the reads so far make.
     pub(super) fn curve(&self) -> Curve {
         self.recording.curve()
     }

@@ -1,5 +1,3 @@
-//! A tracked execution from its daemon record to its reported completion: the
-//! launch it prepares, the runs of its command, and what follows each run.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -44,26 +42,19 @@ use shoal_protocol::protocol::ScopeMemory;
 use shoal_protocol::runs::{RunEnd, RunReport};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A tracked execution the daemon recorded, with the command it runs next and
-/// what that command receives.
 pub(super) struct TrackedLaunch {
     link: Link,
     plan: ExecutionPlan,
     command: Vec<OsString>,
     auth: Option<AgentLaunch>,
     recovery: Option<recovery::Recovery>,
-    /// The execution whose saved agent a restored agent takes once it is
-    /// registered.
+    /// A restored agent takes its saved agent once it is registered.
     restores: Option<ExecutionId>,
-    /// The agent, as the execution registered it.
     agent: Option<super::TrackedAgent>,
-    /// The command of the agent's launch, when that began a new session,
-    /// which a restore runs again once the session it saved is gone.
+    /// A restore runs it again once the session it saved is gone.
     first_launch: Option<Vec<OsString>>,
-    /// What the scopes of its runs recorded of their memory.
     memory: Option<ScopeMemory>,
-    /// Whether this process ends the session it runs in, which the binary
-    /// it hands over to does in its place.
+    /// The binary it hands over to ends the session in its place.
     ends_session: bool,
     /// The daemon stopped the agent to continue it in the place it ran in.
     keeps_place: bool,
@@ -85,9 +76,7 @@ pub(super) async fn run_tracked(
     launch.run_to_end(caller, &mode).await
 }
 
-/// The end of an admitted command's run that ended with `outcome` after
-/// `took`, its scope or tree having recorded `measured`: finished only when
-/// the command ended on its own.
+/// Finished only when the command ended on its own.
 fn ran(outcome: &Outcome, measured: Measured, took: Duration) -> RunReport {
     let memory = measured.memory.unwrap_or_default();
     RunReport::Ran {
@@ -105,7 +94,6 @@ fn ran(outcome: &Outcome, measured: Measured, took: Duration) -> RunReport {
     }
 }
 
-/// Restore the agent of a wrapper that continues from this binary.
 pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) -> Result<i32> {
     let mode = match taken.log.clone() {
         Some(log) => Mode::Detached {
@@ -122,7 +110,6 @@ pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) 
 }
 
 impl TrackedLaunch {
-    /// Run the command until the execution ends, then report its end.
     pub(super) async fn run_to_end(mut self, caller: Caller<'_>, mode: &Mode) -> Result<i32> {
         let wake = self.wake_session(mode, caller.env);
         let mut restarts = demo::Restarts::default();
@@ -159,21 +146,18 @@ impl TrackedLaunch {
         result
     }
 
-    /// The terminal session to wake the agent in when it is idle.
     fn wake_session(&self, mode: &Mode, env: &Environment) -> Option<wake::Wake> {
         let integration = self.auth.as_ref().and_then(|auth| auth.integration);
         wake::session(integration, mode, env)
     }
 
-    /// Report the keys the agent reads from its terminal while it runs.
     fn input(&self, caller: Caller<'_>) -> Option<input::Monitor> {
         let paths = caller.paths;
         let reads = self.auth.as_ref()?.reads_terminal;
         reads.then(|| input::start(paths, &self.plan))
     }
 
-    /// Run the command once; a setup without a configured command has
-    /// nothing to run.
+    /// A setup without a configured command has nothing to run.
     async fn run(
         &mut self,
         caller: Caller<'_>,
@@ -216,7 +200,6 @@ impl TrackedLaunch {
         Ok(outcome)
     }
 
-    /// Add what a run's scope recorded of its `memory` to the earlier runs'.
     fn add_run_memory(&mut self, memory: Option<ScopeMemory>) {
         self.memory = match (self.memory, memory) {
             (Some(earlier), Some(run)) => Some(earlier.and(run)),
@@ -224,8 +207,7 @@ impl TrackedLaunch {
         };
     }
 
-    /// What follows a run, `ran` long, that ended with `outcome`: the exit
-    /// code to finish with, or `None` to run the command again.
+    /// `None` to run the command again.
     async fn after_run(
         &mut self,
         caller: Caller<'_>,
@@ -271,7 +253,6 @@ impl TrackedLaunch {
         }
     }
 
-    /// Tell the user the daemon stopped the agent or command for `cause`.
     fn report_stopped(&self, cause: &EndCause) {
         let stopped = if self.recovery.is_some() {
             "agent"
@@ -281,8 +262,8 @@ impl TrackedLaunch {
         eprintln!("shoal: {stopped} stopped: {cause}");
     }
 
-    /// Wait `delay` before the demo's next run: `None` to run it again, or
-    /// the exited run's `code` once the demo stopped.
+    /// `None` to run it again, or the exited run's `code` once the demo
+    /// stopped.
     async fn restart_demo(&mut self, code: i32, delay: Duration) -> Result<Option<i32>> {
         eprintln!(
             "shoal: demo exited with status {code}; restarting in {}s",
@@ -295,8 +276,7 @@ impl TrackedLaunch {
         Ok(Some(code))
     }
 
-    /// Pause the agent, or keep a stopped command for `shoal resume`; true
-    /// when the daemon restored the agent to run again.
+    /// Returns true when the daemon restored the agent to run again.
     async fn resolve_pause(
         &mut self,
         caller: Caller<'_>,
@@ -367,9 +347,8 @@ impl TrackedLaunch {
         }
     }
 
-    /// Restore the agent under `narrowing`, which the daemon resumed it
-    /// under, as a new wrapper would start it: its pushes go through the
-    /// gate its `push` permission asks for now.
+    /// The restored agent's pushes go through the gate its `push` permission
+    /// asks for now.
     async fn give_narrowing(
         &mut self,
         caller: Caller<'_>,
@@ -385,8 +364,7 @@ impl TrackedLaunch {
         Ok(())
     }
 
-    /// Keep `narrowing` as the agent's, which its later recovery records
-    /// and reattachments name.
+    /// The agent's later recovery records and reattachments name the narrowing.
     fn keep_narrowing(&mut self, narrowing: crate::config::permissions::PermissionsConfig) {
         if let Some(agent) = &mut self.agent {
             agent.narrowing = narrowing;
@@ -397,9 +375,8 @@ impl TrackedLaunch {
         self.link.keep_narrowing(narrowing);
     }
 
-    /// Continue from `installed`, which restores the agent as the daemon
-    /// `saved` it. The agent's proxy and secrets go first, since this
-    /// process never exits to release them. Returns only on failure.
+    /// The agent's proxy and secrets go first, since this process never exits
+    /// to release them. Returns only on failure.
     async fn hand_over(
         &mut self,
         caller: Caller<'_>,
@@ -427,9 +404,8 @@ impl TrackedLaunch {
         takeover::exec(paths, installed, &self.link, mode, handover)
     }
 
-    /// Report the result, the command's exit code or the wrapper's failure,
-    /// unless the daemon refused the execution; setup fails when the report
-    /// does.
+    /// Reports nothing when the daemon refused the execution; setup fails when
+    /// the report does.
     async fn finish(mut self, mode: &Mode, result: Result<i32>) -> Result<i32> {
         if self.link.refusal().is_some() {
             return result;
@@ -450,9 +426,8 @@ impl TrackedLaunch {
     }
 }
 
-/// Mark the place this wrapper runs in for the rerun of its agent, which
-/// continues there; whether it did. A place left unmarked ends with this
-/// process, and the agent restarts in another.
+/// Returns whether it did. A place left unmarked ends with this process, and
+/// the agent restarts in another.
 async fn mark_for_rerun(caller: Caller<'_>) -> bool {
     crate::terminal::mark_place_for_rerun(&caller.paths.state, caller.env)
         .await
@@ -462,15 +437,13 @@ async fn mark_for_rerun(caller: Caller<'_>) -> bool {
         })
 }
 
-/// Become the shell the marked place keeps for the agent's rerun. Returns
-/// only when that fails, which ends the place with this process.
+/// Returns only when that fails, which ends the place with this process.
 fn leave_for_rerun() {
     let error = crate::terminal::leave_shell_for_rerun();
     eprintln!("warning: the agent restarts in another place: {error:#}");
 }
 
-/// Undo the merge of a command that failed; a failed rollback replaces the
-/// result.
+/// A failed rollback replaces the result.
 async fn roll_back_failed_merge(plan: &ExecutionPlan, result: Result<i32>) -> Result<i32> {
     if matches!(result, Ok(0)) {
         return result;
@@ -543,9 +516,8 @@ pub(super) async fn prepare_tracked_launch(
     })
 }
 
-/// The launch of a wrapper that continues from this binary: it registers
-/// again over the connection it was handed, then restores its agent from the
-/// record.
+/// The wrapper registers again over the connection it was handed, then restores
+/// its agent from the record.
 async fn prepare_taken_over_launch(
     caller: Caller<'_>,
     taken: super::TakenOver,
@@ -611,8 +583,7 @@ async fn prepare_taken_over_launch(
     })
 }
 
-/// How `agent`, launched in `workspace` by `mode`, recovers. The wrapper
-/// restores no session it serves as an ACP client.
+/// The wrapper restores no session it serves as an ACP client.
 async fn launch_recovery(
     caller: Caller<'_>,
     workspace: &SpaceSelector,
@@ -625,8 +596,6 @@ async fn launch_recovery(
     }
 }
 
-/// Prepare the agent of `workspace` that a taken-over wrapper restores, with
-/// the place it runs in, within [`takeover::PREPARATION_LIMIT`].
 async fn prepare_restore(
     caller: Caller<'_>,
     workspace: &SpaceId,
@@ -644,8 +613,7 @@ async fn prepare_restore(
     .await
 }
 
-/// Report the end of a registered execution whose launch failed with `error`,
-/// which lets the daemon forget it, and return the error.
+/// Lets the daemon forget it.
 async fn fail_launch(link: &mut Link, mode: &Mode, error: anyhow::Error) -> anyhow::Error {
     if let Err(report) = report_completion(link, End::failed(&error), None, mode).await {
         eprintln!("warning: unable to report execution completion: {report:#}");
@@ -653,9 +621,7 @@ async fn fail_launch(link: &mut Link, mode: &Mode, error: anyhow::Error) -> anyh
     error
 }
 
-/// Where the wrapper runs in a terminal host, Shoal's own when it opened
-/// that place for this process. A detached command or a demo never runs in
-/// the caller's terminal.
+/// A detached command or a demo never runs in the caller's terminal.
 async fn terminal_place(caller: Caller<'_>, mode: &Mode) -> Option<Origin> {
     if !mode.in_callers_terminal() {
         return None;
@@ -666,8 +632,6 @@ async fn terminal_place(caller: Caller<'_>, mode: &Mode) -> Option<Origin> {
     })
 }
 
-/// Start the agent's proxy for the registered `plan`, and the command it
-/// runs.
 async fn ready_command(
     paths: &CommandPaths,
     plan: &ExecutionPlan,
@@ -735,13 +699,10 @@ async fn open_execution(
     Ok((link, plan))
 }
 
-/// This process, as the daemon records an execution's wrapper.
 fn this_wrapper() -> Result<Identity> {
     process::identity::capture(std::process::id())?.context("cannot identify execution wrapper")
 }
 
-/// Let the execution of `plan`, which `wrapper` runs, reattach to the next
-/// daemon once its command runs.
 fn allow_reattach(
     link: &mut Link,
     paths: &Paths,
@@ -837,9 +798,6 @@ async fn prepare_agent_launch(
     }))
 }
 
-/// Whether a launch without an agent, started with `inherited`, holds its
-/// child's pushes to its workspace's own `push` permission, as its mode's
-/// [`OwnPushGate`] says.
 fn gates_own_pushes(mode: &Mode, inherited: &Environment) -> bool {
     match mode.own_push_gate() {
         OwnPushGate::Always => true,
@@ -848,10 +806,9 @@ fn gates_own_pushes(mode: &Mode, inherited: &Environment) -> bool {
     }
 }
 
-/// What the child of a launch without an agent that
-/// [`gates_own_pushes`] receives: only the push gate of its workspace's own
-/// `push` permission, which the system space above a CI job holds at
-/// `deny`. It gets no agent's Git profile, logins or secrets.
+/// The child receives only the push gate of its workspace's own `push`
+/// permission, which the system space above a CI job holds at `deny`. It gets
+/// no agent's Git profile, logins or secrets.
 async fn gated_launch(caller: Caller<'_>, workspace: &SpaceSelector) -> Result<AgentLaunch> {
     Ok(AgentLaunch {
         git: Default::default(),
@@ -871,12 +828,9 @@ async fn gated_launch(caller: Caller<'_>, workspace: &SpaceSelector) -> Result<A
     })
 }
 
-/// The helper that holds back the pushes of `agent`, or of a launch
-/// without one, to the remotes of the repository of the workspace `space`
-/// names, for approval, or refuses them. The `push` permission at launch
-/// decides: the agent's, with its mode and narrowing, else the
-/// workspace's own. None where it pushes directly, or in a chat, which has
-/// no branch of its own for push approvals to bind.
+/// The `push` permission at launch decides: the agent's, with its mode and
+/// narrowing, else the workspace's own. None where it pushes directly, or in a
+/// chat, which has no branch of its own for push approvals to bind.
 async fn prepare_push_gate(
     paths: &CommandPaths,
     space: &SpaceSelector,

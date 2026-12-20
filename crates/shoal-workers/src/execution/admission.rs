@@ -1,11 +1,3 @@
-//! A `shoal run` command's admission: the command waits until the daemon
-//! admits it at the memory its earlier runs estimate, telling the user what
-//! it waits for, and holds its admission while it runs, reporting what it
-//! holds and, as it ends, what it used, until the daemon says it recorded
-//! that. Protection's stop ends the run, which runs again once it fits,
-//! however often it is stopped. Higher-ranked work may pause the run
-//! instead, which its scope's watch carries out, and a run that fails after
-//! a pause counts as stopped.
 use std::{
     sync::{
         Arc, Mutex,
@@ -43,12 +35,10 @@ use crate::protocol::timing;
 use super::curve_reads::{ReadPeaks, ReadReports};
 use super::jobs::{Concurrent, Jobs};
 
-/// How often the wrapper tells the daemon what its command holds.
 const USING_INTERVAL: Duration = Duration::from_secs(5);
 
-/// The waits before the wrapper asks again for the admission a daemon lost,
-/// or sends again the end the daemon did not acknowledge. They are spread,
-/// so the wrappers of a restarted daemon do not all ask at once.
+/// The retry delays are spread, so the wrappers of a restarted daemon do not
+/// all ask at once.
 fn retries() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
@@ -56,56 +46,42 @@ fn retries() -> ExponentialBuilder {
         .with_jitter()
 }
 
-/// A `shoal run` command the daemon admits by its memory.
 #[derive(Debug, Clone)]
 pub struct CommandRun {
     pub directory: Option<std::path::PathBuf>,
     pub key: CommandKey,
-    /// What the configured command `key` names runs as.
     pub configured: Option<Configured>,
-    /// Run it at once, whatever the limits.
     pub now: bool,
 }
 
-/// An admitted run, which the wrapper's supervision of it shares.
 #[derive(Clone)]
 pub(super) struct Admission(Arc<Shared>);
 
 struct Shared {
-    /// What the command holds now, in bytes.
     using: watch::Sender<u64>,
-    /// What the paused command holds in swap, which `using` leaves out.
+    /// `using` leaves it out.
     swapped: watch::Sender<u64>,
-    /// What of `using` is active page cache, which outlasts the command.
+    /// Active page cache outlasts the command.
     cached: watch::Sender<u64>,
-    /// The CPU time the command used since it started, where that reads.
     cpu_time: watch::Sender<Option<Duration>>,
     peaks: Arc<ReadPeaks>,
-    /// How the command's scope carried out each pause.
     reports: watch::Sender<Option<PauseReport>>,
-    /// Counts each pause, thaw and reconnect, which outdate the reclaims
-    /// of the pauses before them.
+    /// Each pause, thaw and reconnect outdates the reclaims of the pauses
+    /// before them.
     pauses: Arc<AtomicU64>,
-    /// Why protection stopped the command, once it did.
     stopped: watch::Sender<Option<String>>,
-    /// The pause higher-ranked work asked for, while the command is paused.
     paused: watch::Sender<Option<PauseRequest>>,
-    /// Higher-ranked work paused the command at some point of its run.
     was_paused: AtomicBool,
-    /// The command exited on its own, rather than the wrapper or the
-    /// daemon ending it.
+    /// The command exited on its own, rather than the wrapper or the daemon
+    /// ending it.
     exited: AtomicBool,
-    /// The paused command was cancelled in the queue, so it runs no more.
     cancelled: AtomicBool,
-    /// Takes the run's end to the daemon.
     ended: Mutex<Option<oneshot::Sender<RunReport>>>,
     /// Holds the admission until the run's end reached the daemon.
     holder: Mutex<Option<JoinHandle<()>>>,
-    /// The execution the run registered, which the daemon scores its
-    /// processes by and which asks for the admission again as the running
-    /// command's.
+    /// The daemon scores its processes by it, and it asks for the admission
+    /// again as the running command's.
     execution: watch::Sender<Option<ExecutionId>>,
-    /// The daemon verified that no process of the run survives it.
     left_nothing: AtomicBool,
     jobs: Option<Jobs>,
     tools: Vec<BuildToolName>,
@@ -113,17 +89,15 @@ struct Shared {
     cpu_quota: bool,
 }
 
-/// What a command protection stopped does next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum AfterStop {
     RunsAgain,
-    /// A process of its run may survive, which a run beside it could
-    /// clash with, such as over a build's outputs.
+    /// A run beside it could clash with a survivor, such as over a build's
+    /// outputs.
     LeftProcesses,
 }
 
 impl AfterStop {
-    /// What follows the stop of a run that `left_nothing`.
     pub(super) fn after(left_nothing: bool) -> Self {
         match left_nothing {
             true => Self::RunsAgain,
@@ -133,8 +107,6 @@ impl AfterStop {
 }
 
 impl Admission {
-    /// Wait until the daemon admits `run` in `space`, asked for `admit_as`,
-    /// telling the user what holds it back meanwhile.
     pub(super) async fn wait(
         paths: &CommandPaths,
         space: &SpaceSelector,
@@ -211,12 +183,10 @@ impl Admission {
         Ok(Self(shared))
     }
 
-    /// The execution the run registered, once it did.
     pub(super) fn execution(&self) -> Option<ExecutionId> {
         self.0.execution.borrow().clone()
     }
 
-    /// The run registered as `execution`.
     pub(super) fn runs_as(&self, execution: &ExecutionId) {
         self.0.execution.send_replace(Some(execution.clone()));
     }
@@ -229,29 +199,24 @@ impl Admission {
         &self.0.tools
     }
 
-    /// The jobs its build tools run, which the daemon granted as it
-    /// started; none where it granted none.
+    /// None where the daemon granted none.
     pub(super) fn jobs_at_start(&self) -> Option<u32> {
         self.0.jobs_at_start
     }
 
-    /// The cores of CPU time its scope takes, one for each job granted at
-    /// its start, where a CPU quota takes its concurrency.
+    /// The CPU quota takes one core for each job granted at the run's start.
     pub(super) fn cpu_quota(&self) -> Option<u32> {
         self.jobs_at_start().filter(|_| self.0.cpu_quota)
     }
 
-    /// What its reads record as its concurrency.
     pub(super) fn concurrent(&self) -> Concurrent {
         Concurrent::new(self.jobs().cloned(), self.jobs_at_start())
     }
 
-    /// Where the run's memory reads report what it holds now.
     pub(super) fn usage(&self) -> watch::Sender<u64> {
         self.0.using.clone()
     }
 
-    /// Where the run's reads report the CPU time it used since it started.
     pub(super) fn read_reports(&self) -> ReadReports {
         ReadReports {
             cpu_time: self.0.cpu_time.clone(),
@@ -259,23 +224,19 @@ impl Admission {
         }
     }
 
-    /// Where the reads of a run in no scope report what of its usage they
-    /// cannot show in RAM, which a scope's reads report as its swap.
+    /// A scope's reads report it as its swap.
     pub(super) fn swap_usage(&self) -> watch::Sender<u64> {
         self.0.swapped.clone()
     }
 
-    /// What tells the run's supervision that protection stopped it.
     pub(super) fn stops(&self) -> watch::Receiver<Option<String>> {
         self.0.stopped.subscribe()
     }
 
-    /// Why protection stopped the command, if it did.
     pub(super) fn stopped(&self) -> Option<String> {
         self.0.stopped.borrow().clone()
     }
 
-    /// What the run's scope reads to pause and resume the command.
     /// A pause that came before is applied at once.
     pub(super) fn pausing(&self) -> Pausing {
         let mut paused = self.0.paused.subscribe();
@@ -293,35 +254,28 @@ impl Admission {
         }
     }
 
-    /// Whether higher-ranked work paused the command during its run, and
-    /// it then exited on its own, as a failure after the pause would.
+    /// Such an exit counts as a failure the pause caused.
     pub(super) fn exited_after_pause(&self) -> bool {
         self.0.was_paused.load(Ordering::Relaxed) && self.0.exited.load(Ordering::Relaxed)
     }
 
-    /// Whether the paused command was cancelled in the queue.
     pub(super) fn cancelled(&self) -> bool {
         self.0.cancelled.load(Ordering::Relaxed)
     }
 
-    /// The command exited on its own, not interrupted or stopped.
     pub(super) fn exited(&self) {
         self.0.exited.store(true, Ordering::Relaxed);
     }
 
-    /// The daemon answered the run's end: it verified that no process of
-    /// the run survives, or not.
     pub(super) fn completed(&self, left_nothing: bool) {
         self.0.left_nothing.store(left_nothing, Ordering::Relaxed);
     }
 
-    /// Whether the daemon verified that no process of the run survives.
     pub(super) fn left_nothing(&self) -> bool {
         self.0.left_nothing.load(Ordering::Relaxed)
     }
 
-    /// Report the run's end, `ran`, and give up its admission once the
-    /// daemon has it.
+    /// Gives up its admission once the daemon has the end.
     pub(super) async fn end(&self, ran: RunReport) {
         let ended = self.0.ended.lock().unwrap().take();
         if let Some(ended) = ended {
@@ -334,9 +288,7 @@ impl Admission {
     }
 }
 
-/// Why a run that ended with `code` counts as stopped, if it does:
-/// protection `stopped` it, or it failed as it `exited_after_pause` on its
-/// own, as a command whose clocks ran on while it was frozen may. An
+/// A command whose clocks ran on while it was frozen may fail after a pause. An
 /// interrupt or a stop of the user's is no such failure.
 pub(super) fn stop_reason(
     stopped: Option<String>,
@@ -347,23 +299,18 @@ pub(super) fn stop_reason(
     stopped.or_else(|| failed_after_pause.then(|| "a failure after a pause".into()))
 }
 
-/// A pause higher-ranked work asked for: why, and which pause it is. A
-/// thaw, a later pause or a reconnect outdates it.
+/// A thaw, a later pause or a reconnect outdates it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct PauseRequest {
     pub(super) reason: String,
     pub(super) pause: u64,
 }
 
-/// Whether a reconnect outdated the pause `asked` for, which the pause the
-/// run is in now, `pause`, tells: the new daemon admitted the command as
-/// running.
+/// The new daemon admitted the command as running.
 fn outdated(asked: Option<&PauseRequest>, pause: u64) -> bool {
     asked.is_some_and(|asked| asked.pause != pause)
 }
 
-/// What a run's scope reads to pause its command for higher-ranked work and
-/// resume it.
 #[derive(Clone)]
 pub(super) struct Pausing {
     paused: watch::Receiver<Option<PauseRequest>>,
@@ -372,12 +319,11 @@ pub(super) struct Pausing {
     cached: watch::Sender<u64>,
     reports: watch::Sender<Option<PauseReport>>,
     pauses: Arc<AtomicU64>,
-    /// Whether every pause stops the command instead.
     stops: bool,
 }
 
 impl Pausing {
-    /// One that nothing asks to pause, whose reports go nowhere, for a
+    /// A pausing that nothing asks to pause, whose reports go nowhere, for a
     /// test that drives the pauses itself.
     #[cfg(test)]
     pub(super) fn unheard() -> Self {
@@ -392,20 +338,18 @@ impl Pausing {
         }
     }
 
-    /// It stopping the command at every pause where `stops`.
     pub(super) fn stopping_only(self, stops: bool) -> Self {
         Self { stops, ..self }
     }
 
-    /// Whether every pause stops the command instead, as for one in a
-    /// terminal's foreground.
+    /// Every pause stops a command in a terminal's foreground instead.
     pub(super) fn stops(&self) -> bool {
         self.stops
     }
 
-    /// Resolves with the pause once the command is to pause, or with none
-    /// once it is to resume; never once the run's admission is gone. It
-    /// passes over a pause a reconnect outdated, whose thaw follows.
+    /// Resolves with none once the command is to resume, and never once the
+    /// run's admission is gone. It passes over a pause a reconnect outdated,
+    /// whose thaw follows.
     pub(super) async fn changed(&mut self) -> Option<PauseRequest> {
         loop {
             if self.paused.changed().await.is_err() {
@@ -418,10 +362,7 @@ impl Pausing {
         }
     }
 
-    /// Have the holder stop the command where it cannot carry out the
-    /// pause `asked` for, as protection stops it, unless a reconnect
-    /// outdated that pause, with what the pause `freed` where it was
-    /// measured.
+    /// Does nothing when a reconnect outdated that pause.
     pub(super) fn stop_instead(&self, asked: PauseRequest, freed: Option<Freed>) {
         let PauseRequest { reason, pause } = asked;
         let outcome = PauseOutcome::Stops { reason };
@@ -432,25 +373,20 @@ impl Pausing {
         }));
     }
 
-    /// Report that the paused command holds `bytes` in swap.
     pub(super) fn swapped(&self, bytes: u64) {
         self.swapped.send_replace(bytes);
     }
 
-    /// Report that `bytes` of what the command holds are active page cache.
     pub(super) fn cached(&self, bytes: u64) {
         self.cached.send_replace(bytes);
     }
 
-    /// The pause the command is in now, which a reclaim serves.
     pub(super) fn pause(&self) -> u64 {
         self.pauses.load(Ordering::SeqCst)
     }
 
-    /// Report that the reclaim of `pause` pushed the command's memory to
-    /// swap, which `freed`, leaving it `memory` bytes in RAM and `swapped`
-    /// in swap. The readings change first, so no usage report after the
-    /// reclaim's carries older ones.
+    /// The readings change first, so no usage report after the reclaim's
+    /// carries older ones.
     pub(super) fn reclaimed(&self, freed: Freed, (memory, swapped): (u64, u64), pause: u64) {
         self.using.send_replace(memory);
         self.swapped.send_replace(swapped);
@@ -463,7 +399,6 @@ impl Pausing {
     }
 }
 
-/// What a pause freed: `freed` of the `held` bytes the command held in RAM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Freed {
     held: u64,
@@ -471,8 +406,6 @@ pub(super) struct Freed {
 }
 
 impl Freed {
-    /// What a pause freed of the `held` bytes, which leaves `resident` in
-    /// RAM.
     pub(super) fn of(held: u64, resident: u64) -> Self {
         Self {
             held,
@@ -480,15 +413,13 @@ impl Freed {
         }
     }
 
-    /// Whether the pause freed enough to stand: at least half of what the
-    /// command held. Locked pages or full swap leave less.
+    /// At least half of what the command held. Locked pages or full swap leave
+    /// less.
     pub(super) fn is_enough(self) -> bool {
         self.held.saturating_sub(self.freed) <= self.held / 2
     }
 }
 
-/// How the scope carried out a pause, which pause it served, and what the
-/// pause freed where that was measured.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct PauseReport {
     pause: u64,
@@ -498,25 +429,17 @@ pub(super) struct PauseReport {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PauseOutcome {
-    /// The reclaim left the command `memory` bytes in RAM and `swapped` in
-    /// swap.
     Reclaimed { memory: u64, swapped: u64 },
-    /// The pause freed too little, or none could start, so the command
-    /// stops for `reason`.
     Stops { reason: String },
 }
 
-/// What the holder does with `report`, while the run is in the pause
-/// `current`: nothing for a pause a thaw, a later pause or a reconnect
-/// outdated. The holder reads it in the task that takes reconnects, so
-/// none outdates the pause between this check and what follows.
+/// The report is dropped for a pause a thaw, a later pause or a reconnect
+/// outdated. The holder reads it in the task that takes reconnects, so none
+/// outdates the pause between this check and what follows.
 fn current_report(report: Option<PauseReport>, current: Option<u64>) -> Option<PauseReport> {
     report.filter(|report| Some(report.pause) == current)
 }
 
-/// What a run's holder reports to the daemon or acts on as it changes:
-/// what the run holds and swapped out, how its scope carried out each
-/// pause, and the execution it registered.
 struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
@@ -538,9 +461,8 @@ async fn tokens_changed(tokens: &mut Option<watch::Receiver<Tokens>>) -> Tokens 
     }
 }
 
-/// The signals that end a waiting command: the user interrupts the wrapper
-/// or its session ends. Once a run of the command has listened for these,
-/// they no longer end the wrapper on their own.
+/// Once a run of the command has listened for these signals, they no longer end
+/// the wrapper on their own.
 struct Interrupts {
     interrupt: Option<Signal>,
     terminate: Option<Signal>,
@@ -548,7 +470,6 @@ struct Interrupts {
 }
 
 impl Interrupts {
-    /// Listen for each signal the wrapper can listen for.
     fn listen() -> Self {
         let listen = |kind| signal::unix::signal(kind).ok();
         Self {
@@ -558,8 +479,6 @@ impl Interrupts {
         }
     }
 
-    /// Resolves with the name of the first signal received since
-    /// [`Self::listen`].
     async fn received(&mut self) -> &'static str {
         tokio::select! {
             () = received(&mut self.interrupt) => "interrupted",
@@ -569,7 +488,7 @@ impl Interrupts {
     }
 }
 
-/// Resolves once `listener` receives its signal, never without a listener.
+/// Never without a listener.
 async fn received(listener: &mut Option<Signal>) {
     match listener {
         Some(listener) => drop(listener.recv().await),
@@ -577,8 +496,6 @@ async fn received(listener: &mut Option<Signal>) {
     }
 }
 
-/// A waiting command's request for admission: its daemon, space and
-/// command, whether it runs at once, and what it asks to be admitted as.
 struct Request<'a> {
     paths: &'a CommandPaths,
     space: &'a SpaceSelector,
@@ -588,11 +505,10 @@ struct Request<'a> {
 }
 
 impl Request<'_> {
-    /// The link on which the daemon admitted the command, and how it runs
-    /// the command's jobs. A daemon that
-    /// hangs up first, as a restart does, is asked again, and the command
-    /// waits behind the work queued since. Only a daemon that keeps hanging
-    /// up before it says what holds the command back is asked ever later.
+    /// A daemon that hangs up first, as a restart does, is asked again, and the
+    /// command waits behind the work queued since. Only a daemon that keeps
+    /// hanging up before it says what holds the command back is asked ever
+    /// later.
     async fn admitted(&self) -> Result<(CommandAdmission, AdmittedJobs)> {
         let mut delays = Delays::new(retries());
         loop {
@@ -621,9 +537,6 @@ impl Request<'_> {
     }
 }
 
-/// How the daemon admitted a command to run its jobs: under a jobserver of
-/// its own, with the jobs its build tools take at its start, both or
-/// neither.
 struct AdmittedJobs {
     jobserver: bool,
     tools: Vec<BuildToolName>,
@@ -631,21 +544,13 @@ struct AdmittedJobs {
     cpu_quota: bool,
 }
 
-/// How a wait for admission ended.
 enum Waited {
     Admitted(AdmittedJobs),
-    /// Protection stopped the waiting command, for this reason.
     Stopped(String),
-    /// The daemon closed the link, as a restart does, after it told the
-    /// command what holds it back, or at once.
-    HungUp {
-        waited: bool,
-    },
+    HungUp { waited: bool },
 }
 
 impl Waited {
-    /// How the admission it gave runs the command's jobs, or why there was
-    /// none.
     fn admission(self) -> Result<AdmittedJobs> {
         match self {
             Self::Admitted(jobs) => Ok(jobs),
@@ -655,8 +560,7 @@ impl Waited {
     }
 }
 
-/// Wait for the daemon to admit the command on `link`, telling the user
-/// what holds `key` back meanwhile, or quietly without a key.
+/// Quietly without a key.
 async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Result<Waited> {
     let mut waited = false;
     loop {
@@ -702,8 +606,6 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
     }
 }
 
-/// Whether the daemon on `link` says it recorded the run's end before it
-/// hangs up.
 async fn recorded(link: &mut CommandAdmission) -> bool {
     loop {
         match link.frame().await {
@@ -714,18 +616,12 @@ async fn recorded(link: &mut CommandAdmission) -> bool {
     }
 }
 
-/// What asking for a lost admission again came to.
 enum Again {
-    /// The admission of the running command.
     Held(CommandAdmission),
-    /// The run ended meanwhile, with its end to report.
     Ended(RunReport),
-    /// The run ended without a report.
     Gone,
 }
 
-/// What holds a run's admission: its daemon, space and command, and the
-/// run's shared state while the run lasts.
 struct Holding {
     paths: CommandPaths,
     space: SpaceSelector,
@@ -735,10 +631,7 @@ struct Holding {
 }
 
 impl Holding {
-    /// Hold the run's admission on `link`: relay protection's stop and
-    /// higher-ranked work's pauses, report what the run holds, from
-    /// `reads`, while it changes, and its end once `end` gives it. A link
-    /// the daemon dropped, as a restart does, is asked for again as the
+    /// A link the daemon dropped, as a restart does, is asked for again as the
     /// running command's.
     async fn hold(
         self,
@@ -831,8 +724,7 @@ impl Holding {
         }
     }
 
-    /// Tell the run that protection stopped it for `reason`. A paused
-    /// command thaws first, so it can take the stop's signal.
+    /// A paused command thaws first, so it can take the stop's signal.
     fn stop(&self, reason: String) {
         if let Some(shared) = self.shared.upgrade() {
             shared.paused.send_replace(None);
@@ -840,14 +732,12 @@ impl Holding {
         }
     }
 
-    /// The pause the run is in now; none once it ended.
     fn current_pause(&self) -> Option<u64> {
         let shared = self.shared.upgrade()?;
         Some(shared.pauses.load(Ordering::SeqCst))
     }
 
-    /// Outdate the reclaims of every pause before now, as a reconnect does:
-    /// the new daemon knows none of them.
+    /// The new daemon knows none of them.
     fn outdate_pauses(&self) {
         if let Some(shared) = self.shared.upgrade() {
             shared.pauses.fetch_add(1, Ordering::SeqCst);
@@ -865,8 +755,6 @@ impl Holding {
         }
     }
 
-    /// Stop the paused run for good, as the queue cancelled it for
-    /// `reason`.
     fn cancel(&self, reason: String) {
         if let Some(shared) = self.shared.upgrade() {
             shared.cancelled.store(true, Ordering::Relaxed);
@@ -874,8 +762,7 @@ impl Holding {
         self.stop(reason);
     }
 
-    /// Resume a paused run whose admission a daemon lost, as a restart does:
-    /// the new daemon admitted it as running, and pauses it again should
+    /// The new daemon admitted it as running, and pauses it again should
     /// higher-ranked work still need its memory.
     fn resume_lost_pause(&self) {
         let paused = (self.shared.upgrade()).is_some_and(|shared| shared.paused.borrow().is_some());
@@ -884,8 +771,6 @@ impl Holding {
         }
     }
 
-    /// Tell the run that higher-ranked work paused it for `reason`, or
-    /// resumes it without one, and the user too.
     fn pause(&self, reason: Option<String>) {
         let Some(shared) = self.shared.upgrade() else {
             return;
@@ -906,8 +791,6 @@ impl Holding {
             .send_replace(reason.map(|reason| PauseRequest { reason, pause }));
     }
 
-    /// The admission of the running command again, from a daemon that lost
-    /// it, or the run's end, which `end` says, should the run end meanwhile.
     async fn again(&self, end: &mut oneshot::Receiver<RunReport>) -> Again {
         tokio::select! {
             link = self.reconnect() => Again::Held(link),
@@ -915,8 +798,7 @@ impl Holding {
         }
     }
 
-    /// Report the run's end, `ran`, on `link` until the daemon says it
-    /// recorded it. When the daemon does not, or there is no link, report it
+    /// When the daemon does not record it, or there is no link, reports it
     /// again on the admission asked for again, for as long as the run's
     /// completion waits for a restarting daemon.
     async fn deliver(&self, mut link: Option<CommandAdmission>, ran: RunReport) {
@@ -935,9 +817,8 @@ impl Holding {
         let _ = tokio::time::timeout(timing::REATTACH_EXIT_TIMEOUT, delivered).await;
     }
 
-    /// Ask for the admission again, as the running command's, until a
-    /// daemon gives it. Each failure, such as a daemon still restarting or
-    /// a scope not yet reattached, is tried again after a longer wait.
+    /// Each failure, such as a daemon still restarting or a scope not yet
+    /// reattached, is tried again after a longer wait.
     async fn reconnect(&self) -> CommandAdmission {
         let attempt = || async {
             let mut link = self.request_again().await?;
@@ -947,7 +828,6 @@ impl Holding {
         shoal_retry::until_ok(retries(), attempt).await
     }
 
-    /// Ask for the running command's admission again, as its execution's.
     async fn request_again(&self) -> Result<CommandAdmission> {
         let execution = self.registered().await?;
         let shared = self.shared.upgrade().context("the run ended")?;
@@ -966,9 +846,9 @@ impl Holding {
         request.await
     }
 
-    /// The execution the run registered, once it does. The command starts
-    /// only after its execution registered, so nothing runs while this
-    /// waits, and the daemon checks the renewal against that execution.
+    /// The command starts only after its execution registered, so nothing runs
+    /// while this waits, and the daemon checks the renewal against that
+    /// execution.
     async fn registered(&self) -> Result<ExecutionId> {
         let mut registered = (self.shared.upgrade())
             .context("the run ended")?
@@ -980,8 +860,6 @@ impl Holding {
     }
 }
 
-/// What the wrapper says as protection's stop of `key`, for `reason`,
-/// ends its run, which does `next`.
 pub(super) fn stopped_message(key: &CommandKey, reason: &str, next: AfterStop) -> String {
     let at = UnixTime::now().local_minutes();
     let stopped = format!("shoal: {key} stopped for {reason} at {at}");

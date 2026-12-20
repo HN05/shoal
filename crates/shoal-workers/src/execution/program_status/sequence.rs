@@ -1,17 +1,15 @@
-//! The OSC 7501 sequence of a report on Shoal's own record, beside the root
-//! record an agent that reports itself writes.
+//! Shoal's record sits beside the root record an agent that reports itself
+//! writes.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use shoal_protocol::program_status::{ProgramState, ProgramStatus, Waits};
 
-/// The record's id, and the app it names.
 const RECORD: &str = "shoal";
 /// The most decoded bytes the protocol takes of a title.
 const TITLE_LIMIT: usize = 192;
 /// The most decoded bytes the protocol takes of a message.
 const MESSAGE_LIMIT: usize = 2048;
 
-/// The sequence that reports `status`. A report replaces its record whole,
-/// so each one carries the app and title.
+/// A report replaces its record whole, so each one carries the app and title.
 pub(super) fn sequence(status: &ProgramStatus) -> Vec<u8> {
     format!("\x1b]7501;{}\x1b\\", pairs(status).join(":")).into_bytes()
 }
@@ -57,8 +55,8 @@ fn kind_name(kind: Waits) -> &'static str {
     }
 }
 
-/// `text` as base64, on one line, since a terminal refuses a report whose
-/// text holds a control character, and cut to `limit` bytes.
+/// On one line, since a terminal refuses a report whose text holds a control
+/// character.
 fn text(text: &str, limit: usize) -> String {
     let line: String = (text.chars())
         .map(|char| if char.is_control() { ' ' } else { char })

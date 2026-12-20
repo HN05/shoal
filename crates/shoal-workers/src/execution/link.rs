@@ -28,22 +28,18 @@ pub(super) struct Link {
     connection: Connection,
     reattach: Option<Reattachment>,
     aside: Aside,
-    /// The space's number, once the daemon renumbered it.
     renumbered: Option<SpaceNumber>,
 }
 
-/// What the link received from the daemon.
 #[derive(Debug)]
 pub(super) enum Received {
     Control(Control),
-    /// The daemon went away; the link is reattaching in the background.
     Detached,
-    /// A daemon accepted the execution again. Events sent since the link
-    /// detached may have been lost.
+    /// Events sent since the link detached may have been lost.
     Reattached,
 }
 
-/// The daemon refused to take the execution back, so its command must stop.
+/// The command of a refused execution must stop.
 #[derive(Debug)]
 pub(super) struct Refused(String);
 
@@ -64,14 +60,13 @@ enum Connection {
 struct Reattachment {
     paths: Paths,
     request: Reattach,
-    /// When the command started, while it runs and the daemon's record
-    /// still names it.
+    /// When the command started, while it runs and the daemon's record still
+    /// names it.
     armed: Option<Instant>,
 }
 
-/// What the link passes on apart from its other controls, whatever else the
-/// wrapper waits for: the space's status, which goes to the terminal, and
-/// the cancels of the agent's turn, counted.
+/// What the link passes on whatever else the wrapper waits for: the space's
+/// status, and the counted cancels of the agent's turn.
 #[derive(Clone)]
 struct Aside {
     status: Reporter,
@@ -85,7 +80,6 @@ struct Attached {
 }
 
 impl Link {
-    /// Send `method` and keep the connection for the execution's lifetime.
     /// `limit` bounds the daemon's reply.
     pub(super) async fn open(
         paths: &CommandPaths,
@@ -96,7 +90,7 @@ impl Link {
         Ok((Self::new(reader, writer), body))
     }
 
-    /// Read controls from `reader`, including any already buffered.
+    /// Including any already buffered.
     pub(super) fn new(reader: BufReader<OwnedReadHalf>, writer: OwnedWriteHalf) -> Self {
         let aside = Aside {
             status: Reporter::default(),
@@ -110,14 +104,10 @@ impl Link {
         }
     }
 
-    /// The number of the execution's space as the daemon last told it,
-    /// else `launched`, the one its plan gave.
     pub(super) fn space_number(&self, launched: SpaceNumber) -> SpaceNumber {
         self.renumbered.unwrap_or(launched)
     }
 
-    /// Name the space by `number` from now on, here and to the daemon it
-    /// reattaches to.
     fn renumber(&mut self, number: SpaceNumber) {
         self.renumbered = Some(number);
         if let Some(reattach) = &mut self.reattach {
@@ -125,19 +115,15 @@ impl Link {
         }
     }
 
-    /// What writes the space's status to the terminal.
     pub(super) fn status(&self) -> &Reporter {
         &self.aside.status
     }
 
-    /// Changes each time the daemon asks the wrapper to cancel its agent's
-    /// turn.
     pub(super) fn turn_cancels(&self) -> watch::Receiver<u64> {
         self.aside.cancels.subscribe()
     }
 
-    /// Let the execution reattach once its command is registered; the
-    /// request's child and process group are filled in then.
+    /// The request's child and process group are filled in then.
     pub(super) fn allow_reattach(&mut self, paths: &Paths, request: Reattach) {
         self.reattach = Some(Reattachment {
             paths: paths.clone(),
@@ -146,7 +132,6 @@ impl Link {
         });
     }
 
-    /// Reattach with this child from now on, if the execution allows it.
     pub(super) fn arm(&mut self, child: Option<Identity>, group_id: u32) {
         if let Some(reattach) = &mut self.reattach {
             reattach.request.child = child;
@@ -158,16 +143,14 @@ impl Link {
         }
     }
 
-    /// Keep reattaching from a demo's report that its child exited until the
-    /// next run registers, whether or not the daemon forgot the child yet.
+    /// Whether or not the daemon forgot the child yet.
     pub(super) fn between_runs(&mut self) {
         if let Some(reattach) = &mut self.reattach {
             reattach.request.between_runs = true;
         }
     }
 
-    /// Keep reattaching while the wrapper waits to restore its stopped agent,
-    /// so the next daemon continues the wait.
+    /// The next daemon continues the wait.
     pub(super) fn await_restore(&mut self, protection: Protection) {
         if let Some(reattach) = &mut self.reattach
             && reattach.armed.is_some()
@@ -178,7 +161,6 @@ impl Link {
         }
     }
 
-    /// Reattach as an agent given `narrowing`, which it runs under from now on.
     pub(super) fn keep_narrowing(
         &mut self,
         narrowing: crate::config::permissions::PermissionsConfig,
@@ -188,7 +170,7 @@ impl Link {
         }
     }
 
-    /// Stop reattaching: the daemon's record no longer names a running child.
+    /// The daemon's record no longer names a running child.
     pub(super) fn disarm(&mut self) {
         if let Some(reattach) = &mut self.reattach {
             reattach.request.awaiting_restore = None;
@@ -196,8 +178,7 @@ impl Link {
         }
     }
 
-    /// The connection's descriptor while it is attached, which the wrapper
-    /// hands to the binary it continues from.
+    /// The wrapper hands it to the binary it continues from.
     pub(super) fn descriptor(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
         use std::os::fd::AsFd as _;
         match &self.connection {
@@ -210,7 +191,6 @@ impl Link {
         matches!(self.connection, Connection::Attached(_))
     }
 
-    /// Why the daemon refused this execution, once it has.
     pub(super) fn refusal(&self) -> Option<Refused> {
         match &self.connection {
             Connection::Refused(reason) => Some(Refused(reason.clone())),
@@ -234,8 +214,7 @@ impl Link {
         }
     }
 
-    /// The next control, or a change of connection, keeping the space's
-    /// number from a renumbering. Cancel-safe.
+    /// Cancel-safe.
     pub(super) async fn recv(&mut self) -> Result<Received> {
         loop {
             match self.receive().await? {
@@ -281,7 +260,6 @@ impl Link {
         }
     }
 
-    /// The next control where the execution cannot reattach.
     pub(super) async fn control(&mut self) -> Result<Control> {
         match self.recv().await? {
             Received::Control(control) => Ok(control),
@@ -334,7 +312,6 @@ impl Drop for Attached {
     }
 }
 
-/// Pass on each control but those that go `aside`.
 async fn read_controls(
     mut reader: BufReader<OwnedReadHalf>,
     controls: mpsc::Sender<Result<Control>>,
@@ -359,7 +336,7 @@ async fn read_controls(
     }
 }
 
-/// Retry until a daemon answers; only its answer can refuse the execution.
+/// Only a daemon's answer can refuse the execution, so other failures retry.
 async fn reattach_with_backoff(
     paths: Paths,
     mut request: Reattach,
@@ -378,9 +355,8 @@ async fn reattach_with_backoff(
     shoal_retry::until_ok(reattach_retries(), reattach).await
 }
 
-/// The waits of a detached wrapper before it asks for a daemon again. They
-/// are spread, so the wrappers of a restarted daemon do not all reattach at
-/// once.
+/// The retry delays are spread, so the wrappers of a restarted daemon do not
+/// all reattach at once.
 fn reattach_retries() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(timing::REATTACH_RETRY_INITIAL)
@@ -388,10 +364,8 @@ fn reattach_retries() -> ExponentialBuilder {
         .with_jitter()
 }
 
-/// No daemon accepts the request yet.
 struct Unreachable;
 
-/// `None` while no daemon is accepting the request.
 async fn attempt(
     paths: &Paths,
     request: &Reattach,

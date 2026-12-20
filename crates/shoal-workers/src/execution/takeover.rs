@@ -1,6 +1,4 @@
-//! An agent's wrapper whose binary an upgrade replaced continues from the
-//! installed one, keeping its process, terminal and daemon connection. The
-//! daemon sends nothing between its resume and the restored child's start,
+//! The daemon sends nothing between its resume and the restored child's start,
 //! so the handover loses no control.
 use crate::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
@@ -29,29 +27,25 @@ use crate::{
     workers::{Worker, internal_arguments},
 };
 
-/// The binary the wrapper continues from: the installed one, once an
-/// upgrade put it in place of the wrapper's own, while `link` can hand its
-/// connection over and the daemon runs that binary.
+/// Only while `link` can hand its connection over and the daemon runs that
+/// binary.
 pub(super) fn installed(link: &Link, daemon: Option<FileIdentity>) -> Option<PathBuf> {
     link.descriptor()?;
     let installed = crate::installed::started().installed()?;
     runs_daemon_binary(installed, daemon).then(|| installed.to_owned())
 }
 
-/// Whether `candidate` is the binary the daemon runs, from whatever path, so
-/// it speaks the daemon's protocol: another release could wait for the
-/// daemon's update, which waits in turn for the restored agent to start.
+/// Another release could wait for the daemon's update, which waits in turn for
+/// the restored agent to start.
 fn runs_daemon_binary(candidate: &Path, daemon: Option<FileIdentity>) -> bool {
     daemon.is_some_and(|daemon| FileIdentity::of(candidate).is_ok_and(|file| file == daemon))
 }
 
-/// How long the installed binary may prepare the agent it restores: its
-/// terminal lookup and secret and key commands run while the daemon awaits
-/// the agent's start without taking stops.
+/// The installed binary's terminal lookup and secret and key commands run while
+/// the daemon awaits the agent's start without taking stops.
 pub(super) const PREPARATION_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// `prepare`, unless it takes longer than [`PREPARATION_LIMIT`]; the agent
-/// then stays stopped for `shoal resume`.
+/// The agent then stays stopped for `shoal resume`.
 pub(super) async fn within_preparation_limit<T>(
     prepare: impl std::future::Future<Output = Result<T>>,
 ) -> Result<T> {
@@ -65,8 +59,8 @@ pub(super) async fn within_preparation_limit<T>(
         })?
 }
 
-/// Refuse an agent that `recovery` cannot restore, as when its
-/// `resume_command` went while it ran; its record stays.
+/// Refuses as when the agent's `resume_command` went while it ran; its record
+/// stays.
 pub(super) fn ensure_restorable(recovery: &super::recovery::Recovery) -> Result<()> {
     ensure!(
         recovery.automatic && !recovery.command.is_empty(),
@@ -76,20 +70,14 @@ pub(super) fn ensure_restorable(recovery: &super::recovery::Recovery) -> Result<
     Ok(())
 }
 
-/// The agent a wrapper hands over, which the binary it continues from
-/// restores.
 pub(super) struct Handover<'a> {
     pub(crate) workspace: &'a SpaceId,
     pub(crate) agent: &'a super::TrackedAgent,
-    /// The agent as the daemon saved it, which it restores.
     pub(crate) saved: Option<&'a shoal_protocol::executions::LastSession>,
-    /// As [`super::TakenOver::first_launch`].
     pub(crate) first_launch: Option<&'a [std::ffi::OsString]>,
-    /// Whether the wrapper ends the session it runs in.
     pub(crate) ends_session: bool,
 }
 
-/// Replace this wrapper with `installed`, handing it `link` and the agent.
 /// Returns only on failure, after which the wrapper finishes.
 pub(super) fn exec(
     paths: &Paths,
@@ -108,8 +96,6 @@ pub(super) fn exec(
     .context("continue with the installed shoal")
 }
 
-/// Exec `installed` as the take-over worker over descriptor `connection`;
-/// the error exec returned, or the failure before it.
 fn continue_with(
     paths: &Paths,
     installed: &Path,
@@ -148,11 +134,10 @@ fn continue_with(
     Ok(command.exec())
 }
 
-/// What a wrapper that runs from a release copy replaces itself with to
-/// continue from `installed`: a copy of that release, so that removing it
-/// later leaves the agent its access. The wrapper keeps the lock on the copy
-/// it started from as well, since macOS may keep judging the process by the
-/// program it started with. None for a wrapper that runs its release itself.
+/// A copy of that release, so that removing it later leaves the agent its
+/// access. The wrapper keeps the lock on the copy it started from as well,
+/// since macOS may keep judging the process by the program it started with.
+/// None for a wrapper that runs its release itself.
 fn replacement(paths: &Paths, installed: &Path) -> Result<Option<Replacement>> {
     if !crate::releases::holds_locks() {
         return Ok(None);
@@ -166,8 +151,6 @@ fn replacement(paths: &Paths, installed: &Path) -> Result<Option<Replacement>> {
     )?))
 }
 
-/// The command that runs `replacement` with the variables it hands over, or
-/// `installed` itself.
 fn running(replacement: Option<&Replacement>, installed: &Path) -> std::process::Command {
     let program = replacement.map_or(installed, |replacement| &replacement.program);
     let mut command = std::process::Command::new(program);
@@ -184,8 +167,7 @@ fn running(replacement: Option<&Replacement>, installed: &Path) -> std::process:
     command
 }
 
-/// The daemon connection a wrapper handed over at descriptor `fd`, closed to
-/// the programs this process starts.
+/// Closed to the programs this process starts.
 pub(super) fn connection(fd: RawFd) -> Result<Link> {
     ensure!(
         fd > 2 && is_socket(fd),
@@ -210,8 +192,6 @@ fn is_socket(fd: RawFd) -> bool {
         .is_ok_and(|status| FileType::from_raw_mode(status.st_mode) == FileType::Socket)
 }
 
-/// Register the execution again over `link` from `place`, where this
-/// process runs, returning its plan.
 pub(super) async fn register_again(
     link: &mut Link,
     place: Option<Origin>,

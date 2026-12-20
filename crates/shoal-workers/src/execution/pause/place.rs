@@ -1,4 +1,3 @@
-//! The place an asleep agent's wrapper waits in for its restore.
 mod keys;
 mod screen;
 
@@ -11,16 +10,14 @@ use crate::model::Protection;
 pub(in super::super) struct Place(Shown);
 
 enum Shown {
-    /// The status block on a terminal the wrapper holds in the foreground,
-    /// boxed since the terminal settings `keys` restores make the variant
-    /// large on macOS.
+    /// Boxed since the terminal settings `keys` restores make the variant large
+    /// on macOS.
     Terminal { screen: Box<Screen>, keys: Keys },
-    /// Lines on standard error, which reads no keys.
+    /// Standard error reads no keys.
     Lines,
 }
 
 impl Place {
-    /// Show the agent asleep until `protection` lets it resume.
     pub(super) fn show(protection: &Protection) -> Self {
         let Some(keys) = Keys::open() else {
             eprintln!(
@@ -35,13 +32,12 @@ impl Place {
         Self(Shown::Terminal { screen, keys })
     }
 
-    /// Lines on standard error, as without a terminal.
     #[cfg(test)]
     pub(in super::super) fn lines() -> Self {
         Self(Shown::Lines)
     }
 
-    /// The next key that decides the wait; never without a terminal.
+    /// Never without a terminal.
     pub(super) async fn key(&mut self) -> Key {
         match &mut self.0 {
             Shown::Terminal { keys, .. } => keys.next().await,
@@ -49,7 +45,6 @@ impl Place {
         }
     }
 
-    /// Tell the user what else the wait depends on.
     pub(super) fn note(&mut self, line: String) {
         match &mut self.0 {
             Shown::Terminal { screen, .. } => screen.note(line),
@@ -57,12 +52,10 @@ impl Place {
         }
     }
 
-    /// Show that the agent wakes now.
     pub(super) fn waking(&mut self) {
         self.show_wake(Wake::Waking);
     }
 
-    /// Show that the wake could not reach the daemon because of `error`.
     pub(super) fn wake_unsent(&mut self, error: &anyhow::Error) {
         self.show_wake(Wake::Unsent(format!("{error:#}")));
     }

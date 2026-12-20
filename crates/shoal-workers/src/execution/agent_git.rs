@@ -1,6 +1,3 @@
-//! The Git settings of agent launches only: the selected Git profile, the
-//! agent token logins of [`git_credential`], and the push gate's system
-//! config file of [`push_gate`].
 pub(super) mod git_credential;
 pub(super) use shoal_git::push_gates as push_gate;
 
@@ -12,8 +9,7 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// The child's environment changes for the Git profile `git_profile`
-    /// names; nested commands inherit it.
+    /// Nested commands inherit it.
     pub fn prepare(
         git_profile: Option<&str>,
         git: &crate::config::git_profiles::Git,
@@ -28,8 +24,8 @@ impl Launch {
         Ok(Self { git })
     }
 
-    /// Add the credential helper for each of `hosts`, the hosts with an
-    /// agent token, that the profile's own credential helper leaves to it.
+    /// Adds the helper only for the hosts the profile's own credential helper
+    /// leaves to it.
     pub fn add_agent_logins<'a>(
         &mut self,
         paths: &crate::paths::Paths,
@@ -40,9 +36,8 @@ impl Launch {
         Ok(())
     }
 
-    /// Profile settings follow the `GIT_CONFIG_*` entries `env`, which the
-    /// wrapper inherited, holds, and take precedence over every Git config
-    /// file.
+    /// Profile settings follow the `GIT_CONFIG_*` entries the wrapper
+    /// inherited, and take precedence over every Git config file.
     pub fn apply(&self, command: &mut std::process::Command, env: &crate::env::Environment) {
         crate::git::config_env::append(command, &self.git, env);
     }

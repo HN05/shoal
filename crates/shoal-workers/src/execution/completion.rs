@@ -1,5 +1,3 @@
-//! Reporting a finished command's exit code to the daemon, waiting for a
-//! restarting daemon to take the execution back when it went away.
 use anyhow::{Context, Result, bail};
 use tokio::{
     signal::unix::{SignalKind, signal},
@@ -13,7 +11,6 @@ use super::{
 use crate::protocol::{Control, ExecutionEvent, timing};
 use shoal_protocol::protocol::ScopeMemory;
 
-/// The command exited, but the daemon retained its unresolved execution.
 #[derive(Debug)]
 pub struct SetupVerificationFailure {
     pub exit_code: i32,
@@ -31,12 +28,10 @@ impl std::fmt::Display for SetupVerificationFailure {
 
 impl std::error::Error for SetupVerificationFailure {}
 
-/// The most of a wrapper's failure its report carries: the start and end of
-/// the error chain, which name what failed and why.
+/// The start and end of the error chain, which name what failed and why.
 const ERROR_LIMIT: usize = 2 * 1024;
 
-/// How an execution ended: its command's exit code, or the wrapper's own
-/// failure, which ends it with exit code 1.
+/// The wrapper's own failure ends it with exit code 1.
 pub(super) struct End {
     code: i32,
     error: Option<String>,
@@ -55,7 +50,6 @@ impl End {
         }
     }
 
-    /// The end of a run that came to `result`.
     pub(super) fn of(result: &Result<i32>) -> Self {
         match result {
             Ok(code) => Self::exited(*code),
@@ -64,9 +58,8 @@ impl End {
     }
 }
 
-/// Report the execution's `end`, with what the command's scope recorded of
-/// its `memory`, resending it to a reattached daemon when the previous one
-/// went away before acknowledging it.
+/// Resends it to a reattached daemon when the previous one went away before
+/// acknowledging it.
 pub(super) async fn report_completion(
     link: &mut Link,
     end: End,
@@ -113,8 +106,7 @@ pub(super) async fn report_completion(
     }
 }
 
-/// Wait for a restarting daemon to take the execution back after its
-/// command exited. The terminal is the caller's again, so a signal ends it.
+/// The terminal is the caller's again, so a signal ends it.
 pub(super) async fn await_reattachment(link: &mut Link) -> Result<()> {
     eprintln!("shoal: waiting for the daemon to restart to report the command's exit");
     let mut terminate = signal(SignalKind::terminate())?;

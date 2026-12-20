@@ -1,5 +1,3 @@
-//! The jobserver of a `shoal run` command or a CI job, whose tokens the
-//! daemon grants.
 use std::{ffi::OsString, path::Path, sync::Arc};
 
 use anyhow::{Context, Result};
@@ -77,9 +75,9 @@ impl Jobs {
     }
 }
 
-/// What a run's reads record as its concurrency: the jobs its jobserver
-/// runs, or those its tools took as it started where more. Its tests run
-/// their threads while its build's jobserver runs one job.
+/// Records the jobs the jobserver runs, or those the tools took at the start
+/// where more: a run's tests run their threads while its build's jobserver runs
+/// one job.
 #[derive(Clone, Default)]
 pub(super) struct Concurrent {
     jobserver: Option<Jobs>,
@@ -94,8 +92,6 @@ impl Concurrent {
         }
     }
 
-    /// The jobs it runs now, and what its jobserver's tokens show of the
-    /// fifo.
     pub(super) fn read(&self) -> (Option<u32>, FifoUse) {
         let tokens = self.jobserver.as_ref().map(Jobs::follow);
         let following = tokens.map(Tokens::jobs);

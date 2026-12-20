@@ -1,4 +1,3 @@
-//! A demo's runs: its wrapper runs the command again whenever it exits.
 use anyhow::{Context, Result, bail};
 use backon::ExponentialBuilder;
 use shoal_protocol::demos::{Launch, Preset};
@@ -13,21 +12,19 @@ use crate::protocol::{Control, ExecutionEvent};
 
 /// A run at least this long counts as having started properly.
 const SETTLED: Duration = Duration::from_secs(10);
-/// A hang guard for the daemon's answer, which waits for proof that the
-/// exited run's processes stopped.
+/// The daemon waits for proof that the exited run's processes stopped.
 const RELEASE_LIMIT: Duration = Duration::from_secs(60);
 
-/// Show where a serving demo listens in its place, so the terminal showing
-/// it offers the link, which a Rex app on another device opens through a
-/// forward.
+/// The announcement makes the terminal showing the demo offer the link, which a
+/// Rex app on another device opens through a forward.
 pub(super) fn announce(launch: &Launch) {
     if let Some(line) = announcement(launch) {
         eprintln!("{line}");
     }
 }
 
-/// The line `announce` shows: none for a demo that serves nothing or that its
-/// `open` command opens instead.
+/// None for a demo that serves nothing or that its `open` command opens
+/// instead.
 fn announcement(launch: &Launch) -> Option<String> {
     if launch.open.is_some() || !launch.preset.is_some_and(Preset::serves) {
         return None;
@@ -36,14 +33,12 @@ fn announcement(launch: &Launch) -> Option<String> {
     Some(format!("shoal: demo {} serves at {location}", launch.name))
 }
 
-/// The delays before restarting a command that exits quickly.
 fn restart_delays() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
         .with_max_delay(Duration::from_secs(30))
 }
 
-/// The delay before the next restart.
 #[derive(Debug)]
 pub(super) struct Restarts {
     delays: Delays,
@@ -58,8 +53,8 @@ impl Default for Restarts {
 }
 
 impl Restarts {
-    /// The wait before restarting a command that ran for `ran`: none after a
-    /// settled run, otherwise one that grows with each quick exit.
+    /// No wait after a settled run, otherwise one that grows with each quick
+    /// exit.
     pub(super) fn after(&mut self, ran: Duration) -> Duration {
         if ran >= SETTLED {
             self.delays.reset();
@@ -69,10 +64,9 @@ impl Restarts {
     }
 }
 
-/// Prepare the next run after the child exited: wait `delay`, then have the
-/// daemon release the child and check the worktree, so the check holds when
-/// the next run starts. Returns why the demo stopped instead when a stop
-/// comes first or the daemon refuses the next run.
+/// Checks the worktree before the next run, so the check holds when it starts.
+/// Returns why the demo stopped instead when a stop comes first or the daemon
+/// refuses the next run.
 pub(super) async fn next_run(link: &mut Link, delay: Duration) -> Result<Option<String>> {
     if let Some(reason) = await_restart(link, delay).await? {
         return Ok(Some(reason));
@@ -80,10 +74,9 @@ pub(super) async fn next_run(link: &mut Link, delay: Duration) -> Result<Option<
     release_child(link).await
 }
 
-/// Report the exited child until the daemon answers, telling a restarted
-/// daemon again, since it may have gone before the report arrived. From the
-/// report until the next run registers, a reattachment says the daemon may
-/// have forgotten the child.
+/// Tells a restarted daemon again, since it may have gone before the report
+/// arrived. From the report until the next run registers, a reattachment says
+/// the daemon may have forgotten the child.
 async fn release_child(link: &mut Link) -> Result<Option<String>> {
     link.between_runs();
     loop {
@@ -115,8 +108,6 @@ async fn release_child(link: &mut Link) -> Result<Option<String>> {
     }
 }
 
-/// Why `control` stops the demo, as the wrapper prints it; none for a
-/// control that stops nothing.
 fn stop_reason(control: Control) -> Option<String> {
     match control {
         Control::Stop { cause, .. } => {
@@ -128,8 +119,8 @@ fn stop_reason(control: Control) -> Option<String> {
     }
 }
 
-/// Wait `delay` before the restart, returning why the demo stopped instead
-/// when the daemon or a signal ends it first.
+/// Returns why the demo stopped instead when the daemon or a signal ends it
+/// first.
 async fn await_restart(link: &mut Link, delay: Duration) -> Result<Option<String>> {
     let mut hangup = signal(SignalKind::hangup())?;
     let mut terminate = signal(SignalKind::terminate())?;

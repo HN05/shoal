@@ -1,5 +1,3 @@
-//! The space's status in the wrapper's terminal, through the Program Status
-//! Protocol. See `docs/design/terminals.md`.
 mod query;
 mod sequence;
 mod writer;
@@ -14,8 +12,7 @@ use rustix::fs::{Mode, OFlags};
 use shoal_protocol::program_status::{ProgramState, ProgramStatus, StatusSource};
 use writer::{Writer, Written};
 
-/// How long the query waits for replies: only a terminal that answers
-/// neither request keeps it waiting.
+/// Only a terminal that answers neither request keeps the query waiting.
 const QUERY_LIMIT: Duration = Duration::from_secs(3);
 
 /// Shared by the link that receives the daemon's reports and the
@@ -25,15 +22,12 @@ pub(super) struct Reporter(Arc<Mutex<Reporting>>);
 
 #[derive(Default)]
 struct Reporting {
-    /// What writes to the terminal, while it reads the protocol.
     writer: Option<Writer>,
-    /// The last report, which the agent's exit follows.
     last: Option<ProgramStatus>,
 }
 
 impl Reporter {
-    /// Ask the controlling terminal whether it reads the protocol, before
-    /// a child starts there, and report to it from now on only if it does.
+    /// Asks before a child starts on the terminal.
     pub(super) fn query(&self) -> bool {
         let terminal =
             controlling_terminal().filter(|terminal| query::reads_protocol(terminal, QUERY_LIMIT));
@@ -43,19 +37,16 @@ impl Reporter {
         reads
     }
 
-    /// Whether the terminal reads the protocol, as its last query found.
     pub(super) fn reports(&self) -> bool {
         self.lock().writer.is_some()
     }
 
-    /// Report `status`, the daemon's report of the space, without waiting
-    /// for the terminal.
+    /// Queues the report without waiting for the terminal.
     pub(super) fn report(&self, status: ProgramStatus) {
         self.lock().record(status);
     }
 
-    /// Report that the agent exited with `code`, after a report of the
-    /// space the daemon sent, waiting a while for the terminal to take it.
+    /// Waits a while for the terminal to take it.
     pub(super) async fn agent_exited(&self, code: i32) {
         let written = {
             let mut reporting = self.lock();
@@ -75,8 +66,6 @@ impl Reporter {
 }
 
 impl Reporting {
-    /// Remember `status` as the last report, and queue it for the terminal
-    /// if the terminal reads the protocol.
     fn record(&mut self, status: ProgramStatus) -> Option<Written> {
         let written =
             (self.writer.as_ref()).map(|writer| writer.queue(sequence::sequence(&status)));
@@ -85,9 +74,8 @@ impl Reporting {
     }
 }
 
-/// What follows `last` once the agent exits with `code`: its failure, or
-/// nothing in place of the turn its hooks reported, which ended with it.
-/// What Shoal reported of its own records stays.
+/// The agent's failure, or nothing in place of the turn its hooks reported,
+/// which ended with it. What Shoal reported of its own records stays.
 fn exit_report(last: &ProgramStatus, code: i32) -> Option<ProgramStatus> {
     let report = |state, message| ProgramStatus {
         state,
@@ -101,7 +89,7 @@ fn exit_report(last: &ProgramStatus, code: i32) -> Option<ProgramStatus> {
     (last.source == StatusSource::AgentHooksTurn).then(|| report(ProgramState::Clear, None))
 }
 
-/// The exit `code` as the wrapper reports it, which names a signal past 128.
+/// Names a signal past 128.
 fn exit_message(code: i32) -> String {
     match code - 128 {
         signal if signal > 0 => format!("The agent ended on signal {signal}"),
@@ -109,7 +97,6 @@ fn exit_message(code: i32) -> String {
     }
 }
 
-/// The terminal this process runs in, for reading and writing.
 fn controlling_terminal() -> Option<File> {
     let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
     let terminal = rustix::fs::open("/dev/tty", flags, Mode::empty()).ok()?;

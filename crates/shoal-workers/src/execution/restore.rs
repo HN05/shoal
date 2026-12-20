@@ -1,4 +1,3 @@
-//! The command that restores a tracked agent.
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_protocol::executions::TrackedAgent;
 use std::{
@@ -25,9 +24,6 @@ use shoal_core::execution::recovery::{
 use shoal_core::named_commands::{self, Commands};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What a restore command of agent `name` in `home` is built from: the
-/// message it opens with, if any, and the arguments that keep its model and
-/// effort.
 struct RestoreCommand<'a> {
     paths: &'a CommandPaths,
     settings: &'a crate::config::Effective,
@@ -35,15 +31,12 @@ struct RestoreCommand<'a> {
     home: AgentHome<'a>,
     prompt: Option<&'a OsStr>,
     model_args: Vec<OsString>,
-    /// The arguments that give the agent its mode's rules again, which only
-    /// its built-in resume arguments carry.
+    /// Only the agent's built-in resume arguments carry the mode's rules.
     instruction_args: Vec<OsString>,
 }
 
 impl RestoreCommand<'_> {
-    /// The agent's configured `argv` restore command, with its model, effort
-    /// and proxy arguments, and whether it carries the prompt. It is the
-    /// user's own, so Shoal adds no rules to it.
+    /// The configured command is the user's own, so Shoal adds no rules to it.
     async fn configured(self, argv: &[String]) -> Result<(Vec<OsString>, bool)> {
         let carries = self.prompt.is_some() && argv.iter().any(|arg| arg.contains(PROMPT));
         let commands = self.commands(&self.settings.resume_commands);
@@ -54,8 +47,6 @@ impl RestoreCommand<'_> {
         Ok((command, carries))
     }
 
-    /// The agent's launcher with `resume_args`, its model, effort, rules and
-    /// its space's arguments, and the prompt, if any.
     async fn resumed(mut self, mut args: Vec<OsString>) -> Result<Vec<OsString>> {
         args.extend(std::mem::take(&mut self.model_args));
         args.extend(std::mem::take(&mut self.instruction_args));
@@ -72,8 +63,6 @@ impl RestoreCommand<'_> {
         self.expand(&commands, args).await
     }
 
-    /// `commands`, the agent's among them, without the arguments that are
-    /// exactly `{prompt}` when there is no prompt to put there.
     fn commands<'c>(&self, commands: &'c Commands) -> Cow<'c, Commands> {
         match self.prompt {
             Some(_) => Cow::Borrowed(commands),
@@ -85,8 +74,6 @@ impl RestoreCommand<'_> {
         }
     }
 
-    /// The agent's command among `commands` with `args`, its prompt in
-    /// place of `{prompt}`, or nothing without one.
     async fn expand(&self, commands: &Commands, args: Vec<OsString>) -> Result<Vec<OsString>> {
         let prompt = self.prompt.unwrap_or_default();
         let fields = [(PROMPT, prompt)];
@@ -102,12 +89,8 @@ impl RestoreCommand<'_> {
     }
 }
 
-/// The placeholder a restore command takes its prompt at.
 const PROMPT: &str = "{prompt}";
 
-/// The agent a restore continues: its name, the model and effort it ran
-/// with, the mode and narrowing it started with, and the session it
-/// reported, if any.
 pub struct Restored<'a> {
     pub agent: &'a Agent,
     pub model: &'a ModelChoice,
@@ -116,20 +99,16 @@ pub struct Restored<'a> {
     pub session: Option<&'a AgentSessionId>,
 }
 
-/// What a restore of an agent starts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RestoreFrom {
-    /// The session it saved, or without one, what its tool resumes.
+    /// The session the agent saved, or without one, what its tool resumes.
     Saved,
-    /// A new session, as its first launch started one: this machine lacks
-    /// the transcript of the session it saved, which its tool cannot
-    /// resume.
+    /// This machine lacks the transcript of the session it saved, which its
+    /// tool cannot resume.
     FirstLaunch,
 }
 
 impl RestoreFrom {
-    /// From the saved `session`, unless `transcript` says this machine
-    /// lacks its transcript.
     pub fn of(session: Option<&AgentSessionId>, transcript: Option<bool>) -> Self {
         match (session, transcript) {
             (Some(_), Some(false)) => Self::FirstLaunch,
@@ -137,9 +116,6 @@ impl RestoreFrom {
         }
     }
 
-    /// What a restore of `agent` of `space`, whose `[env]` is
-    /// `space_environment`, starts from when it saved `session`, as this
-    /// machine's files say.
     pub async fn look_up(
         caller: Caller<'_>,
         space: &SpaceId,
@@ -164,8 +140,7 @@ impl RestoreFrom {
         Self::of(session, transcript)
     }
 
-    /// [`Self::look_up`] in `space`, whose `[env]` it resolves; a restore
-    /// that cannot resolve it keeps the saved session.
+    /// A restore that cannot resolve the `[env]` keeps the saved session.
     pub async fn look_up_in(
         caller: Caller<'_>,
         space: &crate::model::Space,
@@ -187,8 +162,7 @@ impl RestoreFrom {
     }
 }
 
-/// The restore of `agent` as its launch in `workspace` resolves it, or one
-/// that restores nothing when that fails.
+/// Restores nothing when resolving fails.
 pub(super) async fn for_launch(
     caller: Caller<'_>,
     workspace: &SpaceSelector,
@@ -208,7 +182,6 @@ pub(super) async fn for_launch(
     })
 }
 
-/// The recovery of `agent` that restores nothing.
 pub(super) fn unrecoverable(agent: &TrackedAgent) -> Recovery {
     Recovery {
         agent: agent.name.normalized(),
@@ -222,7 +195,6 @@ pub(super) fn unrecoverable(agent: &TrackedAgent) -> Recovery {
     }
 }
 
-/// [`resolve`] in the space `space` as the daemon records it now.
 async fn resolve_in(
     caller: Caller<'_>,
     space: &SpaceSelector,
@@ -234,8 +206,6 @@ async fn resolve_in(
     resolve(caller, records.home()?, restored, None, ending).await
 }
 
-/// [`resolve_in`] for a restore that runs now, as [`resolve_trusted`]
-/// resolves it.
 async fn restore_in(
     caller: Caller<'_>,
     space: &SpaceSelector,
@@ -247,8 +217,6 @@ async fn restore_in(
     resolve_trusted(caller, &records, restored, None, ending).await
 }
 
-/// [`resolve`] for a restore that runs now in `space`, after trusting the
-/// directories its agent gets, as [`crate::launch::trust_restored`] does.
 pub async fn resolve_trusted(
     caller: Caller<'_>,
     space: &HomeRecords,
@@ -342,11 +310,10 @@ pub async fn resolve<'a>(
     })
 }
 
-/// What a session that opens between turns with nothing to be told
-/// starts with: the wake prompt with the updates that wait for it in
-/// `home`, once they settle, when its agent has the hook that acknowledges
-/// them; otherwise nothing, so that it waits for them, as it does when the
-/// daemon cannot say, which a later wake makes up for.
+/// The wake prompt with the updates that wait for it in `home`, once they
+/// settle, when its agent has the hook that acknowledges them; otherwise
+/// nothing, so that it waits for them, as it does when the daemon cannot say,
+/// which a later wake makes up for.
 async fn waking_prompt(
     paths: &CommandPaths,
     home: AgentHome<'_>,
@@ -372,12 +339,9 @@ async fn waking_prompt(
     }
 }
 
-/// How long a restore waits for its agent's updates to settle: longer than
-/// the six settle windows of 60 seconds at most that hold them.
+/// Longer than the six settle windows of 60 seconds at most that hold them.
 const SETTLE_LIMIT: Duration = Duration::from_secs(7 * 60);
 
-/// The environment `agent` launches with in `space`: the space's `[env]`,
-/// `space_environment`, as the agent's profile changes it.
 async fn launch_environment(
     paths: &CommandPaths,
     space: &SpaceSelector,
@@ -390,9 +354,6 @@ async fn launch_environment(
     Ok(configured)
 }
 
-/// What a wrapper restores its stopped agent from: the restore its launch
-/// resolved, the agent as the daemon `saved` it, and the command of its
-/// first launch, when that began a new session.
 pub(super) struct Restoring<'a> {
     pub(super) recovery: &'a Recovery,
     pub(super) plan: &'a ExecutionPlan,
@@ -400,10 +361,9 @@ pub(super) struct Restoring<'a> {
     pub(super) first_launch: Option<&'a [OsString]>,
 }
 
-/// The command restoring the agent stopped with its record, with the proxy
-/// it was resolved to go through: the session it saved, told why and when
-/// it stopped when that was mid-turn, or its first launch once that session
-/// is gone, otherwise the restore command resolved at launch.
+/// The restore tells the agent why and when it stopped when that was mid-turn,
+/// else runs its first launch once that session is gone, otherwise the restore
+/// command resolved at launch.
 pub(super) async fn restore_command(
     restoring: Restoring<'_>,
     caller: Caller<'_>,

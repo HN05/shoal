@@ -1,6 +1,5 @@
-//! The keys an asleep agent's place reads: its terminal without echo, line
-//! editing or signal keys, so typing never garbles the status block and
-//! Ctrl-C reaches the block as a key.
+//! The terminal reads without echo, line editing or signal keys, so typing
+//! never garbles the status block and Ctrl-C reaches the block as a key.
 use std::{
     fs::File,
     io::{IsTerminal, Read},
@@ -13,27 +12,22 @@ use rustix::{
 };
 use tokio::io::unix::AsyncFd;
 
-/// A key that decides the wait.
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) enum Key {
-    /// Enter: wake the agent now.
     Wake,
-    /// Ctrl-C, or Ctrl-\ as its quit signal did: stop waiting and leave the
-    /// agent stopped.
+    /// Ctrl-\ too, as its quit signal did. Leaves the agent stopped.
     Stop,
 }
 
-/// The terminal on standard input, read in the key mode until dropped,
-/// which restores its previous settings.
+/// Restores its previous settings when dropped.
 pub(super) struct Keys {
     terminal: AsyncFd<File>,
     previous: Termios,
 }
 
 impl Keys {
-    /// Read the keys of the terminal on standard input. Only when the block
-    /// shows on standard error and the wrapper holds the terminal in the
-    /// foreground, as it does once its agent stopped; `None` otherwise.
+    /// Reads keys only when the block shows on standard error and the wrapper
+    /// holds the terminal in the foreground, as it does once its agent stopped.
     pub(super) fn open() -> Option<Self> {
         if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal() && foreground()) {
             return None;
@@ -68,8 +62,8 @@ impl Keys {
         Ok(Self { terminal, previous })
     }
 
-    /// The next key that decides the wait. A terminal that closed or
-    /// failed decides nothing; its session's end stops the wrapper.
+    /// A terminal that closed or failed decides nothing; its session's end
+    /// stops the wrapper.
     pub(super) async fn next(&mut self) -> Key {
         let mut input = [0; 64];
         loop {
@@ -97,8 +91,7 @@ impl Drop for Keys {
     }
 }
 
-/// The first key in `input` that decides the wait; others, and the escape
-/// sequences of keys such as arrows, decide nothing.
+/// Others, and the escape sequences of keys such as arrows, decide nothing.
 fn key_in(input: &[u8]) -> Option<Key> {
     input.iter().find_map(|byte| match byte {
         b'\r' | b'\n' => Some(Key::Wake),
@@ -107,8 +100,8 @@ fn key_in(input: &[u8]) -> Option<Key> {
     })
 }
 
-/// `settings` without echo, line editing, signal keys or flow control, so
-/// each key reaches the wrapper as it is typed and shows nothing.
+/// Turns off echo, line editing, signal keys and flow control, so each key
+/// reaches the wrapper as it is typed and shows nothing.
 fn key_mode(mut settings: Termios) -> Termios {
     (settings.local_modes)
         .remove(LocalModes::ICANON | LocalModes::ECHO | LocalModes::ISIG | LocalModes::IEXTEN);
@@ -118,15 +111,14 @@ fn key_mode(mut settings: Termios) -> Termios {
     settings
 }
 
-/// Whether this process's group is the foreground of the terminal on
-/// standard input, which it reads without being stopped.
+/// A foreground process group reads the terminal without being stopped.
 fn foreground() -> bool {
     rustix::termios::tcgetpgrp(std::io::stdin())
         .is_ok_and(|group| group == rustix::process::getpgrp())
 }
 
-/// Discard input not yet read, which was typed to the agent before it
-/// stopped, so only keys pressed at the block count.
+/// The unread input was typed to the agent before it stopped, so only keys
+/// pressed at the block count.
 fn discard_typed(terminal: &File) {
     let _ = rustix::termios::tcflush(terminal, QueueSelector::IFlush);
 }

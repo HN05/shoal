@@ -1,5 +1,3 @@
-//! Spawning a tracked command in its workspace, with the environment, agent
-//! Git profile and output streams its mode gives it.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -30,54 +28,38 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// What an agent's or publishing child receives beyond the workspace
-/// environment: the agent Git profile and, for agents, the configured secrets
-/// and the output default.
 pub(super) struct AgentLaunch {
     pub(super) git: super::agent_git::Launch,
-    /// The helper that holds back an agent's pushes where its `push`
-    /// permission asks.
     pub(super) push_gate: super::agent_git::push_gate::Launch,
     pub(super) secrets: shoal_core::secrets::Launch,
     pub(super) output: Option<(&'static str, &'static str)>,
-    /// The state directory whose Python package the agent imports.
     pub(super) python: Option<PathBuf>,
-    /// The agent's integration, which launch profiles share with their base.
+    /// Launch profiles share it with their base.
     pub(super) integration: Option<crate::ai::IntegrationKind>,
-    /// What the agent's `[agents.profiles.<name>]` entry changes in its environment, last.
+    /// Applied last.
     pub(super) environment: crate::ai::Environment,
     pub(super) home: PathBuf,
-    /// The environment the wrapper inherited, which the agent's own extends.
     pub(super) inherited: Environment,
-    /// The proxy the agent's API requests go through, which
-    /// [`AgentLaunch::start_proxy`] runs as long as this wrapper does.
+    /// [`AgentLaunch::start_proxy`] runs it as long as this wrapper does.
     pub(super) routed: Option<shoal_core::proxy::Proxy>,
-    /// The key `routed` names by command, with the value the command
-    /// printed, fetched before the execution registers: the daemon cannot
+    /// The key is fetched before the execution registers: the daemon cannot
     /// stop a launch until its agent starts.
     pub(super) fetched_key: Option<(Value, String)>,
-    /// The daemon and the space it reads a key another machine prints
-    /// for; none where no launch registers one.
+    /// None where no launch registers a key.
     pub(super) daemon: Option<KeyDaemon>,
     pub(super) proxy: Option<crate::proxy::Running>,
-    /// Whether the agent reads keys from the wrapper's terminal, which the
-    /// wrapper reports.
+    /// The wrapper reports them.
     pub(super) reads_terminal: bool,
 }
 
-/// The daemon a launch asks for a key another machine prints, and the
-/// space it asks for.
 #[derive(Clone)]
 pub(super) struct KeyDaemon {
     pub(super) paths: CommandPaths,
     pub(super) space: SpaceSelector,
 }
 
-/// How long a proxy's key command may run once the launch has registered.
 const KEY_COMMAND_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// Run the command that `routed` takes its key from, when it names one,
-/// asking `daemon` for one another machine runs.
 pub(super) async fn fetch_command_key(
     routed: Option<&shoal_core::proxy::Proxy>,
     daemon: Option<&KeyDaemon>,
@@ -92,8 +74,6 @@ pub(super) async fn fetch_command_key(
     Ok(Some((key.clone(), value.context("the proxy's key")?)))
 }
 
-/// The proxy's key `key`: one another machine prints from `daemon`, and
-/// any other read here, from `variable` for one it names.
 async fn read_key(
     key: &Value,
     daemon: Option<&KeyDaemon>,
@@ -105,8 +85,6 @@ async fn read_key(
     }
 }
 
-/// The key `key` another machine prints, which `daemon` asks that machine
-/// for by the command its own config gives a proxy.
 async fn daemon_key(key: &Value, daemon: Option<&KeyDaemon>) -> Result<String> {
     let daemon = daemon.context("this launch has no daemon to ask")?;
     let key = ValueKey::ProxyKey { key: key.clone() };
@@ -114,14 +92,11 @@ async fn daemon_key(key: &Value, daemon: Option<&KeyDaemon>) -> Result<String> {
 }
 
 impl AgentLaunch {
-    /// Hold back the agent's pushes through `gate` in place of the one it
-    /// launched with.
     pub(super) fn regate(&mut self, gate: super::agent_git::push_gate::Launch) {
         self.push_gate = gate;
     }
 
-    /// Start the agent's proxy for its launch as `command` in `directory`,
-    /// with the workspace's `environment`, which its key may come from.
+    /// The proxy's key may come from the workspace's `environment`.
     pub(super) async fn start_proxy(
         &mut self,
         command: &[OsString],
@@ -135,7 +110,6 @@ impl AgentLaunch {
         self.run_proxy(&upstream, environment).await
     }
 
-    /// Run the agent's proxy, forwarding to `upstream`.
     async fn run_proxy(
         &mut self,
         upstream: &str,
@@ -149,9 +123,7 @@ impl AgentLaunch {
         Ok(())
     }
 
-    /// Where `proxy` forwards the requests of the agent launched as
-    /// `command` in `directory` with the workspace's `environment`, as the
-    /// agent sees it.
+    /// The upstream as the agent sees it.
     fn upstream(
         &self,
         proxy: &shoal_core::proxy::Proxy,
@@ -171,11 +143,9 @@ impl AgentLaunch {
         )
     }
 
-    /// The value of the proxy's `key`: the one fetched before the launch
-    /// registered for the same command, otherwise read now. Only a restore
-    /// whose proxy changed runs a key command now, while the daemon awaits
-    /// the agent's start without taking stops, so the command gets
-    /// [`KEY_COMMAND_LIMIT`].
+    /// Only a restore whose proxy changed runs a key command now, while the
+    /// daemon awaits the agent's start without taking stops, so the command
+    /// gets [`KEY_COMMAND_LIMIT`].
     async fn proxy_key(
         &self,
         key: &Value,
@@ -201,11 +171,9 @@ impl AgentLaunch {
             .context("the proxy's key")
     }
 
-    /// Run the restored agent, launched as `command` in `directory` with the
-    /// workspace's `environment`, through `proxy`, which its restore command
-    /// was resolved with: the one running when it is the same and forwards
-    /// where this launch's requests go, otherwise a new one, or none. Whether
-    /// it changed, so what the old one reported no longer holds.
+    /// The running one when it is the same and forwards where this launch's
+    /// requests go, otherwise a new one, or none. Returns whether it changed,
+    /// so what the old one reported no longer holds.
     pub(super) async fn restart_proxy(
         &mut self,
         proxy: Option<shoal_core::proxy::Proxy>,
@@ -229,9 +197,8 @@ impl AgentLaunch {
         Ok(true)
     }
 
-    /// Have the agent's proxy, when one runs, report to the daemon for
-    /// `execution` in `workspace`, its turns' ends when the proxy's failure
-    /// stream ends them.
+    /// The proxy also reports its turns' ends when its failure stream ends
+    /// them.
     pub(super) fn report_proxy(
         &mut self,
         paths: &CommandPaths,
@@ -244,13 +211,11 @@ impl AgentLaunch {
         }
     }
 
-    /// The integration the agent runs with.
     fn kind(&self) -> crate::ai::IntegrationKind {
         self.integration.unwrap_or(crate::ai::IntegrationKind::None)
     }
 
-    /// What the agent's launch adds to this process's environment: the
-    /// workspace's `environment`, the secrets, then the agent's own. Its
+    /// The workspace's `environment`, the secrets, then the agent's own. Its
     /// proxy reads its key, routing and headers from this, as the agent does.
     fn configured_environment(
         &self,
@@ -262,8 +227,8 @@ impl AgentLaunch {
         configured
     }
 
-    /// Variable `name` as the agent sees it: as `configured` sets it, else
-    /// as this process has it unless the agent's own environment removes it.
+    /// The variable as `configured` sets it, else as this process has it unless
+    /// the agent's own environment removes it.
     fn variable(&self, configured: &BTreeMap<String, OsString>, name: &str) -> Option<OsString> {
         if self.environment.remove.contains(name) && !configured.contains_key(name) {
             return None;
@@ -271,8 +236,6 @@ impl AgentLaunch {
         crate::env::configured_var(configured, name, &self.inherited)
     }
 
-    /// `command` with its proxy placeholders filled in, for an agent that
-    /// runs with the workspace's `environment` and its own.
     fn route(
         &self,
         command: &[OsString],
@@ -297,12 +260,10 @@ impl AgentLaunch {
         crate::agents::route_through_proxy(self.kind(), command.to_vec(), &routing, &environment)
     }
 
-    /// Give `command` the agent's environment, over the workspace's
-    /// `environment`, and, when its proxy runs, the defaults that go with it
-    /// and the key the proxy wants. Its own `env_remove` still removes those
-    /// defaults. The push gate comes after it, so that no configured
-    /// variable removes the gate, and the gate includes the system config
-    /// file the rest names.
+    /// The command's own `env_remove` still removes the proxy's defaults. The
+    /// push gate comes after the environment, so that no configured variable
+    /// removes the gate, and the gate includes the system config file the rest
+    /// names.
     fn apply(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) -> Result<()> {
         self.git.apply(command.as_std_mut(), &self.inherited);
         self.secrets.apply(command, &self.inherited);
@@ -313,8 +274,6 @@ impl AgentLaunch {
         self.push_gate.apply(command, &self.inherited)
     }
 
-    /// Give `command` what the agent's environment may replace: the output
-    /// default and, when its proxy runs, the defaults that go with it.
     fn apply_defaults(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) {
         command.envs(self.output);
         if self.proxy.is_some() {
@@ -322,10 +281,9 @@ impl AgentLaunch {
         }
     }
 
-    /// Put Shoal's Python package last on the agent's search path, after
-    /// the one that the workspace's or the agent's environment set on
-    /// `command`, else the one the wrapper inherited, so that no configured
-    /// search path drops it.
+    /// Puts the package after the search path that the workspace's or the
+    /// agent's environment set on `command`, else the one the wrapper
+    /// inherited, so that no configured search path drops it.
     fn apply_python(&self, command: &mut Command) {
         let Some(state) = &self.python else {
             return;
@@ -341,15 +299,12 @@ impl AgentLaunch {
         command.env(SEARCH_PATH, search_path);
     }
 
-    /// Give `command` the key its running proxy wants.
     fn apply_proxy_key(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) {
         if let Some(proxy) = &self.proxy {
             command.envs(self.proxy_environment(&proxy.key, environment));
         }
     }
 
-    /// The variables the agent gets through its proxy that its environment
-    /// leaves unset.
     fn proxy_defaults(
         &self,
         environment: &BTreeMap<String, OsString>,
@@ -359,8 +314,8 @@ impl AgentLaunch {
         crate::agents::proxy_defaults(self.kind(), &variable)
     }
 
-    /// What the agent's environment gets so its requests name its proxy's
-    /// `key`, joining what it has, such as its own extra headers.
+    /// Joins the headers the agent's environment has, such as its own extra
+    /// headers.
     fn proxy_environment(
         &self,
         key: &str,
@@ -372,9 +327,7 @@ impl AgentLaunch {
     }
 }
 
-/// Spawn `command` in a process group of its own, which takes `terminal`
-/// as it starts, through `launcher`, which runs it in a scope of its own
-/// where it names one.
+/// The command's group takes `terminal` as it starts.
 pub(super) fn spawn(
     (paths, env): (&Paths, &Environment),
     plan: &ExecutionPlan,
@@ -475,8 +428,6 @@ pub(super) fn spawn(
         .context("launch workspace command")
 }
 
-/// What makes the build tools of an admitted `command` in `mode` run the
-/// jobs the daemon granted it as it started.
 fn concurrency_of(mode: &Mode, command: &[OsString]) -> build_tools::Applied {
     let Some(admission) = mode.admission() else {
         return build_tools::Applied::default();
@@ -509,9 +460,7 @@ fn restore_terminal_stops(process: &mut Command) {
     }
 }
 
-/// Export the space's identity and the environment it gives the execution,
-/// dropping stale port variables inherited, in `inherited`, from an
-/// enclosing execution.
+/// Drops stale port variables inherited from an enclosing execution.
 fn configure_environment(
     process: &mut Command,
     (paths, inherited): (&Paths, &Environment),
@@ -521,8 +470,7 @@ fn configure_environment(
     env::apply_configured(process, &plan.environment);
 }
 
-/// Export the execution's scope and port reservations last, so no configured
-/// variable replaces or removes them.
+/// Last, so no configured variable replaces or removes them.
 fn export_execution(process: &mut Command, paths: &Paths, plan: &ExecutionPlan) {
     process
         .envs(env::execution_environment(

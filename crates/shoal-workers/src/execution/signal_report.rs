@@ -1,6 +1,5 @@
-//! Telling the daemon that a signal ends an execution's session before the
-//! wrapper stops its command. A wrapper that cannot reach the daemon stops
-//! the command all the same and records why in its log.
+//! A wrapper that cannot reach the daemon stops the command all the same and
+//! records why in its log.
 use std::time::Duration;
 
 use rustix::process::Signal;
@@ -10,23 +9,17 @@ use crate::{
     client::connection::Connector, model::ExecutionPlan, paths::Paths, protocol::SessionSignal,
 };
 
-/// How long the wrapper waits for the daemon before it stops the command
-/// anyway: a shutdown gives the wrapper little more.
+/// A shutdown gives the wrapper little more.
 const REPORT_LIMIT: Duration = Duration::from_secs(15);
 
-/// What a wrapper tells the daemon of the signal ending its execution's
-/// session.
 pub(super) struct SignalReport<'a> {
     pub(super) paths: &'a Paths,
     pub(super) plan: &'a ExecutionPlan,
-    /// The environment of the terminal the session ran in, whose host tells
-    /// whether a hangup closed it.
+    /// The terminal's host tells whether a hangup closed it.
     pub(super) env: &'a crate::env::Environment,
 }
 
 impl SignalReport<'_> {
-    /// Tell the daemon that `signal` ends the session, when the plan asks for
-    /// it, and wait for its answer.
     pub(super) async fn send(&self, signal: Signal) {
         let Some(signal) = session_signal(signal).filter(|_| self.plan.reports_signals) else {
             return;
@@ -49,7 +42,6 @@ impl SignalReport<'_> {
     }
 }
 
-/// The session signal `signal` is, if it is one.
 fn session_signal(signal: Signal) -> Option<SessionSignal> {
     match signal {
         Signal::HUP => Some(SessionSignal::Hangup),

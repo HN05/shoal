@@ -1,6 +1,4 @@
-//! Waking an idle agent that no hook of its own wakes, by typing a prompt
-//! with its updates into its terminal. The wrapper tells the daemon first,
-//! so the keys do not count as the user's.
+//! The wrapper tells the daemon first, so the keys do not count as the user's.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::time::Duration;
@@ -21,7 +19,7 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Prompts the agent until dropped, when the agent's process ends.
+/// Prompts until dropped, when the agent's process ends.
 pub(super) struct Waker(tokio::task::JoinHandle<()>);
 
 impl Drop for Waker {
@@ -30,16 +28,13 @@ impl Drop for Waker {
     }
 }
 
-/// The session an agent's wrapper wakes it in, and when.
 #[derive(Clone)]
 pub(super) struct Wake {
     session: PromptSession,
     when: PromptWake,
 }
 
-/// How to wake an agent with `integration` that its wrapper wakes: on the
-/// terminal of a session. A detached launch has no terminal, though it may
-/// inherit a session's name.
+/// A detached launch has no terminal, though it may inherit a session's name.
 pub(super) fn session(
     integration: Option<crate::ai::IntegrationKind>,
     mode: &super::Mode,
@@ -55,7 +50,6 @@ pub(super) fn session(
     })
 }
 
-/// Wake the agent `plan` runs as `wake` says, from the wrapper `caller`.
 pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Waker {
     let (paths, env) = (caller.paths.clone(), caller.env.clone());
     let (workspace, execution) = (plan.space.id.clone(), plan.id.clone());
@@ -90,8 +84,7 @@ enum Prompt {
     Skipped,
 }
 
-/// The prompt that wakes the agent of `inbox` with the updates that wait
-/// for it, none while none do.
+/// None while none wait.
 async fn waking_prompt(paths: &CommandPaths, inbox: &Inbox) -> Result<Option<String>> {
     if !inbox.waiting(paths).await? {
         return Ok(None);
@@ -176,9 +169,7 @@ async fn report_failure(paths: &CommandPaths, space: &SpaceId, failure: &anyhow:
     wrapper_requests::send_report(paths, report).await
 }
 
-/// Tell the daemon that the wrapper types into the terminal of `execution`
-/// in `workspace` now. A failed report stays quiet, as the wrapper's other
-/// reports do.
+/// A failed report stays quiet, as the wrapper's other reports do.
 async fn report_typing(paths: &CommandPaths, workspace: &SpaceId, execution: &ExecutionId) {
     let report = AgentMethod::ReportTyping {
         workspace: SpaceSelector::id(workspace),

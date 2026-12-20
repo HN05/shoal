@@ -11,15 +11,13 @@ use tokio::{net::UnixListener, task::JoinHandle};
 
 use crate::client::connection::{CommandPaths, is_unreachable, stream_closed};
 
-/// The socket the wrapper serves the API on, and the runtime's socket it
-/// forwards each request to.
 #[derive(Debug, Clone)]
 pub struct EngineProxy {
     pub socket: PathBuf,
     pub upstream: PathBuf,
 }
 
-/// The served API, which ends with the wrapper.
+/// The served API ends with the wrapper.
 pub(super) struct Serving(JoinHandle<std::io::Result<()>>);
 
 impl Drop for Serving {
@@ -28,8 +26,6 @@ impl Drop for Serving {
     }
 }
 
-/// Serve `proxy` for the CI job in `space`, recording its creates through
-/// the daemon at `paths`.
 pub(super) fn serve(paths: &CommandPaths, space: &SpaceId, proxy: EngineProxy) -> Result<Serving> {
     let listener = (UnixListener::bind(&proxy.socket))
         .with_context(|| format!("serve the container API at {}", proxy.socket.display()))?;
@@ -67,9 +63,8 @@ impl Recorder for DaemonRecord {
     }
 }
 
-/// Whether `error` says no daemon answered, as while one restarts, so the
-/// create waits for one; any other failure, such as a refusal, refuses
-/// the create.
+/// No daemon answers while one restarts, so the create waits for one; any other
+/// failure, such as a refusal, refuses the create.
 fn no_daemon_answered(error: &anyhow::Error) -> bool {
     is_unreachable(error) || stream_closed(error)
 }

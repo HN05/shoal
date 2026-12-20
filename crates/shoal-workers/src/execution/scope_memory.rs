@@ -1,6 +1,5 @@
-//! What the scope a command runs in records of its memory, and the pauses
-//! higher-ranked work asks of it. The scope goes with its last process, so a
-//! kill whose scope is gone counts by the work slice's count instead.
+//! The scope goes with its last process, so a kill whose scope is gone counts
+//! by the work slice's count instead.
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -15,29 +14,23 @@ use tokio::{sync::watch, time::Instant};
 use super::admission::{Freed, PauseRequest, Pausing};
 use super::curve_reads::{CurveReads, Measured};
 
-/// How often a running command's scope is read.
 const INTERVAL: Duration = Duration::from_secs(1);
 
-/// The exit code of a command the kernel killed, as SIGKILL ends it.
 const KILLED: i32 = 128 + Signal::KILL.as_raw();
 
-/// The slice's count of kills before a command starts, which a kill of the
-/// command before its scope is found shows against.
+/// A kill of the command before its scope is found shows against it.
 pub(super) struct Baseline {
     slice_kills: Option<u64>,
 }
 
 impl Baseline {
-    /// The slice's count of kills now, before the command starts.
     pub(super) fn read() -> Self {
         Self {
             slice_kills: slice_count(),
         }
     }
 
-    /// Read the scope of the command `pid`, this process's child, which it
-    /// moves into once its launcher has started it, telling `using` what
-    /// the scope holds after each read, and pause it as `pausing` asks.
+    /// The command moves into the scope once its launcher has started it.
     pub(super) fn watch(
         self,
         pid: u32,
@@ -54,34 +47,27 @@ impl Baseline {
     }
 }
 
-/// A running command's scope, read in the background.
 pub(super) struct Watch {
     read: Arc<Mutex<Read>>,
-    /// When the reads began, from which the curve's steps count.
+    /// The curve's steps count from it.
     started: Instant,
     task: tokio::task::JoinHandle<()>,
 }
 
-/// What the scope's reads found.
 #[derive(Default)]
 struct Read {
-    /// The scope, once the command has moved into it.
     scope: Option<PathBuf>,
     memory: ScopeMemory,
-    /// The scope's working set at the latest read, without what it
-    /// swapped out while paused.
+    /// The working set left out what the scope swapped out while paused.
     held: u64,
-    /// What the scope holds in swap, which a running scope's working set
-    /// counts and a paused one's leaves out.
+    /// A running scope's working set counts it, and a paused one's leaves it
+    /// out.
     swapped: u64,
-    /// What of `held` is active page cache, which outlasts the command.
+    /// Active page cache outlasts the command.
     cached: u64,
-    /// Whether the scope is frozen for higher-ranked work.
     paused: bool,
-    /// How many pauses and thaws the scope has taken, which tells a
-    /// reclaim whether its pause still stands.
+    /// Tells a reclaim whether its pause still stands.
     pause: u64,
-    /// The slice's count of kills at the latest read.
     slice_kills: Option<u64>,
     curve: CurveReads,
 }
@@ -95,8 +81,6 @@ impl Drop for Watch {
 }
 
 impl Watch {
-    /// Read the scope of the command `pid` from `read`, the reads so far,
-    /// telling `using` what it holds and pausing it as `pausing` asks.
     fn start(
         pid: u32,
         read: Read,
@@ -131,8 +115,7 @@ impl Watch {
         }
     }
 
-    /// What the scope recorded once the command ended with `code`: no
-    /// memory where it never ran in a scope of its own and no kill shows.
+    /// No memory where it never ran in a scope of its own and no kill shows.
     pub(super) fn finish(self, code: i32) -> Measured {
         self.task.abort();
         let mut read = self.read.lock().expect("scope reads do not panic");
@@ -144,14 +127,13 @@ impl Watch {
     }
 }
 
-/// The reclaim that pushes a frozen scope's memory to swap.
 struct Reclaim {
     scope: PathBuf,
     bytes: u64,
-    /// The pause it serves, which a later pause or thaw outdates.
+    /// A later pause or thaw outdates it.
     pause: u64,
-    /// The holder's pause it serves, which a reconnect outdates too, with
-    /// why the scope froze, which its stop names should the reclaim fail.
+    /// A reconnect outdates it too. Its stop names why the scope froze, should
+    /// the reclaim fail.
     asked: PauseRequest,
 }
 
@@ -193,8 +175,7 @@ impl Reclaim {
     }
 }
 
-/// Resolves once `pausing` asks the command to pause, with the pause, or
-/// to resume, without one; never without `pausing`.
+/// Never without `pausing`.
 async fn paused(pausing: &mut Option<Pausing>) -> Option<PauseRequest> {
     match pausing {
         Some(pausing) => pausing.changed().await,
@@ -202,18 +183,14 @@ async fn paused(pausing: &mut Option<Pausing>) -> Option<PauseRequest> {
     }
 }
 
-/// Whether a command whose scope was gone at its last read was killed for
-/// memory: it ended with SIGKILL, `code`, while the slice's count of kills
-/// rose from `before`, at the previous read, to `now`.
+/// A kill shows as an exit by SIGKILL while the slice's count of kills rose
+/// from `before`, at the previous read, to `now`.
 fn killed_with_the_slice(code: i32, before: Option<u64>, now: Option<u64>) -> bool {
     code == KILLED && matches!((before, now), (Some(before), Some(now)) if now > before)
 }
 
 impl Read {
-    /// One read of the scope of the command `pid`, `at` after it started:
-    /// carry out the pause or resume `asked` for, if any, and tell `using`
-    /// and `pausing` what the command holds. Returns the reclaim a new
-    /// pause needs.
+    /// Returns the reclaim a new pause needs.
     fn step(
         &mut self,
         (pid, at): (u32, Duration),
@@ -235,8 +212,6 @@ impl Read {
         reclaim
     }
 
-    /// Tell `using` what the command holds, and `pausing` what it swapped
-    /// out and what of it is active page cache.
     fn report(&self, (using, pausing): (Option<&watch::Sender<u64>>, Option<&Pausing>)) {
         if let Some(using) = using {
             using.send_replace(self.held);
@@ -247,18 +222,15 @@ impl Read {
         }
     }
 
-    /// Find the scope of the command `pid` until it has one apart from this
-    /// process's.
+    /// Looks until the command has a scope apart from this process's.
     fn find_scope(&mut self, pid: u32) {
         if self.scope.is_none() {
             self.scope = oom::scope_of(pid).ok().flatten();
         }
     }
 
-    /// Read the scope once more as its command ended with `code`, `at`
-    /// after it started: one gone by then, or never found, counts a kill
-    /// when `slice_count`, the slice's count of kills now, shows one since
-    /// the previous read.
+    /// A scope gone by then, or never found, counts a kill when `slice_count`
+    /// shows one since the previous read.
     fn last(&mut self, code: i32, at: Duration, slice_count: impl FnOnce() -> Option<u64>) {
         let before = self.slice_kills;
         if !self.update(at) && killed_with_the_slice(code, before, slice_count()) {
@@ -266,16 +238,14 @@ impl Read {
         }
     }
 
-    /// What the reads recorded: nothing for a command found in no scope of
-    /// its own, unless it was killed before it was found.
+    /// Records nothing for a command found in no scope of its own, unless it
+    /// was killed before it was found.
     fn recorded(&self) -> Option<ScopeMemory> {
         (self.scope.is_some() || self.memory.oom_kills > 0).then_some(self.memory)
     }
 
-    /// Freeze the scope for the pause `asked` for, returning the reclaim
-    /// that pushes its memory to swap, or thaw it without one. A command
-    /// without a scope of its own, one that only stops, or one whose scope
-    /// does not freeze, stops instead.
+    /// A command without a scope of its own, one that only stops, or one whose
+    /// scope does not freeze, stops instead.
     fn pause(&mut self, asked: Option<PauseRequest>, pausing: &Pausing) -> Option<Reclaim> {
         self.pause += 1;
         let Some(asked) = asked else {
@@ -301,10 +271,9 @@ impl Read {
         })
     }
 
-    /// Read the scope and the slice `at` after the command started, adding
-    /// the read to the curve, and return whether the scope was there. A
-    /// paused scope counts only what stays in RAM, and reads apart what it
-    /// swapped out; its curve holds no reading while it is paused.
+    /// Returns whether the scope was there. A paused scope counts only what
+    /// stays in RAM, and reads apart what it swapped out; its curve holds no
+    /// reading while it is paused.
     fn update(&mut self, at: Duration) -> bool {
         let Some(scope) = &self.scope else {
             return false;
@@ -329,8 +298,7 @@ impl Read {
         true
     }
 
-    /// Add the read `at` after the command started to its curve, with the
-    /// CPU time and programs the scope shows: none while it is paused.
+    /// Adds nothing while the scope is paused.
     fn add_to_curve(&mut self, at: Duration) {
         if self.paused {
             return self.skip_in_curve(at);
@@ -344,9 +312,7 @@ impl Read {
             .read(at, self.held, cpu_time, programs(processes));
     }
 
-    /// Count nothing in the curve over the time until `at` after the
-    /// command started, nor of the CPU time its scope shows by then: the
-    /// time it was paused.
+    /// The time it was paused.
     fn skip_in_curve(&mut self, at: Duration) {
         let Some(scope) = &self.scope else {
             return;
@@ -356,7 +322,6 @@ impl Read {
     }
 }
 
-/// The slice's count of kills, `None` where it cannot be read.
 fn slice_count() -> Option<u64> {
     let slice = shoal_core::process::work_slice::control_group()?;
     control_group::oom_kills(&slice).ok().flatten()

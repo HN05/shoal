@@ -1,4 +1,3 @@
-//! An agent the daemon paused, and the wait for the daemon to restore it.
 mod place;
 
 use shoal_ids::execution_ids::ExecutionId;
@@ -24,17 +23,12 @@ use place::Key;
 pub(super) use place::Place;
 use shoal_protocol::executions::Restorer;
 
-/// How the wrapper continues after its agent paused.
 pub(super) enum AfterPause {
-    /// Report the stopped agent's exit code.
     Finish,
-    /// As [`Self::Finish`], for an agent that continues in the place it
-    /// waited in.
+    /// Finishes for an agent that continues in the place it waited in.
     Moved,
-    /// The daemon resumed the agent: run `command` through `proxy`, from
-    /// the same settings, with `ports`, taking the saved agent of `restores`
-    /// once the restored child is registered, under `narrowing` when the
-    /// daemon changed it.
+    /// Takes the saved agent of `restores` once the restored child is
+    /// registered.
     Restart {
         command: Vec<OsString>,
         proxy: Option<shoal_core::proxy::Proxy>,
@@ -42,9 +36,8 @@ pub(super) enum AfterPause {
         restores: Option<ExecutionId>,
         narrowing: Option<PermissionsConfig>,
     },
-    /// The daemon resumed the agent, which `installed`, the binary an
-    /// upgrade put in place of this wrapper's, restores as the daemon
-    /// `saved` it, under `narrowing` when the daemon changed it.
+    /// `installed`, the binary an upgrade put in place of this wrapper's,
+    /// restores it as the daemon `saved` it.
     TakeOver {
         installed: PathBuf,
         saved: Option<Box<recovery::LastSession>>,
@@ -52,17 +45,15 @@ pub(super) enum AfterPause {
     },
 }
 
-/// How a paused agent restores: as its launch resolved the restore, or
-/// with the command of its first launch, when that began a new session,
-/// once the session it saved is gone.
+/// A paused agent restores as its launch resolved the restore, or with the
+/// command of its first launch, when that began a new session, once the session
+/// it saved is gone.
 pub(super) struct Restores<'a> {
     pub(super) recovery: &'a recovery::Recovery,
     pub(super) first_launch: Option<&'a [OsString]>,
 }
 
-/// Report the paused agent, with what its scope recorded of its `memory`,
-/// then, when the daemon has this wrapper restore it, wait for that restore
-/// as `restores` says.
+/// When the daemon has this wrapper restore the agent, waits for that restore.
 pub(super) async fn pause_agent(
     link: &mut Link,
     caller: Caller<'_>,
@@ -89,9 +80,7 @@ pub(super) async fn pause_agent(
     await_restore(link, caller, plan, restores, stop, place).await
 }
 
-/// Tell the user that the agent stopped as `stop` says, and how it comes
-/// back, as `restorer`, which the daemon decided, says; `None` when the
-/// daemon could not say. The space is numbered `number` now.
+/// `None` when the daemon could not say.
 fn tell_stopped(
     plan: &ExecutionPlan,
     number: SpaceNumber,
@@ -111,8 +100,6 @@ fn tell_stopped(
     let _ = writeln!(std::io::stderr(), "{line}");
 }
 
-/// Wait in `place` for the daemon to restore an agent protection stopped,
-/// restarting it from its saved record when it resumes.
 async fn await_restore(
     link: &mut Link,
     caller: Caller<'_>,
@@ -183,9 +170,8 @@ async fn await_restore(
     }
 }
 
-/// Leave the restore of the agent this wrapper waited for, whose session
-/// `ended`, to the agent queue, which starts it in a new place once this
-/// execution has ended, as for an agent whose session ends while it runs.
+/// The agent queue starts it in a new place once this execution has ended, as
+/// for an agent whose session ends while it runs.
 async fn leave_to_queue(link: &mut Link, env: &Environment, plan: &ExecutionPlan, ended: Halt) {
     link.disarm();
     let environment = crate::terminal::start_environment(env);
@@ -204,10 +190,8 @@ async fn leave_to_queue(link: &mut Link, env: &Environment, plan: &ExecutionPlan
     tell_stopped(plan, link.space_number(plan.space.number), &ended, restorer);
 }
 
-/// Tell the daemon the agent paused as `stop` says, with what its scope
-/// recorded of its `memory`, and return what the daemon has restore it,
-/// `None` when it did not say. A stop by protection, whose restore may wait
-/// here, keeps the link armed to reattach meanwhile; otherwise the daemon
+/// `None` when the daemon did not say. A stop by protection, whose restore may
+/// wait here, keeps the link armed to reattach meanwhile; otherwise the daemon
 /// may forget the stopped child.
 async fn report_pause(
     link: &mut Link,
@@ -233,8 +217,7 @@ async fn report_pause(
     }))
 }
 
-/// The daemon's answer to a pause it saved: what restores the agent. A
-/// daemon that took the link over while it waited continues the wrapper's
+/// A daemon that took the link over while it waited continues the wrapper's
 /// wait for the restore.
 async fn saved_answer(link: &mut Link) -> Result<Option<Restorer>> {
     use super::link::Received;
@@ -250,7 +233,6 @@ async fn saved_answer(link: &mut Link) -> Result<Option<Restorer>> {
     }
 }
 
-/// Keep a stopped command for `shoal resume` to report.
 pub(super) async fn record_stopped_command(
     link: &mut Link,
     plan: &ExecutionPlan,
@@ -280,10 +262,10 @@ pub(super) async fn record_stopped_command(
     }
 }
 
-/// Send `report` until the daemon answers whether it kept it, again after
-/// each reattach: a write an armed link lost to a disconnect returned no
-/// error. The exchange waits for a restarting daemon as long as an exit
-/// report does, far within the day the daemon keeps the report's ID.
+/// Sends it again after each reattach: a write an armed link lost to a
+/// disconnect returned no error. The exchange waits for a restarting daemon as
+/// long as an exit report does, far within the day the daemon keeps the
+/// report's ID.
 async fn report_stopped_command(link: &mut Link, report: &ExecutionEvent) -> Result<()> {
     let answered = tokio::time::timeout(
         crate::protocol::timing::REATTACH_EXIT_TIMEOUT,
@@ -309,30 +291,32 @@ async fn kept_answer(link: &mut Link, report: &ExecutionEvent) -> Result<()> {
     }
 }
 
-/// Why the daemon stopped a command it expects to be restored.
 #[derive(Debug)]
 pub(super) enum Halt {
-    /// Overload or disk space protection.
-    Protection { protection: Protection },
+    Protection {
+        protection: Protection,
+    },
     /// `shoal stop`, workspace removal, a daemon shutdown or a refused
     /// reattachment.
     Pause {
         cause: EndCause,
         /// The removal record of the removed workspace keeps the session.
         removed: bool,
-        /// The agent continues in the place it ran in.
         keep_place: bool,
     },
     /// A signal ended the session the command ran in, as closing its
     /// terminal, logging out or shutting down does, or the OOM killer
     /// killed the agent: `cause` says which.
-    Ended { cause: EndCause, end: SessionEnd },
-    /// The daemon stopped it before the system shut down.
-    Shutdown { cause: EndCause },
+    Ended {
+        cause: EndCause,
+        end: SessionEnd,
+    },
+    Shutdown {
+        cause: EndCause,
+    },
 }
 
 impl Halt {
-    /// Whether the agent continues in the place it ran in.
     pub(super) fn keeps_place(&self) -> bool {
         matches!(
             self,
@@ -343,7 +327,6 @@ impl Halt {
         )
     }
 
-    /// The protection the daemon restores the agent after.
     fn protection(&self) -> Option<Protection> {
         match self {
             Self::Protection { protection, .. } => Some(protection.clone()),
@@ -351,7 +334,6 @@ impl Halt {
         }
     }
 
-    /// Why it stopped.
     fn cause(&self) -> &EndCause {
         match self {
             Self::Protection { protection, .. } => &protection.cause,
@@ -361,9 +343,8 @@ impl Halt {
         }
     }
 
-    /// The halt for a session ended by `signal`, as [`Self::closing`] says
-    /// once the host of the place the process that inherited `env` ran in
-    /// tells whether a hangup closed it.
+    /// Waits until the host of the place the process that inherited `env` ran
+    /// in tells whether a hangup closed it.
     pub(super) async fn ending(
         signal: Signal,
         reached: SignalTarget,
@@ -373,9 +354,6 @@ impl Halt {
         Self::closing(signal, reached, closed)
     }
 
-    /// The halt for a session ended by `signal`, as [`Self::ended_by`] says,
-    /// naming the close when the signal is the hangup of a place the user
-    /// `closed`.
     fn closing(signal: Signal, reached: SignalTarget, closed: bool) -> Option<Self> {
         let mut halt = Self::ended_by(signal, reached)?;
         if signal == Signal::HUP
@@ -387,7 +365,6 @@ impl Halt {
         Some(halt)
     }
 
-    /// Whether the user closed the place the agent ran in.
     fn closed(&self) -> bool {
         matches!(
             self,
@@ -398,8 +375,8 @@ impl Halt {
         )
     }
 
-    /// The halt for a session ended by `signal`, which `reached` the wrapper
-    /// or ended the command before the wrapper's own arrived.
+    /// Whether it `reached` the wrapper or ended the command before the
+    /// wrapper's own arrived.
     pub(super) fn ended_by(signal: Signal, reached: SignalTarget) -> Option<Self> {
         let signal = match signal {
             Signal::HUP => EndingSignal::Hangup,
@@ -411,8 +388,7 @@ impl Halt {
         Some(Self::Ended { cause, end })
     }
 
-    /// The halt of an agent killed by a SIGKILL neither the wrapper nor the
-    /// daemon sent.
+    /// A SIGKILL neither the wrapper nor the daemon sent.
     pub(super) fn killed() -> Self {
         let end = SessionEnd {
             signal: EndingSignal::Kill,
@@ -424,8 +400,6 @@ impl Halt {
         }
     }
 
-    /// This halt naming the OOM killer, for an agent killed while its scope
-    /// counted an OOM kill in `memory`.
     fn killed_for_memory(&self, memory: Option<ScopeMemory>) -> Option<Self> {
         let Self::Ended { end, .. } = self else {
             return None;
@@ -437,7 +411,6 @@ impl Halt {
         })
     }
 
-    /// The signal that ended the session, which the daemon did not send.
     fn session_end(&self) -> Option<SessionEnd> {
         match self {
             Self::Ended { end, .. } => Some(*end),
@@ -445,13 +418,10 @@ impl Halt {
         }
     }
 
-    /// The cause for every line after the stop.
     fn stated_reason(&self) -> String {
         format!(": {}", self.cause())
     }
 
-    /// The line for an agent of the space `workspace`, numbered `number`,
-    /// that does not restore itself.
     fn manual_restore(
         &self,
         workspace: &SpaceId,
@@ -475,9 +445,8 @@ impl Halt {
     }
 }
 
-/// How to restore the agent by hand: resume it in the workspace `workspace`,
-/// numbered `number`, or when it was `removed`, restore the workspace by its
-/// ID, since it loses its number, which restores its agent with it.
+/// A removed workspace loses its number, so it is restored by its ID, which
+/// restores its agent with it.
 fn restore_steps(
     workspace: &SpaceId,
     number: SpaceNumber,
@@ -494,27 +463,21 @@ fn restore_steps(
     }
 }
 
-/// How a stopped agent's wait for automatic recovery ended.
 #[derive(Debug)]
 pub(super) enum Waited {
     Resume {
         ports: Vec<crate::model::PortReservation>,
-        /// The binary the daemon runs, when it says.
         executable: Option<crate::fsutil::FileIdentity>,
-        /// The narrowing the agent restores under, when the daemon changed it.
         narrowing: Option<crate::config::permissions::PermissionsConfig>,
-        /// The agent as the daemon saved it.
         saved: Option<Box<recovery::LastSession>>,
     },
-    /// The session the wrapper waited in ended, as `Halt::Ended` says, so
-    /// the agent queue restores the agent elsewhere.
+    /// The session the wrapper waited in ended, so the agent queue restores the
+    /// agent elsewhere.
     Ended(Halt),
-    /// The restore was cancelled, with the daemon's reason if it gave one.
     Cancelled {
         reason: Option<String>,
-        /// Removal cancelled it, and the removal record keeps the agent.
+        /// The removal record keeps the agent.
         removed: bool,
-        /// The agent continues in the place it waited in.
         keep_place: bool,
     },
 }
@@ -581,9 +544,8 @@ pub(super) async fn wait(link: &mut Link, place: &mut Place) -> Result<Waited> {
     }
 }
 
-/// Ask the daemon over `link` to start the agent's restore now, which only
-/// this execution's wrapper can. `place` shows that the agent wakes, or why
-/// the daemon cannot be asked. The restore ends the wait with `Resume`.
+/// Only this execution's wrapper can start the restore. The restore ends the
+/// wait with `Resume`.
 async fn wake_now(link: &mut Link, place: &mut Place) {
     place.waking();
     if let Err(error) = link.send(&ExecutionEvent::Wake).await {

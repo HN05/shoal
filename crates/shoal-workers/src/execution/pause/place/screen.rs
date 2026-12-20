@@ -1,27 +1,22 @@
-//! The status block of an asleep agent's place.
 use std::io::Write;
 
 use crate::model::Protection;
 
-/// Hide the cursor and reset text attributes, which the agent's interface
-/// may have left behind.
+/// The agent's interface may have left them behind.
 const OPEN: &str = "\x1b[?25l\x1b[0m";
 /// Leave the alternate screen an agent stopped on it left the terminal on,
 /// and show the cursor again. `?1047`, unlike `?1049`, restores no saved
 /// cursor position, which on the main screen would move the cursor over
 /// the block.
 const CLOSE: &str = "\x1b[?1047l\x1b[?25h";
-/// Clear from the cursor to the end of the screen.
 const CLEAR_BELOW: &str = "\x1b[J";
-/// Switch the terminal's line wrapping off while the block draws, so each
-/// row the block wraps its lines into takes exactly one terminal row, and on
-/// again after it.
+/// Line wrapping stays off while the block draws, so each row the block wraps
+/// its lines into takes exactly one terminal row.
 const NO_WRAP: &str = "\x1b[?7l";
 const WRAP: &str = "\x1b[?7h";
-/// The widest rule that separates the block from the agent's output.
 const RULE_WIDTH: usize = 48;
-/// The width the block wraps to on a terminal that does not say its own,
-/// and the least it wraps to, beyond which the terminal cuts rows off.
+/// Also the least width the block wraps to, beyond which the terminal cuts rows
+/// off.
 const DEFAULT_WIDTH: usize = 80;
 const MIN_WIDTH: usize = 20;
 
@@ -30,16 +25,12 @@ pub(super) struct Screen {
     resumes_when: String,
     notes: Vec<String>,
     wake: Option<Wake>,
-    /// The rows the block took when it last drew, which its next draw
-    /// moves up over.
+    /// The block's next draw moves up over the rows it took.
     drawn: usize,
 }
 
-/// How waking the agent from its place went.
 pub(super) enum Wake {
-    /// The daemon starts its restore.
     Waking,
-    /// The wake could not reach the daemon, for this reason.
     Unsent(String),
 }
 
@@ -54,9 +45,7 @@ impl Screen {
         }
     }
 
-    /// Take the terminal back from what the agent's interface left on it,
-    /// keeping its output, then draw the block on a line of its own under
-    /// that output.
+    /// Keeps its output, and draws the block on a line of its own under it.
     pub(super) fn open(&mut self) {
         let reset = format!("{OPEN}{}\r\n", shoal_core::execution::INPUT_MODES_RESET);
         self.draw(&reset);
@@ -72,8 +61,7 @@ impl Screen {
         self.draw("");
     }
 
-    /// Redraw the block in place after `prefix`. The terminal may have
-    /// closed with the session.
+    /// The terminal may have closed with the session.
     fn draw(&mut self, prefix: &str) {
         let width = shoal_core::execution::terminal_width(std::io::stderr())
             .unwrap_or(DEFAULT_WIDTH)
@@ -84,8 +72,6 @@ impl Screen {
         let _ = stderr.flush();
     }
 
-    /// What redrawing the block `width` columns wide writes: up over the
-    /// rows it took before, then the block in their place.
     fn frame(&mut self, width: usize) -> String {
         let rows = self.rows(width);
         let up = match self.drawn {
@@ -99,15 +85,12 @@ impl Screen {
         format!("{up}{CLEAR_BELOW}{NO_WRAP}{block}{WRAP}")
     }
 
-    /// What the block shows `width` columns wide, one terminal row each:
-    /// the rule, then its lines wrapped to the width.
     fn rows(&self, width: usize) -> Vec<String> {
         let rule = "─".repeat(RULE_WIDTH.min(width));
         let wrapped = self.lines().into_iter().flat_map(|line| wrap(&line, width));
         std::iter::once(rule).chain(wrapped).collect()
     }
 
-    /// The block's lines under its rule.
     fn lines(&self) -> Vec<String> {
         let mut lines = vec![
             format!(" Agent asleep    Wakes when {}", self.resumes_when),
@@ -127,8 +110,7 @@ impl Screen {
 }
 
 impl Drop for Screen {
-    /// Give the terminal back to the restored agent or the shell with its
-    /// cursor showing, leaving the block in its history.
+    /// Leaves the block in its history.
     fn drop(&mut self) {
         let mut stderr = std::io::stderr().lock();
         let _ = write!(stderr, "{CLOSE}");
@@ -136,9 +118,8 @@ impl Drop for Screen {
     }
 }
 
-/// `line` in rows of at most `width` characters. Each row breaks at the
-/// last space that fits, or within a word that does not. Rows after the
-/// first are indented as the block's lines are.
+/// Each row breaks at the last space that fits, or within a word that does not.
+/// Rows after the first are indented as the block's lines are.
 fn wrap(line: &str, width: usize) -> Vec<String> {
     let mut rows = Vec::new();
     let mut rest: Vec<char> = line.chars().collect();

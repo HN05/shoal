@@ -1,7 +1,3 @@
-//! The Git settings that give an agent launch's Git over HTTPS the agent
-//! token of each host that has one, through Shoal's credential helper. See
-//! `docs/design/forge.md`.
-
 use std::ffi::OsStr;
 
 use anyhow::Result;
@@ -12,9 +8,7 @@ use crate::{
     workers::{GIT_CREDENTIAL, GROUP, Worker, internal_command},
 };
 
-/// The settings for `hosts`, the hosts with an agent token, leaving out
-/// those a credential helper in `profile`, the launch's Git profile
-/// settings, covers.
+/// Leaves out the hosts a credential helper in `profile` covers.
 pub(super) fn settings<'a>(
     paths: &Paths,
     hosts: impl IntoIterator<Item = &'a str>,
@@ -42,9 +36,7 @@ pub(super) fn settings<'a>(
         .collect())
 }
 
-/// Remove Shoal's credential helpers, with the resets before them and the
-/// proactive logins after, from the Git settings `command` passes on over
-/// `env`, which the wrapper inherited, for a push that goes out as the user.
+/// Used for a push that goes out as the user.
 pub fn strip(command: &mut tokio::process::Command, env: &crate::env::Environment) {
     let contexts: Vec<String> = config_env::passed_on(command, env)
         .into_iter()
@@ -61,8 +53,8 @@ pub fn strip(command: &mut tokio::process::Command, env: &crate::env::Environmen
     config_env::retain(command, keep, env);
 }
 
-/// The value of `http.<url>.proactiveAuth` that has Git ask the credential
-/// helper for a Basic login before its first request to the URL.
+/// Has Git ask the credential helper for a Basic login before its first request
+/// to the URL.
 const PROACTIVE: &str = "basic";
 
 fn helper_key(context: &str) -> String {
@@ -82,8 +74,7 @@ fn is_helper(value: &OsStr) -> bool {
     value.starts_with('!') && value.ends_with(&format!(" {GROUP} {GIT_CREDENTIAL}"))
 }
 
-/// The helper setting's value: a shell command that runs this binary's
-/// worker, to which Git appends the operation.
+/// Git appends the operation.
 fn helper(paths: &Paths) -> Result<String> {
     let words = internal_command(paths, false, Worker::GitCredential)?
         .into_iter()
@@ -142,8 +133,7 @@ fn host_matches(pattern: &str, host: &str) -> bool {
             .all(|(pattern, label)| *pattern == "*" || pattern == label)
 }
 
-/// The host name and port of `authority`, with HTTPS's default port as
-/// none.
+/// HTTPS's default port comes back as none.
 fn https_port(authority: &str) -> (&str, &str) {
     match authority.split_once(':') {
         Some((host, "443")) | Some((host, "")) => (host, ""),

@@ -1,7 +1,6 @@
-//! Asking a terminal whether it reads the Program Status Protocol. Every
-//! terminal answers the device attributes request that follows the query,
-//! so that reply without a protocol reply before it means the terminal
-//! does not.
+//! Every terminal answers the device attributes request that follows the query,
+//! so that reply without a protocol reply before it means the terminal does not
+//! read the protocol.
 use std::{
     fs::File,
     io::{Read as _, Write as _},
@@ -11,18 +10,14 @@ use std::{
 use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios};
 
 const QUERY: &[u8] = b"\x1b]7501;?\x1b\\\x1b[c";
-/// How a terminal's reply to the protocol's query starts.
 const PROTOCOL_REPLY: &[u8] = b"\x1b]7501;?";
-/// How a primary device attributes reply starts, before its parameters and
-/// final `c`.
+/// Parameters and a final `c` follow it.
 const ATTRIBUTES_REPLY: &[u8] = b"\x1b[?";
 /// The longest a terminal's read timer waits: 255 tenths of a second.
 pub(super) const LONGEST_LIMIT: Duration = Duration::from_millis(25_500);
 
-/// Whether `terminal` reads the protocol, by its replies within `limit`.
-/// `limit`, at most [`LONGEST_LIMIT`], guards only against a terminal that
-/// answers neither request. Input typed meanwhile is read with the replies
-/// and lost.
+/// `limit` guards only against a terminal that answers neither request. Input
+/// typed meanwhile is read with the replies and lost.
 pub(super) fn reads_protocol(terminal: &File, limit: Duration) -> bool {
     debug_assert!(
         limit <= LONGEST_LIMIT,
@@ -54,13 +49,10 @@ pub(super) fn reads_protocol(terminal: &File, limit: Duration) -> bool {
     contains(&replies, PROTOCOL_REPLY)
 }
 
-/// What `replies` say once the device attributes reply ends: whether the
-/// protocol's reply came before it.
 fn answer(replies: &[u8]) -> Option<bool> {
     attributes_end(replies).map(|end| contains(&replies[..end], PROTOCOL_REPLY))
 }
 
-/// Where the first complete device attributes reply in `replies` ends.
 fn attributes_end(replies: &[u8]) -> Option<usize> {
     let mut from = 0;
     while let Some(start) = find(&replies[from..], ATTRIBUTES_REPLY) {
@@ -88,8 +80,8 @@ fn contains(bytes: &[u8], wanted: &[u8]) -> bool {
     find(bytes, wanted).is_some()
 }
 
-/// The terminal with echo and line editing off, so its replies are read as
-/// they arrive and never shown; restored when dropped.
+/// Echo and line editing stay off while the guard lives, so the replies are
+/// read as they arrive and never shown.
 struct Quiet<'a> {
     terminal: &'a File,
     settings: Termios,
@@ -127,8 +119,6 @@ impl<'a> Quiet<'a> {
     }
 }
 
-/// `wait` rounded up to the tenths of a second a terminal's read timer
-/// counts, at most [`LONGEST_LIMIT`].
 fn tenths_of_a_second(wait: Duration) -> u8 {
     u8::try_from(wait.as_millis().div_ceil(100)).unwrap_or(u8::MAX)
 }

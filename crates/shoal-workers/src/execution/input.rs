@@ -1,6 +1,5 @@
-//! The keys the agent a wrapper runs reads from the terminal, which the
-//! wrapper reports as the user's interaction. Reading a key updates the
-//! terminal's access time, and the agent's output does not.
+//! Reading a key updates the terminal's access time, and the agent's output
+//! does not.
 use std::{io::IsTerminal, os::fd::AsFd, time::Duration};
 
 use crate::{
@@ -8,8 +7,7 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// How often the wrapper reads its terminal's access time, which the kernel
-/// moves in steps of a few seconds.
+/// The kernel moves it in steps of a few seconds.
 const INTERVAL: Duration = Duration::from_secs(2);
 
 /// Reports until dropped, when the agent's process ends.
@@ -21,14 +19,10 @@ impl Drop for Monitor {
     }
 }
 
-/// Whether this process runs in a terminal, which the agent it starts reads
-/// keys from.
 pub(super) fn has_terminal() -> bool {
     std::io::stdin().is_terminal()
 }
 
-/// When this process's terminal last had a key read from it; none when it
-/// cannot tell.
 fn accessed() -> Option<UnixTime> {
     let terminal = std::io::stdin().as_fd().try_clone_to_owned().ok()?;
     let accessed = std::fs::File::from(terminal)
@@ -39,8 +33,6 @@ fn accessed() -> Option<UnixTime> {
     Some(UnixTime::from_system_time(accessed))
 }
 
-/// Report each key the agent `plan` runs reads from this process's
-/// terminal, by the time its access time moves to.
 pub(super) fn start(paths: &CommandPaths, plan: &ExecutionPlan) -> Monitor {
     let paths = paths.clone();
     let (workspace, execution) = (plan.space.id.clone(), plan.id.clone());

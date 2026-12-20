@@ -1,4 +1,3 @@
-//! Supervising a tracked command until it exits or is stopped.
 use shoal_ids::execution_ids::ExecutionId;
 use std::{ffi::OsString, os::unix::process::ExitStatusExt, process::ExitStatus};
 
@@ -40,14 +39,13 @@ use shoal_protocol::usage::Account;
 #[derive(Debug)]
 pub(super) enum Outcome {
     Exited(i32),
-    /// The command died of SIGKILL, which neither this wrapper nor the
-    /// daemon sent, as the OOM killer sends it.
+    /// Neither this wrapper nor the daemon sent the SIGKILL, as the OOM killer
+    /// does.
     Killed(i32),
     /// The wrapper stopped the command, as an interrupt, a cancellation or
     /// protection's stop of an admitted command has it do.
     Interrupted(i32),
-    /// The daemon stopped the command without saving it, keeping its place
-    /// for the agent's rerun when `keep_place`.
+    /// The daemon stopped the command without saving it.
     Stopped {
         code: i32,
         cause: EndCause,
@@ -60,7 +58,6 @@ pub(super) enum Outcome {
 }
 
 impl Outcome {
-    /// The code the command ended with.
     pub(super) fn code(&self) -> i32 {
         match self {
             Self::Exited(code)
@@ -84,8 +81,6 @@ impl Outcome {
         }
     }
 
-    /// A command stopped with `code` because the daemon sent `control`,
-    /// refused its reattachment or went away.
     fn stopped_by(control: Result<Control>, code: i32) -> Result<Self> {
         Ok(match control {
             Ok(Control::OverloadStop { protection, .. }) => Self::Paused {
@@ -144,16 +139,11 @@ impl Outcome {
     }
 }
 
-/// How a supervised command is restored from a saved agent.
 pub(super) struct Saving<'a> {
-    /// The execution whose saved agent a restored agent takes once it is
-    /// registered.
+    /// A restored agent takes its saved agent once it is registered.
     pub(crate) restored_from: Option<&'a ExecutionId>,
 }
 
-/// Launch the command, register its process group, and wait for it to exit
-/// or for a stop request. Returns what the reads of its memory and CPU
-/// recorded.
 pub(super) async fn supervise(
     link: &mut Link,
     caller: Caller<'_>,
@@ -208,21 +198,17 @@ pub(super) async fn supervise(
     Ok((outcome, measured))
 }
 
-/// What reads a running command's memory: the scope it runs in, or for an
-/// admitted command without one its process tree.
 enum MemoryWatch {
     Scope(scope_memory::Watch),
-    /// An admitted command's tree, which freezes for a pause on macOS and
-    /// stops instead elsewhere.
+    /// An admitted command's tree freezes for a pause on macOS and stops
+    /// instead elsewhere.
     Tree(tree_memory::Watch),
 }
 
 impl MemoryWatch {
-    /// Read the memory of the command `pid` of `mode`, in the scope
-    /// `baseline` was read for when it has one, telling its admission what
-    /// it holds. A tree's reads add what its build tools cause `outside`
-    /// it. A command in a terminal's `foreground` stops rather than pause:
-    /// frozen, it takes no interrupt the terminal sends.
+    /// A tree's reads add what its build tools cause `outside` it. A command in
+    /// a terminal's `foreground` stops rather than pause: frozen, it takes no
+    /// interrupt the terminal sends.
     fn start(
         baseline: Option<scope_memory::Baseline>,
         mode: &Mode,
@@ -255,7 +241,6 @@ impl MemoryWatch {
         }
     }
 
-    /// What the reads recorded once the command ended with `code`.
     fn finish(self, code: i32) -> Measured {
         match self {
             Self::Scope(watch) => watch.finish(code),
@@ -264,7 +249,6 @@ impl MemoryWatch {
     }
 }
 
-/// `launcher` with the CPU quota an admitted command in `mode` takes.
 fn limited(launcher: &[OsString], mode: &Mode) -> Vec<OsString> {
     let quota = mode.admission().and_then(Admission::cpu_quota);
     match quota {
@@ -273,18 +257,15 @@ fn limited(launcher: &[OsString], mode: &Mode) -> Vec<OsString> {
     }
 }
 
-/// What the build tools of an admitted command in `mode` cause outside its
-/// tree, with or without the jobs granted at its start. Only macOS's
-/// simulators do, where no command runs in a scope.
+/// Only macOS's simulators cause memory outside the tree, where no command runs
+/// in a scope.
 fn memory_outside(mode: &Mode) -> tree_memory::Outside {
     let tools = mode.admission().map_or(&[][..], Admission::tools);
     shoal_core::build_tools::memory_outside(tools)
 }
 
-/// The command a child of `tier` starts through: its tier's slice, where a
-/// scope can start, but a command inside an admitted one, as `env`, which
-/// the wrapper inherited, says, stays in that command's scope, whose reads
-/// count it.
+/// A command inside an admitted one, as `env` says, stays in that command's
+/// scope, whose reads count it.
 async fn launcher(tier: Tier, env: &Environment) -> &'static [OsString] {
     match env.is_set(crate::env::ADMITTED_RUN) {
         true => &[],
@@ -292,7 +273,6 @@ async fn launcher(tier: Tier, env: &Environment) -> &'static [OsString] {
     }
 }
 
-/// Register the process group of the child `mode` started with the daemon.
 async fn register_child(
     link: &mut Link,
     plan: &ExecutionPlan,
@@ -307,7 +287,6 @@ async fn register_child(
     report_detached_launch(plan, mode, group)
 }
 
-/// Spawn a child as the terminal's foreground job.
 fn spawn_registered_child(
     (paths, env): (&Paths, &Environment),
     plan: &ExecutionPlan,
@@ -376,9 +355,7 @@ async fn register_process(
     Ok(())
 }
 
-/// The daemon's answer to the child's start, after the keepalives it sends
-/// while it records the start. Fails once it sends nothing for
-/// [`timing::EXECUTION_START_TIMEOUT`].
+/// Fails once it sends nothing for [`timing::EXECUTION_START_TIMEOUT`].
 async fn start_answer(link: &mut Link) -> Result<Control> {
     let limit = timing::EXECUTION_START_TIMEOUT;
     loop {
@@ -406,9 +383,8 @@ fn report_detached_launch(plan: &ExecutionPlan, mode: &Mode, group: &ProcessGrou
     Ok(())
 }
 
-/// Give the terminal to the child's group, which took it as it started
-/// unless its standard input is another file, and continue a child stopped
-/// on terminal I/O before then.
+/// The child's group took the terminal as it started unless its standard input
+/// is another file; a child stopped on terminal I/O before then continues.
 fn handoff_terminal(terminal: &mut Option<Terminal>, group: &ProcessGroup) -> Result<()> {
     if let Some(terminal) = terminal {
         terminal.give_to(group.0.as_raw_pid())?;
@@ -417,9 +393,7 @@ fn handoff_terminal(terminal: &mut Option<Terminal>, group: &ProcessGroup) -> Re
     Ok(())
 }
 
-/// The executions whose saved agents and commands the child of `mode`
-/// restores: a restore's, and the execution an agent `resumed` in place
-/// saved.
+/// A restore's, and the execution an agent `resumed` in place saved.
 fn restored_executions(mode: &Mode, resumed: Option<&ExecutionId>) -> Vec<ExecutionId> {
     let restores = match mode {
         Mode::Recovery { restores, .. } | Mode::Detached { restores, .. } => restores.as_slice(),
@@ -428,8 +402,6 @@ fn restored_executions(mode: &Mode, resumed: Option<&ExecutionId>) -> Vec<Execut
     restores.iter().chain(resumed).cloned().collect()
 }
 
-/// The client the wrapper serves `child`, the agent of `plan`, as, when
-/// `mode` runs an agent that speaks ACP.
 fn serve_acp_agent(
     caller: Caller<'_>,
     plan: &ExecutionPlan,
@@ -441,8 +413,6 @@ fn serve_acp_agent(
         .transpose()
 }
 
-/// A command that runs, with the client of its agent when the wrapper
-/// serves it as one.
 struct Running<'a> {
     child: &'a mut Child,
     group: &'a ProcessGroup,
@@ -450,23 +420,19 @@ struct Running<'a> {
 }
 
 impl Running<'_> {
-    /// Cancel the running turn of the agent the wrapper serves as client;
-    /// another command has no turn the wrapper can cancel.
+    /// Another command has no turn the wrapper can cancel.
     fn cancel_turn(&self) {
         if let Some(client) = self.client {
             client.cancel_turn();
         }
     }
 
-    /// Settle the requests of the agent the wrapper serves as client, once
-    /// its process exited by itself.
     async fn exited(&self) {
         if let Some(client) = self.client {
             client.settle().await;
         }
     }
 
-    /// Stop the command with `signal`, once its agent's session ended.
     async fn stop(&mut self, signal: Signal) -> Result<ExitStatus> {
         if let Some(client) = self.client {
             client.end().await;
@@ -475,9 +441,8 @@ impl Running<'_> {
     }
 }
 
-/// Wait for the child, daemon controls, or a signal and classify the stop;
-/// `report` tells the daemon of a signal ending the session. A CI job's
-/// `tokens` go to the daemon as they change, and its grants come back.
+/// A CI job's `tokens` go to the daemon as they change, and its grants come
+/// back.
 async fn wait_for_child(
     link: &mut Link,
     running: &mut Running<'_>,
@@ -542,8 +507,6 @@ async fn wait_for_child(
     }
 }
 
-/// Stop the command whose session `signal` ended, once `report` told the
-/// daemon.
 async fn end_session(
     running: &mut Running<'_>,
     signal: Signal,
@@ -555,7 +518,6 @@ async fn end_session(
     Ok(Outcome::ended(status, halt))
 }
 
-/// Stop the command with `signal` as the wrapper's own choice.
 async fn interrupted(running: &mut Running<'_>, signal: Signal) -> Result<Outcome> {
     Ok(Outcome::Interrupted(exit_code(running.stop(signal).await?)))
 }
@@ -566,7 +528,6 @@ struct ExecutionSignals {
     interrupt: unix_signal::Signal,
     quit: unix_signal::Signal,
     cancelled: watch::Receiver<bool>,
-    /// Protection's stop of an admitted command.
     stopped: Option<watch::Receiver<Option<String>>>,
 }
 
@@ -583,8 +544,7 @@ impl ExecutionSignals {
     }
 }
 
-/// Resolves once protection stops the admitted command `stopped` follows,
-/// never without one.
+/// Never resolves without a stop receiver.
 async fn memory_stop(stopped: &mut Option<watch::Receiver<Option<String>>>) {
     // The admission keeps its sender while the command runs.
     if let Some(stopped) = stopped
@@ -595,14 +555,13 @@ async fn memory_stop(stopped: &mut Option<watch::Receiver<Option<String>>>) {
     std::future::pending().await
 }
 
-/// Thaw the scope the command `pid` runs in, should it be frozen.
 fn thaw(pid: u32) {
     if let Ok(Some(scope)) = process::oom::scope_of(pid) {
         let _ = process::control_group::freeze(&scope, false);
     }
 }
 
-/// The command's process group; killed when dropped.
+/// Killed when dropped.
 struct ProcessGroup(Pid);
 
 impl ProcessGroup {
@@ -614,7 +573,7 @@ impl ProcessGroup {
         process::identity::group_exited(self.pid()).await
     }
 
-    /// Send `signal` to the group, which has gone once it fails.
+    /// The group has gone once a send fails.
     fn send(&self, signal: Signal) {
         let _ = rustix::process::kill_process_group(self.0, signal);
     }
