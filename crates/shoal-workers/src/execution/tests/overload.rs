@@ -2230,6 +2230,11 @@ async fn recovery_disconnect_closes_the_connection_without_forgetting_ownership(
     assert!(!workspace.path.join("restored").exists());
     // The restore keeps its place while the wrapper may reattach.
     assert!(!queue_is_empty(&manager).await);
+    // A restart stops the daemon first: its dispatcher would otherwise
+    // write to the store the reopened daemon loaded.
+    serving.abort();
+    let _ = serving.await;
+    manager.store.shutdown().await;
     let reopened = Manager::open(
         manager.paths.clone(),
         Default::default(),
@@ -2258,7 +2263,6 @@ async fn recovery_disconnect_closes_the_connection_without_forgetting_ownership(
             .is_empty()
     );
     reopened.store.shutdown().await;
-    serving.abort();
 }
 
 #[tokio::test]
