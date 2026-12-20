@@ -1,7 +1,7 @@
-use anyhow::Result;
+use anyhow::{Result, ensure};
 
 use crate::cli::{
-    args::workspace::{WorkspaceCommand, WorktreeCommand},
+    args::workspace::{SetupTarget, WorkspaceCommand, WorktreeCommand},
     commands::{adopt, cd, edit, home, refresh, restore, setup, worktree_rm},
     context::Context,
     ui,
@@ -28,7 +28,19 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
         }
         WorkspaceCommand::Setup(args) => {
             let ctx = ctx.typed(&args);
-            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            let space = match args.workspace {
+                Some(SetupTarget::Worktree(worktree)) => {
+                    ensure!(!args.skip, "--skip takes a space, not worktree {worktree}");
+                    ensure!(
+                        args.by_item.pr.is_none() && args.by_item.issue.is_none(),
+                        "--pr and --issue select a space, which worktree {worktree} replaces"
+                    );
+                    return setup::setup_worktree(&ctx, worktree).await;
+                }
+                Some(SetupTarget::Space(space)) => Some(space),
+                None => None,
+            };
+            let workspace = ui::given_space(&ctx, space, args.by_item).await?;
             match args.skip {
                 false => setup::setup(&ctx, workspace).await,
                 true => setup::skip_setup(&ctx, workspace).await,

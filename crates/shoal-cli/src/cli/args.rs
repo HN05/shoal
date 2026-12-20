@@ -137,6 +137,16 @@ impl From<ModelArgs> for crate::agent::ModelChoice {
 }
 
 /// Parse one `--permission KEY=VALUE`. `KEY=mode` drops the key's value.
+/// The worktree number `text` names as `w12`; none for text in another
+/// form, which another selector may take.
+pub(in crate::cli) fn worktree_number(
+    text: &str,
+) -> Option<anyhow::Result<shoal_ids::worktree_ids::WorktreeNumber>> {
+    let digits = (text.strip_prefix('w'))
+        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))?;
+    Some(digits.parse().map_err(Into::into))
+}
+
 pub(in crate::cli) fn permission_assignment(
     text: &str,
 ) -> Result<crate::config::permissions::PermissionChange, String> {

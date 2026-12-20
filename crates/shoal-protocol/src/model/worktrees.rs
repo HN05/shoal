@@ -38,6 +38,16 @@ pub struct RestoredWorktree {
     pub warnings: Vec<String>,
 }
 
+/// Who sets a worktree up: `workspace` is the worktree as the space that
+/// runs its setup reaches it, and `worktree` is what that space's
+/// preparation names, none when the space works there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WorktreeSetup {
+    pub workspace: Box<super::Workspace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<WorktreeId>,
+}
+
 /// A worktree a request names: by its number, which a command takes as
 /// `w12` or `12`, or by its ID.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

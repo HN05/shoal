@@ -201,6 +201,30 @@ impl Spaces {
         self.written_workspace(&space.id, worktree).await
     }
 
+    /// Who sets up the worktree `found`, as `caller` asks, which
+    /// [`crate::accesses::records::setting_up`] decides. Refuses a worktree
+    /// no space writes.
+    pub async fn worktree_setup(
+        &self,
+        found: &shoal_protocol::model::WorktreeRef,
+        caller: Option<&SpaceId>,
+    ) -> Result<shoal_protocol::model::WorktreeSetup> {
+        let (space, worktree) = {
+            let state = self.store.state();
+            let space = crate::accesses::records::setting_up(&state, &found.id, caller)
+                .with_context(|| {
+                    format!("no space writes {}, so none sets it up", found.label())
+                })?;
+            let own = shoal_store::spaces::worktree_of(&state, &space);
+            let named = (own.as_ref() != Some(&found.id)).then(|| found.id.clone());
+            (space, named)
+        };
+        Ok(shoal_protocol::model::WorktreeSetup {
+            workspace: Box::new(self.written_workspace(&space, &found.id).await?),
+            worktree,
+        })
+    }
+
     /// `workspace` read again: its worktree as its space acts there.
     pub async fn reread(&self, workspace: &Workspace) -> Result<Workspace> {
         self.workspace_in(&workspace.id, &workspace.repository.worktree.id)

@@ -135,7 +135,7 @@ impl<'a> Worker<'a> {
             ..Default::default()
         };
         let env = crate::env::without_secrets(self.caller.env);
-        preparation::prepare(paths, &workspace, steps, env).await
+        preparation::prepare(paths, (&workspace, None), steps, env).await
     }
 
     async fn prepare(&mut self, id: &SpaceId, operation: Option<String>) -> Result<RevertEvent> {

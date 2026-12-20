@@ -26,7 +26,8 @@ pub enum WorkspaceCommand {
     /// Run or retry workspace setup and the post-setup hook.
     ///
     /// Creates the worktree first when creating it failed. The agent waiting for a failed setup
-    /// starts as the agent queue admits it once setup succeeds.
+    /// starts as the agent queue admits it once setup succeeds. A worktree, as w12, is set up as a
+    /// space that writes it, yours when it does.
     Setup(SetupArgs),
     /// Update a workspace from its source if it has no changes of its own.
     ///
@@ -110,13 +111,39 @@ pub struct AdoptArgs {
 
 #[derive(Debug, Args)]
 pub struct SetupArgs {
-    /// Use this workspace instead of the one containing the current directory.
-    pub workspace: Option<SpaceArg>,
+    /// Use this workspace's worktree, or a worktree, as w12, instead of the one containing the
+    /// current directory.
+    pub workspace: Option<SetupTarget>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Accept a failed setup as it is and mark the verified workspace ready.
     #[arg(long)]
     pub skip: bool,
+}
+
+/// What `shoal setup` sets up: a worktree, as w12, or a space's worktree.
+#[derive(Debug, Clone)]
+pub enum SetupTarget {
+    Worktree(shoal_protocol::model::WorktreeSelector),
+    Space(SpaceArg),
+}
+
+impl SetupTarget {
+    fn parse(text: &str) -> anyhow::Result<Self> {
+        let number = shoal_protocol::model::WorktreeSelector::Number;
+        match super::worktree_number(text) {
+            Some(parsed) => parsed.map(|parsed| Self::Worktree(number(parsed))),
+            None => SpaceArg::parse(text).map(Self::Space),
+        }
+    }
+}
+
+impl clap::builder::ValueParserFactory for SetupTarget {
+    type Parser = fn(&str) -> anyhow::Result<Self>;
+
+    fn value_parser() -> Self::Parser {
+        Self::parse
+    }
 }
 
 #[derive(Debug, Args)]
@@ -137,3 +164,6 @@ pub struct CheckpointArgs {
     #[arg(long)]
     pub name: Option<String>,
 }
+
+#[cfg(test)]
+mod tests;

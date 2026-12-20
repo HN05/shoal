@@ -173,10 +173,8 @@ pub enum RestoreTarget {
 
 impl RestoreTarget {
     pub fn parse(text: &str) -> anyhow::Result<Self> {
-        let number = (text.strip_prefix('w'))
-            .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
-        match number {
-            Some(digits) => Ok(Self::Worktree(digits.parse()?)),
+        match super::worktree_number(text) {
+            Some(number) => number.map(Self::Worktree),
             None => SpaceArg::parse(text).map(Self::Space),
         }
     }

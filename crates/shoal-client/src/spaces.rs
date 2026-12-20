@@ -171,6 +171,16 @@ pub async fn containing_worktree(
     .await
 }
 
+/// Who sets up the worktree `worktree` names, as the caller asks.
+pub async fn worktree_setup(
+    daemon: &impl Daemon,
+    worktree: shoal_protocol::model::WorktreeSelector,
+) -> Result<shoal_protocol::model::WorktreeSetup> {
+    let setup: Box<shoal_protocol::model::WorktreeSetup> =
+        request(daemon, SpaceMethod::WorktreeSetup { worktree }).await?;
+    Ok(*setup)
+}
+
 /// The worktree `worktree` names, else the innermost that contains
 /// `directory`.
 pub async fn find_worktree(

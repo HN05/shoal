@@ -1,3 +1,4 @@
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::links::issue::Claim;
 use shoal_protocol::progress::Blocker;
 use std::{collections::BTreeMap, path::PathBuf};
@@ -227,15 +228,17 @@ pub async fn start<D: Daemon>(
     connection::request(daemon, method).await
 }
 
+/// Prepare `workspace`, or `worktree` its space writes in place of the one
+/// it works in, taking `steps` in `env`.
 pub async fn prepare<'d, D: Daemon>(
     daemon: &'d D,
-    workspace: &Workspace,
+    (workspace, worktree): (&Workspace, Option<WorktreeId>),
     steps: Preparation,
     env: BTreeMap<String, String>,
 ) -> Result<Preparing<'d, D>> {
     let spec = OperationSpec::Prepare {
         workspace: SpaceSelector::id(&workspace.id),
-        worktree: None,
+        worktree,
         steps,
     };
     let operation = crate::operations::start(daemon, spec, Some(env)).await?;

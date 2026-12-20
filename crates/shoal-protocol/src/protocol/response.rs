@@ -432,6 +432,7 @@ response_bodies! {
     WorktreeGoes(crate::removal::WorktreeGoes),
     RestoredWorktree(Box<crate::model::RestoredWorktree>),
     Worktree(Option<crate::model::WorktreeRef>),
+    WorktreeSetup(Box<crate::model::WorktreeSetup>),
     Absorbed(Box<crate::absorb::Absorbed>),
     AgentSwitch(Box<super::AgentSwitch>),
     StoppedProcesses(crate::processes::Stopped),

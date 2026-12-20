@@ -1615,7 +1615,8 @@ After a tool call, Shoal names the processes your space's commands left
 running after their parent exited, such as a failed test run's servers.
 `shoal stop --leftovers` stops them. `shoal stop --processes` stops every
 process of the workspace that Shoal does not track, never the agent or its
-shells. `shoal setup` reruns the configured setup command and post-setup hook.
+shells. `shoal setup` reruns the configured setup command and post-setup hook;
+`shoal setup w12` runs them in worktree 12, whichever space holds it.
 
 ## Daemon
 

@@ -20,6 +20,7 @@ workspace stays `preparing` until setup exits 0 and leaves no process running.
 
 ```sh
 shoal setup 3          # Rerun setup and the post-setup hook
+shoal setup w12        # Run the setup of worktree 12, whoever holds it
 shoal setup 3 --skip   # Accept a failed setup after ownership checks
 shoal rm 3 --yes       # Delete the workspace
 ```
@@ -38,6 +39,13 @@ any other way, such as when its terminal closes, they go on.
 enters the worktree or launches an agent. When that command is interrupted
 before setup starts, `shoal setup` prepares the workspace and `shoal rm`
 removes it.
+
+Setup belongs to the worktree, whichever space works there or holds it.
+`shoal setup w12` runs it as your space when your space writes the worktree,
+else as the space that works there, else as a space that writes and holds it.
+In a worktree its space holds without working there, setup starts no
+containers, and a failure names `shoal setup w12` rather than offering to
+delete the space or accept the failure.
 
 For a workspace that another machine of the network runs, `shoal setup` and
 `shoal refresh` run setup and the post-setup hook on that machine, in its

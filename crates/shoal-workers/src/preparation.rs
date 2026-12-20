@@ -8,6 +8,7 @@ use shoal_selectors::Selector;
 
 pub use setup::{
     SetUp, follow_setup, ignore_failure, run_post_setup, settle_setup, setup_workspace,
+    setup_worktree,
 };
 
 use crate::{

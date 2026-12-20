@@ -430,3 +430,29 @@ async fn a_preparation_naming_the_worktree_its_space_works_in_is_refused() {
     assert!(error.contains("without naming a worktree"), "{error}");
     assert!(recorded(&manager, &workspace).is_none());
 }
+
+#[tokio::test]
+async fn a_held_worktree_is_set_up_naming_it_and_a_worked_one_without() {
+    let manager = Fixture::new().await;
+    let workspace = created(&manager).await;
+    let other = reaching(&manager, &workspace, crate::model::Access::Write).await;
+    let selector =
+        shoal_protocol::model::WorktreeSelector::Id(workspace.repository.worktree.id.clone());
+    let found = manager.spaces.selected_worktree(&selector).unwrap();
+
+    let held = manager
+        .spaces
+        .worktree_setup(&found, Some(&other.id))
+        .await
+        .unwrap();
+    let worked = manager.spaces.worktree_setup(&found, None).await.unwrap();
+
+    let named = |setup: &shoal_protocol::model::WorktreeSetup| {
+        (setup.workspace.id.clone(), setup.worktree.clone())
+    };
+    let worktree = Some(workspace.repository.worktree.id.clone());
+    assert_eq!(
+        (named(&held), named(&worked)),
+        ((other.id.clone(), worktree), (workspace.id.clone(), None))
+    );
+}

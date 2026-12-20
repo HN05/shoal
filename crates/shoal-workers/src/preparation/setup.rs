@@ -15,6 +15,8 @@ use crate::{
     state::WorkspaceState,
 };
 use shoal_core::removal::UnsavedWork;
+use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::model::WorktreeSelector;
 
 /// A workspace setup made ready, and how what follows setup in the same
 /// operation went: its post-setup hook, when the operation runs it, and the
@@ -104,12 +106,34 @@ pub async fn setup_workspace(
     workspace: &Workspace,
     post_setup: bool,
 ) -> Result<Option<SetUp>> {
-    let steps = Preparation {
+    prepare_settled(paths, frontend, workspace, setup_steps(post_setup)).await
+}
+
+/// Run the setup, and the post-setup hook when `post_setup`, of the
+/// worktree `worktree` names, as the space the daemon picks reaches it, as
+/// [`setup_workspace`] does. One that space holds without working there
+/// ends at a failure, since deleting or accepting it would act on the
+/// space.
+pub async fn setup_worktree(
+    paths: &CommandPaths,
+    frontend: &impl Frontend,
+    worktree: WorktreeSelector,
+    post_setup: bool,
+) -> Result<Option<SetUp>> {
+    let setup = crate::client::spaces::worktree_setup(paths, worktree).await?;
+    let steps = setup_steps(post_setup);
+    match setup.worktree {
+        Some(held) => (set_up_held(paths, frontend, &setup.workspace, held, steps).await).map(Some),
+        None => prepare_settled(paths, frontend, &setup.workspace, steps).await,
+    }
+}
+
+fn setup_steps(post_setup: bool) -> Preparation {
+    Preparation {
         setup: true,
         post_setup,
         ..Default::default()
-    };
-    prepare_settled(paths, frontend, workspace, steps).await
+    }
 }
 
 /// Run `steps`, setup among them, in one operation the daemon starts, then
@@ -122,9 +146,37 @@ async fn prepare_settled(
     steps: Preparation,
 ) -> Result<Option<SetUp>> {
     let env = crate::env::without_secrets(frontend.env());
-    let preparing = preparation::prepare(paths, workspace, steps.clone(), env).await?;
+    let preparing = preparation::prepare(paths, (workspace, None), steps.clone(), env).await?;
     let prepared = follow(paths, frontend, preparing).await?;
     settle_setup(paths, frontend, prepared, Some(steps)).await
+}
+
+/// Run `steps` in the worktree `worktree` the space of `workspace` writes,
+/// whose failure ends it naming `shoal setup`, which retries it.
+async fn set_up_held(
+    paths: &CommandPaths,
+    frontend: &impl Frontend,
+    workspace: &Workspace,
+    worktree: WorktreeId,
+    steps: Preparation,
+) -> Result<SetUp> {
+    let env = crate::env::without_secrets(frontend.env());
+    let prepared = (workspace, Some(worktree));
+    let preparing = preparation::prepare(paths, prepared, steps, env).await?;
+    match follow(paths, frontend, preparing).await? {
+        Ok(prepared) => Ok(SetUp {
+            workspace: *prepared.workspace,
+            post_setup: Some(Ok(())),
+            agent: prepared.agent,
+        }),
+        Err(unprepared) => {
+            let number = workspace.repository.worktree.number;
+            let failed = error(unprepared.failure);
+            Err(failed.context(format!(
+                "the setup of worktree w{number} failed; `shoal setup w{number}` retries it"
+            )))
+        }
+    }
 }
 
 /// Follow the preparation the daemon started for the workspace a request

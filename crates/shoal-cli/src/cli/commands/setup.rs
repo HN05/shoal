@@ -16,6 +16,7 @@ use crate::{
     protocol::operations::{OperationSpec, Preparation},
     state::WorkspaceState,
 };
+use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for SetupArgs {
@@ -42,6 +43,26 @@ pub(in crate::cli::commands) async fn setup(
     ctx.emit_styled(
         Style::Success,
         &format!("Set up {}", workspace.name),
+        workspace,
+    )?;
+    Ok(0)
+}
+
+/// Set up the worktree `worktree` names, as the space the daemon picks
+/// reaches it.
+pub(in crate::cli::commands) async fn setup_worktree(
+    ctx: &CommandContext<SetupArgs>,
+    worktree: WorktreeSelector,
+) -> Result<i32> {
+    let set_up = preparation::setup_worktree(&ctx.paths, &**ctx, worktree, true).await?;
+    let Some(set_up) = set_up else {
+        return Ok(1);
+    };
+    let workspace = set_up.finish(&ctx.paths, &**ctx).await?;
+    let number = workspace.repository.worktree.number;
+    ctx.emit_styled(
+        Style::Success,
+        &format!("Set up worktree w{number}"),
         workspace,
     )?;
     Ok(0)

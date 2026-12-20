@@ -388,6 +388,29 @@ pub fn acting_in(
         .or_else(|| accessors.into_iter().next().map(|access| access.space))
 }
 
+/// The space that sets `worktree` up: `preferred` when it writes the
+/// worktree, else the space that works there, else the first space that
+/// writes it with a hold.
+pub fn setting_up(
+    state: &State,
+    worktree: &WorktreeId,
+    preferred: Option<&SpaceId>,
+) -> Option<SpaceId> {
+    let accessors = accessors(state, worktree);
+    let writes = |space: &SpaceId| {
+        (accessors.iter()).any(|access| access.space == *space && access.access == Access::Write)
+    };
+    if let Some(preferred) = preferred.filter(|preferred| writes(preferred)) {
+        return Some(preferred.clone());
+    }
+    if let Some(worker) = shoal_store::spaces::working_in(state, worktree).next() {
+        return Some(worker.id.clone());
+    }
+    (accessors.into_iter())
+        .find(|access| access.access == Access::Write && access.hold)
+        .map(|access| access.space)
+}
+
 /// How `worktree` reads in a message: by its number and branch.
 fn label(state: &State, worktree: &WorktreeId) -> String {
     (worktrees(state, std::slice::from_ref(worktree)).pop())

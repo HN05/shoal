@@ -54,6 +54,7 @@ const REQUESTS: &[&str] = &[
     r#"{"resolve":{"selector":"r12/pr42","space":"3"}}"#,
     r#"{"containing_worktree":{"directory":"/work/fix","selected":"3"}}"#,
     r#"{"find_worktree":{"directory":"/work/fix/src"}}"#,
+    r#"{"worktree_setup":{"worktree":{"number":12}}}"#,
     r#"{"resolve_current":{"current":"..","directory":"/work/fix"}}"#,
     r#"{"resolve_set":{"selectors":["m1/s:-done","r12/pr42/s"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
     r#"{"status_lines":{"selectors":["s3","m1/s:working"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,

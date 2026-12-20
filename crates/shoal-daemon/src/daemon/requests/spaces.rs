@@ -103,6 +103,22 @@ pub(super) async fn handle(
             }
             Body::Worktree(found)
         }
+        SpaceMethod::WorktreeSetup { worktree } => {
+            let found = manager.spaces.selected_worktree(&worktree)?;
+            (manager.coordination)
+                .ensure_worktree(
+                    &**manager,
+                    caller,
+                    &found.id,
+                    Question::Read,
+                    format!("you cannot read {}", found.label()),
+                )
+                .await?;
+            let setup = manager
+                .spaces
+                .worktree_setup(&found, Some(&caller.space_id));
+            Body::WorktreeSetup(Box::new(setup.await?))
+        }
         SpaceMethod::ResolveCurrent { current, directory } => {
             let resolved =
                 shoal_resolver::resolve_current(&**manager, caller, directory.as_deref(), current);
@@ -385,6 +401,7 @@ impl Checked for SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -418,6 +435,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::FindWorktree { .. }
+            | SpaceMethod::WorktreeSetup { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. } => None,
@@ -464,6 +482,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::FindWorktree { .. }
+            | SpaceMethod::WorktreeSetup { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. }

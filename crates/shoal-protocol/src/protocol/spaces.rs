@@ -110,6 +110,11 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         directory: Option<std::path::PathBuf>,
     },
+    /// Who sets up the worktree `worktree` names, which the caller reads.
+    /// Answers with [`super::Body::WorktreeSetup`].
+    WorktreeSetup {
+        worktree: crate::model::WorktreeSelector,
+    },
     /// The entity `current` names for the caller, whose working directory
     /// is `directory`: `.` or the current entity of one kind, which the
     /// caller reads.
@@ -307,6 +312,7 @@ impl SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -343,6 +349,7 @@ impl SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -389,6 +396,7 @@ impl SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -437,6 +445,7 @@ impl SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -476,6 +485,7 @@ impl SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. } => None,

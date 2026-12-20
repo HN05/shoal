@@ -114,7 +114,7 @@ async fn prepare_after_setup(
     let caller = starting.caller();
     let paths = caller.paths;
     let env = crate::env::without_secrets(caller.env);
-    let preparing = preparation::prepare(paths, &workspace, steps, env).await?;
+    let preparing = preparation::prepare(paths, (&workspace, None), steps, env).await?;
     let ended = follow(paths, starting, preparing).await?;
     Ok(match ended {
         Ok(prepared) => (prepared, Ok(())),
