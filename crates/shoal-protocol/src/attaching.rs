@@ -79,6 +79,9 @@ pub enum AttachReport {
 pub enum ToSession {
     Keys(Vec<u8>),
     Resize(TerminalSize),
+    /// Paste the path of the viewed space's attached file with this record
+    /// ID, as a terminal pastes text.
+    PasteFile(i64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +103,7 @@ const SESSION: u8 = 4;
 const EXITED: u8 = 5;
 const LEFT: u8 = 6;
 const CONVERSATION: u8 = 7;
+const PASTE_FILE: u8 = 8;
 
 /// The bytes before a frame's own: its tag and its length.
 const HEADER: usize = 5;
@@ -164,6 +168,7 @@ impl AttachFrame for ToSession {
         match self {
             Self::Keys(keys) => (KEYS, Cow::Borrowed(keys)),
             Self::Resize(size) => (RESIZE, Cow::Owned(size_bytes(*size).to_vec())),
+            Self::PasteFile(id) => (PASTE_FILE, Cow::Owned(id.to_be_bytes().to_vec())),
         }
     }
 
@@ -171,6 +176,10 @@ impl AttachFrame for ToSession {
         Ok(match tag {
             KEYS => Self::Keys(bytes),
             RESIZE => Self::Resize(size_of(&bytes)?),
+            PASTE_FILE => {
+                let id = <[u8; 8]>::try_from(bytes.as_slice()).context("a file's record ID")?;
+                Self::PasteFile(i64::from_be_bytes(id))
+            }
             tag => bail!("unknown attach frame {tag}"),
         })
     }

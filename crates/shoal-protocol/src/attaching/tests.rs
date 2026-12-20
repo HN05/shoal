@@ -22,6 +22,7 @@ fn frames_from_the_viewer_read_back_as_written() {
             columns: 300,
         }),
         ToSession::Keys(Vec::new()),
+        ToSession::PasteFile(42),
     ];
     assert_eq!(read_back(&frames), frames);
 }

@@ -32,7 +32,8 @@ async fn the_viewer_hears_a_report_the_attach_writes_after_its_terminal_closes()
     let mut terminal =
         ViewerTerminal::start(&argv, &Terminal::default(), home.path(), Reports::Yes)?;
     let (viewer, relayed) = UnixStream::pair()?;
-    let mut input = ViewerInput::start(terminal.pty.clone(), relayed.into_split().0);
+    let reader = relayed.into_split().0;
+    let mut input = ViewerInput::start(terminal.pty.clone(), reader, Pastes::none());
     let mut shown = Vec::new();
     let status = loop {
         match terminal.next(&mut input).await? {
@@ -48,5 +49,55 @@ async fn the_viewer_hears_a_report_the_attach_writes_after_its_terminal_closes()
         (shown.iter()).any(|frame| matches!(frame, FromSession::Left(true))),
         "{shown:?}"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_pasted_file_reaches_the_terminal_in_order_with_the_keys() -> Result<()> {
+    let (temp, manager) = crate::daemon::test_support::manager().await;
+    let checkout = crate::daemon::test_support::repository(temp.path(), "repo");
+    let repo = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await?;
+    let viewed = (manager.create_workspace(&repo.id, "viewed".into(), None, None, None)).await?;
+    let image = temp.path().join("screenshot.png");
+    std::fs::write(&image, b"png")?;
+    let selector = shoal_protocol::space_names::SpaceSelector::id(&viewed.id);
+    let attacher = crate::daemon::workspace_files::Attacher::User;
+    let file = (manager.spaces)
+        .add_attached_files(&*manager, &selector, vec![image.into()], &attacher)
+        .await?
+        .remove(0);
+    // The terminal shows what it is typed, byte for byte, once raw.
+    let script = "stty raw -echo; printf raw; exec cat";
+    let argv = ["sh", "-c", script].map(std::ffi::OsString::from);
+    let mut terminal =
+        ViewerTerminal::start(&argv, &Terminal::default(), temp.path(), Reports::No)?;
+    let (viewer, relayed) = UnixStream::pair()?;
+    let pastes = Pastes::from_space(manager.clone(), viewed.id.clone());
+    let mut input = ViewerInput::start(terminal.pty.clone(), relayed.into_split().0, pastes);
+    let mut keys = FramedWrite::new(viewer, AttachCodec::<ToSession>::default());
+    let mut shown = String::new();
+    let mut show_until = async |shows: &dyn Fn(&str) -> bool| -> Result<()> {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        while !shows(&shown) {
+            let next = tokio::time::timeout_at(deadline, terminal.next(&mut input)).await;
+            match next.map_err(|_| anyhow::anyhow!("shown so far: {shown:?}"))?? {
+                Some(Step::Show(FromSession::Screen(bytes))) => {
+                    shown.push_str(&String::from_utf8_lossy(&bytes));
+                }
+                step => anyhow::bail!("shown {shown:?}, then another step: {}", step.is_some()),
+            }
+        }
+        Ok(())
+    };
+    show_until(&|shown| shown.contains("raw")).await?;
+    keys.send(ToSession::PasteFile(file.id)).await?;
+    keys.send(ToSession::Keys(b"<after>".to_vec())).await?;
+    keys.send(ToSession::PasteFile(file.id + 1)).await?;
+    let path = file.path().unwrap().display().to_string();
+    let expected = format!("\x1b[200~{path}\x1b[201~<after>");
+    show_until(&|shown| shown.contains(&expected) && shown.contains("not typed")).await?;
+    input.stop().await;
     Ok(())
 }

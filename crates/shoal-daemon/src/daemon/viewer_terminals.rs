@@ -2,6 +2,7 @@
 //! to see a place here, which run one of Shoal's workers. The viewer
 //! leaving hangs up the terminal and leaves the place running.
 mod attaching;
+mod pasting;
 mod pty;
 
 use std::{
@@ -17,6 +18,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use futures_util::{SinkExt as _, StreamExt as _};
 use rustix::io::FdFlags;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     attaching::{AttachCodec, AttachReport, FromSession, Terminal, ToSession},
     protocol::{self, Body, Response},
@@ -33,7 +35,10 @@ use tokio::{
 };
 use tokio_util::codec::{FramedRead, FramedWrite};
 
-use self::pty::Pty;
+use self::{
+    pasting::{Pasted, Pastes},
+    pty::Pty,
+};
 use crate::daemon::{Manager, answer::OperationGuard};
 
 /// The most bytes of the terminal's output one frame carries.
@@ -61,6 +66,8 @@ pub(crate) struct ViewerTerminal {
     /// How the worker exited, while its terminal may still show more.
     exited: Option<ExitStatus>,
     screen: Vec<u8>,
+    /// The space whose attached files the viewer pastes; none for a demo.
+    pastes_from: Option<SpaceId>,
 }
 
 /// What a viewer's terminal does next.
@@ -92,7 +99,11 @@ impl Manager {
             manager: &self,
             writer: FramedWrite::new(writer, AttachCodec::default()),
         };
-        let mut input = ViewerInput::start(terminal.pty.clone(), reader);
+        let pastes = match terminal.pastes_from.clone() {
+            Some(space) => Pastes::from_space(self.clone(), space),
+            None => Pastes::none(),
+        };
+        let mut input = ViewerInput::start(terminal.pty.clone(), reader, pastes);
         let mut until = std::pin::pin!(until);
         loop {
             let next = tokio::select! {
@@ -157,7 +168,16 @@ impl ViewerTerminal {
             report,
             exited: None,
             screen: vec![0; CHUNK],
+            pastes_from: None,
         })
+    }
+
+    /// The terminal, whose viewer pastes the attached files of `space`.
+    pub(crate) fn pasting_from(self, space: SpaceId) -> Self {
+        Self {
+            pastes_from: Some(space),
+            ..self
+        }
     }
 
     /// What the terminal shows the viewer next; none once the viewer goes,
@@ -176,7 +196,12 @@ impl ViewerTerminal {
                     Some(report) => return Ok(Some(Step::Show(shown_report(report)))),
                     None => self.report = None,
                 },
-                () = input.gone() => return Ok(None),
+                heard = input.heard() => match heard {
+                    Heard::Gone => return Ok(None),
+                    Heard::Notice(notice) => {
+                        return Ok(Some(Step::Show(FromSession::Screen(notice))));
+                    }
+                },
                 status = self.worker.wait(), if self.exited.is_none() => {
                     self.exited = Some(status?);
                 }
@@ -329,29 +354,42 @@ fn controlling_terminal(report: Option<RawFd>) -> std::io::Result<()> {
     Ok(rustix::io::dup2(report, &mut kept)?)
 }
 
-/// The viewer's keys and sizes: one task reads them as they come and ends
-/// once the viewer goes, and another types them into the terminal, so a
-/// paste the terminal takes slowly holds up neither what it shows nor
+/// The viewer's keys, sizes and pastes: one task reads them as they come
+/// and ends once the viewer goes, and another types them into the terminal,
+/// so a paste the terminal takes slowly holds up neither what it shows nor
 /// noticing that the viewer went.
 struct ViewerInput {
     reading: JoinHandle<()>,
     typing: JoinHandle<()>,
+    /// What typing tells the viewer, such as a paste it could not type.
+    notices: mpsc::UnboundedReceiver<Vec<u8>>,
 }
 
 impl ViewerInput {
-    fn start(pty: Arc<Pty>, reader: OwnedReadHalf) -> Self {
+    fn start(pty: Arc<Pty>, reader: OwnedReadHalf, pastes: Pastes) -> Self {
         // Unbounded, so reading never waits for typing: what waits is what
         // the viewer typed.
         let (sender, typed) = mpsc::unbounded_channel();
+        let (notify, notices) = mpsc::unbounded_channel();
+        let typist = Typist {
+            pty,
+            pastes,
+            notify,
+        };
         Self {
             reading: tokio::spawn(read_input(reader, sender)),
-            typing: tokio::spawn(type_input(pty, typed)),
+            typing: tokio::spawn(typist.type_input(typed)),
+            notices,
         }
     }
 
-    /// Resolves once the viewer goes; polled no more after that.
-    async fn gone(&mut self) {
-        let _ = (&mut self.reading).await;
+    /// What the viewer hears next from its input: that it went, which
+    /// ends polling, or a notice of typing.
+    async fn heard(&mut self) -> Heard {
+        tokio::select! {
+            _ = &mut self.reading => Heard::Gone,
+            Some(notice) = self.notices.recv() => Heard::Notice(notice),
+        }
     }
 
     /// Stop reading and typing, once neither holds the terminal.
@@ -372,15 +410,37 @@ async fn read_input(reader: OwnedReadHalf, typed: mpsc::UnboundedSender<ToSessio
     }
 }
 
-/// Type the viewer's keys into `pty` and give it each new size, in turn.
-/// A terminal whose processes ended takes no keys, which go nowhere then;
-/// the relay reports the end.
-async fn type_input(pty: Arc<Pty>, mut typed: mpsc::UnboundedReceiver<ToSession>) {
-    while let Some(frame) = typed.recv().await {
-        let _ = match frame {
-            ToSession::Keys(keys) => pty.write_all(&keys).await,
-            ToSession::Resize(size) => pty.resize(size),
-        };
+/// What a viewer's input tells it.
+enum Heard {
+    Gone,
+    Notice(Vec<u8>),
+}
+
+/// What types the viewer's input into the terminal.
+struct Typist {
+    pty: Arc<Pty>,
+    pastes: Pastes,
+    notify: mpsc::UnboundedSender<Vec<u8>>,
+}
+
+impl Typist {
+    /// Type the viewer's keys and pastes into the terminal and give it each
+    /// new size, in turn. A terminal whose processes ended takes no keys,
+    /// which go nowhere then; the relay reports the end.
+    async fn type_input(self, mut typed: mpsc::UnboundedReceiver<ToSession>) {
+        while let Some(frame) = typed.recv().await {
+            let _ = match frame {
+                ToSession::Keys(keys) => self.pty.write_all(&keys).await,
+                ToSession::Resize(size) => self.pty.resize(size),
+                ToSession::PasteFile(id) => match self.pastes.paste(id).await {
+                    Pasted::Typed(keys) => self.pty.write_all(&keys).await,
+                    Pasted::Notice(notice) => {
+                        let _ = self.notify.send(notice);
+                        Ok(())
+                    }
+                },
+            };
+        }
     }
 }
 

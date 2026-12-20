@@ -32,6 +32,7 @@ pub fn to_session() -> impl Strategy<Value = ToSession> {
     prop_oneof![
         vec(any::<u8>(), 0..64).prop_map(ToSession::Keys),
         size.prop_map(ToSession::Resize),
+        any::<i64>().prop_map(ToSession::PasteFile),
     ]
 }
 

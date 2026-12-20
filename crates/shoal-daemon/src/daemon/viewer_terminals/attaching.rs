@@ -12,7 +12,7 @@ use crate::{
 
 impl Manager {
     /// Start Shoal's attach to a session of the space `selector` names on a
-    /// terminal made for `viewer`.
+    /// terminal made for `viewer`, who pastes that space's attached files.
     pub(crate) async fn open_viewer_terminal(
         &self,
         selector: &SpaceSelector,
@@ -31,6 +31,8 @@ impl Manager {
                 report: REPORT,
             },
         )?;
-        ViewerTerminal::start(&argv, &viewer.terminal, &self.paths.home, Reports::Yes)
+        let terminal =
+            ViewerTerminal::start(&argv, &viewer.terminal, &self.paths.home, Reports::Yes)?;
+        Ok(terminal.pasting_from(space.id))
     }
 }
