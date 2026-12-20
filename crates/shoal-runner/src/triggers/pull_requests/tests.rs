@@ -1,5 +1,3 @@
-//! `pull_request` triggers firing through the daemon's launch for the PRs a
-//! stand-in forge lists, and removing the label they consume.
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::Duration;
 
@@ -27,22 +25,15 @@ const CONSUMED: &str = "[triggers.review]\non = 'pull_request'\nlabel = 'review'
 
 const KEPT: &str = "[triggers.review]\non = 'pull_request'\nlabel = 'review'\nagent = 'claude'\n";
 
-/// PR #7 as the stand-in forge holds it.
 struct Pull {
     labelled: bool,
-    /// Whether it is open, so that the listing of open PRs shows it.
     open: bool,
     head: &'static str,
-    /// Whether the next change of its labels fails.
     refuse_edit: bool,
-    /// Whether reads fail from the next change of its labels on.
     refuse_reads_after_edit: bool,
-    /// Whether reads fail.
     refuse_reads: bool,
 }
 
-/// A repository on a stand-in Forgejo whose one open PR is #7, with the
-/// triggers `config`.
 struct Forge {
     fixture: Fixture,
     server: Server,
@@ -89,7 +80,6 @@ impl Forge {
         self.pull.lock().unwrap().labelled
     }
 
-    /// The token each change of the PR's labels was sent with.
     fn label_tokens(&self) -> Vec<String> {
         (self.server.received().iter())
             .filter(|request| request.line.starts_with("PUT "))
@@ -102,7 +92,6 @@ impl Forge {
             .collect()
     }
 
-    /// The PR the launch of each run starts on.
     fn launched_prs(&self) -> Vec<Option<ItemRef>> {
         let launched = self.fixture.recorded.launched.lock().unwrap().clone();
         (launched.into_iter())
@@ -114,8 +103,6 @@ impl Forge {
     }
 }
 
-/// The forge's answer: PR #7 alone in a listing of the label while it
-/// carries it, read on its own, and its labels replaced.
 fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) {
     let mut pull = pull.lock().unwrap();
     let labels_of = |pull: &Pull| match pull.labelled {

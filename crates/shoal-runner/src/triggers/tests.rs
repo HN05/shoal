@@ -1,5 +1,3 @@
-//! Triggers firing through the daemon's launch: when their times come,
-//! across restarts, against their overlap, key and filter.
 use shoal_daemon_base::callers::Caller;
 use std::time::Duration;
 
@@ -12,8 +10,6 @@ use crate::{stand_in::Fixture, time::UnixTime};
 
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// Set the runtime state of the repository's trigger `name`: counting
-/// from `counted_from`, last fired at `fired`.
 async fn set_state(fixture: &Fixture, name: &str, counted_from: UnixTime, fired: Option<UnixTime>) {
     let (scope, name) = (fixture.repository().to_string(), name.to_owned());
     fixture
@@ -33,15 +29,12 @@ async fn set_state(fixture: &Fixture, name: &str, counted_from: UnixTime, fired:
         .unwrap();
 }
 
-/// The runs of the repository's trigger `name`, oldest first.
 pub(super) async fn runs(fixture: &Fixture, name: &str) -> Vec<TriggerRun> {
     let (scope, name) = (fixture.repository().to_string(), name.to_owned());
     let newest_first = state::records::runs(&fixture.runner.store.state(), &scope, &name);
     newest_first.into_iter().rev().map(|(_, run)| run).collect()
 }
 
-/// Fire the repository's trigger `name` now, as `shoal trigger run` does:
-/// the run it made, none when its filter dropped it.
 pub(super) async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
     let daemon = fixture.daemon();
     let triggers = fixture.runner.configured_triggers(&*daemon).await;
@@ -63,12 +56,10 @@ pub(super) async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
     }
 }
 
-/// Run the triggers' pass at `now`, returning when a timer comes next.
 pub(super) async fn pass(fixture: &Fixture, now: UnixTime) -> Option<UnixTime> {
     fixture.runner.trigger_pass(&fixture.daemon(), now).await
 }
 
-/// Pause or resume the repository's trigger `name`.
 async fn pause(
     fixture: &Fixture,
     name: &str,
@@ -206,8 +197,6 @@ async fn a_paused_trigger_waits_and_resumes_without_catching_up() {
     assert!(status.next_at.unwrap() > UnixTime::now());
 }
 
-/// Record a started run of the repository's trigger `name` that launched
-/// `space`, else the launch waiting in the agent queue as `entry`.
 async fn record_started(
     fixture: &Fixture,
     name: &str,
@@ -235,8 +224,6 @@ async fn record_started(
         .unwrap();
 }
 
-/// A space whose agent runs, which a started run of the repository's
-/// trigger `name` launched.
 async fn last_agent(fixture: &Fixture, name: &str) -> SpaceId {
     let last = SpaceId::generate();
     fixture.recorded.run_agent(&last);

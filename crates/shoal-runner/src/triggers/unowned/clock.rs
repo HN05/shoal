@@ -1,5 +1,3 @@
-//! When each issue an `unowned_issue` trigger matches began to match while
-//! unowned, and how long its last firing holds the next, in the store.
 use std::collections::HashSet;
 
 use schemars::JsonSchema;
@@ -12,7 +10,6 @@ use crate::time::UnixTime;
 use crate::triggers::state::records::trigger_key;
 
 shoal_store::stored_record! {
-    /// The clocks of an issue an `unowned_issue` trigger matches.
     pub(crate) ClockKind(StoredClock) kind trigger_issues {
         const INDEXES: &'static [Index<StoredClock>] = &[BY_TRIGGER, BY_SCOPE];
 
@@ -49,14 +46,11 @@ fn clock_key(scope: &str, name: &str, url: &ItemRef) -> Key {
     Key::of(&[scope, name, url.url()])
 }
 
-/// What a pass changes of a trigger's clocks: the issues it no longer
-/// matches, whose clocks go, and those it matches anew, whose clocks start.
 struct Changes<'a> {
     gone: Vec<&'a ItemRef>,
     new: Vec<&'a ItemRef>,
 }
 
-/// The changes to the clocks `tracked` once the trigger matches `matched`.
 fn changes<'a>(tracked: &'a [Tracked], matched: &'a HashSet<ItemRef>) -> Changes<'a> {
     let gone = (tracked.iter())
         .map(|tracked| &tracked.url)
@@ -68,26 +62,20 @@ fn changes<'a>(tracked: &'a [Tracked], matched: &'a HashSet<ItemRef>) -> Changes
     Changes { gone, new }
 }
 
-/// Order `tracked` longest unowned first, then by URL.
 fn in_order(tracked: &mut [Tracked]) {
     tracked.sort_by(|a, b| {
         (a.unowned_since.cmp(&b.unowned_since)).then_with(|| a.url.url().cmp(b.url.url()))
     });
 }
 
-/// An issue the trigger matches while unowned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tracked {
     pub url: ItemRef,
     pub unowned_since: UnixTime,
-    /// The trigger fires for it again no sooner than this.
     pub held_until: Option<UnixTime>,
 }
 
-/// Keep the clocks of the trigger `name` of `scope` for the issues it
-/// matches while unowned now, `matched`: a new one's starts at `now`, and
-/// one no longer among them goes, so it starts again once it is back.
-/// Returns them all.
+/// A clock that goes starts again once its issue is back. Returns them all.
 pub fn track(
     tx: &Write<'_>,
     scope: &str,
@@ -113,8 +101,6 @@ pub fn track(
     tracked(&tx.state(), scope, name)
 }
 
-/// The issues the trigger matched while unowned at its last pass, longest
-/// unowned first.
 pub fn tracked(state: &State, scope: &str, name: &str) -> Vec<Tracked> {
     let mut tracked: Vec<Tracked> = (state
         .find::<ClockKind>(&BY_TRIGGER, &trigger_key(scope, name)))
@@ -128,8 +114,7 @@ pub fn tracked(state: &State, scope: &str, name: &str) -> Vec<Tracked> {
     tracked
 }
 
-/// Forget the clocks of the trigger `name` of `scope`, so each issue's
-/// starts again.
+/// Forgetting the clocks starts each issue's clock again.
 pub fn forget(tx: &Write<'_>, scope: &str, name: &str) {
     let state = tx.state();
     for clock in state.find::<ClockKind>(&BY_TRIGGER, &trigger_key(scope, name)) {
@@ -137,7 +122,6 @@ pub fn forget(tx: &Write<'_>, scope: &str, name: &str) {
     }
 }
 
-/// Forget the clocks of the triggers of `scope`.
 pub(crate) fn forget_scope(tx: &Write<'_>, scope: &str) {
     let state = tx.state();
     for clock in state.find::<ClockKind>(&BY_SCOPE, &Key::new(scope)) {
@@ -148,7 +132,6 @@ pub(crate) fn forget_scope(tx: &Write<'_>, scope: &str) {
     }
 }
 
-/// Hold the trigger's next firing for `url` until `until`.
 pub fn hold(tx: &Write<'_>, scope: &str, name: &str, url: &ItemRef, until: UnixTime) {
     let state = tx.state();
     let Some(stored) = state.get::<ClockKind>(&clock_key(scope, name, url)) else {

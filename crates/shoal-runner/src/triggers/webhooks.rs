@@ -1,4 +1,3 @@
-//! The HTTP server `[machine.webhooks] listen` sets up for webhook triggers.
 use shoal_daemon_base::slow_record::Unit;
 use shoal_protocol::slow_units::UnitKind;
 use std::{convert::Infallible, net::SocketAddr, sync::Arc, time::Duration};
@@ -25,27 +24,21 @@ mod delivery;
 
 use delivery::Delivered;
 
-/// The largest body a request may send.
 pub(crate) const MAX_BODY: usize = 5 * 1024 * 1024;
 
-/// The most requests read, checked or waiting to fire at once; one more
-/// gets `503`, so that requests cannot take the daemon's memory or start
-/// unbounded secret commands.
+/// A request past these gets `503`, so that requests cannot take the daemon's
+/// memory or start unbounded secret commands.
 pub(crate) const MAX_DELIVERIES: usize = 16;
 
-/// How long a client may take to send a request's headers, and then its
-/// body.
+/// Applies to the headers, and then to the body.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The listener for an address, or the failure to bind it, which waits
-/// for a reload.
+/// A failure to bind waits for a reload.
 struct Bound {
     address: Option<SocketAddr>,
     listener: Option<TcpListener>,
 }
 
-/// Serve webhook requests on the configured address, until the daemon
-/// stops.
 pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
     let mut reloaded = runner.config.watch();
     let deliveries = Arc::new(Semaphore::new(MAX_DELIVERIES));
@@ -72,15 +65,13 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Runner {
-    /// The address `[machine.webhooks] listen` sets, none without it or in
-    /// a daemon that leaves the user's config to the installed Shoal.
+    /// None in a daemon that leaves the user's config to the installed Shoal.
     pub(super) fn webhook_address(&self, daemon: &dyn Daemon) -> Option<SocketAddr> {
         let address = self.config().machine.webhooks.listen;
         address.filter(|_| daemon.settings().acts_on_global_config())
     }
 
-    /// A listener on `address`, none without one or when it cannot bind,
-    /// which the user hears of.
+    /// The user hears of a failure to bind.
     pub(super) async fn bind_webhooks(&self, address: Option<SocketAddr>) -> Option<TcpListener> {
         let address = address?;
         match TcpListener::bind(address).await {
@@ -99,8 +90,7 @@ impl Runner {
     }
 }
 
-/// Answer each connection to `listener` on its own, with at most the
-/// `deliveries` permits in flight; none never accepts.
+/// `None` never accepts.
 async fn accept(
     runner: &Arc<Runner>,
     daemon: &Arc<dyn Daemon>,
@@ -146,10 +136,8 @@ async fn serve(
         .await;
 }
 
-/// The empty response `request` gets: `202` once accepted, before its
-/// firing runs, so what the filter and key decide never shows; `404` for a
-/// request no trigger takes, `413` for a body over [`MAX_BODY`] and `503`
-/// while every one of the `deliveries` permits is taken.
+/// `202` comes once accepted, before its firing runs, so what the filter and
+/// key decide never shows.
 async fn respond(
     runner: &Arc<Runner>,
     daemon: &Arc<dyn Daemon>,
@@ -189,14 +177,12 @@ fn empty(status: StatusCode) -> Response<Empty<Bytes>> {
 }
 
 enum Read {
-    /// A POST with its path, the request as its trigger's input reads it,
-    /// and its body as sent, which a signature covers.
+    /// The request's body as sent, which a signature covers.
     Request {
         path: String,
         request: WebhookRequest,
         body: Bytes,
     },
-    /// Another method, which no route takes.
     NotFound,
     TooLarge,
     Failed(anyhow::Error),
@@ -236,7 +222,6 @@ async fn read(request: Request<Incoming>) -> Read {
     }
 }
 
-/// Each header with its value, refusing a value that is not text.
 fn headers(headers: &HeaderMap) -> Result<Vec<(String, String)>> {
     (headers.iter())
         .map(|(name, value)| {

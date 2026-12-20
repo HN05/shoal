@@ -1,5 +1,3 @@
-//! The loop that fires timer triggers and launches the queued runs whose
-//! wait ended.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -26,10 +24,7 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Runner {
-    /// Settle the runs a restart left launching, then launch every queued
-    /// run whose wait ended, fire every active timer trigger whose time
-    /// came by `now`, and, once an interval has passed since they last did,
-    /// the polling triggers; returns the next time a timer comes.
+    /// Returns the next time a timer comes.
     pub(super) async fn trigger_pass(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -76,9 +71,8 @@ impl Runner {
         next
     }
 
-    /// Fire the timer `trigger` for the newest of its times that came by
-    /// `now`, once, when it is within `catch_up`, recording the older ones
-    /// as skipped; returns its next time while it is active.
+    /// Records the older times as skipped. Returns its next time while it is
+    /// active.
     async fn fire_due(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -112,8 +106,6 @@ impl Runner {
         Ok(Some(timer.next(state.counted_from, state.last_fired_at)))
     }
 
-    /// Count the trigger's times from `counted_to`, recording the times
-    /// `skipped` names, too old to catch up, as one skipped run.
     async fn skip_missed(
         &self,
         trigger: &Configured,
@@ -133,8 +125,7 @@ impl Runner {
             .await
     }
 
-    /// Launch the trigger's queued run once the agent it waits for stopped,
-    /// unless the trigger is paused, which holds it until it resumes.
+    /// A paused trigger holds it until it resumes.
     async fn launch_queued(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -165,8 +156,6 @@ impl Runner {
         (self.settle_launch(trigger, queued.id, launched, &run.into())).await
     }
 
-    /// The runtime state of `trigger`, recorded as new at `now` the first
-    /// time it is read.
     pub(super) async fn trigger_state(
         &self,
         trigger: &Configured,
@@ -179,8 +168,6 @@ impl Runner {
     }
 }
 
-/// The skipped run that records the times from `first` to `last`, missed
-/// beyond `catch_up`.
 fn missed_run(first: UnixTime, last: UnixTime) -> TriggerRun {
     let reason = match first == last {
         true => format!("missed {}, beyond catch_up", first.local_minutes()),

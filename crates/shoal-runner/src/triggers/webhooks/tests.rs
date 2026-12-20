@@ -1,6 +1,3 @@
-//! The webhook listener over HTTP: which requests fire their trigger, and
-//! that a daemon without `listen` opens no port; and `shoal trigger run`
-//! with a sample request.
 use shoal_daemon_base::callers::Caller;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -22,8 +19,6 @@ use crate::{
 
 const SECRET: &str = "s3cret";
 
-/// A trigger that starts a chat on each issue a signed Forgejo request
-/// says was labelled `agent`, with the secret its command prints.
 const LABELLED: &str = "[secrets.HOOK]\nvalue = { cmd = ['printf', 's3cret'] }\n\
     [triggers.labelled]\non = 'webhook'\nsecret = 'HOOK'\nsignature = 'forgejo'\n\
     mode = 'chat'\nagent = 'claude'\nname = 'Labelled'\noverlap = 'parallel'\n\
@@ -33,13 +28,10 @@ const LABELLED: &str = "[secrets.HOOK]\nvalue = { cmd = ['printf', 's3cret'] }\n
 
 const ISSUE: &str = r#"{"action":"label_updated","issue":{"number":42,"title":"Crash","labels":[{"name":"agent"}]}}"#;
 
-/// The repository's local config defines `triggers`, and its webhooks are
-/// served on a port of their own.
 async fn listening(triggers: &str) -> (Fixture, SocketAddr) {
     listening_with(triggers, MAX_DELIVERIES).await
 }
 
-/// [`listening`] with `permits` deliveries in flight at most.
 async fn listening_with(triggers: &str, permits: usize) -> (Fixture, SocketAddr) {
     let fixture = Fixture::new(triggers).await;
     fixture.configure("[machine.webhooks]\nlisten = '127.0.0.1:0'\n");
@@ -52,7 +44,6 @@ async fn listening_with(triggers: &str, permits: usize) -> (Fixture, SocketAddr)
     (fixture, address)
 }
 
-/// The status of a POST of `body` with `headers` to `path`.
 async fn post(address: SocketAddr, path: &str, headers: &[(&str, &str)], body: &[u8]) -> u16 {
     let mut head = format!(
         "POST {path} HTTP/1.1\r\nHost: shoal\r\nConnection: close\r\nContent-Length: {}\r\n",
@@ -73,14 +64,12 @@ async fn post(address: SocketAddr, path: &str, headers: &[(&str, &str)], body: &
     status.parse().unwrap_or_else(|_| panic!("{response}"))
 }
 
-/// The hex HMAC-SHA256 of `body` under `secret`.
 fn sign(secret: &str, body: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
     mac.update(body.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }
 
-/// A Forgejo "issues" delivery of `body` signed with `secret`.
 async fn deliver(address: SocketAddr, delivery: &str, secret: &str, body: &str) -> u16 {
     let signature = sign(secret, body);
     let headers = [

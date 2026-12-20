@@ -15,8 +15,6 @@ fn run(outcome: RunOutcome, space: Option<&str>) -> TriggerRun {
     }
 }
 
-/// `count` runs with IDs from `count` down to 1, newest first, each made
-/// by `make` from its ID.
 fn runs(count: i64, make: impl Fn(i64) -> TriggerRun) -> Vec<(i64, TriggerRun)> {
     (1..=count).rev().map(|id| (id, make(id))).collect()
 }

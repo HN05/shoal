@@ -1,6 +1,3 @@
-//! The `pull_request` triggers: each pass reads the open PRs each matches
-//! and fires for each, then removes the label of a trigger that consumes
-//! it.
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
@@ -17,22 +14,18 @@ use forge::Listing;
 
 mod forge;
 
-/// A `pull_request` trigger with the forge repository whose PRs it matches.
 struct Polled<'a> {
     trigger: &'a Configured,
     source: &'a PullRequest,
     forge: ForgeRepo,
 }
 
-/// An open PR the trigger matches, with the item it names.
 struct Matched {
     item: ItemRef,
     pull: Pull,
 }
 
 impl Runner {
-    /// Fire each of `triggers` that is an active `pull_request` trigger for
-    /// each PR it matches, unless a run holds it.
     pub(super) async fn fire_pull_requests(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -50,8 +43,6 @@ impl Runner {
         }
     }
 
-    /// Fire `trigger` now for every PR it matches, whatever runs hold, as
-    /// `shoal trigger run` does.
     pub(super) async fn fire_pulls_now(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -68,7 +59,6 @@ impl Runner {
         Ok(fired)
     }
 
-    /// Fire `trigger`, unless it is paused, for each PR it matches.
     async fn fire_active_pulls(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -94,10 +84,9 @@ impl Runner {
         Ok(())
     }
 
-    /// The PRs of `labelled`, which carry the label a trigger consumes,
-    /// whose request it took. A taken PR the listing leaves out, as when it
-    /// closed, is forgotten once a read shows its label gone or the PR
-    /// merged. None for a trigger that keeps its label.
+    /// A taken PR the listing leaves out, as when it closed, is forgotten once
+    /// a read shows its label gone or the PR merged. None for a trigger that
+    /// keeps its label.
     async fn taken_requests(
         &self,
         polled: &Polled<'_>,
@@ -118,7 +107,6 @@ impl Runner {
         Ok(listed)
     }
 
-    /// `trigger`'s source with the forge repository whose PRs it matches.
     async fn polled<'a>(
         &self,
         daemon: &dyn Daemon,
@@ -133,11 +121,10 @@ impl Runner {
         })
     }
 
-    /// Fire the trigger for the PR `matched` names. The source skips a PR
-    /// whose key a run holds, unless the trigger consumes its label, whose
-    /// duplicate run then removes it. Such a firing takes the PR's request
-    /// before it launches, and removes the label once its run took it. None
-    /// for a firing the source skipped.
+    /// The source skips a PR whose key a run holds, unless the trigger consumes
+    /// its label, whose duplicate run then removes it. Such a firing takes the
+    /// PR's request before it launches, and removes the label once its run took
+    /// it. None for a firing the source skipped.
     async fn fire_pull(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -166,10 +153,9 @@ impl Runner {
         Ok(Some(fired))
     }
 
-    /// Remove the label the trigger consumes from the PR `matched` names,
-    /// then forget the PR, so the label's next addition is a request of its
-    /// own. A failure leaves the PR kept: the next pass forgets it once it
-    /// sees the label gone, and otherwise removes the label again.
+    /// Forgets the PR, so the label's next addition is a request of its own. A
+    /// failure leaves the PR kept: the next pass forgets it once it sees the
+    /// label gone, and otherwise removes the label again.
     async fn consume(&self, polled: &Polled<'_>, matched: &Matched) {
         let Some(label) = polled.source.consumed_label(&matched.pull) else {
             return;
@@ -185,7 +171,6 @@ impl Runner {
         }
     }
 
-    /// Forget the PR `item`, whose label `trigger` removed.
     async fn forget_taken(&self, trigger: &Configured, item: &ItemRef) -> Result<()> {
         let (scope, name, item) = (trigger.scope(), trigger.name.clone(), item.clone());
         self.store
@@ -197,7 +182,6 @@ impl Runner {
     }
 }
 
-/// Whether `fired` is a run that took the PR's request.
 fn took_request(fired: &Fired) -> bool {
     matches!(fired, Fired::Ran { run } if state::consumptions::took_request(run.outcome))
 }

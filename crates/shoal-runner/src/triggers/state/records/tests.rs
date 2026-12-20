@@ -22,7 +22,6 @@ pub(super) fn states() -> Vec<StoredState> {
     serde_json::from_value(states).unwrap()
 }
 
-/// Runs as their records keep them, a queued one with each launch.
 pub(super) fn runs() -> Vec<StoredRun> {
     let runs = json!([
         {"id": 1, "scope": "global", "name": "nightly", "origin": "source",
@@ -70,8 +69,6 @@ pub(super) fn runs() -> Vec<StoredRun> {
     runs
 }
 
-/// A run that recorded what it launches, and as which firing, before it
-/// launched.
 fn launching() -> StoredRun {
     let run = TriggerRun {
         at: UnixTime::from_seconds(1_700_000_600),

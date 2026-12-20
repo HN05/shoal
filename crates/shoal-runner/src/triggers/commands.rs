@@ -1,4 +1,3 @@
-//! What `shoal trigger` asks of the daemon.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -14,8 +13,6 @@ use super::{Configured, firing::Firing, state};
 use crate::{Runner, daemon::Daemon, time::UnixTime};
 
 impl Runner {
-    /// The triggers of the repository `context` acts in, after the global
-    /// config's, each with its runtime state.
     pub async fn list_triggers(
         &self,
         daemon: &dyn Daemon,
@@ -30,9 +27,6 @@ impl Runner {
         Ok(statuses)
     }
 
-    /// Pause or resume the trigger `name` of the repository `context` acts
-    /// in, else of the global config, as `caller`'s `triggers` permission
-    /// allows.
     pub async fn pause_trigger(
         &self,
         daemon: &dyn Daemon,
@@ -54,10 +48,7 @@ impl Runner {
         self.trigger_status(&trigger, now).await
     }
 
-    /// Fire the trigger `name` of the repository `context` acts in, else of
-    /// the global config, now, a webhook trigger with `request`, as
-    /// `caller`'s `triggers` permission allows: one firing, or one for each
-    /// issue or PR a polling trigger matches.
+    /// Makes one firing, or one for each issue or PR a polling trigger matches.
     pub async fn run_trigger(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -96,8 +87,6 @@ impl Runner {
         Ok(vec![self.fire_trigger(daemon, &trigger, firing).await?])
     }
 
-    /// The trigger `name` `action` acts on, once `caller`'s `triggers`
-    /// permission allows it.
     async fn acted_on_trigger(
         &self,
         daemon: &dyn Daemon,

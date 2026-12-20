@@ -1,4 +1,3 @@
-//! Each trigger's runtime state in the store.
 use anyhow::Result;
 use shoal_ids::{
     firing_ids::FiringId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
@@ -10,23 +9,19 @@ use shoal_store::Write;
 
 use crate::time::UnixTime;
 
-/// How many runs a trigger's history keeps, besides its queued run and
-/// its last started one, which overlap reads.
+/// Besides its queued run and its last started one, which overlap reads.
 pub const HISTORY: i64 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct State {
     pub paused: bool,
-    /// When Shoal first read the trigger.
     pub created_at: UnixTime,
-    /// Its source counts the times it would fire after this.
+    /// The trigger's source counts the times it would fire after this.
     pub counted_from: UnixTime,
-    /// The last firing that reached a run.
     pub last_fired_at: Option<UnixTime>,
 }
 
 impl State {
-    /// A trigger Shoal first reads at `now`: active, counting from then.
     fn new(now: UnixTime) -> Self {
         Self {
             paused: false,
@@ -36,8 +31,7 @@ impl State {
         }
     }
 
-    /// This state once `paused` is set at `now`, none when it is already:
-    /// a resume counts from `now`.
+    /// None when the trigger is already so.
     fn paused_as(self, paused: bool, now: UnixTime) -> Option<Self> {
         (self.paused != paused).then_some(Self {
             paused,
@@ -46,23 +40,18 @@ impl State {
         })
     }
 
-    /// The last firing, or before the first, when Shoal first read the
-    /// trigger, which a firing's input names as the time before it.
+    /// Before the first firing, this is when Shoal first read the trigger.
     pub fn previous(&self) -> UnixTime {
         self.last_fired_at.unwrap_or(self.created_at)
     }
 }
 
-/// What a queued run launches once the agent of the trigger's last space
-/// stops: its launch, and the key it keeps once started.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Waiting {
     pub launch: Launch,
     pub key: Option<String>,
 }
 
-/// What a started run launched: the space it started, or the agent queue
-/// entry of a new space's launch that waits there to open it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Started {
     Space(SpaceId),
@@ -70,7 +59,6 @@ pub enum Started {
 }
 
 impl Started {
-    /// What a run that launched `space`, else `entry`, launched.
     pub(super) fn of(space: Option<SpaceId>, entry: Option<QueueEntryId>) -> Option<Self> {
         space.map(Self::Space).or(entry.map(Self::Entry))
     }
@@ -92,16 +80,13 @@ impl std::fmt::Display for Started {
     }
 }
 
-/// A run that launches, by its ID, as its firing recorded it: with what it
-/// launches and the firing its launch names, once it recorded them before
-/// it launched.
+/// The run's firing recorded what it launches before it launched.
 pub struct Launching {
     pub id: i64,
     pub run: TriggerRun,
     pub launch: Option<FiringLaunch>,
 }
 
-/// What a launching run launches, as the firing its launch names.
 #[derive(Debug, Clone)]
 pub struct FiringLaunch {
     pub firing: FiringId,
@@ -110,13 +95,10 @@ pub struct FiringLaunch {
 
 pub struct Queued {
     pub id: i64,
-    /// What it waits for: the trigger's last launch, until its agent stops.
     pub waits_for: Started,
     pub waiting: Waiting,
 }
 
-/// The state of the trigger `name` of `scope`, recorded as new and active
-/// at `now` the first time it is read.
 pub fn state(tx: &Write<'_>, scope: &str, name: &str, now: UnixTime) -> State {
     if let Some(state) = records::state(&tx.state(), scope, name) {
         return state;
@@ -126,8 +108,8 @@ pub fn state(tx: &Write<'_>, scope: &str, name: &str, now: UnixTime) -> State {
     state
 }
 
-/// Pause the trigger, or resume it counting from `now`, so a resume never
-/// catches up: its issues' delays start again too.
+/// Resuming counts from `now`, so a resume never catches up: its issues' delays
+/// start again too.
 pub fn set_paused(
     db: &Write<'_>,
     scope: &str,
@@ -145,7 +127,6 @@ pub fn set_paused(
     Ok(())
 }
 
-/// Have the trigger's source count from `to`.
 pub fn count_from(db: &Write<'_>, scope: &str, name: &str, to: UnixTime) {
     amend_state(db, scope, name, |state| state.counted_from = to);
 }
@@ -154,7 +135,6 @@ pub fn fired(db: &Write<'_>, scope: &str, name: &str, at: UnixTime) {
     amend_state(db, scope, name, |state| state.last_fired_at = Some(at));
 }
 
-/// Change the recorded state of the trigger with `change`, when it has one.
 fn amend_state(db: &Write<'_>, scope: &str, name: &str, change: impl FnOnce(&mut State)) {
     let Some(mut state) = records::state(&db.state(), scope, name) else {
         return;
@@ -163,9 +143,8 @@ fn amend_state(db: &Write<'_>, scope: &str, name: &str, change: impl FnOnce(&mut
     records::keep_state(db, scope, name, &state);
 }
 
-/// Add `run` to the trigger's history, with what a queued run waits to
-/// launch: its ID. Drop the oldest runs beyond [`HISTORY`], but keep those
-/// that wait to launch or launch, and the last started one.
+/// Drops the oldest runs beyond [`HISTORY`], but keeps those that wait to
+/// launch or launch, and the last started one.
 pub fn record(
     db: &Write<'_>,
     scope: &str,
@@ -180,13 +159,12 @@ pub fn record(
     id
 }
 
-/// The trigger's runs that launch, which a restart or a failed record
-/// left so.
+/// A restart or a failed record left them so.
 pub fn launching(state: &shoal_store::State, scope: &str, name: &str) -> Vec<Launching> {
     records::launching(state, scope, name)
 }
 
-/// Record that the run `id` launches `launch`, before it does.
+/// Records the launch before the run launches.
 pub fn begin_launch(db: &Write<'_>, id: i64, launch: &FiringLaunch) {
     records::begin_launch(db, id, &launch.firing, &launch.waiting);
 }
@@ -195,14 +173,10 @@ pub fn last_run(state: &shoal_store::State, scope: &str, name: &str) -> Option<T
     records::last_run(state, scope, name).map(|(_, run)| run)
 }
 
-/// The trigger's newest started run that launched something, by its ID,
-/// with what it launched.
 pub fn last_started(state: &shoal_store::State, scope: &str, name: &str) -> Option<(i64, Started)> {
     history::last_started(&records::runs(state, scope, name))
 }
 
-/// Record that the run `id`, whose launch waited in the agent queue,
-/// opened `space`.
 pub fn opened(db: &Write<'_>, id: i64, space: &SpaceId) {
     records::amend_run(db, id, |run| run.space_id = Some(space.clone()));
 }
@@ -217,9 +191,7 @@ pub fn queued(state: &shoal_store::State, scope: &str, name: &str) -> Option<Que
     })
 }
 
-/// Record how the queued or launching run `id` ended, as `run` did:
-/// started, with what it launched, queued, with what it waits to launch,
-/// or failed for its reason. The run as it is now kept, unless it is gone.
+/// Returns the run as it is now kept, unless it is gone.
 pub fn settle(
     db: &Write<'_>,
     id: i64,
@@ -229,8 +201,7 @@ pub fn settle(
     records::settle_run(db, id, run, waiting)
 }
 
-/// Whether a run the trigger started within its window had `key`; keys
-/// whose window ended are forgotten.
+/// Keys whose window ended are forgotten.
 pub fn key_is_live(db: &Write<'_>, scope: &str, name: &str, key: &str, now: UnixTime) -> bool {
     let kept = records::keys(&db.state());
     for expired in keys::expired(&kept, now) {
@@ -239,25 +210,18 @@ pub fn key_is_live(db: &Write<'_>, scope: &str, name: &str, key: &str, now: Unix
     keys::is_live(&kept, (scope, name, key), now)
 }
 
-/// Keep `key` of a run the trigger started until `expires_at`.
 pub fn keep_key(db: &Write<'_>, scope: &str, name: &str, key: &str, expires_at: UnixTime) {
     records::keep_key(db, scope, name, key, expires_at);
 }
 
-/// The spaces the trigger last started for each subject, by the subject's
-/// key.
 pub fn subjects(state: &shoal_store::State, scope: &str, name: &str) -> Vec<(String, SpaceId)> {
     records::subjects(state, scope, name)
 }
 
-/// Keep `space` as the one the trigger started for the subject `subject`,
-/// in place of an earlier one.
 pub fn keep_subject(db: &Write<'_>, scope: &str, name: &str, subject: &str, space: &SpaceId) {
     records::keep_subject(db, scope, name, subject, space);
 }
 
-/// Forget each of `ended`, a subject with the space the trigger started
-/// for it, which ended, while the trigger still keeps that space for it.
 pub fn forget_subjects(db: &Write<'_>, scope: &str, name: &str, ended: &[(String, SpaceId)]) {
     for kept in records::subjects(&db.state(), scope, name) {
         if ended.contains(&kept) {
@@ -266,8 +230,6 @@ pub fn forget_subjects(db: &Write<'_>, scope: &str, name: &str, ended: &[(String
     }
 }
 
-/// Forget the runtime state of the triggers of the repository `id`, which
-/// goes.
 pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     records::forget_scope(db, id.as_str());
     crate::triggers::unowned::clock::forget_scope(db, id.as_str());

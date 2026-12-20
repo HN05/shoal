@@ -1,5 +1,3 @@
-//! The triggers the config defines: the global config's, and each
-//! registered repository's, from its checkout's file and its local config.
 use anyhow::{Result, bail};
 use shoal_core::triggers::{Trigger, Triggers};
 use shoal_forge_types::ForgeRepo;
@@ -7,21 +5,17 @@ use shoal_ids::repository_ids::RepositoryId;
 
 use crate::{Runner, daemon::Daemon, log};
 
-/// The key of the global config's triggers' runtime state, which no
-/// repository's ID equals.
+/// No repository's ID equals it.
 const GLOBAL: &str = "global";
 
 #[derive(Debug, Clone)]
 pub struct Configured {
-    /// The registered repository whose config defines it; none for the
-    /// global config's.
     pub repository: Option<RepositoryId>,
     pub name: String,
     pub trigger: Trigger,
 }
 
 impl Configured {
-    /// The key of its runtime state: its repository's ID, else `global`.
     pub fn scope(&self) -> String {
         (self.repository.as_ref()).map_or_else(|| GLOBAL.to_owned(), ToString::to_string)
     }
@@ -35,8 +29,7 @@ impl Configured {
 }
 
 impl Runner {
-    /// Every configured trigger, the global config's first. A repository
-    /// whose config cannot be read has none until it can.
+    /// A repository whose config cannot be read has none until it can.
     pub(crate) async fn configured_triggers(&self, daemon: &dyn Daemon) -> Vec<Configured> {
         let mut triggers = global(&self.config().triggers());
         let repositories = match daemon.repositories().repositories().await {
@@ -60,7 +53,6 @@ impl Runner {
         triggers
     }
 
-    /// The triggers of `repository`, if any, after the global config's.
     pub(crate) async fn triggers_of(
         &self,
         daemon: &dyn Daemon,
@@ -73,7 +65,6 @@ impl Runner {
         Ok(triggers)
     }
 
-    /// The trigger `name` of `repository`, else of the global config.
     pub(crate) async fn named_trigger(
         &self,
         daemon: &dyn Daemon,
@@ -96,9 +87,6 @@ impl Runner {
         }
     }
 
-    /// The repository whose issues or PRs a polling `trigger` reads, with
-    /// its forge repository: a repository's own, or the one a global
-    /// trigger names.
     pub(crate) async fn polled_repository(
         &self,
         daemon: &dyn Daemon,
@@ -116,9 +104,8 @@ impl Runner {
         Ok((repository.id, forge))
     }
 
-    /// The triggers the registered `repository`'s config defines: its
-    /// tracked file's and its local config's, or only the local config's
-    /// for a contribution, whose tracked file the user does not maintain.
+    /// A contribution's triggers come from its local config only, since the
+    /// user does not maintain its tracked file.
     async fn repository_triggers(
         &self,
         daemon: &dyn Daemon,

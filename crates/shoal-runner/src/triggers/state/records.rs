@@ -1,6 +1,3 @@
-//! The records of the triggers' runtime state: each trigger's state, its
-//! runs, the keys of the runs it started and the spaces it started for
-//! subjects.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
@@ -13,7 +10,6 @@ use super::{FiringLaunch, Launching, State, Waiting};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A trigger's state.
     pub(crate) StateKind(StoredState) kind trigger_states {
         const INDEXES: &'static [Index<StoredState>] = &[STATES_BY_SCOPE];
 
@@ -27,8 +23,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A run of a trigger, with what it waits to launch while it is
-    /// queued.
     pub(crate) RunKind(StoredRun) kind trigger_runs {
         const INDEXES: &'static [Index<StoredRun>] = &[RUNS_BY_TRIGGER, RUNS_BY_SCOPE];
 
@@ -46,7 +40,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// The key of a run a trigger started, kept until it expires.
     pub(crate) KeyKind(StoredKey) kind trigger_keys {
         const INDEXES: &'static [Index<StoredKey>] = &[KEYS_BY_SCOPE];
 
@@ -60,7 +53,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// The space a continuing trigger last started for a subject.
     pub(crate) SubjectKind(StoredSubject) kind trigger_subjects {
         const INDEXES: &'static [Index<StoredSubject>] = &[SUBJECTS_BY_TRIGGER, SUBJECTS_BY_SCOPE];
 
@@ -77,8 +69,7 @@ shoal_store::stored_record! {
     samples = tests::subjects();
 }
 
-/// The key of the trigger `name` of `scope`, which each kind's records of
-/// one trigger share.
+/// Each kind's records of one trigger share it.
 pub(crate) fn trigger_key(scope: &str, name: &str) -> Key {
     Key::of(&[scope, name])
 }
@@ -145,11 +136,8 @@ pub(crate) struct StoredRun {
     queue_entry: Option<QueueEntryId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     item: Option<ItemRef>,
-    /// What a queued run launches once it may, or what a launching run
-    /// launches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launch: Option<Waiting>,
-    /// The firing a launching run launches as, which its launch names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     firing: Option<FiringId>,
 }
@@ -167,8 +155,6 @@ impl StoredRun {
         }
     }
 
-    /// The record of the run `id` of the trigger `name` of `scope`, as
-    /// `run` holds it, with what it launches.
     fn of(id: i64, (scope, name): (&str, &str), run: &TriggerRun, launch: Pending) -> Self {
         Self {
             id,
@@ -186,7 +172,6 @@ impl StoredRun {
         }
     }
 
-    /// What it launches, as it keeps that.
     fn pending(&self) -> Pending {
         Pending {
             waiting: self.launch.clone(),
@@ -195,8 +180,6 @@ impl StoredRun {
     }
 }
 
-/// What a run launches: a queued run's launch, or a launching run's, with
-/// the firing it launches as.
 #[derive(Default)]
 struct Pending {
     waiting: Option<Waiting>,
@@ -219,7 +202,6 @@ pub(crate) struct StoredSubject {
     space_id: SpaceId,
 }
 
-/// The key of a run a trigger started, kept until `expires_at`.
 pub struct KeptKey {
     pub scope: String,
     pub name: String,
@@ -249,8 +231,7 @@ pub fn keep_state(tx: &Write<'_>, scope: &str, name: &str, state: &State) {
     tx.put(&StateWriter::new(), stored);
 }
 
-/// Add `run` to the runs of the trigger `name` of `scope`, numbered after
-/// every run before it, with what it waits to launch while queued: its ID.
+/// Numbered after every run before it.
 pub fn add_run(
     tx: &Write<'_>,
     scope: &str,
@@ -268,7 +249,6 @@ pub fn add_run(
     id
 }
 
-/// The trigger's runs by their IDs, newest first.
 pub fn runs(state: &shoal_store::State, scope: &str, name: &str) -> Vec<(i64, TriggerRun)> {
     let mut runs: Vec<&StoredRun> = state
         .find::<RunKind>(&RUNS_BY_TRIGGER, &trigger_key(scope, name))
@@ -281,7 +261,6 @@ pub fn last_run(state: &shoal_store::State, scope: &str, name: &str) -> Option<(
     runs(state, scope, name).into_iter().next()
 }
 
-/// The trigger's oldest queued run, with what it waits to launch.
 pub fn first_queued(
     state: &shoal_store::State,
     scope: &str,
@@ -294,8 +273,6 @@ pub fn first_queued(
     Some((queued.id, queued.run(), waiting))
 }
 
-/// The trigger's launching runs, each with what it launches, once it
-/// recorded that, and the firing it launches as.
 pub fn launching(state: &shoal_store::State, scope: &str, name: &str) -> Vec<Launching> {
     (state.find::<RunKind>(&RUNS_BY_TRIGGER, &trigger_key(scope, name)))
         .filter(|run| run.outcome == RunOutcome::Launching)
@@ -308,8 +285,7 @@ pub fn launching(state: &shoal_store::State, scope: &str, name: &str) -> Vec<Lau
         .collect()
 }
 
-/// Record that the run `id` launches `waiting` as `firing`, before it
-/// does.
+/// Records the launch before the run launches.
 pub fn begin_launch(tx: &Write<'_>, id: i64, firing: &FiringId, waiting: &Waiting) {
     let state = tx.state();
     let Some(stored) = state.get::<RunKind>(&run_key(id)) else {
@@ -327,7 +303,6 @@ pub fn begin_launch(tx: &Write<'_>, id: i64, firing: &FiringId, waiting: &Waitin
     tx.put(&RunWriter::new(), StoredRun::of(id, trigger, &run, pending));
 }
 
-/// Change the run `id` with `change`, when it is still kept.
 pub fn amend_run(tx: &Write<'_>, id: i64, change: impl FnOnce(&mut TriggerRun)) {
     let state = tx.state();
     let Some(stored) = state.get::<RunKind>(&run_key(id)) else {
@@ -340,9 +315,7 @@ pub fn amend_run(tx: &Write<'_>, id: i64, change: impl FnOnce(&mut TriggerRun)) 
     tx.put(&RunWriter::new(), amended);
 }
 
-/// Record how the queued or launching run `id` ended, as `settled` did,
-/// keeping its time, origin and item, with what it waits to launch once
-/// queued.
+/// Keeps its time, origin and item.
 pub fn settle_run(
     tx: &Write<'_>,
     id: i64,
@@ -371,7 +344,6 @@ pub fn forget_run(tx: &Write<'_>, id: i64) {
     tx.remove(&RunWriter::new(), &run_key(id));
 }
 
-/// The keys every trigger keeps.
 pub fn keys(state: &shoal_store::State) -> Vec<KeptKey> {
     (state.all::<KeyKind>())
         .map(|kept| KeptKey {
@@ -398,8 +370,6 @@ pub fn forget_key(tx: &Write<'_>, kept: &KeptKey) {
     tx.remove(&KeyWriter::new(), &key);
 }
 
-/// The space the trigger last started for each subject, by the subject's
-/// key.
 pub fn subjects(state: &shoal_store::State, scope: &str, name: &str) -> Vec<(String, SpaceId)> {
     (state.find::<SubjectKind>(&SUBJECTS_BY_TRIGGER, &trigger_key(scope, name)))
         .map(|subject| (subject.subject.clone(), subject.space_id.clone()))
@@ -420,7 +390,6 @@ pub fn forget_subject(tx: &Write<'_>, scope: &str, name: &str, subject: &str) {
     tx.remove(&SubjectWriter::new(), &Key::of(&[scope, name, subject]));
 }
 
-/// Forget the state, runs, keys and subjects of the triggers of `scope`.
 pub fn forget_scope(tx: &Write<'_>, scope: &str) {
     let state = tx.state();
     let scope_key = Key::new(scope);

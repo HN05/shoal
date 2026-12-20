@@ -1,4 +1,3 @@
-//! A firing's way to a run, the same whatever its source.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -15,19 +14,14 @@ use crate::{Runner, daemon::Daemon, time::UnixTime};
 
 pub(super) struct Firing {
     pub origin: RunOrigin,
-    /// The source's input, which the filter, templates and key read.
     pub input: Input,
     pub at: UnixTime,
-    /// The issue or PR a polling source fires for.
     pub item: Option<ItemRef>,
-    /// Whether the firing takes the request of `item`, whose label the
-    /// trigger consumes, before it launches.
     pub consumes: bool,
 }
 
 impl Firing {
-    /// The firing of the run `run` recorded, without its input, which its
-    /// recovery no longer reads.
+    /// The recorded run keeps no input, which its recovery no longer reads.
     pub fn recorded(run: &TriggerRun) -> Self {
         Self {
             origin: run.origin,
@@ -39,7 +33,6 @@ impl Firing {
     }
 }
 
-/// A run, with what it waits to launch while queued.
 pub(super) struct Ran {
     pub run: TriggerRun,
     pub waiting: Option<Waiting>,
@@ -51,9 +44,6 @@ impl From<TriggerRun> for Ran {
     }
 }
 
-/// What a firing's launch meets: a run of the trigger that waits to
-/// launch, or else the trigger's last launch, while its agent runs or
-/// waits in the agent queue.
 enum Overlapping {
     Free,
     Waiting,
@@ -61,9 +51,7 @@ enum Overlapping {
 }
 
 impl Runner {
-    /// Fire `trigger` with `firing`, once the runs a restart left launching
-    /// settled: the run it recorded, or the filter condition that dropped
-    /// it.
+    /// Waits until the runs a restart left launching settled.
     pub(super) async fn fire_trigger(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -89,9 +77,8 @@ impl Runner {
         Ok(Fired::Ran { run })
     }
 
-    /// The launch `firing` asks of `trigger`, and its key, or the run that
-    /// ends it first: failed for a lookup or value its launch cannot take,
-    /// a duplicate for a key a recent run had.
+    /// Failed for a lookup or value its launch cannot take, a duplicate for a
+    /// key a recent run had.
     async fn prepared_launch(
         &self,
         trigger: &Configured,
@@ -116,10 +103,7 @@ impl Runner {
         )
     }
 
-    /// Send the task of `waiting` to the agent of the live space the
-    /// continuing trigger started for its subject, else launch it, for the
-    /// run `id` of `firing`: how the run ended, unless an error kept it
-    /// from ending.
+    /// Returns how the run ended, unless an error kept it from ending.
     pub(super) async fn dispatch(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -140,8 +124,6 @@ impl Runner {
         }
     }
 
-    /// Launch what `firing` asks for, unless the trigger's last space
-    /// still has its agent and its overlap skips the firing or queues it.
     async fn run_launch(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -169,10 +151,7 @@ impl Runner {
         }
     }
 
-    /// What `launch`, which would start a new space, meets: a queued run of
-    /// the trigger, whatever its last agent does now, else the trigger's
-    /// last launch while its agent runs or is queued; a launch in an
-    /// existing workspace meets none.
+    /// A launch in an existing workspace meets none.
     async fn overlapping(
         &self,
         daemon: &dyn Daemon,
@@ -199,8 +178,6 @@ impl Runner {
         })
     }
 
-    /// What the run `run` launched: the space its queue entry opened once
-    /// it did, which the run then records, else what it recorded.
     async fn opened_space(
         &self,
         daemon: &dyn Daemon,
@@ -223,9 +200,6 @@ impl Runner {
         Ok(Started::Space(space))
     }
 
-    /// Whether the agent `started` names still runs or waits: a space's
-    /// agent, or a launch that waits in the agent queue or runs in the
-    /// space it opened.
     pub(super) async fn still_running(
         &self,
         daemon: &dyn Daemon,
@@ -246,9 +220,8 @@ impl Runner {
         Ok(daemon.agents().agent_spaces().await?.contains(&space))
     }
 
-    /// Whether a run of the trigger started within its key window had the
-    /// key `input` gives; false when it gives none, or one that fails to
-    /// render, which the firing then records.
+    /// False when it gives none, or one that fails to render, which the firing
+    /// then records.
     pub(super) async fn input_key_is_live(
         &self,
         trigger: &Configured,
@@ -261,8 +234,6 @@ impl Runner {
         }
     }
 
-    /// Whether a run of the trigger started within its key window had
-    /// `key`.
     async fn key_is_live(&self, trigger: &Configured, key: &str, now: UnixTime) -> Result<bool> {
         let (scope, name, key) = (trigger.scope(), trigger.name.clone(), key.to_owned());
         self.store
@@ -270,8 +241,6 @@ impl Runner {
             .await
     }
 
-    /// Record `firing` as a failed run of `trigger`, since `error` kept its
-    /// source from reading the firing's input.
     pub(super) async fn fail_firing(
         &self,
         trigger: &Configured,
@@ -294,8 +263,6 @@ impl Runner {
     }
 }
 
-/// The key of a firing of `trigger` with `input`: its `key` rendered, else
-/// the source's default.
 fn firing_key(trigger: &Configured, input: &Input) -> Result<Option<String>> {
     match &trigger.trigger.key {
         Some(key) => Ok(Some(key.render(input).context("key")?)),
@@ -303,8 +270,6 @@ fn firing_key(trigger: &Configured, input: &Input) -> Result<Option<String>> {
     }
 }
 
-/// The queued run of `firing`, which launches what `waiting` names once
-/// the agent `busy` names stops.
 fn queued(firing: &Firing, waiting: Waiting, busy: Started) -> Ran {
     let (space_id, queue_entry) = busy.columns();
     let run = TriggerRun {
@@ -318,7 +283,6 @@ fn queued(firing: &Firing, waiting: Waiting, busy: Started) -> Ran {
     }
 }
 
-/// The run of `firing` that `error` failed.
 pub(super) fn failed(firing: &Firing, error: &anyhow::Error) -> TriggerRun {
     run(firing, RunOutcome::Failed, Some(format!("{error:#}")))
 }

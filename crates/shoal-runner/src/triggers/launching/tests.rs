@@ -1,4 +1,3 @@
-//! Runs a restart left launching, which the next pass settles once.
 use std::time::Duration;
 
 use serde_json::json;
@@ -15,7 +14,7 @@ const HOURLY: &str = "[triggers.check]\non = 'timer'\nevery = '1h'\nmode = 'chat
 
 const PR: &str = "https://forge.example/team/repo/pulls/7";
 
-/// The trigger `check`, which fired just now, so a pass fires it no more.
+/// Fired just now, so a pass fires it no more.
 async fn fixture() -> Fixture {
     let fixture = Fixture::new(HOURLY).await;
     let (scope, now) = (fixture.repository().to_string(), UnixTime::now());
@@ -30,7 +29,6 @@ async fn fixture() -> Fixture {
     fixture
 }
 
-/// A launch of the trigger `check` as the firing `firing`.
 fn firing_launch(firing: &str) -> FiringLaunch {
     let launch = json!({"mode": "chat", "agent": "claude"});
     FiringLaunch {
@@ -42,8 +40,7 @@ fn firing_launch(firing: &str) -> FiringLaunch {
     }
 }
 
-/// Record a run of `check` that launches, for the PR `item` whose request
-/// it took, with `launch` once it recorded one, as a crash leaves it.
+/// Leaves the run as a crash would.
 async fn launching_run(fixture: &Fixture, item: Option<&str>, launch: Option<FiringLaunch>) {
     let scope = fixture.repository().to_string();
     let item: Option<ItemRef> = item.map(|item| item.parse().unwrap());
@@ -72,8 +69,7 @@ async fn launching_run(fixture: &Fixture, item: Option<&str>, launch: Option<Fir
         .unwrap();
 }
 
-/// Send `launch` as the trigger's daemon would have before a crash: the
-/// space it opened.
+/// Sends `launch` as the trigger's daemon would have before a crash.
 async fn sent(fixture: &Fixture, launch: FiringLaunch) -> SpaceId {
     let source = LaunchSource::Trigger {
         name: "check".to_owned(),

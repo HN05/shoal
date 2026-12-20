@@ -1,5 +1,3 @@
-//! The forge requests of the `pull_request` triggers: the open PRs one
-//! matches, and removing the label it consumes.
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -23,18 +21,15 @@ use shoal_forge_types::{
 use super::{Matched, Polled};
 use crate::{Runner, log};
 
-/// What a listing of a trigger's open PRs shows.
 pub(super) struct Listing {
-    /// The PRs that carry the trigger's label, whether or not they match.
+    /// Whether or not they match.
     pub labelled: HashSet<ItemRef>,
-    /// The PRs the trigger matches, oldest first.
     pub matched: Vec<Matched>,
 }
 
 impl Runner {
-    /// The open PRs of `polled`'s repository: those that carry its label,
-    /// and those it matches. A listing shows labels and drafts, so only the
-    /// PRs it matches are read for their head and requested reviewers.
+    /// A listing shows labels and drafts, so only the PRs it matches are read
+    /// for their head and requested reviewers.
     pub(super) async fn listed_pulls(&self, polled: &Polled<'_>) -> Result<Listing> {
         let (forge, source) = (&polled.forge, polled.source);
         let account = self.forges.user_account();
@@ -68,9 +63,8 @@ impl Runner {
         Ok(Listing { labelled, matched })
     }
 
-    /// Whether the PR `url`, which the listing of `polled`'s label left out,
-    /// no longer carries the label or merged, so it cannot carry it open
-    /// again; not when it cannot be read.
+    /// A PR closed by merging cannot carry the label open again. False when the
+    /// PR cannot be read.
     pub(super) async fn label_gone(&self, polled: &Polled<'_>, url: &ItemRef) -> bool {
         let account = self.forges.user_account();
         let read = polled
@@ -88,7 +82,6 @@ impl Runner {
         }
     }
 
-    /// Remove `label` from the PR `number` as the agent account.
     pub(super) async fn remove_label(
         &self,
         forge: &ForgeRepo,
@@ -111,7 +104,6 @@ impl Runner {
     }
 }
 
-/// The PR `current` reads, as the source matches it.
 fn pull_of(current: Current) -> Result<Pull> {
     let item = current.item;
     let pr = item.pr.context("the forge read no PR")?;

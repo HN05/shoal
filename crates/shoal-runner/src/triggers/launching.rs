@@ -18,8 +18,6 @@ use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 mod decide;
 
 impl Runner {
-    /// Launch what `waiting` names for `firing`, whose run records that it
-    /// launches before anything goes out: the run it ended in.
     pub(super) async fn launch_firing(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -39,8 +37,7 @@ impl Runner {
         Ok(ran.run)
     }
 
-    /// Record `run` of `firing`, with the firing and the request it takes
-    /// and, unless the run took it, gives back: the run's ID.
+    /// Gives back the request unless the run took it.
     pub(super) async fn record_firing(
         &self,
         trigger: &Configured,
@@ -69,8 +66,7 @@ impl Runner {
             .await
     }
 
-    /// Launch what `waiting` names for the run `id` of `firing`, as a new
-    /// firing ID the run records first: the run it ended in.
+    /// Launches under a new firing ID, which the run records first.
     pub(super) async fn launch_trigger(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -92,8 +88,6 @@ impl Runner {
         Ok(self.send_launch(daemon, trigger, firing, launch).await)
     }
 
-    /// Launch `launch` as the user, from its firing: the run of `firing`
-    /// it ended in.
     async fn send_launch(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -120,10 +114,7 @@ impl Runner {
         }
     }
 
-    /// Record how the launching run `id` ended, as `ran` did, with what
-    /// it keeps of `launched`, its launch at a time: its key and the
-    /// space it reached for its subject. Gives back the request a run that
-    /// did not take it took.
+    /// Gives back the request a run that did not take it took.
     pub(super) async fn settle_launch(
         &self,
         trigger: &Configured,
@@ -155,9 +146,7 @@ impl Runner {
             .await
     }
 
-    /// `triggers` without those whose launching runs, which a restart left,
-    /// did not all settle: a pass fires them once it can tell what their
-    /// launches did.
+    /// A pass fires them once it can tell what their launches did.
     pub(super) async fn recovered_triggers(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -177,7 +166,6 @@ impl Runner {
         recovered
     }
 
-    /// Settle each run of `trigger` that launches, as of `now`.
     pub(super) async fn recover_launches(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -191,9 +179,9 @@ impl Runner {
         Ok(())
     }
 
-    /// End `launching` once: started in the space its firing's launch
-    /// opened, else by sending that launch now, or failed when Shoal
-    /// stopped before the run recorded a launch.
+    /// The run ends started in the space its firing's launch opened, else by
+    /// sending that launch now, or failed when Shoal stopped before the run
+    /// recorded a launch.
     async fn recover_launch(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -218,7 +206,6 @@ impl Runner {
     }
 }
 
-/// The run of `firing` that started `space`.
 fn started(firing: &Firing, space: SpaceId) -> TriggerRun {
     TriggerRun {
         space_id: Some(space),

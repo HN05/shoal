@@ -28,8 +28,6 @@ fn expiry() -> UnixTime {
     UnixTime::from_seconds(600)
 }
 
-/// What a run with `outcome` and a space keeps of the key `k1` and the
-/// subject `pr-7`.
 fn kept_by(outcome: RunOutcome) -> Kept {
     let key = (Some("k1".to_owned()), expiry());
     kept(&run(outcome, Some("s1")), key, Some("pr-7".to_owned()))

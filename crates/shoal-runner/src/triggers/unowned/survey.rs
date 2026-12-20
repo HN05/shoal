@@ -1,6 +1,3 @@
-//! What a pass of the `unowned_issue` triggers reads once for all of them:
-//! the issues spaces and queued launches work on, the issues spaces'
-//! blockers name, and each repository's open issues of a label.
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use anyhow::Result;
@@ -15,17 +12,11 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use crate::{Runner, daemon::Daemon};
 
 pub(super) struct Survey {
-    /// The issues a space that is not done links as assigned, or a queued
-    /// launch names.
     owned: HashSet<ItemRef>,
-    /// The issues spaces' blockers name, with those spaces.
     blocking: HashMap<ItemRef, Vec<SpaceId>>,
-    /// The open issues of each label of each repository, as read once.
     labelled: HashMap<(RepositoryId, String), Vec<Item>>,
 }
 
-/// An issue a trigger matches while unowned, with what the forge's listing
-/// said of it, if one did.
 #[derive(Debug, Clone)]
 pub(super) struct Candidate {
     pub url: ItemRef,
@@ -42,21 +33,17 @@ impl Survey {
         })
     }
 
-    /// Whether a space that is not done or a queued launch works on `url`.
     pub(super) fn owns(&self, url: &ItemRef) -> bool {
         self.owned.contains(url)
     }
 
-    /// Read again which issues spaces and queued launches work on, once a
-    /// run started a space, whichever issue it started on, so the rest of
-    /// the pass starts none on that issue.
+    /// Read after a run started a space, so the rest of the pass starts none on
+    /// the issue that run started on.
     pub(super) async fn read_owners(&mut self, daemon: &dyn Daemon) -> Result<()> {
         self.owned = owned(daemon).await?;
         Ok(())
     }
 
-    /// The issues of `forge`, the forge repository of `repository`, that
-    /// `source` matches while unowned.
     pub(super) async fn unowned(
         &mut self,
         runner: &Runner,
@@ -78,8 +65,7 @@ impl Survey {
         Ok(unowned)
     }
 
-    /// List the open issues of `forge` labelled `label`, unless this pass
-    /// did.
+    /// Lists nothing when this pass already did.
     async fn list_labelled(
         &mut self,
         runner: &Runner,
@@ -97,17 +83,13 @@ impl Survey {
     }
 }
 
-/// Issues that spaces and unplaced launches own.
 async fn owned(daemon: &dyn Daemon) -> Result<HashSet<ItemRef>> {
     let mut owned = daemon.assignments().owned_issues().await?;
     owned.extend(daemon.queue().queued_issues().await?);
     Ok(owned)
 }
 
-/// The issues that `listed`, the open issues of the trigger's label, and
-/// `blocking`, the issues spaces' blockers name, give for a trigger that
-/// matches them and, when `blocks` holds, a blocking one: without a label,
-/// each issue of `forge` a blocker names.
+/// A trigger without a label takes each issue of `forge` a blocker names.
 pub(super) fn candidates(
     listed: Option<&[Item]>,
     blocks: bool,

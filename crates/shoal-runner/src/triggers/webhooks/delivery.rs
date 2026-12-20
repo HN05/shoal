@@ -1,4 +1,3 @@
-//! A request's delivery to the webhook trigger its route names.
 use shoal_core::config::values::Values;
 use std::{ffi::OsString, os::unix::ffi::OsStrExt, sync::Arc, time::Duration};
 
@@ -16,18 +15,16 @@ use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
 pub(in crate::triggers) enum Delivered {
     Accepted,
-    /// No active trigger takes it: none has its route, the trigger is
-    /// paused or the signature is wrong, which the caller cannot tell apart.
+    /// The trigger is paused or the signature is wrong, which the caller cannot
+    /// tell apart.
     Refused,
 }
 
-/// How long a secret's command may take for a request, which holds a
-/// delivery permit meanwhile.
+/// The command holds a delivery permit meanwhile.
 const SECRET_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The value of the secret `name`, which fails once its command takes
-/// longer than [`SECRET_TIMEOUT`], as one waiting for an unlock would; one
-/// another machine prints comes through `values`.
+/// Fails once its command takes longer than [`SECRET_TIMEOUT`], as one waiting
+/// for an unlock would. A secret another machine prints comes through `values`.
 pub(super) async fn fetch_secret(name: &str, secret: &Secret, values: &Values) -> Result<OsString> {
     let fetch = async {
         match secret.value.on() {
@@ -70,9 +67,7 @@ impl<'a> Route<'a> {
 }
 
 impl Runner {
-    /// Deliver `request` to the webhook trigger whose route is `path`,
-    /// where its signature of `body`, the body as sent, checks out, holding
-    /// `permit` until its firing ends.
+    /// Holds `permit` until its firing ends.
     pub(in crate::triggers) async fn deliver_webhook(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -99,8 +94,6 @@ impl Runner {
         Ok(Delivered::Accepted)
     }
 
-    /// The webhook trigger whose route is `path`, with how its requests
-    /// sign.
     async fn routed_trigger(
         &self,
         daemon: &dyn Daemon,
@@ -128,8 +121,7 @@ impl Runner {
         }))
     }
 
-    /// Whether `request` signs `body` with the secret of `trigger`, whose
-    /// value its command fetches now and nothing keeps.
+    /// Fetches the secret's value now, which nothing keeps.
     async fn signature_verifies(
         &self,
         daemon: &dyn Daemon,
@@ -143,10 +135,9 @@ impl Runner {
         Ok(signed.signature.verifies(value.as_bytes(), request, body))
     }
 
-    /// The secret `trigger` signs with. A repository's trigger reads it only
-    /// from that repository's local config, which no other repository's agents
-    /// receive. A global trigger reads it from the global config, whose
-    /// triggers' secrets reach no agent.
+    /// A repository's trigger reads it only from that repository's local
+    /// config, which no other repository's agents receive. A global trigger
+    /// reads it from the global config, whose triggers' secrets reach no agent.
     async fn trigger_secret(
         &self,
         daemon: &dyn Daemon,
@@ -172,8 +163,6 @@ impl Runner {
         })
     }
 
-    /// Fire `trigger` for `request`, received at `at`, once the triggers
-    /// fire one at a time, giving `permit` back after.
     fn fire_webhook(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -191,8 +180,7 @@ impl Runner {
         });
     }
 
-    /// Fire `trigger` for the accepted `request` once no other firing
-    /// runs, unless a pause came meanwhile.
+    /// Fires nothing when a pause came meanwhile.
     pub(super) async fn fire_accepted(
         &self,
         daemon: &Arc<dyn Daemon>,

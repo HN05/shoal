@@ -1,6 +1,3 @@
-//! The `unowned_issue` triggers: each pass finds the issues each matches
-//! while no space works on them, keeps when each began to, and fires for
-//! those unowned past the trigger's delay.
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::{Context as _, Result};
@@ -26,7 +23,6 @@ mod survey;
 use clock::Tracked;
 use survey::{Candidate, Survey};
 
-/// An `unowned_issue` trigger with what it matches in.
 struct Watching<'a> {
     trigger: &'a Configured,
     source: &'a UnownedIssue,
@@ -35,9 +31,6 @@ struct Watching<'a> {
 }
 
 impl Runner {
-    /// Fire each of `triggers` that is an active `unowned_issue` trigger
-    /// for each issue it matched while unowned through its delay, unless a
-    /// firing for the issue holds it.
     pub(super) async fn fire_unowned_issues(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -57,8 +50,6 @@ impl Runner {
         }
     }
 
-    /// Fire `trigger` now for every issue it matches while unowned,
-    /// whatever its delay and holds, as `shoal trigger run` does.
     pub(super) async fn fire_unowned_now(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -77,8 +68,6 @@ impl Runner {
         Ok(fired)
     }
 
-    /// The issues `trigger` matched while unowned at its last pass, with
-    /// when it fires for each.
     pub(super) async fn pending_issues(
         &self,
         trigger: &Configured,
@@ -95,8 +84,6 @@ impl Runner {
             .collect())
     }
 
-    /// Fire `trigger`, unless it is paused, for each issue whose delay and
-    /// hold ended, reading `survey` first when no trigger before it did.
     async fn fire_due_issues(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -122,9 +109,8 @@ impl Runner {
         Ok(())
     }
 
-    /// Fire for the issue `candidate` and `tracked` name, unless a run
-    /// earlier in the pass started a space that works on it. A started run
-    /// may take any issue, so the owners are read again after one.
+    /// A started run may take any issue, so the owners are read again after
+    /// one.
     async fn fire_unless_owned(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -146,8 +132,7 @@ impl Runner {
         Ok(fired)
     }
 
-    /// The issues `watching` matches while unowned, each with its clock,
-    /// which starts for a new one and goes for one no longer among them.
+    /// The clock starts for a new issue and goes for one no longer among them.
     async fn track(
         &self,
         watching: &Watching<'_>,
@@ -170,11 +155,10 @@ impl Runner {
             .collect())
     }
 
-    /// Fire the trigger for `candidate`, an issue it matched while unowned
-    /// as `tracked` says, then hold its next firing for the issue: for the
-    /// key window after a run, for the delay after the filter dropped it or
-    /// the issue could not be read, which fails only this issue's firing.
-    /// None when the issue closed meanwhile.
+    /// Holds the issue's next firing for the key window after a run, and for
+    /// the delay after the filter dropped it or the issue could not be read,
+    /// which fails only this issue's firing. None when the issue closed
+    /// meanwhile.
     async fn fire_issue(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -220,8 +204,7 @@ impl Runner {
         Ok(Some(fired))
     }
 
-    /// What the input of a firing for `candidate` names: the listing's
-    /// issue, else the issue as the forge reads it now, none once closed.
+    /// None once the issue closed.
     async fn matched(
         &self,
         watching: &Watching<'_>,
@@ -254,7 +237,6 @@ impl Runner {
         }))
     }
 
-    /// `trigger`'s source with the repository whose issues it matches.
     async fn watching<'a>(
         &self,
         daemon: &dyn Daemon,
@@ -271,8 +253,6 @@ impl Runner {
     }
 }
 
-/// When a trigger whose source is `source` fires for the issue `tracked`
-/// names: once it has been unowned for the delay, and no firing holds it.
 fn due_at(source: &UnownedIssue, tracked: &Tracked) -> UnixTime {
     let delayed = tracked.unowned_since + source.delay.duration();
     tracked.held_until.map_or(delayed, |held| held.max(delayed))

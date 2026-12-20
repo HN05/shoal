@@ -1,5 +1,3 @@
-//! A continuing trigger's firing that hands its launch to the agent of the
-//! live space it started for the same subject, instead of starting another.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -18,17 +16,13 @@ mod decide;
 
 use decide::{Handover, Subject};
 
-/// The live space a firing continues, which the trigger started for the
-/// firing's subject.
 pub(super) struct Continued {
     space: SpaceId,
     subject: Subject,
 }
 
 impl Runner {
-    /// The live space the continuing `trigger` started for the subject of
-    /// `launch`, forgetting those of ended spaces; none for a trigger that
-    /// does not continue, or a subject without such a space.
+    /// Forgets the subjects of ended spaces.
     pub(super) async fn continued_space(
         &self,
         daemon: &dyn Daemon,
@@ -55,8 +49,6 @@ impl Runner {
         Ok((continuation.space).map(|space| Continued { space, subject }))
     }
 
-    /// Hand the launch of `waiting` to the agent of the space `continued`
-    /// names: the run that continued it, or failed to.
     pub(super) async fn continue_space(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -77,8 +69,7 @@ impl Runner {
     }
 }
 
-/// Hand `launch` to the agent of `space` as `handover` says: the space
-/// whose agent took it, which a review request may start anew.
+/// A review request may start the space anew.
 async fn hand_over(
     daemon: &Arc<dyn Daemon>,
     space: SpaceId,
@@ -98,13 +89,10 @@ async fn hand_over(
     Ok(space)
 }
 
-/// The key of the subject of `launch` when `trigger` continues, for which
-/// it keeps the space the launch's run reached.
 pub(super) fn kept_subject(trigger: &Configured, launch: &Launch) -> Option<String> {
     continued_subject(trigger, launch).map(|subject| subject.key)
 }
 
-/// The subject of `launch` when `trigger` continues.
 fn continued_subject(trigger: &Configured, launch: &Launch) -> Option<Subject> {
     (trigger.trigger.continues)
         .then(|| Subject::of(launch))

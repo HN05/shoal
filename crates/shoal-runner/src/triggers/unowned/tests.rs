@@ -1,5 +1,3 @@
-//! `unowned_issue` triggers firing through the daemon's launch for the
-//! issues a stand-in forge lists, once nobody has owned them for the delay.
 use shoal_daemon_base::callers::Caller;
 use std::time::Duration;
 
@@ -23,8 +21,6 @@ const FIX_MAIN: &str = "[triggers.fix-main]\non = 'unowned_issue'\nlabel = 'main
 const BLOCKING: &str = "[triggers.unblock]\non = 'unowned_issue'\nblocking = true\n\
                         agent = 'claude'\ntask = 'Unblock {{ blocked_spaces }}'\n";
 
-/// A repository on a stand-in Forgejo whose one open issue, #12, carries
-/// `main-broken`, with the triggers `config`.
 struct Forge {
     fixture: Fixture,
     server: Server,
@@ -49,7 +45,6 @@ impl Forge {
             .unwrap()
     }
 
-    /// Have a space that is not done link the issue as assigned, or stop.
     fn assign(&self, assigned: bool) {
         let mut issues = self.fixture.recorded.assigned.lock().unwrap();
         match assigned {
@@ -58,7 +53,6 @@ impl Forge {
         };
     }
 
-    /// The issue lists read, which each pass of the triggers makes once.
     fn listings(&self) -> usize {
         let listing = "GET /api/v1/repos/team/repo/issues?";
         (self.server.received().iter())
@@ -67,8 +61,6 @@ impl Forge {
     }
 }
 
-/// The forge's answer: issue #12 open with its label, alone in a listing,
-/// whose short page is its last, or read on its own; #11 is gone.
 fn reply(request: &Received) -> (u16, Vec<String>, Vec<u8>) {
     if request
         .line
@@ -344,8 +336,6 @@ async fn a_run_on_another_issue_owns_that_issue_for_later_triggers() {
     assert!(runs(fixture, "b-unblock").await.is_empty());
 }
 
-/// A trigger that matches #12 and #13 through blockers and starts on #13,
-/// whichever it fires for.
 async fn starting_on_13() -> Forge {
     let forge = Forge::new("").await;
     let host = forge.server.host.clone();

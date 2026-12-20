@@ -1,5 +1,3 @@
-//! A continuing trigger's firings through the daemon's launch, review
-//! requests and messages.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::test_support;
 use shoal_protocol::triggers::RunOutcome;
@@ -16,8 +14,6 @@ fn review() -> String {
     )
 }
 
-/// Record `space` as a space this machine has, which a firing can
-/// continue.
 fn keep_present(fixture: &Fixture, space: &SpaceId) {
     let space = test_support::chat(space.as_str(), Some("repo"), "chat", "/repo".as_ref());
     fixture.recorded.spaces.lock().unwrap().push(space);

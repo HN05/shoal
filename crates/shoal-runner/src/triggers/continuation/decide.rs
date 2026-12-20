@@ -1,5 +1,3 @@
-//! Whether a firing of a continuing trigger goes to the agent of the space
-//! the trigger started for its subject, decided over values.
 use std::collections::HashSet;
 
 use shoal_forge_types::items::link::ItemKind;
@@ -9,18 +7,14 @@ use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::model::Space;
 use shoal_protocol::space_state::Presence;
 
-/// What a firing is about: the PR or issue its launch starts on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subject {
-    /// What tells one subject from another: a URL's item identity, else
-    /// the repository and the number.
+    /// A URL's item identity, else the repository and the number.
     pub key: String,
-    /// The item as the launch names it, which the agent reads.
     pub item: String,
 }
 
 impl Subject {
-    /// The subject of `launch`, none when it starts on no PR or issue.
     pub fn of(launch: &Launch) -> Option<Self> {
         if let Some(StartTarget::Pull(pull)) = &launch.target {
             return Some(Self::url(pull));
@@ -50,20 +44,13 @@ impl Subject {
     }
 }
 
-/// What a firing of a continuing trigger does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Continuation {
-    /// The space whose agent takes the firing's task; none to launch as
-    /// any firing does.
+    /// None to launch as any firing does.
     pub space: Option<SpaceId>,
-    /// The subjects whose spaces ended, each with that space, which the
-    /// trigger forgets.
     pub ended: Vec<(String, SpaceId)>,
 }
 
-/// What a firing for `subject` does, given the space the trigger last
-/// started for each subject, as `started` keeps them by key, and the
-/// `live` spaces among them.
 pub fn decide(
     subject: &Subject,
     started: &[(String, SpaceId)],
@@ -80,8 +67,6 @@ pub fn decide(
     }
 }
 
-/// The spaces a firing can continue: those this machine has that are
-/// neither done, nor going, nor failed to prepare.
 pub fn live(spaces: &[Space]) -> HashSet<SpaceId> {
     (spaces.iter())
         .filter(|space| space.completion.is_none())
@@ -95,19 +80,15 @@ pub fn live(spaces: &[Space]) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// What a continued space's agent receives from a firing of a trigger.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Handover {
-    /// A review request of what the firing's launch, a start of a new
-    /// reviewer, names; its task, where it has one, follows as a message.
+    /// The launch's task, where it has one, follows as a message.
     Review {
         message: Option<String>,
     },
     Message(String),
 }
 
-/// What the agent of the space continued for `subject` receives from the
-/// trigger `name`'s firing of `launch`.
 pub fn handover(name: &str, subject: &Subject, launch: &Launch) -> Handover {
     let message = message(name, subject, &launch.task);
     match launch.starts_reviewer() {
@@ -118,8 +99,6 @@ pub fn handover(name: &str, subject: &Subject, launch: &Launch) -> Handover {
     }
 }
 
-/// The message a continued space's agent receives from the trigger `name`
-/// for `subject`: the firing's task, else a note that the trigger fired.
 fn message(name: &str, subject: &Subject, task: &[String]) -> String {
     let fired = format!("Trigger {name} fired again for {}.", subject.item);
     match task.is_empty() {
