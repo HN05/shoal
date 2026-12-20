@@ -218,6 +218,11 @@ fails, `shoal restore w12` creates it again. A removed worktree is restored
 alone, without spaces or other options. The record lasts as long as its
 checkpoint.
 
+A worktree whose worker was gone, which went with the removal of the last space
+holding it, keeps such a record too. Restoring that space opens the worktree
+again; when it fails to open, `shoal restore w12` opens it once the space is
+back.
+
 ## Checkpoints and restore
 
 ```sh

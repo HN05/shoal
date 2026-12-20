@@ -26,7 +26,7 @@ use super::worktree::WorktreeStage;
 use crate::workspace::reservation::Reservation;
 use crate::{
     fsutil::off_runtime,
-    model::{KeptHeldWorktree, KeptWorktree, RemovedSpace, Space, Workspace},
+    model::{KeptWorktree, Space, Workspace},
     removal::IdleRestore,
     state::WorkspaceState,
     time::UnixTime,
@@ -73,21 +73,13 @@ impl HeldWorktree {
     }
 }
 
-/// What a removal record keeps of the worktrees a removal deletes: the
-/// space's own and those it held.
+/// What the removal records keep of the worktrees a removal deletes: the
+/// space's own, which its removal record keeps, and those it held, each of
+/// which a worktree removal record keeps.
 #[derive(Default)]
 pub(super) struct KeptWorktrees {
     pub own: Option<KeptWorktree>,
-    pub held: Vec<KeptHeldWorktree>,
-}
-
-impl From<RemovedSpace> for KeptWorktrees {
-    fn from(removed: RemovedSpace) -> Self {
-        Self {
-            own: removed.worktree.map(|kept| *kept),
-            held: removed.held_worktrees,
-        }
-    }
+    pub held: Vec<KeptWorktree>,
 }
 
 impl SpaceReservation<'_> {
@@ -472,41 +464,58 @@ impl Spaces {
         if removal.takes_worktree_for_all() {
             return self.keep_worked_worktree(daemon, &space.id, worktree).await;
         }
-        if space.disposable {
-            // A disposable space keeps nothing of its own, but the
-            // worktrees it held keep their work.
-            let held = self.keep_held_worktrees(daemon, held).await?;
-            if held.is_empty() {
-                return Ok(KeptWorktrees::default());
-            }
-            let saved = self.save_removal_record(daemon, &space.id, (None, held), cause);
-            saved.await?;
-            return self.drop_worked_in(&space.id).await.map(Into::into);
-        }
+        let kept_held = self.keep_held_worktrees(daemon, held).await?;
+        let named = held.recorded(&self.store.state());
+        let own_gone = worktree.is_some_and(|stage| !stage.present());
         // A retry after an attempt that deleted the directory keeps the
-        // record that attempt wrote, with the worktrees the space held.
-        if worktree.is_some_and(|stage| !stage.present()) {
-            let held = self.keep_held_worktrees(daemon, held).await?;
-            if let Some(earlier) = self.keep_earlier_record(&space.id, held.clone()).await? {
-                return Ok(earlier.into());
-            }
-            if held.is_empty() {
-                return Ok(KeptWorktrees::default());
-            }
-            // Its own worktree's directory is gone, so the record keeps
-            // only the worktrees it held.
-            let saved = self.save_removal_record(daemon, &space.id, (None, held), cause);
-            saved.await?;
-            return self.drop_worked_in(&space.id).await.map(Into::into);
+        // record that attempt wrote, naming the worktrees the space held.
+        if own_gone
+            && !space.disposable
+            && let Some(earlier) = self.keep_earlier_record(&space.id, named.clone()).await?
+        {
+            return Ok(KeptWorktrees {
+                own: earlier.worktree.map(|kept| *kept),
+                held: kept_held,
+            });
         }
-        let checkpoint = match worktree {
-            Some(stage) => Some(self.removal_checkpoint(daemon, stage).await?),
-            None => None,
+        // A disposable space keeps nothing of its own, nor does a space
+        // whose worktree's directory is gone, but the worktrees it held keep
+        // their work.
+        let own = match space.disposable || own_gone {
+            true => {
+                (self.save_record_of_held(daemon, &space.id, named, cause)).await?;
+                None
+            }
+            false => {
+                let checkpoint = match worktree {
+                    Some(stage) => Some(self.removal_checkpoint(daemon, stage).await?),
+                    None => None,
+                };
+                let saved = self.save_removal_record(daemon, &space.id, (checkpoint, named), cause);
+                saved.await?.worktree.map(|kept| *kept)
+            }
         };
-        let held = self.keep_held_worktrees(daemon, held).await?;
-        let kept = (checkpoint, held);
-        let saved = self.save_removal_record(daemon, &space.id, kept, cause);
-        saved.await.map(Into::into)
+        Ok(KeptWorktrees {
+            own,
+            held: kept_held,
+        })
+    }
+
+    /// Records the space `id` without a worktree of its own, naming the
+    /// `held` worktrees, while there are any.
+    async fn save_record_of_held(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        held: Vec<WorktreeId>,
+        cause: crate::model::EventCause,
+    ) -> Result<()> {
+        if held.is_empty() {
+            return Ok(());
+        }
+        (self.save_removal_record(daemon, id, (None, held), cause)).await?;
+        self.drop_worked_in(id).await?;
+        Ok(())
     }
 
     /// Records the worktree `id` works in, at `worktree`, for its restore

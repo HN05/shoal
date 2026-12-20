@@ -149,88 +149,50 @@ impl Spaces {
     }
 
     /// The worktrees whose worker was gone that went with the space as
-    /// their last holder, each open again with the space's access and a
-    /// hold. Setup does not run there, since no agent works there. A
-    /// worktree that fails to open joins `warnings`, so the restore goes on.
+    /// their last holder, each open again from its own removal record with
+    /// the space holding it. Setup does not run there, since no agent works
+    /// there. A worktree that fails to open joins `warnings`, so the restore
+    /// goes on.
     pub(super) async fn reopen_held_worktrees(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
         warnings: &mut Vec<String>,
-    ) -> Result<()> {
-        for held in &removed.held_worktrees {
-            let worktree = &held.worktree.checkpoint.worktree_id;
-            let new = NewRecord {
-                id: Some(removed.space_id.clone()),
-                worktree: Some(worktree.clone()),
-                place: NewPlace::HeldBy(crate::workspace::Holder {
-                    space: removed.space_id.clone(),
-                    access: held.access,
-                    builds_on: held.worktree.builds_on,
-                }),
-            };
-            let kept = Kept::held(removed, &held.worktree);
-            match self.reopen_kept(daemon, kept, new, warnings).await {
-                Ok(_) => {
-                    self.record_builds_on(worktree, held.worktree.builds_on)
-                        .await?;
-                    self.give_held_access(&removed.space_id, worktree, held.access)
-                        .await?;
-                }
-                Err(error) => {
-                    // One recorded before its creation failed waits for a
-                    // retry with what it builds on.
-                    self.record_builds_on(worktree, held.worktree.builds_on)
-                        .await?;
-                    warnings.push(format!(
-                        "the worktree its removal took, at checkpoint {} of {worktree}, did not open again; its record keeps it: {error:#}",
-                        held.worktree.checkpoint.number
-                    ));
-                }
+    ) {
+        for worktree in &removed.held_worktrees {
+            let reopened = self.reopen_held_worktree(daemon, worktree, &removed.space_id, warnings);
+            if let Err(error) = reopened.await {
+                warnings.push(format!("a worktree it held did not open again: {error:#}"));
             }
         }
-        Ok(())
     }
 
-    /// Refuses the restore of `removed` while a worktree its record keeps
-    /// as held could not open again: its repository must be here, and a
-    /// worktree on a branch needs that branch to contain the removed HEAD.
-    /// Checked before the space reopens, so a refusal leaves the record,
-    /// which owns their checkpoints. A later failure leaves the worktree's
-    /// own record, which owns them as well.
+    /// Refuses the restore of `removed` while a worktree it held could not
+    /// open again. Checked before the space reopens, so a refusal leaves
+    /// the records, which keep the worktrees' checkpoints.
     pub(super) async fn check_held_reopenable(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
     ) -> Result<()> {
-        for held in &removed.held_worktrees {
-            let kept = Kept::held(removed, &held.worktree);
-            let repository = crate::repository::Selector::from(kept.repository);
-            daemon.repositories().repository(repository).await?;
-            if let Head::Branch(branch) = &held.worktree.head {
-                let mut warnings = Vec::new();
-                (self.restore_branch(daemon, kept, branch.clone(), &mut warnings)).await?;
-            }
+        for worktree in &removed.held_worktrees {
+            self.check_held_worktree(daemon, worktree, &removed.name)
+                .await?;
         }
         Ok(())
     }
 
-    /// The access to `worktree` the space `id` had, with its hold, in the
-    /// transaction that forgets the worktree from its removal record.
-    async fn give_held_access(
-        &self,
-        id: &SpaceId,
-        worktree: &shoal_ids::worktree_ids::WorktreeId,
-        access: crate::model::Access,
-    ) -> Result<()> {
-        let (id, worktree) = (id.clone(), worktree.clone());
-        (self.store)
-            .write(move |tx| {
-                crate::accesses::records::grant(tx, &id, &worktree, access, true);
-                super::records::forget_held(tx, &id, &worktree);
-                Ok(())
-            })
-            .await
+    /// Refuses `kept` while it could not open again: its repository must be
+    /// here, and a worktree on a branch needs that branch to contain the
+    /// removed HEAD.
+    pub(crate) async fn check_reopenable(&self, daemon: &dyn Daemon, kept: Kept<'_>) -> Result<()> {
+        let repository = crate::repository::Selector::from(kept.repository);
+        daemon.repositories().repository(repository).await?;
+        if let Head::Branch(branch) = &kept.worktree.head {
+            let mut warnings = Vec::new();
+            (self.restore_branch(daemon, kept, branch.clone(), &mut warnings)).await?;
+        }
+        Ok(())
     }
 
     /// The mode and permissions its agents ran with, as its removal kept
@@ -503,16 +465,5 @@ impl<'a> Kept<'a> {
             worktree,
             disposable: removed.disposable,
         })
-    }
-
-    /// A worktree the space of `removed` held without working there, in
-    /// the repository its checkpoint names, which need not be the space's.
-    fn held(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Self {
-        Self {
-            repository: &worktree.checkpoint.repository_id,
-            name: &removed.name,
-            worktree,
-            disposable: false,
-        }
     }
 }
