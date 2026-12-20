@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 
 use anyhow::{Context, Result};
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
@@ -47,9 +48,10 @@ pub enum FollowUp {
     PassOnReleased(Released),
     /// Wake the follows of the user's alerts, which a change recorded.
     UserAlertsRecorded,
-    /// Tell the space's agent on its next turn.
+    /// Tell the space's agent, waking it as the kind does by default.
     TellAgent(SpaceId, AlertKind, String),
-    /// Tell the space's agent now, starting its next turn.
+    /// Tell the space's agent now, starting its next turn whatever the kind
+    /// does by default.
     WakeAgent(SpaceId, AlertKind, String),
     /// Pass the pending requests of the space, which moved to another
     /// place in the tree, and of those below it, up the tree they are in.
@@ -177,15 +179,14 @@ impl Spaces {
             }
             FollowUp::UserAlertsRecorded => self.notifications.recorded(),
             FollowUp::TellAgent(id, kind, message) => {
-                let told = daemon
-                    .messages()
-                    .queue_agent_message_next_turn(&id, kind, message);
+                let told = daemon.messages().queue_agent_message(&id, kind, message);
                 if let Err(error) = told.await {
                     crate::log!("{id}'s agent not told: {error:#}");
                 }
             }
             FollowUp::WakeAgent(id, kind, message) => {
-                let told = daemon.messages().queue_agent_message(&id, kind, message);
+                let alert = NewAlert::shoal(kind, About::default(), message).waking(true);
+                let told = daemon.messages().queue_alert(&id, alert, false);
                 if let Err(error) = told.await {
                     crate::log!("{id}'s agent not told: {error:#}");
                 }

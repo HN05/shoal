@@ -576,9 +576,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             &*manager,
             &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
-            "first".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing::text("first".into()),
         )
         .await
         .unwrap();
@@ -601,9 +599,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             &*manager,
             &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
-            "second".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing::text("second".into()),
         )
         .await
         .unwrap();
@@ -614,9 +610,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
             &*manager,
             &crate::daemon::test_support::caller_in(&SpaceSelector::id(&helper.id)),
             crate::protocol::AlertTarget::Up,
-            "from the parent".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing::text("from the parent".into()),
         )
         .await
         .unwrap();
@@ -725,6 +719,7 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
             message: "Rebase onto main".into(),
             attachments: Vec::new(),
             written_in: WrittenIn::HERE,
+            wake: false,
         };
         let authorized =
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut alert).await;
@@ -814,9 +809,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
             &*manager,
             &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
-            "done with the API".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing::text("done with the API".into()),
         )
         .await
         .unwrap();

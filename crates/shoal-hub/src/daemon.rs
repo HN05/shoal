@@ -238,13 +238,6 @@ pub trait Messages: Send + Sync {
         message: String,
     ) -> BoxFuture<'a, Result<()>>;
 
-    fn message_next_turn<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>>;
-
     /// Queue `alert` for the party `id`: a space's agent, or space 0, which
     /// takes only what is `for_user`; `for_user` also says the user receives
     /// it should the space go before its agent reads it. Returns whether

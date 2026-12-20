@@ -73,7 +73,7 @@ impl Agent {
         let caller = self.caller();
         (manager
             .spaces
-            .mark_chat_alert(manager, &caller, to, attachments))
+            .mark_chat_alert(manager, &caller, to, attachments, false))
         .await
         .unwrap()
     }
@@ -332,6 +332,25 @@ async fn a_marked_alert_goes_down_in_lines_and_replaces_a_post_mark() {
     assert_eq!(messages, ["Rebase onto main:\n\n\tgit rebase main"]);
 }
 
+#[tokio::test]
+async fn a_marked_alert_wakes_its_recipient_only_when_marked_to_wake() {
+    let tree = tree().await;
+    for wake in [false, true] {
+        let to = AlertTarget::Space {
+            space: SpaceSelector::id(&tree.child.space),
+        };
+        let caller = tree.parent.caller();
+        let mark =
+            (tree.manager.spaces).mark_chat_alert(&*tree.manager, &caller, to, Vec::new(), wake);
+        mark.await.unwrap();
+        tree.parent
+            .end_turn(&tree.manager, &format!("wake: {wake}"))
+            .await;
+        let unread = tree.manager.agents.unread_messages(&tree.child.space);
+        assert_eq!(unread.await.unwrap().wakes, wake);
+    }
+}
+
 impl Agent {
     /// The user submits `prompt` in the agent's chat.
     async fn prompted(&self, manager: &Manager, prompt: &str) {
@@ -372,9 +391,12 @@ async fn a_prompt_marks_read_the_alerts_its_chat_sent_the_user() {
         &*tree.manager,
         &parent,
         AlertTarget::Up,
-        "Plain".into(),
-        Vec::new(),
-        &WrittenIn::HERE,
+        crate::daemon::alerts::Outgoing {
+            message: "Plain".into(),
+            written_in: WrittenIn::HERE,
+            attachments: Vec::new(),
+            wake: false,
+        },
     );
     plain.await.unwrap();
     for to in [
@@ -460,7 +482,7 @@ async fn a_marked_alert_to_another_machine_takes_no_files() {
     let caller = tree.parent.caller();
     let marked = manager
         .spaces
-        .mark_chat_alert(&**manager, &caller, to, vec![file.into()]);
+        .mark_chat_alert(&**manager, &caller, to, vec![file.into()], false);
     let error = marked.await.unwrap_err().to_string();
     assert!(error.contains("machine desk"), "{error}");
 }

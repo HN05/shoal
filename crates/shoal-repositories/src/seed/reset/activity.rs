@@ -88,7 +88,7 @@ impl Activity {
                 About::space(&ws.name, &ws.id),
                 message.into(),
             );
-            alerts::insert(tx, Some(&ws.id), &alert, false, false)?;
+            alerts::insert(tx, Some(&ws.id), &alert, false)?;
         }
         Ok(())
     }

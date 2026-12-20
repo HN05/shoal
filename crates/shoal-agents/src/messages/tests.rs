@@ -1,7 +1,7 @@
 use shoal_daemon_base::alerts::{self, AlertKind, MAX_UNREAD_BYTES, NewAlert};
 use shoal_protocol::{alerts::MarkedAlert, model::Workspace, space_names::SpaceSelector};
 
-use super::{Delivery, mark_delivered, queue_shoal_message};
+use super::{mark_delivered, queue_shoal_message};
 use crate::{follow_ups::FollowUps, stand_in::Fixture};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::delivery_ids::DeliveryId;
@@ -25,17 +25,16 @@ async fn assert_fits_one_delivery(fixture: &Fixture, workspace: &Workspace) {
 }
 
 #[tokio::test]
-async fn a_message_for_the_next_turn_wakes_only_once_queued_to_wake() {
+async fn an_alert_that_waits_for_the_next_turn_wakes_only_once_queued_to_wake() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("receiver").await;
-    let queue = |delivery| {
-        fixture.agents.queue_agent_message_delivered(
-            &*fixture.daemon,
-            &workspace.id,
+    let queue = |wakes| {
+        let alert = NewAlert::shoal(
             AlertKind::Message,
+            alerts::About::default(),
             "Memory is high".into(),
-            delivery,
-        )
+        );
+        (fixture.agents).queue_alert(&*fixture.daemon, &workspace.id, alert.waking(wakes), false)
     };
     let wakes = || async {
         fixture
@@ -47,17 +46,17 @@ async fn a_message_for_the_next_turn_wakes_only_once_queued_to_wake() {
     };
     // Work running in the workspace does not make it wake.
     fixture.execution(&workspace, "command", None).await;
-    queue(Delivery::NextTurn).await.unwrap();
+    queue(false).await.unwrap();
     assert!(!wakes().await);
     let mut changed = fixture.agents.signals.watch_messages();
     changed.borrow_and_update();
-    queue(Delivery::NextTurn).await.unwrap();
+    queue(false).await.unwrap();
     assert!(!changed.has_changed().unwrap());
     // Queued to wake, it wakes and stays so.
-    queue(Delivery::Wake).await.unwrap();
+    queue(true).await.unwrap();
     assert!(changed.has_changed().unwrap());
     assert!(wakes().await);
-    queue(Delivery::NextTurn).await.unwrap();
+    queue(false).await.unwrap();
     assert!(wakes().await);
     let space = SpaceSelector::id(&workspace.id);
     let unread = fixture
@@ -101,7 +100,7 @@ async fn a_backlog_beyond_the_limit_reaches_its_agent_over_several_deliveries() 
             for n in 0..50 {
                 let text = format!("{n}{}", "\t".repeat(500));
                 let alert = NewAlert::shoal(AlertKind::Message, Default::default(), text);
-                alerts::insert(tx, Some(&id), &alert, true, false)?;
+                alerts::insert(tx, Some(&id), &alert, false)?;
             }
             Ok(())
         })
@@ -143,7 +142,7 @@ async fn a_delivery_of_an_alert_whose_number_another_took_since_reads_neither() 
     let number = (fixture.agents.store)
         .write(move |tx| {
             let alert = NewAlert::shoal(AlertKind::Message, Default::default(), "newer".into());
-            alerts::insert(tx, Some(&id), &alert, true, false)
+            alerts::insert(tx, Some(&id), &alert, false)
         })
         .await
         .unwrap();
@@ -244,14 +243,12 @@ async fn waking_unread_tells_shoals_notices_from_alerts_to_answer() {
         )
         .await
         .unwrap();
-    let next_turn = Delivery::NextTurn;
     (fixture.agents)
-        .queue_agent_message_delivered(
+        .queue_agent_message(
             &*fixture.daemon,
             &workspace.id,
             AlertKind::Message,
             "Later".into(),
-            next_turn,
         )
         .await
         .unwrap();
@@ -381,13 +378,22 @@ async fn only_an_unread_alert_the_user_sent_makes_a_restore_theirs() {
         .unwrap();
     assert!(!from_user().await, "Shoal's alert is not the user's");
 
-    let users = NewAlert {
+    let users = |text: &str| NewAlert {
         sender: shoal_protocol::alerts::Sender::User,
-        ..NewAlert::shoal(AlertKind::Message, alerts::About::default(), "Go on".into())
+        ..NewAlert::shoal(AlertKind::Message, alerts::About::default(), text.into())
     };
     (fixture.agents)
-        .queue_alert(&*fixture.daemon, &workspace.id, users, false)
+        .queue_alert(&*fixture.daemon, &workspace.id, users("Later"), false)
         .await
         .unwrap();
-    assert!(from_user().await, "the user's alert waits unread");
+    assert!(
+        !from_user().await,
+        "the user's alert that waits wakes nothing"
+    );
+    let waking = users("Go on").waking(true);
+    (fixture.agents)
+        .queue_alert(&*fixture.daemon, &workspace.id, waking, false)
+        .await
+        .unwrap();
+    assert!(from_user().await, "the user's waking alert waits unread");
 }

@@ -107,7 +107,6 @@ pub(super) struct Placed<'a> {
     pub id: i64,
     pub seq: i64,
     pub recipient: Option<&'a SpaceId>,
-    pub wakes: bool,
     pub for_user: bool,
 }
 
@@ -122,7 +121,8 @@ impl Kept {
             recipient_id: SpaceId::or_root(placed.recipient),
             space_id: alert.about.id.clone(),
             read: false,
-            wakes: placed.wakes,
+            // The user has no turn to start.
+            wakes: alert.wakes && placed.recipient.is_some(),
             for_user: placed.for_user,
             in_chat: false,
             kind: alert.kind,
@@ -234,6 +234,7 @@ impl Kept {
             attachments: self.attachments,
             relayed: relayed::sent(&self.relayed_files),
             delivery: None,
+            wakes: self.wakes,
         }
     }
 }
@@ -251,7 +252,6 @@ impl Kept {
             id,
             seq: id,
             recipient: Some(&recipient),
-            wakes: false,
             for_user: false,
         };
         Self {

@@ -56,6 +56,7 @@ pub struct Event<'a> {
     pub message: String,
     pub agent: Option<String>,
     pub files: &'a [SentFile],
+    pub wakes: bool,
     pub delivery: DeliveryId,
 }
 
@@ -108,6 +109,7 @@ impl Hub {
                 kind,
                 message,
                 files: Vec::new(),
+                wakes: kind.wakes(),
             },
             delivery: DeliveryId::generate(),
         };
@@ -193,16 +195,12 @@ impl Hub {
                 return self.send_told(daemon, told).await;
             }
         };
-        let kind = told.record.kind();
         let (agent, user) = told.record.texts();
         // Space 0's alert is the user's, who reads a thread's post as its
         // notice rather than as the commands that answer it.
         let text = if party.is_root() { user } else { agent };
-        let about = (told.about.as_ref()).map_or_else(About::default, |about| {
-            About::space(&about.name, &about.space)
-        });
         let files = self.files_here(daemon, told.record.files()).await?;
-        let alert = told_alert(kind, about, text, files, told.delivery);
+        let alert = told_alert(&told, text, files);
         let took = (daemon.messages().alert(&party, alert, told.for_user)).await?;
         anyhow::ensure!(
             took || told.about.is_some(),
@@ -213,13 +211,9 @@ impl Hub {
     }
 
     async fn deliver_exact(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {
-        let kind = told.record.kind();
         let (agent, _) = told.record.texts();
-        let about = (told.about.as_ref()).map_or_else(About::default, |about| {
-            About::space(&about.name, &about.space)
-        });
         let files = self.files_here(daemon, told.record.files()).await?;
-        let alert = told_alert(kind, about, agent, files, told.delivery);
+        let alert = told_alert(&told, agent, files);
         (daemon.messages().alert(&told.above, alert, told.for_user))
             .await
             .map(drop)
@@ -273,21 +267,21 @@ impl Hub {
     }
 }
 
-fn told_alert(
-    kind: AlertKind,
-    about: About,
-    message: String,
-    files: Vec<SentFile>,
-    delivery: DeliveryId,
-) -> NewAlert {
+/// The alert `told` makes, saying `message` with `files` this machine
+/// keeps or names, which wakes its recipient as the sender said.
+fn told_alert(told: &Told, message: String, files: Vec<SentFile>) -> NewAlert {
+    let kind = told.record.kind();
+    let about = (told.about.as_ref()).map_or_else(About::default, |about| {
+        About::space(&about.name, &about.space)
+    });
     let sender = match kind {
         AlertKind::Message if about.id.is_some() => Sender::Space,
         _ => Sender::Shoal,
     };
     let alert = NewAlert {
         sender,
-        delivery: Some(delivery),
-        ..NewAlert::shoal(kind, about, message)
+        delivery: Some(told.delivery.clone()),
+        ..NewAlert::shoal(kind, about, message).waking(told.record.wakes())
     };
     alert.with_files(&files)
 }
@@ -319,6 +313,7 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
                 kind: event.kind,
                 message: event.message,
                 files,
+                wakes: event.wakes,
             },
         },
         delivery: event.delivery,

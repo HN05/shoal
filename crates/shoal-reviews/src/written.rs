@@ -217,7 +217,7 @@ async fn tell_reviewer_cancelled(daemon: &dyn Daemon, review: &Review, reviewer:
     let id = review.id;
     let told = daemon
         .messages()
-        .message(reviewer, AlertKind::Message, stop);
+        .message(reviewer, AlertKind::ReviewCancelled, stop);
     if let Err(error) = told.await {
         log!("telling the reviewer of review {id}: {error:#}");
     }

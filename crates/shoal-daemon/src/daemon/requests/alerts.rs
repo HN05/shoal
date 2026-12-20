@@ -8,7 +8,7 @@ use tokio::net::UnixStream;
 
 use super::super::{
     Manager,
-    alerts::users_alerts,
+    alerts::{Outgoing, users_alerts},
     answer::{Answer, OperationGuard},
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
@@ -66,6 +66,7 @@ pub(super) async fn handle(
             written_in,
             message,
             attachments,
+            wake,
         } => {
             // A message the user sends an agent is a prompt they submit, to
             // each agent it reaches.
@@ -85,15 +86,15 @@ pub(super) async fn handle(
                     .record_broadcast_influence(&**manager, &acting, repository.as_ref())
                     .await?;
             }
-            let sent = (manager.coordination.send_alert(
-                &**manager,
-                &acting,
-                to,
+            let outgoing = Outgoing {
                 message,
+                written_in,
                 attachments,
-                &written_in,
-            ))
-            .await?;
+                wake,
+            };
+            let sent = (manager.coordination)
+                .send_alert(&**manager, &acting, to, outgoing)
+                .await?;
             if broadcast.is_some() {
                 manager
                     .agents
@@ -102,10 +103,14 @@ pub(super) async fn handle(
             }
             Body::Sent(sent)
         }
-        AlertMethod::AlertInChat { to, attachments } => Body::ChatMarked(
+        AlertMethod::AlertInChat {
+            to,
+            attachments,
+            wake,
+        } => Body::ChatMarked(
             manager
                 .spaces
-                .mark_chat_alert(&**manager, caller, to, attachments)
+                .mark_chat_alert(&**manager, caller, to, attachments, wake)
                 .await?,
         ),
         AlertMethod::WithdrawAlert {

@@ -15,6 +15,7 @@ fn message(to: AlertTarget) -> Operation {
         message: "Look again at the cache".into(),
         attachments: Vec::new(),
         written_in: WrittenIn::HERE,
+        wake: false,
     })
 }
 

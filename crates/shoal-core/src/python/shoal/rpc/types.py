@@ -155,6 +155,8 @@ class AlertKind(str, enum.Enum):
     COMMAND_RUNS_LONG = "command_runs_long"
     UNMERGE_ENDED = "unmerge_ended"
     MERGE_ENDED = "merge_ended"
+    REVIEW_REQUESTED = "review_requested"
+    REVIEW_CANCELLED = "review_cancelled"
 
 
 class Allowed(str, enum.Enum):

@@ -42,6 +42,7 @@ fn each_request_that_writes_a_text_gives_it_with_where_it_was_written() {
         written_in: here.clone(),
         message: "Rebase onto [[pr42]]".into(),
         attachments: Vec::new(),
+        wake: false,
     });
     assert_eq!(written(opened), Some(("See [[pr42]]".into(), here.clone())));
     let own = WrittenIn::HERE;
@@ -71,6 +72,7 @@ fn a_text_names_the_space_its_writer_acts_as() {
         written_in: WrittenIn::HERE,
         message: "Rebase onto [[pr42]]".into(),
         attachments: Vec::new(),
+        wake: false,
     });
     let written = written_text(&mut sent).unwrap();
     assert_eq!(written.from, Some(&from));

@@ -1,5 +1,5 @@
 use super::*;
-use shoal_protocol::references::WrittenIn;
+use crate::alerts::Outgoing;
 use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
 use crate::{scope::Caller, stand_in::Fixture};
@@ -204,9 +204,7 @@ async fn a_space_s_log_names_each_alert_it_sent_up_or_down() {
             &*fixture.daemon,
             &caller,
             to,
-            text.into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            Outgoing::text(text.into()),
         );
         sent.await.unwrap().alerts
     };
@@ -218,6 +216,37 @@ async fn a_space_s_log_names_each_alert_it_sent_up_or_down() {
     let up = send(Some(&child.id), AlertTarget::Up, "Done").await;
     assert_eq!(logged_alerts(&fixture, &parent.id).await, [down]);
     assert_eq!(logged_alerts(&fixture, &child.id).await, [up]);
+}
+
+#[tokio::test]
+async fn a_sent_alert_wakes_its_recipient_only_when_its_sender_says_so() {
+    use shoal_protocol::protocol::AlertTarget;
+    let fixture = Fixture::new().await;
+    let parent = fixture.workspace("parent", None).await;
+    let child = fixture.workspace("child", Some(&parent.id)).await;
+    let caller = Caller::of_space(parent.id.clone());
+    for (text, wake) in [("Network is back", false), ("Stop the dev server", true)] {
+        let to = AlertTarget::Space {
+            space: SpaceSelector::id(&child.id),
+        };
+        let outgoing = Outgoing {
+            wake,
+            ..Outgoing::text(text.into())
+        };
+        let sent = fixture
+            .coordination
+            .send_alert(&*fixture.daemon, &caller, to, outgoing);
+        sent.await.unwrap();
+    }
+    let state = fixture.store().state();
+    let kept = shoal_daemon_base::alerts::of_recipient(&state, Some(&child.id));
+    let wakes: Vec<_> = (kept.iter())
+        .map(|kept| (kept.message(), kept.wakes))
+        .collect();
+    assert_eq!(
+        wakes,
+        [("Network is back", false), ("Stop the dev server", true)]
+    );
 }
 
 struct LeftMeanwhile(Box<dyn crate::daemon::Messages>);
@@ -268,14 +297,7 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
     let to = AlertTarget::Space {
         space: space.clone(),
     };
-    let sent = coordination.send_alert(
-        daemon,
-        Caller::root(),
-        to,
-        "listed".into(),
-        Vec::new(),
-        &WrittenIn::HERE,
-    );
+    let sent = coordination.send_alert(daemon, Caller::root(), to, Outgoing::text("listed".into()));
     sent.await.unwrap();
     let to = AlertsFor::Space { space };
     let listed = coordination

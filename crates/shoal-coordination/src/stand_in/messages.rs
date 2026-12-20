@@ -16,9 +16,9 @@ impl Messages for Recorded {
     ) -> BoxFuture<'a, Result<i64>> {
         let id = id.clone();
         Box::pin(
-            self.0.store.write(move |tx| {
-                shoal_daemon_base::alerts::insert(tx, Some(&id), &alert, true, false)
-            }),
+            self.0
+                .store
+                .write(move |tx| shoal_daemon_base::alerts::insert(tx, Some(&id), &alert, false)),
         )
     }
 
@@ -34,9 +34,7 @@ impl Messages for Recorded {
                 return Ok(None);
             }
             let recipient = id.clone().unless_root();
-            let wakes = recipient.is_some();
-            shoal_daemon_base::alerts::insert(tx, recipient.as_ref(), &alert, wakes, for_user)
-                .map(Some)
+            shoal_daemon_base::alerts::insert(tx, recipient.as_ref(), &alert, for_user).map(Some)
         }))
     }
 

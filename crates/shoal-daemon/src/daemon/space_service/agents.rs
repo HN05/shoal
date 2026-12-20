@@ -29,7 +29,6 @@ use crate::daemon::{
     alerts::AlertKind,
     scope::{Caller, Need, Reading, confine_target},
 };
-use shoal_agents::messages::Delivery;
 use shoal_daemon_base::blockers::Readiness;
 use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};
@@ -481,21 +480,6 @@ impl shoal_spaces::daemon::Places for Manager {
 }
 
 impl shoal_spaces::daemon::Messages for Manager {
-    fn queue_agent_message_next_turn<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.queue_agent_message_delivered(
-            self,
-            id,
-            kind,
-            message,
-            Delivery::NextTurn,
-        ))
-    }
-
     fn queue_alert<'a>(
         &'a self,
         id: &'a SpaceId,

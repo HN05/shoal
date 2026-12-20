@@ -23,7 +23,7 @@ fn ids(tx: &Write<'_>) -> Vec<i64> {
 
 fn withdrawn(tx: &Write<'_>) {
     let alert = NewAlert::shoal(AlertKind::Message, About::default(), "hi".into());
-    let id = shoal_daemon_base::alerts::insert(tx, None, &alert, false, false).unwrap();
+    let id = shoal_daemon_base::alerts::insert(tx, None, &alert, false).unwrap();
     shoal_daemon_base::alerts::delete(tx, [id]);
 }
 

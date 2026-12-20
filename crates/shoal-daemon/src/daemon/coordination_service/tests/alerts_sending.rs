@@ -56,9 +56,12 @@ async fn send(manager: &Manager, from: Option<&Workspace>, to: &Workspace, text:
         manager,
         &caller,
         to,
-        text.into(),
-        Vec::new(),
-        &WrittenIn::HERE,
+        crate::daemon::alerts::Outgoing {
+            message: text.into(),
+            written_in: WrittenIn::HERE,
+            attachments: Vec::new(),
+            wake: false,
+        },
     );
     sent.await.unwrap().alerts[0]
 }
@@ -258,9 +261,10 @@ async fn files_alone_go_up_as_an_alert_and_text_alone_must_not_be_empty() {
             &*manager,
             &as_child,
             AlertTarget::Up,
-            String::new(),
-            attachments,
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing {
+                attachments,
+                ..crate::daemon::alerts::Outgoing::text(String::new())
+            },
         )
     };
     assert!(up(Vec::new()).await.is_err());

@@ -105,13 +105,14 @@ pub async fn clear(daemon: &impl Daemon) -> Result<Cleared> {
 }
 
 /// Send `message`, written where `written_in` says, to `to`, acting as the
-/// space `from`.
+/// space `from`, starting its recipients' next turn when it `wake`s.
 pub fn send(
     to: AlertTarget,
     from: Option<SpaceSelector>,
     written_in: WrittenIn,
     message: String,
     attachments: Vec<NewFile>,
+    wake: bool,
 ) -> Prepared<Sent> {
     Prepared::new(AlertMethod::SendAlert {
         to,
@@ -119,11 +120,20 @@ pub fn send(
         written_in,
         message,
         attachments,
+        wake,
     })
 }
 
-pub fn send_in_chat(to: AlertTarget, attachments: Vec<NewFile>) -> Prepared<ChatMarked> {
-    Prepared::new(AlertMethod::AlertInChat { to, attachments })
+pub fn send_in_chat(
+    to: AlertTarget,
+    attachments: Vec<NewFile>,
+    wake: bool,
+) -> Prepared<ChatMarked> {
+    Prepared::new(AlertMethod::AlertInChat {
+        to,
+        attachments,
+        wake,
+    })
 }
 
 pub async fn withdraw(

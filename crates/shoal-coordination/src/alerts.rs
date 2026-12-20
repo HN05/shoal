@@ -17,7 +17,7 @@ mod sending;
 
 pub use reading::users_alerts;
 pub use routing::{Reader, Recipients, Route};
-pub use sending::sent_alert;
+pub use sending::{Outgoing, sent_alert};
 pub use sending::{recipient, send_with_files};
 
 /// The machine a space moved to places its alerts in an order of its own. The

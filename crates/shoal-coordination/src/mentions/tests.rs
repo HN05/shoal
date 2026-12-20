@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::alerts::Outgoing;
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
@@ -150,9 +151,7 @@ async fn an_alert_sent_down_keeps_what_its_text_references() {
         &*tree.fixture.daemon,
         &parent,
         to,
-        "Rebase onto [[pr42]]".into(),
-        Vec::new(),
-        &WrittenIn::HERE,
+        Outgoing::text("Rebase onto [[pr42]]".into()),
     );
     sent.await.unwrap();
     assert_eq!(references_of(&tree.fixture, &tree.child.id), [1]);

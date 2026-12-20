@@ -599,6 +599,7 @@ fn an_idle_codex_with_updates_is_prompted_in_its_zmx_session() {
         "Rebase onto main",
         "--space",
         &fixture.id("prompted"),
+        "--wake",
     ]);
     let home = fixture.root.path();
     // Codex's Stop hook reports the finished turn; it then waits, with a

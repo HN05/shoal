@@ -35,9 +35,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
                     &*manager,
                     &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
                     crate::protocol::AlertTarget::Up,
-                    invalid.into(),
-                    Vec::new(),
-                    &WrittenIn::HERE,
+                    crate::daemon::alerts::Outgoing::text(invalid.into()),
                 )
                 .await
                 .is_err(),
@@ -51,9 +49,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
                 &*manager,
                 &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
                 crate::protocol::AlertTarget::Up,
-                "PR #12 is ready to merge".into(),
-                Vec::new(),
-                &WrittenIn::HERE,
+                crate::daemon::alerts::Outgoing::text("PR #12 is ready to merge".into()),
             )
             .await
             .unwrap();
@@ -87,6 +83,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
             message: "hello".into(),
             attachments: Vec::new(),
             written_in: WrittenIn::HERE,
+            wake: false,
         },
         AlertMethod::WithdrawAlert {
             id: 1,
@@ -143,9 +140,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
                 &*manager,
                 &crate::daemon::test_support::caller_in(&SpaceSelector::id(&sender.id)),
                 crate::protocol::AlertTarget::Up,
-                message.into(),
-                Vec::new(),
-                &WrittenIn::HERE,
+                crate::daemon::alerts::Outgoing::text(message.into()),
             )
             .await
             .unwrap()
@@ -247,9 +242,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             &*manager,
             &crate::daemon::test_support::caller_in(&SpaceSelector::id(&successor.id)),
             crate::protocol::AlertTarget::Up,
-            "PR #14 is ready to merge".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing::text("PR #14 is ready to merge".into()),
         )
         .await
         .unwrap()
@@ -383,9 +376,12 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
                 &*manager,
                 &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
                 crate::protocol::AlertTarget::Up,
-                "Which layout?".into(),
-                attach(),
-                &WrittenIn::HERE,
+                crate::daemon::alerts::Outgoing {
+                    message: "Which layout?".into(),
+                    written_in: WrittenIn::HERE,
+                    attachments: attach(),
+                    wake: false,
+                },
             )
             .await
             .unwrap();
@@ -448,9 +444,12 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
             &*manager,
             &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
-            "Done".into(),
-            attach(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing {
+                message: "Done".into(),
+                written_in: WrittenIn::HERE,
+                attachments: attach(),
+                wake: false,
+            },
         )
         .await
         .unwrap();
@@ -516,9 +515,12 @@ async fn a_message_to_the_user_sends_a_limited_number_of_files() {
             &*manager,
             &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
             crate::protocol::AlertTarget::Up,
-            "Look".into(),
-            files,
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing {
+                message: "Look".into(),
+                written_in: WrittenIn::HERE,
+                attachments: files,
+                wake: false,
+            },
         )
         .await;
     assert!(sent.is_err());

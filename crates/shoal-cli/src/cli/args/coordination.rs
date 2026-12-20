@@ -87,6 +87,11 @@ pub struct SendArgs {
     /// repeat for more.
     #[arg(long = "attach", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
     pub attach: Vec<String>,
+    /// Start the recipient's next turn now, such as for a request it must
+    /// act on. Without it, an alert waits for the recipient's next
+    /// activity. A post always wakes its thread's other side.
+    #[arg(long)]
+    pub wake: bool,
     /// Space, a workspace or chat, whose agent receives it.
     #[arg(short = 's', long, conflicts_with_all = ["all", "repository", "PostArgs"])]
     pub space: Option<SpaceArg>,

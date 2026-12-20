@@ -352,9 +352,12 @@ async fn a_subscription_carries_no_read_alert_the_view_keeps() {
             &*manager,
             Caller::root(),
             to,
-            "Rebase onto main".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing {
+                message: "Rebase onto main".into(),
+                written_in: WrittenIn::HERE,
+                attachments: Vec::new(),
+                wake: false,
+            },
         )
         .await
         .unwrap();

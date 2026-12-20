@@ -227,7 +227,7 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     let own = hub.own_member().await.unwrap();
     let told = json!({
         "above": "plan", "for_user": false, "delivery": "approved",
-        "record": {"alert": {"kind": "approval_decided", "message": "approved"}},
+        "record": {"alert": {"kind": "approval_decided", "message": "approved", "wakes": true}},
     });
     let call = Call::Tell {
         told: serde_json::from_value(told).unwrap(),

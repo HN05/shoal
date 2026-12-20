@@ -569,12 +569,12 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
         .queue_agent_message(
             &*manager,
             &workspace.id,
-            crate::daemon::alerts::AlertKind::Message,
+            crate::daemon::alerts::AlertKind::ThreadPosted,
             "A question from the coordinator".into(),
         )
         .await
         .unwrap();
-    assert!(due().await, "a message leaves it stopped");
+    assert!(due().await, "a post leaves it stopped");
     assert!(
         (manager.agents)
             .restore_alerted(&*manager, &workspace.id, &execution.plan.id)
@@ -643,7 +643,7 @@ async fn a_restored_blocked_agent_answers_its_waking_alert_before_it_stops_again
         .unwrap();
     let question = "A question from the coordinator".to_owned();
     (manager.agents)
-        .queue_agent_message(&*manager, &workspace.id, AlertKind::Message, question)
+        .queue_agent_message(&*manager, &workspace.id, AlertKind::ThreadPosted, question)
         .await
         .unwrap();
     (manager.agents)

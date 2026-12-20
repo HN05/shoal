@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::{Result, ensure};
 
-use super::{Delivery, Queued, RecordCopies, WakingUnread};
+use super::{Queued, RecordCopies, WakingUnread};
 use crate::daemon::Records;
 use shoal_daemon_base::{
     alerts::{self, Alert, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Sender, Unread},
@@ -19,7 +19,7 @@ use shoal_protocol::alerts::MarkedAlert;
 /// its ID, or that of an identical alert from the same sender about the
 /// same space that is still unread, which it does not repeat. An identical
 /// unread alert that does not wake the agent wakes it once queued again
-/// with [`Delivery::Wake`]. An alert that came by the same delivery from
+/// as one that wakes. An alert that came by the same delivery from
 /// another machine, read or not, stands for it while this machine keeps it.
 /// A workspace being removed takes none, since removal decides from the
 /// alerts it has. One that would leave more unread than its agent receives
@@ -29,14 +29,13 @@ pub(crate) fn insert(
     records: &dyn Records,
     space_id: &SpaceId,
     alert: &NewAlert,
-    delivery: Delivery,
     for_user: bool,
     copied: Option<&RecordCopies>,
 ) -> Result<Queued> {
     if let Some(id) = alerts::delivered(&tx.state(), alert) {
         return Ok(Queued { id, new: false });
     }
-    let queued = insert_new(tx, records, space_id, alert, delivery, for_user, copied)?;
+    let queued = insert_new(tx, records, space_id, alert, for_user, copied)?;
     alerts::record_delivery(tx, alert, queued.id);
     Ok(queued)
 }
@@ -47,14 +46,12 @@ fn insert_new(
     records: &dyn Records,
     space_id: &SpaceId,
     alert: &NewAlert,
-    delivery: Delivery,
     for_user: bool,
     copied: Option<&RecordCopies>,
 ) -> Result<Queued> {
     records
         .spaces()
         .ensure_takes_alerts(&tx.state(), space_id)?;
-    let wakes = delivery == Delivery::Wake;
     let pending = identical_unread(&tx.state(), space_id, alert);
     if let Some(copied) = copied {
         // An identical alert's copies may take new titles.
@@ -62,14 +59,14 @@ fn insert_new(
         ensure_fits(&tx.read(), space_id)?;
     }
     if let Some((id, woke)) = pending {
-        if woke || !wakes {
+        if woke || !alert.wakes {
             return Ok(Queued { id, new: false });
         }
         alerts::mark_waking(tx, id);
         return Ok(Queued { id, new: true });
     }
     ensure_room(&tx.state(), space_id)?;
-    let id = alerts::insert(tx, Some(space_id), alert, wakes, for_user)?;
+    let id = alerts::insert(tx, Some(space_id), alert, for_user)?;
     ensure_fits(&tx.read(), space_id)?;
     Ok(Queued { id, new: true })
 }

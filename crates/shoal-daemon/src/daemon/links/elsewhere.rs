@@ -47,6 +47,7 @@ impl Relay for Manager {
             message,
             agent: None,
             files: &[],
+            wakes: AlertKind::ItemActivity.wakes(),
             delivery,
         };
         Box::pin(self.hub.pass_up_now(self, above, event))

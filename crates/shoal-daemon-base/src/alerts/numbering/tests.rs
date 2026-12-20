@@ -29,7 +29,7 @@ async fn store() -> (tempfile::TempDir, crate::store::Store) {
 /// Record an alert for the user, returning its number.
 fn record(tx: &Write<'_>) -> Result<i64> {
     let alert = NewAlert::shoal(AlertKind::Message, About::default(), "hello".into());
-    insert(tx, None, &alert, false, false)
+    insert(tx, None, &alert, false)
 }
 
 fn waiting(tx: &Write<'_>) -> Vec<i64> {

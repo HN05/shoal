@@ -123,9 +123,15 @@ impl Sending<'_> {
             }
             Report::Alert(message) => {
                 let written_in = WrittenIn::PlainText;
-                crate::client::alerts::send(AlertTarget::Up, None, written_in, message, Vec::new())
-                    .send(paths)
-                    .await?;
+                let sent = crate::client::alerts::send(
+                    AlertTarget::Up,
+                    None,
+                    written_in,
+                    message,
+                    Vec::new(),
+                    false,
+                );
+                sent.send(paths).await?;
             }
         }
         Ok(())

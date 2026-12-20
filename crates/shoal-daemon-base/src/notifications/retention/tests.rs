@@ -56,7 +56,7 @@ async fn record(notifications: &Notifications, space: Option<&str>, message: &st
                 ..About::default()
             };
             let alert = NewAlert::shoal(AlertKind::SpaceRemoved, about, message);
-            let id = crate::alerts::insert(db, None, &alert, false, false)?;
+            let id = crate::alerts::insert(db, None, &alert, false)?;
             let kept = crate::alerts::get(&db.state(), id).cloned().unwrap();
             let ago = Duration::from_secs((days * DAY) as u64);
             let created_at = UnixTime::now() - ago;

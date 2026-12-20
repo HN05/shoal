@@ -7,7 +7,9 @@ fn told(files: &[&str]) -> Told {
     serde_json::from_value(json!({
         "above": "coordinator", "about": {"space": "child", "name": "child"},
         "for_user": true, "delivery": "delivery-1",
-        "record": {"alert": {"kind": "workspace_done", "message": "child: done", "files": files}},
+        "record": {"alert": {
+            "kind": "workspace_done", "message": "child: done", "files": files, "wakes": true,
+        }},
     }))
     .unwrap()
 }
@@ -20,6 +22,7 @@ fn the_outbox_sends_in_the_order_events_came() {
         let mut event = told(&[]);
         event.record = ToldRecord::Alert {
             kind: AlertKind::SpaceDone,
+            wakes: AlertKind::SpaceDone.wakes(),
             message: message.into(),
             files: Vec::new(),
         };
@@ -43,6 +46,7 @@ async fn a_message_no_coordinator_takes_reaches_the_user_from_its_space() {
     let mut event = told(&[]);
     event.record = ToldRecord::Alert {
         kind: AlertKind::Message,
+        wakes: AlertKind::Message.wakes(),
         message: "from elsewhere".into(),
         files: Vec::new(),
     };
@@ -90,6 +94,7 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
     let mut event = told(&[]);
     event.record = ToldRecord::Alert {
         kind: AlertKind::Message,
+        wakes: AlertKind::Message.wakes(),
         message: "from here".into(),
         files: vec![
             file(7, "kept.md", json!({"machine": here})),
@@ -122,6 +127,7 @@ fn the_outbox_drops_an_event_another_release_kept_and_sends_the_next() {
         let mut event = told(&[]);
         event.record = ToldRecord::Alert {
             kind: AlertKind::SpaceDone,
+            wakes: AlertKind::SpaceDone.wakes(),
             message: message.into(),
             files: Vec::new(),
         };
@@ -170,4 +176,18 @@ pub(super) fn outgoing() -> Vec<Outgoing> {
         call: crate::kept_messages::kept_by(release, &call),
     };
     vec![outgoing(1, Some("0.26.1")), outgoing(2, None)]
+}
+
+#[test]
+fn a_relayed_alert_wakes_its_recipient_as_its_sender_said() {
+    for wakes in [false, true] {
+        let mut event = told(&[]);
+        event.record = ToldRecord::Alert {
+            kind: AlertKind::Message,
+            wakes,
+            message: "rebase".into(),
+            files: Vec::new(),
+        };
+        assert_eq!(told_alert(&event, "rebase".into(), Vec::new()).wakes, wakes);
+    }
 }

@@ -63,7 +63,7 @@ A trigger with `continue = true` keeps one space for each subject: the PR or
 issue its launch starts on. Its first firing for a subject starts a space as
 any run does. A later firing for that subject, while the space is live, sends
 the run's task to the space's agent as a message from you, as
-[`shoal send`](alerts.md) does. The message wakes an idle or asleep agent,
+[`shoal send --wake`](alerts.md#wake-the-recipient) does. The message wakes an idle or asleep agent,
 which keeps its session, and waits for a stopped one. The run is `continued`,
 and names the space.
 

@@ -189,6 +189,7 @@ async fn workspace_processes_read_their_own_messages_but_cannot_send() {
         message: "hello".into(),
         attachments: Vec::new(),
         written_in: WrittenIn::HERE,
+        wake: false,
     };
     assert!(
         scope::authorize(&manager, Some(&"scope".into()), &mut method)
@@ -433,6 +434,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
             message: "Rebase onto main".into(),
             attachments: Vec::new(),
             written_in: WrittenIn::HERE,
+            wake: false,
         };
         assert_eq!(
             scope::authorize(&manager, Some(&"scope".into()), &mut method)
@@ -1073,9 +1075,12 @@ async fn an_upward_alert_s_longer_titles_count_toward_its_coordinator_s_queue() 
             &*manager,
             &as_child,
             AlertTarget::Up,
-            "logs".into(),
-            files,
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing {
+                message: "logs".into(),
+                written_in: WrittenIn::HERE,
+                attachments: files,
+                wake: false,
+            },
         )
     };
     up(titled_files(&temp, "log")).await.unwrap();

@@ -57,6 +57,7 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
         body_file,
         in_chat,
         attach,
+        wake,
         space,
         by_item,
         all,
@@ -69,6 +70,7 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
         in_chat,
         attached: !attach.is_empty(),
         recipients: space.is_some() || all || repository.is_some(),
+        wake,
     };
     // Before a picker asks which space an issue or PR selects.
     let sending = send::sending(args, &post, given)?;
@@ -79,9 +81,10 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
     };
     match sending {
         send::Sending::Alert(message) => {
-            send::send(&ctx, recipients, message, body_file, attach).await
+            let text = send::Text { message, body_file };
+            send::send(&ctx, recipients, text, attach, wake).await
         }
-        send::Sending::AlertInChat => send::send_in_chat(&ctx, recipients, attach).await,
+        send::Sending::AlertInChat => send::send_in_chat(&ctx, recipients, attach, wake).await,
         send::Sending::PostInChat(thread) => threads::post_in_chat(&ctx, thread).await,
         send::Sending::Comment { to, text } => {
             let body = BodyArgs {

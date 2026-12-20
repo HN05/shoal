@@ -131,9 +131,7 @@ async fn activity_reaches_a_chat_without_a_repository_only_from_below_it() {
             &*manager,
             &caller_in(&SpaceSelector::id(&below.id)),
             AlertTarget::Up,
-            "done".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing::text("done".into()),
         )
         .await
         .unwrap();
@@ -249,6 +247,7 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         message: "Rebase onto main".into(),
         attachments: Vec::new(),
         written_in: WrittenIn::HERE,
+        wake: false,
     };
     let token = manager.spaces.chat_scope(&master.id).await.unwrap();
     let mut method = message();

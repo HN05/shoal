@@ -35,7 +35,7 @@ use shoal_protocol::{
     space_names::SpaceName,
 };
 
-use super::{Manager, approvals, messages, scope::Caller, spaces, tree, workspace_files};
+use super::{Manager, approvals, scope::Caller, spaces, tree, workspace_files};
 use shoal_protocol::files::Attacher;
 
 pub(crate) use shoal_hub::{Elsewhere, Event, Incoming, Outgoing, Unanswered, numbering};
@@ -292,19 +292,6 @@ impl Messages for Manager {
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.agents.queue_agent_message(self, id, kind, message))
-    }
-
-    fn message_next_turn<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        let next_turn = messages::Delivery::NextTurn;
-        Box::pin(
-            self.agents
-                .queue_agent_message_delivered(self, id, kind, message, next_turn),
-        )
     }
 
     fn alert<'a>(

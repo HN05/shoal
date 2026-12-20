@@ -775,15 +775,6 @@ pub trait Places: Send + Sync {
 /// The alerts and Shoal's messages queued for the agents of spaces.
 #[interface]
 pub trait Messages: Send + Sync {
-    /// The message waits for the agent's next turn or update instead of
-    /// starting one.
-    fn queue_agent_message_next_turn<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>>;
-
     /// Queue `alert` for the agents of the space `id`; its ID.
     fn queue_alert<'a>(
         &'a self,
@@ -792,7 +783,8 @@ pub trait Messages: Send + Sync {
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>>;
 
-    /// Queue Shoal's `message` of `kind` for the agents of the space `id`.
+    /// Queue Shoal's `message` of `kind` for the agents of the space `id`,
+    /// waking them as `kind` does by default.
     fn queue_agent_message<'a>(
         &'a self,
         id: &'a SpaceId,

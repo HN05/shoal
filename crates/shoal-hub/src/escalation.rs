@@ -140,6 +140,7 @@ impl Hub {
                         kind: AlertKind::ThreadPosted,
                         message: thread.notice(),
                         files: Vec::new(),
+                        wakes: AlertKind::ThreadPosted.wakes(),
                     },
                     delivery: DeliveryId::generate(),
                 };

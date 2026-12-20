@@ -23,15 +23,6 @@ impl Messages for UserAlerts {
         Absent.message(id, kind, message)
     }
 
-    fn message_next_turn<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        Absent.message_next_turn(id, kind, message)
-    }
-
     fn alert<'a>(
         &'a self,
         id: &'a SpaceId,

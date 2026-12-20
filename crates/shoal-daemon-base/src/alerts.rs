@@ -98,6 +98,9 @@ pub struct NewAlert {
     /// The delivery from another machine it stands for, which queues it
     /// once however often that machine sends it.
     pub delivery: Option<DeliveryId>,
+    /// Whether it starts an idle agent's next turn, rather than waiting
+    /// for the agent's next activity.
+    pub wakes: bool,
 }
 
 impl NewAlert {
@@ -108,9 +111,11 @@ impl NewAlert {
         shoal_protocol::references::rendered_mentions(&self.message, &self.references)
     }
 
-    /// Shoal's alert of `kind` about `about`, without files.
+    /// Shoal's alert of `kind` about `about`, without files, which wakes
+    /// its recipient as its kind does by default.
     pub fn shoal(kind: AlertKind, about: About, message: String) -> Self {
         Self {
+            wakes: kind.wakes(),
             kind,
             sender: Sender::Shoal,
             about,
@@ -120,6 +125,12 @@ impl NewAlert {
             relayed: Vec::new(),
             delivery: None,
         }
+    }
+
+    /// The alert, waking its recipient as `wakes` says whatever its kind
+    /// does by default.
+    pub fn waking(self, wakes: bool) -> Self {
+        Self { wakes, ..self }
     }
 
     /// The alert with `files` attached: by path those this machine keeps,
@@ -211,7 +222,6 @@ pub fn insert(
     tx: &Write<'_>,
     recipient: Option<&SpaceId>,
     alert: &NewAlert,
-    wakes: bool,
     for_user: bool,
 ) -> Result<i64> {
     let number = numbering::next(tx)?;
@@ -220,7 +230,6 @@ pub fn insert(
         id,
         seq,
         recipient,
-        wakes,
         for_user,
     };
     record::put(tx, Kept::of(alert, placed));

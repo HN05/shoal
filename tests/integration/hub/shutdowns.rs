@@ -131,7 +131,8 @@ fn wait_for_laptop_offline(hub: &Base) {
 
 fn alert(machine: &Base, id: &str) {
     let to = json!({"space": {"space": id}});
-    let sent = machine.request(json!({"send_alert": {"to": to, "message": "Continue"}}));
+    let sent =
+        machine.request(json!({"send_alert": {"wake": true, "to": to, "message": "Continue"}}));
     assert_ne!(sent["type"], "error", "{sent}");
 }
 

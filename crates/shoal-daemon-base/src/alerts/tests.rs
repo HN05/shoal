@@ -43,7 +43,7 @@ async fn an_alert_keeps_its_copies_in_order_and_its_relayed_files_after_them() {
                 relayed: vec![relayed()],
                 ..attaching(&["/files/b.png", "/files/a.png"])
             };
-            let id = insert(tx, None, &alert, false, false)?;
+            let id = insert(tx, None, &alert, false)?;
             let state = tx.state();
             Ok((attachments(&state, id), shown(&tx.read(), every(&state))?))
         })
@@ -70,7 +70,7 @@ async fn an_alert_s_copies_and_deliveries_follow_its_new_number() {
                 delivery: Some(DeliveryId::from("desk:3")),
                 ..attaching(&["/files/a.png"])
             };
-            let id = insert(tx, None, &alert, false, false)?;
+            let id = insert(tx, None, &alert, false)?;
             record_delivery(tx, &alert, id);
             numbering::renumber(tx, id, 40);
             let state = tx.state();
@@ -92,7 +92,7 @@ async fn a_delivery_goes_with_the_alert_that_stands_for_it() {
     let recorded = alert.clone();
     store
         .write(move |tx| {
-            let id = insert(tx, None, &recorded, false, false)?;
+            let id = insert(tx, None, &recorded, false)?;
             record_delivery(tx, &recorded, id);
             Ok(())
         })
@@ -168,11 +168,11 @@ async fn forgetting_a_space_deletes_its_alerts_unless_the_user_or_a_restorable_s
             let [lead, work, gone] = ["lead", "work", "gone"].map(SpaceId::from);
             shoal_store::test_support::seeds::removal_record(tx, &gone, None);
             let alerts = [
-                insert(tx, Some(&lead), &sent_by("work"), false, false)?,
-                insert(tx, None, &sent_by("work"), false, true)?,
-                insert(tx, Some(&work), &attaching(&[]), false, false)?,
-                insert(tx, Some(&gone), &sent_by("work"), false, false)?,
-                insert(tx, Some(&lead), &sent_by("gone"), false, false)?,
+                insert(tx, Some(&lead), &sent_by("work"), false)?,
+                insert(tx, None, &sent_by("work"), true)?,
+                insert(tx, Some(&work), &attaching(&[]), false)?,
+                insert(tx, Some(&gone), &sent_by("work"), false)?,
+                insert(tx, Some(&lead), &sent_by("gone"), false)?,
             ];
             forget_space(tx, &work);
             let state = tx.state();
@@ -188,13 +188,7 @@ async fn an_alert_names_a_removed_recipient_by_its_id() {
     let (_temp, store) = store().await;
     let alerts = store
         .write(|tx| {
-            insert(
-                tx,
-                Some(&SpaceId::from("gone")),
-                &sent_by("work"),
-                false,
-                false,
-            )?;
+            insert(tx, Some(&SpaceId::from("gone")), &sent_by("work"), false)?;
             shown(&tx.read(), every(&tx.state()))
         })
         .await
@@ -243,8 +237,8 @@ async fn an_alert_reads_its_references_in_its_recipients_numbering() {
                     "See [[r1/pr42]]".into(),
                 )
             };
-            insert(tx, Some(&workspace.id), &alert, false, false)?;
-            insert(tx, None, &alert, false, false)?;
+            insert(tx, Some(&workspace.id), &alert, false)?;
+            insert(tx, None, &alert, false)?;
             shown(&tx.read(), every(&tx.state()))
         })
         .await

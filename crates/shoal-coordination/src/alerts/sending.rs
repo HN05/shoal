@@ -20,10 +20,33 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+/// A party's alert, which waits for its recipients' next activity unless
+/// it `wake`s.
+pub struct Outgoing {
+    pub message: String,
+    pub written_in: WrittenIn,
+    pub attachments: Vec<NewFile>,
+    pub wake: bool,
+}
+
+impl Outgoing {
+    /// `message` alone, written here, which waits for its recipients' next
+    /// activity.
+    pub fn text(message: String) -> Self {
+        Self {
+            message,
+            written_in: WrittenIn::HERE,
+            attachments: Vec::new(),
+            wake: false,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Said {
     message: String,
     mentions: Vec<Mention>,
+    wake: bool,
 }
 
 impl Said {
@@ -39,6 +62,7 @@ struct AlertElsewhere<'a> {
     machine: &'a Member,
     message: String,
     attachments: Vec<NewFile>,
+    wake: bool,
 }
 
 impl Coordination {
@@ -48,9 +72,14 @@ impl Coordination {
         caller: &Caller,
         written_in: &WrittenIn,
         message: String,
+        wake: bool,
     ) -> Result<Said> {
         let mentions = self.mentions(daemon, caller, written_in, &message).await?;
-        Ok(Said { message, mentions })
+        Ok(Said {
+            message,
+            mentions,
+            wake,
+        })
     }
 
     pub async fn send_alert(
@@ -58,24 +87,31 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         to: AlertTarget,
-        message: String,
-        attachments: Vec<NewFile>,
-        written_in: &WrittenIn,
+        outgoing: Outgoing,
     ) -> Result<Sent> {
+        let Outgoing {
+            message,
+            written_in,
+            attachments,
+            wake,
+        } = outgoing;
         match to {
             AlertTarget::Up => {
                 ensure!(
                     caller.has_space_above(),
                     "the user has no space above; name a space to send to"
                 );
-                (self.send_up(daemon, caller, message, attachments, written_in)).await
+                let said = self.said(daemon, caller, &written_in, message, wake);
+                self.send_up(daemon, caller, said.await?, attachments).await
             }
             AlertTarget::Space { space } => {
-                let said = self.said(daemon, caller, written_in, message).await?;
-                (self.send_space_said(daemon, caller, &space, said, attachments)).await
+                let said = self.said(daemon, caller, &written_in, message, wake);
+                (self.send_space_said(daemon, caller, &space, said.await?, attachments)).await
             }
             AlertTarget::All { repository } => {
-                let said = self.said(daemon, caller, written_in, message).await?;
+                let said = self
+                    .said(daemon, caller, &written_in, message, wake)
+                    .await?;
                 let route = Route::All {
                     caller,
                     repository: repository.as_ref(),
@@ -92,15 +128,18 @@ impl Coordination {
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        message: String,
+        said: Said,
         attachments: Vec<NewFile>,
-        written_in: &WrittenIn,
     ) -> Result<Sent> {
+        let Said {
+            message,
+            mentions,
+            wake,
+        } = said;
         if !message.is_empty() || attachments.is_empty() {
             crate::validate::message(&message)?;
         }
         shoal_protocol::files::check_sent(&attachments)?;
-        let mentions = self.mentions(daemon, caller, written_in, &message).await?;
         let space = daemon
             .spaces()
             .space(&SpaceSelector::id(&caller.space_id))
@@ -117,7 +156,7 @@ impl Coordination {
             |files| async move {
                 let alert = NewAlert {
                     references: mentions,
-                    ..sent_alert(about, message, &files)
+                    ..sent_alert(about, message, &files).waking(wake)
                 };
                 self.record_sent(daemon, alert).await
             },
@@ -127,6 +166,8 @@ impl Coordination {
         Ok(sent)
     }
 
+    /// Send `message` from `caller` to the agent of the space `selector`
+    /// names, waking it, as `shoal send --wake` does.
     pub async fn send_space_message(
         &self,
         daemon: &dyn Daemon,
@@ -135,7 +176,8 @@ impl Coordination {
         message: String,
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
-        let said = self.said(daemon, caller, &WrittenIn::HERE, message).await?;
+        let said = self.said(daemon, caller, &WrittenIn::HERE, message, true);
+        let said = said.await?;
         self.send_space_said(daemon, caller, selector, said, attachments)
             .await
     }
@@ -160,6 +202,7 @@ impl Coordination {
                 machine: &machine,
                 message: said.whole_text(),
                 attachments,
+                wake: said.wake,
             };
             return self.send_elsewhere(daemon, caller, alert).await;
         }
@@ -182,6 +225,7 @@ impl Coordination {
             written_in: WrittenIn::PlainText,
             message: alert.message,
             attachments: alert.attachments,
+            wake: alert.wake,
         });
         let answer = daemon
             .relay()
@@ -192,7 +236,8 @@ impl Coordination {
     /// An agent that does not run reads the message once it next runs, which
     /// the message does not cause, except for a restore waiting for an update.
     /// Identical unread alerts collapse, so sending again does not repeat it
-    /// to recipients that have not read it yet.
+    /// to recipients that have not read it yet. The message wakes each
+    /// agent, as `shoal send --wake` does.
     pub async fn send_all_message(
         &self,
         daemon: &dyn Daemon,
@@ -201,7 +246,8 @@ impl Coordination {
         message: String,
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
-        let said = self.said(daemon, caller, &WrittenIn::HERE, message).await?;
+        let said = self.said(daemon, caller, &WrittenIn::HERE, message, true);
+        let said = said.await?;
         let route = Route::All { caller, repository };
         self.send_down(daemon, caller, route, said, attachments, false)
             .await
@@ -260,6 +306,7 @@ impl Coordination {
         let alert = NewAlert {
             sender: sender.0,
             references: said.mentions,
+            wakes: said.wake,
             ..NewAlert::shoal(AlertKind::Message, sender.1.clone(), said.message)
         };
         if attachments.is_empty() {

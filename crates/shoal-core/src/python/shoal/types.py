@@ -8744,6 +8744,8 @@ AlertKind = Literal[
     "command_runs_long",
     "unmerge_ended",
     "merge_ended",
+    "review_requested",
+    "review_cancelled",
 ]
 Allowed = Literal["deny", "direct"]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]

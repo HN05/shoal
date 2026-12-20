@@ -292,6 +292,7 @@ pub struct PassedUp<'a> {
     /// thread's post does.
     pub agent: Option<String>,
     pub files: &'a [SentFile],
+    pub wakes: bool,
 }
 
 #[interface]

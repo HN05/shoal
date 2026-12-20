@@ -448,6 +448,7 @@ impl Relay for Manager {
             message: event.message,
             agent: event.agent,
             files: event.files,
+            wakes: event.wakes,
             delivery: shoal_ids::delivery_ids::DeliveryId::generate(),
         };
         Box::pin(self.hub.pass_up(self, above, event))

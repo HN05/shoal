@@ -257,6 +257,7 @@ impl Coordination {
             agent: Some(texts.agent),
             message: texts.user,
             files: &elsewhere.files,
+            wakes: texts.kind.wakes(),
         };
         let passed = Box::pin(daemon.relay().pass_up(elsewhere.to, event)).await;
         if let Err(error) = passed {

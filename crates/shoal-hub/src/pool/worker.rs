@@ -461,6 +461,7 @@ impl Hub {
                 kind: AlertKind::StartFailed,
                 message,
                 files: Vec::new(),
+                wakes: AlertKind::StartFailed.wakes(),
             },
             delivery: DeliveryId::generate(),
         };

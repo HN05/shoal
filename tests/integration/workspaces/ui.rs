@@ -1537,7 +1537,7 @@ esac
         printed(&cleared)
     );
     let asker_id = fixture.id("asker");
-    let sent = fixture.ok(&["send", "--space", &asker_id, "from the user"]);
+    let sent = fixture.ok(&["send", "--space", &asker_id, "from the user", "--wake"]);
     let id = sent["alerts"][0].to_string();
     for args in [
         format!(r#"env -u SHOAL_SCOPE_TOKEN "$0" alert withdraw {id} --space {asker_id}"#),

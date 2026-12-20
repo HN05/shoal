@@ -115,6 +115,7 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
             in_chat,
             attached: !attach.is_empty(),
             recipients: space.is_some() || all || repository.is_some(),
+            wake: false,
         };
         sending(args, &post, given)
     };

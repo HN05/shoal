@@ -1009,8 +1009,8 @@ the first lines of its input and result, and errors. It starts the restore an
 that has not started its session yet. A stopped agent stays stopped until
 `shoal resume`.
 
-Each line you type goes to the space as your message, as `shoal send --space`
-sends it, which reaches the agent as a prompt, as [updates](#updates) do.
+Each line you type goes to the space as your message, as
+`shoal send --space --wake` sends it, which reaches the agent as a prompt, as [updates](#updates) do.
 Ctrl-D detaches; the agent goes on. An attach from another machine
 shows the same conversation there, and shows it again after a lost link.
 

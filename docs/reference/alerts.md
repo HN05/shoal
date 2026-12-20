@@ -5,6 +5,7 @@ reach agents.
 
 ```sh
 shoal send "Tests pass"                       # Up: to your coordinator
+shoal send "Review pr42 now" --wake           # Start the recipient's next turn
 shoal send "Stop the dev server" --space S    # Down: to the agent of a space below
 shoal send --body-file plan.md --space S      # A file's text as one alert
 shoal send "Crash on launch" --attach shot.png  # Attach files; repeat --attach for more
@@ -35,6 +36,26 @@ Each alert records:
 - its `recipient`: a space by `number`, `id` and `name`, or none for the user;
 - the space that sent it or that it is about, as `space`, `space_id` and
   `number`.
+
+## Wake the recipient
+
+An alert either wakes its recipient's agent or waits for it. One that wakes
+starts an idle agent's next turn, and restores an agent Shoal stopped while it
+waits for an update. One that waits arrives with the agent's next activity:
+its next tool call or turn, whatever starts it.
+
+An alert you send waits, unless `--wake` says it wakes. Send `--wake` when the
+recipient must act before anything else would start its turn, such as a
+request to stop a server that holds a port. A [post](threads.md) always wakes
+its thread's other side, so a post takes no `--wake`.
+
+Each kind of Shoal's alert wakes or waits as its kind says. Answers, approval
+decisions, reviews, idle wakes, finished commands and failures wake. Machine
+load, caches and build output Shoal emptied or reset, an ignored config file,
+blockers that moved, a reparented space, a lease taken back, an ended read,
+renumbered alerts and spaces, and an unsent in-chat message wait. A load
+warning that names a remedy the agent applies in its own worktree wakes it,
+and so does a notice of blockers that went away.
 
 ## Send up
 
@@ -73,7 +94,8 @@ A space without an agent, such as one whose stopped agent
 `shoal restore --discard-agent` discarded, gets nothing. An agent that runs
 connected receives the alert now, and any other once it next runs. The alert
 starts none of them. The exception is an idle agent Shoal stopped whose restore waits for
-an update: an alert to its space alone starts it.
+an update: an alert to its space alone starts it, when it
+[wakes](#wake-the-recipient).
 
 A space may refuse the alert, such as one whose unread alerts are full or that
 is being removed. The command lists it under `refused` with the reason, the
@@ -134,8 +156,8 @@ space's agent hears of the new number while the alert is unread.
 agent writes the alert in its conversation, where the user reads it as written,
 and it still reaches its recipients. It takes no text and no `--body-file`.
 
-`--in-chat` takes `--space`, `--all`, `--repo` and `--attach` as a plain alert
-does. The command resolves and checks them at once. It prints whom the alert
+`--in-chat` takes `--space`, `--all`, `--repo`, `--attach` and `--wake` as a
+plain alert does. The command resolves and checks them at once. It prints whom the alert
 goes to, as `mark` with `--json`. A turn has one mark, a post's or an alert's,
 as [threads](threads.md) says, so the command also prints the mark it
 replaced, as `replaced`. An alert's `to` has a `kind`:
@@ -182,7 +204,8 @@ user what the user would otherwise miss:
   rule that repeats Shoal's guidance.
 
 It sends a space's agent answers, approval decisions, reviews, idle wakes and
-machine load.
+machine load. [Wake the recipient](#wake-the-recipient) says which of them
+start the agent's next turn.
 
 An event about a space with a coordinating agent goes to that agent instead of
 the user. Shoal records no alert for `shoal run` commands or for a `shoal rm`
@@ -329,7 +352,9 @@ tool call or prompt, the hook gives it as additional context:
   [`shoal run`](run.md#waiting-for-memory), at most once an hour per space.
 
 A delivery through the hook replaces a running watch in the workspace, which
-ends with `superseded: true`. A subagent's tool call, which the hook input
+ends with `superseded: true`. A watch ends early for an alert that
+[wakes](#wake-the-recipient), and delivers those that wait with its next
+updates. A subagent's tool call, which the hook input
 names as a subagent's, delivers nothing.
 
 On a [wake prompt](#wake-prompts), the hook leaves out the updates the prompt

@@ -45,6 +45,7 @@ use shoal_terminal::sessions;
 /// they read.
 #[cfg(feature = "test-support")]
 pub mod test_daemon {
+    pub use crate::daemon::alerts::Outgoing;
     pub use crate::daemon::approvals::ApprovalRequestExt;
     pub use crate::daemon::disk::Monitor as DiskMonitor;
     pub use crate::daemon::links::proposals::{link_item, link_space, store_issue_proposal};

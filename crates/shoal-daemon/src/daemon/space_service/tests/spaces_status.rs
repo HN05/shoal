@@ -1,5 +1,4 @@
 use crate::daemon::notifications::AlertKind;
-use shoal_protocol::references::WrittenIn;
 use shoal_protocol::status::{SpaceDetail, SpaceStatus};
 
 #[tokio::test]
@@ -59,9 +58,7 @@ async fn status_counts_only_the_spaces_own_unread_notifications() {
             &*manager,
             &crate::daemon::test_support::caller_in(&manager.named("planning").await),
             crate::protocol::AlertTarget::Up,
-            "chat".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing::text("chat".into()),
         )
         .await
         .unwrap();

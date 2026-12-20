@@ -101,7 +101,8 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             let to = AlertTarget::Space {
                 space: SpaceSelector::from(space),
             };
-            alerts::send(to, None, WrittenIn::HERE, text, Vec::new())
+            // The user's message, which the agent answers at once.
+            alerts::send(to, None, WrittenIn::HERE, text, Vec::new(), true)
                 .send(connector)
                 .await?;
         }

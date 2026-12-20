@@ -173,6 +173,7 @@ impl Coordination {
             message: alert.whole_message(),
             agent: None,
             files: &files,
+            wakes: alert.wakes,
         };
         // Boxed: on the hub, an event for its own machine's space comes back
         // here when no space there takes it.

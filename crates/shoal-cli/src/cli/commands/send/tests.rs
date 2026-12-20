@@ -47,6 +47,7 @@ fn sent_to(args: &[&str], attached: bool, recipients: bool) -> Result<Sending> {
         in_chat: false,
         attached,
         recipients,
+        wake: false,
     };
     let args = args.iter().map(|arg| (*arg).to_owned()).collect();
     sending(args, &PostArgs::default(), given)
@@ -102,10 +103,33 @@ fn comments_refuse_what_only_alerts_and_shoal_threads_take() {
         in_chat: false,
         attached: false,
         recipients: false,
+        wake: false,
     };
     let args = vec!["pr42".to_owned(), "Which?".to_owned()];
     let Err(error) = sending(args, &options, given) else {
         panic!("a choice on a PR comment was not refused");
     };
     assert!(error.to_string().contains("only a Shoal thread"), "{error}");
+}
+
+#[test]
+fn only_an_alert_takes_wake() {
+    let waking = |args: &[&str]| {
+        let given = Given {
+            body_file: false,
+            in_chat: false,
+            attached: false,
+            recipients: false,
+            wake: true,
+        };
+        let args = args.iter().map(|arg| (*arg).to_owned()).collect();
+        sending(args, &PostArgs::default(), given)
+    };
+    assert!(matches!(waking(&["Rebase"]).unwrap(), Sending::Alert(_)));
+    for refused in [&["t2", "Yes"][..], &["pr42", "Rebased"]] {
+        let Err(error) = waking(refused) else {
+            panic!("{refused:?} took --wake");
+        };
+        assert!(error.to_string().contains("--wake"), "{error}");
+    }
 }

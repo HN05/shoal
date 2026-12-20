@@ -86,6 +86,7 @@ async fn a_picker_is_offered_the_other_machines_spaces_a_request_reaches() {
             message: "Rebase onto main".into(),
             attachments,
             written_in: WrittenIn::HERE,
+            wake: false,
         })
     };
 

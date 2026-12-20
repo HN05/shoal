@@ -248,7 +248,7 @@ impl Reviews {
         }
         daemon
             .messages()
-            .message(space, AlertKind::Message, task)
+            .message(space, AlertKind::ReviewRequested, task)
             .await?;
         (self.store)
             .write(move |tx| {

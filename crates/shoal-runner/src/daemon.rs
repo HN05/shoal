@@ -134,7 +134,7 @@ pub trait Agents: Send + Sync {
 #[interface]
 pub trait Messages: Send + Sync {
     /// Wakes an idle or asleep agent, and waits for a stopped one to run, as
-    /// `shoal send --space` does.
+    /// `shoal send --wake` does.
     fn send_message<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, Result<()>>;
 }
 

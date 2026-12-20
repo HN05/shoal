@@ -194,9 +194,7 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
                 device: None,
             },
             shoal_protocol::protocol::AlertTarget::Up,
-            "Ready for review".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            shoal_daemon::test_daemon::Outgoing::text("Ready for review".into()),
         )
         .await
         .unwrap();

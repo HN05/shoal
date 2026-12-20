@@ -217,6 +217,7 @@ fn alert(message: String) -> ToldRecord {
         kind: AlertKind::IssueShared,
         message,
         files: Vec::new(),
+        wakes: AlertKind::IssueShared.wakes(),
     }
 }
 

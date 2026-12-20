@@ -12,9 +12,10 @@ use tokio::time::Instant;
 
 use crate::{
     Agents, config::overload::Overload, control::stop_order::agent_memory, daemon::Daemon, log,
-    messages::Delivery, shoal_dirs::Contents,
+    shoal_dirs::Contents,
 };
 use recipients::Candidate;
+use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Signal {
@@ -38,21 +39,22 @@ impl Warning {
         Self { holding, ..self }
     }
 
-    /// Its text for the agent of a space, which has a worktree as
-    /// `worktree` says, and how it reaches the agent while idle. A remedy
-    /// wakes the agent of a space with a worktree to act on it there;
-    /// otherwise the warning waits for the agent's next turn. One that
-    /// holds no queued entries is a heads-up that asks for nothing.
-    fn for_space(&self, worktree: bool) -> (String, Delivery) {
+    /// Its alert for the agent of a space, which has a worktree as
+    /// `worktree` says. A remedy wakes the agent of a space with a worktree
+    /// to act on it there; otherwise the warning waits for the agent's next
+    /// activity, as its kind does. One that holds no queued entries is a
+    /// heads-up that asks for nothing.
+    fn for_space(&self, worktree: bool) -> NewAlert {
         let load = match self.holding {
             0 => self.load.clone(),
             1 => format!("{} Shoal has delayed 1 queued entry.", self.load),
             holding => format!("{} Shoal has delayed {holding} queued entries.", self.load),
         };
+        let warning = |text| NewAlert::shoal(AlertKind::LoadWarning, About::default(), text);
         match (&self.remedy, self.holding) {
-            (Some(remedy), _) if worktree => (format!("{load} {remedy}"), Delivery::Wake),
-            (_, 0) => (format!("{load} {HEADS_UP}"), Delivery::NextTurn),
-            _ => (load, Delivery::NextTurn),
+            (Some(remedy), _) if worktree => warning(format!("{load} {remedy}")).waking(true),
+            (_, 0) => warning(format!("{load} {HEADS_UP}")),
+            _ => warning(load),
         }
     }
 }
@@ -93,17 +95,8 @@ impl Warnings {
             if self.sent.contains_key(&key) {
                 continue;
             }
-            let (message, delivery) = warning.for_space(worktree);
-            if let Err(error) = agents
-                .queue_agent_message_delivered(
-                    daemon,
-                    &key.0,
-                    shoal_daemon_base::alerts::AlertKind::LoadWarning,
-                    message,
-                    delivery,
-                )
-                .await
-            {
+            let alert = warning.for_space(worktree);
+            if let Err(error) = agents.queue_alert(daemon, &key.0, alert, false).await {
                 log!("pressure warning not queued: {error:#}");
             }
             self.sent.insert(key, now);

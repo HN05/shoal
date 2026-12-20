@@ -137,6 +137,14 @@ fn the_cleared_message_names_what_cleared_and_what_still_blocks() {
     assert!(text.contains(&format!("Still open:\n- PR {PR}")), "{text}");
     let message = cleared_message(&cleared, None);
     assert!(!message.contains("Still open"), "{message}");
+    assert!(
+        cleared_alert(&cleared, None).wakes,
+        "a cleared blocker wakes"
+    );
+    assert!(
+        !blockers_alert(message).wakes,
+        "a still-blocked notice waits"
+    );
 }
 
 #[test]

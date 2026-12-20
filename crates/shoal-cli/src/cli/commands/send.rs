@@ -51,6 +51,7 @@ pub(super) struct Given {
     pub in_chat: bool,
     pub attached: bool,
     pub recipients: bool,
+    pub wake: bool,
 }
 
 /// A thread's number with text posts in that thread, as does a single argument
@@ -64,6 +65,9 @@ pub(super) fn sending(args: Vec<String>, post: &PostArgs, given: Given) -> Resul
     if given.recipients && posts {
         bail!("a post goes to its thread's other side; --space, --all and --repo name an alert's");
     }
+    if given.wake && posts {
+        bail!("a post always wakes its thread's other side; --wake is an alert's");
+    }
     if let Sending::Comment { to, .. } = &sending {
         ensure!(
             !given.recipients,
@@ -72,6 +76,10 @@ pub(super) fn sending(args: Vec<String>, post: &PostArgs, given: Given) -> Resul
         ensure!(
             !post.given(),
             "a forge's conversation takes text and files; only a Shoal thread takes a post's other options"
+        );
+        ensure!(
+            !given.wake,
+            "a comment wakes no agent; --wake is an alert's"
         );
         if let ConversationArg::ItemPost { .. } = to {
             ensure!(
@@ -144,19 +152,25 @@ impl LeafCommand for SendArgs {
     type Output = Delivered;
 }
 
+/// An alert's text as given: on the command line or in a file.
+pub(super) struct Text {
+    pub message: Option<String>,
+    pub body_file: Option<PathBuf>,
+}
+
 pub(super) async fn send(
     ctx: &CommandContext<SendArgs>,
     recipients: Recipients,
-    message: Option<String>,
-    body_file: Option<PathBuf>,
+    text: Text,
     attach: Vec<String>,
+    wake: bool,
 ) -> Result<i32> {
-    let message = message_text(message, body_file, !attach.is_empty())?;
+    let message = message_text(text.message, text.body_file, !attach.is_empty())?;
     let attachments = attachments(&attach)?;
     let from = super::alerts::sending_space(ctx).await?;
     let to = target(ctx, recipients, &alerting()).await?;
     let written_in = WrittenIn::Here(ui::current_directory()?);
-    let sent = (alerts::send(to, from, written_in, message, attachments))
+    let sent = (alerts::send(to, from, written_in, message, attachments, wake))
         .send(&ctx.paths)
         .await?;
     show_sent(ctx, sent)
@@ -167,6 +181,7 @@ pub(super) async fn send_in_chat(
     ctx: &CommandContext<SendArgs>,
     recipients: Recipients,
     attach: Vec<String>,
+    wake: bool,
 ) -> Result<i32> {
     super::alerts::refuse_workspace_processes(ctx)?;
     // Only an agent's turn has a final message, so the user's terminal is
@@ -178,7 +193,7 @@ pub(super) async fn send_in_chat(
     let attachments = attachments(&attach)?;
     shoal_protocol::files::check_sent(&attachments)?;
     let to = target(ctx, recipients, &marking()).await?;
-    let marked = (alerts::send_in_chat(to, attachments))
+    let marked = (alerts::send_in_chat(to, attachments, wake))
         .send(&ctx.paths)
         .await?;
     in_chat::show(ctx, marked)
@@ -315,12 +330,13 @@ pub(super) fn alerting() -> Acting {
             WrittenIn::HERE,
             String::new(),
             Vec::new(),
+            false,
         )
     })
 }
 
 pub(super) fn marking() -> Acting {
-    Acting::request(|space| alerts::send_in_chat(AlertTarget::Space { space }, Vec::new()))
+    Acting::request(|space| alerts::send_in_chat(AlertTarget::Space { space }, Vec::new(), false))
 }
 
 #[cfg(test)]

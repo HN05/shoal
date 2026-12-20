@@ -53,6 +53,10 @@ pub enum AlertMethod {
         /// Files to send with it by absolute path, which the daemon copies.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<crate::files::NewFile>,
+        /// Whether it starts its recipients' next turn, rather than waiting
+        /// for their next activity.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake: bool,
     },
     /// The caller's agent sends its turn's final message as an alert to
     /// `to` once the turn ends, with copies of `attachments` made then;
@@ -61,6 +65,8 @@ pub enum AlertMethod {
         to: AlertTarget,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<crate::files::NewFile>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake: bool,
     },
     WithdrawAlert {
         id: i64,

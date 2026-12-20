@@ -8,7 +8,7 @@ use crate::{alerts::NewAlert, daemon::AlertRecords};
 
 impl AlertRecords for Recorded {
     fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Queued> {
-        let id = shoal_daemon_base::alerts::insert(tx, Some(id), alert, true, false)?;
+        let id = shoal_daemon_base::alerts::insert(tx, Some(id), alert, false)?;
         Ok(Queued { id, new: true })
     }
 }

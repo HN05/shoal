@@ -26,7 +26,8 @@ async fn queue(manager: &Manager, workspace: &Workspace, sender: Sender, text: &
     queue_about(manager, workspace, sender, About::default(), text).await;
 }
 
-/// Queue `text` from `sender`, about the space `about` names.
+/// Queue `text` from `sender`, about the space `about` names, to wake the
+/// agent.
 async fn queue_about(
     manager: &Manager,
     workspace: &Workspace,
@@ -36,7 +37,7 @@ async fn queue_about(
 ) {
     let alert = NewAlert {
         sender,
-        ..NewAlert::shoal(AlertKind::Message, about, text.into())
+        ..NewAlert::shoal(AlertKind::Message, about, text.into()).waking(true)
     };
     (manager.agents)
         .queue_alert(manager, &workspace.id, alert, false)

@@ -39,6 +39,26 @@ An alert sent up is one line, since it may reach the user's terminal
 notification. An alert sent down may span lines, because instructions to an
 agent often need several.
 
+### Whether an alert wakes
+
+Whether an alert starts its recipient's next turn is a property of the alert.
+Each alert kind declares a default in the closed set of kinds, so a new kind
+cannot leave it undecided. A kind that asks the agent to act or answers what
+it waits for wakes, such as an approval decided, a review finished or an idle
+wake. A kind that only informs waits, such as machine load, a cleanup Shoal
+did or an ignored config file. Shoal may decide otherwise for one alert, as
+for a load warning whose remedy the agent applies.
+
+An alert a party sends waits unless the sender wakes it. Most alerts between
+agents report progress that the recipient reads with its next activity; one
+that woke each time would cost a turn for nothing. A post always wakes its
+recipients, since it asks for a reply.
+
+An alert that waits arrives with the recipient's next activity. It still
+restores nothing, so an agent Shoal stopped stays stopped until something
+that wakes arrives. An identical unread alert that waits becomes one that
+wakes when it is sent again to wake.
+
 ### Shoal's alerts
 
 Shoal sends its own alerts, each naming the space it concerns. It tells the user

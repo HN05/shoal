@@ -24,7 +24,7 @@ use crate::{
     model::Space,
     repository::Selector,
     {
-        alerts::{Recipients, recipient},
+        alerts::{Outgoing, Recipients, recipient},
         notifications::Source,
         scope::{Caller, ScopedExecution},
     },
@@ -39,6 +39,8 @@ pub(crate) struct MarkedAlert {
     pub(super) attachments: Vec<NewFile>,
     /// Whom it reaches, as the mark showed them.
     pub(super) recipients: MarkedRecipients,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) wake: bool,
 }
 
 /// One line up to the coordinator or the user, lines down to agents, each
@@ -98,6 +100,7 @@ impl Spaces {
         caller: &Caller,
         to: AlertTarget,
         attachments: Vec<NewFile>,
+        wake: bool,
     ) -> Result<ChatMarked> {
         // Space 0, the root, has no chat.
         let own = (caller.space_id.clone().unless_root())
@@ -111,6 +114,7 @@ impl Spaces {
             to,
             attachments,
             recipients,
+            wake,
         };
         self.mark_turn(turn, Mark::Alert(alert)).await
     }
@@ -197,23 +201,23 @@ impl Spaces {
             mut to,
             attachments,
             recipients,
+            wake,
         } = alert;
         daemon
             .coordination()
             .scope_alert_target(daemon.coordination_daemon(), &caller, &mut to)
             .await?;
-        let (text, written_in) = marked_text(daemon, &caller, &to, message.as_deref()).await?;
+        let (message, written_in) = marked_text(daemon, &caller, &to, message.as_deref()).await?;
+        let outgoing = Outgoing {
+            message,
+            written_in,
+            attachments,
+            wake,
+        };
         let sent = held_as_sent(
             daemon
                 .coordination()
-                .send_alert(
-                    daemon.coordination_daemon(),
-                    &caller,
-                    to,
-                    text,
-                    attachments,
-                    &written_in,
-                )
+                .send_alert(daemon.coordination_daemon(), &caller, to, outgoing)
                 .await,
         )?;
         let here = recorded_here(&recipients, sent);

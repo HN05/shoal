@@ -73,6 +73,7 @@ fn a_users_text_reaches_another_machine_as_plain_text() {
         written_in: WrittenIn::Here(Some("/work/three".into())),
         message: "See r12/pr42 (Fix login, open)".into(),
         attachments: Vec::new(),
+        wake: false,
     });
     sent.leave_caller_machine();
     let Operation::Alert(AlertMethod::SendAlert { written_in, .. }) = sent else {

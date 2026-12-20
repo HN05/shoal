@@ -36,15 +36,6 @@ pub enum WakingUnread {
     Alerts,
 }
 
-/// How a queued alert reaches an idle agent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Delivery {
-    /// It starts the agent's next turn.
-    Wake,
-    /// It waits for the agent's next turn or update.
-    NextTurn,
-}
-
 /// An alert queued for a space's agent: its ID, and whether queueing it
 /// changed what the agent receives rather than finding it unread already.
 #[derive(Debug, Clone, Copy)]
@@ -84,15 +75,16 @@ pub fn queue_shoal_message(
 
 /// Queue `alert`, whose files another space's files already keep, for the
 /// agent of the space `id` in the caller's transaction, waking an idle
-/// agent, as [`Agents::queue_alert`] queues one. The caller's subsystem
-/// wakes the waits for alerts after committing, when it is `new`.
+/// agent when it wakes, as [`Agents::queue_alert`] queues one. The
+/// caller's subsystem wakes the waits for alerts after committing, when it
+/// is `new`.
 pub fn queue_in(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     alert: &NewAlert,
 ) -> Result<Queued> {
-    store::insert(tx, records, id, alert, Delivery::Wake, false, None)
+    store::insert(tx, records, id, alert, false, None)
 }
 
 impl Agents {
@@ -106,8 +98,7 @@ impl Agents {
         alert: NewAlert,
         record: Box<RecordCopies>,
     ) -> Result<i64> {
-        self.queue(daemon, id, alert, false, Delivery::Wake, Some(record))
-            .await
+        self.queue(daemon, id, alert, false, Some(record)).await
     }
 
     /// Queue `alert` for the agent of the space `id`, whose files another
@@ -123,8 +114,7 @@ impl Agents {
         alert: NewAlert,
         for_user: bool,
     ) -> Result<i64> {
-        self.queue(daemon, id, alert, for_user, Delivery::Wake, None)
-            .await
+        self.queue(daemon, id, alert, for_user, None).await
     }
 
     /// Queue `alert`, sent up, for the party `id`: a space's agent, as
@@ -149,7 +139,7 @@ impl Agents {
     }
 
     /// Queue Shoal's alert of `kind`, about no other space, for the agent
-    /// of the space `id`.
+    /// of the space `id`, waking it as `kind` does by default.
     pub async fn queue_agent_message(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -157,19 +147,8 @@ impl Agents {
         kind: AlertKind,
         message: String,
     ) -> Result<()> {
-        (self.queue_agent_message_delivered(daemon, id, kind, message, Delivery::Wake)).await
-    }
-
-    pub async fn queue_agent_message_delivered(
-        &self,
-        daemon: &dyn crate::daemon::Daemon,
-        id: &SpaceId,
-        kind: AlertKind,
-        message: String,
-        delivery: Delivery,
-    ) -> Result<()> {
         let alert = NewAlert::shoal(kind, About::default(), message);
-        self.queue(daemon, id, alert, false, delivery, None).await?;
+        self.queue(daemon, id, alert, false, None).await?;
         Ok(())
     }
 
@@ -181,7 +160,6 @@ impl Agents {
         id: &SpaceId,
         alert: NewAlert,
         for_user: bool,
-        delivery: Delivery,
         copied: Option<Box<RecordCopies>>,
     ) -> Result<i64> {
         let (id, records) = (id.to_owned(), self.records.clone());
@@ -189,7 +167,7 @@ impl Agents {
             .store
             .write(move |tx| {
                 let copied = copied.as_deref();
-                let queued = store::insert(tx, &*records, &id, &alert, delivery, for_user, copied)?;
+                let queued = store::insert(tx, &*records, &id, &alert, for_user, copied)?;
                 Ok((queued.id, queued.follow_ups()))
             })
             .await?;

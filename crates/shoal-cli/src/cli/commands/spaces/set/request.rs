@@ -21,6 +21,7 @@ pub(super) fn asking() -> Acting {
             WrittenIn::PlainText,
             NAME_REQUEST.into(),
             Vec::new(),
+            true,
         )
     })
 }
@@ -40,7 +41,8 @@ pub(super) async fn request_name(
         space: asked.selector,
     };
     let request = NAME_REQUEST.into();
-    (crate::client::alerts::send(to, None, WrittenIn::PlainText, request, Vec::new()))
+    let wake = true;
+    (crate::client::alerts::send(to, None, WrittenIn::PlainText, request, Vec::new(), wake))
         .send(&ctx.paths)
         .await?;
     ctx.emit("Asked the space's agent to choose its name.", ())?;

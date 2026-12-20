@@ -15,7 +15,7 @@ use super::{
 
 fn send(machine: &Base, id: &str, text: &str) -> i64 {
     let to = json!({"space": {"space": id}});
-    let sent = machine.request(json!({"send_alert": {"to": to, "message": text}}));
+    let sent = machine.request(json!({"send_alert": {"wake": true, "to": to, "message": text}}));
     sent["data"]["alerts"][0]
         .as_i64()
         .unwrap_or_else(|| panic!("{sent}"))
@@ -57,7 +57,8 @@ fn alerts_a_machine_numbers_while_the_hub_is_unreachable_never_share_a_number() 
 }
 
 fn send_up(machine: &Base, id: &str, text: &str) -> i64 {
-    let sent = machine.request(json!({"send_alert": {"to": "up", "from": id, "message": text}}));
+    let sent = machine
+        .request(json!({"send_alert": {"wake": true, "to": "up", "from": id, "message": text}}));
     assert_eq!(sent["data"]["user"], true, "{sent}");
     sent["data"]["alerts"][0]
         .as_i64()

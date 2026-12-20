@@ -109,9 +109,10 @@ async fn the_users_post_and_alert_resolve_their_references_in_their_directorys_w
         &**manager,
         Caller::root(),
         to,
-        "Rebase onto [[s.]]".into(),
-        Vec::new(),
-        &in_child,
+        crate::daemon::alerts::Outgoing {
+            written_in: in_child,
+            ..crate::daemon::alerts::Outgoing::text("Rebase onto [[s.]]".into())
+        },
     );
     sent.await.unwrap();
     let state = manager.store.state();

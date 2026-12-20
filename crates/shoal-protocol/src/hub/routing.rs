@@ -147,6 +147,9 @@ pub enum ToldRecord {
         message: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<SentFile>,
+        /// Whether it starts its recipient's next turn, which its sender
+        /// may decide otherwise than its kind does.
+        wakes: bool,
     },
     Thread {
         kind: AlertKind,
@@ -161,6 +164,15 @@ impl ToldRecord {
     pub fn kind(&self) -> AlertKind {
         match self {
             Self::Alert { kind, .. } | Self::Thread { kind, .. } => *kind,
+        }
+    }
+
+    /// Whether it starts its recipient's next turn. A thread's post always
+    /// wakes as its kind does.
+    pub fn wakes(&self) -> bool {
+        match self {
+            Self::Alert { wakes, .. } => *wakes,
+            Self::Thread { kind, .. } => kind.wakes(),
         }
     }
 

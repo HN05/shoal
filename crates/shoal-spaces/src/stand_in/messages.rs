@@ -10,15 +10,6 @@ use crate::daemon::Messages;
 use crate::stand_in::Recorded;
 
 impl Messages for Recorded {
-    fn queue_agent_message_next_turn<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        self.queue_agent_message(id, kind, message)
-    }
-
     fn queue_alert<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -36,7 +27,7 @@ impl Messages for Recorded {
     ) -> BoxFuture<'a, Result<()>> {
         let (id, alert) = (id.clone(), NewAlert::shoal(kind, About::default(), message));
         Box::pin(self.store.write(move |tx| {
-            shoal_daemon_base::alerts::insert(tx, Some(&id), &alert, true, false)?;
+            shoal_daemon_base::alerts::insert(tx, Some(&id), &alert, false)?;
             Ok(())
         }))
     }

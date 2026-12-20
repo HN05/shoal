@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 
+use crate::daemon::alerts::{About, NewAlert};
 use crate::daemon::{Manager, log, progress::Cleared};
 use shoal_agents::queue::wake::StillBlocked;
 use shoal_ids::space_ids::SpaceId;
@@ -58,8 +59,8 @@ impl Manager {
                 return;
             }
         };
-        let text = cleared_message(cleared, progress.as_ref());
-        self.tell(&selector, text).await;
+        self.tell(&selector, cleared_alert(cleared, progress.as_ref()))
+            .await;
     }
 
     /// Tell the agent of the space `id`, restored as `why` says while the
@@ -74,22 +75,35 @@ impl Manager {
             }
         };
         if let Some(progress) = progress {
-            self.tell(&selector, still_blocked_message(&progress, why))
-                .await;
+            let text = still_blocked_message(&progress, why);
+            self.tell(&selector, blockers_alert(text)).await;
         }
     }
 
-    /// Send the agent of the space `selector` names `text`, from Shoal.
-    async fn tell(&self, selector: &SpaceSelector, text: String) {
+    /// Queue `alert` for the agent of the space `selector` names.
+    async fn tell(&self, selector: &SpaceSelector, alert: NewAlert) {
         let sent = async {
             let id = self.spaces.space(selector).await?.id;
-            let kind = crate::daemon::alerts::AlertKind::BlockersChanged;
-            self.agents.queue_agent_message(self, &id, kind, text).await
+            self.agents.queue_alert(self, &id, alert, false).await
         };
         if let Err(error) = sent.await {
             log!("blockers of {selector} untold: {error:#}");
         }
     }
+}
+
+/// Shoal's notice about the space's blockers, saying `text`, which waits
+/// for the agent's next activity as its kind does.
+fn blockers_alert(text: String) -> NewAlert {
+    let kind = crate::daemon::alerts::AlertKind::BlockersChanged;
+    NewAlert::shoal(kind, About::default(), text)
+}
+
+/// The notice of what `cleared` cleared, which wakes the agent: an agent
+/// idle on a step's blocker has work again, though its space was never
+/// blocked as a whole.
+fn cleared_alert(cleared: &Cleared, progress: Option<&Progress>) -> NewAlert {
+    blockers_alert(cleared_message(cleared, progress)).waking(true)
 }
 
 /// What `cleared` cleared, with what cleared each, and what of `progress`

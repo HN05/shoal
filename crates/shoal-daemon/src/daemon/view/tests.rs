@@ -256,9 +256,12 @@ async fn an_alert_listing_keeps_a_space_agents_alert_once_read() {
             &*manager,
             Caller::root(),
             to,
-            "Rebase onto main".into(),
-            Vec::new(),
-            &WrittenIn::HERE,
+            crate::daemon::alerts::Outgoing {
+                message: "Rebase onto main".into(),
+                written_in: WrittenIn::HERE,
+                attachments: Vec::new(),
+                wake: false,
+            },
         )
         .await
         .unwrap();

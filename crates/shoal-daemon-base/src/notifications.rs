@@ -95,7 +95,7 @@ fn insert_new(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     {
         return Ok(Recorded { id, new: false });
     }
-    let id = alerts::insert(tx, None, alert, false, false)?;
+    let id = alerts::insert(tx, None, alert, false)?;
     Ok(Recorded { id, new: true })
 }
 
@@ -297,7 +297,7 @@ impl Notifications {
         );
         // Each recovery must commit a write even if the previous notice is unread.
         self.store
-            .write(move |tx| alerts::insert(tx, None, &alert, false, false))
+            .write(move |tx| alerts::insert(tx, None, &alert, false))
             .await?;
         self.recorded();
         Ok(())

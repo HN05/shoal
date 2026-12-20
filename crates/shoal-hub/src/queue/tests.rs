@@ -12,7 +12,7 @@ fn database() -> Connection {
 fn held(summary: &str) -> Held {
     let told = json!({
         "above": "coordinator", "for_user": false, "delivery": summary,
-        "record": {"alert": {"kind": "approval_decided", "message": summary}},
+        "record": {"alert": {"kind": "approval_decided", "message": summary, "wakes": true}},
     });
     Held {
         sender: MemberId::from("desk".to_owned()),

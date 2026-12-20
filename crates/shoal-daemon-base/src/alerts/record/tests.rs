@@ -64,7 +64,6 @@ fn kept(alert: &NewAlert) -> Kept {
         id: 1,
         seq: 1,
         recipient: None,
-        wakes: false,
         for_user: false,
     };
     Kept::of(alert, placed)

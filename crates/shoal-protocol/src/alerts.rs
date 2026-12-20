@@ -8,6 +8,8 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
 use shoal_states::states;
 
+mod waking;
+
 states!(AlertKind: Variants {
     ApprovalRequested => "approval_requested",
     ApprovalWithdrawn => "approval_withdrawn",
@@ -102,6 +104,8 @@ states!(AlertKind: Variants {
     CommandRunsLong => "command_runs_long",
     UnmergeEnded => "unmerge_ended",
     MergeEnded => "merge_ended",
+    ReviewRequested => "review_requested",
+    ReviewCancelled => "review_cancelled",
 });
 
 states!(Sender {

@@ -130,7 +130,7 @@ fn warnings_are_single_lines_within_the_message_limit() {
         disk(&settings, &format!("3.2 GiB available at {path}")),
     ] {
         for worktree in [true, false] {
-            crate::validate::message(&warning.for_space(worktree).0).unwrap();
+            crate::validate::message(&warning.for_space(worktree).message).unwrap();
         }
     }
 }
@@ -142,7 +142,7 @@ fn a_memory_warning_names_the_stall_levels_and_holds_admission() {
         settings.warning.memory_stall_percent,
         settings.memory.stall_percent,
     ) = (4, 9);
-    let (text, _) = memory(&settings, false).for_space(true);
+    let text = memory(&settings, false).for_space(true).message;
     assert!(text.contains(HELD), "{text}");
     if cfg!(not(target_os = "macos")) {
         assert!(text.contains("4% of the time"), "{text}");
@@ -194,12 +194,13 @@ async fn a_load_warning_to_a_chat_below_wakes_no_coordinator() {
 #[test]
 fn a_memory_warning_counts_the_entries_it_holds_and_asks_no_heads_up() {
     let settings = Overload::default();
-    let (text, delivery) = memory(&settings, false).holding(18).for_space(false);
+    let alert = memory(&settings, false).holding(18).for_space(false);
+    let text = alert.message;
     assert!(text.contains("18 queued entries"), "{text}");
     assert!(!text.contains(HEADS_UP), "{text}");
-    assert_eq!(delivery, Delivery::NextTurn);
-    let (alone, _) = memory(&settings, false).holding(1).for_space(true);
+    assert!(!alert.wakes);
+    let alone = memory(&settings, false).holding(1).for_space(true).message;
     assert!(alone.contains("1 queued entry"), "{alone}");
-    let (none, _) = memory(&settings, false).for_space(true);
+    let none = memory(&settings, false).for_space(true).message;
     assert!(none.ends_with(HEADS_UP), "{none}");
 }

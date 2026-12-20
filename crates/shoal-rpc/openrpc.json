@@ -674,7 +674,9 @@
           "worktree_removed",
           "command_runs_long",
           "unmerge_ended",
-          "merge_ended"
+          "merge_ended",
+          "review_requested",
+          "review_cancelled"
         ],
         "type": "string"
       },
@@ -13291,7 +13293,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.14"
+    "version": "0.15"
   },
   "methods": [
     {

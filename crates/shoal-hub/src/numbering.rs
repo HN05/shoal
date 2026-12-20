@@ -140,7 +140,7 @@ impl Hub {
         let kind = AlertKind::SpaceRenumbered;
         let about = About::space(name, id);
         self.notify(daemon, about, kind, message.clone()).await;
-        let told = daemon.messages().message_next_turn(id, kind, message);
+        let told = daemon.messages().message(id, kind, message);
         if let Err(error) = told.await {
             log!("hub: could not tell space {id} its new number: {error:#}");
         }

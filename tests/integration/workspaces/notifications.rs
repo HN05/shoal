@@ -434,7 +434,7 @@ fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let sent = fixture.request(serde_json::json!({"send_alert":{
+    let sent = fixture.request(serde_json::json!({"send_alert":{"wake": true,
         "to": {"space": {"space": fixture.id("planning")}}, "message": "Plan the next step"
     }}));
     assert_eq!(sent["type"], "sent", "{sent}");
@@ -679,6 +679,7 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
         "Rebase onto main",
         "--space",
         &fixture.id("receiver"),
+        "--wake",
     ]);
     let output = fixture
         .command()

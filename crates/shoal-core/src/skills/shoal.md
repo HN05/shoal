@@ -521,7 +521,7 @@ done has one. Lists show it as `blocked`, and its coordinator hears of it
 once. Once a blocked agent's turn ends, Shoal stops it, first waiting for
 the user while they are engaged with it, such as after they woke it. Shoal
 restores it once nothing blocks the space, and its first message names what
-cleared. An alert that wakes it, such as a thread post, a message or a ready
+cleared. An alert that wakes it, such as a thread post, a `--wake` alert or a ready
 mark, completion or blocked notice of a space below, restores it for one turn
 while the space is still blocked, and says what still blocks it. Activity on
 its own issues and PRs waits for the next restore. A blocker clears when its
@@ -1019,6 +1019,7 @@ and `--draft` also returns the PR to draft.
 
 ```sh
 shoal send "<text>" [--attach FILE]   # Up: to your coordinator
+shoal send "<text>" --wake            # Starts the recipient's next turn
 shoal send --space <child> "<text>"   # Down: to the agent of a space below
 shoal send --in-chat [--space S] [--attach FILE]  # Your turn's final message
 shoal alert list [--unread]           # Your space's alerts
@@ -1028,6 +1029,12 @@ shoal alert withdraw a7               # Take back one you sent, until it is read
 An alert is a one-way notice. It tells someone something without asking, and
 affects neither completion nor cleanup.
 
+An alert you send arrives with the recipient's next activity. `--wake` starts
+an idle recipient's next turn instead: send it when the recipient must act
+now, such as to stop a server that holds your port. Shoal's own alerts wake or wait by
+their kind: answers, decisions, reviews and failures wake, and notices such as
+machine load wait. A post in a thread always wakes.
+
 Without `--space`, `shoal send` goes up to your coordinator, as one line. `--space`, `--all` and `--repo` send it down to the agents
 below. `shoal send` prints each alert's number. Its sender withdraws it by
 that number until it is read. `--space` names the space it went to, which may
@@ -1035,8 +1042,8 @@ be on another machine.
 
 The user, Shoal and your coordinator send your space alerts, such as a request
 to free memory or disk space. Hooks deliver them with PR activity. A new alert
-also ends `shoal watch pr` with an `alerts` array, and `shoal alert list`
-shows them. Each alert is shown once, with an `Attached file:` line for each
+that wakes also ends `shoal watch pr` with an `alerts` array, which carries
+any that wait too, and `shoal alert list` shows them. Each alert is shown once, with an `Attached file:` line for each
 file attached to it.
 
 An alert's or a post's text names an entity with its selector in double
