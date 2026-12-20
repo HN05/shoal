@@ -4,7 +4,11 @@ use crate::{agents, ai::IntegrationKind, caller::Caller};
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::reach::Question;
 use shoal_protocol::{
-    alerts::MarkedAlert, byte_counts::ByteCount, links::Updates, space_names::SpaceSelector,
+    alerts::{Alert, MarkedAlert, Sender},
+    byte_counts::ByteCount,
+    forge::updates::Update,
+    links::Updates,
+    space_names::SpaceSelector,
 };
 
 use crate::client::{
@@ -259,18 +263,27 @@ fn hook_context(heading: &str, space: &str, updates: &Updates) -> String {
     let mut lines = Vec::new();
     if !updates.alerts.is_empty() {
         lines.push(heading.to_owned());
-        lines.extend(
-            updates
-                .alerts
-                .iter()
-                .map(|alert| format!("- {}", hanging_indent(&shown(alert), "  "))),
-        );
+        lines.extend(updates.alerts.iter().map(alert_entry));
     }
     if !updates.updates.is_empty() {
         lines.push(format!("New activity on this {space}'s issues and PRs:"));
-        lines.extend(updates.updates.iter().map(|update| format!("- {update}")));
+        lines.extend(updates.updates.iter().map(update_entry));
     }
     lines.join("\n")
+}
+
+fn alert_entry(alert: &Alert) -> String {
+    let sender = match alert.sender {
+        Sender::User => "the user",
+        Sender::Space => "a space",
+        Sender::Shoal => "Shoal",
+    };
+    let line = format!("{} from {sender}: {}", alert.kind, shown(alert));
+    format!("- {}", hanging_indent(&line, "  "))
+}
+
+fn update_entry(update: &Update) -> String {
+    format!("- {update}")
 }
 
 /// What the hook tells an agent whose own memory rose by `rise` during

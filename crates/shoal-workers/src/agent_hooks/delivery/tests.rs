@@ -65,7 +65,7 @@ fn hook_context_lists_alerts_and_item_activity() {
     }
     .hook_context(&updates);
     for part in [
-        "- Stop the dev server\n",
+        "- message from the user: Stop the dev server\n",
         "- https://forge.example/team/repo/pulls/7 [comment]: Comments or reviews changed",
     ] {
         assert!(context.contains(part), "{part:?} in {context}");

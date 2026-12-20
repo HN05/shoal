@@ -317,7 +317,7 @@ Claude Code and Codex agents that Shoal starts register
 So do their restores, automatic or by `shoal restore`. After the agent's next
 tool call or prompt, the hook gives it as additional context:
 
-- its new alerts;
+- its new alerts, each with its kind and sender;
 - the activity on its linked issues and PRs that the daemon has queued for the
   next watch;
 - the [leftovers](daemon.md#untracked-processes) of its workspace or chat that
