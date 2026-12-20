@@ -30,6 +30,7 @@ pub struct Demos {
     gates: Arc<Gates>,
     viewers: viewers::Viewers,
     inventories: process::identity::Inventories,
+    start_clock: starts::StartClock,
 }
 
 impl Demos {
@@ -46,6 +47,7 @@ impl Demos {
             gates,
             inventories,
             viewers: viewers::Viewers::default(),
+            start_clock: starts::StartClock::default(),
         }
     }
 }

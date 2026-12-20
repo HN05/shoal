@@ -71,13 +71,15 @@ fn a_placing_start_runs_once_its_demo_ran_its_command() {
 fn a_placing_start_times_out_only_while_its_demo_is_not_recorded() {
     let began = UnixTime::now();
     let placing = start(State::Placing, began);
-    assert_eq!(deadline(&placing, &[]), Some(began + LIMIT));
+    let until = Some(began + LIMIT);
+    assert_eq!(check(&placing, &[], began), Check::Wait { until });
     assert_eq!(
         advance(&placing, &[], began + LIMIT),
         Some(Move::TimedOut(None))
     );
     let unrun = [recorded("new", LAUNCH, false)];
-    assert_eq!(deadline(&placing, &unrun), None);
+    let waits = check(&placing, &unrun, began + LIMIT);
+    assert_eq!(waits, Check::Wait { until: None });
     assert_eq!(advance(&placing, &unrun, began + LIMIT), None);
     let theirs = [recorded("other", "theirs", false)];
     assert_eq!(
@@ -105,13 +107,26 @@ fn a_placing_start_whose_wrapper_never_recorded_times_out_with_its_place() {
 }
 
 #[test]
-fn a_start_that_ran_or_failed_stays_as_it_is() {
+fn a_start_that_ran_or_failed_stays_until_kept_long_enough() {
     let now = UnixTime::now();
     for state in [State::Running, State::Failed("no host".into())] {
         let ended = start(state, now);
         assert_eq!(advance(&ended, &[], now + LIMIT), None);
-        assert_eq!(deadline(&ended, &[]), None);
+        let until = Some(now + KEPT);
+        assert_eq!(check(&ended, &[], now + LIMIT), Check::Wait { until });
+        assert_eq!(check(&ended, &[], now + KEPT), Check::Forget);
     }
+}
+
+#[test]
+fn a_placing_start_moves_when_checked_once_its_demo_ran() {
+    let now = UnixTime::now();
+    let placing = start(State::Placing, now);
+    let ran = [recorded("new", LAUNCH, true)];
+    assert_eq!(
+        check(&placing, &ran, now),
+        Check::Move(Move::To(State::Running, Some(Effect::Announce)))
+    );
 }
 
 #[test]

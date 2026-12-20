@@ -147,32 +147,6 @@ fn only_one_start_claims_a_name_until_it_runs_or_fails() {
 }
 
 #[test]
-fn starts_that_ran_or_failed_go_once_kept_long_enough() {
-    let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
-    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
-    let workspace = workspace(&tx);
-    let at = UnixTime::now();
-    let ran = start(&workspace, "ran", "site", State::Running, at);
-    let failed = start(
-        &workspace,
-        "failed",
-        "tui",
-        State::Failed("no host".into()),
-        at,
-    );
-    let placing = start(&workspace, "placing", "web", State::Placing, at);
-    for start in [&ran, &failed, &placing] {
-        assert!(began(&tx, start));
-    }
-    forget_ended(&tx, at);
-    assert!(find(&tx.state(), "ran").is_some());
-    forget_ended(&tx, at + Duration::from_secs(1));
-    assert_eq!(find(&tx.state(), "ran"), None);
-    assert_eq!(find(&tx.state(), "failed"), None);
-    assert_eq!(find(&tx.state(), "placing"), Some(placing));
-}
-
-#[test]
 fn a_wrapper_registers_only_while_its_start_places_its_demo() {
     let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
     let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();

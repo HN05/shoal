@@ -283,20 +283,29 @@ pub(crate) fn claim(state: &RecordState, workspace: &SpaceId, name: &str) -> Opt
         .next()
 }
 
-pub(crate) fn forget_ended(tx: &Write<'_>, before: UnixTime) {
-    let state = tx.state();
-    let ended = [Step::Running, Step::Failed].into_iter().flat_map(|step| {
-        (state.find::<StartKind>(&BY_STEP, &Key::new(step.as_str())))
-            .filter(|start| start.changed_at < before)
-            .map(|start| Key::new(start.launch_id.as_str()))
-    });
-    for launch in ended.collect::<Vec<_>>() {
-        tx.remove(&StartWriter::new(), &launch);
-    }
+pub(crate) fn launches(state: &RecordState) -> Vec<String> {
+    (state.all::<StartKind>())
+        .map(|start| start.launch_id.clone())
+        .collect()
+}
+
+pub(crate) fn kept(state: &RecordState, launch: &Key) -> bool {
+    state.get::<StartKind>(launch).is_some()
+}
+
+pub(crate) fn forget(tx: &Write<'_>, launch: &str) {
+    tx.remove(&StartWriter::new(), &Key::new(launch));
 }
 
 pub(crate) fn interest(launch: &str) -> Interest {
     Interest::one::<StartKind>(Key::new(launch))
+}
+
+pub(crate) fn driver_interests() -> [Interest; 2] {
+    [
+        Interest::all::<StartKind>(),
+        Interest::all::<crate::records::LaunchedBy>(),
+    ]
 }
 
 impl Start {

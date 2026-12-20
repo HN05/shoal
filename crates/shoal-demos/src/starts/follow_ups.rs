@@ -35,8 +35,14 @@ impl FollowUps {
 
 impl Demos {
     /// The caller holds the operation guard since before their transaction.
-    /// What they follow committed, so a failure is only logged.
-    pub(crate) async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) {
+    /// What they follow committed, so a failure is only logged. Returns the
+    /// launches whose time-out the store refused.
+    pub(crate) async fn follow_up(
+        &self,
+        daemon: &dyn Daemon,
+        follow_ups: FollowUps,
+    ) -> Vec<String> {
+        let mut refused = Vec::new();
         for follow_up in follow_ups.0 {
             match follow_up {
                 FollowUp::Apply(start, effect) => self.apply(daemon, &start, effect).await,
@@ -50,9 +56,11 @@ impl Demos {
                     let error = Failure::NotStarted.message(&start.name, &screen);
                     if let Err(error) = self.time_out(&start.launch, error).await {
                         log!("demo {}: {error:#}", start.name);
+                        refused.push(start.launch);
                     }
                 }
             }
         }
+        refused
     }
 }

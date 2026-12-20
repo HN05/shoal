@@ -1,5 +1,6 @@
 mod changes;
 mod choice;
+mod clock;
 mod decide;
 mod driver;
 mod follow_ups;
@@ -29,6 +30,7 @@ use crate::{
 use changes::Changes;
 pub use changes::Client;
 use choice::Chosen;
+pub(crate) use clock::StartClock;
 pub(crate) use decide::Reach;
 use decide::{Effect, Failure, Replacement};
 use provide::Provider;

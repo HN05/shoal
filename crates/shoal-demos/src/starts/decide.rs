@@ -82,9 +82,33 @@ pub(crate) fn advance(start: &Start, demos: &[Recorded], now: UnixTime) -> Optio
     }
 }
 
-pub(crate) fn deadline(start: &Start, demos: &[Recorded]) -> Option<UnixTime> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Check {
+    Move(Move),
+    Forget,
+    Wait { until: Option<UnixTime> },
+}
+
+/// What the driver does with `start` now, or when it checks the start again
+/// with no change to the start or its demo.
+pub(crate) fn check(start: &Start, demos: &[Recorded], now: UnixTime) -> Check {
+    if start.state != State::Placing {
+        let kept_until = start.changed_at + KEPT;
+        return if now >= kept_until {
+            Check::Forget
+        } else {
+            Check::Wait {
+                until: Some(kept_until),
+            }
+        };
+    }
+    if let Some(step) = advance(start, demos, now) {
+        return Check::Move(step);
+    }
     let recorded = demos.iter().any(|demo| demo.launch.id == start.launch);
-    (start.state == State::Placing && !recorded).then(|| start.changed_at + LIMIT)
+    Check::Wait {
+        until: (!recorded).then(|| start.changed_at + LIMIT),
+    }
 }
 
 #[derive(Debug, Clone, Default)]

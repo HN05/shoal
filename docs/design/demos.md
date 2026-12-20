@@ -62,13 +62,23 @@ needs and records the start. Nothing is recorded before then, so a request
 sent again repeats those steps safely. A demo that took the name meanwhile
 may hold what the request reserved, so the request replaces it and reserves
 again instead of recording its start. A driver in the daemon moves each start
-on, as the agent queue's dispatcher moves its entries. On each change to the
-store, and at a start's deadline, the driver applies a transition decided
-from the start and the recorded demos in one transaction. It then starts that
-transition's effect: the worker that places the demo, or the alert to an
-agent's coordinator. Each event from elsewhere is a transition of the
-start too: the worker's failure, a wrapper that ends before its command runs,
-with what its place showed, and the forgetting of an execution in recovery.
+on, as the agent queue's dispatcher moves its entries. The driver applies a
+transition decided from the start and its own demo in one transaction. It
+then starts that transition's effect: the worker that places the demo, or
+the alert to an agent's coordinator. Each event from elsewhere is a
+transition of the start too: the worker's failure, a wrapper that ends before
+its command runs, with what its place showed, and the forgetting of an
+execution in recovery.
+
+The driver checks only the starts that need it. It
+[watches](daemon.md#announced-changes) every start, and each demo whose
+launch has a kept start, by that start's launch. Each pass checks the launches
+that changed since the last pass, together with the starts whose deadline
+came: a timeout while the start places, or the end of the hour a start that
+ran or failed stays. It keeps each waiting start's deadline between passes and
+sleeps until the earliest. Its first pass after a restart, and the pass after
+lost changes, check every start. A pass the store refuses keeps its starts for
+the next pass, which retries after a delay.
 
 The request then waits for its start to run or fail, without a timer, and
 answers its demo or its error. It wakes only for changes to its own start,

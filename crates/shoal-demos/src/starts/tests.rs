@@ -246,7 +246,7 @@ async fn a_start_sent_again_after_its_start_was_forgotten_finds_its_running_demo
     run(&fixture, &execution).await;
     granted(first.await.unwrap().unwrap());
     let forget = (fixture.demos.store).write(|tx| {
-        records::forget_ended(tx, UnixTime::now() + std::time::Duration::from_secs(1));
+        records::forget(tx, "launch");
         Ok(())
     });
     forget.await.unwrap();

@@ -159,7 +159,42 @@ pub fn runs_demo(state: &State, execution: &ExecutionId) -> bool {
 }
 
 fn named<'s>(state: &'s State, workspace: &SpaceId, name: &str) -> Option<&'s StoredDemo> {
-    state.find::<DemoKind>(&BY_NAME, &name_key(workspace, name)).next()
+    state
+        .find::<DemoKind>(&BY_NAME, &name_key(workspace, name))
+        .next()
+}
+
+/// A start's demo carries the start's name, so the name's demo is the
+/// start's only while it carries the start's launch.
+pub(crate) fn of_start(state: &State, start: &starts::Start) -> Option<Recorded> {
+    named(state, &start.workspace, &start.name)
+        .filter(|demo| demo.id == start.launch)
+        .map(StoredDemo::recorded)
+}
+
+/// Routes a demo's change to the start that launched it, while that start is
+/// kept.
+pub(crate) struct LaunchedBy;
+
+impl Route for LaunchedBy {
+    type Source = DemoKind;
+    type Target = starts::StartKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let kept = |launch: &Key| {
+            [before, after]
+                .iter()
+                .any(|state| starts::kept(state, launch))
+        };
+        let mut launches: Vec<Key> = [before, after]
+            .into_iter()
+            .filter_map(|state| state.get::<DemoKind>(key))
+            .map(|demo| Key::new(demo.id.as_str()))
+            .filter(kept)
+            .collect();
+        launches.dedup();
+        launches
+    }
 }
 
 struct Named;
