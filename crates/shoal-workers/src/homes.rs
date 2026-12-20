@@ -1,4 +1,3 @@
-//! What an agent's command takes from its space as the daemon records it.
 use shoal_protocol::reach::Question;
 use std::{
     ffi::{OsStr, OsString},
@@ -40,8 +39,6 @@ pub async fn records(paths: &CommandPaths, selector: &SpaceSelector) -> Result<H
     }
 }
 
-/// What agent `name` runs with in `home` besides its instructions, prompt
-/// and forwarded arguments, as [`AgentHome::args`] gives it.
 pub async fn args(
     paths: &CommandPaths,
     home: AgentHome<'_>,
@@ -52,8 +49,6 @@ pub async fn args(
     home.args(settings, name, paths, &workspaces_dirs)
 }
 
-/// The other working directories agent `name` may use in `home`, as
-/// [`AgentHome::dirs`] gives them.
 pub async fn dirs(
     paths: &CommandPaths,
     home: AgentHome<'_>,
@@ -64,8 +59,6 @@ pub async fn dirs(
     home.dirs(settings, name, paths, &workspaces_dirs)
 }
 
-/// `name`'s command among `commands` in `home`, with `fields` beside the
-/// space's own placeholders, as [`AgentHome::expand`] fills it in.
 pub async fn expand(
     daemon: &impl Daemon,
     home: AgentHome<'_>,
@@ -81,9 +74,7 @@ pub async fn expand(
     home.expand(commands, name, args, fields, diff_base.as_ref())
 }
 
-/// The workspaces directories of the repositories registered on this
-/// machine that `home`'s agent works in, as [`AgentHome::workspaces_dirs`]
-/// picks them; none, with a warning, when they cannot be looked up.
+/// None, with a warning, when the directories cannot be looked up.
 async fn workspaces_dirs(paths: &CommandPaths, home: AgentHome<'_>) -> Vec<PathBuf> {
     let directories = crate::client::repositories::list(paths)
         .await
@@ -94,7 +85,6 @@ async fn workspaces_dirs(paths: &CommandPaths, home: AgentHome<'_>) -> Vec<PathB
     })
 }
 
-/// The workspace's diff base commit when `argv`, its command, uses it.
 async fn diff_base(
     daemon: &impl Daemon,
     workspace: &Workspace,

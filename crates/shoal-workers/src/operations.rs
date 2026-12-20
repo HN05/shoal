@@ -1,5 +1,3 @@
-//! The worker the daemon starts for an operation. It reads its order on
-//! standard input and does the work with the caller's scope.
 mod merge;
 mod open_pull;
 mod prepare;
@@ -22,7 +20,6 @@ use crate::{
 };
 pub use merge::merge_worker;
 
-/// Reports the steps of one operation, and whether it was cancelled.
 struct Reporter<'a> {
     paths: &'a CommandPaths,
     id: &'a str,
@@ -30,26 +27,22 @@ struct Reporter<'a> {
 }
 
 impl Reporter<'_> {
-    /// Report `step`, which starts only while the operation is not cancelled.
+    /// Starts only while the operation is not cancelled.
     async fn step(&self, step: Step) -> Result<()> {
         self.ensure_running()?;
         self.report(Report::Step(step)).await
     }
 
-    /// Report `step`, a change already made, which a cancel arriving
-    /// meanwhile does not take back.
+    /// A cancel arriving meanwhile does not take the change back.
     async fn reached(&self, step: Step) -> Result<()> {
         self.report(Report::Step(step)).await
     }
 
-    /// Refuse to go on once the operation is cancelled, as before a change
-    /// that cannot be taken back.
     fn ensure_running(&self) -> Result<()> {
         ensure!(!*self.cancelled.borrow(), "the operation was cancelled");
         Ok(())
     }
 
-    /// Complete once the operation is cancelled.
     async fn cancelled(&self) {
         let mut cancelled = self.cancelled.clone();
         let _ = cancelled.wait_for(|cancelled| *cancelled).await;
@@ -60,7 +53,6 @@ impl Reporter<'_> {
     }
 }
 
-/// Do the operation whose order arrives on standard input, and report its end.
 pub async fn run(caller: Caller<'_>) -> Result<i32> {
     let paths = caller.paths;
     let order: Order =
@@ -79,9 +71,8 @@ pub async fn run(caller: Caller<'_>) -> Result<i32> {
     Ok(0)
 }
 
-/// Cancel this process's work once the daemon cancels the operation, which
-/// it does with SIGTERM, or the worker is interrupted: tracked commands
-/// stop, and the steps between them stop here.
+/// The daemon cancels with SIGTERM. Tracked commands stop, and the steps
+/// between them stop here.
 fn cancellation() -> Result<watch::Receiver<bool>> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;

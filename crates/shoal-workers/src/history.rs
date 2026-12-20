@@ -1,4 +1,3 @@
-//! The spaces each command last acted on, so `-` can name the previous one.
 use shoal_core::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
@@ -16,14 +15,11 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The history `attach -` reads.
 pub const ATTACH: &str = "attach";
 
-/// Entries kept per command, enough to pass over the current space and
-/// removed ones.
+/// Enough to pass over the current space and removed ones.
 const LIMIT: usize = 8;
 
-/// Space IDs by command name, most recent first.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct History(BTreeMap<String, Vec<SpaceId>>);
 
@@ -70,8 +66,6 @@ impl History {
         ids.truncate(LIMIT);
     }
 
-    /// The most recent of the space IDs `spaces` that `command` acted on,
-    /// leaving out those in `current`.
     pub fn previous(
         &self,
         command: &str,
@@ -87,10 +81,8 @@ impl History {
     }
 }
 
-/// The spaces a command here, run by the process that inherited `env`
-/// with the workspace scope `scoping`, runs in, the one it leaves first:
-/// the workspace the current directory is in, then the space the process
-/// belongs to.
+/// The one it leaves first: the workspace the current directory is in, then the
+/// space the process belongs to.
 pub fn current(
     spaces: &Spaces,
     env: &crate::env::Environment,
@@ -104,25 +96,18 @@ pub fn current(
         .collect())
 }
 
-/// Remember that this terminal showed an agent session of the space
-/// `selector` names, whose agent runs or is about to, and left it running.
-/// Then `attach -` returns to it, whichever process showed it.
+/// `attach -` then returns to the session, whichever process showed it.
 pub async fn record_attach(paths: &CommandPaths, selector: &SpaceSelector) {
     remember(paths, ATTACH, selector, None, |_| true).await;
 }
 
-/// [`record_attach`] for `space`, another joined machine's, which this
-/// machine does not list.
 pub fn record_attach_elsewhere(paths: &CommandPaths, space: &SpaceId) {
     if keeps_history(paths) {
         let _ = History::update(paths, |history| history.record(ATTACH, space));
     }
 }
 
-/// Remember that `command` acted on the space `selector` names when
-/// `accepts` takes it, and first on the current space of the process that
-/// inherited `from_current`, when given. Failing to keep the history never
-/// fails the command.
+/// Failing to keep the history never fails the command.
 pub async fn remember(
     paths: &CommandPaths,
     command: &str,
@@ -151,7 +136,6 @@ pub async fn remember(
     });
 }
 
-/// Whether this caller keeps a history: scoped callers keep none.
 pub fn keeps_history(paths: &CommandPaths) -> bool {
     !crate::caller::inherits_scope(paths)
 }

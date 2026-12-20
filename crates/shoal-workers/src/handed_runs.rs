@@ -1,7 +1,3 @@
-//! `shoal run` apart from its caller: the client hands the run to a runner
-//! the daemon starts, then follows it, and the runner runs it as an
-//! attached `shoal run` would. `docs/design/queue.md` says what ends a run
-//! and how its result arrives.
 use std::{
     ffi::OsString,
     os::unix::process::CommandExt as _,
@@ -22,35 +18,26 @@ use tokio::io::AsyncReadExt as _;
 
 use crate::{caller::Caller, client::connection::CommandPaths, env, execution::CommandRun};
 
-/// How often a following client reads what the run wrote since.
 const OUTPUT_POLL: Duration = Duration::from_millis(200);
 
-/// Where a `shoal run` command runs.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Placement {
-    /// In the caller's process tree, ending with it.
     Attached,
-    /// In a runner Shoal starts, which the caller follows.
     Handed,
 }
 
-/// What ties a `shoal run` command to its caller's process tree.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Ties {
-    /// The caller asked to keep the run attached.
     pub attached: bool,
-    /// The caller's standard input may carry input, such as a terminal or
-    /// a pipe, which a runner cannot give the command.
+    /// Such as a terminal or a pipe, which a runner cannot give the command.
     pub input: bool,
-    /// The run is nested in an admitted command, whose admission it shares.
+    /// The run shares the admission of the admitted command it is nested in.
     pub nested: bool,
-    /// A word of the command line is not valid Unicode, and the daemon
-    /// takes command lines as text.
+    /// The daemon takes command lines as text.
     pub non_unicode: bool,
 }
 
 impl Placement {
-    /// Where a run goes that `ties` tie to its caller or not.
     pub fn of(ties: Ties) -> Self {
         match ties.attached || ties.input || ties.nested || ties.non_unicode {
             true => Self::Attached,
@@ -59,9 +46,6 @@ impl Placement {
     }
 }
 
-/// Run `command` in `workspace` as `run` says: in a runner, which this
-/// process then follows, where [`Placement`] and the daemon say so, else
-/// attached.
 pub async fn run_command(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -86,8 +70,6 @@ pub async fn run_command(
     crate::execution::run_command(caller, workspace, command, Some(run)).await
 }
 
-/// Whether this process's standard input may carry input: it is open and
-/// is not `/dev/null`.
 fn stdin_carries_input() -> bool {
     let Ok(stdin) = rustix::fs::fstat(std::io::stdin()) else {
         return false;
@@ -99,8 +81,6 @@ fn stdin_carries_input() -> bool {
     !(device && stdin.st_rdev == null.st_rdev)
 }
 
-/// Offer `command` in `workspace` to a runner, returning where the daemon
-/// put it.
 async fn offer(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -119,8 +99,7 @@ async fn offer(
     crate::client::queue::hand_run(caller.paths, workspace, handed).await
 }
 
-/// Become the client that follows `started`, marked as a process that only
-/// waits, so it keeps no agent working.
+/// Marked as a process that only waits, so it keeps no agent working.
 fn follow_as_waiting(caller: Caller<'_>, started: &StartedRun) -> Result<i32> {
     let worker = shoal_core::workers::Worker::FollowRun {
         run: &started.run,
@@ -134,9 +113,6 @@ fn follow_as_waiting(caller: Caller<'_>, started: &StartedRun) -> Result<i32> {
     Err(error).context("follow the run handed to a runner")
 }
 
-/// Print what the run `run` writes to the files of `output`, each to this
-/// process's stream of the same name, until it ends, and return its exit
-/// code.
 pub async fn follow(paths: &CommandPaths, run: RunId, output: RunOutput) -> Result<i32> {
     let mut stdout = Tailed::open(&output.stdout, Stream::Stdout).await?;
     let mut stderr = Tailed::open(&output.stderr, Stream::Stderr).await?;
@@ -162,7 +138,6 @@ enum Stream {
     Stderr,
 }
 
-/// An output file of a run, which a following client copies to `stream`.
 struct Tailed {
     file: tokio::fs::File,
     stream: Stream,
@@ -176,7 +151,6 @@ impl Tailed {
         Ok(Self { file, stream })
     }
 
-    /// Copy what the file holds past what was read of it to its stream.
     async fn copy_new(&mut self) -> Result<()> {
         let mut read = Vec::new();
         self.file.read_to_end(&mut read).await?;
@@ -196,9 +170,7 @@ fn write_all(mut stream: impl std::io::Write, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Run `command` in `workspace` as the runner of `run`, writing to this
-/// process's output, which the daemon pointed at the run's output files,
-/// then report how it ended.
+/// The daemon pointed this process's output at the run's output files.
 pub async fn serve(
     caller: Caller<'_>,
     (run, workspace): (RunId, SpaceId),
@@ -222,8 +194,7 @@ pub async fn serve(
     Ok(code)
 }
 
-/// Tell the daemon that `run` ended with `result`, retrying while it
-/// restarts.
+/// Retries while the daemon restarts.
 async fn report_end(paths: &CommandPaths, run: &RunId, result: RunResult) -> Result<()> {
     let report = || crate::client::queue::end_run(paths, run.clone(), result);
     crate::client::connection::after_restart(report)

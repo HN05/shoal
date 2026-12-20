@@ -1,4 +1,3 @@
-//! Waiting a bounded time for a descriptor to have input.
 use std::{
     os::fd::BorrowedFd,
     time::{Duration, Instant},
@@ -13,7 +12,6 @@ use rustix::{
 /// timeout past `c_int::MAX` milliseconds.
 const LONGEST_POLL: Duration = Duration::from_millis(i32::MAX as u64);
 
-/// Whether `fd` has input or has reached its end within `wait`.
 pub(crate) fn readable_within(fd: BorrowedFd<'_>, wait: Duration) -> bool {
     let deadline = Instant::now() + wait;
     loop {

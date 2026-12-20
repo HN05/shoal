@@ -1,5 +1,3 @@
-//! Following a workspace's preparation and settling a setup that failed.
-//! What the process does its own way is its [`Frontend`]'s.
 mod setup;
 
 use anyhow::{Result, anyhow};
@@ -21,53 +19,38 @@ use crate::{
     protocol::operations::{Failure, Prepared},
 };
 
-/// What a process that prepares a workspace does its own way.
 pub trait Frontend {
-    /// Whether the process prints JSON, which keeps stdout for its result.
     fn json(&self) -> bool;
 
-    /// The environment the process inherited, whose secrets stay out of
-    /// the work the daemon does for it.
+    /// The environment's secrets stay out of the work the daemon does for the
+    /// process.
     fn env(&self) -> &crate::env::Environment;
 
-    /// What shows an operation's steps while the process follows it.
     fn display(&self) -> impl Display;
 
-    /// What to do with the workspace whose setup `failed`; `None` where no
-    /// user decides.
+    /// `None` where no user decides.
     fn settle(&self, failed: &FailedSetup<'_>) -> Result<Option<Settling>>;
 
-    /// Tell a user `message`, that setup's processes may still run, which
-    /// fails where no user reads it.
+    /// Fails where no user reads it.
     fn unverified(&self, message: String) -> Result<()>;
 }
 
-/// A workspace whose setup failed, for a frontend to settle.
 pub struct FailedSetup<'a> {
     pub workspace: &'a Workspace,
-    /// The other joined machine that runs the workspace, where its
-    /// worktree is.
     pub machine: Option<&'a Machine>,
     pub error: &'a str,
-    /// Whether setup ran; false for one that did not start.
     pub ran: bool,
 }
 
-/// What a user decided to do with a workspace whose setup failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settling {
-    /// Run setup again.
     Retry,
-    /// Delete the workspace with its setup's changes.
     Delete,
-    /// Accept the workspace as setup left it.
     Ignore,
-    /// Keep the workspace as it is and stop.
     Cancel,
 }
 
-/// The frontend of a process without a user: it shows nothing and leaves
-/// a failed setup to the commands its error names.
+/// Leaves a failed setup to the commands its error names.
 pub struct Unattended<'a> {
     pub json: bool,
     pub env: &'a crate::env::Environment,
@@ -95,9 +78,6 @@ impl Frontend for Unattended<'_> {
     }
 }
 
-/// Follow `preparing` to its end below `frontend`'s display, after what
-/// assigning its issue on the forge warned of, returning the prepared
-/// workspace or how preparing it failed.
 pub async fn follow(
     paths: &CommandPaths,
     frontend: &impl Frontend,
@@ -116,8 +96,6 @@ pub async fn follow(
     following::show(paths, shown, &mut display, async || preparing.next().await).await
 }
 
-/// The workspace `preparing` sets up, once setup and its post-setup hook
-/// succeeded, for a process without a user; a failure is its error.
 pub async fn set_up(
     caller: crate::caller::Caller<'_>,
     preparing: Preparing<'_, CommandPaths>,
@@ -133,9 +111,7 @@ pub async fn set_up(
     }
 }
 
-/// What a setup command that exited with `code` leaves when Shoal cannot
-/// tell whether its processes ended: the workspace is kept for the user to
-/// stop them, then retry or skip setup.
+/// The workspace is kept for the user to stop them, then retry or skip setup.
 pub fn unverified(workspace: &Workspace, code: i32) -> String {
     let (name, number) = (&workspace.name, workspace.number);
     let reason = workspace
@@ -149,8 +125,6 @@ pub fn unverified(workspace: &Workspace, code: i32) -> String {
     )
 }
 
-/// The error of a setup that failed with `failure`, or did not start,
-/// naming what retries, skips or deletes the workspace it kept.
 pub fn unsettled(workspace: &Workspace, failure: Failure) -> anyhow::Error {
     let ran = !matches!(failure, Failure::SetupNotStarted { .. });
     let error = format!("{:#}", error(failure));

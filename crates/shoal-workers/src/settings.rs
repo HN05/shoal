@@ -1,4 +1,3 @@
-//! A space's settings as its launches resolve them.
 use std::{collections::BTreeMap, ffi::OsString};
 
 use anyhow::{Context as _, Result};
@@ -11,12 +10,10 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The settings that apply to `target` after every layer.
 pub async fn of(daemon: &CommandPaths, target: ConfigTarget) -> Result<Effective> {
     Ok(configuration(daemon, target).await?.1)
 }
 
-/// The global config read at launch and the settings it yields for `target`.
 pub async fn configuration(
     daemon: &CommandPaths,
     target: ConfigTarget,
@@ -25,9 +22,6 @@ pub async fn configuration(
     crate::config::configuration(daemon, &layers)
 }
 
-/// The variables `[env]` and the temporary directory of `space`, a
-/// workspace or a chat, add to its tracked executions and hooks, as the
-/// daemon renders them.
 pub async fn configured_environment(
     paths: &CommandPaths,
     space: &Space,
@@ -49,7 +43,6 @@ pub async fn configured_environment(
     ))
 }
 
-/// The registered repository of `space`; none for a chat without one.
 async fn repository(paths: &CommandPaths, space: &Space) -> Result<Option<Repository>> {
     let Some(id) = space.repository_id() else {
         return Ok(None);
@@ -59,7 +52,6 @@ async fn repository(paths: &CommandPaths, space: &Space) -> Result<Option<Reposi
     repo.context("the space's repository is missing").map(Some)
 }
 
-/// The ports `space` reserved, which only a workspace does.
 async fn ports(paths: &CommandPaths, space: &Space) -> Result<Vec<PortReservation>> {
     match space.worktree() {
         Some(_) => Ok(

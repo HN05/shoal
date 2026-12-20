@@ -1,5 +1,3 @@
-//! The daemon's worker that places a demo it starts, through a terminal
-//! host where the terminal that asked for it would.
 use std::ffi::OsString;
 
 use anyhow::Result;
@@ -16,8 +14,6 @@ use crate::{
     workers::{Worker, internal_command},
 };
 
-/// Place `demo` of `workspace`, running `command`, telling the daemon why
-/// when that fails.
 pub async fn place(
     caller: Caller<'_>,
     workspace: SpaceId,
@@ -36,8 +32,6 @@ pub async fn place(
     placed.map(|()| 0)
 }
 
-/// Start `demo`'s wrapper in the place a host opens for it, near the place
-/// the start came from.
 async fn start(
     caller: Caller<'_>,
     workspace: &SpaceId,

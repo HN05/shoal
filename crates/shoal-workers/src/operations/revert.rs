@@ -21,7 +21,6 @@ use shoal_protocol::reach::Question;
 use shoal_protocol::removal::UnsavedWork;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Carry out the revert `revert` a step at a time, as the daemon answers.
 pub(super) async fn revert(caller: Caller<'_>, revert: i64, reporter: &Reporter<'_>) -> Result<()> {
     let mut worker = Worker {
         caller,
@@ -42,17 +41,13 @@ pub(super) async fn revert(caller: Caller<'_>, revert: i64, reporter: &Reporter<
     }
 }
 
-/// A revert's worker, with what its earlier steps left for the later ones.
 struct Worker<'a> {
     caller: Caller<'a>,
     reporter: &'a Reporter<'a>,
-    /// The preparation the workspace's creation started, which the next
-    /// step follows.
     preparing: Option<Preparing<'a, CommandPaths>>,
 }
 
 impl<'a> Worker<'a> {
-    /// Take `action`, a step the daemon recorded, and report what it did.
     async fn take(&mut self, action: RevertAction) -> Result<RevertEvent> {
         match action {
             RevertAction::Ask { space, pr, options } => self.ask(space, pr.into(), options).await,
@@ -179,7 +174,7 @@ impl<'a> Worker<'a> {
         })
     }
 
-    /// Mark the workspace done, so cleanup removes it once its PR merges.
+    /// Marks the workspace done, so cleanup removes it once its PR merges.
     async fn finish(&mut self, id: &SpaceId) -> Result<RevertEvent> {
         let done = shoal_protocol::assignments::Done {
             cleanup: true,
@@ -190,7 +185,7 @@ impl<'a> Worker<'a> {
         Ok(RevertEvent::Finished)
     }
 
-    /// Remove the workspace, unless a worker before this one removed it.
+    /// Removes nothing when a worker before this one removed the workspace.
     async fn remove(&mut self, id: &SpaceId) -> Result<RevertEvent> {
         let (paths, space) = (self.caller.paths, SpaceSelector::id(id));
         if crate::client::spaces::present_space(paths, &space, Question::Control)
@@ -203,8 +198,6 @@ impl<'a> Worker<'a> {
     }
 }
 
-/// The revert's workspace `id`: `name`, on the branch of that name
-/// exactly, below `parent`, from `base` as `origin` has it.
 fn revert_workspace(
     (id, parent): (SpaceId, SpaceId),
     repository: RepositoryId,
@@ -219,8 +212,6 @@ fn revert_workspace(
     }
 }
 
-/// The step `action` takes, which its failure reports; none once the
-/// revert ended.
 fn step_of(action: &RevertAction) -> Option<RevertStep> {
     Some(match action {
         RevertAction::Ask { .. } => RevertStep::Ask,
@@ -239,7 +230,7 @@ async fn inspect(paths: &CommandPaths, id: &SpaceId) -> Result<Workspace> {
     Ok(inspecting.send(paths).await?.workspace)
 }
 
-/// Cancel the preparation `operation`; one that already ended needs none.
+/// A preparation that already ended needs no cancel.
 async fn cancel(paths: &CommandPaths, operation: OperationRef) {
     if let Err(error) = crate::client::operations::cancel(paths, operation).await {
         eprintln!("warning: the revert workspace's setup was not cancelled: {error:#}");

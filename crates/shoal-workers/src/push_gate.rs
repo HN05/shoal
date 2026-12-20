@@ -1,6 +1,4 @@
-//! `git-remote-shoal`, the remote helper Git runs for an agent's push to a
-//! rewritten URL. Standard output carries only Git's remote helper
-//! protocol.
+//! Standard output carries only Git's remote helper protocol.
 use shoal_protocol::reach::Question;
 use std::collections::BTreeMap;
 
@@ -21,9 +19,8 @@ use shoal_protocol::{
     approvals::PushSpecification, links::PushOutcome, space_names::SpaceSelector,
 };
 
-/// Answer Git for a push to `remote`, by name or URL, whose real URL is
-/// `url`. Git waits for each reply before it writes again, so reading and
-/// writing block.
+/// Git waits for each reply before it writes again, so reading and writing
+/// block.
 pub async fn serve(caller: Caller<'_>, remote: String, url: String) -> Result<i32> {
     let paths = caller.paths;
     let mut lines = std::io::stdin().lock().lines();
@@ -46,23 +43,18 @@ pub async fn serve(caller: Caller<'_>, remote: String, url: String) -> Result<i3
     Ok(0)
 }
 
-/// What Git has told the helper so far.
 struct Session {
-    /// The environment the helper inherited from Git.
     env: Environment,
     remote: String,
     url: String,
-    /// The remote's refs and their objects, as listed for the push.
     listed: BTreeMap<String, String>,
-    /// `--force-with-lease` expectations: ref → expected object, empty when
-    /// the ref must not exist.
+    /// Ref → expected object, empty when the ref must not exist.
     leases: BTreeMap<String, String>,
-    /// The refspecs of the push batch Git is sending.
     pushes: Vec<String>,
 }
 
 impl Session {
-    /// The reply to one line from Git, or `None` once Git is done.
+    /// `None` once Git is done.
     async fn answer(&mut self, paths: &CommandPaths, line: &str) -> Result<Option<String>> {
         Ok(Some(match line {
             "capabilities" => "push\noption\n\n".to_owned(),
@@ -82,7 +74,6 @@ impl Session {
         }))
     }
 
-    /// The remote's refs, as Git's `list` command expects them.
     async fn list(&mut self) -> Result<String> {
         let listed = git::list_remote(&self.url, &self.env).await?;
         let mut reply = String::new();
@@ -100,8 +91,7 @@ impl Session {
         Ok(reply)
     }
 
-    /// Accept the options a push passes on; others, such as a dry run, are
-    /// refused, and Git stops before pushing.
+    /// Others, such as a dry run, are refused, and Git stops before pushing.
     fn option(&mut self, option: &str) -> &'static str {
         let (name, value) = option.split_once(' ').unwrap_or((option, ""));
         match name {
@@ -120,7 +110,6 @@ impl Session {
         }
     }
 
-    /// Push or hold back each ref of the batch and report each one's status.
     async fn push(&mut self, paths: &CommandPaths) -> String {
         let refspecs = std::mem::take(&mut self.pushes);
         let mut direct = Vec::new();
@@ -154,8 +143,6 @@ impl Session {
         reply
     }
 
-    /// Ask the daemon whether the push `refspec` names may go ahead from
-    /// `workspace`.
     async fn request(
         &self,
         paths: &CommandPaths,
@@ -166,9 +153,8 @@ impl Session {
         approvals::request_push(paths, workspace.clone(), push).await
     }
 
-    /// What pushing `refspec` changes on the remote: the object its source
-    /// names, and for a forced push or a deletion the remote commit it
-    /// replaces.
+    /// For a forced push or a deletion, the specification also names the remote
+    /// commit it replaces.
     async fn specification(&self, refspec: &str) -> Result<PushSpecification> {
         let forced = refspec.starts_with('+');
         let (source, destination) = refspec
@@ -201,16 +187,14 @@ impl Session {
         })
     }
 
-    /// The URL this push goes to, when the remote has several push URLs:
-    /// Git runs the helper for each, so approval must push to this one
+    /// Git runs the helper for each push URL, so approval must push to this one
     /// only. A remote given by URL, or one Git cannot read, has its own.
     async fn one_of_several_urls(&self) -> Option<String> {
         let urls = git::push_urls(&self.remote, &self.env).await.ok()?;
         (urls.len() > 1).then(|| self.url.clone())
     }
 
-    /// Push `refspecs` to the real URL with Git, without the rewrites and
-    /// without the hooks Git already ran, and report each ref's status.
+    /// Pushes without the rewrites, and without the hooks Git already ran.
     async fn push_directly(&self, refspecs: &[String]) -> String {
         let leases: Vec<_> = refspecs
             .iter()
@@ -234,8 +218,7 @@ impl Session {
     }
 }
 
-/// The status line Git expects for each of `refspecs`, from what
-/// `git push --porcelain` printed: `ok`, or `error` with Git's reason.
+/// `ok`, or `error` with Git's reason.
 fn statuses(refspecs: &[String], porcelain: &str) -> String {
     let mut reported = BTreeMap::new();
     for line in porcelain.lines() {
@@ -265,20 +248,18 @@ fn statuses(refspecs: &[String], porcelain: &str) -> String {
         .collect()
 }
 
-/// The ref a refspec Git sent updates.
 fn destination(refspec: &str) -> &str {
     refspec
         .split_once(':')
         .map_or(refspec, |(_, destination)| destination)
 }
 
-/// `message` on one line, as a status reason must be.
+/// A status reason must fit on one line.
 fn one_line(message: &str) -> String {
     message.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The workspace the push comes from: the one Git runs in, else the
-/// caller's own, which a workspace's scope, of `paths` in `env`, lists
+/// The one Git runs in, else the caller's own, which a workspace's scope lists
 /// first.
 async fn workspace(paths: &CommandPaths, env: &Environment) -> Result<SpaceSelector> {
     let workspaces = crate::client::spaces::list(paths, Question::Control)

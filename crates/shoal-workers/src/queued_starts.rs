@@ -1,4 +1,3 @@
-//! The daemon's worker for an admitted agent queue entry.
 mod launch;
 mod ran;
 mod restore;
@@ -12,8 +11,7 @@ use crate::client::queue;
 use crate::{caller::Caller, client::connection::CommandPaths, state::QueueKind};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
-/// Start the admitted queue `entry`: open its launch's place, or restore its
-/// stopped agent, freeing its slot with the error when that fails.
+/// Frees its slot with the error when that fails.
 pub async fn run(caller: Caller<'_>, entry: QueueEntryId) -> Result<i32> {
     let paths = caller.paths;
     let started = start(caller, &entry).await;
@@ -39,8 +37,7 @@ async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()> {
     }
 }
 
-/// Free a starting entry's slot after its launch failed; the daemon notifies
-/// the user with `error`.
+/// The daemon notifies the user with `error`.
 pub async fn fail(paths: &CommandPaths, entry: &QueueEntryId, error: &anyhow::Error) {
     let failed = queue::fail(paths, entry.clone(), error).await;
     if let Err(error) = failed {

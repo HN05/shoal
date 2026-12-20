@@ -1,4 +1,3 @@
-//! The starts the daemon runs later for a terminal that queued them.
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result};
@@ -19,8 +18,7 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Start an admitted queue entry's `plan` in `space`, in the background
-/// where the terminal that queued it would have, returning the place.
+/// In the background where the terminal that queued it would have.
 pub async fn start_place(
     caller: Caller<'_>,
     settings: &Effective,
@@ -64,9 +62,6 @@ pub async fn start_place(
     .context(NO_QUEUED_HOST)
 }
 
-/// Run Shoal with `args`, which restore an agent of `workspace`, for the
-/// daemon's worker, which has no terminal: in the background of the first
-/// place a queued start from there can open.
 pub async fn restore_in_background(
     caller: Caller<'_>,
     settings: &Effective,
@@ -105,11 +100,7 @@ pub async fn restore_in_background(
     .context(NO_QUEUED_HOST)
 }
 
-/// Run Shoal's `argv` for the chat `space` of `repository`, or of none, in
-/// `cwd`, its checkout, worktree or `root_dir`. It runs in a new background
-/// place of the first host that would start a queued agent, for the user to
-/// attach to. A `restore` records the place as the chat's, as a
-/// workspace's restore does. Returns how that host reports it.
+/// A `restore` records the place as the chat's, as a workspace's restore does.
 pub async fn start_chat(
     caller: Caller<'_>,
     settings: &Effective,
@@ -155,9 +146,6 @@ pub async fn start_chat(
     .context(NO_QUEUED_HOST)
 }
 
-/// Run Shoal with `args`, a restore of the agent of the chat `space`, in
-/// its home. It runs in a new background place of the first host that
-/// would start a queued agent.
 pub async fn restore_chat(
     caller: Caller<'_>,
     settings: &Effective,
@@ -180,9 +168,7 @@ pub async fn restore_chat(
     Ok(())
 }
 
-/// Run Shoal with `args`, a restore of `workspace`, in a new background
-/// place of `host`'s `places` `beside`. The restore closes the place with
-/// the workspace when config says so.
+/// The restore closes the place with the workspace when config says so.
 pub async fn start_in_background(
     caller: Caller<'_>,
     host: &Configured,

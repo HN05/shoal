@@ -1,4 +1,3 @@
-//! Preparing a workspace.
 mod hook_turn;
 
 use anyhow::{Result, bail, ensure};
@@ -21,9 +20,8 @@ use crate::{
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Carry out the preparation of `workspace` a step at a time, as the
-/// daemon answers, until the daemon ends it. It prepares `worktree` when
-/// the space prepares a worktree it writes in place of its own.
+/// Prepares `worktree` when the space prepares a worktree it writes in place
+/// of its own.
 pub(super) async fn prepare(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -65,8 +63,6 @@ struct Worker<'a> {
 }
 
 impl Worker<'_> {
-    /// Take `action`, a step the daemon recorded, and return the queue
-    /// entry of the agent the queuing step queued.
     async fn take(&self, action: PreparationAction) -> Result<Option<QueueEntry>> {
         match action {
             PreparationAction::Create => self.create().await?,
@@ -89,7 +85,7 @@ impl Worker<'_> {
         Ok(inspecting.send(self.caller.paths).await?.workspace)
     }
 
-    /// Create the worktree, unless a worker before this one created it.
+    /// Creates nothing when a worker before this one created the worktree.
     async fn create(&self) -> Result<()> {
         self.reporter.step(Step::WorktreeStarted).await?;
         let workspace = self.inspect().await?;
@@ -115,9 +111,7 @@ impl Worker<'_> {
         Ok(())
     }
 
-    /// Run the post-setup hook, which a workspace created without setup
-    /// has none of, then let the agents that wait for the workspace's setup
-    /// start.
+    /// A workspace created without setup has none.
     async fn run_hook(&self) -> Result<()> {
         let workspace = self.inspect().await?;
         if !workspace.setup_skipped {
@@ -136,8 +130,6 @@ impl Worker<'_> {
         Ok(())
     }
 
-    /// Queue `launch` in the ready workspace, which the agent queue starts
-    /// detached in the default host, and return its queue entry.
     async fn queue(&self, launch: QueuedLaunch) -> Result<QueueEntry> {
         let workspace = self.inspect().await?;
         let entry =
@@ -148,8 +140,6 @@ impl Worker<'_> {
     }
 }
 
-/// Create the worktree `workspace` has yet to get, failing as the operation
-/// reports it.
 async fn create_worktree(
     paths: &CommandPaths,
     workspace: &Workspace,
@@ -163,11 +153,9 @@ async fn create_worktree(
     })
 }
 
-/// Run the setup command, in `worktree` when the space sets up a worktree
-/// it writes in place of its own, then start the containers that start with
-/// setup, for the agent that starts in the workspace when `for_agent`. A
-/// space's containers run in the worktree it works in, so none start for
-/// another.
+/// Runs in `worktree` when the space sets up a worktree it writes in place of
+/// its own. A space's containers run in the worktree it works in, so none
+/// start for another.
 async fn set_up(
     caller: Caller<'_>,
     workspace: &Workspace,
@@ -188,8 +176,8 @@ async fn set_up(
     Ok(workspace)
 }
 
-/// Run the setup command as a tracked execution; a setup whose processes
-/// Shoal could not verify, or that never started, keeps its own error.
+/// A setup whose processes Shoal could not verify, or that never started,
+/// keeps its own error.
 async fn run_setup(
     caller: Caller<'_>,
     workspace: &Workspace,
@@ -224,8 +212,6 @@ async fn run_setup(
     Ok(workspace)
 }
 
-/// Run the configured `hooks.post_setup`, if any, until the operation is
-/// cancelled.
 async fn run_post_setup_hook(
     caller: Caller<'_>,
     (workspace, worktree): (&Workspace, Option<WorktreeId>),
@@ -257,9 +243,7 @@ async fn run_post_setup_hook(
     Ok(())
 }
 
-/// Leave `launch` waiting in the queue of `workspace`, whose setup failed,
-/// to start once a retried setup readies it, linking `pr` then, and say so;
-/// a refusal only warns.
+/// A refusal only warns.
 async fn leave_waiting(
     paths: &CommandPaths,
     workspace: &Workspace,

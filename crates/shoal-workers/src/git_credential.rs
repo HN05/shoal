@@ -1,6 +1,5 @@
-//! The Git credential helper of an agent launch. When the daemon cannot
-//! answer, it tells Git to quit, so Git neither asks for a password nor
-//! signs in as anyone else.
+//! When the daemon cannot answer, the helper tells Git to quit, so Git neither
+//! asks for a password nor signs in as anyone else.
 use std::io::{Read as _, Write as _};
 
 use anyhow::Result;
@@ -31,8 +30,6 @@ pub async fn answer(paths: &CommandPaths, operation: String) -> Result<i32> {
     Ok(0)
 }
 
-/// The host of a credential request over HTTPS, with its port when it
-/// names one; none for any other protocol.
 fn https_host(request: &str) -> Option<&str> {
     let attribute = |name: &str| {
         request

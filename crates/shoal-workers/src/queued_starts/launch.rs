@@ -1,4 +1,3 @@
-//! An admitted launch, run in a background place or a process of its own.
 use shoal_protocol::reach::Question;
 use std::process::Stdio;
 
@@ -19,11 +18,10 @@ use crate::{
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Start the place worker for the admitted launch `entry` in the space it
-/// names, whatever its kind. It runs in the background where the terminal
-/// that queued it would have, or in no place for an agent that runs its own
-/// way. The space's settings decide, a worktree's file included. A place
-/// that never runs the worker fails the launch.
+/// The worker runs in the background where the terminal that queued the launch
+/// would have, or in no place for an agent that runs its own way. The space's
+/// settings decide, a worktree's file included. A place that never runs the
+/// worker fails the launch.
 pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()> {
     let paths = caller.paths;
     let queued = queue::plan(paths, entry.clone()).await?;
@@ -45,17 +43,13 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()
     ran.wait(&place).await
 }
 
-/// Whether the agent `start` launches runs its own way under `settings`,
-/// leaving the process that launches it at once.
 fn runs_its_own_way(settings: &Effective, start: &QueuedStart) -> bool {
     let integration = crate::agents::agent_integration(settings, &start.launch.agent);
     integration.launch().is_detached()
 }
 
-/// Run the place worker for `plan` in no place, as a process of this one
-/// that ends once its agent runs its own way; nothing reads its output.
-/// The worker frees the entry's slot itself when the launch fails, as it
-/// does in a place, and says why.
+/// Nothing reads the worker's output. The worker frees the entry's slot itself
+/// when the launch fails, as it does in a place, and says why.
 async fn run_place_worker(paths: &CommandPaths, plan: &PlacePlan) -> Result<()> {
     let worker = Worker::Place {
         host: None,

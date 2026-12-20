@@ -19,7 +19,6 @@ use crate::{
     protocol::operations::{Failure, Step},
 };
 
-/// Carry out the approved push `push` as the daemon answers.
 pub(super) async fn push_approved(
     caller: Caller<'_>,
     push: i64,
@@ -57,7 +56,6 @@ fn failed(error: anyhow::Error) -> ApprovedPushEvent {
     }
 }
 
-/// Push exactly `push` unless its remote has it already.
 async fn push_unless_landed(
     caller: Caller<'_>,
     selector: SpaceSelector,
@@ -78,7 +76,6 @@ async fn push_unless_landed(
     Ok(())
 }
 
-/// How a push of exactly the approved commit ended at its remote.
 #[derive(Debug, PartialEq, Eq)]
 enum Landing {
     Found,
@@ -86,11 +83,10 @@ enum Landing {
     Failed(i32),
 }
 
-/// Publish `push` with `publish` unless its remote has it already, as when
-/// a lost worker's push landed. The remote is read again after a failed
-/// push, which the remote may have accepted before the failure, or which
-/// failed because a lost worker's push landed first and moved the commit
-/// a forced push's lease names.
+/// Skips the push when its remote has it already, as when a lost worker's push
+/// landed. The remote is read again after a failed push, which the remote may
+/// have accepted before the failure, or which failed because a lost worker's
+/// push landed first and moved the commit a forced push's lease names.
 async fn land<P, F>(repo: &Path, push: &PushSpecification, publish: P) -> Result<Landing>
 where
     P: FnOnce() -> F,
@@ -133,8 +129,8 @@ async fn checked(
     landed(&workspace.path, push).await
 }
 
-/// Whether the destination has the approved commit where the push goes, or
-/// for a deletion, is gone there.
+/// Whether the destination has the approved commit, or for a deletion, is
+/// gone.
 async fn landed(repo: &Path, push: &PushSpecification) -> Result<bool> {
     let destination = &push.destination;
     let remote = git::pushed_commit(repo, &push.remote, push.url.as_deref(), destination);

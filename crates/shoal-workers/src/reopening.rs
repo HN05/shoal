@@ -1,6 +1,3 @@
-//! Opening spaces again that the daemon restored from their removal
-//! records. What the process tells its own way is its [`Reopening`]
-//! frontend.
 use shoal_selectors::Selector;
 use std::collections::BTreeSet;
 
@@ -20,19 +17,14 @@ use crate::{
     state::WorkspaceState,
 };
 
-/// What a process that opens spaces again does its own way, besides
-/// preparing them as its [`Frontend`] does.
 pub trait Reopening: Frontend {
-    /// How the process tells of the stopped agents whose restores it queues.
     fn resuming(&self) -> impl Resuming + '_;
 
-    /// Tell of `reopened`, a space a package carries, which its import
-    /// opened again.
     fn carried(&self, reopened: &Reopened);
 }
 
-/// [`prepare_restored`], refusing a space whose preparation did not finish
-/// with the command that retries it.
+/// Refuses a space whose preparation did not finish, naming the command that
+/// retries it.
 pub async fn prepare_set_up(
     caller: Caller<'_>,
     reopening: &impl Reopening,
@@ -47,10 +39,7 @@ pub async fn prepare_set_up(
     })
 }
 
-/// Print the warnings of the space `restored` opened again, put the session
-/// files kept for its agents in place, prepare its worktree as
-/// [`prepare_worktree`] does, set up the worktrees it held and link its PRs
-/// again; `None` when its worktree or setup did not finish.
+/// `None` when its worktree or setup did not finish.
 pub async fn prepare_restored(
     caller: Caller<'_>,
     reopening: &impl Reopening,
@@ -90,8 +79,7 @@ pub async fn prepare_restored(
     }))
 }
 
-/// Run the post-setup hook of the workspace `reopened` opened again; a
-/// space without a worktree has none.
+/// A space without a worktree has none.
 pub async fn run_post_setup(
     paths: &CommandPaths,
     reopening: &impl Reopening,
@@ -135,9 +123,8 @@ async fn prepare_worktree(
     Ok(set_up.map(|set_up| Space::from(set_up.workspace)))
 }
 
-/// Run the setup and post-setup hook of each worktree `removed` held, which
-/// the restore opened again, warning of each that did not open or set up,
-/// since the space is back either way.
+/// Warns of each that did not open or set up, since the space is back either
+/// way.
 async fn set_up_held_worktrees(
     paths: &CommandPaths,
     reopening: &impl Reopening,
@@ -152,8 +139,7 @@ async fn set_up_held_worktrees(
     }
 }
 
-/// Link the PRs `removed` names to `space` again, warning of each that does
-/// not link, and return the space with the links that did.
+/// Warns of each PR that does not link.
 async fn link_prs(paths: &CommandPaths, space: Space, removed: &RemovedSpace) -> Result<Space> {
     let mut linked = false;
     for pr in &removed.links.prs {
@@ -169,10 +155,7 @@ async fn link_prs(paths: &CommandPaths, space: Space, removed: &RemovedSpace) ->
     }
 }
 
-/// Queue what [`resumed`] says of `reopened`: the restores of the agents
-/// its removal stopped and of the last sessions it kept, or the launch its
-/// record kept, warning when that fails, since
-/// `shoal resume` still resumes them.
+/// Warns when that fails, since `shoal resume` still resumes them.
 pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopened: &mut Reopened) {
     match resumed(&reopened.removed) {
         Resumed::SavedAgents => queue_restores(caller, reopening, reopened).await,
@@ -181,21 +164,18 @@ pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopen
     }
 }
 
-/// What the resume of a reopened space queues.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Resumed {
-    /// The restores of its stopped agents and last sessions.
     SavedAgents,
-    /// The launch its record kept, a new agent, which takes the place of the
-    /// space's older sessions.
+    /// A new agent, which takes the place of the space's older sessions.
     CarriedLaunch,
-    /// Nothing: the launch its record kept stays failed until `shoal resume`,
-    /// and its older sessions stay behind it.
+    /// The launch its record kept stays failed until `shoal resume`, and its
+    /// older sessions stay behind it.
     Nothing,
 }
 
-/// What the resume of the space `removed` reopens queues: the launch it
-/// kept, when it kept one, unless that stays failed, else its saved agents.
+/// The launch it kept, when it kept one, unless that stays failed, else its
+/// saved agents.
 fn resumed(removed: &RemovedSpace) -> Resumed {
     match &removed.launch {
         Some(kept) if kept.failed.is_some() => Resumed::Nothing,
@@ -204,10 +184,8 @@ fn resumed(removed: &RemovedSpace) -> Resumed {
     }
 }
 
-/// Queue the launch the record of `reopened` kept, which the daemon kept as
-/// its failed launch until now, when its space is prepared.
-/// A failure is told as `reopening` tells one, and `shoal resume` still
-/// queues it.
+/// A failure is told as `reopening` tells one, and `shoal resume` still queues
+/// it.
 async fn queue_carried_launch(
     caller: Caller<'_>,
     reopening: &impl Reopening,
@@ -224,8 +202,6 @@ async fn queue_carried_launch(
     reopened.queued = Some(report);
 }
 
-/// Queue the restores of the agents the removal of `reopened` stopped and
-/// of the last sessions it kept, warning when that fails.
 async fn queue_restores(caller: Caller<'_>, reopening: &impl Reopening, reopened: &mut Reopened) {
     let executions = saved_executions(&reopened.removed);
     if executions.is_empty() {
@@ -245,23 +221,19 @@ async fn queue_restores(caller: Caller<'_>, reopening: &impl Reopening, reopened
     }
 }
 
-/// Whether `removed` keeps an agent for a resume: a stopped one, a last
-/// session, or the launch of one that had yet to start.
+/// A stopped one, a last session, or the launch of one that had yet to start.
 pub fn saves_agents(removed: &RemovedSpace) -> bool {
     !(removed.agents.is_empty() && removed.last_sessions.is_empty()) || removed.launch.is_some()
 }
 
-/// The executions of the stopped agents and last sessions `removed` keeps.
 pub fn saved_executions(removed: &RemovedSpace) -> BTreeSet<ExecutionId> {
     let agents = removed.agents.iter().map(|agent| &agent.execution);
     let last = removed.last_sessions.iter().map(|last| &last.execution);
     agents.chain(last).cloned().collect()
 }
 
-/// Open each space the import `carried` recorded again, in order, parents
-/// first, as `shoal restore` does, queueing their agents' restores when
-/// `restore`; the failure of each space that did not open, whose record,
-/// when the import made one, stays for `shoal restore`.
+/// Parents first. A space that did not open keeps its record, when the import
+/// made one, for `shoal restore`.
 pub async fn open_carried(
     caller: Caller<'_>,
     reopening: &impl Reopening,
@@ -285,8 +257,7 @@ pub async fn open_carried(
     failed
 }
 
-/// Refuse an import whose carried spaces `failed` to open, so a move keeps
-/// what did not arrive.
+/// Refusing lets a move keep what did not arrive.
 pub fn ensure_carried_opened(failed: Vec<anyhow::Error>) -> Result<()> {
     if failed.is_empty() {
         return Ok(());
@@ -298,8 +269,6 @@ pub fn ensure_carried_opened(failed: Vec<anyhow::Error>) -> Result<()> {
     )
 }
 
-/// Open the recorded space `id` again as [`open_carried`] does, and tell
-/// of it.
 async fn open_one(
     caller: Caller<'_>,
     reopening: &impl Reopening,

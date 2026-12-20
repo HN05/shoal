@@ -1,4 +1,3 @@
-//! Linking the PR a workspace was opened on.
 use anyhow::Result;
 
 use crate::{
@@ -9,9 +8,7 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
-/// Link the PR a workspace was opened on, with its title when known, and
-/// return the workspace with that link. The workspace already exists, so a
-/// refused link only warns.
+/// The workspace already exists, so a refused link only warns.
 pub async fn link(paths: &CommandPaths, workspace: Workspace, pr: LinkedItem) -> Result<Workspace> {
     if !link_or_warn(paths, &workspace.id, &pr.url.into(), pr.title).await {
         return Ok(workspace);
@@ -24,9 +21,6 @@ pub async fn link(paths: &CommandPaths, workspace: Workspace, pr: LinkedItem) ->
     )
 }
 
-/// Link PR `url`, a number or URL, as the one workspace `id` was opened on,
-/// with `title` when the caller knows it; whether it did, a refused link
-/// having warned.
 pub async fn link_or_warn(
     paths: &CommandPaths,
     id: &SpaceId,

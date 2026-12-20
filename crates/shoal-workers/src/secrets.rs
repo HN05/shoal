@@ -1,4 +1,3 @@
-//! The secret tool worker.
 use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -14,10 +13,8 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// Run `tool` with the secrets configured for it in place of the launcher
-/// in `launchers`: the next `tool` on PATH, which may be an enclosing
-/// launch's launcher. Values are fetched only after the daemon authorizes
-/// every one.
+/// The next `tool` on PATH may be an enclosing launch's launcher. Values are
+/// fetched only after the daemon authorizes every one.
 pub async fn run_tool(
     caller: Caller<'_>,
     launchers: &Path,
@@ -82,9 +79,9 @@ fn must_authorize(tool: &str, inherited: bool, token: bool) -> Result<bool> {
     Ok(inherited)
 }
 
-/// Fetch each served value. A command's value runs with PATH set to
-/// `search`. A value written in the config, which the manifest holds only
-/// as its digest, or one another machine prints, comes from the daemon.
+/// A command's value runs with PATH set to `search`. A value written in the
+/// config, which the manifest holds only as its digest, or one another machine
+/// prints, comes from the daemon.
 async fn fetch_served<'a>(
     caller: Caller<'_>,
     tool: &str,
@@ -104,8 +101,6 @@ async fn fetch_served<'a>(
     Ok(values)
 }
 
-/// The value of the secret `name`, which the daemon reads from the config
-/// it still has as `source`.
 async fn daemon_value(
     caller: Caller<'_>,
     tool: &str,
@@ -119,8 +114,6 @@ async fn daemon_value(
     Ok(value.into())
 }
 
-/// The value the daemon reads for the secret `name` of `space`, which the
-/// caller's launch resolved as `source`.
 async fn secret_value(
     paths: &CommandPaths,
     space: SpaceSelector,
@@ -134,8 +127,6 @@ async fn secret_value(
     crate::client::config::config_value(paths, space, key).await
 }
 
-/// The values of the environment secrets of `secrets` that another
-/// machine prints, which the daemon reads for the launch in `space`.
 pub async fn environment_elsewhere(
     paths: &CommandPaths,
     space: &SpaceSelector,
@@ -152,16 +143,12 @@ pub async fn environment_elsewhere(
     Ok(values)
 }
 
-/// The space of the agent whose tool runs, which a launch names in `env`,
-/// the environment this process inherited.
 fn own_space(tool: &str, name: &str, env: &Environment) -> Result<SpaceSelector> {
     let space = (env.var(env::SPACE))
         .with_context(|| format!("{tool} needs secrets.{name}, but its space is unknown"))?;
     Ok(SpaceSelector::Id(SpaceId::from(space.to_owned())))
 }
 
-/// Replace this process, which inherited `env`, with `program`, adding the
-/// fetched values.
 fn exec_with(
     program: &Path,
     args: Vec<OsString>,
@@ -173,9 +160,8 @@ fn exec_with(
     Err(command.exec()).with_context(|| format!("run {}", program.display()))
 }
 
-/// `program`, the tool its caller ran, with the fetched values. It keeps
-/// what its caller set for it, such as the repository Git's selectors name,
-/// and drops only what this process, which inherited `env`, was handed.
+/// Keeps what its caller set for the tool, such as the repository Git's
+/// selectors name, and drops only what this process was handed.
 fn tool_command(
     program: &Path,
     args: Vec<OsString>,
@@ -193,9 +179,7 @@ fn tool_command(
     command
 }
 
-/// Fail unless the daemon confirms this workspace may fetch `name` from the
-/// source this launch serves; a pending or denied request is named so the
-/// agent can follow it.
+/// A pending or denied request is named so the agent can follow it.
 async fn confirm_grant(
     caller: Caller<'_>,
     tool: &str,
@@ -227,9 +211,8 @@ async fn confirm_grant(
     }
 }
 
-/// The PATH entries after `launchers`, or every other entry when PATH does
-/// not hold it. An enclosing launch's launchers come later on PATH, so this
-/// never leads back to an inner launcher for the same tool.
+/// An enclosing launch's launchers come later on PATH, so this never leads back
+/// to an inner launcher for the same tool.
 fn path_after(path: &OsStr, launchers: &Path) -> Result<OsString> {
     let entries: Vec<_> = std::env::split_paths(path).collect();
     let start = entries

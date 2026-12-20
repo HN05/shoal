@@ -16,8 +16,6 @@ use crate::{
 };
 use shoal_protocol::{links::OpenOutcome, space_names::SpaceSelector};
 
-/// Carry out the PR opening `opening` a step at a time, as the daemon
-/// answers.
 pub(super) async fn open(caller: Caller<'_>, opening: i64, reporter: &Reporter<'_>) -> Result<()> {
     let mut event = PullOpeningEvent::Begun;
     loop {
@@ -53,9 +51,6 @@ fn failed(step: PullOpeningStep, error: anyhow::Error) -> PullOpeningEvent {
     }
 }
 
-/// Let the daemon find or open the PR of `workspace`'s branch and link it,
-/// or record what waits for the user, as `held` says of the branch's push,
-/// for the PR opening `opening`.
 async fn find_or_open(
     caller: Caller<'_>,
     workspace: &SpaceId,
@@ -68,9 +63,6 @@ async fn find_or_open(
         .await
 }
 
-/// Push the workspace's branch, then let the daemon find or open the PR and
-/// link it, or record what waits for the user, as a step of another
-/// operation.
 pub(super) async fn push_and_open(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -82,10 +74,8 @@ pub(super) async fn push_and_open(
     find_or_open(caller, &workspace.id, options, held, None).await
 }
 
-/// Verify the worktree and ask the daemon whether a PR with `labels` may
-/// open before anything leaves the worktree, then push without forcing,
-/// unless the `push` permission holds the push for the user; the workspace,
-/// and whether the permission holds its push.
+/// Asks before anything leaves the worktree. Returns the workspace, and whether
+/// the permission holds its push.
 async fn push_unless_held(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -105,8 +95,8 @@ async fn push_unless_held(
     Ok((workspace, held))
 }
 
-/// Push where plain `git push` sends the branch, as a tracked command
-/// under the agent account, with the user's Git configuration and hooks.
+/// Pushes where plain `git push` sends the branch, under the agent account,
+/// with the user's Git configuration and hooks.
 async fn push(caller: Caller<'_>, workspace: &Workspace) -> Result<()> {
     let branch = workspace.require_branch("shoal pr open")?;
     let target = git::push_target(&workspace.path, branch).await?;

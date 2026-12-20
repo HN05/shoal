@@ -1,5 +1,4 @@
-//! Whether the place opened for a queued launch ran its command. A shell
-//! that discards typed input at login, for one, leaves the place idle.
+//! A shell that discards typed input at login, for one, leaves the place idle.
 use std::{path::Path, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow};
@@ -7,11 +6,10 @@ use tokio::time::Instant;
 
 use crate::{sessions::Origin, terminal::named};
 
-/// How long a place may take to run its command before its launch fails.
 const RUNS_WITHIN: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(500);
 
-/// A file the place worker removes once it runs; dropping it removes it.
+/// The place worker removes it once it runs.
 pub(super) struct Ran(tempfile::TempPath);
 
 impl Ran {
@@ -27,9 +25,8 @@ impl Ran {
         &self.0
     }
 
-    /// Wait until the worker in `place` removes the file. Once
-    /// [`RUNS_WITHIN`] passes first, fail with what `place`'s host shows of
-    /// it.
+    /// Once [`RUNS_WITHIN`] passes first, fails with what `place`'s host shows
+    /// of the place.
     pub(super) async fn wait(self, place: &Origin) -> Result<()> {
         let deadline = Instant::now() + RUNS_WITHIN;
         while self.0.exists() {
@@ -42,8 +39,6 @@ impl Ran {
     }
 }
 
-/// The error of a launch that never ran in `place`, which stays open as
-/// its host shows it.
 async fn stalled(place: &Origin) -> anyhow::Error {
     let never_ran = "its launch never ran in the place Shoal opened for it";
     let shown = match named(place.host).places() {

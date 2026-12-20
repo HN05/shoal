@@ -1,4 +1,3 @@
-//! The names of the places hosting a workspace or a planned one.
 use anyhow::{Context as _, Result};
 
 use crate::{
@@ -10,9 +9,7 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Give `plan`'s place in `space` the host's name `template`, if any, with
-/// the repository and first issue of a workspace; a chat's place takes its
-/// name.
+/// A chat's place takes its name.
 pub async fn name_plan(
     paths: &CommandPaths,
     template: Option<String>,
@@ -34,10 +31,8 @@ pub async fn name_plan(
     Ok(())
 }
 
-/// The label of the place `host` opens for `workspace`: its name, or its
-/// name `template` filled in, or the workspace's directory name when the
-/// host shows no names and names its places after it. A failed lookup
-/// falls back to the name.
+/// The workspace's directory name where the host shows no names and names its
+/// places after it. A failed lookup falls back to the name.
 pub(super) async fn workspace_label(
     paths: &CommandPaths,
     template: Option<String>,
@@ -61,8 +56,6 @@ pub(super) async fn workspace_label(
     }
 }
 
-/// The name of the places hosting `workspace`, without a host's template:
-/// its repository and first issue looked up.
 pub async fn place_name(paths: &CommandPaths, workspace: &Workspace) -> Result<PlaceName> {
     let repositories = crate::client::repositories::list(paths).await?;
     let repo = repositories

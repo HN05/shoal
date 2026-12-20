@@ -1,14 +1,11 @@
-//! The worker of tracked setup that copies the repository checkout's
-//! ignored files into the new workspace before the setup command runs.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
 
 use crate::git;
 
-/// Copy the main checkout's ignored files but those `exclude` matches inside
-/// tracked setup, which `scoped` says the process runs in, then become the
-/// setup command so its exit status and signals are the execution's.
+/// The worker then becomes the setup command, so its exit status and signals
+/// are the execution's.
 pub async fn copy_ignored_worker(
     exclude: &[String],
     setup_cmd: Option<PathBuf>,
@@ -30,7 +27,6 @@ pub async fn copy_ignored_worker(
     }
 }
 
-/// Replace this process with `setup_cmd`; returns only the error when that fails.
 fn become_setup(setup_cmd: &Path) -> anyhow::Error {
     let mut setup = std::process::Command::new(setup_cmd);
     crate::env::hand_down(&mut setup);

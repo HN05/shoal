@@ -1,4 +1,3 @@
-//! The group a new place joins.
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
@@ -15,9 +14,8 @@ use crate::{
 use shoal_core::config::Effective;
 use shoal_terminal::sessions::Origin;
 
-/// What a configured group's name takes its name from. For a repository,
-/// it is looked up only once a name is needed. For a chat without one, it
-/// is the directory name of the `root_dir` the chat runs in.
+/// A repository is looked up only once a name is needed. A chat without one
+/// takes the directory name of the `root_dir` it runs in.
 pub enum Repo<'a> {
     Selected(crate::repository::Selector),
     Id(&'a str),
@@ -26,7 +24,6 @@ pub enum Repo<'a> {
 }
 
 impl<'a> Repo<'a> {
-    /// The repository of a chat, or the `root_dir` of a chat without one.
     pub fn of_chat(repository: Option<&'a Repository>, root: &'a Path) -> Self {
         match repository {
             Some(repository) => Self::Known(repository),
@@ -34,7 +31,6 @@ impl<'a> Repo<'a> {
         }
     }
 
-    /// The repository of `space`, or the `root_dir` of a chat without one.
     pub fn of_space(space: &'a crate::model::Space) -> Self {
         match space.repository_id() {
             Some(id) => Self::Id(id.as_str()),
@@ -64,8 +60,6 @@ impl<'a> Repo<'a> {
     }
 }
 
-/// The group `host`'s config names for `repo`, on the server of `near` or
-/// this machine's; `None` for a host without configured groups.
 async fn configured(
     caller: Caller<'_>,
     host: &Configured,
@@ -90,8 +84,7 @@ async fn configured(
     .await
 }
 
-/// The place `space`'s start beside this terminal joins in `host`: the one
-/// `host` serves, otherwise its configured group.
+/// The one `host` serves, otherwise its configured group.
 pub async fn beside(
     caller: Caller<'_>,
     host: &Configured,
@@ -112,10 +105,9 @@ pub async fn beside(
     configured(caller, host, near.as_ref(), (space, repo), cwd).await
 }
 
-/// Run `start`, of `space`, in the first host that opens a queued start from `origin`,
-/// trying the next one while they fail or `start` passes them over with
-/// `None`. Returns the last failure when none started it, and `None` when
-/// every host was passed over.
+/// Tries the next host while they fail or `start` passes them over with `None`.
+/// Returns the last failure when none started it, and `None` when every host
+/// was passed over.
 pub async fn first_queued<T>(
     caller: Caller<'_>,
     settings: &Effective,

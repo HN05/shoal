@@ -1,6 +1,3 @@
-/// A daemon at `paths` that answers each request with protocol `version`,
-/// as an upgraded one does to an older client, and keeps the name of each
-/// request's method.
 pub(crate) fn daemon_speaking(
     paths: &crate::paths::Paths,
     version: u32,
@@ -11,9 +8,7 @@ pub(crate) fn daemon_speaking(
     daemon_refusing(paths, version, &[])
 }
 
-/// [`daemon_speaking`], refusing the requests at the places `refused`
-/// names, counted from 0, with an error, which it keeps as
-/// `refused <method>`.
+/// Counts requests from 0, and keeps each refused one as `refused <method>`.
 pub(crate) fn daemon_refusing(
     paths: &crate::paths::Paths,
     version: u32,

@@ -1,4 +1,3 @@
-//! An admitted restore.
 use shoal_protocol::reach::Question;
 use std::ffi::OsString;
 
@@ -45,9 +44,7 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntry) -> Result<()> 
     }
 }
 
-/// Run Shoal with `args`, the restore of an agent that runs its own way, as
-/// a process of this one that ends once the agent runs; nothing reads its
-/// output.
+/// Nothing reads the restore's output.
 async fn restore_in_no_place(paths: &CommandPaths, args: &[OsString]) -> Result<()> {
     let argv = crate::terminal::shoal_command(paths, args)?;
     let mut restore = tokio::process::Command::new(&argv[0]);
@@ -60,8 +57,7 @@ async fn restore_in_no_place(paths: &CommandPaths, args: &[OsString]) -> Result<
     Ok(())
 }
 
-/// The `shoal` arguments that restore `execution`, the stopped agent of
-/// `space`, for the admitted `entry`, whose slot it takes over.
+/// The restore takes over the admitted `entry`'s slot.
 fn restore_args(space: &Space, execution: &ExecutionId, entry: &QueueEntry) -> [OsString; 7] {
     [
         "resume",

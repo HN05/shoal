@@ -1,5 +1,3 @@
-//! `shoal internal import-moved`: the destination's side of a move between
-//! joined machines.
 use anyhow::Result;
 
 use shoal_core::{
@@ -17,9 +15,7 @@ use crate::{
 };
 use shoal_ids::space_ids::SpaceId;
 
-/// Continue the package on standard input, claiming its spaces as `claim`
-/// says, queueing their agents' restores when `restore`, and print how it
-/// went as the last line of standard output.
+/// Prints how it went as the last line of standard output.
 pub async fn import_moved(
     caller: Caller<'_>,
     reopening: &(impl Reopening + crate::report::Report<ImportedMove>),
@@ -44,8 +40,6 @@ pub async fn import_moved(
     Ok(0)
 }
 
-/// Have the daemon import the package on standard input, claiming its
-/// spaces as `claim` says.
 async fn receive(paths: &CommandPaths, claim: Claim) -> Result<ImportedPackage> {
     let import = PackageImport {
         package: PackageSource::Stream,
@@ -58,10 +52,9 @@ async fn receive(paths: &CommandPaths, claim: Claim) -> Result<ImportedPackage> 
     crate::client::transfer::import_streamed(paths, import, &mut input).await
 }
 
-/// Open the spaces `imported` recorded here, as `shoal restore --from` does.
-/// Its own space is set up and runs its post-setup hook. Once that
-/// succeeds, its agents' restores are queued when `restore`. Then the
-/// spaces it carries open. Returns their IDs, with where its own arrived.
+/// The package's own space is set up and runs its post-setup hook. Once that
+/// succeeds, its agents' restores are queued when `restore`. Then the spaces it
+/// carries open.
 async fn open(
     caller: Caller<'_>,
     reopening: &impl Reopening,
@@ -92,14 +85,12 @@ async fn open(
     Ok((arrived, carried))
 }
 
-/// That the import failed with `error` once the hub took its claim.
 fn failed(error: &anyhow::Error) -> ImportedMove {
     ImportedMove::Failed {
         error: format!("{error:#}"),
     }
 }
 
-/// Whether `error` says the daemon recorded nothing of the package.
 fn nothing_imported(error: &anyhow::Error) -> bool {
     let remote = error.downcast_ref::<RemoteError>();
     Reason::of(error) == Some(Reason::NotImported)

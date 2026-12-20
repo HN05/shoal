@@ -1,11 +1,9 @@
-//! An operation's typed failures.
 use crate::{
     execution::SetupVerificationFailure,
     protocol::{RemoteError, operations::Failure},
 };
 use shoal_protocol::approvals::Undecided;
 
-/// A failure the operation reported that no other error type carries.
 #[derive(Debug)]
 pub struct Failed(pub Failure);
 
@@ -27,7 +25,6 @@ impl std::fmt::Display for Failed {
 
 impl std::error::Error for Failed {}
 
-/// `failure` as the error its command handles.
 pub fn error(failure: Failure) -> anyhow::Error {
     match failure {
         Failure::SetupUnverified { exit_code } => SetupVerificationFailure { exit_code }.into(),
@@ -37,7 +34,6 @@ pub fn error(failure: Failure) -> anyhow::Error {
     }
 }
 
-/// `error` as the failure an operation reports.
 pub(crate) fn failure(error: anyhow::Error) -> Failure {
     let error = match error.downcast::<Failed>() {
         Ok(Failed(failure)) => return failure,

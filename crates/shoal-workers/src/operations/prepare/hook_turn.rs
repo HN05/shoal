@@ -15,18 +15,14 @@ fn turn_retries() -> ExponentialBuilder {
         .with_max_delay(Duration::from_secs(2))
 }
 
-/// One worker's turn to run a worktree's post-setup hook, which ends when
-/// it is dropped or its process exits.
 #[derive(Debug)]
 pub(super) struct HookTurn {
     _lock: File,
 }
 
-/// Wait for the turn to run the post-setup hook of the worktree whose Git
-/// directory is `git_dir`, and return none once `stop` completes first.
 /// `held` runs once, before the wait, when another worker holds the turn. A
-/// worker that outlived its daemon holds the turn while its hook runs, so
-/// the worker that repeats the step never runs the hook beside it.
+/// worker that outlived its daemon holds the turn while its hook runs, so the
+/// worker that repeats the step never runs the hook beside it.
 pub(super) async fn take(
     git_dir: &Path,
     held: impl Future<Output = Result<()>>,

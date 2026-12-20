@@ -56,7 +56,6 @@ fn fixture() -> Fixture {
     }
 }
 
-/// The exit code of `command`, the approved push, run in `repo`.
 fn run(repo: &Path, command: Vec<OsString>) -> i32 {
     let (program, args) = command.split_first().unwrap();
     let status = std::process::Command::new(program)

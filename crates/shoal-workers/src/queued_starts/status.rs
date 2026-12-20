@@ -1,4 +1,3 @@
-//! Reporting a launch or restore that admission returned to the queue.
 use crate::{
     client::{connection::CommandPaths, queue},
     model::{DiskStatus, QueueEntry},
@@ -39,14 +38,11 @@ pub(crate) fn requeued_launch(entry: &QueueEntry, entries: &[QueueEntry]) -> boo
         })
 }
 
-/// Whether `current`, the entry `started` as the queue lists it now, waits
-/// again: the daemon returned the start to the queue under its own ID.
+/// The daemon returned the start to the queue under its own ID.
 pub(crate) fn returned_to_queue(started: &QueueEntry, current: &QueueEntry) -> bool {
     started.state == QueueState::Starting && current.state == QueueState::Queued
 }
 
-/// The refusal of the launch or restore `entry`, which waits in this
-/// machine's queue, naming what holds it.
 pub(crate) async fn queued_start_refusal(
     paths: &CommandPaths,
     entry: &QueueEntry,
@@ -61,8 +57,7 @@ pub(crate) async fn queued_start_refusal(
     }
 }
 
-/// The refusal of `entry` while disk protection on this machine holds
-/// admission; none while nothing does, as when a hold already cleared.
+/// None while nothing does, as when a hold already cleared.
 pub(crate) async fn disk_refusal(
     paths: &CommandPaths,
     entry: &QueueEntry,
@@ -70,7 +65,6 @@ pub(crate) async fn disk_refusal(
     Some(held_by_disk(entry, &disk_hold(paths).await?))
 }
 
-/// The disk problem that holds admission on this machine, if any.
 async fn disk_hold(paths: &CommandPaths) -> Option<DiskStatus> {
     queue::on_machine(paths, shoal_protocol::hub::Location::Here)
         .await

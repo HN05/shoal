@@ -1,5 +1,3 @@
-//! Merging a workspace's branch as a tracked execution, and that
-//! execution's worker.
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
@@ -23,8 +21,6 @@ pub(super) async fn merge_branch(
     run_merge(caller, workspace, options).await
 }
 
-/// Merge `workspace` as a tracked execution, reading what its worker merged,
-/// or why it could not, from the file the worker writes.
 async fn run_merge(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -40,8 +36,6 @@ async fn run_merge(
     merged.map_err(anyhow::Error::msg)
 }
 
-/// Merge the planned branch inside the merge execution, writing what it
-/// merged, or why it could not, to `result`.
 pub async fn merge_worker(caller: Caller<'_>, plan: String, result: PathBuf) -> Result<i32> {
     let merged: MergeResult = finish(caller, plan)
         .await

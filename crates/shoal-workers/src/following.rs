@@ -1,5 +1,3 @@
-//! Following an operation the daemon runs for this process to its end. An
-//! interrupt or termination cancels it.
 mod failures;
 
 use std::future::Future;
@@ -17,21 +15,15 @@ use crate::{
 pub(crate) use failures::failure;
 pub use failures::{Failed, error};
 
-/// What shows an operation's steps while it is followed, such as a
-/// spinner on a terminal.
 pub trait Display {
-    /// Show that the operation reached `step`.
     fn step(&mut self, step: Step);
 
-    /// Erase what the display drew, before a line of the process's own.
     fn clear(&mut self);
 
-    /// Draw the display's next frame once it is due; never completes for a
-    /// display that draws none.
+    /// Never completes for a display that draws none.
     fn tick(&mut self) -> impl Future<Output = ()>;
 }
 
-/// A display that shows nothing, for a process without a user to see it.
 pub struct Quiet;
 
 impl Display for Quiet {
@@ -44,29 +36,21 @@ impl Display for Quiet {
     }
 }
 
-/// Where an operation's output lines go.
 #[derive(Clone, Copy)]
 pub enum Lines {
-    /// Where the process shows them, keeping stdout for the result with
-    /// JSON output.
+    /// Keeps stdout for the result with JSON output.
     Command,
-    /// To standard error, since standard output carries what the process
-    /// writes there.
+    /// Standard output carries what the process writes there.
     Aside,
 }
 
-/// The operation a process follows, and how it shows its lines.
 pub struct Shown<'a> {
     pub operation: &'a OperationRef,
     pub lines: Lines,
-    /// Whether the process prints JSON, which its lines leave to stdout.
     pub json: bool,
 }
 
-/// Start `spec` in this process's environment, `inherited`, without its
-/// secrets, or on the machine of the space it runs on. Follow it to its end
-/// below `display`, and return what it did. `json` says whether the process
-/// prints JSON.
+/// Starts the operation without the environment's secrets.
 pub async fn run<T>(
     paths: &CommandPaths,
     (json, inherited): (bool, &crate::env::Environment),
@@ -82,8 +66,6 @@ where
     follow_started(paths, json, display, OperationRef { id, space }).await
 }
 
-/// Follow `operation`, which the daemon started for a request of this
-/// process, to its end below `display`, returning what it did.
 pub async fn follow_started<T>(
     paths: &CommandPaths,
     json: bool,
@@ -105,11 +87,9 @@ where
     }
 }
 
-/// Show the output of the operation that `next` reports, its lines where
-/// `shown` says, below `display`, until it ends, returning how it did. Each
-/// report runs to its end while the display ticks, so a slow one is never
-/// restarted. An interrupt or termination cancels the operation; a second
-/// one stops following and leaves it running.
+/// Each report runs to its end while the display ticks, so a slow one is never
+/// restarted. An interrupt or termination cancels the operation; a second one
+/// stops following and leaves it running.
 pub async fn show<E>(
     paths: &CommandPaths,
     shown: Shown<'_>,
@@ -142,7 +122,6 @@ pub async fn show<E>(
     }
 }
 
-/// Cancel `operation`, or, once `cancelled`, stop following it.
 async fn cancel(paths: &CommandPaths, operation: &OperationRef, cancelled: bool) -> Result<bool> {
     anyhow::ensure!(
         !cancelled,
@@ -154,7 +133,6 @@ async fn cancel(paths: &CommandPaths, operation: &OperationRef, cancelled: bool)
     Ok(true)
 }
 
-/// Show an output line where `shown` says, and a step on `display`.
 fn show_progress(shown: &Shown<'_>, display: &mut impl Display, progress: Progress) {
     let (stream, line) = match progress {
         Progress::Step { step } => return display.step(step),
