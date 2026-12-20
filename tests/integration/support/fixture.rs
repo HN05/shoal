@@ -1,7 +1,7 @@
 use rustix::process::{Pid, Signal, WaitOptions, kill_process_group, waitpid};
 use serde_json::{Value, json};
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     process::{Command, Output},
     time::Duration,
@@ -109,7 +109,17 @@ impl Base {
 
     /// The hang guard outlasts the daemon's own on the tools it runs.
     pub fn output(&self, command: &mut Command) -> Output {
-        support::run::output_within(command, Duration::from_secs(300))
+        match support::run::try_output_within(command, Duration::from_secs(300)) {
+            Ok(output) => output,
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+                panic!("{error}\n{}", self.hang_report())
+            }
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    pub fn hang_report(&self) -> String {
+        support::hang_report::hang_report(self.root.path(), self.daemon.child.id())
     }
 
     pub fn run(&self, args: &[&str]) -> Output {

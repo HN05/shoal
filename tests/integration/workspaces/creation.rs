@@ -2561,3 +2561,30 @@ fn a_base_names_the_space_the_user_is_in_with_s_dot() {
         );
     }
 }
+
+#[test]
+fn hang_report_names_the_setup_a_create_waits_for() {
+    let fixture = Fixture::new();
+    let started = fixture.root.path().join("setup-started");
+    install_test_script(
+        fixture.repo.join("stuck-setup.sh"),
+        format!(
+            "#!/bin/sh\ntouch '{}'\npython3 -c 'import time; time.sleep(600)'\n",
+            started.display()
+        ),
+    );
+    commit_resource_config(&fixture.repo, "setup.command = 'stuck-setup.sh'\n");
+    let repo = fixture.repo.to_str().unwrap();
+    let mut create = fixture
+        .command()
+        .args(["--json", "create", repo, "--branch", "stuck"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until("setup started", || started.exists());
+    let report = fixture.hang_report();
+    let _ = create.kill();
+    let _ = create.wait();
+    assert!(report.contains("stuck-setup.sh"), "{report}");
+}
