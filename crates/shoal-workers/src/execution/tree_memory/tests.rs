@@ -36,7 +36,6 @@ async fn a_command_in_no_readable_control_group_counts_no_kills() {
     assert_eq!(watch.finish().memory.unwrap().oom_kills, 0);
 }
 
-/// Holds `self.0` bytes outside the run's tree, or fails to read.
 struct Simulator(Option<u64>);
 
 impl MemoryOutside for Simulator {
@@ -55,7 +54,6 @@ fn a_run_holds_what_each_reader_outside_its_tree_reads() {
     assert_eq!(read_outside(&mut outside), (1 << 30) + (1 << 20));
 }
 
-/// A `sleep` leading its own process group, as a command does.
 fn command_group() -> std::process::Child {
     use std::os::unix::process::CommandExt as _;
     std::process::Command::new("sleep")
@@ -65,7 +63,6 @@ fn command_group() -> std::process::Child {
         .unwrap()
 }
 
-/// Whether the kernel lists `pid` as stopped by a signal.
 #[cfg(target_os = "linux")]
 fn stopped(pid: u32) -> bool {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
@@ -73,7 +70,6 @@ fn stopped(pid: u32) -> bool {
     state.starts_with('T')
 }
 
-/// Whether `ps` lists `pid` as stopped by a signal.
 #[cfg(not(target_os = "linux"))]
 fn stopped(pid: u32) -> bool {
     let output = std::process::Command::new("ps")
@@ -83,9 +79,8 @@ fn stopped(pid: u32) -> bool {
     state.trim_start().starts_with('T')
 }
 
-/// Whether `pid` comes to be stopped, or not, as `stops` says, within a
-/// generous bound: a signal takes effect only once the kernel schedules
-/// the process, after `kill` returns.
+/// A signal takes effect only once the kernel schedules the process, after
+/// `kill` returns.
 fn reaches_stopped(pid: u32, stops: bool) -> bool {
     let started = std::time::Instant::now();
     while stopped(pid) != stops {

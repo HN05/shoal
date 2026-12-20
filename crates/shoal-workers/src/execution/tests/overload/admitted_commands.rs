@@ -1,5 +1,3 @@
-//! A `shoal run` command that protection stops runs again once readings
-//! recover, and each of its runs estimates the next.
 use super::*;
 use shoal_protocol::{
     events::SpaceEvent,
@@ -48,7 +46,6 @@ fn counted_command(
     command
 }
 
-/// How many runs of the command have started in `workspace`.
 fn runs(workspace: &crate::model::Workspace) -> u32 {
     let counted = fs::read_to_string(workspace.path.join("api/runs")).unwrap_or_default();
     counted.trim().parse().unwrap_or(0)
@@ -119,7 +116,6 @@ async fn nested_command_child() {
     std::process::exit(code);
 }
 
-/// How each `Command ran` entry of `workspace`'s log ended.
 async fn command_runs(manager: &Manager, workspace: &crate::model::Workspace) -> Vec<RunEnd> {
     let user = crate::client::connection::Connector {
         paths: manager.paths.clone(),

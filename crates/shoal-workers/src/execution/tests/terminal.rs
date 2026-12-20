@@ -1,5 +1,3 @@
-//! A pseudo-terminal for the tests of what the wrapper does to its
-//! terminal.
 use std::fs::File;
 
 use rustix::{
@@ -7,7 +5,6 @@ use rustix::{
     pty::OpenptFlags,
 };
 
-/// A new terminal's device and the controller that answers it.
 pub(in crate::execution) fn pair() -> (File, File) {
     let controller = rustix::pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
     rustix::pty::grantpt(&controller).unwrap();

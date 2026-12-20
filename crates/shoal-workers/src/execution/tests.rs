@@ -8,8 +8,6 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::connection::ProtocolMismatch;
 use tokio::net::UnixListener;
 
-/// What the wrapper a helper test process runs reads of it, built as a
-/// wrapper's entry point builds it, under the state in its directory.
 pub(super) struct Wrapper {
     paths: CommandPaths,
     env: Environment,
@@ -18,7 +16,6 @@ pub(super) struct Wrapper {
 }
 
 impl Wrapper {
-    /// This process's wrapper, in the slot of `queue_entry` when given.
     pub(super) fn here(queue_entry: Option<QueueEntryId>) -> Self {
         let root = std::env::current_dir().unwrap();
         Self::at(&root, queue_entry)
@@ -37,7 +34,6 @@ impl Wrapper {
         }
     }
 
-    /// This wrapper, which inherited `env`.
     pub(super) fn inheriting(self, env: Environment) -> Self {
         Self { env, ..self }
     }
@@ -54,8 +50,6 @@ impl Wrapper {
     }
 }
 
-/// What `setup` returns when the daemon answers its first request with
-/// `response`.
 async fn setup_answered(mut response: Response) -> Result<i32> {
     let temp = tempfile::tempdir_in("/tmp")?;
     let wrapper = Wrapper::at(temp.path(), None);

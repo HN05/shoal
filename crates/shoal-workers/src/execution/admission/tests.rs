@@ -18,9 +18,6 @@ async fn bounded<T>(future: impl Future<Output = T>) -> T {
         .expect("admission exchange timed out")
 }
 
-/// Accept the wrapper's next admission on `listener`, admit it and read its
-/// run's end, passing over its other reports, with the connection to answer
-/// on.
 async fn admit_and_read_end(
     listener: &UnixListener,
 ) -> Result<(RunReport, tokio::net::UnixStream)> {
@@ -126,9 +123,6 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
     Ok(())
 }
 
-/// Accept the wrapper's next admission request on `listener`, answer that
-/// it waits, and return what it asked to be admitted as, with the
-/// connection to answer on.
 async fn accept_waiting(listener: &UnixListener) -> Result<(AdmitAs, tokio::net::UnixStream)> {
     let (admit_as, mut stream) = accept_request(listener).await?;
     let waiting = AdmissionFrame::Waiting {
@@ -143,8 +137,6 @@ async fn accept_waiting(listener: &UnixListener) -> Result<(AdmitAs, tokio::net:
     Ok((admit_as, stream.into_inner()))
 }
 
-/// Accept the wrapper's next admission request on `listener` and return
-/// what it asked to be admitted as, with the connection to answer on.
 async fn accept_request(
     listener: &UnixListener,
 ) -> Result<(AdmitAs, BufReader<tokio::net::UnixStream>)> {
@@ -160,8 +152,6 @@ async fn accept_request(
     Ok((admit_as, stream))
 }
 
-/// The admission a daemon gives a run under a jobserver whose build tools
-/// took `jobs_at_start`.
 fn admitted_under_jobserver(jobs_at_start: Option<u32>) -> AdmissionFrame {
     AdmissionFrame::Admitted {
         jobserver: true,
@@ -171,8 +161,6 @@ fn admitted_under_jobserver(jobs_at_start: Option<u32>) -> AdmissionFrame {
     }
 }
 
-/// The tokens the wrapper next reports on `stream`, passing over its other
-/// reports.
 async fn reported_tokens(stream: &mut BufReader<tokio::net::UnixStream>) -> Result<Tokens> {
     loop {
         if let RunReport::Tokens(tokens) = protocol::read(stream).await? {
@@ -181,9 +169,8 @@ async fn reported_tokens(stream: &mut BufReader<tokio::net::UnixStream>) -> Resu
     }
 }
 
-/// Wait until the holder of `admission`, having lost its daemon, waits for
-/// the run's registration: it subscribes to the registration beyond the
-/// `admitted` receivers it held before.
+/// The holder subscribes to the registration beyond the `admitted` receivers it
+/// held before.
 async fn until_renewal_waits_for_registration(admission: &Admission, admitted: usize) {
     while admission.0.execution.receiver_count() <= admitted {
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -229,8 +216,6 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
     Ok(())
 }
 
-/// A wrapper that waits for `run`'s admission, asked for as `admit_as`,
-/// from the daemon at `paths`.
 fn waiting_wrapper(
     paths: Paths,
     run: CommandRun,

@@ -1,5 +1,3 @@
-//! A running wrapper names its space by the number the hub gave it since
-//! the launch.
 use super::*;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::hub::numbering::{Numbering, Renumbering};

@@ -1,6 +1,3 @@
-//! A restore waiting for an update to an agent stopped between turns keeps
-//! its workspace from no cleanup; removal cancels it and keeps the agent for
-//! `shoal resume`.
 use super::*;
 use crate::{model::CleanupReason, state::AgentState};
 use shoal_ids::execution_ids::ExecutionId;
@@ -160,8 +157,7 @@ async fn a_restore_of_an_agent_stopped_mid_turn_keeps_its_workspace() {
     serving.abort();
 }
 
-/// Keep the fixture's configuration and the agent's marker out of Git status,
-/// so only the agent decides whether cleanup may remove the workspace.
+/// Only the agent then decides whether cleanup may remove the workspace.
 fn ignore_fixture_files(workspace: &crate::model::Workspace) {
     let output = std::process::Command::new("git")
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
@@ -178,9 +174,6 @@ fn ignore_fixture_files(workspace: &crate::model::Workspace) {
     .unwrap();
 }
 
-/// Report `turn` for the workspace's running agent, stop it as overload
-/// protection does and return its execution once its restore waits in the
-/// queue.
 async fn stop_agent_in(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -221,9 +214,8 @@ async fn stop_agent_in(
     id
 }
 
-/// Waits until the stopped agent's wrapper waits over its link for the
-/// queue to admit its restore, which it does once every process of the agent
-/// is proven stopped.
+/// The wrapper waits for its restore only once every process of the agent is
+/// proven stopped.
 #[track_caller]
 pub(super) fn wait_restore_waits<'a>(
     manager: &'a Manager,

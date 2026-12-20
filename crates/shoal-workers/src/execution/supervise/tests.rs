@@ -153,7 +153,6 @@ async fn wrappers_reattach_report_late_exits_and_stop_when_refused() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
-/// The daemon end of a wrapper's first connection, and the wrapper's link.
 fn connected(paths: &Paths, plan: &ExecutionPlan) -> (Link, BufReader<UnixStream>) {
     let (client, server) = UnixStream::pair().unwrap();
     let (reader, writer) = client.into_split();
@@ -183,7 +182,6 @@ fn connected(paths: &Paths, plan: &ExecutionPlan) -> (Link, BufReader<UnixStream
     (link, BufReader::new(server))
 }
 
-/// Acknowledge the wrapper's child, returning its identity and group.
 async fn acknowledge_start(daemon: &mut BufReader<UnixStream>) -> (Option<Identity>, u32) {
     let ExecutionEvent::Started {
         child, group_id, ..
@@ -666,8 +664,7 @@ async fn signal_report_child() {
     assert_eq!(terminated(&outcome.unwrap()), Some(3));
 }
 
-/// Send this wrapper a terminate signal once the command traps it, which it
-/// says by creating `ready`.
+/// The command says it traps the signal by creating `ready`.
 async fn terminate_once_ready(ready: &Path) {
     while !ready.exists() {
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -736,7 +733,6 @@ async fn terminal_child() {
     assert!(matches!(outcome, Outcome::Exited(0)), "{outcome:?}");
 }
 
-/// A plan for a command in a workspace at `root`.
 fn plan(root: &Path) -> ExecutionPlan {
     ExecutionPlan {
         id: ExecutionId::generate(),
@@ -759,7 +755,6 @@ fn plan(root: &Path) -> ExecutionPlan {
     }
 }
 
-/// The supervised command restores no saved record.
 fn unsaved() -> Saving<'static> {
     Saving {
         restored_from: None,
@@ -784,7 +779,6 @@ async fn a_command_inside_an_admitted_one_stays_in_its_scope() {
     assert!(launcher(Tier::Work, &admitted).await.is_empty());
 }
 
-/// A wrapper's link to a stand-in daemon, without reattachment.
 fn linked() -> (Link, UnixStream) {
     let (client, server) = UnixStream::pair().unwrap();
     let (reader, writer) = client.into_split();

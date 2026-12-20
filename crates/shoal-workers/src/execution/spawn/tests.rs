@@ -8,12 +8,10 @@ fn proxy(upstream: &str, key: Option<&str>) -> shoal_core::proxy::Proxy {
     toml::from_str(&format!("upstream = '{upstream}'\n{key}")).unwrap()
 }
 
-/// A Claude agent's command.
 fn claude() -> Vec<OsString> {
     vec!["claude".into()]
 }
 
-/// A Claude launch with no proxy running yet.
 fn launch(home: &std::path::Path) -> AgentLaunch {
     AgentLaunch {
         git: crate::execution::agent_git::Launch::prepare(None, &Default::default()).unwrap(),
@@ -231,8 +229,6 @@ async fn a_proxy_without_an_upstream_reads_the_environment_as_the_agent_sees_it(
     assert_eq!(upstream(&mut launch).await, "https://api.anthropic.com");
 }
 
-/// What `launch` sets `ENABLE_PROMPT_CACHING_1H` to over the workspace's
-/// `environment`, if it touches it.
 fn prompt_cache_1h(
     launch: &AgentLaunch,
     environment: &BTreeMap<String, OsString>,
@@ -281,7 +277,6 @@ fn an_agent_imports_shoals_python_package_after_the_search_path_it_was_given() {
     );
 }
 
-/// What `command` sets and removes of its environment.
 fn environment_of(command: &Command) -> BTreeMap<String, Option<OsString>> {
     (command.as_std().get_envs())
         .map(|(name, value)| {
@@ -331,7 +326,6 @@ fn a_chats_agent_runs_with_its_chats_identity_and_scope() {
     }
 }
 
-/// A plan for a command of the workspace at `directory`.
 fn workspace_plan(directory: &Path) -> ExecutionPlan {
     ExecutionPlan {
         id: "execution".into(),
@@ -380,9 +374,8 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
     assert_eq!(launched, "launcher");
 }
 
-/// What a detached command, a CI job's when `job`, finds in
-/// `SHOAL_ADMITTED_RUN`, which its space's environment sets to `outer`, as
-/// an enclosing admitted command's would.
+/// The space's environment sets the variable to `outer`, as an enclosing
+/// admitted command's would.
 async fn detached_admitted_run(job: bool) -> String {
     let directory = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(directory.path().join("state"));

@@ -1,5 +1,3 @@
-//! An idle agent Shoal puts to sleep comes back when an update arrives, even
-//! in a done workspace and whatever the overload recovery policy says.
 use super::*;
 use crate::state::AgentState;
 use shoal_ids::execution_ids::ExecutionId;
@@ -7,8 +5,6 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::files::Attacher;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Report the workspace's running agent idle, then hold the workspace and
-/// mark it done, and return the agent's execution.
 async fn idle_in_held_done_workspace(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -59,8 +55,6 @@ async fn idle_in_held_done_workspace(
     id
 }
 
-/// Run the idle stop as its loop does, holding an operation, once the
-/// agent's wait for the user has passed.
 async fn sweep(manager: &Manager) {
     let _operation = manager.gates.operation().await;
     let later = crate::time::UnixTime::now() + std::time::Duration::from_secs(60);

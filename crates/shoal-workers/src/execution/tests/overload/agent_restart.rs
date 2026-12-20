@@ -1,5 +1,3 @@
-//! `shoal restart` stops an agent and starts the saved session again: in a
-//! new wrapper the agent queue starts, or in place in the same terminal.
 use super::*;
 use crate::{
     model::{QueueEntry, QueueRequest},
@@ -8,7 +6,6 @@ use crate::{
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The execution of the workspace's only agent.
 async fn agent_execution(manager: &Manager, workspace: &crate::model::Workspace) -> ExecutionId {
     let agents = manager.agents.running_agents().await.unwrap();
     let [agent] = agents.as_slice() else {
@@ -112,8 +109,7 @@ async fn a_restart_resumes_only_in_a_ready_recorded_workspace() {
     serving.abort();
 }
 
-/// A launch in a new workspace of the fixture's repository, which waits for
-/// a slot.
+/// The launch waits for a slot.
 async fn waiting_launch(manager: &Manager, workspace: &crate::model::Workspace) -> QueueRequest {
     let repository = workspace.repository_id().clone();
     let waiting = (manager.create_workspace(repository, "waiting".into(), None, None, None))
@@ -129,7 +125,6 @@ async fn waiting_launch(manager: &Manager, workspace: &crate::model::Workspace) 
     }
 }
 
-/// The messages of the agent exits the user was told about.
 async fn exit_notifications(manager: &Manager) -> Vec<String> {
     manager
         .notifications

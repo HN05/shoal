@@ -60,7 +60,6 @@ async fn a_turn_cancel_goes_aside_and_is_counted() {
     assert_eq!(*cancels.borrow_and_update(), 1);
 }
 
-/// A wrapper's request to reattach, naming its space `number`.
 fn reattach(number: SpaceNumber) -> Reattach {
     Reattach {
         execution: shoal_ids::execution_ids::ExecutionId::generate(),

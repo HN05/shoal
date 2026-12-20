@@ -2,8 +2,6 @@ use super::*;
 
 const SECOND: Duration = Duration::from_secs(1);
 
-/// Write a scope's memory files: `events` kills and a working set of `held`
-/// bytes beside an inactive page cache of a gibibyte.
 fn write_scope(scope: &std::path::Path, kills: u64, held: u64) {
     let cache = 1 << 30;
     let files = [
@@ -85,7 +83,6 @@ fn a_command_killed_before_its_scope_is_found_records_the_kill() {
     );
 }
 
-/// Each step of `read`'s curve as its memory and millicores.
 fn steps(read: &Read) -> Vec<Option<(u64, Option<u32>)>> {
     (read.curve.curve().steps().iter())
         .map(|step| step.as_ref().map(|step| (step.memory, step.millicores)))

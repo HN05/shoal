@@ -16,8 +16,6 @@ fn launch(preset: Preset, variable: &str, value: &str) -> Launch {
     }
 }
 
-/// Where the announcement says the demo listens, after checking it names
-/// the demo.
 fn announced_location(launch: &Launch) -> String {
     let line = announcement(launch).expect("a serving demo is announced");
     assert!(line.contains(&launch.name), "{line}");

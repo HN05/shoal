@@ -12,7 +12,6 @@ fn status(state: ProgramState, message: Option<&str>) -> ProgramStatus {
     }
 }
 
-/// The pairs of `sequence`, each base64 text decoded.
 fn decoded(sequence: &[u8]) -> Vec<(String, String)> {
     let text = std::str::from_utf8(sequence).unwrap();
     let body = (text.strip_prefix("\x1b]7501;"))
@@ -112,8 +111,6 @@ const REX_PROTOCOL_REPLY: &[u8] =
     b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
 const REX_ATTRIBUTES_REPLY: &[u8] = b"\x1b[?62;22c";
 
-/// Query a terminal that answers the query with `replies`, written once
-/// the query arrived.
 fn queried(replies: &[&[u8]]) -> bool {
     let (device, mut controller) = crate::execution::tests::terminal::pair();
     let querying = std::thread::spawn(move || {
@@ -127,7 +124,6 @@ fn queried(replies: &[&[u8]]) -> bool {
     querying.join().unwrap()
 }
 
-/// Read from `controller` until the query's last request arrives.
 fn await_query(controller: &mut std::fs::File) {
     let mut query = [0; 64];
     let mut read = 0;
@@ -136,7 +132,6 @@ fn await_query(controller: &mut std::fs::File) {
     }
 }
 
-/// What `device` holds that nobody read, which its next reader would get.
 fn unread(device: &std::fs::File) -> Vec<u8> {
     let mut settings = rustix::termios::tcgetattr(device).unwrap();
     (settings.local_modes).remove(rustix::termios::LocalModes::ICANON);

@@ -1,12 +1,9 @@
-//! Daemon interruptions of stopped agents: a restart quarantines their
-//! executions, and startup reconciles them from their recovery records.
 use super::*;
 use crate::state::ExecutionState;
 use shoal_core::execution::recovery::Stage;
 use shoal_daemon::test_daemon::overload::{blocked, executions, record, restart, store_reaches};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// How the daemon goes away while a stopped agent waits for its restore.
 enum Interruption {
     Crash,
     Shutdown,

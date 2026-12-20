@@ -1,4 +1,3 @@
-//! The execution wrapper under a daemon's overload protection.
 use crate::client::connection::CommandPaths;
 use crate::model::Space;
 use crate::test_support::install_hook_script;
@@ -30,7 +29,6 @@ mod idle_stop;
 mod renumbering;
 mod restart;
 
-/// The last sessions `workspace` keeps.
 async fn last_sessions(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -64,7 +62,6 @@ fn launch_child(
     run_child(child_command(manager, workspace, test))
 }
 
-/// The agent helper `test` as a wrapper in `workspace`.
 fn child_command(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -717,7 +714,6 @@ async fn built_in_restore_child() {
     serving.abort();
 }
 
-/// Waits until the stopped agent's restore waits in the agent queue.
 #[track_caller]
 fn wait_restore_queued(manager: &Manager) -> impl Future<Output = ()> + '_ {
     bounded(async move {
@@ -812,7 +808,6 @@ async fn tracked_agent_exiting_child() {
     run_tracked_agent(script, None).await;
 }
 
-/// Run `script` after starting a background command in its own process group.
 fn with_background(script: &str) -> String {
     concat!(
         "trap 'exit 0' TERM; python3 -c \"",
@@ -1234,8 +1229,7 @@ async fn a_restore_its_wrapper_fails_to_start_waits_in_the_agent_queue() {
     serving.abort();
 }
 
-/// The error the newest `restore_failed` event records, which the daemon
-/// records before it acknowledges the wrapper's end.
+/// The daemon records it before it acknowledges the wrapper's end.
 async fn restore_failure(manager: &Manager) -> Option<String> {
     use shoal_protocol::events::{EventItem, EventKind};
     let events = manager.space_events(None, 100).await.unwrap();
@@ -1389,8 +1383,6 @@ async fn tracked_agent_dying_child() {
     run_tracked_agent("touch started; exec sleep 300", None).await;
 }
 
-/// Launch the agent of `workspace` that a signal ends, idle once it runs,
-/// and return its wrapper and execution.
 async fn idle_dying_agent(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -1523,8 +1515,6 @@ async fn an_asleep_agent_a_signal_to_its_waiting_wrapper_ends_sleeps_until_an_up
     serving.abort();
 }
 
-/// Launch an agent with a background command outside its process group and
-/// return that command's identity once both run.
 async fn launch_with_background(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -1540,8 +1530,6 @@ async fn launch_with_background(
     .await
 }
 
-/// Launch the agent helper `test`, which starts a background command outside
-/// its process group, and return that command's identity once both run.
 async fn launch_agent_with_background(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -2040,7 +2028,6 @@ async fn wait_start_handled(manager: &Manager, workspace: &crate::model::Workspa
     .await;
 }
 
-/// The restore of `execution`'s agent once the agent queue started it.
 async fn starting_restore(manager: &Manager, execution: &str) -> crate::model::QueueEntry {
     bounded(async {
         loop {
@@ -2431,11 +2418,8 @@ async fn terminal_wrappers_allow_resets_before_and_after_the_agent_stops() -> Re
     Ok(())
 }
 
-/// The mode the restores here recorded.
 static WORKER: crate::config::modes::ModeName = crate::config::modes::ModeName::DEFAULT;
 
-/// The restore of `agent` with the tool's own model and effort, from
-/// `session` when given.
 fn restored<'a>(
     agent: &str,
     session: Option<&'a shoal_ids::agent_session_ids::AgentSessionId>,
