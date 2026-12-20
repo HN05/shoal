@@ -85,7 +85,8 @@ async fn an_account_without_a_login_on_the_forge_has_none_and_a_failed_read_fail
     use crate::test_support::{Server, agent_on, repo_on};
     use shoal_forge_types::backends::ForgeKind;
 
-    let server = Server::start(|_| (500, Vec::new(), "down".into()));
+    // A 5xx reply would be read again after the resends' delays.
+    let server = Server::start(|_| (404, Vec::new(), "gone".into()));
     let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
     let signed_out = repo.signed_in_login(&Account::default()).await;
     assert_eq!(signed_out.unwrap(), None);
