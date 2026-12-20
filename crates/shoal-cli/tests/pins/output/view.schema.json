@@ -6037,6 +6037,19 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/TaskLine",
+          "properties": {
+            "kind": {
+              "const": "task",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/MachineLine",
           "properties": {
             "kind": {
@@ -10655,6 +10668,13 @@
       ],
       "type": "object"
     },
+    "SpaceTask": {
+      "enum": [
+        "seed_build",
+        "ci_job"
+      ],
+      "type": "string"
+    },
     "SpaceUsage": {
       "properties": {
         "executions": {
@@ -10914,6 +10934,25 @@
       ]
     },
     "Surface": {},
+    "TaskLine": {
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "status": {
+          "$ref": "#/$defs/ListStatus"
+        },
+        "task": {
+          "$ref": "#/$defs/SpaceTask"
+        }
+      },
+      "required": [
+        "name",
+        "task",
+        "status"
+      ],
+      "type": "object"
+    },
     "TerminalSession": {
       "properties": {
         "agent": {

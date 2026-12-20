@@ -4003,6 +4003,14 @@ class LineSpace:
 
 
 @dataclass(frozen=True)
+class LineTask:
+    kind: Literal["task"]
+    name: SpaceName
+    task: SpaceTask
+    status: ListStatus
+
+
+@dataclass(frozen=True)
 class LineThread:
     kind: Literal["thread"]
     name: str
@@ -8068,6 +8076,13 @@ class TakenOver:
 
 
 @dataclass(frozen=True)
+class TaskLine:
+    name: SpaceName
+    task: SpaceTask
+    status: ListStatus
+
+
+@dataclass(frozen=True)
 class TerminalSession:
     name: str
     agent: Optional[Agent]
@@ -9218,6 +9233,7 @@ Lifetime = Literal["lease", "workspace"]
 Lifetime2 = Literal["lasting", "disposable"]
 Line = Union[
     LineSpace,
+    LineTask,
     LineMachine,
     LineRepository,
     LineIssue,

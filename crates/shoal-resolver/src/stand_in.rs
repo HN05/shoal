@@ -1,6 +1,7 @@
 //! A daemon for the resolver's tests: machine m1 runs spaces 3 and 6 of
 //! repository 12, and machine m2 space 5, below space 3 as space 6 is.
-//! The caller reads every space but 4. A space of m1 has its worktree at
+//! The caller reads every space but 4. Space 8 is the task space of a
+//! CI job that waits on m1. A space of m1 has its worktree at
 //! `/work/<id>`, and repository 12 its checkout at [`CHECKOUT`].
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,7 +28,7 @@ use shoal_protocol::alerts::Sender;
 use shoal_protocol::approvals::{ApprovalRequest, OutsideReach};
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
-use shoal_protocol::model::Relation;
+use shoal_protocol::model::{Relation, SpaceTask};
 use shoal_protocol::reach::Question;
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::threads::{Holder, PartyNumber, Post, Thread, ThreadKind, ThreadSpace};
@@ -36,11 +37,12 @@ use shoal_protocol::time::UnixTime;
 use crate::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Numbered,
     NumberedItems, Reach, Reached, RegisteredRepository, Reported, Repositories, Reviews,
-    SpaceFacts, Spaces,
+    SpaceFacts, Spaces, TaskFacts,
 };
 
 pub(crate) struct StandIn {
     pub spaces: Vec<SpaceFacts>,
+    pub tasks: Vec<(SpaceNumber, TaskFacts)>,
     pub unreachable: Option<String>,
     pub threads: HashMap<SpaceId, Vec<Thread>>,
     /// Threads older than their space's listing shows.
@@ -107,6 +109,15 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         mode: None,
         blockers: Vec::new(),
         reported: None,
+    }
+}
+
+fn waiting_job() -> TaskFacts {
+    TaskFacts {
+        id: SpaceId::from("job".to_owned()),
+        name: "ci-test".into(),
+        task: SpaceTask::CiJob,
+        status: ListStatus::Queued,
     }
 }
 
@@ -293,6 +304,7 @@ pub(crate) fn stand_in() -> StandIn {
     ]);
     StandIn {
         spaces: vec![three, five, six, seven],
+        tasks: vec![(SpaceNumber::new(8), waiting_job())],
         unreachable: None,
         threads,
         older_threads: Vec::new(),
@@ -384,6 +396,13 @@ impl StandIn {
     fn spaces_here(&self) -> impl Iterator<Item = &SpaceFacts> {
         (self.every_space()).filter(|space| space.machine.as_ref().is_some_and(|m| m == HERE))
     }
+
+    fn task_numbered(&self, number: SpaceNumber) -> Option<&TaskFacts> {
+        let mut tasks = self.tasks.iter();
+        tasks
+            .find(|(task, _)| *task == number)
+            .map(|(_, task)| task)
+    }
 }
 
 fn complete<T>(members: Vec<T>) -> Listed<T> {
@@ -432,7 +451,11 @@ impl Spaces for StandIn {
         })
     }
 
+    /// Refuses a task's space, as the daemon's lookup does.
     fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>> {
+        if let Some(task) = self.task_numbered(number) {
+            return std::future::ready(Err(task.task.refusal(number))).boxed();
+        }
         let found = self.every_space().find(|space| space.number == number);
         ready(found.map(|facts| self.found(facts)))
     }
@@ -444,6 +467,10 @@ impl Spaces for StandIn {
 
     fn facts<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceFacts>>> {
         ready(self.spaces_here().find(|space| &space.id == id).cloned())
+    }
+
+    fn task(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<TaskFacts>>> {
+        ready(self.task_numbered(number).cloned())
     }
 
     fn at_directory<'a>(

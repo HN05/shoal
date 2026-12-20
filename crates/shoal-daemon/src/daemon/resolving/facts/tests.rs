@@ -38,3 +38,17 @@ fn the_directory_lists_pooled_starts_as_spaces_and_leaves_hidden_ones_out() {
 fn listed_facts(view: &HubView) -> Vec<SpaceFacts> {
     super::listed(view)
 }
+
+#[test]
+fn a_space_without_a_task_has_no_task_facts() {
+    let path = std::path::Path::new("/checkout");
+    let chat = shoal_protocol::test_support::chat("chat", Some("repo"), "chat", path);
+    assert_eq!(task_here(&chat, &[], &[]), None);
+    let view: HubView = serde_json::from_value(json!({
+        "machine": "laptop",
+        "machines": [],
+        "spaces": [listed("desk-work", 4, "desk")],
+    }))
+    .unwrap();
+    assert_eq!(task_elsewhere(&view.directory.spaces[0]), None);
+}
