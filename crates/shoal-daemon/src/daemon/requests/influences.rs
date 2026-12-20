@@ -6,6 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::protocol::{
     AgentMethod, AlertMethod, AlertTarget, ConversionMethod, LaunchMethod, Operation, ThreadMethod,
+    WorkspaceMethod,
 };
 use shoal_protocol::reviews::InfluenceKind;
 use shoal_protocol::space_names::SpaceSelector;
@@ -56,6 +57,10 @@ impl Influencing for Operation {
             Self::Launch(method) => method.influence(),
             Self::Agent(method) => method.influence(),
             Self::Conversion(method) => method.influence(),
+            // A chat's agent moves into the worktree it adds.
+            Self::Workspace(WorkspaceMethod::AddWorktree { space, .. }) => {
+                Some(Influenced::of(space, InfluenceKind::Conversion))
+            }
             Self::Daemon(_)
             | Self::Repository(_)
             | Self::Workspace(_)
@@ -241,7 +246,7 @@ impl Influencing for AgentMethod {
 impl Influencing for ConversionMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
-            Self::ConvertToWorkspace { chat: space, .. } | Self::ConvertAgent { space, .. } => {
+            Self::ConvertAgent { space, .. } => {
                 Some(Influenced::of(space, InfluenceKind::Conversion))
             }
         }

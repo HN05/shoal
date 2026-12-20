@@ -146,8 +146,8 @@ code with the focus its task names, such as `--prompt "focus: testing"`, and ope
 issues for what it finds. `configure` writes Shoal's config with the user, for
 the machine's global config or the repository its task names, as in
 `shoal start -m configure --prompt "Configure my-project"`. A start that
-names no branch, issue, PR or copy begins as a chat in its mode. `shoal convert workspace`
-makes it a workspace once the work is known. A mode with `branch = false`
+names no branch, issue, PR or copy begins as a chat in its mode. `shoal worktree add`
+gives it a worktree once the work is known. A mode with `branch = false`
 instead starts a workspace at `--base`, else the default branch's head,
 without a branch or setup.
 
@@ -281,30 +281,18 @@ copies another workspace, live or removed.
 `preparing`. Removing one the user holds, or one with such a space below it,
 follows your `user_holds` permission.
 
-## Convert a space
+## Hand a space to another agent tool
 
 ```sh
-shoal convert workspace fix-login     # This chat becomes a workspace on fix-login
-shoal convert workspace --issue 42    # On the branch the issue names, which it links
 shoal convert agent codex -- "<note>" # Codex takes this space's work over
 ```
 
-`convert` keeps the space with its number, name, parent, children, links,
-threads, files and progress. An agent converts its own space and the spaces
-below it.
-
-`convert workspace` takes a branch, `--issue` and `--base`. It uses an
-existing local or remote branch of that name. Otherwise it creates the branch
-from the default branch, or from `--base`. Without a branch, `--issue` or the
-chat's linked issue names it. The command returns once the worktree is set up.
-
-Once the agent's turn ends, Shoal restarts it in the new place from a fork of
-its session. The agent is told what the space is now and its mode's
-instructions. `--mode` picks the mode; by default, `worker`.
+`convert agent` keeps the space with its number, name, parent, children,
+links, threads, files and progress. An agent converts its own space and the
+spaces below it.
 
 `convert agent <tool>` hands the space's work to another agent tool, once the
-running agent's turn ends, or at once for a stopped or asleep agent. `-a <tool>` on `convert workspace`
-does the same along with the kind change. Shoal attaches the
+running agent's turn ends, or at once for a stopped or asleep agent. Shoal attaches the
 space's sessions to it as `handoff` files. The new tool starts a new session
 that is told where they are, then its mode's instructions and the text after
 `--`. It keeps the space's mode unless `--mode` names another. `--model`,
@@ -834,7 +822,7 @@ number once there are several.
 
 Assigning an issue that another space works, one that links it as assigned
 and is not done, is refused, naming that space. Spaces above and below yours
-never count. `link`, `start`, `create` and `convert workspace` take `--yes`
+never count. `link`, `start`, `create` and `worktree add` take `--yes`
 to assign it anyway, which tells both spaces and their coordinators.
 
 A workspace can have several assigned PRs, whatever their head branch, such

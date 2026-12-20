@@ -5,7 +5,7 @@ and creation, the tree, stacking, adoption, workspaces at a commit, copies,
 refresh, conversion and numbers. [Workspaces](../reference/workspaces.md),
 [Child workspaces](../reference/create.md),
 [Agent queue](../reference/queue.md#launch-a-new-workspace) and
-[Convert a chat or a workspace](../reference/chats.md#convert-a-chat-or-a-workspace)
+[Give a chat a worktree](../reference/chats.md#give-a-chat-a-worktree)
 say what each command does; this file gives the reasons.
 
 ## Spaces

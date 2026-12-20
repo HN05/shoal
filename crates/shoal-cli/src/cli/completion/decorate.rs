@@ -242,7 +242,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("repository" | "repository_override" | "repo", _, _) => Some(Target::Repositories),
         // A branch that exists, or the ref a new branch starts from.
         ("branch" | "base", "", "start" | "create")
-        | ("branch" | "base", "convert", "workspace")
+        | ("branch" | "base", "worktree", "add")
         | ("target", "", "conflicts") => Some(Target::Refs),
         // The forge and Shoal's records name a branch without its remote.
         ("branch", "ci", "ls" | "run")
@@ -280,7 +280,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("review", "review", "cancel" | "vouch") => Some(Target::Reviews),
         ("review", "review", "publish") => Some(Target::UnpublishedReviews),
         // A space starts work on an issue it links, or a child on its parent's.
-        ("issue", "", "start" | "create") | ("issue", "convert", "workspace") => {
+        ("issue", "", "start" | "create") | ("issue", "worktree", "add") => {
             Some(Target::LinkedIssues)
         }
         ("entry", "queue", _) => Some(Target::QueueEntries),
@@ -359,7 +359,7 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
         ("conversation", "", _) => one(&[Thread, Post, Issue, Pr]),
         // A space starts work on an issue it links, which completes by its
         // bare number instead.
-        ("issue", "", "start" | "create") | ("issue", "convert", "workspace") => return None,
+        ("issue", "", "start" | "create") | ("issue", "worktree", "add") => return None,
         ("pr", "", "merge") => one(&[Pr]),
         ("issue", _, _) | ("item", "issue", _) => bare(&[Issue]),
         ("pr", _, _) | ("item", "pr", _) => bare(&[Pr]),

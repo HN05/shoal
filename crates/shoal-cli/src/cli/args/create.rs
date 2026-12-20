@@ -44,13 +44,12 @@ pub enum CreateCommand {
     /// activity; outside one, or with --parent 0, it is a top-level
     /// workspace. shoal start starts an agent of its own there.
     Create(Box<CreateArgs>),
-    /// Convert between a chat and a workspace or switch agent tools.
+    /// Switch a space's agent tool.
     ///
     /// The space stays the same: it keeps its number, name, parent,
-    /// children, links, threads, files and progress. Its agent restarts
-    /// in the new place once its current turn ends, carrying on with its
-    /// conversation, or another tool takes the work over from copies of
-    /// it. A space's agent converts the spaces its scope reaches.
+    /// children, links, threads, files and progress. Another tool takes
+    /// the work over from copies of its conversation. A space's agent
+    /// converts the spaces its scope reaches.
     Convert {
         #[command(subcommand)]
         command: ConvertCommand,
@@ -59,13 +58,6 @@ pub enum CreateCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum ConvertCommand {
-    /// Turn a chat into a workspace on a branch, with a worktree and setup.
-    ///
-    /// The branch is the local or remote one of that name, or a new one
-    /// from the default branch or --base; without a branch, --issue or the
-    /// chat's linked issue names it. A chat started in a workspace's
-    /// worktree stays a chat.
-    Workspace(ConvertWorkspaceArgs),
     /// Hand a space's work over to another agent tool.
     ///
     /// The tool starts a new session in the same space, told what the
@@ -74,28 +66,6 @@ pub enum ConvertCommand {
     /// running agent hands over once its turn ends, a stopped or asleep one
     /// at once.
     Agent(ConvertAgentArgs),
-}
-
-#[derive(Debug, Args)]
-pub struct ConvertWorkspaceArgs {
-    #[command(flatten)]
-    pub branch: BranchArgs,
-    /// The mode the agent restarts in, which sets the workspace's
-    /// permissions; defaults to worker.
-    #[arg(short = 'm', long)]
-    pub mode: Option<crate::config::modes::ModeName>,
-    /// The chat, by number, ID or issue or PR URL; defaults to the space this runs in,
-    /// else a picker.
-    #[arg(short = 's', long)]
-    pub space: Option<SpaceArg>,
-    /// Hand the work to this agent tool, which starts a new session
-    /// from copies of the sessions so far, as shoal convert agent does,
-    /// also from a stopped agent; the space's own tool continues its
-    /// session.
-    #[arg(short = 'a', long, value_parser = AgentParser)]
-    pub agent: Option<Agent>,
-    #[command(flatten)]
-    pub carrying: CarryingArgs,
 }
 
 #[derive(Debug, Args)]
@@ -141,29 +111,6 @@ impl CarryingArgs {
             note: (!self.note.is_empty()).then(|| self.note.join(" ")),
         }
     }
-}
-
-#[derive(Debug, Default, Clone, Args)]
-pub struct BranchArgs {
-    /// Git branch name; a portable workspace name is derived from it.
-    /// Without one, --issue names it; a copy's defaults to the copied
-    /// branch's name with -copy added.
-    pub branch: Option<String>,
-    /// Derive the branch name from a forge issue number or URL and link the issue.
-    #[arg(short = 'i', long, value_parser = issue_input)]
-    pub issue: Option<crate::forge::items::reference::ItemInput>,
-    /// Starting Git ref of a new branch, or a space whose branch it starts
-    /// from (defaults to the repository's default branch, refreshed from its
-    /// upstream); the parent or its branch stacks the child on it.
-    #[arg(long, value_name = "REF|SPACE")]
-    pub base: Option<String>,
-    /// Skip setup.command, hooks.pre_setup, setup.copy_ignored, hooks.post_setup
-    /// and the removal hooks; `shoal setup` runs the setup later.
-    #[arg(long)]
-    pub skip_setup: bool,
-    /// Assign the issue even while another space works it.
-    #[arg(short = 'y', long)]
-    pub yes: bool,
 }
 
 #[derive(Debug, Default, Clone, Args)]

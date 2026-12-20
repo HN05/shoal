@@ -1,5 +1,5 @@
 use crate::cli::{
-    args::create::{ConvertAgentArgs, ConvertCommand, ConvertWorkspaceArgs, CreateCommand},
+    args::create::{ConvertAgentArgs, ConvertCommand, CreateCommand},
     commands::{convert, copies, start},
     ui::Acting,
 };
@@ -8,15 +8,6 @@ pub(super) fn acting(command: &CreateCommand) -> Option<Acting> {
     Some(match command {
         CreateCommand::Start(_) => start::starting(),
         CreateCommand::Create(args) => copies::copying(args.copy.checkpoint),
-        CreateCommand::Convert {
-            command:
-                ConvertCommand::Workspace(ConvertWorkspaceArgs {
-                    mode,
-                    agent,
-                    carrying,
-                    ..
-                }),
-        } => convert::to_workspace_request(mode.clone(), carrying.clone().change(agent.clone())),
         CreateCommand::Convert {
             command:
                 ConvertCommand::Agent(ConvertAgentArgs {

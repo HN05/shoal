@@ -5,10 +5,7 @@ use crate::{
     cli::{client, context::Context, ui},
     forge::{
         ForgeRepo,
-        items::{
-            link::ItemKind,
-            reference::{ItemInput, ItemRef},
-        },
+        items::{link::ItemKind, reference::ItemInput},
     },
     model::Repository,
     protocol::ItemContext,
@@ -137,7 +134,6 @@ pub(super) async fn item_repository(
 pub(in crate::cli) struct Issue {
     pub(in crate::cli) number: u64,
     pub(in crate::cli) title: String,
-    pub(super) url: ItemRef,
 }
 
 impl Issue {
@@ -178,7 +174,6 @@ impl From<crate::forge::items::issue::IssueDetails> for Issue {
         Self {
             number: issue.number.get(),
             title: issue.title,
-            url: issue.url,
         }
     }
 }

@@ -1,9 +1,7 @@
-use std::collections::BTreeMap;
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{CreationOptions, Forwarding, Target};
+use super::{Forwarding, Target};
 use crate::{
     agent::{Agent, ModelChoice},
     config::{modes::ModeName, permissions::PermissionChange},
@@ -43,29 +41,6 @@ impl AgentChange {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversionMethod {
-    /// Turn the chat `chat` into a workspace on `branch`, an existing branch
-    /// or a new one from `base`, and start preparing it with `env` as
-    /// [`super::OperationMethod::StartOperation`] takes it. Its agent
-    /// restarts there once its turn ends. Answers with
-    /// [`super::Body::WorkspaceStarted`].
-    ConvertToWorkspace {
-        chat: SpaceSelector,
-        branch: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        issue: Option<crate::forge::items::reference::ItemInput>,
-        #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
-        claim: crate::links::issue::Claim,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        base: Option<String>,
-        #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
-        options: CreationOptions,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        mode: Option<ModeName>,
-        #[serde(default, skip_serializing_if = "AgentChange::is_empty")]
-        agent: AgentChange,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        env: Option<BTreeMap<String, String>>,
-    },
     /// Hand the work of `space` over to the agent tool `agent` names, once
     /// the turn of its running agent ends, or at once for a stopped or
     /// asleep one. Answers with [`super::Body::AgentSwitch`].
@@ -80,13 +55,13 @@ pub enum ConversionMethod {
 impl ConversionMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ConvertToWorkspace { .. } | Self::ConvertAgent { .. } => false,
+            Self::ConvertAgent { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ConvertToWorkspace { .. } | Self::ConvertAgent { .. } => false,
+            Self::ConvertAgent { .. } => false,
         }
     }
 }
@@ -94,15 +69,13 @@ impl ConversionMethod {
 impl ConversionMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ConvertToWorkspace { .. } | Self::ConvertAgent { .. } => Forwarding::Online,
+            Self::ConvertAgent { .. } => Forwarding::Online,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::ConvertToWorkspace { chat: space, .. } | Self::ConvertAgent { space, .. } => {
-                Some(Target::Space(space))
-            }
+            Self::ConvertAgent { space, .. } => Some(Target::Space(space)),
         }
     }
 }

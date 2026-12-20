@@ -125,8 +125,8 @@ anywhere else, including the registered checkout's `main`, is refused.
 A start that names no branch, issue, PR or copy begins as a [chat](chats.md) in
 its mode, `worker` by default, under the chat's default name. This includes the
 picker's "Create a new branch" and a start without a terminal. The mode tells
-its agent to make the chat a workspace with
-[`shoal convert workspace <branch>`](chats.md#convert-a-chat-or-a-workspace)
+its agent to give the chat a worktree with
+[`shoal worktree add <branch>`](chats.md#give-a-chat-a-worktree)
 once it knows the work, before it changes any files. Flags that only a new
 branch takes, such as `--base`, are refused there.
 
@@ -812,7 +812,7 @@ session zmx cannot reach, and the places their terminals opened in `places`.
 - `files`, all its files, the transcript included, which Shoal finds where the
   agent's tool keeps them and never reads;
 - `continued_from`, for a session a
-  [handoff](chats.md#convert-a-chat-or-a-workspace) started, the `agent`,
+  [handoff](chats.md#hand-a-space-to-another-agent-tool) started, the `agent`,
   `session` and `integration` it took over from.
 
 A session whose files are not on this machine, or of an agent whose tool Shoal

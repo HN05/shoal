@@ -325,7 +325,7 @@ A session whose agent stopped without a restore in the queue says why the agent
 stopped and what restores it.
 
 A session can end while its agent moves to a new place, as a
-[conversion](chats.md#convert-a-chat-or-a-workspace) moves it. A zmx session,
+[new worktree](chats.md#the-agent-in-the-new-place) moves it. A zmx session,
 for one, ends with its agent. You stay attached: the attach waits for the agent
 to run in its next session and attaches there.
 

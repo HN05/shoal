@@ -256,7 +256,7 @@ impl Spaces {
         }
         ensure!(
             force,
-            "{} has commits the default branch lacks or uncommitted files, and no branch of {} in its repository takes them; make it a workspace with shoal convert workspace first, or pass --force to leave the code behind",
+            "{} has commits the default branch lacks or uncommitted files, and no branch of {} in its repository takes them; give it a worktree with shoal worktree add first, or pass --force to leave the code behind",
             target.name,
             into.label()
         );

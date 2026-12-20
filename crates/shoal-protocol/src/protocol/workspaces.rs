@@ -303,11 +303,11 @@ impl WorkspaceMethod {
             | Self::InspectWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
             | Self::RevertMerge { .. }
-            | Self::RefreshWorkspace { .. } => Forwarding::Online,
+            | Self::RefreshWorkspace { .. }
+            | Self::AddWorktree { .. } => Forwarding::Online,
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
-            | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }
@@ -337,13 +337,15 @@ impl WorkspaceMethod {
             | Self::RefreshWorkspace { workspace }
             | Self::KeepAgentEnvironment { workspace, .. }
             | Self::CreatePendingWorktree { workspace, .. }
-            | Self::WorkspaceHook { workspace, .. } => Some(Target::Space(workspace)),
+            | Self::WorkspaceHook { workspace, .. }
+            | Self::AddWorktree {
+                space: workspace, ..
+            } => Some(Target::Space(workspace)),
             // A creation names the space it goes below, which a start below
             // another machine's space takes where the caller runs.
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
-            | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }

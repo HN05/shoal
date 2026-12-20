@@ -1451,102 +1451,6 @@ class ContinuedFromUnchecked:
 
 
 @dataclass(frozen=True)
-class ConvertedAt:
-    worktree: bool
-    id: SpaceId
-    number: SpaceNumber
-    name: SpaceName
-    mode: Optional[str] = _runtime.field(absent=None)
-    narrowing: Optional[PermissionsConfig] = _runtime.field(absent=None)
-    links: SpaceLinks
-    review: Optional[List[ReviewMark]] = _runtime.field(absent=None)
-    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
-    agent_state: Optional[AgentStatus] = _runtime.field(absent=None)
-    coordinator_state: Optional[AgentState] = _runtime.field(absent=None)
-    agent: Optional[Agent] = _runtime.field(absent=None)
-    progress: Optional[Progress] = _runtime.field(absent=None)
-    sleep: Optional[Sleep] = _runtime.field(absent=None)
-    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
-    asleep: Optional[Asleep] = _runtime.field(absent=None)
-    restart: Optional[AgentRestart] = _runtime.field(absent=None)
-    completion: Optional[Completion] = _runtime.field(absent=None)
-    disposable: bool
-    hidden: Optional[bool] = _runtime.field(absent=None)
-    started_at: UnixTime
-    tmp_dir: Optional[str] = _runtime.field(absent=None)
-    parent: Optional[SpaceRef]
-    children: Optional[List[SpaceRef]] = _runtime.field(absent=None)
-    accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
-    workdir: Workdir
-    space_state: SpaceState
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
-    repository_id: RepositoryId
-    worktree_id: WorktreeId
-    worktree_number: WorktreeNumber
-    path: str
-    copied_from: Optional[CopiedFrom] = _runtime.field(absent=None)
-    state: WorkspaceState
-    error: Optional[str]
-    checkout: Checkout
-    latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
-    setup_skipped: bool
-    preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
-    builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    at: StartingCommit
-
-
-@dataclass(frozen=True)
-class ConvertedBranch:
-    worktree: bool
-    id: SpaceId
-    number: SpaceNumber
-    name: SpaceName
-    mode: Optional[str] = _runtime.field(absent=None)
-    narrowing: Optional[PermissionsConfig] = _runtime.field(absent=None)
-    links: SpaceLinks
-    review: Optional[List[ReviewMark]] = _runtime.field(absent=None)
-    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
-    agent_state: Optional[AgentStatus] = _runtime.field(absent=None)
-    coordinator_state: Optional[AgentState] = _runtime.field(absent=None)
-    agent: Optional[Agent] = _runtime.field(absent=None)
-    progress: Optional[Progress] = _runtime.field(absent=None)
-    sleep: Optional[Sleep] = _runtime.field(absent=None)
-    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
-    asleep: Optional[Asleep] = _runtime.field(absent=None)
-    restart: Optional[AgentRestart] = _runtime.field(absent=None)
-    completion: Optional[Completion] = _runtime.field(absent=None)
-    disposable: bool
-    hidden: Optional[bool] = _runtime.field(absent=None)
-    started_at: UnixTime
-    tmp_dir: Optional[str] = _runtime.field(absent=None)
-    parent: Optional[SpaceRef]
-    children: Optional[List[SpaceRef]] = _runtime.field(absent=None)
-    accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
-    workdir: Workdir
-    space_state: SpaceState
-    usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
-    job: Optional[QueuedJob] = _runtime.field(absent=None)
-    repository_id: RepositoryId
-    worktree_id: WorktreeId
-    worktree_number: WorktreeNumber
-    path: str
-    copied_from: Optional[CopiedFrom] = _runtime.field(absent=None)
-    state: WorkspaceState
-    error: Optional[str]
-    checkout: Checkout
-    latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
-    setup_skipped: bool
-    preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
-    builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
-    branch: BranchName
-
-
-@dataclass(frozen=True)
 class Copied:
     earlier_files: Optional[bool] = _runtime.field(absent=None)
     held_elsewhere: Optional[bool] = _runtime.field(absent=None)
@@ -9026,7 +8930,6 @@ Content = Union[
 ContentKind = Literal["skills", "instructions"]
 ContinuedFrom = Union[ContinuedFromPackage, ContinuedFromUnchecked, ContinuedFromPushedBranch]
 Conversed = Union[Thread, Item2]
-Converted = Union[ConvertedBranch, ConvertedAt]
 DaemonExit = Union[Kept2, Running]
 DaemonInstall = Union[Installed, Definition2]
 DaemonStart = Union[Installed, Running]

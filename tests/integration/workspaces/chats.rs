@@ -2598,7 +2598,7 @@ fn a_chats_bare_config_commands_read_its_repository() {
 }
 
 #[test]
-fn a_chat_converts_onto_the_space_the_user_names_with_s_dot() {
+fn a_chats_worktree_stacks_on_the_space_the_user_names_with_s_dot() {
     let fixture = Fixture::new();
     let lower = fixture.add("lower");
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
@@ -2606,8 +2606,8 @@ fn a_chat_converts_onto_the_space_the_user_names_with_s_dot() {
         .current_dir(lower["path"].as_str().unwrap())
         .args([
             "--json",
-            "convert",
-            "workspace",
+            "worktree",
+            "add",
             "stacked",
             "--skip-setup",
             "--base",

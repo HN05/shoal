@@ -9,8 +9,8 @@ use crate::{
 };
 
 use super::{
-    AlertMethod, ApprovalMethod, ConversionMethod, ItemContext, LaunchMethod, Operation,
-    OperationMethod, RemovalMethod, RepoTarget, ThreadMethod, WorkspaceMethod,
+    AlertMethod, ApprovalMethod, ItemContext, LaunchMethod, Operation, OperationMethod,
+    RemovalMethod, RepoTarget, ThreadMethod, WorkspaceMethod,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +107,6 @@ impl Operation {
                 OperationMethod::StartMove { env, .. }
                 | OperationMethod::StartOperation { env, .. },
             )
-            | Self::Conversion(ConversionMethod::ConvertToWorkspace { env, .. })
             | Self::Workspace(WorkspaceMethod::AddWorktree { env, .. }) => *env = None,
             // A process of this machine, which that machine has none of.
             Self::Removal(RemovalMethod::StopProcesses { requester, .. }) => *requester = None,

@@ -453,8 +453,8 @@ fn ref_arguments_complete_refs_and_new_names_nothing() {
     for (path, flag) in [
         (&["start"][..], "base"),
         (&["create"], "branch"),
-        (&["convert", "workspace"], "branch"),
-        (&["convert", "workspace"], "base"),
+        (&["worktree", "add"], "branch"),
+        (&["worktree", "add"], "base"),
         (&["conflicts"], "target"),
     ] {
         assert_eq!(completion_for(path, flag), refs, "{path:?} {flag}");
@@ -615,8 +615,7 @@ fn names_config_defines_complete_from_its_settings() {
 fn config_arguments_complete_what_config_defines() {
     let fixed = |fixed| Some(Completion::Fixed(fixed));
     for (path, flag, values) in [
-        (&["convert", "workspace"][..], "mode", Fixed::Modes),
-        (&["convert", "agent"], "mode", Fixed::Modes),
+        (&["convert", "agent"][..], "mode", Fixed::Modes),
         (&["start"], "git-profile", Fixed::GitProfiles),
         (&["create"], "git-profile", Fixed::GitProfiles),
         (&["acquire", "secret"], "name", Fixed::Secrets),
@@ -659,7 +658,7 @@ fn record_flags_complete_their_records() {
         (&["review", "publish"], "review", Target::UnpublishedReviews),
         (&["start"], "issue", Target::LinkedIssues),
         (&["create"], "issue", Target::LinkedIssues),
-        (&["convert", "workspace"], "issue", Target::LinkedIssues),
+        (&["worktree", "add"], "issue", Target::LinkedIssues),
         (&["queue", "start"], "entry", Target::QueueEntries),
         (&["queue", "cancel"], "entry", Target::QueueEntries),
         (&["restore"], "checkpoint", Target::Checkpoints),
@@ -1684,7 +1683,7 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
 
 #[test]
 fn an_issue_a_space_starts_on_completes_from_its_links() {
-    for path in [&["start"][..], &["create"], &["convert", "workspace"]] {
+    for path in [&["start"][..], &["create"], &["worktree", "add"]] {
         assert_eq!(
             completion_for(path, "issue"),
             Some(Completion::Live(Target::LinkedIssues)),

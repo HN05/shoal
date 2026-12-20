@@ -8,7 +8,6 @@ use anyhow::Result;
 use super::super::{
     Manager,
     answer::Answer,
-    conversions::WorkspaceConversion,
     scope::{Caller, Scoped},
     target_checks::{Checked, Conversion, TargetCheck},
 };
@@ -21,36 +20,6 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        ConversionMethod::ConvertToWorkspace {
-            chat,
-            branch,
-            issue,
-            claim,
-            base,
-            options,
-            mode,
-            agent,
-            env,
-        } => {
-            // Its preparation runs in an operation, whose worker an exit
-            // would cut off.
-            manager.gates.admit()?;
-            let conversion = WorkspaceConversion {
-                branch,
-                issue,
-                claim,
-                base,
-                options,
-                mode: mode.unwrap_or(crate::config::modes::ModeName::DEFAULT),
-                agent,
-            };
-            Body::WorkspaceStarted(
-                manager
-                    .spaces
-                    .convert_to_workspace(&manager.daemon(), &chat, conversion, env, caller)
-                    .await?,
-            )
-        }
         ConversionMethod::ConvertAgent { space, mode, agent } => Body::AgentSwitch(Box::new(
             manager
                 .spaces
@@ -63,7 +32,6 @@ pub(super) async fn handle(
 impl Checked for ConversionMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ConvertToWorkspace { .. } => Some(TargetCheck::Convert(Conversion::Workspace)),
             Self::ConvertAgent { .. } => Some(TargetCheck::Convert(Conversion::Agent)),
         }
     }
@@ -77,8 +45,7 @@ impl Scoped for ConversionMethod {
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            ConversionMethod::ConvertToWorkspace { chat: space, .. }
-            | ConversionMethod::ConvertAgent { space, .. } => Some(space),
+            ConversionMethod::ConvertAgent { space, .. } => Some(space),
         })
     }
 

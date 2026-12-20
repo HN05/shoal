@@ -62,7 +62,7 @@ The source says how the file came:
 - `added`: attached with `shoal files add`.
 - `result`: handed back with [`shoal done --attach`](completion.md).
 - `handoff`: a copy of an agent's session that a
-  [handoff to another tool](chats.md#convert-a-chat-or-a-workspace) made.
+  [handoff to another tool](chats.md#hand-a-space-to-another-agent-tool) made.
 - `pasted`: an image pasted into an agent through an
   [attach from another machine](network.md#paste-images-through-an-attach).
 

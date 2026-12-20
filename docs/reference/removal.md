@@ -460,7 +460,7 @@ Absorb neither fetches nor pushes the default branch. `[merge] enabled`, the
 A chat has no code to merge. A space without a branch in the absorbed space's
 repository takes no code either. Absorb then refuses a workspace with
 uncommitted files or commits the default branch lacks, naming
-`shoal convert workspace`. `--force` absorbs it and leaves its code behind.
+`shoal worktree add`. `--force` absorbs it and leaves its code behind.
 
 ### What moves
 

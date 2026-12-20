@@ -315,7 +315,6 @@ coverage! {
         ChatRoot => Planned,
     }
     Conversion(ConversionMethod) {
-        ConvertToWorkspace => Planned,
         ConvertAgent => Planned,
     }
     Launch(LaunchMethod) {

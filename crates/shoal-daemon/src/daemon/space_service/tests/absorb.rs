@@ -378,7 +378,7 @@ async fn refusals_fire_before_anything_changes() {
         .await
         .unwrap_err();
     assert!(
-        format!("{refused:#}").contains("shoal convert workspace"),
+        format!("{refused:#}").contains("shoal worktree add"),
         "{refused:#}"
     );
     let discarded = Absorb {

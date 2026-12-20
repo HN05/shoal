@@ -97,6 +97,20 @@ fn a_conversion_influences_the_agent_it_restarts() {
 }
 
 #[test]
+fn an_added_worktree_influences_the_agent_it_may_restart() {
+    let added = Operation::Workspace(WorkspaceMethod::AddWorktree {
+        space: reviewer(),
+        branch: "fix-login".into(),
+        base: None,
+        issue: None,
+        claim: Default::default(),
+        options: Default::default(),
+        env: None,
+    });
+    assert_eq!(kind(&added), Some(InfluenceKind::Conversion));
+}
+
+#[test]
 fn a_message_names_the_space_a_process_without_a_token_acts_as() {
     let mut sent = message(AlertTarget::Space { space: reviewer() });
     if let Operation::Alert(AlertMethod::SendAlert { from, .. }) = &mut sent {

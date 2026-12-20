@@ -13,11 +13,6 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: CreateCommand) 
         CreateCommand::Contribute(args) => contribute::contribute(&ctx.typed(&args), args).await,
         CreateCommand::Create(args) => create::run(&ctx.typed(&*args), *args).await,
         CreateCommand::Convert { command } => match command {
-            ConvertCommand::Workspace(args) => {
-                let ctx = ctx.typed(&args);
-                let change = args.carrying.change(args.agent);
-                convert::to_workspace(&ctx, args.space, args.branch, args.mode, change).await
-            }
             ConvertCommand::Agent(args) => {
                 let ctx = ctx.typed(&args);
                 let change = args.carrying.change(Some(args.tool));

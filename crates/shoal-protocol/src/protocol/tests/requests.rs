@@ -42,7 +42,7 @@ const REQUESTS: &[&str] = &[
     r#"{"create_commit_workspace":{"repository":"app","parent":"fix","start":{"revision":"v1.4.0"},"options":{"skip_setup":true,"disposable":true}}}"#,
     r#"{"open_pull_head":{"repository":"app","url":"https://forge.example/team/app/pulls/8","head":{"number":8,"reference":"refs/pull/8/head","commit":"abc"},"parent":null}}"#,
     r#"{"create_child":{"parent":"fix","name":"part","base":null}}"#,
-    r#"{"add_worktree":{"space":"fix","branch":"second","base":null}}"#,
+    r#"{"add_worktree":{"space":"app-chat","branch":"fix","base":null,"issue":"https://forge.example/team/app/issues/42","claim":"shared"}}"#,
     r#"{"adopt_workspace":{"repository":"app","path":"/work/fix","copy":false}}"#,
     r#"{"rename_branch":{"workspace":"fix","branch":"fix-2"}}"#,
     r#"{"create_branch":{"workspace":"pr-8","branch":{"named":"fix-8"}}}"#,
@@ -371,7 +371,6 @@ const REQUESTS: &[&str] = &[
     r#"{"start_workspace":{"repository":"app","name":"fix","issue":"https://forge.example/team/app/issues/42","agent":{"agent":"claude","prompt":null}}}"#,
     r#"{"start_creation":{"launch":{"target":"app","branch":"fix","parent":"3"},"below":"4"}}"#,
     r#"{"start_child":{"parent":"fix","name":"part","base":"HEAD"}}"#,
-    r#"{"convert_to_workspace":{"chat":"app-chat","branch":"fix","issue":"https://forge.example/team/app/issues/42"}}"#,
     r#"{"convert_agent":{"space":"fix","agent":{"agent":"codex","model":"gpt-5","permissions":{"set":{"push":"propose"}},"note":"Focus on the failing test"}}}"#,
 ];
 

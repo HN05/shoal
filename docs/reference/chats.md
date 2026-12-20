@@ -233,48 +233,48 @@ start the chat with `--read WORKSPACE`, or have a running chat
 [read](workspaces.md#read-another-spaces-worktree) it. `--in` in a mode that
 sets `worktree = false` is refused and names `--read`.
 
-## Convert a chat
+## Give a chat a worktree
 
 ```sh
-shoal convert workspace fix-login        # This chat becomes a workspace on fix-login
-shoal convert workspace --issue 42       # On the branch the issue names, which it links
-shoal convert workspace                  # On the branch the chat's linked issue names
-shoal convert agent codex                # Codex takes this space's work over
-shoal convert agent codex -- "Focus on the failing test"
+shoal worktree add fix-login        # This chat works in a new worktree on fix-login
+shoal worktree add --issue 42       # On the branch the issue names, which it links
+shoal worktree add                  # On the branch the chat's linked issue names
 ```
 
-`shoal convert workspace [BRANCH] [--issue N] [--yes] [--base REF] [--skip-setup] [--mode MODE] [--space S]`
-turns a chat into a workspace. It takes the [agent
-options](#hand-a-space-to-another-agent-tool) of `shoal convert agent`.
-Converting a workspace is refused. [`shoal worktree rm`](removal.md#remove-a-worktree)
-moves a workspace's agent to the checkout.
+[`shoal worktree add`](workspaces.md#add-a-worktree) in a chat gives the chat
+a worktree of its own, and the chat becomes a workspace. A space that already
+works in a worktree holds the new one instead.
+[`shoal worktree rm`](removal.md#remove-a-worktree) moves a workspace's agent
+to the checkout.
 
 The space stays the same. It keeps these:
 
 - its ID, number, name, parent and children,
 - its links and watched PRs, threads, attached files, progress and `TMPDIR`,
+- its agent's mode, permissions and agent tool,
 - the places Shoal opened for it, such as the tab or session its agent runs
   in.
 
 The [journal](log.md#space-events) records a `converted` event instead of a
 new space. Unread alerts go to the agent in the new place.
 
-A space's agent converts the spaces its scope reaches. Your terminal converts
-any space: the one `--space` names by number or ID, else the current
-workspace, else one a picker offers.
+A space's agent adds worktrees for the spaces its scope reaches. Your terminal
+adds one for any space: the one `--space` names by number or ID, else the
+current workspace, else one a picker offers.
 
-### Chat to workspace
+### The chat's branch and setup
 
-`convert workspace` takes its branch from the first of these:
+`worktree add` takes the chat's branch from the first of these:
 
 - `BRANCH`: the local or remote branch of that name, which no workspace may
   hold, or a new one from the default branch or `--base`,
-- the issue `--issue` names, which the workspace links,
+- the issue `--issue` names, which the chat links,
 - the chat's linked issue.
 
 An issue names the branch as [`shoal start --issue`](workspaces.md) derives
-it. A chat with neither a branch nor an issue is refused. Converting onto
-[an issue another space works](links.md#an-issue-another-space-works) asks first, and `-y`/`--yes` converts it anyway.
+it. A chat with neither a branch nor an issue is refused. Taking on
+[an issue another space works](links.md#an-issue-another-space-works) asks
+first, and `-y`/`--yes` takes it anyway.
 
 The worktree, its directory and its setup are a new workspace's. The command
 follows setup as `shoal create` does. It returns once the workspace is ready,
@@ -282,12 +282,8 @@ or with its setup failure. After a setup failure, the agent runs on in the
 chat's place until [`shoal setup`](setup.md) repairs the setup. A worktree
 that cannot be made gives the chat back.
 
-The workspace's mode is `--mode`, `worker` by default. Its permissions are
-that mode's. Each `--permission` given to the chat's agent still applies over
-them.
-
-If the target mode is heavy and this machine sets `max_heavy_agents = 0`,
-move the chat to a machine that runs heavy agents before converting it.
+If the chat's mode is heavy and this machine sets `max_heavy_agents = 0`,
+move the chat to a machine that runs heavy agents first.
 
 These chats are refused:
 
@@ -296,14 +292,14 @@ These chats are refused:
 
 ### The agent in the new place
 
-`convert workspace` returns once the worktree is set up, and `shoal worktree
-rm` of the worktree an agent works in returns at once. Once the agent's
-current turn ends, as its hooks report, Shoal stops it where it ran. Shoal then starts it in the new
-place from a fork of its session, as `shoal start --fork` starts one, so it
-carries on with its conversation:
+`worktree add` returns once the worktree is set up, and `shoal worktree rm`
+of the worktree an agent works in returns at once. Once the agent's current
+turn ends, as its hooks report, Shoal stops it where it ran. Shoal then
+starts it in the new place from a fork of its session, as `shoal start
+--fork` starts one, so it carries on with its conversation:
 
-- A chat that became a workspace resumes in the worktree, as `shoal resume`
-  continues a last session.
+- A chat that got a worktree resumes there, as `shoal resume` continues a
+  last session.
 - A workspace whose worktree went restores in the checkout as a stopped chat
   does.
 
@@ -319,35 +315,38 @@ A restart that fails leaves the agent for `shoal resume` and records a
 `recovery_blocked` alert.
 
 A stop of the agent before then, such as `shoal stop`, keeps it down until it
-is resumed. The space still converts:
+is resumed. The space still moves:
 
 - A workspace whose worktree goes stays a stopped chat.
 - A chat's agent keeps its session as the workspace's last session.
 
-No new agent starts in a converting space until its agent has moved:
+No new agent starts in a moving space until its agent has moved:
 
 - `shoal resume` of a workspace whose worktree goes is refused until it is a
   chat. `shoal resume` then continues the chat.
 - Another agent's start in a chat's new workspace is refused until the chat's
   agent runs there.
 
-### Hand a space to another agent tool
+## Hand a space to another agent tool
+
+```sh
+shoal convert agent codex                # Codex takes this space's work over
+shoal convert agent codex -- "Focus on the failing test"
+```
+
 
 `shoal convert agent AGENT [--mode MODE] [--model M] [--effort E] [--permission KEY=VALUE]... [--space S] [-- NOTE]`
 hands a space's work over to another agent tool, such as from Claude Code to
-Codex when a usage limit hits. `-a/--agent AGENT` on `convert workspace`
-hands it over with the kind change. Every kind of space takes
-it, including a chat without a repository.
+Codex when a usage limit hits. Every kind of space takes it, including a
+chat without a repository.
 
 Shoal checks the tool as `shoal start` checks it, before anything changes.
-`convert agent` refuses the space's own tool. On the kind conversions, the
-space's own tool continues from a fork of its session, as without `-a`.
+`convert agent` refuses the space's own tool.
 
-A running agent hands over once its turn ends, as a conversion restarts one. A
-stopped or asleep agent hands over at once, also with the kind change. A
-conversion that keeps the tool refuses a stopped or asleep agent.
+A running agent hands over once its turn ends, as a chat's agent moves into a
+new worktree. A stopped or asleep agent hands over at once.
 
-#### Sessions the new tool reads
+### Sessions the new tool reads
 
 Shoal never converts one tool's session into another's. It copies every
 session the space's agents reported into the space's
@@ -368,15 +367,14 @@ a session whose files are not on this machine, or whose tool Shoal does not
 know. The mode's instructions follow, then `NOTE`, which only a new tool
 takes.
 
-#### Mode and options
+### Mode and options
 
 The new agent runs in `--mode`, else the space's mode. `--model` and
 `--effort` apply over the configured ones. `--permission` changes what the
-earlier agent was given, as `shoal resume --permission` does. On the kind
-conversions, these options apply to a forked agent too.
+earlier agent was given, as `shoal resume --permission` does.
 
 A stop before the turn ends keeps the new tool's agent stopped for
-`shoal resume`, as it keeps a converting agent down.
+`shoal resume`, as it keeps a moving agent down.
 
 The [journal](log.md#space-events) records the handoff. The space's `session`
 section lists the session the handoff started in `transcripts`, with the session it

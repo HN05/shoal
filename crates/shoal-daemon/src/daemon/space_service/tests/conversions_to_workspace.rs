@@ -8,7 +8,6 @@ use crate::{
         test_support::{chat, manager, repository},
     },
     model::Repository,
-    protocol::ConversionMethod,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -47,10 +46,10 @@ async fn refusal(
     format!("{refused:#}")
 }
 
-/// An agent converts the spaces its scope reaches, its own and those below
-/// it, and is refused one outside, which the refusal names.
+/// An agent adds worktrees for the spaces its scope reaches, its own and
+/// those below it, and is refused one outside, which the refusal names.
 #[tokio::test]
-async fn an_agent_converts_the_spaces_its_scope_reaches() {
+async fn an_agent_adds_worktrees_for_the_spaces_its_scope_reaches() {
     let (root, manager) = manager().await;
     let repo = registered(root.path(), &manager).await;
     let lead = chat(&manager, "lead", "chat", Some(&repo), None).await;
@@ -71,15 +70,13 @@ async fn an_agent_converts_the_spaces_its_scope_reaches() {
         .await;
 
     for (chat, allowed) in [(&lead, true), (&talk, true), (&other, false)] {
-        let mut convert = ConversionMethod::ConvertToWorkspace {
-            chat: SpaceSelector::id(&chat.id),
+        let mut convert = crate::protocol::WorkspaceMethod::AddWorktree {
+            space: SpaceSelector::id(&chat.id),
             branch: "fix-login".into(),
+            base: None,
             issue: None,
             claim: Default::default(),
-            base: None,
             options: Default::default(),
-            mode: None,
-            agent: Default::default(),
             env: None,
         };
         let authorized =
