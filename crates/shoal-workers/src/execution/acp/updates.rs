@@ -1,5 +1,3 @@
-//! The space's updates that the wrapper sends an idle ACP agent as its next
-//! prompt, read from the daemon as the hooks of other agents read them.
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::links::Updates;
@@ -10,25 +8,19 @@ use crate::{
     model::ExecutionSpace,
 };
 
-/// Updates as the prompt that delivers them, and what marks them
-/// delivered.
 pub(super) struct Delivery {
     pub(super) prompt: String,
     pub(super) acknowledge: BoxFuture<'static, ()>,
 }
 
-/// Where the agent's updates come from.
 pub(super) trait Source: Send + Sync {
-    /// Return once the agent is idle with updates due.
     fn await_due(&self) -> BoxFuture<'_, ()>;
 
-    /// The waiting updates, with the turn they start recorded; none when
-    /// none wait, or when a stop of the agent came first, which leaves them
-    /// for its restore.
+    /// None when none wait, or when a stop of the agent came first, which
+    /// leaves them for its restore.
     fn take(&self) -> BoxFuture<'_, Option<Delivery>>;
 }
 
-/// The updates the daemon holds for the agent of a space.
 pub(super) struct FromDaemon {
     paths: CommandPaths,
     space: SpaceId,
@@ -36,8 +28,6 @@ pub(super) struct FromDaemon {
 }
 
 impl FromDaemon {
-    /// The updates of the agent in `space`, read as `paths` say, in the
-    /// agent's execution's scope.
     pub(super) fn new(paths: CommandPaths, space: &ExecutionSpace) -> Self {
         Self {
             paths,
@@ -60,7 +50,6 @@ impl FromDaemon {
         })
     }
 
-    /// The updates that wait, read again after each failure.
     async fn read_updates(&self) -> Updates {
         loop {
             match self.inbox.updates(&self.paths).await {
@@ -73,7 +62,6 @@ impl FromDaemon {
         }
     }
 
-    /// What marks `updates` delivered, once run.
     fn acknowledgement(&self, updates: Updates) -> BoxFuture<'static, ()> {
         let (paths, inbox) = (self.paths.clone(), self.inbox.clone());
         Box::pin(async move {

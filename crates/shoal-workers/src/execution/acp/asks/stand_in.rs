@@ -1,4 +1,3 @@
-//! A daemon the tests script, which records what the wrapper asks of it.
 use std::{
     collections::VecDeque,
     sync::{Mutex, PoisonError},
@@ -18,7 +17,6 @@ use tokio::sync::mpsc;
 
 use super::Asks;
 
-/// What the wrapper asked.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::execution::acp) enum Asked {
     ToolCall(String),
@@ -30,20 +28,13 @@ pub(in crate::execution::acp) enum Asked {
     Resolve(OutcomeKind),
 }
 
-/// Hands out the scripted answers in order, and waits forever for an
-/// answer it has none left of.
+/// Waits forever for an answer it has none left of.
 pub(in crate::execution::acp) struct Scripted {
-    /// Each verdict, the daemon's time to give it, or its refusal.
     verdicts: Mutex<VecDeque<(Duration, Result<ToolCallVerdict, RemoteError>)>>,
     pub(in crate::execution::acp) approvals: Mutex<VecDeque<ApprovalRequest>>,
-    /// Each reply to the question, as the posts that follow its own.
     pub(in crate::execution::acp) replies: Mutex<VecDeque<Vec<Post>>>,
-    /// The daemon's time to open the question.
     opening: Duration,
-    /// Whether the daemon refuses the question's post.
     refuses_post: bool,
-    /// Posts that come before the next post the wrapper makes in the
-    /// question it asked.
     racing: Mutex<Vec<Post>>,
     asked: mpsc::UnboundedSender<Asked>,
 }
@@ -63,7 +54,6 @@ impl Scripted {
         (scripted, received)
     }
 
-    /// Script `verdicts` for the tool calls asked about.
     pub(in crate::execution::acp) fn with_verdicts(
         self,
         verdicts: impl IntoIterator<Item = ToolCallVerdict>,
@@ -75,7 +65,6 @@ impl Scripted {
         self
     }
 
-    /// Script `verdict` for the next tool call, given `after` it is asked.
     pub(in crate::execution::acp) fn with_late_verdict(
         self,
         after: Duration,
@@ -85,7 +74,6 @@ impl Scripted {
         self
     }
 
-    /// Script the daemon's refusal of the next tool call.
     pub(in crate::execution::acp) fn with_refusal(self) -> Self {
         let refusal = RemoteError {
             code: ErrorCode::OperationFailed,
@@ -95,14 +83,11 @@ impl Scripted {
         self
     }
 
-    /// Have `posts` come before the next post the wrapper makes in the
-    /// question it asked.
     pub(in crate::execution::acp) fn with_racing(self, posts: Vec<Post>) -> Self {
         *lock(&self.racing) = posts;
         self
     }
 
-    /// Refuse the question's post.
     pub(in crate::execution::acp) fn with_refused_post(self) -> Self {
         Self {
             refuses_post: true,
@@ -110,7 +95,6 @@ impl Scripted {
         }
     }
 
-    /// Open the question `after` it is asked.
     pub(in crate::execution::acp) fn with_late_question(self, after: Duration) -> Self {
         Self {
             opening: after,
@@ -143,7 +127,6 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The next of `script`, or a wait that never ends.
 fn next<T: Send + 'static>(script: &Mutex<VecDeque<T>>) -> BoxFuture<'static, Result<T>> {
     let next = lock(script).pop_front();
     Box::pin(async move {
@@ -154,8 +137,6 @@ fn next<T: Send + 'static>(script: &Mutex<VecDeque<T>>) -> BoxFuture<'static, Re
     })
 }
 
-/// The question thread the wrapper opened, with `posts` and resolved or
-/// not.
 pub(in crate::execution::acp) fn thread(posts: Vec<Post>, resolved: bool) -> Thread {
     use shoal_protocol::threads::{Outcome, Resolution};
     Thread {
@@ -189,7 +170,6 @@ pub(in crate::execution::acp) fn thread(posts: Vec<Post>, resolved: bool) -> Thr
     }
 }
 
-/// The post `id` from `side` that says `post`.
 pub(in crate::execution::acp) fn post(id: i64, side: Side, post: NewPost) -> Post {
     Post {
         id,
@@ -256,10 +236,9 @@ impl Asks for Scripted {
         Box::pin(async move { posted })
     }
 
-    /// The thread once the next scripted reply follows it, where that
-    /// reply answers the post `after` as the daemon reads a reply: from
-    /// the other side. A reply that answers nothing waits forever, as the
-    /// daemon's wait would.
+    /// The reply answers the post `after` as the daemon reads a reply: from the
+    /// other side. A reply that answers nothing waits forever, as the daemon's
+    /// wait would.
     fn await_post(&self, thread: &Thread, after: i64) -> BoxFuture<'_, Result<Thread>> {
         self.record(Asked::AwaitPost(after));
         let (posts, replied) = (thread.posts.clone(), next(&self.replies));
@@ -282,14 +261,12 @@ impl Asks for Scripted {
     }
 }
 
-/// The thread of `posts` once `reply` follows them; an empty reply
-/// resolves it.
+/// An empty reply resolves it.
 fn thread_after(mut posts: Vec<Post>, reply: Vec<Post>, resolved: bool) -> Thread {
     posts.extend(reply);
     thread(posts, resolved)
 }
 
-/// The approval request a tool call waits for, as it stands with `status`.
 pub(in crate::execution::acp) fn approval(
     status: shoal_protocol::approvals::DecisionStatus,
 ) -> ApprovalRequest {

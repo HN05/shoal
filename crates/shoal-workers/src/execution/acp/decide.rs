@@ -1,5 +1,3 @@
-//! What the wrapper does with what an ACP agent's session sends: pure
-//! decisions over its messages.
 use std::{path::PathBuf, time::Duration};
 
 use shoal_acp::{
@@ -16,9 +14,8 @@ use shoal_protocol::{
 
 use crate::launch::SessionOrigin;
 
-/// The first prompt of a session: the task, after the instructions when the
-/// agent did not take them as its system prompt; none when there is
-/// neither.
+/// The task goes after the instructions when the agent did not take them as its
+/// system prompt; none when there is neither.
 pub(super) fn first_prompt(
     instructions: &str,
     prompt: Option<&str>,
@@ -33,9 +30,8 @@ pub(super) fn first_prompt(
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
-/// The first prompt of a session that `began` so from `origin`. A resumed
-/// session already holds its instructions. A new session in place of one
-/// the agent could not resume first learns where that session's
+/// A resumed session already holds its instructions. A new session in place of
+/// one the agent could not resume first learns where that session's
 /// conversation is, in `previous`.
 pub(super) fn opening_prompt(
     (origin, began): (&SessionOrigin, Began),
@@ -64,7 +60,6 @@ pub(super) fn opening_prompt(
     }
 }
 
-/// A value the session runs with, which an option of `category` takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Wanted<'a> {
     pub(super) value: &'a str,
@@ -72,8 +67,8 @@ pub(super) struct Wanted<'a> {
     pub(super) label: &'static str,
 }
 
-/// The values a session takes to run with `model`, its model first, since
-/// the efforts a session offers can depend on its model.
+/// The model comes first, since the efforts a session offers can depend on its
+/// model.
 pub(super) fn wanted_settings(model: &ModelChoice) -> impl Iterator<Item = Wanted<'_>> {
     let wanted = [
         (&model.model, OptionCategory::Model, "model"),
@@ -88,9 +83,6 @@ pub(super) fn wanted_settings(model: &ModelChoice) -> impl Iterator<Item = Wante
     })
 }
 
-/// The option among the session's `options` that takes `wanted`, and the
-/// ID of its value, or why the agent cannot take it: no option of its
-/// category, or no value of that name.
 pub(super) fn option_value(
     options: &[ConfigOption],
     wanted: Wanted<'_>,
@@ -115,42 +107,33 @@ pub(super) fn option_value(
     Ok((option.id.clone(), chosen.id.clone()))
 }
 
-/// How long the wrapper waits before it looks for updates again after
-/// `earlier` wakes in a row found none to take: a second at first, doubling
-/// up to half a minute, so a wake that stays due does not spin.
+/// A second at first, doubling up to half a minute, so a wake that stays due
+/// does not spin.
 pub(super) fn empty_wake_delay(earlier: u32) -> Duration {
     const FIRST: Duration = Duration::from_secs(1);
     const MAX: Duration = Duration::from_secs(30);
     FIRST.saturating_mul(2u32.saturating_pow(earlier)).min(MAX)
 }
 
-/// The final message of a turn in which the agent said `message`, as the
-/// hooks of other agents report it; none when it said nothing.
+/// The final message as the hooks of other agents report it.
 pub(super) fn final_message(message: &str) -> Option<String> {
     let reported = crate::agent_hooks::turns::reported_message(message);
     (!reported.is_empty()).then(|| reported.to_owned())
 }
 
-/// How a prompt's turn ended, for the reports that follow it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Ended {
-    /// The agent ended the turn, which leaves it idle.
     Idle,
-    /// The agent refused to continue, which leaves it idle and tells the
-    /// coordinator.
     Refused,
-    /// The client cancelled the turn, for an interrupt or a stop, which
-    /// records the turn's end itself.
+    /// The client cancelled the turn, for an interrupt or a stop, which records
+    /// the turn's end itself.
     Cancelled,
-    /// The agent answered with an error Shoal cannot classify.
     Failed(String),
-    /// The connection ended first, as when the agent exits.
     Disconnected,
 }
 
 impl Ended {
-    /// Whether the agent answered the turn's prompt, which it therefore
-    /// received.
+    /// An agent that answered the prompt therefore received it.
     pub(super) fn answered(&self) -> bool {
         !matches!(self, Self::Disconnected)
     }
@@ -168,8 +151,7 @@ pub(super) fn ended(result: &Result<StopReason, TurnError>) -> Ended {
     }
 }
 
-/// The space's progress steps for the agent's plan, as the plan hooks of
-/// other agents set them; none when no step has a name a step can take.
+/// Steps as the plan hooks of other agents set them.
 pub(super) fn steps(plan: Vec<PlanStep>) -> Option<ProgressChange> {
     let steps = plan
         .into_iter()
@@ -186,8 +168,6 @@ pub(super) fn steps(plan: Vec<PlanStep>) -> Option<ProgressChange> {
     crate::agent_hooks::plan::single_lines(ProgressChange::Steps(steps))
 }
 
-/// The tool call a permission request asks to make, as the daemon decides
-/// it.
 pub(super) fn tool_call(request: &Permission) -> ToolCall {
     ToolCall::new(
         &request.tool_call_id,
@@ -198,8 +178,7 @@ pub(super) fn tool_call(request: &Permission) -> ToolCall {
     )
 }
 
-/// The answer to a permission request whose tool call is `allowed` or
-/// not: its option that allows the call once, or that rejects it, once
+/// The request's option that allows the call once, or that rejects it, once
 /// before always; none cancels the call.
 pub(super) fn permission(request: &Permission, allowed: bool) -> PermissionAnswer {
     let kinds = match allowed {
@@ -212,18 +191,16 @@ pub(super) fn permission(request: &Permission, allowed: bool) -> PermissionAnswe
     }
 }
 
-/// Where the approval request a tool call waits for stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Decided {
     Waiting,
-    /// Approved, which asking for the call again uses up.
+    /// Asking for the call again uses it up.
     Approved,
-    /// Denied, withdrawn or outdated, which rejects the call.
     Refused,
 }
 
-/// Where the request `asked` stands, as its number shows `now`: a request
-/// that took its number meanwhile is another, which leaves it refused.
+/// A request that took its number meanwhile is another, which leaves it
+/// refused.
 pub(super) fn decided(asked: &ApprovalRequest, now: &ApprovalRequest) -> Decided {
     match now.status {
         _ if now.key != asked.key => Decided::Refused,

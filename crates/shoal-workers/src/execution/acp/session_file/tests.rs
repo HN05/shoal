@@ -13,7 +13,6 @@ fn tool_call() -> Value {
         "sessionUpdate": "tool_call", "toolCallId": "c"}}})
 }
 
-/// The text of each of `lines`, or its update where it has none.
 fn told(lines: &[Value]) -> Vec<String> {
     let update = |line: &Value| line["params"]["update"].clone();
     (lines.iter())

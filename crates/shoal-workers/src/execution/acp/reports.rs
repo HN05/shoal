@@ -1,5 +1,5 @@
-//! What an ACP agent's wrapper tells the daemon of its session, in the order
-//! the session's messages arrive, as the hooks of other agents tell it.
+//! Reports go in the order the session's messages arrive, as the hooks of other
+//! agents send theirs.
 use std::time::SystemTime;
 
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -18,40 +18,33 @@ use shoal_protocol::references::WrittenIn;
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Report {
-    /// The session the agent started, which the reports after it name.
+    /// The reports after it name it.
     Session(AgentSessionId),
     State(AgentState),
-    /// The turn ended, leaving the agent idle, with its final message.
     TurnEnded(Option<String>),
-    /// The agent answered the turn's prompt with an error.
     TurnFailed,
     Steps(ProgressChange),
-    /// Tell the space's coordinator `message`.
     Alert(String),
 }
 
-/// Sends the reports it is given to the daemon, one after another.
+/// Sends the reports one after another.
 #[derive(Clone)]
 pub(super) struct Reports(mpsc::UnboundedSender<(Report, SystemTime)>);
 
 impl Reports {
-    /// Send the reports for the agent of `space`, as `paths`, in the
-    /// agent's execution's scope, reach the daemon, until every sender is
-    /// gone.
+    /// Sends until every sender is gone.
     pub(super) fn start(paths: CommandPaths, space: SpaceSelector) -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
         tokio::spawn(send_all(paths, space, receiver));
         Self(sender)
     }
 
-    /// Reports that go to `receiver` instead of the daemon.
     #[cfg(test)]
     pub(super) fn to_test() -> (Self, mpsc::UnboundedReceiver<(Report, SystemTime)>) {
         let (sender, receiver) = mpsc::unbounded_channel();
         (Self(sender), receiver)
     }
 
-    /// Report `report`, made now.
     pub(super) fn send(&self, report: Report) {
         // Once the sending task is gone, nothing hears the agent anyway.
         let _ = self.0.send((report, SystemTime::now()));
@@ -81,7 +74,6 @@ async fn send_all(
     }
 }
 
-/// One report of the agent of `space`, running `session`, `made` when.
 struct Sending<'a> {
     paths: &'a CommandPaths,
     space: &'a SpaceSelector,

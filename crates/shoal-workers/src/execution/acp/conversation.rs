@@ -1,6 +1,3 @@
-//! What the wrapper does with what an ACP agent sends while it serves it:
-//! it writes the conversation to the session file, reports the agent's state
-//! and plan, and answers its requests.
 use std::{
     path::Path,
     sync::{Arc, Mutex, PoisonError},
@@ -21,20 +18,14 @@ use crate::state::AgentState;
 pub(super) struct Conversation {
     file: Mutex<SessionFile>,
     reports: Reports,
-    /// Where the agent's permission requests and elicitations are decided.
     asks: Arc<dyn Asks>,
     interrupts: Interrupts,
     unsettled: Unsettled,
     awaiting: Awaiting,
-    /// The agent's message in the running turn so far.
     message: Mutex<String>,
 }
 
 impl Conversation {
-    /// The conversation written to a file in `sessions` once
-    /// [`Self::open_file`] names it, which it reports with `reports`, and
-    /// whose requests `asks` decides until an interrupt of `interrupts`,
-    /// counted among `unsettled` until they are answered.
     pub(super) fn new(
         sessions: &Path,
         reports: Reports,
@@ -53,8 +44,7 @@ impl Conversation {
         }
     }
 
-    /// Write the conversation to the file of session `id`, or nowhere when
-    /// it has no ID that names a file.
+    /// Nowhere when it has no ID that names a file.
     pub(super) fn open_file(&self, id: Option<&str>) {
         self.file().open(id);
     }
@@ -63,8 +53,7 @@ impl Conversation {
         self.file.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The agent's message in the turn that ended, which the next turn
-    /// starts without.
+    /// The next turn starts without it.
     pub(super) fn take_message(&self) -> String {
         std::mem::take(&mut self.message.lock().unwrap_or_else(PoisonError::into_inner))
     }
@@ -98,15 +87,12 @@ impl Conversation {
     }
 }
 
-/// How many requests of the agent's latest turn wait for their answers,
-/// with that turn, named by how many interrupts came before it. A request
-/// of an earlier turn, which still withdraws what it left open, waits for
-/// no input.
+/// A request of an earlier turn, which still withdraws what it left open, waits
+/// for no input.
 #[derive(Clone, Default)]
 struct Awaiting(Arc<Mutex<(usize, usize)>>);
 
 impl Awaiting {
-    /// A request of the turn `turn` waits.
     fn begin(&self, turn: usize) {
         let mut awaiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if awaiting.0 != turn {
@@ -115,8 +101,7 @@ impl Awaiting {
         awaiting.1 += 1;
     }
 
-    /// A request of the turn `turn` is answered; whether none of that turn,
-    /// still the latest, waits now.
+    /// Returns whether none of that turn, still the latest, waits now.
     fn answered(&self, turn: usize) -> bool {
         let mut awaiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if awaiting.0 != turn {
@@ -167,8 +152,6 @@ impl Drop for Conversation {
     }
 }
 
-/// One line of the session file: `message` of the conversation by its ACP
-/// `method`, as the wrapper saw it `at`.
 fn session_line(method: &str, message: Message, at: crate::time::UnixTime) -> serde_json::Value {
     let (key, value) = match message {
         Message::Params(params) => ("params", params),

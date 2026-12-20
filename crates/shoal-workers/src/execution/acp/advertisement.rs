@@ -5,11 +5,9 @@ use shoal_protocol::paths::{ACP_SESSIONS, Paths};
 
 use super::session_file;
 
-/// What the agent that ran `session` advertised, as the last answer to
-/// its `initialize` request in the session's file records it, whichever
-/// space's directory holds the file; none without a record. Agents choose
-/// their session IDs, so two spaces can hold files of one ID: where their
-/// records disagree, none, and the wrapper finds out from the agent.
+/// Whichever space's directory holds the file; none without a record. Agents
+/// choose their session IDs, so two spaces can hold files of one ID: where
+/// their records disagree, none, and the wrapper finds out from the agent.
 pub(crate) fn recorded_advertisement(
     paths: &Paths,
     session: &AgentSessionId,
@@ -26,8 +24,6 @@ pub(crate) fn recorded_advertisement(
     agreed(recorded)
 }
 
-/// The one advertisement all of `recorded` agree on; none for none or for
-/// any two that differ.
 fn agreed(
     mut recorded: impl Iterator<Item = shoal_acp::Advertised>,
 ) -> Option<shoal_acp::Advertised> {
@@ -35,8 +31,6 @@ fn agreed(
     recorded.all(|other| other == first).then_some(first)
 }
 
-/// What the last `initialize` answer among a session file's `lines`
-/// advertised.
 fn last_advertisement(lines: &str) -> Option<shoal_acp::Advertised> {
     (lines.lines().rev())
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())

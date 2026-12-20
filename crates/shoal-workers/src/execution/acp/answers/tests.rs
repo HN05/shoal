@@ -32,8 +32,6 @@ fn asked(received: &mut UnboundedReceiver<Asked>) -> Vec<Asked> {
     std::iter::from_fn(|| received.try_recv().ok()).collect()
 }
 
-/// The answer to the permission request, which the daemon `scripted`
-/// decides, with what the wrapper asked of it.
 async fn decided_permission(
     scripted: Scripted,
     received: &mut UnboundedReceiver<Asked>,
@@ -183,7 +181,6 @@ fn elicited() -> Elicitation {
     }
 }
 
-/// The coordinator's post `id`, which answers the question with `action`.
 fn answering(id: i64, action: &str) -> shoal_protocol::threads::Post {
     let answer = Answer {
         post: Some(1),

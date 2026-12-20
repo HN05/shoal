@@ -1,6 +1,3 @@
-//! How the wrapper answers an ACP agent's permission requests and
-//! elicitations: through the daemon, until they are decided or the turn
-//! that made them ends.
 use std::{future::Future, sync::Arc, time::Duration};
 
 use backon::ExponentialBuilder;
@@ -19,11 +16,9 @@ use tokio::sync::watch;
 use super::{asks::Asks, decide, question};
 use crate::execution::wake::RETRY_INTERVAL;
 
-/// How often a tool call that waits for its approval request reads it.
 const APPROVAL_POLL: Duration = Duration::from_secs(2);
 
-/// The waits of a request before it asks a daemon it could not reach
-/// again. They are spread, so the agents of a restarted daemon do not all
+/// The retry delays are spread, so the agents of a restarted daemon do not all
 /// ask at once.
 fn daemon_retries() -> ExponentialBuilder {
     ExponentialBuilder::new()
@@ -32,26 +27,21 @@ fn daemon_retries() -> ExponentialBuilder {
         .with_jitter()
 }
 
-/// What ends the agent's waiting requests before they are answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Interrupt {
-    /// The client cancelled the agent's turn.
     Cancelled,
-    /// The agent's turn ended.
     TurnEnded,
 }
 
-/// The interrupts of the agent's turns in order. The first of a turn
-/// closes it until the next turn begins, so that a request the agent sent
-/// before it learned of a cancel is interrupted too. The client's end
-/// closes every turn.
+/// The first of a turn closes it until the next turn begins, so that a request
+/// the agent sent before it learned of a cancel is interrupted too. The
+/// client's end closes every turn.
 #[derive(Clone)]
 pub(super) struct Interrupts(watch::Sender<Interrupted>);
 
 #[derive(Debug, Clone, Default)]
 struct Interrupted {
     sequence: Vec<Interrupt>,
-    /// The interrupt that closed the running turn.
     closing: Option<Interrupt>,
     ended: bool,
 }
@@ -68,8 +58,7 @@ impl Interrupts {
         });
     }
 
-    /// A turn begins, whose requests wait for an interrupt of their own,
-    /// unless the client ended.
+    /// An ended client keeps every turn closed.
     pub(super) fn begin(&self) {
         self.0.send_modify(|interrupted| {
             if !interrupted.ended {
@@ -78,26 +67,23 @@ impl Interrupts {
         });
     }
 
-    /// End every request as the end of a turn does, the requests made
-    /// from now on too.
+    /// The requests made from now on too.
     pub(super) fn end(&self) {
         self.interrupt(Interrupt::TurnEnded);
         self.0.send_modify(|interrupted| interrupted.ended = true);
     }
 
-    /// Whether an interrupt closed the running turn, which interrupts its
-    /// requests at once.
+    /// A closed turn interrupts its requests at once.
     pub(super) fn closed(&self) -> bool {
         self.0.borrow().closing.is_some()
     }
 
-    /// How many interrupts there have been.
     pub(super) fn count(&self) -> usize {
         self.0.borrow().sequence.len()
     }
 
-    /// The first interrupt from now on, however many follow it before it
-    /// is read; at once the one that closed the running turn.
+    /// However many follow it before it is read; at once the one that closed
+    /// the running turn.
     pub(super) fn next(&self) -> impl Future<Output = Interrupt> + Send + 'static {
         let mut receiver = self.0.subscribe();
         let (start, closing) = {
@@ -119,8 +105,8 @@ impl Interrupts {
     }
 }
 
-/// The agent's requests still being answered. The client lets them finish
-/// before it ends, so that each withdraws what it leaves open.
+/// The client lets them finish before it ends, so that each withdraws what it
+/// leaves open.
 #[derive(Clone)]
 pub(super) struct Unsettled(watch::Sender<usize>);
 
@@ -129,8 +115,7 @@ impl Unsettled {
         Self(watch::Sender::new(0))
     }
 
-    /// `answer`, run in a task of its own that ending the connection that
-    /// asked does not cut short; `failed` where the task fails.
+    /// Ending the connection that asked does not cut the task short.
     pub(super) fn answer<T: Send + 'static>(
         &self,
         answer: impl Future<Output = T> + Send + 'static,
@@ -144,14 +129,12 @@ impl Unsettled {
         async move { task.await.unwrap_or(failed) }
     }
 
-    /// Once no request is being answered.
     pub(super) async fn settled(&self) {
         let mut count = self.0.subscribe();
         let _ = count.wait_for(|count| *count == 0).await;
     }
 }
 
-/// One request counted among those being answered while it lives.
 struct Counted(watch::Sender<usize>);
 
 impl Counted {
@@ -167,9 +150,7 @@ impl Drop for Counted {
     }
 }
 
-/// The answer to the permission request `request`: the option its tool
-/// call's verdict picks, or a cancel once `interrupted`, which withdraws
-/// the approval request it waits for.
+/// A cancel once `interrupted` withdraws the approval request it waits for.
 pub(super) async fn permission(
     asks: Arc<dyn Asks>,
     request: Permission,
@@ -209,20 +190,14 @@ pub(super) async fn permission(
     }
 }
 
-/// Where a tool call's verdict stands.
 enum Settling {
-    /// The daemon is asked for its verdict.
     Asking,
-    /// It asks again once the daemon can be reached.
     Retrying,
-    /// It waits for the decision of this approval request.
     Waiting(Box<ApprovalRequest>),
-    /// It is allowed, or not.
     Decided(bool),
 }
 
 impl Settling {
-    /// Where it stands after its next step.
     async fn next(&self, asks: &dyn Asks, call: &ToolCall, retries: &mut Delays) -> Self {
         match self {
             Self::Asking => match asks.tool_call(call.clone()).await {
@@ -267,7 +242,6 @@ impl Settling {
         }
     }
 
-    /// The approval request it waits for.
     fn pending(&self) -> Option<Box<ApprovalRequest>> {
         match self {
             Self::Waiting(pending) => Some(pending.clone()),
@@ -283,10 +257,9 @@ async fn withdraw(asks: &dyn Asks, pending: &ApprovalRequest) {
     }
 }
 
-/// The answer to the elicitation `request`, asked as a question to the
-/// coordinator: the reply there, or once `interrupted`, a cancel for a
-/// cancelled turn and a decline for an ended one, which withdraws the
-/// question. A request this client cannot ask is declined.
+/// Once `interrupted`, the answer is a cancel for a cancelled turn and a
+/// decline for an ended one, which withdraws the question. A request this
+/// client cannot ask is declined.
 pub(super) async fn elicitation(
     asks: Arc<dyn Asks>,
     request: Elicitation,
@@ -329,10 +302,9 @@ pub(super) async fn elicitation(
     }
 }
 
-/// The answer to `form` in `thread`, the question that asks for it, once
-/// it is given or the thread is resolved. A reply that gives none, such as
-/// the coordinator's own question, gets a reminder that the agent reads
-/// only the form, whose replies the wrapper then waits for.
+/// A reply that gives none, such as the coordinator's own question, gets a
+/// reminder that the agent reads only the form, whose replies the wrapper then
+/// waits for.
 async fn answer_in(asks: &dyn Asks, form: &shoal_acp::Form, thread: &Thread) -> ElicitationAnswer {
     let asked = thread.posts.last().map_or(0, |post| post.id);
     let (mut current, mut after) = (thread.clone(), asked);
@@ -369,9 +341,7 @@ async fn answer_in(asks: &dyn Asks, form: &shoal_acp::Form, thread: &Thread) -> 
     }
 }
 
-/// The answer `thread` gives to `form`'s question post `asked`, with the
-/// thread resolved as answered where it is still open; none while it
-/// waits for one.
+/// Resolves the thread as answered where it is still open.
 async fn answered(
     asks: &dyn Asks,
     form: &shoal_acp::Form,
@@ -385,8 +355,8 @@ async fn answered(
     Some(answer)
 }
 
-/// The question named `name` that asks `post`, as posted. A question
-/// whose post fails is withdrawn, so that no empty question stays open.
+/// A question whose post fails is withdrawn, so that no empty question stays
+/// open.
 async fn ask(asks: &dyn Asks, name: String, post: NewPost) -> anyhow::Result<Thread> {
     let thread = asks.open_question(name).await?;
     let posted = asks.post(&thread, post).await;

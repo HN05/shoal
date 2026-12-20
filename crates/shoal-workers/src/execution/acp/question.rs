@@ -1,5 +1,3 @@
-//! An ACP agent's elicitation as a question thread to its coordinator: the
-//! post that asks it, and the answer a reply there gives.
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
@@ -9,16 +7,12 @@ use shoal_protocol::{
     threads::{Answer, NewPost, Thread},
 };
 
-/// The action of the form's surface that sends the values entered.
 const SUBMIT: &str = "submit";
-/// The action that declines to answer.
 const DECLINE: &str = "decline";
 
-/// The most characters of the agent's message that a thread's name shows.
 const NAME_CHARS: usize = 80;
 
-/// Whether Shoal can check every pattern of `form`'s fields, which a form
-/// it asks needs.
+/// A form Shoal asks needs it.
 pub(super) fn askable(form: &Form) -> bool {
     form.fields.iter().all(|field| match &field.input {
         Input::Text {
@@ -29,9 +23,8 @@ pub(super) fn askable(form: &Form) -> bool {
     })
 }
 
-/// The thread's name and first post that ask for `form`, which the agent
-/// asks for with `message`: one button per option where the form is a
-/// single choice, else a form to fill in.
+/// The post offers one button per option where the form is a single choice,
+/// else a form to fill in.
 pub(super) fn question(message: &str, form: &Form) -> (String, NewPost) {
     let ui = match single_choice(form) {
         Some((options, default)) => {
@@ -63,7 +56,6 @@ fn name(message: &str, form: &Form) -> String {
     }
 }
 
-/// The options and default of a form whose one field is a choice.
 fn single_choice(form: &Form) -> Option<(&[shoal_acp::Choice], Option<&str>)> {
     match &form.fields[..] {
         [
@@ -76,8 +68,6 @@ fn single_choice(form: &Form) -> Option<(&[shoal_acp::Choice], Option<&str>)> {
     }
 }
 
-/// A surface with an input for each of `form`'s fields, which a required
-/// one checks is filled, a button that submits them and one that declines.
 fn form_surface(form: &Form) -> Surface {
     let mut components = Vec::new();
     let mut children = Vec::new();
@@ -156,8 +146,6 @@ fn input_component(id: &str, field: &Field, path: &Value) -> Value {
     component
 }
 
-/// The label of `field`'s input: its title or key, its description, and
-/// how many options a multi-select takes.
 fn label(field: &Field) -> String {
     let mut label = field.title.clone().unwrap_or_else(|| field.key.clone());
     if let Some(description) = &field.description {
@@ -181,7 +169,6 @@ fn picker_options(options: &[shoal_acp::Choice]) -> Value {
         .collect()
 }
 
-/// The value a field's input starts with.
 fn initial(input: &Input) -> Value {
     match input {
         Input::Text { default, .. } => json!(default.clone().unwrap_or_default()),
@@ -193,8 +180,7 @@ fn initial(input: &Input) -> Value {
     }
 }
 
-/// The post that answers a reply which gives the form no answer: the
-/// agent reads nothing else.
+/// The agent reads nothing else.
 pub(super) fn reminder() -> NewPost {
     NewPost {
         text: "The agent reads only the form's answer. Answer or decline the form above.".into(),
@@ -203,16 +189,12 @@ pub(super) fn reminder() -> NewPost {
     }
 }
 
-/// What a reply in `thread` to the question post `asked` for `form` tells
-/// the agent: the answer to its post's surface; a decline once the thread
-/// is resolved without one; none while it waits.
+/// A decline once the thread is resolved without one; none while it waits.
 pub(super) fn reply(form: &Form, thread: &Thread, asked: i64) -> Option<ElicitationAnswer> {
     let answers = (thread.posts.iter()).filter_map(|post| post.post.answer.as_ref());
     answer_to(form, answers, thread.resolution.is_some(), asked)
 }
 
-/// [`reply`] in a thread whose posts give `answers`, which is `resolved`
-/// or not.
 fn answer_to<'a>(
     form: &Form,
     answers: impl DoubleEndedIterator<Item = &'a Answer>,
@@ -226,7 +208,6 @@ fn answer_to<'a>(
     }
 }
 
-/// The answer of the action `action`, whose context holds `values`.
 fn answered(
     form: &Form,
     action: &str,
@@ -264,13 +245,11 @@ fn answered(
     ElicitationAnswer::Accept(entered)
 }
 
-/// Whether `values` pass the checks of `form`'s surface, as Shoal checked
-/// them when the answer was given.
+/// Checks the values as Shoal checked them when the answer was given.
 fn checked(form: &Form, values: &serde_json::Map<String, Value>) -> bool {
     form_surface(form).resolve(SUBMIT, values.clone()).is_ok()
 }
 
-/// Whether `given` leaves its field empty.
 fn left_empty(given: &Value) -> bool {
     match given {
         Value::Null => true,
@@ -280,8 +259,7 @@ fn left_empty(given: &Value) -> bool {
     }
 }
 
-/// The value `entered` gives a field of `input`; none for one its schema
-/// refuses, such as a number out of its bounds.
+/// None for a value the field's schema refuses.
 fn value(input: &Input, entered: &Value) -> Option<shoal_acp::Value> {
     use shoal_acp::Value as Given;
     match input {
@@ -329,8 +307,6 @@ fn value(input: &Input, entered: &Value) -> Option<shoal_acp::Value> {
     }
 }
 
-/// The values of `options` that `entered` picks; none where it picks
-/// anything else.
 fn chosen(options: &[shoal_acp::Choice], entered: &Value) -> Option<Vec<String>> {
     (entered.as_array()?.iter())
         .map(|value| {

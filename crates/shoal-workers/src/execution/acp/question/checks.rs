@@ -1,10 +1,6 @@
 use serde_json::{Value, json};
 use shoal_acp::{Field, Input};
 
-/// The checks of the input for `field`, labelled `label`, whose value is
-/// at `path`: that a required one is filled where its schema refuses an
-/// empty value, and that a value entered keeps to the field's bounds,
-/// pattern and format.
 pub(super) fn checks(field: &Field, label: &str, path: &Value) -> Vec<Value> {
     let required = field.required;
     let filled = json!({"@call": "required", "args": {"value": path}});
@@ -38,8 +34,6 @@ fn accepts_empty(input: &Input) -> bool {
     }
 }
 
-/// The calls that check what `input` constrains of a value at `path`,
-/// each with the problem its failure names.
 fn constraints(input: &Input, path: &Value) -> Vec<(Value, &'static str)> {
     let call = |function: &str, mut args: serde_json::Map<String, Value>| {
         args.insert("value".into(), path.clone());
@@ -87,8 +81,6 @@ fn constraints(input: &Input, path: &Value) -> Vec<(Value, &'static str)> {
     constraints
 }
 
-/// The check function `function` with the arguments of the bounds that
-/// are set; none where neither is.
 fn bounds(
     function: &str,
     min: Option<f64>,
@@ -104,8 +96,6 @@ fn bounds(
     (!args.is_empty()).then_some((function, args))
 }
 
-/// What a label adds to say how many of a multi-select's options it takes;
-/// none where its bounds allow any number.
 pub(super) fn count_hint(min_items: Option<u64>, max_items: Option<u64>) -> Option<String> {
     match (min_items.filter(|min| *min > 0), max_items) {
         (Some(min), Some(max)) if min == max => Some(format!("choose {min}")),

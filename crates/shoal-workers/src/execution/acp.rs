@@ -1,7 +1,3 @@
-//! The wrapper as the Agent Client Protocol client of the agent it runs: it
-//! starts the agent's session, sends its first prompt and then its updates,
-//! reports its turns and plan, has its requests decided, and cancels its
-//! turn. See `docs/design/agents.md`.
 mod advertisement;
 mod answers;
 mod asks;
@@ -32,12 +28,10 @@ pub(crate) use opening::Opening;
 use reports::{Report, Reports};
 use updates::{Delivery, FromDaemon, Source};
 
-/// How long a stop waits for the agent to end the turn it cancels before
-/// it closes the agent's input.
+/// How long a stop waits for the agent to end the turn it cancels before it
+/// closes the agent's input.
 const CANCEL_GRACE: Duration = Duration::from_secs(5);
 
-/// The client of a running agent, which serves it until the agent exits or
-/// the client ends.
 pub(super) struct Client {
     task: JoinHandle<()>,
     session: watch::Receiver<Option<shoal_acp::Session>>,
@@ -47,9 +41,7 @@ pub(super) struct Client {
 }
 
 impl Client {
-    /// Serve `child`, the agent `plan` runs, over its standard streams,
-    /// starting its session as `opening` says. Its reports go to the daemon
-    /// as the agent's execution's.
+    /// The client's reports go to the daemon as the agent's execution's.
     pub(super) fn start(
         caller: Caller<'_>,
         plan: &ExecutionPlan,
@@ -71,8 +63,6 @@ impl Client {
         Ok(Self::serve(serving, io))
     }
 
-    /// The client that `serving` makes of the agent at the other end of
-    /// `io`.
     fn serve(
         serving: Serving,
         io: (
@@ -92,8 +82,7 @@ impl Client {
         }
     }
 
-    /// Ask the agent to end its running turn, if it runs one, which ends
-    /// the requests the turn waits on.
+    /// Ends the requests the turn waits on.
     pub(super) fn cancel_turn(&self) {
         if !*self.turn.borrow() {
             return;
@@ -106,9 +95,8 @@ impl Client {
         }
     }
 
-    /// End the agent's session before its process stops: cancel its turn,
-    /// wait up to [`CANCEL_GRACE`] for the turn to end, settle its
-    /// requests, then close the agent's input.
+    /// Cancels its turn, waits up to [`CANCEL_GRACE`] for the turn to end,
+    /// settles its requests, then closes the agent's input.
     pub(super) async fn end(&self) {
         self.cancel_turn();
         let mut turn = self.turn.clone();
@@ -117,9 +105,8 @@ impl Client {
         self.task.abort();
     }
 
-    /// End the agent's requests as the end of its turn does, and wait for
-    /// each to withdraw what it leaves open, which each request to the
-    /// daemon bounds. The agent's own exit settles them too.
+    /// Waits for each request to withdraw what it leaves open, which each
+    /// request to the daemon bounds. The agent's own exit settles them too.
     pub(super) async fn settle(&self) {
         self.interrupts.end();
         self.unsettled.settled().await;
@@ -132,7 +119,6 @@ impl Drop for Client {
     }
 }
 
-/// What serves the agent, and what it tells about the session.
 struct Serving {
     conversation: Arc<Conversation>,
     reports: Reports,
@@ -146,9 +132,6 @@ struct Serving {
 }
 
 impl Serving {
-    /// What serves an agent in `directory`, starting its session as
-    /// `opening` says, prompting it with what `updates` holds, having
-    /// `asks` decide its requests, and tells `reports` of it.
     fn new(
         opening: &Opening,
         directory: &std::path::Path,
@@ -177,7 +160,6 @@ impl Serving {
         }
     }
 
-    /// Serve the agent over `io` until it exits.
     async fn run(
         self,
         io: (
@@ -192,9 +174,7 @@ impl Serving {
         }
     }
 
-    /// Start the agent's session as its opening says, set its options and
-    /// send its first prompt, then go on serving it with its updates. An
-    /// agent that starts no session, or cannot take its options, gets its
+    /// An agent that starts no session, or cannot take its options, gets its
     /// input closed, which ends it, and its coordinator hears why.
     async fn converse(&self, agent: shoal_acp::Agent) {
         let started = match agent.start(self.setup.clone()).await {
@@ -227,10 +207,8 @@ impl Serving {
         self.deliver_updates(&session).await;
     }
 
-    /// Set the options of `session`, which starts with `options`, that run
-    /// it with the model and effort of its opening, or say why it cannot
-    /// run so. Each value is looked up among the options the agent offers
-    /// after the one before it is set.
+    /// Each value is looked up among the options the agent offers after the one
+    /// before it is set.
     async fn set_options(
         &self,
         session: &shoal_acp::Session,
@@ -244,16 +222,14 @@ impl Serving {
         Ok(())
     }
 
-    /// Tell the agent's coordinator that Shoal ends the agent for `reason`.
     fn refuse(&self, reason: &str) {
         eprintln!("shoal: {reason}");
         let alert = format!("Shoal ended the agent, since {reason}.");
         self.reports.send(Report::Alert(alert));
     }
 
-    /// Prompt the idle agent with its updates each time they wait, until
-    /// the agent goes. ACP v1 takes one prompt at a time, so updates that
-    /// arrive during a turn wait for its end and go in the next prompt.
+    /// ACP v1 takes one prompt at a time, so updates that arrive during a turn
+    /// wait for its end and go in the next prompt.
     async fn deliver_updates(&self, session: &shoal_acp::Session) {
         let mut empty_wakes = 0;
         loop {
@@ -273,25 +249,22 @@ impl Serving {
         }
     }
 
-    /// Prompt `session` with `delivery`'s updates, which count as delivered
-    /// once the agent answers the prompt. The SDK only queues a prompt, so
-    /// one the agent never answered, as when it exited, may not have
-    /// reached it, and its updates wait for the agent's restore.
+    /// The updates count as delivered once the agent answers the prompt. The
+    /// SDK only queues a prompt, so one the agent never answered, as when it
+    /// exited, may not have reached it, and its updates wait for the agent's
+    /// restore.
     async fn deliver(&self, session: &shoal_acp::Session, delivery: Delivery) {
         if self.turn(session, delivery.prompt).await.answered() {
             delivery.acknowledge.await;
         }
     }
 
-    /// Report a turn started, then prompt `session` with `prompt` in it.
     async fn start_turn(&self, session: &shoal_acp::Session, prompt: String) {
         self.reports.send(Report::State(AgentState::Working));
         self.turn(session, prompt).await;
     }
 
-    /// Prompt `session` with `prompt`, in a turn reported as started,
-    /// report the turn until it ends, and return how it ended. The turn's
-    /// end ends the requests it left waiting.
+    /// The turn's end ends the requests it left waiting.
     async fn turn(&self, session: &shoal_acp::Session, prompt: String) -> Ended {
         self.interrupts.begin();
         self.turns.send_replace(true);
@@ -302,7 +275,6 @@ impl Serving {
         ended
     }
 
-    /// Report the end of a turn that `ended` so.
     fn report_end(&self, ended: &Ended) {
         let final_message = decide::final_message(&self.conversation.take_message());
         match ended {
