@@ -53,6 +53,33 @@ delay. macOS has no lock of the lid alone: a closed lid sleeps a Mac that is
 not in closed-display mode. [Handing work over](../reference/machine.md#handing-work-over)
 says when each applies.
 
+### The loop follows the spaces that change
+
+The keep-awake loop keeps what each space contributes: an agent working on
+a turn, an idle agent that receives an open PR's activity, and work that a
+hand-over would take. The machine-wide answer is whether any space
+contributes what the level in effect asks for. So a busy daemon never
+rescans every agent after each write.
+
+The loop registers its [record watch](daemon.md#announced-changes) before
+its first read. Each change it routes names a space. A space's agent
+receives the activity of the spaces below it that have no agent of their
+own. So the loop rereads the changed space and every space above it. A
+move or a removal also names the spaces above it before the change. Turn
+states, executions, queue entries and their blockers, saved agents, `shoal
+run` commands, completions, conversions, PR links and their observed
+states wake it. Other writes do not.
+
+A pass applies the decision at once and combines the changes that arrived
+during it. The loop reads every space again at its start, after lost
+changes and after a failed read. A failed read keeps the lock it holds.
+Under a level that reads no work, such as `off`, it drops what it kept.
+
+The config, the user's presence, the machine's sleep, a caffeine and an
+inhibitor that ends on its own also wake it, without a store write. Every 30
+seconds it rechecks whether this machine hands work over and retries a
+failed read.
+
 ### A caffeine ends on its own
 
 `shoal caffeinate` puts a `keep_awake` level in effect for one stretch, such

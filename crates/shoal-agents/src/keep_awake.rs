@@ -3,67 +3,64 @@
 //! says why the inhibitor lasts only as long as a pipe the daemon holds open.
 use std::{sync::Arc, time::Duration};
 
-use anyhow::Result;
-use shoal_store::Read;
-use shoal_store::tree::OwnAgents;
+use shoal_protocol::hub::packages::Leaving;
 use tokio::sync::watch;
 
-use crate::{
-    Agents, caffeine,
-    daemon::{Daemon, Records},
-    log,
-    state::AgentState,
-    turn_state,
-};
+use crate::{Agents, caffeine, daemon::Daemon, log};
 
-/// Rechecks without a store change, such as after a failed lookup.
+/// Rechecks what the loop does not watch, such as whether this machine
+/// hands work over, and retries a failed read.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
-/// Lets a burst of state changes settle into one pass.
-const SETTLE: Duration = Duration::from_millis(500);
 
+pub mod contributions;
 mod hold;
 mod inhibitor;
+mod inputs;
 mod lock;
 
+use contributions::Following;
 use hold::{Hold, lost, update};
-use lock::{Lock, Wants, wants};
+pub(crate) use lock::Lock;
+use lock::{Wants, wants};
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
-    let mut changed = agents.store.watch_changes();
+    follow(&agents, &*daemon, inhibitor::platform).await;
+}
+
+/// Hold the `inhibitor` as the level in effect and the agents' work ask,
+/// from each change of either.
+async fn follow(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    inhibitor: fn(Lock) -> &'static [&'static str],
+) {
+    let mut work = Following::new(agents);
     let mut reloaded = agents.config.watch();
     let mut presence = agents.presence();
     let mut machine_sleep = agents.machine_sleep();
-    let mut caffeine = caffeine::Following::new(&agents);
+    let mut caffeine = caffeine::Following::new(agents);
     let mut hold = Hold::default();
     // From here a caffeinate request waits for a pass to apply it.
-    agents.applied(None);
+    agents.applied(None, Lock::None);
     loop {
+        reloaded.borrow_and_update();
         let config = agents.config.current();
         let applied = async {
-            let caffeinated = caffeine.current(&agents).await;
+            let caffeinated = caffeine.current(agents).await;
             let level = caffeine::in_effect(config.machine.keep_awake, caffeinated);
             let wants = wants(level, *presence.borrow_and_update());
-            let Some(wanted) = wanted(&agents, &*daemon, wants).await else {
+            let Some(wanted) = wanted(agents, daemon, &mut work, wants).await else {
                 return (hold, caffeinated);
             };
             let asleep = *machine_sleep.borrow_and_update();
-            let inhibitor = inhibitor::platform;
-            let hold = update(
-                &agents,
-                &*daemon,
-                hold,
-                (wanted, asleep),
-                &config,
-                inhibitor,
-            )
-            .await;
-            agents.applied(caffeinated);
+            let hold = update(agents, daemon, hold, (wanted, asleep), &config, inhibitor).await;
+            agents.applied(caffeinated, hold.lock());
             (hold, caffeinated)
         };
         let caffeinated;
         (hold, caffeinated) = agents.slow_record.pass("keep awake", applied).await;
         let ended = tokio::select! {
-            _ = changed.changed() => None,
+            () = work.changed() => None,
             _ = reloaded.changed() => None,
             _ = presence.changed() => None,
             _ = machine_sleep.changed() => None,
@@ -73,11 +70,8 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         };
         if let Some(error) = ended {
             let asleep = *machine_sleep.borrow();
-            hold = lost(&agents, &*daemon, (hold, error), config, asleep).await;
+            hold = lost(agents, daemon, (hold, error), config, asleep).await;
         }
-        tokio::time::sleep(SETTLE).await;
-        changed.borrow_and_update();
-        reloaded.borrow_and_update();
     }
 }
 
@@ -91,14 +85,26 @@ pub enum Work {
     TurnsAndWatches,
 }
 
-/// The lock that `wants` asks for, or `None` when what it depends on is
-/// unreadable and the current hold should stay.
-async fn wanted(agents: &Agents, daemon: &dyn Daemon, wants: Wants) -> Option<Lock> {
+/// The lock that `wants` asks for, from the contributions `work` keeps, or
+/// `None` when they are unreadable and the current hold should stay.
+async fn wanted(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    work: &mut Following,
+    wants: Wants,
+) -> Option<Lock> {
     let wanted = match wants {
-        Wants::Lock(lock) => return Some(lock),
-        Wants::Work(work) => (agents.agents_have_work(work).await).map(|has| (has, Lock::Full)),
+        Wants::Lock(lock) => {
+            work.forget();
+            return Some(lock);
+        }
+        Wants::Work(kind) => (work.current(agents).await).map(|work| (work.has(kind), Lock::Full)),
+        Wants::LidUntilHandedOver if !daemon.handovers().hands_over(Leaving::Away).await => {
+            work.forget();
+            return Some(Lock::None);
+        }
         Wants::LidUntilHandedOver => {
-            (agents.hands_work_over(daemon).await).map(|has| (has, Lock::Lid))
+            (work.current(agents).await).map(|work| (work.has_work_to_hand_over(), Lock::Lid))
         }
     };
     match wanted {
@@ -109,34 +115,6 @@ async fn wanted(agents: &Agents, daemon: &dyn Daemon, wants: Wants) -> Option<Lo
             None
         }
     }
-}
-
-impl Agents {
-    /// Whether agents have the `work` that holds the machine awake.
-    pub async fn agents_have_work(&self, work: Work) -> Result<bool> {
-        let own = self.own_agents().await?;
-        let records = self.records.clone();
-        self.store
-            .read(move |db| agents_have_work(db, &*records, &own, work))
-            .await
-    }
-}
-
-/// Whether an agent has `work`, the spaces `own` having agents of their own.
-fn agents_have_work(db: &Read, records: &dyn Records, own: &OwnAgents, work: Work) -> Result<bool> {
-    for (id, state) in turn_state::all(db.state()) {
-        let work = match (state, work) {
-            (AgentState::Working, _) => true,
-            (AgentState::Idle, Work::TurnsAndWatches) => {
-                records.links().receives_open_pr_activity(db, &id, own)?
-            }
-            _ => false,
-        };
-        if work {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// The caffeine generation whose level the keep-awake loop's last pass
@@ -154,13 +132,17 @@ impl Default for Applied {
 pub(crate) struct Applying {
     /// The caffeine that stood; none under the config's level.
     pub(crate) generation: Option<u64>,
+    /// The lock it holds.
+    pub(crate) lock: Lock,
 }
 
 impl Agents {
-    /// A pass of the keep-awake loop held the inhibitor as `standing` asks.
-    fn applied(&self, standing: Option<caffeine::Standing>) {
+    /// A pass of the keep-awake loop holds `lock` as `standing` asks.
+    fn applied(&self, standing: Option<caffeine::Standing>, lock: Lock) {
         let generation = standing.map(caffeine::Standing::generation);
-        self.applied.0.send_replace(Some(Applying { generation }));
+        self.applied
+            .0
+            .send_replace(Some(Applying { generation, lock }));
     }
 
     /// Wait until the keep-awake loop, where one runs, applied the caffeine

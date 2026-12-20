@@ -1,4 +1,7 @@
+use shoal_agents::keep_awake::{Work, contributions::Following};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::test_support::seeds;
 
 use crate::{
     daemon::{
@@ -8,9 +11,18 @@ use crate::{
     state::AgentState,
 };
 
-async fn has_work(manager: &Manager) -> bool {
-    let work = shoal_agents::keep_awake::Work::TurnsAndWatches;
-    manager.agents.agents_have_work(work).await.unwrap()
+/// Whether agents have work, as `following` keeps it, which a full read
+/// of every space must match.
+async fn has_work(manager: &Manager, following: &mut Following) -> bool {
+    let agents = &manager.agents;
+    let kept = following.current(agents).await.unwrap().clone();
+    let full = Following::new(agents)
+        .current(agents)
+        .await
+        .unwrap()
+        .clone();
+    assert_eq!(kept, full);
+    kept.has(Work::TurnsAndWatches)
 }
 
 async fn watch_pr(manager: &Manager, workspace: &crate::model::Workspace) {
@@ -59,11 +71,12 @@ async fn report(manager: &Manager, workspace: &crate::model::Workspace, state: A
 #[tokio::test]
 async fn an_idle_agent_has_work_while_its_watched_pr_is_open() {
     let (temp, manager) = manager().await;
+    let mut following = Following::new(&manager.agents);
     let workspace = workspace(&manager, &temp).await;
     report(&manager, &workspace, AgentState::Idle).await;
     watch_pr(&manager, &workspace).await;
     // A PR no poll has seen yet is open.
-    assert!(has_work(&manager).await);
+    assert!(has_work(&manager, &mut following).await);
     use crate::forge::updates::SnapshotState;
     for (state, work) in [(SnapshotState::Open, true), (SnapshotState::Merged, false)] {
         let id = workspace.id.clone();
@@ -77,7 +90,7 @@ async fn an_idle_agent_has_work_while_its_watched_pr_is_open() {
             })
             .await
             .unwrap();
-        assert_eq!(has_work(&manager).await, work, "{state}");
+        assert_eq!(has_work(&manager, &mut following).await, work, "{state}");
     }
     // An agent waiting for the user cannot take the PR's activity.
     report(&manager, &workspace, AgentState::Waiting).await;
@@ -91,12 +104,13 @@ async fn an_idle_agent_has_work_while_its_watched_pr_is_open() {
         })
         .await
         .unwrap();
-    assert!(!has_work(&manager).await);
+    assert!(!has_work(&manager, &mut following).await);
 }
 
 #[tokio::test]
 async fn an_idle_agent_has_work_from_a_child_without_its_own_agent() {
     let (temp, manager) = manager().await;
+    let mut following = Following::new(&manager.agents);
     let parent = workspace(&manager, &temp).await;
     let child = manager
         .spaces
@@ -111,15 +125,56 @@ async fn an_idle_agent_has_work_from_a_child_without_its_own_agent() {
         .unwrap();
     report(&manager, &parent, AgentState::Idle).await;
     watch_pr(&manager, &child).await;
-    assert!(has_work(&manager).await);
+    assert!(has_work(&manager, &mut following).await);
     // Once the child reports its own agent, that agent receives the PR.
     report(&manager, &child, AgentState::Waiting).await;
-    assert!(!has_work(&manager).await);
+    assert!(!has_work(&manager, &mut following).await);
+}
+
+/// Record the space `child` below `parent`.
+async fn place_below(manager: &Manager, child: &SpaceId, parent: &SpaceId) {
+    let (child, parent) = (child.clone(), parent.clone());
+    (manager.store)
+        .write(move |tx| seeds::parent(tx, &child, &parent))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_childs_pr_reaches_the_agent_above_it_until_it_moves_or_goes() {
+    let (temp, manager) = manager().await;
+    let mut following = Following::new(&manager.agents);
+    let parent = workspace(&manager, &temp).await;
+    let child = manager
+        .spaces
+        .create_child(
+            &*manager,
+            &SpaceSelector::id(&parent.id),
+            "child".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    report(&manager, &parent, AgentState::Idle).await;
+    watch_pr(&manager, &child).await;
+    assert!(has_work(&manager, &mut following).await);
+    place_below(&manager, &child.id, &SpaceId::root()).await;
+    assert!(!has_work(&manager, &mut following).await);
+    place_below(&manager, &child.id, &parent.id).await;
+    assert!(has_work(&manager, &mut following).await);
+    let id = child.id.clone();
+    (manager.store)
+        .write(move |tx| seeds::forget_space(tx, &id))
+        .await
+        .unwrap();
+    assert!(!has_work(&manager, &mut following).await);
 }
 
 #[tokio::test]
 async fn a_chats_agent_has_work_as_a_workspaces_does() {
     let (temp, manager) = manager().await;
+    let mut following = Following::new(&manager.agents);
     let checkout = repository(temp.path(), "repo");
     let repo = manager
         .repositories
@@ -136,6 +191,6 @@ async fn a_chats_agent_has_work_as_a_workspaces_does() {
             .set_agent_state(&*manager, &SpaceSelector::id(&chat.id), state, None, None)
             .await
             .unwrap();
-        assert_eq!(has_work(&manager).await, work, "{state}");
+        assert_eq!(has_work(&manager, &mut following).await, work, "{state}");
     }
 }

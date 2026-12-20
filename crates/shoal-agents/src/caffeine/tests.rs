@@ -1,7 +1,10 @@
 use std::{sync::Arc, time::Duration};
 
 use super::*;
-use crate::{keep_awake::Applying, stand_in::Fixture};
+use crate::{
+    keep_awake::{Applying, Lock},
+    stand_in::Fixture,
+};
 
 /// What a new daemon follows: the caffeine the store records.
 async fn restart(agents: &Agents) {
@@ -75,10 +78,10 @@ async fn a_caffeine_answers_once_the_keep_awake_loop_applied_it() {
     let fixture = Fixture::new().await;
     let agents = fixture.agents.clone();
     // A pass of the loop under the config's level is under way.
-    agents
-        .applied
-        .0
-        .send_replace(Some(Applying { generation: None }));
+    agents.applied.0.send_replace(Some(Applying {
+        generation: None,
+        lock: Lock::None,
+    }));
     let mut standing = agents.caffeine.standing.subscribe();
     let off = tokio::spawn({
         let agents = agents.clone();
@@ -95,11 +98,15 @@ async fn a_caffeine_answers_once_the_keep_awake_loop_applied_it() {
         .unwrap()
         .generation;
     // That pass ends, applying what it read before the caffeine.
-    let before = Applying { generation: None };
+    let before = Applying {
+        generation: None,
+        lock: Lock::None,
+    };
     agents.applied.0.send_replace(Some(before));
     assert!(!off.is_finished(), "it answered before the loop applied it");
     let applying = Applying {
         generation: Some(generation),
+        lock: Lock::None,
     };
     agents.applied.0.send_replace(Some(applying));
     off.await.unwrap().unwrap();
@@ -110,10 +117,10 @@ async fn a_caffeine_the_loop_does_not_apply_in_time_fails() {
     let fixture = Fixture::new().await;
     let agents = &fixture.agents;
     // A loop runs, but its pass never ends.
-    agents
-        .applied
-        .0
-        .send_replace(Some(Applying { generation: None }));
+    agents.applied.0.send_replace(Some(Applying {
+        generation: None,
+        lock: Lock::None,
+    }));
     let failed = agents
         .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
         .await;
