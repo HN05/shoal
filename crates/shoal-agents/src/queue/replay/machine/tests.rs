@@ -59,7 +59,8 @@ fn a_paused_command_weighs_at_least_the_peak_it_holds_beside_outside_memory() {
     assert_eq!(whole(&waiting), Some(8 * GIB));
 }
 
-/// A machine whose work may use 16 GiB, with no work of its own.
+/// A machine whose work may use 16 GiB on 8 cores, with no work of its
+/// own.
 fn idle_machine() -> Machine {
     let memory = Memory {
         work: 16 * GIB,
@@ -67,7 +68,11 @@ fn idle_machine() -> Machine {
     };
     let estimator = Estimator::new(Estimates::Recorded, HashMap::new());
     let memory = (memory, Outside::default());
-    Machine::new(memory, None, Vec::new(), estimator, UnixTime::EPOCH)
+    let cpu = Cpu {
+        cores: 8,
+        agent_millicores: 250,
+    };
+    Machine::new(memory, cpu, Vec::new(), estimator, UnixTime::EPOCH)
 }
 
 #[test]

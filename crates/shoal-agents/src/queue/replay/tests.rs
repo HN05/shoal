@@ -50,12 +50,19 @@ fn memory(gib: u64) -> Memory {
     }
 }
 
-/// A recording of `arrivals` on a machine of `gib` GiB, without earlier
-/// runs.
+/// Cores that no work here fills, so that none slows or waits for the
+/// CPU.
+const AMPLE_CPU: Cpu = Cpu {
+    cores: 1000,
+    agent_millicores: 1000,
+};
+
+/// A recording of `arrivals` on a machine of `gib` GiB and [`AMPLE_CPU`],
+/// without earlier runs.
 fn recording(gib: u64, arrivals: Vec<Arrival>) -> Recording {
     Recording {
         memory: memory(gib),
-        cpu: None,
+        cpu: AMPLE_CPU,
         arrivals,
         history: HashMap::new(),
         outside: Outside::default(),
@@ -532,10 +539,10 @@ fn protection_reruns_a_stopped_review_from_its_start() {
 /// whose agents each load a core.
 fn on_cores(cores: u32, arrivals: Vec<Arrival>) -> Recording {
     Recording {
-        cpu: Some(Cpu {
+        cpu: Cpu {
             cores,
             agent_millicores: 1000,
-        }),
+        },
         ..recording(20, arrivals)
     }
 }
@@ -582,11 +589,7 @@ fn the_report_gives_each_run_s_slowdown_the_cores_used_and_the_time_to_its_end()
     assert!((1.95..=2.0).contains(&slowdown.max), "{}", report.render());
     assert_eq!(report.without_curve, 1);
     let used = report.usage.mean.overall.expect("work ran");
-    assert!(
-        used.cpu.is_some_and(|cpu| cpu > 0.95),
-        "{}",
-        report.render()
-    );
+    assert!(used.cpu > 0.95, "{}", report.render());
     // 13 GiB of 20 for five minutes, then 8 GiB.
     assert!((0.45..0.48).contains(&used.memory), "{}", report.render());
     let completion = report.completion.by_kind[&WaitKind::Command];
@@ -647,7 +650,7 @@ fn a_job_beside_a_running_job_waits_while_the_simulated_cpu_is_busy() {
     // The waiting job had memory but no idle core.
     let room = report.waited_with_room.by_kind[&WaitKind::Job];
     assert!(room.memory >= minutes(7).as_secs(), "{}", report.render());
-    assert_eq!(room.cpu, Some(0), "{}", report.render());
+    assert_eq!(room.cpu, 0, "{}", report.render());
 }
 
 #[test]
@@ -860,7 +863,7 @@ proptest! {
         agent_millicores in 0..2000u32,
     ) {
         let recording = Recording {
-            cpu: Some(Cpu { cores, agent_millicores }),
+            cpu: Cpu { cores, agent_millicores },
             ..recording(1 << 20, arrivals)
         };
 
@@ -871,18 +874,20 @@ proptest! {
     }
 
     /// Cores enough for every demand slow nothing, so work other than CI
-    /// jobs runs as on a machine that reads no CPU. Admission that reads a
-    /// CPU starts at most one more job a pass, whatever the reading.
+    /// jobs runs as it would without its curves, for its recorded
+    /// durations. Admission reads the CPU only for a job beside others.
     #[test]
     fn cores_for_every_demand_change_no_wait_or_end(
         mut arrivals in arrivals(),
         gib in 8..40u64,
     ) {
         arrivals.retain(|arrival| arrival.kind != WaitKind::Job);
-        let without = recording(gib, arrivals);
-        let with = Recording {
-            cpu: Some(Cpu { cores: 1000, agent_millicores: 1000 }),
-            ..without.clone()
+        let with = recording(gib, arrivals);
+        let without = Recording {
+            arrivals: (with.arrivals.iter().cloned())
+                .map(|arrival| Arrival { cpu: None, ..arrival })
+                .collect(),
+            ..with.clone()
         };
 
         let paced = replay(&with, PAST_LIMITS, Estimates::Recorded);
@@ -903,7 +908,7 @@ proptest! {
         let peaks: u64 = arrivals.iter().map(|arrival| arrival.peak).sum();
         let recording = Recording {
             memory: Memory { work: peaks, critical: peaks },
-            cpu: None,
+            cpu: AMPLE_CPU,
             arrivals,
             history,
             outside: Outside::default(),
@@ -927,7 +932,7 @@ proptest! {
     ) {
         let recording = Recording {
             memory: memory(gib),
-            cpu: None,
+            cpu: AMPLE_CPU,
             arrivals,
             history,
             outside: Outside::default(),

@@ -35,9 +35,8 @@ pub(in crate::queue::replay) struct Tallies {
 }
 
 impl Tallies {
-    /// Tallies from `start`, of a machine whose admission reads its CPU
-    /// where `reads_cpu`.
-    pub(in crate::queue::replay) fn new(start: UnixTime, reads_cpu: bool) -> Self {
+    /// Tallies from `start`.
+    pub(in crate::queue::replay) fn new(start: UnixTime) -> Self {
         Self {
             start,
             waits: Vec::new(),
@@ -48,7 +47,7 @@ impl Tallies {
             protection: ProtectionStops::default(),
             stopped_at: HashMap::new(),
             idle: 0,
-            usage: UsageTally::new(reads_cpu),
+            usage: UsageTally::default(),
             room: BTreeMap::new(),
             completions: Vec::new(),
             slowdowns: Vec::new(),
@@ -92,17 +91,17 @@ impl Tallies {
     }
 
     /// Count `step` that waiting work of `kind` spent while idle cores had
-    /// room for it where `cpu`, none without a CPU, and free memory where
+    /// room for it where `cpu`, and free memory where
     /// `memory`.
     pub(in crate::queue::replay) fn waited_with_room(
         &mut self,
         kind: WaitKind,
         step: Duration,
-        (cpu, memory): (Option<bool>, bool),
+        (cpu, memory): (bool, bool),
     ) {
         let room = self.room.entry(kind).or_default();
         let seconds = |fits: bool| if fits { step.as_secs() } else { 0 };
-        room.cpu = cpu.map(|cpu| room.cpu.unwrap_or(0) + seconds(cpu));
+        room.cpu += seconds(cpu);
         room.memory += seconds(memory);
     }
 

@@ -38,9 +38,8 @@ pub struct Report {
     pub idle_memory: u128,
     /// The work that never started before the replay ended.
     pub unstarted: usize,
-    /// On a machine with cores, the CI jobs, commands and seed builds
-    /// whose curves read no CPU, which run for their recorded durations
-    /// and load no core.
+    /// The CI jobs, commands and seed builds whose curves read no CPU,
+    /// which run for their recorded durations and load no core.
     pub without_curve: usize,
     pub usage: Usage,
     /// The seconds waiting work spent while idle cores or free memory had
@@ -103,21 +102,17 @@ impl<T> Grouped<T> {
 }
 
 /// The seconds work waited while the machine had room for it: idle cores
-/// for the CPU it uses, none on a machine without a CPU, and free memory
-/// for its estimate.
+/// for the CPU it uses, and free memory for its estimate.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Room {
-    pub cpu: Option<u64>,
+    pub cpu: u64,
     pub memory: u64,
 }
 
 impl Sum for Room {
     fn sum<I: Iterator<Item = Self>>(rooms: I) -> Self {
         rooms.fold(Self::default(), |sum, room| Self {
-            cpu: match (sum.cpu, room.cpu) {
-                (None, None) => None,
-                (sum, room) => Some(sum.unwrap_or(0) + room.unwrap_or(0)),
-            },
+            cpu: sum.cpu + room.cpu,
             memory: sum.memory + room.memory,
         })
     }
@@ -364,12 +359,10 @@ impl Report {
             );
         }
         text += &(self.usage.mean).render("Used", "    CPU  memory", |shares| {
-            let cpu = shares.cpu.map_or_else(|| "-".to_owned(), percent);
-            format!("{cpu:>7} {:>7}", percent(shares.memory))
+            format!("{:>7} {:>7}", percent(shares.cpu), percent(shares.memory))
         });
         text += &(self.waited_with_room).render("Waited with room", "    CPU  memory", |room| {
-            let cpu = room.cpu.map_or_else(|| "-".to_owned(), duration);
-            format!("{cpu:>7} {:>7}", duration(room.memory))
+            format!("{:>7} {:>7}", duration(room.cpu), duration(room.memory))
         });
         text += &(self.completion).render("Arrival to end", STATS_HEADER, Stats::render);
         text += &(self.slowdown).render(

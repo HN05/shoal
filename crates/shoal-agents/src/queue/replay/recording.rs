@@ -321,7 +321,7 @@ fn recording_from(
     let arrived = start.or_else(|| arrivals.iter().map(|arrival| arrival.at).min());
     let recording = Recording {
         memory,
-        cpu: Some(cpu),
+        cpu,
         outside: outside(origins, arrived),
         arrivals,
         history: histories(before),

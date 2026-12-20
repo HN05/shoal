@@ -21,8 +21,7 @@ pub struct Usage {
 /// the whole.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Shares {
-    /// None on a machine without a CPU.
-    pub cpu: Option<f64>,
+    pub cpu: f64,
     pub memory: f64,
 }
 
@@ -44,18 +43,18 @@ struct Used {
 
 impl Used {
     fn add(&mut self, shares: Shares, seconds: f64) {
-        self.cpu += shares.cpu.unwrap_or(0.0) * seconds;
+        self.cpu += shares.cpu * seconds;
         self.memory += shares.memory * seconds;
     }
 
-    /// The mean shares over `seconds`, the CPU's where `reads_cpu`.
-    fn mean(self, seconds: f64, reads_cpu: bool) -> Shares {
+    /// The mean shares over `seconds`.
+    fn mean(self, seconds: f64) -> Shares {
         let mean = |share_seconds: f64| match seconds > 0.0 {
             true => (share_seconds / seconds * 1000.0).round() / 1000.0,
             false => 0.0,
         };
         Shares {
-            cpu: reads_cpu.then(|| mean(self.cpu)),
+            cpu: mean(self.cpu),
             memory: mean(self.memory),
         }
     }
@@ -79,22 +78,13 @@ impl Span {
 }
 
 /// What the work used, as a replay counts it.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct UsageTally {
-    reads_cpu: bool,
     whole: Span,
     intervals: Vec<Span>,
 }
 
 impl UsageTally {
-    pub(super) fn new(reads_cpu: bool) -> Self {
-        Self {
-            reads_cpu,
-            whole: Span::default(),
-            intervals: Vec::new(),
-        }
-    }
-
     /// Count `step`, `elapsed` from the start, in which the work used
     /// `overall`, and each kind its share.
     pub(super) fn count(
@@ -114,13 +104,12 @@ impl UsageTally {
     }
 
     pub(super) fn usage(self) -> Usage {
-        let reads_cpu = self.reads_cpu;
         let mean = |span: &Span| {
             let seconds = span.overall.seconds;
             let by_kind = (span.by_kind.iter())
-                .map(|(kind, used)| (*kind, used.mean(seconds, reads_cpu)))
+                .map(|(kind, used)| (*kind, used.mean(seconds)))
                 .collect();
-            (span.overall.mean(seconds, reads_cpu), by_kind)
+            (span.overall.mean(seconds), by_kind)
         };
         let (overall, by_kind) = mean(&self.whole);
         let kinds: Vec<WaitKind> = self.whole.by_kind.keys().copied().collect();
@@ -129,12 +118,7 @@ impl UsageTally {
         let by_kind_series = (kinds.into_iter())
             .map(|kind| {
                 let shares = (means.iter())
-                    .map(|(_, by_kind)| {
-                        by_kind.get(&kind).copied().unwrap_or(Shares {
-                            cpu: reads_cpu.then_some(0.0),
-                            memory: 0.0,
-                        })
-                    })
+                    .map(|(_, by_kind)| by_kind.get(&kind).copied().unwrap_or_default())
                     .collect();
                 (kind, shares)
             })

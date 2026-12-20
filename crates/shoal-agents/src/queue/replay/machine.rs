@@ -429,9 +429,7 @@ impl Work {
 pub(super) struct Machine {
     pub(super) now: UnixTime,
     memory: Memory,
-    /// None for a machine whose work runs for its recorded durations and
-    /// whose admission reads no CPU.
-    cores: Option<cpu::Cores>,
+    cores: cpu::Cores,
     /// The levels the daemon's defaults set.
     overload: Overload,
     outside: outside::Followed,
@@ -456,7 +454,7 @@ struct Pass {
 impl Machine {
     pub(super) fn new(
         (memory, outside): (Memory, Outside),
-        cpu: Option<Cpu>,
+        cpu: Cpu,
         arrivals: Vec<Arrival>,
         estimator: Estimator,
         start: UnixTime,
@@ -464,7 +462,7 @@ impl Machine {
         Self {
             now: start,
             memory,
-            cores: cpu.map(cpu::Cores::new),
+            cores: cpu::Cores::new(cpu),
             overload: Overload::default(),
             outside: outside::Followed::new(outside),
             ahead: arrivals.into(),
@@ -472,7 +470,7 @@ impl Machine {
             pooled_events: Vec::new(),
             spaces: HashMap::new(),
             estimator,
-            tallies: Tallies::new(start, cpu.is_some()),
+            tallies: Tallies::new(start),
         }
     }
 
@@ -515,15 +513,12 @@ impl Machine {
             .filter(|work| !work.started && !work.pooled)
             .count()
             + self.ahead.len();
-        let without_curve = match self.cores {
-            Some(_) => (self.work.iter())
-                .filter(|work| !work.pooled)
-                .map(|work| &work.arrival)
-                .chain(&self.ahead)
-                .filter(|arrival| arrival.without_curve())
-                .count(),
-            None => 0,
-        };
+        let without_curve = (self.work.iter())
+            .filter(|work| !work.pooled)
+            .map(|work| &work.arrival)
+            .chain(&self.ahead)
+            .filter(|arrival| arrival.without_curve())
+            .count();
         self.tallies.report(self.now, (unstarted, without_curve))
     }
 
@@ -565,7 +560,6 @@ impl Machine {
 
     /// End the runs whose time has come, each a whole run of its key.
     fn finish(&mut self) {
-        let paced = self.cores.is_some();
         for work in &mut self.work {
             if let State::Running {
                 since,
@@ -582,7 +576,7 @@ impl Machine {
                     let ended = PooledEvent::Ended(self.now);
                     self.pooled_events.push((work.arrival.id.clone(), ended));
                 } else {
-                    let slowdown = (paced && work.slows()).then(|| work.slowdown()).flatten();
+                    let slowdown = work.slows().then(|| work.slowdown()).flatten();
                     let span = (work.arrival.at, self.now);
                     self.tallies.ended(work.arrival.kind, span, slowdown);
                 }
@@ -613,19 +607,17 @@ impl Machine {
     fn advance(&mut self, step: Duration) {
         let demands = self.demands();
         let demand = demands.iter().sum();
-        let share = (self.cores.as_ref()).map_or(1.0, |cores| cores.share(demand));
+        let share = self.cores.share(demand);
         self.count_usage(step, &demands, share);
         for work in &mut self.work {
             work.progress(step, if work.slows() { share } else { 1.0 });
         }
-        if let Some(cores) = &mut self.cores {
-            cores.record((self.now, step), demand, &self.overload);
-        }
+        self.cores.record((self.now, step), demand, &self.overload);
     }
 
     /// The millicores each piece of work demands of the cores.
     fn demands(&self) -> Vec<u64> {
-        let agent = (self.cores.as_ref()).map_or(0, cpu::Cores::agent_millicores);
+        let agent = self.cores.agent_millicores();
         self.work.iter().map(|work| work.demand(agent)).collect()
     }
 
@@ -633,9 +625,9 @@ impl Machine {
     /// `step`: each piece `share` of its entry in `demands`, and the peak
     /// it holds.
     fn count_usage(&mut self, step: Duration, demands: &[u64], share: f64) {
-        let capacity = self.cores.as_ref().map(cpu::Cores::capacity);
+        let capacity = self.cores.capacity();
         let shares = |millicores: u64, bytes: u64| Shares {
-            cpu: capacity.map(|capacity| millicores as f64 * share / capacity.max(1) as f64),
+            cpu: millicores as f64 * share / capacity.max(1) as f64,
             memory: bytes as f64 / self.memory.work.max(1) as f64,
         };
         let mut by_kind: BTreeMap<WaitKind, (u64, u64)> = BTreeMap::new();
@@ -799,7 +791,7 @@ impl Machine {
         Limits {
             jobs: JobLimits {
                 running: (running(|work| work.arrival.kind == WaitKind::Job) + claimed_jobs) as u32,
-                cpu: (self.cores.as_ref()).map(|cores| cores.reading(overload)),
+                cpu: Some(self.cores.reading(overload)),
                 ..JobLimits::default()
             },
             givers: self.givers(stops),
@@ -889,9 +881,9 @@ impl Machine {
         let admitted = &pass.admission.admitted;
         let mut memory_waits = false;
         let free = self.memory.work.saturating_sub(self.in_use());
-        let agent = (self.cores.as_ref()).map_or(0, cpu::Cores::agent_millicores);
+        let agent = self.cores.agent_millicores();
         let demand: u64 = self.demands().iter().sum();
-        let idle_cpu = (self.cores.as_ref()).map(|cores| cores.capacity().saturating_sub(demand));
+        let idle_cpu = self.cores.capacity().saturating_sub(demand);
         let counted = |work: &&Work| work.admissible() && !work.resuming() && !work.pooled;
         for work in self.work.iter().filter(counted) {
             let id = &work.arrival.id;
@@ -902,7 +894,7 @@ impl Machine {
             memory_waits |= reason == WaitReason::Memory;
             self.tallies.held(reason, step);
             let room = (
-                idle_cpu.map(|idle| idle >= work.cpu_need(agent)),
+                idle_cpu >= work.cpu_need(agent),
                 free >= work.expected().unwrap_or(work.arrival.peak),
             );
             self.tallies.waited_with_room(work.arrival.kind, step, room);

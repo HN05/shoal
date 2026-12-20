@@ -28,24 +28,3 @@ fn grouped_figures_summarize_all_values_and_each_kind_s() {
         ""
     );
 }
-
-#[test]
-fn room_sums_the_cpu_only_of_machines_with_one() {
-    let with_cpu = Room {
-        cpu: Some(5),
-        memory: 10,
-    };
-    let without = Room {
-        cpu: None,
-        memory: 1,
-    };
-
-    assert_eq!(
-        [with_cpu, without].into_iter().sum::<Room>(),
-        Room {
-            cpu: Some(5),
-            memory: 11
-        }
-    );
-    assert_eq!([without, without].into_iter().sum::<Room>().cpu, None);
-}

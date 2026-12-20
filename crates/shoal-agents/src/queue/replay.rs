@@ -43,9 +43,7 @@ pub const HORIZON: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 #[derive(Debug, Clone)]
 pub struct Recording {
     pub memory: Memory,
-    /// None for a machine whose work runs for its recorded durations and
-    /// whose admission reads no CPU.
-    pub cpu: Option<Cpu>,
+    pub cpu: Cpu,
     pub arrivals: Vec<Arrival>,
     /// What the runs that ended before the first arrival tell each
     /// repository's estimates.

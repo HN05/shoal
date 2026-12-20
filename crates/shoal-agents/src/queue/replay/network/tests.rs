@@ -5,6 +5,10 @@ use shoal_protocol::{priority::Priority, rank::Tier};
 
 const GIB: u64 = 1 << 30;
 const ORIGIN: &str = "remote:example.com/app";
+const CORES: Cpu = Cpu {
+    cores: 16,
+    agent_millicores: 250,
+};
 
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_000_000 + seconds)
@@ -14,7 +18,7 @@ fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
 }
 
-/// A machine named `name` whose work may use `gib` GiB on 16 cores, with
+/// A machine named `name` whose work may use `gib` GiB on [`CORES`], with
 /// the repository `app` and its CI jobs, whose seed builds ran as
 /// `seed_runs`.
 fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
@@ -27,7 +31,7 @@ fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
                 work: gib * GIB,
                 critical: gib * GIB,
             },
-            cpu: Cpu::new(16, Cpu::DEFAULT_AGENT_CORES),
+            cpu: CORES,
             arrivals: Vec::new(),
             history: HashMap::new(),
             outside: Outside::default(),
@@ -109,7 +113,7 @@ fn a_pooled_job_keeps_its_curve_and_slows_on_the_granted_machine_s_cores() {
     let mut job = pooled(WaitKind::Job, 0, Some(minutes(10)));
     job.arrival.cpu = Some(CpuCurve::steady(4000));
     let mut network = warm_small_and_stale_large(vec![job]);
-    network.machines[0].recording.cpu = Cpu::new(2, Cpu::DEFAULT_AGENT_CORES);
+    network.machines[0].recording.cpu = Cpu { cores: 2, ..CORES };
 
     let comparison = compare(&network, Duration::from_secs(3600), Estimates::Recorded);
 
