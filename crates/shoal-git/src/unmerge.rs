@@ -238,17 +238,27 @@ pub async fn holds_commits_of(
     Ok(false)
 }
 
+/// Replay the commits after the merge onto the commit before it, as the
+/// unmerge's first step where the merge is not the latest. Returns the
+/// replay's last commit, which the default branch moves to, and how many
+/// commits it replayed. The replay runs in a worktree of its own, so one
+/// that conflicts, or that would bring the merged commits back, leaves the
+/// default branch and its checkout as they were.
+pub async fn replay_unmerge(plan: &UnmergePlan) -> Result<(CommitId, u64)> {
+    ensure_unchanged(plan).await?;
+    let repo = &plan.repo.path;
+    let worktree = scratch::UNMERGE.add(repo, &plan.tip).await?;
+    let replayed = replay_in(plan, &worktree).await;
+    scratch::UNMERGE.remove(repo).await?;
+    replayed
+}
+
 pub async fn finish_unmerge(plan: UnmergePlan) -> Result<Unmerged> {
-    let default = &plan.default_branch;
-    ensure_unchanged(&plan).await?;
-    let replayed = match plan.tip == plan.result {
-        true => {
-            move_default(&plan, &plan.previous).await?;
-            0
-        }
-        false => replay(&plan).await?,
+    let (commit, replayed) = match plan.tip == plan.result {
+        true => (plan.previous.clone(), 0),
+        false => replay_unmerge(&plan).await?,
     };
-    let commit = tip_commit(&plan.repo.path, &crate::local_ref(default)).await?;
+    undo_merge(&plan, &commit).await?;
     let branch_recreated = recreate_branch(&plan).await?;
     Ok(Unmerged {
         workspace_id: plan.workspace.id,
@@ -335,9 +345,11 @@ pub async fn merges_between(repo: &Path, base: &str, tip: &str) -> Result<bool> 
     Ok(count.trim() != "0")
 }
 
-/// Refuses ignored files in the checkout that `target`'s files would
-/// overwrite, since Git overwrites them unasked.
-async fn move_default(plan: &UnmergePlan, target: &CommitId) -> Result<()> {
+/// Move the default branch from the tip the unmerge planned for to
+/// `target`: the commit before the merge, or the replay of the commits
+/// after it. Refuses ignored files in the checkout that `target`'s files
+/// would overwrite, since Git overwrites them unasked.
+pub async fn undo_merge(plan: &UnmergePlan, target: &CommitId) -> Result<()> {
     let default = &plan.default_branch;
     let Some(checkout) = &plan.checkout else {
         ensure_unchanged(plan).await?;
@@ -379,19 +391,6 @@ async fn move_default(plan: &UnmergePlan, target: &CommitId) -> Result<()> {
         .await
         .with_context(|| format!("move {default} to {target}"))?;
     Ok(())
-}
-
-/// The replay runs in a worktree of its own, so one that conflicts, or that
-/// would bring the merged commits back, leaves the default branch and its
-/// checkout as they were.
-async fn replay(plan: &UnmergePlan) -> Result<u64> {
-    let repo = &plan.repo.path;
-    let worktree = scratch::UNMERGE.add(repo, &plan.tip).await?;
-    let replayed = replay_in(plan, &worktree).await;
-    scratch::UNMERGE.remove(repo).await?;
-    let (commit, replayed) = replayed?;
-    move_default(plan, &commit).await?;
-    Ok(replayed)
 }
 
 async fn replay_in(plan: &UnmergePlan, worktree: &Path) -> Result<(CommitId, u64)> {
@@ -450,7 +449,9 @@ fn rebase_command(worktree: &Path, onto: &str, upstream: &str) -> tokio::process
     command
 }
 
-async fn recreate_branch(plan: &UnmergePlan) -> Result<bool> {
+/// Create the merged branch at the commit that merged, unless it exists.
+/// Whether it created it.
+pub async fn recreate_branch(plan: &UnmergePlan) -> Result<bool> {
     let reference = crate::local_ref(&plan.branch);
     if crate::ref_exists(&plan.repo.path, &reference).await? {
         return Ok(false);
