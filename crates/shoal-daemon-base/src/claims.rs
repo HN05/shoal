@@ -297,10 +297,10 @@ impl Claims {
         }
     }
 
-    /// Wait until the workspace's active creation ends, or return at once
-    /// when none runs. Callers that exclude new Git work must check again
-    /// after taking their Git gate.
-    pub async fn wait_for_creation(&self, id: &SpaceId) -> Result<()> {
+    /// Wait until the active creation of the worktree `id` ends, or return at
+    /// once when none runs. Callers that exclude new Git work must check
+    /// again after taking their Git gate.
+    pub async fn wait_for_creation(&self, id: &shoal_ids::worktree_ids::WorktreeId) -> Result<()> {
         self.released(ClaimKind::Creation, id.as_str()).await?;
         #[cfg(any(test, feature = "test-support"))]
         self.creation_unclaimed.notify_one();

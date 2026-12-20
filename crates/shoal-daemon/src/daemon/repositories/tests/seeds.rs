@@ -168,7 +168,10 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
     drop(git);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert_eq!(workspace.state, WorkspaceState::Preparing);
-    let claimed = manager.claims.is_claimed(ClaimKind::Creation, id.as_str());
+    let claimed = (manager.claims).is_claimed(
+        ClaimKind::Creation,
+        workspace.repository.worktree.id.as_str(),
+    );
     assert!(
         claimed.await.unwrap(),
         "creation claims the workspace it seeds"
@@ -176,7 +179,10 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
     drop(swap);
     let workspace = creating.await.unwrap().unwrap();
     assert_eq!(workspace.state, WorkspaceState::Ready);
-    let claimed = manager.claims.is_claimed(ClaimKind::Creation, id.as_str());
+    let claimed = (manager.claims).is_claimed(
+        ClaimKind::Creation,
+        workspace.repository.worktree.id.as_str(),
+    );
     assert!(!claimed.await.unwrap(), "creation releases its claim");
 }
 

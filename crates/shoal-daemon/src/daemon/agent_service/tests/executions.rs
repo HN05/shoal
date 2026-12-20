@@ -1030,7 +1030,10 @@ async fn setup_rechecks_creation_after_taking_the_git_gate() -> Result<()> {
     }
     let creation = manager
         .claims
-        .try_take(Wanted::exclusive(ClaimKind::Creation, [&workspace.id]))
+        .try_take(Wanted::exclusive(
+            ClaimKind::Creation,
+            [&workspace.repository.worktree.id],
+        ))
         .await?
         .ok_or_else(|| anyhow::anyhow!("the deferred attempt could not claim creation"))?;
     drop(git);

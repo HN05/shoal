@@ -203,8 +203,12 @@ impl Repositories {
     /// gate the caller holds, to end, then stop its `paused` seed: a
     /// creation clones the seed's snapshot before it ends.
     async fn settle_creations(&self, id: &RepositoryId, paused: SeedPause) -> Result<SeedStop> {
-        for workspace in self.repository_workspaces(id).await? {
-            self.claims.wait_for_creation(&workspace.id).await?;
+        let repository = id.clone();
+        let worktrees = (self.store)
+            .read(move |db| Ok(store::spaces::worktree_ids_of(db.state(), &repository)))
+            .await?;
+        for worktree in &worktrees {
+            self.claims.wait_for_creation(worktree).await?;
         }
         Ok(paused.stop().await)
     }

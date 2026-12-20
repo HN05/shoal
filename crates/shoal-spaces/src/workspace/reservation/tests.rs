@@ -13,7 +13,10 @@ async fn active_creation_refuses_lifecycle_reservations() -> Result<()> {
     let claim = fixture
         .spaces
         .claims
-        .try_take(Wanted::exclusive(ClaimKind::Creation, [&workspace.id]))
+        .try_take(Wanted::exclusive(
+            ClaimKind::Creation,
+            [&workspace.repository.worktree.id],
+        ))
         .await?
         .context("creation was unclaimed")?;
     let rules = RemovalRules {

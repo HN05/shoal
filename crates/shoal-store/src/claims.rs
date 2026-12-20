@@ -72,7 +72,7 @@ shoal_states::states! {
         /// another machine, by space ID.
         RemovalRecord => "removal_record",
         /// Creating a workspace's worktree from its seed, which removal and
-        /// setup wait for, by space ID.
+        /// setup wait for, by worktree ID.
         Creation => "creation",
         /// Registering, moving and removing repositories against what
         /// relies on the registered ones, under one subject.

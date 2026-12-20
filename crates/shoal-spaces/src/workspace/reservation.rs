@@ -202,8 +202,13 @@ impl Spaces {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
+                let worktree =
+                    worktree.or_else(|| shoal_store::spaces::worktree_of(&tx.state(), &id));
+                let creating = (worktree.as_ref()).is_some_and(|worktree| {
+                    claims::held(&tx.state(), ClaimKind::Creation, worktree.as_str())
+                });
                 ensure!(
-                    !claims::held(&tx.state(), ClaimKind::Creation, id.as_str()),
+                    !creating,
                     "the workspace's worktree is being created; wait for creation to finish"
                 );
                 check(&tx.read())?;
@@ -213,8 +218,6 @@ impl Spaces {
                 }
                 // A permit hook excludes lifecycle transitions while it runs.
                 require_resources_free(&tx.state(), &id)?;
-                let worktree =
-                    worktree.or_else(|| shoal_store::spaces::worktree_of(&tx.state(), &id));
                 hold(tx, &id, worktree.as_ref(), state, rules, abandon)
             })
             .await

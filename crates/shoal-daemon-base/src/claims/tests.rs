@@ -126,7 +126,7 @@ async fn a_wait_for_creation_ends_once_its_claim_is_released() {
     let (_dir, claims) = claims().await;
     let gates = crate::gates::Gates::default();
     let repository = shoal_ids::repository_ids::RepositoryId::from("repo");
-    let id = shoal_ids::space_ids::SpaceId::from("workspace");
+    let id = shoal_ids::worktree_ids::WorktreeId::from("workspace".to_owned());
     let creation = Wanted::exclusive(ClaimKind::Creation, [&id]);
     let creating = claims.try_take(creation).await.unwrap().unwrap();
     let _git = gates.lock_git(&repository).await;

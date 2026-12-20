@@ -44,7 +44,7 @@ async fn insertion_records_an_immediate_attempt_with_its_claim() -> Result<()> {
     assert!(shoal_daemon_base::claims::records::held(
         &snapshot,
         ClaimKind::Creation,
-        id.as_str()
+        visible.repository.worktree.id.as_str()
     ));
     let claim = recorded
         .creation

@@ -267,7 +267,10 @@ async fn repository_removal_waits_for_creation_in_a_failed_workspace() -> anyhow
         .await?;
     let creation = manager
         .claims
-        .try_take(Wanted::exclusive(ClaimKind::Creation, [&workspace.id]))
+        .try_take(Wanted::exclusive(
+            ClaimKind::Creation,
+            [&workspace.repository.worktree.id],
+        ))
         .await?
         .ok_or_else(|| anyhow::anyhow!("creation was already claimed"))?;
     let removing = manager.repositories.remove(

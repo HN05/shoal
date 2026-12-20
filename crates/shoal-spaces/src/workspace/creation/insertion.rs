@@ -97,7 +97,7 @@ impl Spaces {
         };
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
         let records = self.records.clone();
-        let wanted = Wanted::exclusive(ClaimKind::Creation, [&record.id]);
+        let wanted = Wanted::exclusive(ClaimKind::Creation, [&record.repository.worktree.id]);
         let creating = matches!(worktree, WorktreePlan::Create(_));
         let inserted = Inserted {
             placement,

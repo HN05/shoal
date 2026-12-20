@@ -376,7 +376,10 @@ async fn creation_claims_cover_seeding_and_release_on_cancellation() -> anyhow::
         fixture
             .spaces
             .claims
-            .is_claimed(ClaimKind::Creation, workspace.id.as_str())
+            .is_claimed(
+                ClaimKind::Creation,
+                workspace.repository.worktree.id.as_str()
+            )
             .await?
     );
     let _git = fixture
@@ -392,7 +395,10 @@ async fn creation_claims_cover_seeding_and_release_on_cancellation() -> anyhow::
     );
     tokio::time::timeout(
         std::time::Duration::from_secs(60),
-        fixture.spaces.claims.wait_for_creation(&workspace.id),
+        fixture
+            .spaces
+            .claims
+            .wait_for_creation(&workspace.repository.worktree.id),
     )
     .await??;
     assert!(

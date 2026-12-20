@@ -101,7 +101,7 @@ async fn a_pending_attempt_claims_its_transition_and_excludes_a_competitor() -> 
     assert!(!records::held(
         &fixture.store.state(),
         ClaimKind::Creation,
-        workspace.id.as_str()
+        workspace.repository.worktree.id.as_str()
     ));
     fixture
         .spaces
@@ -119,7 +119,7 @@ async fn a_pending_attempt_claims_its_transition_and_excludes_a_competitor() -> 
     assert!(records::held(
         &snapshot,
         ClaimKind::Creation,
-        workspace.id.as_str()
+        workspace.repository.worktree.id.as_str()
     ));
     let plan = rows::read(&snapshot, &workspace.id)?;
     let competing = fixture.spaces.claim_pending_worktree(&workspace).await;
@@ -137,7 +137,7 @@ async fn a_pending_attempt_claims_its_transition_and_excludes_a_competitor() -> 
     assert!(!records::held(
         &fixture.store.state(),
         ClaimKind::Creation,
-        workspace.id.as_str()
+        workspace.repository.worktree.id.as_str()
     ));
     let created = fixture
         .spaces

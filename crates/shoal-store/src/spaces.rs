@@ -181,6 +181,15 @@ pub fn worktree_of(state: &State, id: &SpaceId) -> Option<WorktreeId> {
     space(state, id)?.worktree.clone()
 }
 
+/// Every worktree of the repository `repository`, whether a space works in
+/// it or only holds it.
+pub fn worktree_ids_of(state: &State, repository: &RepositoryId) -> Vec<WorktreeId> {
+    (state.all::<WorkspaceKind>())
+        .filter(|worktree| &worktree.repository_id == repository)
+        .map(|worktree| worktree.id.clone())
+        .collect()
+}
+
 /// The path of each workspace's worktree.
 pub fn worktree_paths(state: &State) -> Vec<PathBuf> {
     (state.all::<WorkspaceKind>())

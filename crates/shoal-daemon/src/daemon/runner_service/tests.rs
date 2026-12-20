@@ -2040,17 +2040,25 @@ async fn workspace_a_restart_caught_preparing(fixture: &Fixture) -> Workspace {
         .await
         .unwrap();
     let id = recorded.id().clone();
+    let worktree = manager.spaces.workspace_by_id(&id).await.unwrap();
+    let worktree = worktree.repository.worktree.id;
     assert!(
         manager
             .claims
-            .is_claimed(shoal_daemon_base::claims::ClaimKind::Creation, id.as_str(),)
+            .is_claimed(
+                shoal_daemon_base::claims::ClaimKind::Creation,
+                worktree.as_str()
+            )
             .await
             .unwrap()
     );
     drop(recorded);
     manager
         .claims
-        .released(shoal_daemon_base::claims::ClaimKind::Creation, id.as_str())
+        .released(
+            shoal_daemon_base::claims::ClaimKind::Creation,
+            worktree.as_str(),
+        )
         .await
         .unwrap();
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
@@ -2104,12 +2112,14 @@ async fn a_claim_a_crash_cut_off_before_recording_it_is_made_again_in_the_jobs_s
         .record_job_workspace(&**manager, space, repository, directory, at)
         .await
         .unwrap();
+    let worktree = manager.spaces.workspace_by_id(recorded.id()).await.unwrap();
+    let worktree = worktree.repository.worktree.id;
     drop(recorded);
     manager
         .claims
         .released(
             shoal_daemon_base::claims::ClaimKind::Creation,
-            space.as_str(),
+            worktree.as_str(),
         )
         .await
         .unwrap();

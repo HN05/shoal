@@ -12,9 +12,10 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<PreparedExecution> {
-        (self.claims).wait_for_creation(&workspace.id).await?;
+        let creating = &workspace.repository.worktree.id;
+        (self.claims).wait_for_creation(creating).await?;
         let git_guard = self.gates.lock_git(workspace.repository_id()).await;
-        self.claims.wait_for_creation(&workspace.id).await?;
+        self.claims.wait_for_creation(creating).await?;
         let worktree = &workspace.repository.worktree.id;
         let workspace = daemon
             .spaces()

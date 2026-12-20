@@ -500,10 +500,10 @@ impl Spaces {
         &self,
         workspace: &Workspace,
     ) -> Result<RecordedWorkspace> {
-        let (id, name) = (workspace.id.clone(), workspace.name.clone());
+        let name = workspace.name.clone();
         let worktree = workspace.repository.worktree.id.clone();
         let workspace = workspace.clone();
-        let wanted = Wanted::exclusive(ClaimKind::Creation, [&id]);
+        let wanted = Wanted::exclusive(ClaimKind::Creation, [&worktree]);
         let (creation, ()) = self
             .claims
             .try_take_recorded(wanted, move |tx, _| {

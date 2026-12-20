@@ -812,8 +812,8 @@ follows by its ID.
 ### Creation claims
 
 An active worktree creation holds an exclusive `Creation` claim keyed by its
-space ID. Immediate creation records the claim, workspace and worktree plan
-in one transaction. A deferred plan has no claim until a transaction checks
+worktree ID, so a space can create several worktrees at once. Immediate
+creation records the claim, workspace and worktree plan in one transaction. A deferred plan has no claim until a transaction checks
 the plan and moves the workspace to `Preparing`. A competing attempt leaves
 the active claim and plan intact. Adoption in place creates no worktree and
 needs no creation claim.

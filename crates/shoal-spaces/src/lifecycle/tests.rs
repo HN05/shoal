@@ -505,12 +505,15 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
     let base = workspace.checkout.base().cloned();
     assert!(base.as_ref().is_some_and(|base| base.reference.is_some()));
     use shoal_daemon_base::claims::{ClaimKind, Wanted};
-    let id = workspace.id.clone();
+    let (id, worktree) = (
+        workspace.id.clone(),
+        workspace.repository.worktree.id.clone(),
+    );
     let (creating, ()) = manager
         .spaces
         .claims
         .try_take_recorded(
-            Wanted::exclusive(ClaimKind::Creation, [&id]),
+            Wanted::exclusive(ClaimKind::Creation, [&worktree]),
             move |db, _| {
                 shoal_store::test_support::lifecycles::put_workspace(
                     db,
@@ -2812,7 +2815,10 @@ async fn manual_removal_rechecks_creation_after_taking_the_git_gate() -> anyhow:
     let creation = manager
         .spaces
         .claims
-        .try_take(Wanted::exclusive(ClaimKind::Creation, [&workspace.id]))
+        .try_take(Wanted::exclusive(
+            ClaimKind::Creation,
+            [&workspace.repository.worktree.id],
+        ))
         .await?
         .ok_or_else(|| anyhow::anyhow!("the deferred attempt could not claim creation"))?;
     drop(git);

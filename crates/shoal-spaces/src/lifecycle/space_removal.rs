@@ -348,14 +348,19 @@ impl Spaces {
         crate::accesses::records::taken_with(&self.store.state(), id, removing, below)
     }
 
-    /// End the seed wait of the space `id`'s creation, while one runs,
-    /// which the removal would otherwise wait for.
-    async fn end_creation_seed_wait(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+    /// End the seed wait of the creation of `workspace`'s worktree, while
+    /// one runs, which the removal would otherwise wait for.
+    async fn end_creation_seed_wait(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Result<()> {
+        let worktree = workspace.repository.worktree.id.as_str();
         if (self.claims)
-            .is_claimed(claims::ClaimKind::Creation, id.as_str())
+            .is_claimed(claims::ClaimKind::Creation, worktree)
             .await?
         {
-            daemon.seeds().stop_seed_wait(id);
+            daemon.seeds().stop_seed_wait(&workspace.id);
         }
         Ok(())
     }
@@ -397,14 +402,18 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<(Workspace, Option<Gate>)> {
-        self.end_creation_seed_wait(daemon, &workspace.id).await?;
-        self.claims.wait_for_creation(&workspace.id).await?;
+        self.end_creation_seed_wait(daemon, workspace).await?;
+        self.claims
+            .wait_for_creation(&workspace.repository.worktree.id)
+            .await?;
         let workspace = self.reread(workspace).await?;
         if !workspace.checkout.is_pending() {
             return Ok((workspace, None));
         }
         let git = self.gates.lock_git(workspace.repository_id()).await;
-        self.claims.wait_for_creation(&workspace.id).await?;
+        self.claims
+            .wait_for_creation(&workspace.repository.worktree.id)
+            .await?;
         let workspace = self.reread(&workspace).await?;
         Ok((workspace, Some(git)))
     }
