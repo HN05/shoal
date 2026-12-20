@@ -1,5 +1,5 @@
-// One job ID. Its handle changes on every retry. The runner and the hub
-// each keep one pending stop while a retry or handoff is in flight.
+// The actions model `jobs/reruns/records.rs` in `crates/shoal-runner/src` and
+// `ci/stopped.rs` in `crates/shoal-forge/src`.
 module stopped_jobs {
   var handle: int
   var pending: int
@@ -11,7 +11,7 @@ module stopped_jobs {
     handle' = 1, pending' = 0, inFlight' = 0, stopped' = false, visible' = false,
   }
 
-  // records::keep
+  // Models `records::keep`.
   action stop = all {
     not(stopped),
     pending' = handle, stopped' = true, visible' = false,
@@ -30,25 +30,23 @@ module stopped_jobs {
     pending' = pending, inFlight' = inFlight,
   }
 
-  // A manual retry or a successful retry whose response may be lost.
   action restartJob = all {
     visible,
     handle' = handle + 1, stopped' = false, visible' = false,
     pending' = pending, inFlight' = inFlight,
   }
 
-  // RetryPolicy::decide for a job that can retry during an active run.
+  // Models `RetryPolicy` in `shoal-forge`'s `rerun_job`.
   val canRetry = inFlight == handle and visible
   action retry = all { canRetry, restartJob }
 
-  // records::forget after observing a replacement attempt.
+  // Models `records::forget`.
   action forget = all {
     inFlight != 0, inFlight < handle,
     pending' = if (pending == inFlight) 0 else pending,
     inFlight' = 0, handle' = handle, stopped' = stopped, visible' = visible,
   }
 
-  // An unfinished job, a refusal or a restart leaves the stop pending.
   action leavePending = all {
     inFlight' = 0, pending' = pending, handle' = handle, stopped' = stopped, visible' = visible,
   }

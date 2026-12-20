@@ -568,6 +568,11 @@ The runner records the job handle with each stop and passes it to the hub
 on handoff. Forgejo reuses a job ID across attempts and changes the handle.
 If a new attempt stops before the previous retry finishes, the runner and
 hub each remove a record only if its handle still matches the one they read.
+`crates/shoal-runner/specs/stopped_jobs.qnt` models one job ID whose handle
+changes on every retry, with one pending stop that the runner and the hub
+each keep while a retry or handoff is in flight. A manual retry, or a retry
+whose response is lost, restarts the job, and an unfinished job, a refusal
+or a restart leaves the stop pending.
 
 The forge backend decides when a stopped job can retry. On Forgejo the
 runner checks the job even while its run continues. A different handle

@@ -11,9 +11,6 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests of the runner set: the `PATH` its program is found
-# on, and the stops Shoal's log records; and the `Absent` stand-in of each
-# interface.
 test-support = []
 
 [dependencies]

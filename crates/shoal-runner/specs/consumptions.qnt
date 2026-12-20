@@ -1,41 +1,18 @@
-// The label requests a `pull_request` trigger with `consume = true` takes,
-// as docs/design/runner.md (A PR can ask for a review) describes them: a
-// person adds the label, a pass lists it, the firing takes the request
-// and records its run as launching, the run keeps or gives the request
-// back, and the label goes. A restart finds the launch by its firing.
-// Each action names the code it models: `fire_active_pulls`,
-// `taken_requests`, `fire_pull` and `consume` in
-// `crates/shoal-runner/src/triggers/pull_requests.rs`, `listed_pulls`,
-// `label_gone` and `remove_label` in `pull_requests/forge.rs`,
-// `record_firing`, `launch_trigger`, `send_launch`, `settle_launch` and
-// `recover_launch` in `triggers/launching.rs`, and `take`, `settle_run`
-// and `forget` in `triggers/state/consumptions.rs`.
-//
-// One PR. The store keeps what a crash leaves; a pass's step is lost. A
-// removal's answer may be lost too, and the person may close and reopen
-// the PR, so the simulator tries those between every two steps.
+// The actions model `triggers/pull_requests.rs`,
+// `triggers/pull_requests/forge.rs`, `triggers/launching.rs` and
+// `triggers/state/consumptions.rs` in `crates/shoal-runner/src`.
 module consumptions {
-  // Where a pass stands for the PR.
   type Phase = Idle | Firing | Launching | Sending | Kept | GivenBack | Removing
 
-  // What a removal of the label did, as Shoal learns it.
   type Removal = Removed | Refused | Unknown
 
-  // Whether the PR carries the label on the forge, and whether it is open.
   var labelled: bool
   var open: bool
-  // Whether the store keeps the PR's request as taken, a run of it as
-  // launching, and that run's launch with its firing.
   var taken: bool
   var launching: bool
   var recorded: bool
   var phase: Phase
-  // Whether the pass settles a run a restart left, which it then lists.
   var recovering: bool
-  // Ghosts: whether the launching run's launch went out, where Shoal finds
-  // it by its firing; the label's additions; the launches; the additions
-  // counted as an earlier one; and the removals whose result Shoal did not
-  // learn although the label went.
   var sent: bool
   var additions: int
   var launches: int
@@ -57,8 +34,6 @@ module consumptions {
     unknown' = 0,
   }
 
-  // A person adds the label. While the store still keeps the PR taken, the
-  // next pass counts this addition as the earlier one.
   action add = all {
     not(labelled),
     labelled' = true,
@@ -69,7 +44,6 @@ module consumptions {
     sent' = sent, launches' = launches, unknown' = unknown,
   }
 
-  // A person closes or reopens the PR.
   action toggle = all {
     open' = not(open),
     labelled' = labelled, taken' = taken, launching' = launching,
@@ -78,10 +52,7 @@ module consumptions {
     forgiven' = forgiven, unknown' = unknown,
   }
 
-  // `recover_launch`: a pass first settles the run a restart left
-  // launching. Without its launch recorded, nothing went out, and the run
-  // gives the request back. A launch its firing finds keeps the request;
-  // else the launch goes out now, with the same firing, or fails.
+  // Models `recover_launch`.
   action recover(took: bool): bool = all {
     phase == Idle,
     launching,
@@ -97,11 +68,7 @@ module consumptions {
     forgiven' = forgiven, unknown' = unknown,
   }
 
-  // `fire_active_pulls`: once no run launches, a pass lists the open PRs
-  // with the label. A listed PR that cannot be read is not matched, so the
-  // pass leaves it; else a taken one only loses its label, and another
-  // fires. A taken PR the listing leaves out is read (`label_gone`), and
-  // forgotten once the read shows the label gone.
+  // Models `fire_active_pulls`, `taken_requests`, `label_gone`.
   action list(readable: bool): bool = all {
     phase == Idle,
     not(launching),
@@ -118,8 +85,7 @@ module consumptions {
     unknown' = unknown,
   }
 
-  // `record_firing` and `take`: the transaction that records the firing
-  // takes the request and records its run as launching.
+  // Models `record_firing`, `take`.
   action fire = all {
     phase == Firing,
     taken' = true,
@@ -130,9 +96,7 @@ module consumptions {
     launches' = launches, forgiven' = forgiven, unknown' = unknown,
   }
 
-  // `launch_trigger`: the run records its launch, with a new firing,
-  // before it goes out. An error before that, such as a read of the
-  // spaces that fails, ends in a failed run.
+  // Models `launch_trigger`.
   action begin(ok: bool): bool = all {
     phase == Launching,
     recorded' = ok,
@@ -143,7 +107,7 @@ module consumptions {
     unknown' = unknown,
   }
 
-  // `send_launch`: the launch starts a reviewer, or fails.
+  // Models `send_launch`.
   action send(took: bool): bool = all {
     phase == Sending,
     sent' = took,
@@ -154,9 +118,7 @@ module consumptions {
     additions' = additions, forgiven' = forgiven, unknown' = unknown,
   }
 
-  // `settle_launch` and `settle_run`: the transaction that ends the run
-  // gives back the request of one that failed. A pass that recovered the
-  // run lists the PR next.
+  // Models `settle_launch`, `settle_run`.
   action settle = all {
     phase == Kept or phase == GivenBack,
     taken' = (taken and phase == Kept),
@@ -169,9 +131,7 @@ module consumptions {
     launches' = launches, forgiven' = forgiven, unknown' = unknown,
   }
 
-  // `consume` and `remove_label`: the forge removes the label, and Shoal
-  // forgets the PR when it learns so, a `Sent` failure included. A request
-  // with no answer may have removed it all the same.
+  // Models `consume`, `remove_label`.
   action remove(removal: Removal): bool = all {
     phase == Removing,
     labelled' = (labelled and removal == Refused),
@@ -183,8 +143,6 @@ module consumptions {
     launches' = launches, forgiven' = forgiven,
   }
 
-  // The daemon restarts: the pass's step is lost, the store's rows and the
-  // launch that went out stay.
   action crash = all {
     phase != Idle,
     phase' = Idle,
@@ -213,19 +171,13 @@ module consumptions {
     crash,
   }
 
-  // The addition the next pass fires for, or one whose run launches and
-  // has not launched yet.
   val pending = (labelled and not(taken)) or (launching and not(sent))
 
-  // No addition launches twice.
   val oneLaunchPerAddition = launches <= additions
 
-  // Every addition launched, waits to, or was counted as an earlier one.
   val everyAdditionAccounted =
     additions == launches + forgiven + (if (pending) 1 else 0)
 
-  // Only a removal whose result Shoal did not learn counts an addition as
-  // an earlier one.
   val onlyUnknownRemovalsForgive = forgiven <= unknown
 
   val invariants = and {

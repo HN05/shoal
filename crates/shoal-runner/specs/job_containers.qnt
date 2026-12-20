@@ -1,45 +1,20 @@
-// The removal of a CI job's containers, as docs/design/runner.md (Leftover
-// containers) describes it: the job's claim and record come before its
-// containers, a removal records what it deletes before it deletes anything,
-// and the sweep lists the containers before it reads the claims and
-// records. Each action names the code it models: `record_container_job`,
-// `record_created_job_containers`, `finish_job_containers`,
-// `sweep_job_containers`, `unclaimed_container_jobs` and
-// `remove_containers` in `crates/shoal-runner/src/jobs/containers.rs`,
+// The actions model `crates/shoal-runner/src/jobs/containers.rs`,
 // `job_container_removal` and `remove_job_containers` in
 // `crates/shoal-leases/src/containers/jobs.rs`, and the proxy of
 // `crates/shoal-engine-proxy`.
-//
-// One job, with one container that mounts one volume, on the runtime API the
-// job's record names. The store keeps what a crash leaves; a pass's step is
-// lost. The API may stop answering at any time, or a request outlast its
-// limit. forgejo-runner's own cleanup at the job's end deletes the
-// container, then its volume, and may end between the two. The proxy that
-// the job's wrapper serves the runner records what a create makes before it
-// forwards the create. The runner's records and removals of a job's
-// containers run one at a time under a stored claim, each from the record
-// as it stands then, so one pass stands for them all.
 module job_containers {
-  // Where the runner's pass stands for the job's containers.
   type Pass = Idle | Listed | Removing
 
-  // Whether the job is claimed, has ended, and has started its container.
   var claimed: bool
   var ended: bool
   var launched: bool
-  // Whether the store keeps the job's record, and whether the record's
-  // removal names the volume.
   var recorded: bool
   var planned: bool
-  // Whether the runtime keeps the job's labelled container and its volume,
-  // and whether it answers.
   var container: bool
   var volume: bool
   var up: bool
   var pass: Pass
-  // Whether the sweep's listing showed the container.
   var listed: bool
-  // Ghost: a removal deleted the container of a job still running.
   var cutLive: bool
 
   action init = all {
@@ -56,7 +31,6 @@ module job_containers {
     cutLive' = false,
   }
 
-  // The runner claims the job.
   action claim = all {
     not(claimed), not(ended), not(launched),
     claimed' = true,
@@ -65,8 +39,7 @@ module job_containers {
     pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // `record_container_job`: the runner records the job's runtime API
-  // before the launch.
+  // Models `record_container_job`.
   action record = all {
     claimed, not(ended), not(launched), not(recorded),
     recorded' = true,
@@ -76,9 +49,7 @@ module job_containers {
     listed' = listed, cutLive' = cutLive,
   }
 
-  // `record_created_job_containers`: the proxy records what the
-  // container's create makes, its volume included, before it forwards the
-  // create. It waits out a removal, whose claim it takes.
+  // Models `record_created_job_containers`.
   action recordCreate = all {
     pass != Removing, claimed, recorded, not(ended), not(launched),
     planned' = true,
@@ -87,8 +58,6 @@ module job_containers {
     up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // forgejo-runner starts the job's container with its volume, through
-  // the proxy.
   action launch = all {
     claimed, recorded, planned, not(ended), not(launched), up,
     launched' = true,
@@ -99,8 +68,6 @@ module job_containers {
     cutLive' = cutLive,
   }
 
-  // The job's runner ends, or its claim gives up before the launch. A
-  // runner that ends inside its own cleanup leaves its volume behind.
   action end = all {
     claimed, not(ended),
     ended' = true,
@@ -109,8 +76,6 @@ module job_containers {
     pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // forgejo-runner's own cleanup as the job ends deletes its container,
-  // then its volume.
   action runnerDeletesContainer = all {
     container, not(ended), up,
     container' = false,
@@ -127,8 +92,6 @@ module job_containers {
     up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // The ended job's workspace goes, and its claim with it, whatever its
-  // containers' removal did.
   action unclaim = all {
     claimed, ended,
     claimed' = false,
@@ -137,7 +100,6 @@ module job_containers {
     pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // The runtime stops or starts answering.
   action toggle = all {
     up' = not(up),
     claimed' = claimed, ended' = ended, launched' = launched,
@@ -145,9 +107,7 @@ module job_containers {
     volume' = volume, pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // `remove_containers`: the runtime lists the job's container, and the
-  // removal records what it deletes, the volume the container mounts
-  // included, before it deletes anything.
+  // Models `remove_containers`.
   action plan = all {
     up,
     recorded' = true,
@@ -158,15 +118,13 @@ module job_containers {
     cutLive' = cutLive,
   }
 
-  // `finish_job_containers`: the end of a claimed job removes its
-  // containers, as `remove_stopped_job_containers` does once a stop or a
-  // cut-off has ended its runner.
+  // Models `finish_job_containers`, `remove_stopped_job_containers`.
   action finish = all {
     pass == Idle, claimed, ended, recorded,
     plan,
   }
 
-  // `unclaimed_container_jobs`: the sweep lists the containers first.
+  // Models `unclaimed_container_jobs`.
   action sweepList = all {
     pass == Idle, up,
     pass' = Listed,
@@ -176,14 +134,12 @@ module job_containers {
     volume' = volume, up' = up, cutLive' = cutLive,
   }
 
-  // It then reads the claims and records, and removes the containers of a
-  // job it listed or recorded that no claim holds.
+  // Models `sweep_job_containers`.
   action sweepTake = all {
     pass == Listed, not(claimed), recorded or listed,
     plan,
   }
 
-  // Or it leaves the job.
   action sweepLeave = all {
     pass == Listed,
     claimed or not(recorded or listed),
@@ -193,8 +149,7 @@ module job_containers {
     volume' = volume, up' = up, listed' = listed, cutLive' = cutLive,
   }
 
-  // `remove_job_containers` deletes the container, then the volume. Each
-  // delete needs the runtime to answer.
+  // Models `remove_job_containers` in `shoal-leases`.
   action deleteContainer = all {
     pass == Removing, up, container,
     container' = false,
@@ -212,7 +167,7 @@ module job_containers {
     up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // Once both deletes succeeded, the runner forgets the job.
+  // Models `records::forget`.
   action forget = all {
     pass == Removing, not(container), not(planned and volume),
     recorded' = false,
@@ -223,9 +178,6 @@ module job_containers {
     cutLive' = cutLive,
   }
 
-  // A request fails while the runtime does not answer or outlasts its
-  // limit, and the pass's step ends; or the daemon restarts, and the step
-  // is lost. The record stays.
   action stop = all {
     pass != Idle,
     pass' = Idle,
@@ -254,15 +206,11 @@ module job_containers {
     stop,
   }
 
-  // The runtime lists the job's container while it stands, and its record
-  // names the volume once the container went: a removal always finds what
-  // the job left.
   val leftoversFound = and {
     container implies recorded,
     (volume and not(container) and ended) implies (recorded and planned),
   }
 
-  // No removal deletes the container of a job that still runs.
   val noRunningJobCut = not(cutLive)
 
   val invariants = and {
