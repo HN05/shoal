@@ -22,6 +22,12 @@ pub enum CoordinationCommand {
     /// as a review's finding. A review comment's post, such as pr42/post5,
     /// resolves its review thread. --undo reopens either.
     Resolve(crate::cli::args::conversations::ResolveArgs),
+    /// Replace the text of a post you wrote in a thread, issue or PR.
+    ///
+    /// A thread's post, such as t2/post3, keeps its files. An issue's or
+    /// PR's comment, such as pr42/post5, takes --attach too; its
+    /// description changes with shoal pr edit or shoal issue edit.
+    Amend(crate::cli::args::conversations::AmendArgs),
     /// Open, forward or list conversations.
     Thread {
         #[command(subcommand)]

@@ -156,7 +156,7 @@ shoal pr open --label area/cli      # push, then link the branch's open PR or op
 shoal pr edit --title "Fix login" --add-label bug --draft
 shoal send pr12 "Rebased on main"       # comment on PR 12; i12 for an issue
 shoal send pr12 --body-file notes.md --attach shot.png --attach 'demo.mp4#Login flow'
-shoal pr comment --edit 3 --body-file fixed.md  # replace the body of post 3
+shoal amend pr12/post3 --body-file fixed.md  # replace the body of post 3
 shoal send pr12/post5 --body-file why.md  # reply in the thread of review comment post5
 shoal resolve pr12/post5                # resolve that thread; --undo reopens it
 shoal pr react +1 --post 3
@@ -439,17 +439,6 @@ after a broken connection or another 5xx. A 429 is the forge's
 
 ### Comments and review threads
 
-`comment` posts a comment from `--body` or `--body-file`.
-
-`comment --edit POST` replaces the body of a comment, or on a PR of an inline
-comment, by the post number `shoal view` shows for it. It takes `--body` or
-`--body-file`.
-Its `--attach` files are uploaded and shown as a new comment's are, after the
-current body when no new one is given. Before it sends anything, Shoal checks
-that the comment belongs to the item and that the login Shoal acts as wrote it.
-A comment that already has the new body stays unchanged. Watches do not report a
-workspace process's edit back.
-
 `shoal view` numbers an issue's or PR's posts: its body is post 1, and its
 comments and review comments follow in the order they were posted, a review's
 comments when the review was submitted.
@@ -459,6 +448,14 @@ sends only the files. Sent to a review comment's post, such as
 `pr12/post5`, it replies in that comment's review thread, which takes no
 files. Options only a Shoal thread has, such as `--choice`, are refused, and
 so are `--space`, `--all` and `--repo`, which name an alert's recipients.
+
+`shoal amend pr12/post3` replaces the body of a comment or review comment,
+with text or `--body-file`. Its `--attach` files are uploaded and shown as a
+new comment's are, after the current body when no new text is given. Before it
+sends anything, Shoal checks that the comment belongs to the item and that the
+login Shoal acts as wrote it. Post 1, the body, changes with `pr edit` or
+`issue edit` instead. A comment that already has the new body stays unchanged.
+Watches do not report a workspace process's amendment back.
 
 `shoal resolve pr12/post5` resolves the review thread of that post, and
 `--undo` reopens it. Resolving a thread that has no reply asks for

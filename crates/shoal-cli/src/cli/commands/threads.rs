@@ -36,7 +36,7 @@ mod render;
 mod switching;
 
 pub(super) use listing::{list, view};
-pub(in crate::cli) use posting::{Posting, post, post_in_chat};
+pub(in crate::cli) use posting::{Posting, amend, post, post_in_chat};
 pub(in crate::cli) use render::summary;
 pub(super) use switching::{Switch, add, remove, switch};
 

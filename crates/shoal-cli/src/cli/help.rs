@@ -30,6 +30,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "restore",
             "send",
             "resolve",
+            "amend",
             "files",
             "thread",
             "edits",

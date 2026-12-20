@@ -27,7 +27,7 @@ from .types import (
     Done2,
     EditDiff,
     Interrupted,
-    Item,
+    Item2,
     Linked,
     ListedSpace,
     ListingOfLeaseListing,
@@ -99,6 +99,27 @@ def adopt(
         "adopt",
         [_runtime.value("--repo", repo), _runtime.switch("--copy", copy)],
         [path],
+        stdin=stdin,
+    )
+
+
+def amend(
+    post: Text,
+    new_text: Optional[Text] = None,
+    *,
+    body_file: Optional[PathArg] = None,
+    attach: Optional[List[Text]] = None,
+    space: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Conversed:
+    return _runtime.call(
+        "amend",
+        [
+            _runtime.value("--body-file", body_file),
+            _runtime.value("--attach", attach),
+            _runtime.value("--space", space),
+        ],
+        [post, new_text],
         stdin=stdin,
     )
 
@@ -350,7 +371,7 @@ def inbox(
     repo: Optional[Text] = None,
     print: bool = False,
     stdin: Optional[Union[str, bytes]] = None,
-) -> List[Item]:
+) -> List[Item2]:
     return _runtime.call(
         "inbox",
         [_runtime.value("--repo", repo), _runtime.switch("--print", print)],

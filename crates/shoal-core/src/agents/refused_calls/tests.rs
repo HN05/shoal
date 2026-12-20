@@ -9,7 +9,7 @@ fn a_shoal_command_in_a_pipe_a_list_or_a_loop_combines_shoal() {
         "cargo fmt --all && shoal pr open --label type/bug",
         "git push; shoal ready",
         "while shoal watch pr --timeout 60; do :; done",
-        "shoal pr comment --body \"$(cat notes.md)\"",
+        "shoal send pr42 \"$(cat notes.md)\"",
         "printf '%s' \"$(shoal list)\"",
         "echo \"`shoal list`\" | jq .",
         "cat <<EOF\n$(shoal list)\nEOF",

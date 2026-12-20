@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Literal, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
-from .types import ConfigCheck, ConfigEdit, ConfigInstalled, Entry, Reference, Reloaded
+from .types import ConfigCheck, ConfigEdit, ConfigInstalled, Entry, Reference2, Reloaded
 
 
 def check(
@@ -24,7 +24,7 @@ def install(
     return _runtime.call("config install", [], [name], stdin=stdin)
 
 
-def reference(*, stdin: Optional[Union[str, bytes]] = None) -> Reference:
+def reference(*, stdin: Optional[Union[str, bytes]] = None) -> Reference2:
     return _runtime.call("config reference", [], stdin=stdin)
 
 

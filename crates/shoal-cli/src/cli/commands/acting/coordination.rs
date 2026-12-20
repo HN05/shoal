@@ -48,6 +48,7 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
         // Edits and alerts are the caller's own or picked by number, and a
         // conversation by its selector.
         CoordinationCommand::Resolve(_)
+        | CoordinationCommand::Amend(_)
         | CoordinationCommand::Edits(EditsArgs {
             command: None | Some(EditCommand::Claim(_) | EditCommand::Unclaim(_)),
             ..

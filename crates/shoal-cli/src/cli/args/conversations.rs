@@ -4,8 +4,11 @@ use shoal_selectors::{
     Conversation, Kind, Position, PostItem, RepositoryItem, Selector, SpaceItem,
 };
 
+use std::path::PathBuf;
+
 use crate::cli::args::{
-    ConfirmationArgs, items::NamedItem, space_arg::SpaceArg, threads::OutcomeData,
+    ConfirmationArgs, changes::AttachArgs, items::NamedItem, space_arg::SpaceArg,
+    threads::OutcomeData,
 };
 use crate::forge::items::{
     link::LinkKind,
@@ -115,6 +118,26 @@ pub struct ResolveArgs {
     pub undo: bool,
     #[command(flatten)]
     pub confirmation: ConfirmationArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct AmendArgs {
+    /// Post you wrote, such as s3/t2/post3 or t2/post3 in a thread of
+    /// your own space, or an issue's or PR's comment, such as i42/post2.
+    #[arg(value_parser = conversation_arg)]
+    pub post: ConversationArg,
+    /// The post's new text, such as "Use port 8081".
+    #[arg(id = "new_text", value_name = "TEXT")]
+    pub text: Option<String>,
+    /// Read the new text from a file.
+    #[arg(long, value_name = "PATH", conflicts_with = "new_text")]
+    pub body_file: Option<PathBuf>,
+    #[command(flatten)]
+    pub files: AttachArgs,
+    /// Space, a workspace or chat, whose repository an issue's or PR's
+    /// selector names; defaults to your own.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceArg>,
 }
 
 #[cfg(test)]

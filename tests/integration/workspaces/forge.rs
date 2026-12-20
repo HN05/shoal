@@ -1229,10 +1229,7 @@ fn invalid_item_actions_fail_before_a_picker_asks_for_their_space() {
         fixture.root.path().join("bin/fzf"),
         format!("#!/bin/sh\ntouch '{}'\n", picked.display()),
     );
-    for args in [
-        &["issue", "comment", "--body", " "][..],
-        &["pr", "comment", "--body", " "][..],
-    ] {
+    for args in [&["send", "i1", " "][..], &["send", "pr1", " "][..]] {
         let mut command = fixture.command();
         command.current_dir(fixture.root.path()).args(args);
         let (output, transcript) = fixture.interactive_command(&mut command, "");

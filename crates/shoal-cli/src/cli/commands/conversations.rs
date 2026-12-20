@@ -133,7 +133,7 @@ pub(super) async fn comment<C: Prints<Item>>(
                 ItemKind::Issue => "Commented on issue",
                 ItemKind::Pr => "Commented on PR",
             };
-            let (action, outcome) = super::items::content::comment(body, files, None, commented)?;
+            let (action, outcome) = super::items::content::comment(body, files, commented)?;
             let selector = item_selector(ctx, &item, None).await?;
             super::items::act(ctx, selector, kind, action, outcome).await
         }
@@ -170,6 +170,10 @@ fn named(item: &NamedItem) -> String {
     item.selector()
         .map_or_else(|| item.input.to_string(), |selector| selector.to_string())
 }
+
+mod amending;
+
+pub(super) use amending::amend;
 
 #[cfg(test)]
 mod tests;

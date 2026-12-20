@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Literal, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
-from .types import IssueEdited, Item2, ItemOpened
+from .types import IssueEdited, Item, ItemOpened
 
 
 def close(
@@ -13,36 +13,10 @@ def close(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "issue close",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
-        [item],
-        stdin=stdin,
-    )
-
-
-def comment(
-    item: Optional[Text] = None,
-    *,
-    space: Optional[Text] = None,
-    repo: Optional[Text] = None,
-    body: Optional[Text] = None,
-    body_file: Optional[PathArg] = None,
-    attach: Optional[List[Text]] = None,
-    edit: Optional[int] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
-    return _runtime.call(
-        "issue comment",
-        [
-            _runtime.value("--space", space),
-            _runtime.value("--repo", repo),
-            _runtime.value("--body", body),
-            _runtime.value("--body-file", body_file),
-            _runtime.value("--attach", attach),
-            _runtime.value("--edit", edit),
-        ],
         [item],
         stdin=stdin,
     )
@@ -103,7 +77,7 @@ def ls(
     author: Optional[Text] = None,
     limit: Optional[int] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> List[Item2]:
+) -> List[Item]:
     return _runtime.call(
         "issue ls",
         [
@@ -162,7 +136,7 @@ def react(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "issue react",
         [
@@ -182,7 +156,7 @@ def reopen(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "issue reopen",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],

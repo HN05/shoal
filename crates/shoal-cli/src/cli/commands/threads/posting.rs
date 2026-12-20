@@ -82,6 +82,22 @@ pub(in crate::cli) async fn post<C: Prints<Thread>>(
     print_reply(ctx, &replied, after).await
 }
 
+/// Replace the text of the post `post` of the thread `thread`, which you
+/// wrote.
+pub(in crate::cli) async fn amend<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    thread: ThreadNumber,
+    post: u32,
+    text: String,
+) -> Result<i32> {
+    let from = super::acting_space(ctx).await?;
+    let written_in = WrittenIn::Here(ui::current_directory()?);
+    let amended = threads::amend(&ctx.paths, thread, post, text, from, written_in).await?;
+    let message = format!("Amended {}/post{post}.", amended.number.thread());
+    ctx.emit(&message, amended)?;
+    Ok(0)
+}
+
 fn new_post(posting: Posting) -> Result<NewPost> {
     let Posting {
         text,

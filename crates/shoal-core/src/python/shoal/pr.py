@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Literal, Optional, Tuple, Union
 from ._runtime import PathArg, Text
 from . import _runtime
-from .types import Item2, ItemOpened, Reverted, Reviewer
+from .types import Item, ItemOpened, Reverted, Reviewer
 
 
 def close(
@@ -13,36 +13,10 @@ def close(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "pr close",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
-        [item],
-        stdin=stdin,
-    )
-
-
-def comment(
-    item: Optional[Text] = None,
-    *,
-    space: Optional[Text] = None,
-    repo: Optional[Text] = None,
-    body: Optional[Text] = None,
-    body_file: Optional[PathArg] = None,
-    attach: Optional[List[Text]] = None,
-    edit: Optional[int] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
-    return _runtime.call(
-        "pr comment",
-        [
-            _runtime.value("--space", space),
-            _runtime.value("--repo", repo),
-            _runtime.value("--body", body),
-            _runtime.value("--body-file", body_file),
-            _runtime.value("--attach", attach),
-            _runtime.value("--edit", edit),
-        ],
         [item],
         stdin=stdin,
     )
@@ -69,7 +43,7 @@ def edit(
     draft: bool = False,
     no_draft: bool = False,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "pr edit",
         [
@@ -105,7 +79,7 @@ def ls(
     author: Optional[Text] = None,
     limit: Optional[int] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> List[Item2]:
+) -> List[Item]:
     return _runtime.call(
         "pr ls",
         [
@@ -166,7 +140,7 @@ def react(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "pr react",
         [
@@ -186,7 +160,7 @@ def reopen(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "pr reopen",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
@@ -241,7 +215,7 @@ def review(
     old_line: Optional[List[Tuple[Text, Text]]] = None,
     comments_file: Optional[PathArg] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "pr review",
         [
@@ -283,7 +257,7 @@ def update(
     repo: Optional[Text] = None,
     method: Optional[Literal["merge", "rebase"]] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Item2:
+) -> Item:
     return _runtime.call(
         "pr update",
         [

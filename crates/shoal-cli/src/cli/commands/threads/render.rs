@@ -174,6 +174,10 @@ pub(super) fn post_lines(
         (None, None) => format!("#{number} {author}, participating"),
         (None, Some(_)) => format!("#{number} {author}"),
     };
+    let heading = match post.amended_at {
+        Some(_) => format!("{heading}, amended"),
+        None => heading,
+    };
     let mut lines = vec![format!("  {}", palette.paint(Style::Muted, heading))];
     let text = post.rendered_text();
     lines.extend((text.lines()).map(|line| format!("    {line}").trim_end().to_owned()));

@@ -10,6 +10,7 @@ shoal send <thread> "<text>" [--ui FILE | --choice C... [--recommend C --reason 
 shoal send <thread> --body-file F    # The text from a file
 shoal send <thread> --action ID [--value KEY=VALUE]...  # Answer the other side's surface
 shoal send <thread> --in-chat        # The turn's final message in the chat is the post
+shoal amend <thread>/post<N> "<text>"  # Replace the text of a post you wrote
 shoal thread forward <thread> [--space S] [--note "<text>"] [--unlink]
 shoal thread invite <thread> <space>... [--note "<text>"]
 shoal resolve <thread> <outcome> [--of <thread> | --reason R]
@@ -75,6 +76,14 @@ A post's text is Markdown, up to 8 KiB, and may span lines. `--body-file` reads 
 file. `--attach` sends files with the post, as an alert sends them. A thread
 can hold about 56 KiB, what one response carries. A post that would make it
 longer is refused: open a new thread to go on.
+
+### Amend a post
+
+`shoal amend t2/post3 "<text>"` replaces the text of a post you wrote, with
+text or `--body-file`. The post keeps its number, files, code and edits, and
+`shoal view` marks it amended. The other side sees the new text where it next
+reads the thread; Shoal sends no alert for it. A post of another party, or of
+Shoal, is refused.
 
 ### Sides
 

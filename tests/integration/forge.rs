@@ -936,7 +936,7 @@ fn a_chat_opens_issues_and_acts_on_its_linked_items() {
     assert_eq!(links["issues"][0]["url"], json!(url), "{chats}");
     assert_eq!(links["opened"], json!([]), "{chats}");
     fixture.requests();
-    in_chat(&["issue", "comment", "--body", "Seen"]);
+    in_chat(&["send", "i40", "Seen"]);
     let posted: Vec<_> = fixture
         .requests()
         .into_iter()
@@ -966,10 +966,8 @@ fn a_chat_reading_a_workspaces_worktree_acts_as_itself_with_repo() {
     for (name, value) in env.as_object().unwrap() {
         command.env(name, value.as_str().unwrap());
     }
-    let comment = [
-        "--json", "issue", "comment", "40", "--body", "Seen", "--repo",
-    ];
-    let output = fixture.output(command.args(comment).arg(&fixture.web));
+    let url = format!("{}/issues/40", fixture.web);
+    let output = fixture.output(command.args(["--json", "send", &url, "Seen"]));
     assert!(output.status.success(), "{}", printed(&output));
     agent.kill().unwrap();
     agent.wait().unwrap();
@@ -1632,7 +1630,8 @@ fn changes_in_another_repository_are_the_users_alone() {
             "user": {"login": "me"}}},
     }));
     let url = fixture.web.replace("team/project", "team/tool") + "/issues/5";
-    let comment = ["issue", "comment", url.as_str(), "--body", "Same"];
+    let comment = ["send", url.as_str(), "Same"];
+    let close = ["issue", "close", url.as_str()];
     let output = fixture.run(
         &[
             &["run", "--workspace", &fixture.id("topic"), "--"][..],
@@ -1646,13 +1645,13 @@ fn changes_in_another_repository_are_the_users_alone() {
     assert!(fixture.requests().is_empty());
     let mut outside = fixture.command();
     outside.current_dir(fixture.root.path());
-    let pinned = fixture.output(outside.args(comment).args(["--repo", "repo"]));
+    let pinned = fixture.output(outside.args(close).args(["--repo", "repo"]));
     assert!(!pinned.status.success(), "{}", printed(&pinned));
     let local = repository_with(fixture.root.path(), "local", &[("tracked", "local\n")]);
     fixture.ok(&["repo", "add", local.to_str().unwrap()]);
     let mut outside = fixture.command();
     outside.current_dir(fixture.root.path());
-    let pinned = fixture.output(outside.args(comment).args(["--repo", "local"]));
+    let pinned = fixture.output(outside.args(close).args(["--repo", "local"]));
     let refused = String::from_utf8_lossy(&pinned.stderr);
     assert!(refused.contains("no origin"), "{}", printed(&pinned));
     assert!(fixture.requests().is_empty());
@@ -1806,14 +1805,8 @@ fn comment_edits_change_only_the_logins_own_comments_and_are_not_reported_back()
     fs::write(&note, "Fixed").unwrap();
     let edit = |comment: &str| {
         let body = note.to_str().unwrap();
-        let args = [
-            "issue",
-            "comment",
-            "--space",
-            &fixture.id("topic"),
-            "--edit",
-            comment,
-        ];
+        let post = format!("i8/post{comment}");
+        let args = ["amend", &post, "--space", &fixture.id("topic")];
         fixture.run(&[&args[..], &["--body-file", body]].concat())
     };
     let edited = edit("3");
@@ -1868,14 +1861,10 @@ fn github_comment_edits_reach_inline_comments() {
         "PATCH repos/team/project/pulls/comments/5": {"body": {"id": 5, "body": "Why?"}},
     }));
     let edited = fixture.ok(&[
-        "pr",
-        "comment",
+        "amend",
+        "pr8/post2",
         "--space",
         &fixture.id("topic"),
-        "8",
-        "--edit",
-        "2",
-        "--body",
         "Why?",
     ]);
     assert_eq!(edited["number"], 8, "{edited}");
@@ -1908,8 +1897,8 @@ fn forgejo_comment_edits_attach_files_to_the_comment() {
     }));
     let edit = |body: &[&str]| {
         let space = fixture.id("topic");
-        let args = ["issue", "comment", "8", "--space", &space, "--edit", "2"];
-        fixture.ok(&[&args[..], &["--attach", &image], body].concat());
+        let args = ["amend", "i8/post2", "--space", &space, "--attach", &image];
+        fixture.ok(&[&args[..], body].concat());
     };
     edit(&["--body-file", &note]);
     edit(&[]);
@@ -1946,8 +1935,7 @@ fn github_comment_edits_attach_files_uploaded_to_the_repository() {
         "PATCH repos/team/project/issues/comments/4": {"body": {"id": 4}},
     }));
     let space = fixture.id("topic");
-    let args = ["issue", "comment", "8", "--space", &space, "--edit", "2"];
-    fixture.ok(&[&args[..], &["--attach", &image]].concat());
+    fixture.ok(&["amend", "i8/post2", "--space", &space, "--attach", &image]);
     let writes = writes(&fixture);
     assert_eq!(
         writes,
@@ -1989,12 +1977,9 @@ fn github_comments_embed_files_uploaded_to_the_repository() {
         "POST repos/team/project/issues/8/comments": {"body": {"id": 1}},
     }));
     let video_arg = format!("{video}#Ignored for videos");
-    fixture.ok(&[
-        "pr",
-        "comment",
-        "8",
-        "--space",
-        &fixture.id("topic"),
+    fixture.ok_in_topic(&[
+        "send",
+        "pr8",
         "--body-file",
         &note,
         "--attach",
@@ -2020,15 +2005,7 @@ fn github_comments_embed_files_uploaded_to_the_repository() {
 
     let text = fixture.root.path().join("notes.txt");
     fs::write(&text, "").unwrap();
-    let refused = fixture.run(&[
-        "pr",
-        "comment",
-        "8",
-        "--space",
-        &fixture.id("topic"),
-        "--attach",
-        text.to_str().unwrap(),
-    ]);
+    let refused = fixture.run_in_topic(&["send", "pr8", "--attach", text.to_str().unwrap()]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(fixture.requests().is_empty());
 
@@ -2044,15 +2021,7 @@ fn github_comments_embed_files_uploaded_to_the_repository() {
         ])
         .arg(&deleted)
         .arg(support::shoal_binary())
-        .args([
-            "pr",
-            "comment",
-            "8",
-            "--space",
-            &fixture.id("topic"),
-            "--body",
-            "Done",
-        ])
+        .args(["send", &format!("{}/pull/8", fixture.web), "Done"])
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
@@ -2081,15 +2050,7 @@ fn gitlab_uploads_send_a_form_as_the_agent() {
         format!("POST {project}/uploads"): {"status": 201, "body": {"url": "/uploads/1/login.png"}},
         format!("POST {project}/merge_requests/8/notes"): {"status": 201, "body": {"id": 5}},
     }));
-    fixture.ok(&[
-        "pr",
-        "comment",
-        "8",
-        "--space",
-        &fixture.id("topic"),
-        "--attach",
-        &image,
-    ]);
+    scoped(&fixture, &["send", "pr8", "--attach", &image]);
     let sent: Vec<_> = fixture
         .requests()
         .into_iter()
@@ -2144,12 +2105,9 @@ fn forgejo_attaches_files_to_the_comment_or_item_that_shows_them() {
             {"status": 201, "body": {"browser_download_url": url(4)}},
         "PATCH repos/team/project/issues/40": {"body": {}},
     }));
-    fixture.ok(&[
-        "pr",
-        "comment",
-        "8",
-        "--space",
-        &fixture.id("topic"),
+    fixture.ok_in_topic(&[
+        "send",
+        "pr8",
         "--body-file",
         &note,
         "--attach",
@@ -2267,17 +2225,7 @@ fn forgejo_sends_a_comments_files_again_while_the_forge_is_busy() {
         // update is safe to repeat.
         format!("PATCH {comments}"): [{"status": 502, "body": "bad gateway"}, {"body": {}}],
     }));
-    fixture.ok(&[
-        "pr",
-        "comment",
-        "8",
-        "--space",
-        &fixture.id("topic"),
-        "--body",
-        "Seen",
-        "--attach",
-        &image,
-    ]);
+    fixture.ok_in_topic(&["send", "pr8", "Seen", "--attach", &image]);
     let sent: Vec<_> = fixture
         .requests()
         .into_iter()
@@ -2313,11 +2261,10 @@ fn forgejo_refuses_files_its_settings_refuse_before_posting() {
     ] {
         fixture.respond(json!({"GET settings/attachment": settings}));
         for args in [
-            &["pr", "comment", "8", "--body", "Seen"][..],
+            &["send", "pr8", "Seen"][..],
             &["issue", "open", "--title", "Flaky"],
         ] {
-            let refused =
-                fixture.run(&[args, &["--space", &fixture.id("topic"), "--attach", file]].concat());
+            let refused = fixture.run_in_topic(&[args, &["--attach", file]].concat());
             assert!(
                 String::from_utf8_lossy(&refused.stderr).contains(refusal),
                 "{}",
@@ -2483,14 +2430,7 @@ fn watches_do_not_report_the_agents_own_comments_back() {
     let note = fixture.root.path().join("note.md");
     fs::write(&note, "comment 2").unwrap();
     let body = note.to_str().unwrap();
-    fixture.ok(&[
-        "issue",
-        "comment",
-        "--space",
-        &fixture.id("topic"),
-        "--body-file",
-        body,
-    ]);
+    scoped(&fixture, &["send", "i8", "--body-file", body]);
     let [_, image, _] = attachment_files(&fixture);
     fixture.respond(json!({
         "GET settings/attachment": attachment_settings(true, "", 1),
@@ -2499,14 +2439,7 @@ fn watches_do_not_report_the_agents_own_comments_back() {
         "POST repos/team/project/issues/comments/3/assets?name=login.png":
             {"status": 422, "body": {"message": "refused"}},
     }));
-    let failed = fixture.run(&[
-        "issue",
-        "comment",
-        "--space",
-        &fixture.id("topic"),
-        "--attach",
-        &image,
-    ]);
+    let failed = scoped_output(&fixture, &["send", "i8", "--attach", &image]);
     let stderr = String::from_utf8_lossy(&failed.stderr);
     assert!(!failed.status.success(), "{stderr}");
     fixture.respond(json!({
@@ -2744,11 +2677,11 @@ fn a_pr_from_another_branch_of_the_worktree_is_assigned_and_watched() {
 }
 
 #[test]
-fn the_current_pr_selects_the_linked_pull_for_comments_and_space_lookup() {
+fn the_current_pr_selects_the_linked_pull_for_actions_and_space_lookup() {
     let fixture = Fixture::new(Forge::GitHub, "");
     fixture.respond(json!({
         "GET repos/team/project/pulls/8": {"body": pull(8, "open", "Fix", &[])},
-        "POST repos/team/project/issues/8/comments": {"body": {"id": 1}},
+        "PATCH repos/team/project/pulls/8": {"body": pull(8, "closed", "Fix", &[])},
     }));
     for args in [
         &["review", "request", "--pr", "pr."][..],
@@ -2767,14 +2700,14 @@ fn the_current_pr_selects_the_linked_pull_for_comments_and_space_lookup() {
 
     let topic = fixture.id("topic");
     fixture.ok(&["link", "pr8", "assigned", "--space", &topic]);
-    let commented = fixture.ok_in_topic(&["pr", "comment", "pr.", "--body", "Looks good"]);
+    let closed = fixture.ok_in_topic(&["pr", "close", "pr."]);
     assert_eq!(
-        commented["url"], "https://github.com/team/project/pull/8",
-        "{commented}"
+        closed["url"], "https://github.com/team/project/pull/8",
+        "{closed}"
     );
     assert_eq!(
         writes(&fixture),
-        [json!(["POST repos/team/project/issues/8/comments", {"body": "Looks good"}])]
+        [json!(["PATCH repos/team/project/pulls/8", {"state": "closed"}])]
     );
     let renamed = fixture.ok_in_topic(&["set", "--pr", "pr.", "--name", "reviewed"]);
     assert_eq!(renamed["id"], topic, "{renamed}");
@@ -2822,15 +2755,7 @@ fn pr_and_issue_commands_act_on_linked_or_named_items() {
 
     let note = fixture.root.path().join("note.md");
     fs::write(&note, "Seen twice\n").unwrap();
-    let commented = fixture.ok(&[
-        "issue",
-        "comment",
-        "3",
-        "--space",
-        &fixture.id("topic"),
-        "--body-file",
-        note.to_str().unwrap(),
-    ]);
+    let commented = fixture.ok_in_topic(&["send", "i3", "--body-file", note.to_str().unwrap()]);
     assert_eq!(commented["url"], "https://github.com/team/project/issues/3");
     assert_eq!(
         writes(&fixture),
@@ -5393,8 +5318,15 @@ fn ci_run_views_read_every_page_of_jobs_and_tell_apart_jobs_of_one_name() {
 }
 
 fn scoped(fixture: &Fixture, args: &[&str]) -> Value {
+    let output = scoped_output(fixture, args);
+    assert!(output.status.success(), "{args:?}: {}", printed(&output));
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// What `args` gives as the topic's agent, which acts as its space.
+fn scoped_output(fixture: &Fixture, args: &[&str]) -> Output {
     let shoal = support::shoal_binary();
-    let output = fixture.run(
+    fixture.run(
         &[
             &[
                 "run",
@@ -5407,9 +5339,7 @@ fn scoped(fixture: &Fixture, args: &[&str]) -> Value {
             args,
         ]
         .concat(),
-    );
-    assert!(output.status.success(), "{args:?}: {}", printed(&output));
-    serde_json::from_slice(&output.stdout).unwrap()
+    )
 }
 
 /// The daemon's background poll, which only reads, runs whenever its pass
@@ -6297,7 +6227,7 @@ fn checkout_comment(config: &str) -> (std::process::Output, Vec<Value>) {
     let output = fixture
         .command()
         .current_dir(&fixture.repo)
-        .args(["--json", "issue", "comment", "40", "--body", "Seen"])
+        .args(["--json", "send", "i40", "Seen"])
         .output()
         .unwrap();
     let posts = (fixture.requests().into_iter())
@@ -6355,7 +6285,7 @@ fn item_commands_act_from_a_registered_checkout() {
             .unwrap()
     };
 
-    let commented = in_checkout(&["--json", "issue", "comment", "40", "--body", "Seen"]);
+    let commented = in_checkout(&["--json", "send", "i40", "Seen"]);
     assert!(commented.status.success(), "{}", printed(&commented));
     assert_eq!(
         writes(&fixture),
@@ -6430,7 +6360,8 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
         serde_json::from_slice::<Value>(&output.stdout).unwrap()
     };
 
-    read(&["issue", "comment", "40", "--body", "Seen", "--repo", "repo"]);
+    let url = format!("{}/issues/40", fixture.web);
+    read(&["send", &url, "Seen"]);
     assert_eq!(
         writes(&fixture),
         [json!(["POST repos/team/project/issues/40/comments", {"body": "Seen"}])]
@@ -6439,7 +6370,6 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
     assert_eq!(listed[0]["url"], format!("{}/issues/40", fixture.web));
     let labels = read(&["label", "ls", "--repo", "repo"]);
     assert_eq!(labels[0]["name"], "bug", "{labels}");
-    let url = format!("{}/issues/40", fixture.web);
     let viewed = read(&["view", &url, "--no-comments"]);
     assert_eq!(viewed[0]["title"], "Flaky", "{viewed}");
     fixture.requests();
@@ -6473,10 +6403,8 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
     let listed = scoped(&fixture, &["issue", "ls", "flaky", "--repo", "repo"]);
     assert_eq!(listed[0]["url"], format!("{}/issues/40", fixture.web));
 
-    read(&[
-        "issue", "comment", "40", "--body", "Seen", "--repo", "./repo",
-    ]);
-    assert_eq!(writes(&fixture).len(), 1);
+    let listed = read(&["issue", "ls", "flaky", "--repo", "./repo"]);
+    assert_eq!(listed[0]["url"], url, "{listed}");
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap(), "--name", "repo"]);
     refused(&["issue", "close", "40", "--repo", "repo"]);

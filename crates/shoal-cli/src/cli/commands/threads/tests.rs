@@ -108,14 +108,18 @@ fn a_reply_wait_names_the_thread_by_the_first_space_that_numbers_it() {
     assert_eq!((space.to_string(), item), ("w2".to_owned(), 2));
 }
 
-#[test]
-fn an_invitation_names_the_parties_it_invited() {
+fn question() -> shoal_protocol::threads::Thread {
     let thread = serde_json::json!({
         "id": 1, "space_number": 1, "item": 1, "space_id": "w1", "space": "cache",
         "kind": "question", "name": "Which database?", "opener": "user",
         "holder": {"kind": "space", "id": "w1"}, "created_at": 0, "posts": [],
     });
-    let thread: shoal_protocol::threads::Thread = serde_json::from_value(thread).unwrap();
+    serde_json::from_value(thread).unwrap()
+}
+
+#[test]
+fn an_invitation_names_the_parties_it_invited() {
+    let thread = question();
     let post = serde_json::json!({
         "id": 2, "number": 2, "created_at": 0, "sender": "user", "text": "You own the API",
         "invited": [{"kind": "space", "id": "w2", "name": "api", "number": 2}, {"kind": "user"}],
@@ -128,6 +132,20 @@ fn an_invitation_names_the_parties_it_invited() {
             "  #2 the user invited s2 api, the user",
             "    You own the API"
         ]
+    );
+}
+
+#[test]
+fn an_amended_post_says_so_in_its_heading() {
+    let post = serde_json::json!({
+        "id": 2, "number": 2, "created_at": 0, "amended_at": 60, "sender": "user",
+        "side": "opener", "text": "Use 8081",
+    });
+    let post: shoal_protocol::threads::Post = serde_json::from_value(post).unwrap();
+    let palette = crate::cli::output::Palette::stdout(true);
+    assert_eq!(
+        render::post_lines(&question(), 2, &post, palette)[0],
+        "  #2 the user, amended"
     );
 }
 

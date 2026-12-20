@@ -587,6 +587,7 @@ shoal pr open [--title T] [--body-file F] [--label L] [--draft]
 shoal pr edit --title T --add-label L --no-draft
 shoal send pr<N> --body-file F [--attach FILE]  # Comment on the PR; i<N> for an issue
 shoal send pr<N>/post<M> --body-file F  # Reply in that review comment's thread
+shoal amend pr<N>/post<M> --body-file F [--attach FILE]  # Replace a comment you wrote
 shoal resolve pr<N>/post<M>             # The review thread of that comment; --undo reopens it
 shoal pr react +1 [--post <post>] [--remove]
 shoal pr review [<number>] --comment --body-file F --line PATH:LINE 'text'
@@ -601,7 +602,7 @@ shoal label rm NAME --yes
 
 These commands act on the linked item, or on the number or URL given. Shoal
 acts as the agent account and records each change it makes. `issue` has the
-same `edit`, `comment` and `close` commands as `pr`.
+same `edit` and `close` commands as `pr`.
 
 `pr open` pushes the branch, then links the branch's open PR or opens one. The
 first assigned issue gives the default title. Without a body, the PR gets a
@@ -627,8 +628,8 @@ Run the command again for a fresh plan.
 
 `pr edit` also takes `--body-file`, `--add-reviewer`, `--add-assignee`,
 `--milestone` and `--draft`; `shoal pr reviewers` lists who can review.
-`pr comment --edit <post>` changes a comment the agent wrote, and
-`pr close` closes the PR. `open`, `edit`, `comment --edit` and `send` take
+`shoal amend pr<N>/post<M> "<text>"` replaces a comment the agent wrote,
+and `pr close` closes the PR. `open`, `edit`, `amend` and `send` take
 `--attach FILE`.
 The body shows an image or video where it references the file as
 `![alt](FILE)`, and links any other file there.
@@ -1060,6 +1061,7 @@ shoal send <thread> "<text>" [--choice A --choice B --recommend A --reason R | -
   [--attach FILE] [--code PATH[:FIRST-LAST]] [--edits 12,14] [--body-file F] [--wait]
 shoal send <thread> --action <ID> [--value KEY=VALUE]  # Answer the other side's surface
 shoal send <thread> --in-chat        # Your turn's final message is the post
+shoal amend <thread>/post<N> "<text>"  # Replace a post you wrote; --body-file F
 shoal thread forward <thread> [--space <space>] [--note "<text>"] [--unlink]
 shoal thread invite <thread> <space>... [--note "<text>"]  # 0 for the user
 shoal resolve <thread> answered   # A request: done; any: duplicate --of, withdrawn --reason
@@ -1685,7 +1687,7 @@ import shoal
 
 for run in shoal.ci.ls(pr=12):
     print(run.url, run.state)
-shoal.issue.comment(42, body="Fixed in pr51")
+shoal.send("i42", "Fixed in pr51")
 ```
 
 Each command is a function at its path. Its positional arguments stay

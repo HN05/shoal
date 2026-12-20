@@ -2735,7 +2735,7 @@ class IssueSpecification:
 
 
 @dataclass(frozen=True)
-class Item2:
+class Item:
     kind: ItemKind
     number: int
     url: ItemRef
@@ -2745,6 +2745,125 @@ class Item2:
     assignees: List[str]
     milestone: Optional[str]
     pr: Optional[PrSummary] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class Item2Approval:
+    kind: Literal["approval"]
+    request: ApprovalRequest
+
+
+@dataclass(frozen=True)
+class Item2Asleep:
+    kind: Literal["asleep"]
+    workspace: Space
+
+
+@dataclass(frozen=True)
+class Item2Blocked:
+    kind: Literal["blocked"]
+    workspace: Space
+
+
+@dataclass(frozen=True)
+class Item2ChatAsleep:
+    kind: Literal["chat_asleep"]
+    chat: Space2
+
+
+@dataclass(frozen=True)
+class Item2ChatBlocked:
+    kind: Literal["chat_blocked"]
+    chat: Space2
+
+
+@dataclass(frozen=True)
+class Item2ChatDone:
+    kind: Literal["chat_done"]
+    chat: Space2
+
+
+@dataclass(frozen=True)
+class Item2ChatNeedsInput:
+    kind: Literal["chat_needs_input"]
+    chat: Space2
+
+
+@dataclass(frozen=True)
+class Item2ChatReady:
+    kind: Literal["chat_ready"]
+    chat: Space2
+    mark: ReviewMark
+
+
+@dataclass(frozen=True)
+class Item2Cleanup:
+    kind: Literal["cleanup"]
+    error: str
+
+
+@dataclass(frozen=True)
+class Item2Demo:
+    kind: Literal["demo"]
+    demo: Running2
+
+
+@dataclass(frozen=True)
+class Item2Disk:
+    kind: Literal["disk"]
+    message: str
+
+
+@dataclass(frozen=True)
+class Item2Elsewhere:
+    kind: Literal["elsewhere"]
+    space: Listed
+    need: Need
+
+
+@dataclass(frozen=True)
+class Item2Failed:
+    kind: Literal["failed"]
+    workspace: Space
+
+
+@dataclass(frozen=True)
+class Item2NeedsInput:
+    kind: Literal["needs_input"]
+    workspace: Space
+
+
+@dataclass(frozen=True)
+class Item2Ready:
+    kind: Literal["ready"]
+    workspace: Space
+    mark: ReviewMark
+
+
+@dataclass(frozen=True)
+class Item2StartFailed:
+    kind: Literal["start_failed"]
+    entry: QueueEntry
+    space: SpaceId
+    number: SpaceNumber
+
+
+@dataclass(frozen=True)
+class Item2SyncFailed:
+    kind: Literal["sync_failed"]
+    sync: CheckoutSync
+
+
+@dataclass(frozen=True)
+class Item2Thread:
+    kind: Literal["thread"]
+    thread: Thread
+
+
+@dataclass(frozen=True)
+class Item2Untracked:
+    kind: Literal["untracked"]
+    worktree: UntrackedWorktree
 
 
 @dataclass(frozen=True)
@@ -2761,80 +2880,6 @@ class ItemActivityUpdate:
 
 
 @dataclass(frozen=True)
-class ItemApproval:
-    kind: Literal["approval"]
-    request: ApprovalRequest
-
-
-@dataclass(frozen=True)
-class ItemAsleep:
-    kind: Literal["asleep"]
-    workspace: Space
-
-
-@dataclass(frozen=True)
-class ItemBlocked:
-    kind: Literal["blocked"]
-    workspace: Space
-
-
-@dataclass(frozen=True)
-class ItemChatAsleep:
-    kind: Literal["chat_asleep"]
-    chat: Space2
-
-
-@dataclass(frozen=True)
-class ItemChatBlocked:
-    kind: Literal["chat_blocked"]
-    chat: Space2
-
-
-@dataclass(frozen=True)
-class ItemChatDone:
-    kind: Literal["chat_done"]
-    chat: Space2
-
-
-@dataclass(frozen=True)
-class ItemChatNeedsInput:
-    kind: Literal["chat_needs_input"]
-    chat: Space2
-
-
-@dataclass(frozen=True)
-class ItemChatReady:
-    kind: Literal["chat_ready"]
-    chat: Space2
-    mark: ReviewMark
-
-
-@dataclass(frozen=True)
-class ItemCleanup:
-    kind: Literal["cleanup"]
-    error: str
-
-
-@dataclass(frozen=True)
-class ItemDemo:
-    kind: Literal["demo"]
-    demo: Running2
-
-
-@dataclass(frozen=True)
-class ItemDisk:
-    kind: Literal["disk"]
-    message: str
-
-
-@dataclass(frozen=True)
-class ItemElsewhere:
-    kind: Literal["elsewhere"]
-    space: Listed
-    need: Need
-
-
-@dataclass(frozen=True)
 class ItemEvent:
     kind: LinkKind
     url: str
@@ -2842,55 +2887,10 @@ class ItemEvent:
 
 
 @dataclass(frozen=True)
-class ItemFailed:
-    kind: Literal["failed"]
-    workspace: Space
-
-
-@dataclass(frozen=True)
-class ItemNeedsInput:
-    kind: Literal["needs_input"]
-    workspace: Space
-
-
-@dataclass(frozen=True)
 class ItemNumber:
     space_number: SpaceNumber
     item: int
     number: str
-
-
-@dataclass(frozen=True)
-class ItemReady:
-    kind: Literal["ready"]
-    workspace: Space
-    mark: ReviewMark
-
-
-@dataclass(frozen=True)
-class ItemStartFailed:
-    kind: Literal["start_failed"]
-    entry: QueueEntry
-    space: SpaceId
-    number: SpaceNumber
-
-
-@dataclass(frozen=True)
-class ItemSyncFailed:
-    kind: Literal["sync_failed"]
-    sync: CheckoutSync
-
-
-@dataclass(frozen=True)
-class ItemThread:
-    kind: Literal["thread"]
-    thread: Thread
-
-
-@dataclass(frozen=True)
-class ItemUntracked:
-    kind: Literal["untracked"]
-    worktree: UntrackedWorktree
 
 
 @dataclass(frozen=True)
@@ -5795,7 +5795,7 @@ class Post:
     ui: Optional[Surface] = _runtime.field(absent=None)
     answer: Optional[Answer] = _runtime.field(absent=None)
     files: Optional[List[SentFile]] = _runtime.field(absent=None)
-    references: Optional[List[Reference2]] = _runtime.field(absent=None)
+    references: Optional[List[Reference]] = _runtime.field(absent=None)
     edits: Optional[List[EditDiff]] = _runtime.field(absent=None)
     in_chat: Optional[bool] = _runtime.field(absent=None)
     forwarded_to: Optional[Holder] = _runtime.field(absent=None)
@@ -6255,12 +6255,12 @@ class RefWorktree:
 
 
 @dataclass(frozen=True)
-class Reference:
+class Reference2:
     reference: str
 
 
 @dataclass(frozen=True)
-class Reference2Code:
+class ReferenceCode:
     target: Literal["code"]
     id: int
     space: ThreadSpace
@@ -6272,7 +6272,7 @@ class Reference2Code:
 
 
 @dataclass(frozen=True)
-class Reference2Entities:
+class ReferenceEntities:
     target: Literal["entities"]
     written: str
     selector: Query
@@ -8936,7 +8936,7 @@ Content = Union[
 ]
 ContentKind = Literal["skills", "instructions"]
 ContinuedFrom = Union[ContinuedFromPackage, ContinuedFromUnchecked, ContinuedFromPushedBranch]
-Conversed = Union[Thread, Item2]
+Conversed = Union[Thread, Item]
 DaemonExit = Union[Kept2, Running]
 DaemonInstall = Union[Installed, Definition2]
 DaemonStart = Union[Installed, Running]
@@ -8953,7 +8953,7 @@ Decision = Union[
     DecisionCaller,
 ]
 DecisionStatus = Literal["pending", "approved", "denied", "outdated", "withdrawn"]
-Delivered = Union[Sent2, ChatMarked, Thread, Item2]
+Delivered = Union[Sent2, ChatMarked, Thread, Item]
 DemoStart = Union[Running2, NotAcquired, Forwarding]
 Dependency = Literal["blocked", "parent", "thread", "stacked", "lease", "serves"]
 DeviceGrant = Literal["user"]
@@ -9105,26 +9105,26 @@ IssueBlocker = Union[
     IssueBlockerLine,
     IssueBlockerRemoved,
 ]
-Item = Union[
-    ItemThread,
-    ItemApproval,
-    ItemNeedsInput,
-    ItemFailed,
-    ItemStartFailed,
-    ItemBlocked,
-    ItemAsleep,
-    ItemReady,
-    ItemChatNeedsInput,
-    ItemChatBlocked,
-    ItemChatAsleep,
-    ItemChatReady,
-    ItemChatDone,
-    ItemDemo,
-    ItemUntracked,
-    ItemDisk,
-    ItemCleanup,
-    ItemSyncFailed,
-    ItemElsewhere,
+Item2 = Union[
+    Item2Thread,
+    Item2Approval,
+    Item2NeedsInput,
+    Item2Failed,
+    Item2StartFailed,
+    Item2Blocked,
+    Item2Asleep,
+    Item2Ready,
+    Item2ChatNeedsInput,
+    Item2ChatBlocked,
+    Item2ChatAsleep,
+    Item2ChatReady,
+    Item2ChatDone,
+    Item2Demo,
+    Item2Untracked,
+    Item2Disk,
+    Item2Cleanup,
+    Item2SyncFailed,
+    Item2Elsewhere,
 ]
 ItemChange = Literal[
     "open",
@@ -9355,7 +9355,7 @@ MemberId = str
 MemberNumber = int
 MemoryLimitSource = Literal["load", "config"]
 MergeMethod = Literal["merge", "rebase", "squash"]
-Merged = Union[Item2, MergedBranch]
+Merged = Union[Item, MergedBranch]
 MilestoneChange = Union[Literal["clear"], MilestoneChangeVariant1]
 MissingReading = Union[Literal["memory"], Literal["work_memory"], Literal["cpu"]]
 Move = Union[MoveReport, DeferredMove]
@@ -9467,7 +9467,7 @@ Queue = Union[ListingOfQueues, QueueEntry, PooledEntry, Granted]
 QueueEntryId = str
 QueueKind = Literal["launch", "restore", "job", "command", "seed_build"]
 QueueState = Literal["queued", "starting", "failed"]
-Reference2 = Union[Reference2Entities, Reference2Code]
+Reference = Union[ReferenceEntities, ReferenceCode]
 RefusalCode = Literal["resource_busy", "simulator_busy", "approval_pending", "approval_denied"]
 Relation = Literal["assigned", "opened", "related"]
 Removal = Union[Removals, Removed, QueueEntry]

@@ -555,6 +555,6 @@ seconds per screen, longer for dense output. Cut idle time.
 Watch each video at a typical terminal width before attaching it.
 Check that users can read the output and see the next action without
 horizontal scrolling or clipped instructions. Fix layout problems and
-record again. Attach the MP4 with `shoal pr comment --attach`.
+record again. Attach the MP4 with `shoal send pr<N> --attach`.
 For interactive changes, offer a sandboxed demo with
 `shoal demo start shoal -- python3 scripts/demo.py`.

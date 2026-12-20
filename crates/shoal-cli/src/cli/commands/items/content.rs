@@ -47,27 +47,37 @@ pub(super) fn edit_fields(edit: EditArgs) -> Result<Edit> {
 pub(in crate::cli::commands) fn comment(
     body: BodyArgs,
     files: AttachArgs,
-    edit: Option<u32>,
     posted: &'static str,
 ) -> Result<(Action, &'static str)> {
-    let (body, attachments) = read_content(body, files)?;
-    ensure!(
-        body.is_some() || !attachments.is_empty(),
-        "a comment needs --body, --body-file or --attach"
-    );
-    if let Some(post) = edit {
-        let edit = CommentEdit {
-            post,
-            body,
-            attachments,
-        };
-        return Ok((Action::EditComment(edit), "Comment edited"));
-    }
+    let (body, attachments) = comment_content(body, files)?;
     let action = Action::Comment {
         body: body.unwrap_or_default(),
         attachments,
     };
     Ok((action, posted))
+}
+
+/// Replace the body of the comment that is the post `post`.
+pub(in crate::cli::commands) fn comment_edit(
+    body: BodyArgs,
+    files: AttachArgs,
+    post: u32,
+) -> Result<Action> {
+    let (body, attachments) = comment_content(body, files)?;
+    Ok(Action::EditComment(CommentEdit {
+        post,
+        body,
+        attachments,
+    }))
+}
+
+fn comment_content(body: BodyArgs, files: AttachArgs) -> Result<(Option<String>, Vec<Attachment>)> {
+    let (body, attachments) = read_content(body, files)?;
+    ensure!(
+        body.is_some() || !attachments.is_empty(),
+        "a comment needs its text, --body-file or --attach"
+    );
+    Ok((body, attachments))
 }
 
 /// The body and the files to attach, checked before anything is sent, with

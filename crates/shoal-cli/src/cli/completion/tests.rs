@@ -482,7 +482,7 @@ fn branch_name_arguments_complete_names_without_a_remote() {
 fn file_arguments_complete_paths() {
     use clap::ValueHint::FilePath;
     for (path, flag) in [
-        (&["pr", "comment"][..], "attach"),
+        (&["amend"][..], "attach"),
         (&["done"], "attach"),
         (&["files", "add"], "files"),
         (&["send"], "code"),
@@ -1639,7 +1639,6 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
         (&["merge"], "pr"),
         (&["pr", "edit"], "item"),
         (&["pr", "revert"], "item"),
-        (&["issue", "comment"], "item"),
         (&["issue", "open"], "blocker"),
         (&["issue", "edit"], "add-blocker"),
         (&["ci", "rerun"], "run"),
@@ -1647,6 +1646,7 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
         (&["start"], "ci"),
         (&["alert", "withdraw"], "id"),
         (&["resolve"], "conversation"),
+        (&["amend"], "post"),
     ] {
         let parser = argument(path, flag).get_value_parser().clone();
         let command = clap::Command::new("shoal").arg(clap::Arg::new("value").value_parser(parser));

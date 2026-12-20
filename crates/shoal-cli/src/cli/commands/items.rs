@@ -4,10 +4,10 @@ use crate::client::output::items::{IssueEdited, ItemOpened, Reverted};
 use crate::{
     cli::{
         args::changes::{
-            IssueCloseArgs, IssueCommand, IssueCommentArgs, IssueEditArgs, IssueLsArgs,
-            IssueOpenArgs, IssueReactArgs, IssueReopenArgs, PrCloseArgs, PrCommand, PrCommentArgs,
-            PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs, PrRevertArgs,
-            PrReviewArgs, PrReviewersArgs, PrUpdateArgs,
+            IssueCloseArgs, IssueCommand, IssueEditArgs, IssueLsArgs, IssueOpenArgs,
+            IssueReactArgs, IssueReopenArgs, PrCloseArgs, PrCommand, PrEditArgs, PrLsArgs,
+            PrOpenArgs, PrReactArgs, PrReopenArgs, PrRevertArgs, PrReviewArgs, PrReviewersArgs,
+            PrUpdateArgs,
         },
         context::Context,
         leaf::{Effect, LeafCommand},
@@ -32,7 +32,7 @@ pub(super) mod thread;
 
 use self::{
     actions::{IssueChanges, edit_issue, item_target},
-    content::{comment, edit_fields, pr_edit, read_content},
+    content::{edit_fields, pr_edit, read_content},
     list::list,
     open::{open_issue, open_pr, pull_options},
     react::react,
@@ -73,12 +73,6 @@ impl LeafCommand for PrReviewersArgs {
     const PATH: &'static [&'static str] = &["pr", "reviewers"];
     const EFFECT: Effect = Effect::Read;
     type Output = Vec<crate::forge::items::review::reviewers::Reviewer>;
-}
-
-impl LeafCommand for PrCommentArgs {
-    const PATH: &'static [&'static str] = &["pr", "comment"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Item;
 }
 
 impl LeafCommand for PrReviewArgs {
@@ -129,12 +123,6 @@ impl LeafCommand for IssueEditArgs {
     type Output = IssueEdited;
 }
 
-impl LeafCommand for IssueCommentArgs {
-    const PATH: &'static [&'static str] = &["issue", "comment"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Item;
-}
-
 impl LeafCommand for IssueReactArgs {
     const PATH: &'static [&'static str] = &["issue", "react"];
     const EFFECT: Effect = Effect::Action;
@@ -177,11 +165,6 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
             .await
         }
         PrCommand::Reviewers(args) => reviewers::reviewers(&ctx.typed(&args), args.item).await,
-        PrCommand::Comment(args) => {
-            let ctx = ctx.typed(&args);
-            let (action, outcome) = comment(args.body, args.files, args.edit, "Commented on PR")?;
-            act(&ctx, args.item, pr, action, outcome).await
-        }
         PrCommand::Review(args) => {
             let ctx = ctx.typed(&args);
             let (action, outcome) = review::review(args.review)?;
@@ -247,12 +230,6 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
                 },
             };
             edit_issue(&ctx, args.item, changes).await
-        }
-        IssueCommand::Comment(args) => {
-            let ctx = ctx.typed(&args);
-            let commented = "Commented on issue";
-            let (action, outcome) = comment(args.body, args.files, args.edit, commented)?;
-            act(&ctx, args.item, issue, action, outcome).await
         }
         IssueCommand::React(args) => {
             let ctx = ctx.typed(&args);
