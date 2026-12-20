@@ -15,7 +15,7 @@ use shoal_protocol::profile::{self, Kind, Source};
 use crate::watches::{Interest, Watch};
 use crate::{Read, Schemas, Write, log::Sequence, state::State};
 use tokio::sync::watch;
-use worker::{Access, Announce};
+use worker::Access;
 
 #[cfg(test)]
 mod benchmark;
@@ -67,7 +67,7 @@ impl Store {
         // The migration opens its own transaction: tests migrate plain
         // connections.
         let open = move |db: &mut Connection| opening::open(db, &all);
-        let (opened, _) = worker.run(Access::Write(Announce::Changes), open).await?;
+        let (opened, _) = worker.run(Access::Write, open).await?;
         let live = Arc::new(opened.context("open Shoal state database")?);
         let snapshots = Arc::new(snapshotting::Snapshots::start(&worker, &live));
         let store = Self {
@@ -118,11 +118,7 @@ impl Store {
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        self.timed(
-            Location::caller(),
-            Access::Write(Announce::Changes),
-            operation,
-        )
+        self.timed(Location::caller(), Access::Write, operation)
     }
 
     /// Run once in an immediate transaction that commits when the operation
@@ -134,20 +130,7 @@ impl Store {
     ) -> impl Future<Output = Result<T>> + Send + '_ {
         let live = self.live.clone();
         let write = |db: &mut Connection| write_transaction(db, live, operation);
-        self.timed(Location::caller(), Access::Write(Announce::Changes), write)
-    }
-
-    /// [`Self::write`] for a transaction that only takes or releases
-    /// claims: its commit wakes no wait on [`Self::watch_changes`], since
-    /// a wait for a claim wakes through the claims' own signal.
-    #[track_caller]
-    pub fn write_unannounced<T: Send + 'static>(
-        &self,
-        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
-    ) -> impl Future<Output = Result<T>> + Send + '_ {
-        let live = self.live.clone();
-        let write = |db: &mut Connection| write_transaction(db, live, operation);
-        self.timed(Location::caller(), Access::Write(Announce::Nothing), write)
+        self.timed(Location::caller(), Access::Write, write)
     }
 
     /// [`Self::write`], queued before this returns, so it runs after every
@@ -163,23 +146,7 @@ impl Store {
         T: Send + 'static,
         F: FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     {
-        self.try_queue(Location::caller(), Announce::Changes, operation)
-    }
-
-    /// [`Self::write_unannounced`], queued before this returns, so it runs
-    /// after every operation queued before and before every one queued
-    /// after, as a `Drop` that cannot wait needs. None when the queue is
-    /// full or shut down; the result arrives once the write ran.
-    #[track_caller]
-    pub fn try_queue_write_unannounced<T, F>(
-        &self,
-        operation: F,
-    ) -> Option<impl Future<Output = Result<T>> + Send + 'static + use<T, F>>
-    where
-        T: Send + 'static,
-        F: FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
-    {
-        self.try_queue(Location::caller(), Announce::Nothing, operation)
+        self.try_queue(Location::caller(), operation)
     }
 
     /// The future borrows nothing of the store, so the write it waits for
@@ -187,7 +154,6 @@ impl Store {
     fn try_queue<T, F>(
         &self,
         caller: &'static Location<'static>,
-        announce: Announce,
         operation: F,
     ) -> Option<impl Future<Output = Result<T>> + Send + 'static + use<T, F>>
     where
@@ -196,7 +162,7 @@ impl Store {
     {
         let live = self.live.clone();
         let write = |db: &mut Connection| write_transaction(db, live, operation);
-        let receive = (self.worker).try_run(Access::Write(announce), write)?;
+        let receive = (self.worker).try_run(Access::Write, write)?;
         Some(async move {
             let (result, timing) = receive.await.context("database worker failed")?;
             count(caller, timing);
@@ -214,7 +180,7 @@ impl Store {
     ) -> impl Future<Output = Result<T>> + Send + '_ {
         let live = self.live.clone();
         let write = |db: &mut Connection| operation(Write::begin_live(db, live)?);
-        self.timed(Location::caller(), Access::Write(Announce::Changes), write)
+        self.timed(Location::caller(), Access::Write, write)
     }
 
     /// Run once in a deferred transaction, so every query reads one snapshot,
@@ -303,12 +269,6 @@ impl Store {
     /// each subsequent read so a change during the read stays pending.
     pub fn watch_records(&self, interests: impl IntoIterator<Item = Interest>) -> Watch {
         self.live.watchers.register(interests)
-    }
-
-    /// Changed after each commit that changed a row, except one that
-    /// [`Self::write_unannounced`] makes.
-    pub fn watch_changes(&self) -> watch::Receiver<()> {
-        self.worker.changed.subscribe()
     }
 
     pub fn watch_storage_full(&self) -> watch::Receiver<()> {

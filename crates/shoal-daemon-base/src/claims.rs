@@ -134,7 +134,7 @@ impl Claims {
         // request whose client hung up, drops what it took, which releases
         // it, instead of leaving it claimed.
         let taken = tokio::spawn(async move {
-            let taken = store.write_unannounced(move |tx| Ok(records::take(tx, &run, &wanted)));
+            let taken = store.write(move |tx| Ok(records::take(tx, &run, &wanted)));
             anyhow::Ok(taken.await?.map(|id| Claim {
                 id,
                 kind,
@@ -312,7 +312,7 @@ impl Claims {
     pub async fn release_earlier_runs(&self) -> Result<()> {
         let run = self.run.clone();
         let wakes = (self.store)
-            .write_unannounced(move |tx| Ok(records::release_other_runs(tx, &run)))
+            .write(move |tx| Ok(records::release_other_runs(tx, &run)))
             .await?;
         self.signals.wake(wakes);
         Ok(())
@@ -374,8 +374,7 @@ impl Release {
     /// for the task leaves it to finish. None without a runtime, whose wait
     /// nothing needs to wake.
     fn detach(self, id: ClaimId) -> Option<JoinHandle<Result<()>>> {
-        let queued =
-            (self.store).try_queue_write_unannounced(move |tx| Ok(records::release(tx, id)));
+        let queued = (self.store).try_queue_write(move |tx| Ok(records::release(tx, id)));
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             if queued.is_none() {
                 log!("claim {id:?} left for the next daemon run to release");
@@ -419,7 +418,7 @@ impl Release {
 
     async fn release(&self, id: ClaimId) -> Result<crate::signals::Wakes> {
         (self.store)
-            .write_unannounced(move |tx| Ok(records::release(tx, id)))
+            .write(move |tx| Ok(records::release(tx, id)))
             .await
     }
 }

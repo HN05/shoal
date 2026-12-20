@@ -684,10 +684,22 @@ dependents, since only it names its kind. For example, the agent queue
 supplies the restores queued in a space, and the alerts offer the route
 from an alert to them.
 
-The [subscription view](#the-view) keeps its ordered batch stream.
-During migration, loops that still call `Store::watch_changes` wake
-together on writes that change rows, except for the unannounced writes
-that take or release claims.
+The [subscription view](#the-view) keeps its ordered batch stream. No
+daemon loop waits for every commit. A test that waits for a condition no
+narrower watch names uses `test_support::watches::Commits`, which follows
+that stream.
+
+Some passes still read beyond the records a change names, because their
+decision spans the machine or because no commit marks what changed:
+
+- Admission weighs every waiting entry against shared limits, so a change
+  to any input it weighs reruns the whole policy. Its watch names those
+  inputs, and an edit or turn state alone leaves it asleep.
+- Each loop reads all its inputs at startup and on `Changes::Rebuild`,
+  after more than 512 pending keys or a panicking mapping.
+- Timed checks read what time decides without a commit, such as wake
+  timers, idle wakes, OOM backoffs, the view's refresh while agents sleep
+  and forge polls.
 
 A pass of a background loop, such as the agent queue's, a watch's poll or a
 cleanup sweep, reads first whether it has anything to change, and claims

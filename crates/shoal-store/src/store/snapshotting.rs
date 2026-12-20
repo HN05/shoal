@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 use tokio::task::JoinHandle;
 
-use super::worker::{Access, Announce, Worker};
+use super::worker::{Access, Worker};
 use super::{Live, Taken};
 
 /// The running snapshot task, which dropping stops.
@@ -79,7 +79,7 @@ pub(super) async fn take(worker: &Worker, live: &Arc<Live>) -> Result<()> {
         tx.commit()?;
         Ok(inserted)
     };
-    let (inserted, _) = worker.run(Access::Write(Announce::Nothing), insert).await?;
+    let (inserted, _) = worker.run(Access::Write, insert).await?;
     if inserted? {
         live.snapshot_taken(taken, tail);
     }

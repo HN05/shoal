@@ -43,20 +43,10 @@ impl Connections {
 /// Which connection an operation runs on.
 #[derive(Clone, Copy)]
 pub(super) enum Access {
-    /// The writer, whose committed changes publish as `Announce` says.
-    Write(Announce),
+    /// The writer, whose commits publish the log's sequence.
+    Write,
     /// The reader, through which no write succeeds.
     Read,
-}
-
-/// Whether an operation's committed changes wake the waits on
-/// [`Store::watch_changes`](super::Store::watch_changes).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Announce {
-    Changes,
-    /// For a transaction that only takes or releases claims, whose waits
-    /// the claims' own signal wakes.
-    Nothing,
 }
 
 /// How long an operation waited for the connection's thread, and how long
@@ -71,7 +61,6 @@ pub(super) struct Worker {
     sender: Mutex<Option<mpsc::Sender<Job>>>,
     stopped: watch::Receiver<()>,
     pub(super) full: watch::Sender<()>,
-    pub(super) changed: watch::Sender<()>,
     /// The sequence number of the log's last committed entry.
     pub(super) published: watch::Sender<Sequence>,
     #[cfg(test)]
@@ -126,7 +115,6 @@ impl Worker {
             sender: Mutex::new(Some(sender)),
             stopped,
             full: watch::channel(()).0,
-            changed: watch::channel(()).0,
             published: watch::channel(Sequence::START).0,
             #[cfg(test)]
             opens: Arc::default(),
@@ -179,7 +167,6 @@ impl Worker {
     ) -> (Job, oneshot::Receiver<(Result<T>, Timing)>) {
         let (send, receive) = oneshot::channel();
         let full = self.full.clone();
-        let changed = self.changed.clone();
         let published = self.published.clone();
         #[cfg(test)]
         let opens = self.opens.clone();
@@ -190,15 +177,11 @@ impl Worker {
             let operation =
                 |db: &mut Connection| operation(db).inspect_err(|_| os_error = sqlite_os_error(db));
             let result = match access {
-                Access::Write(announce) => execute_operation(
+                Access::Write => execute_operation(
                     &mut connections.writer,
                     path,
                     syncs,
-                    Watches {
-                        changed: &changed,
-                        published: &published,
-                        announce,
-                    },
+                    &published,
                     #[cfg(test)]
                     &opens,
                     operation,
@@ -234,20 +217,13 @@ impl Worker {
     }
 }
 
-/// What an operation's changes publish.
-struct Watches<'a> {
-    changed: &'a watch::Sender<()>,
-    published: &'a watch::Sender<Sequence>,
-    announce: Announce,
-}
-
 /// Run one admitted operation on the worker thread, opening the connection when
 /// needed and publishing a change before the caller receives the result.
 fn execute_operation<T>(
     connection: &mut Option<Connection>,
     path: &Path,
     syncs: Syncs,
-    watches: Watches<'_>,
+    published: &watch::Sender<Sequence>,
     #[cfg(test)] opens: &std::sync::atomic::AtomicU64,
     operation: impl FnOnce(&mut Connection) -> Result<T>,
 ) -> Result<T> {
@@ -263,10 +239,7 @@ fn execute_operation<T>(
     let before = db.total_changes();
     let result = operation(db);
     if db.total_changes() != before {
-        publish_sequence(db, watches.published);
-        if watches.announce == Announce::Changes {
-            watches.changed.send_replace(());
-        }
+        publish_sequence(db, published);
     }
     result
 }

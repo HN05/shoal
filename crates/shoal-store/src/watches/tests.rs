@@ -84,7 +84,7 @@ async fn claim_writes_route_only_the_other_records() -> Result<()> {
     let mut watch = store.watch_records([Interest::all::<ClaimsKind>(), Interest::all::<Notes>()]);
     let id = ClaimId::for_test(1);
     store
-        .write_unannounced(move |tx| {
+        .write(move |tx| {
             seeds::claim(
                 tx,
                 StoredClaim {
