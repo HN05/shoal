@@ -1,6 +1,6 @@
-//! Waking an idle agent that no hook of its own wakes, by typing a fixed
-//! prompt into its terminal. The wrapper tells the daemon first, so the
-//! keys do not count as the user's.
+//! Waking an idle agent that no hook of its own wakes, by typing a prompt
+//! with its updates into its terminal. The wrapper tells the daemon first,
+//! so the keys do not count as the user's.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::time::Duration;
@@ -10,12 +10,13 @@ use backon::ExponentialBuilder;
 use shoal_retry::Delays;
 
 use crate::{
+    agent_hooks::delivery::Inbox,
     agents::PromptWake,
     caller::Caller,
     client::connection::CommandPaths,
     model::ExecutionPlan,
     protocol::{AgentMethod, WakeEnd},
-    terminal::{PromptSession, WAKE_PROMPT},
+    terminal::PromptSession,
     wrapper_requests,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -58,6 +59,7 @@ pub(super) fn session(
 pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Waker {
     let (paths, env) = (caller.paths.clone(), caller.env.clone());
     let (workspace, execution) = (plan.space.id.clone(), plan.id.clone());
+    let inbox = Inbox::of(&plan.space);
     let hooked = (wake.when == PromptWake::WhenHookCannot).then(|| plan.id.clone());
     Waker(tokio::spawn(async move {
         // A host that needs the instance refuses prompts without it.
@@ -73,11 +75,10 @@ pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Wak
         };
         prompt_when_due(&paths, &workspace, hooked, || async {
             report_typing(&paths, &workspace, &execution).await;
-            if !crate::client::agent_updates::waiting(&paths, SpaceSelector::id(&workspace)).await?
-            {
+            let Some(prompt) = waking_prompt(&paths, &inbox).await? else {
                 return Ok(Prompt::Skipped);
-            }
-            session.submit(WAKE_PROMPT).await?;
+            };
+            session.submit(&prompt).await?;
             Ok(Prompt::Sent)
         })
         .await
@@ -87,6 +88,15 @@ pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Wak
 enum Prompt {
     Sent,
     Skipped,
+}
+
+/// The prompt that wakes the agent of `inbox` with the updates that wait
+/// for it, none while none do.
+async fn waking_prompt(paths: &CommandPaths, inbox: &Inbox) -> Result<Option<String>> {
+    if !inbox.waiting(paths).await? {
+        return Ok(None);
+    }
+    Ok(inbox.wake_prompt(&inbox.updates(paths).await?))
 }
 
 async fn prompt_when_due<S>(

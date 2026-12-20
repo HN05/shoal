@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use anyhow::{Context as _, Result};
 
 use super::{
@@ -7,14 +9,26 @@ use super::{
 };
 use crate::{agents::TypedPrompts, config::Effective, env::Environment, sessions::Origin};
 
-pub const WAKE_PROMPT: &str = "Shoal: new alerts or activity on this workspace's issues and PRs.";
+/// The line that opens each prompt with which Shoal starts an agent's turn
+/// to deliver its updates.
+pub const WAKE_HEADING: &str = "Shoal started this turn with these updates:";
 
-/// Whether Shoal, rather than the user, submitted `prompt`: its wake
-/// prompt, which a draft the user left in the input precedes when Shoal
-/// types it there.
+/// Whether Shoal, rather than the user, submitted `prompt`: a wake prompt,
+/// which a draft the user left in the input precedes when Shoal types it
+/// there.
 pub fn submitted_by_shoal(prompt: &str) -> bool {
-    let prompt = prompt.trim_end();
-    prompt.ends_with(WAKE_PROMPT)
+    prompt.contains(WAKE_HEADING)
+}
+
+/// `text` without the control characters, other than newlines and tabs, that
+/// a terminal takes as keys rather than text, such as the escape sequence
+/// that ends a bracketed paste.
+pub fn typable(text: &str) -> Cow<'_, str> {
+    let typed_as_text = |c: char| !c.is_control() || matches!(c, '\n' | '\t');
+    match text.chars().all(typed_as_text) {
+        true => Cow::Borrowed(text),
+        false => Cow::Owned(text.chars().filter(|&c| typed_as_text(c)).collect()),
+    }
 }
 
 /// Submit `text` as a prompt in `place`, as if pasted and sent: bracketed

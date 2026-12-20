@@ -1,6 +1,6 @@
 //! What agent hooks deliver: `shoal internal deliver` and `shoal internal
 //! wake`. An ACP agent's wrapper sends the same updates as prompts.
-use crate::{agents, ai::IntegrationKind, caller::Caller};
+use crate::{agents, agents::AgentHome, ai::IntegrationKind, caller::Caller};
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::reach::Question;
 use shoal_protocol::{
@@ -99,9 +99,16 @@ async fn deliver_to_hook(
     if starts_turn(input) && !prompt_turn_starts(paths, &inbox, deadline).await {
         return Ok(());
     }
-    shoal_core::outln!("{}", super::output(input, &inbox.hook_context(&updates)));
-    shoal_core::stdout::flush()?;
-    // The output reaches the agent, so a late acknowledgement loses nothing.
+    let context = match wake_prompt(input) {
+        Some(prompt) => inbox.hook_context(&uncarried(&updates, &prompt)),
+        None => inbox.hook_context(&updates),
+    };
+    if !context.is_empty() {
+        shoal_core::outln!("{}", super::output(input, &context));
+        shoal_core::stdout::flush()?;
+    }
+    // The output and the prompt reach the agent, so a late acknowledgement
+    // loses nothing.
     tokio::time::timeout_at(deadline, inbox.acknowledge(paths, &updates))
         .await
         .context("the daemon did not acknowledge the delivery in time")?
@@ -112,6 +119,48 @@ async fn deliver_to_hook(
 fn starts_turn(input: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(input)
         .is_ok_and(|input| input["hook_event_name"] == "UserPromptSubmit")
+}
+
+/// The prompt hook `input` submits when it is a wake prompt, which carries
+/// updates Shoal started the turn with.
+fn wake_prompt(input: &str) -> Option<String> {
+    let input = serde_json::from_str::<serde_json::Value>(input).ok()?;
+    if input["hook_event_name"] != "UserPromptSubmit" {
+        return None;
+    }
+    let prompt = input["prompt"].as_str()?;
+    crate::terminal::submitted_by_shoal(prompt).then(|| prompt.to_owned())
+}
+
+/// The alerts and item activity of `updates` that the wake prompt `prompt`
+/// does not carry, with its leftovers and memory rise, which no wake prompt
+/// carries.
+fn uncarried(updates: &Updates, prompt: &str) -> Updates {
+    let carries = |entry: String| carries_entry(prompt, &crate::terminal::typable(&entry));
+    Updates {
+        alerts: (updates.alerts.iter())
+            .filter(|alert| !carries(alert_entry(alert)))
+            .cloned()
+            .collect(),
+        updates: (updates.updates.iter())
+            .filter(|update| !carries(update_entry(update)))
+            .cloned()
+            .collect(),
+        leftovers: updates.leftovers.clone(),
+        own_memory_rise: updates.own_memory_rise,
+        timed_out: updates.timed_out,
+        superseded: updates.superseded,
+    }
+}
+
+/// Whether `prompt` holds `entry` as whole lines, so an entry that begins
+/// another one's text does not count as carried.
+fn carries_entry(prompt: &str, entry: &str) -> bool {
+    prompt.match_indices(entry).any(|(at, _)| {
+        let (before, after) = (&prompt[..at], &prompt[at + entry.len()..]);
+        (before.is_empty() || before.ends_with('\n'))
+            && (after.is_empty() || after.starts_with('\n'))
+    })
 }
 
 /// Report the turn a prompt starts before its hook acknowledges the alerts
@@ -173,6 +222,17 @@ impl Inbox {
         }
     }
 
+    /// The inbox of the agent that runs in `home`.
+    pub(crate) fn of_home(home: AgentHome<'_>) -> Self {
+        Self {
+            space: SpaceSelector::id(home.id()),
+            kind: match home {
+                AgentHome::Workspace(_) => "workspace",
+                AgentHome::Chat { .. } => "chat",
+            },
+        }
+    }
+
     /// The inbox a wake hook waits on: the one `space` names, else the
     /// current one. After a daemon restart, found once the daemon knows the
     /// agent's scope again, as the wait itself is.
@@ -223,6 +283,12 @@ impl Inbox {
         })
     }
 
+    /// Whether alerts that wake the agent or item updates wait for it,
+    /// settled or not.
+    pub(crate) async fn waiting(&self, paths: &CommandPaths) -> Result<bool> {
+        agent_updates::waiting(paths, self.space.clone()).await
+    }
+
     /// Unread alerts and queued item updates, without waiting.
     pub(crate) async fn updates(&self, paths: &CommandPaths) -> Result<Updates> {
         agent_updates::updates(paths, self.space.clone()).await
@@ -230,14 +296,13 @@ impl Inbox {
 
     /// The next alerts or item updates, waiting for them; `restarted` says
     /// the daemon restarted before this wait began.
-    async fn next(&self, paths: &CommandPaths, restarted: bool) -> Result<Updates> {
+    pub(crate) async fn next(&self, paths: &CommandPaths, restarted: bool) -> Result<Updates> {
         agent_updates::await_updates(paths, &self.space, restarted).await
     }
 
     /// What an agent hook tells the agent about `updates`.
     pub(crate) fn hook_context(&self, updates: &Updates) -> String {
-        let heading = format!("New Shoal alerts for this {}:", self.kind);
-        let mut parts = vec![hook_context(&heading, self.kind, updates)];
+        let mut parts = vec![hook_context(&self.alerts_heading(), self.kind, updates)];
         if !updates.leftovers.is_empty() {
             let now = crate::time::UnixTime::now();
             parts.push(leftovers::notice(self.kind, &updates.leftovers, now));
@@ -245,6 +310,61 @@ impl Inbox {
         parts.extend(updates.own_memory_rise.map(memory_rise_notice));
         parts.retain(|part| !part.is_empty());
         parts.join("\n")
+    }
+
+    /// The prompt that starts the turn Shoal wakes the agent for with
+    /// `updates`: their alerts and item activity, without the keys a
+    /// terminal would take from them, as many as fit in [`WAKE_PROMPT_BYTES`],
+    /// and the agent's memory rise. None without alerts or activity. The prompt's hook delivers the rest and
+    /// acknowledges them all.
+    pub(crate) fn wake_prompt(&self, updates: &Updates) -> Option<String> {
+        let total = updates.alerts.len() + updates.updates.len();
+        if total == 0 {
+            return None;
+        }
+        let mut room = WAKE_PROMPT_BYTES;
+        let mut fits = |entry: String| {
+            let size = crate::terminal::typable(&entry).len() + 1;
+            let fits = size <= room;
+            if fits {
+                room -= size;
+            }
+            fits
+        };
+        let carried = Updates {
+            alerts: (updates.alerts.iter())
+                .filter(|alert| fits(alert_entry(alert)))
+                .cloned()
+                .collect(),
+            updates: (updates.updates.iter())
+                .filter(|update| fits(update_entry(update)))
+                .cloned()
+                .collect(),
+            leftovers: Vec::new(),
+            own_memory_rise: None,
+            timed_out: false,
+            superseded: false,
+        };
+        let heading = crate::terminal::WAKE_HEADING;
+        let listed = hook_context(&self.alerts_heading(), self.kind, &carried);
+        let mut prompt = format!("{heading}\n{}", crate::terminal::typable(&listed));
+        // Reading the updates told the memory rise, so the hook gets none.
+        if let Some(rise) = updates.own_memory_rise {
+            prompt.push_str(&format!("\n{}", memory_rise_notice(rise)));
+        }
+        let left = total - carried.alerts.len() - carried.updates.len();
+        match left {
+            0 => {}
+            1 => prompt.push_str("\n1 more update follows in this prompt's hook context."),
+            _ => prompt.push_str(&format!(
+                "\n{left} more updates follow in this prompt's hook context."
+            )),
+        }
+        Some(prompt)
+    }
+
+    fn alerts_heading(&self) -> String {
+        format!("New Shoal alerts for this {}:", self.kind)
     }
 
     /// Shown once: the alerts, updates and leftovers a hook printed do not
@@ -285,6 +405,11 @@ fn alert_entry(alert: &Alert) -> String {
 fn update_entry(update: &Update) -> String {
     format!("- {update}")
 }
+
+/// How long a wake prompt grows at most. Entries past it reach the agent
+/// as hook context, which a terminal paste or a command-line argument of
+/// Linux's 128 KiB limit cannot hold all of.
+const WAKE_PROMPT_BYTES: usize = 16 * 1024;
 
 /// What the hook tells an agent whose own memory rose by `rise` during
 /// its last tool call, as a build or test it ran directly makes it.

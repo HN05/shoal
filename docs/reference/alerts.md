@@ -332,6 +332,9 @@ A delivery through the hook replaces a running watch in the workspace, which
 ends with `superseded: true`. A subagent's tool call, which the hook input
 names as a subagent's, delivers nothing.
 
+On a [wake prompt](#wake-prompts), the hook leaves out the updates the prompt
+carries and acknowledges them with the rest.
+
 On a prompt, the hook reports the agent `working` before it delivers, as the
 [wake hook](#wake-an-idle-agent) does, since the state hook that reports it
 too may run later. A stop of the agent that came first leaves the delivery
@@ -386,14 +389,24 @@ the hook exits with that process.
 
 A hook cannot wake Codex. When a Codex in a place of a host that types into its
 places reports its turn finished with unread alerts or activity, Shoal types
-this prompt into the session and submits it:
+a prompt that carries them into the session and submits it:
 
 ```text
-Shoal: new alerts or activity on this workspace's issues and PRs.
+Shoal started this turn with these updates:
+New Shoal alerts for this workspace:
+- message from the user: Rebase onto main before you push.
+New activity on this workspace's issues and PRs:
+- https://forge.example/team/repo/pulls/7 [comment]: Comments or reviews changed
 ```
 
-It does so once until Codex starts another turn, and Codex's prompt hook
-delivers the updates. The wrapper keeps waiting across daemon upgrades.
+Each alert shows its kind, its sender and its text, and each item update the
+form the delivery hook gives it. The prompt leaves out control characters,
+other than newlines and tabs, that a terminal would take as keys. Updates past
+16 KiB stay out of it, and a last line counts them.
+
+Shoal does so once until Codex starts another turn. Codex's prompt hook then
+acknowledges the updates the prompt carried and delivers the rest. The wrapper
+keeps waiting across daemon upgrades.
 If a wait or submission fails, the wrapper retries with backoff and reports
 the first failure it can to the [space log](log.md#entries).
 
@@ -404,6 +417,10 @@ three minutes, as when its wake hook has ended.
 
 Shoal appends the wake prompt to any text typed but not yet sent, and submits
 both.
+
+A restored agent that stopped between turns opens with the same prompt while
+updates wait for it. The restore first waits for unread alerts to
+[settle](#settle-alerts).
 
 ## Chats
 

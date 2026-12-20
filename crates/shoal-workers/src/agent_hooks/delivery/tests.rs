@@ -89,9 +89,12 @@ fn only_a_subagent_call_is_left_undelivered() {
 fn only_prompts_the_user_submits_reply_in_the_chat() {
     let prompt = |text: &str| submitted(text, IntegrationKind::Claude);
     assert_eq!(prompt("Use SQLite.").as_deref(), Some("Use SQLite."));
-    assert!(prompt(crate::terminal::WAKE_PROMPT).is_none());
+    let wake = inbox()
+        .wake_prompt(&with_alerts(vec![alert("Rebase")]))
+        .unwrap();
+    assert!(prompt(&wake).is_none());
     // A wake typed after a draft the user left in the input.
-    assert!(prompt(&format!("half a thought{}\n", crate::terminal::WAKE_PROMPT)).is_none());
+    assert!(prompt(&format!("half a thought{wake}\n")).is_none());
     let tool_call = r#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#;
     assert!(user_prompt(tool_call, IntegrationKind::Claude).is_none());
     assert!(user_prompt("", IntegrationKind::Claude).is_none());
@@ -156,4 +159,101 @@ fn hook_context_tells_an_agent_that_built_directly_how_far_its_memory_rose() {
     let context = inbox.hook_context(&updates);
     assert!(context.contains("3.0 GiB more memory"), "{context}");
     assert!(context.contains("`shoal run <name>`"), "{context}");
+}
+
+fn inbox() -> Inbox {
+    Inbox {
+        space: "talk".into(),
+        kind: "chat",
+    }
+}
+
+fn with_alerts(alerts: Vec<Alert>) -> Updates {
+    Updates {
+        updates: Vec::new(),
+        alerts,
+        leftovers: Vec::new(),
+        own_memory_rise: None,
+        timed_out: false,
+        superseded: false,
+    }
+}
+
+#[test]
+fn a_wake_prompt_carries_each_alert_s_kind_sender_and_text() {
+    let moved = Alert {
+        kind: shoal_protocol::alerts::AlertKind::SpaceMoved,
+        sender: shoal_protocol::alerts::Sender::Shoal,
+        ..alert("Your space moved here from machine shoal.")
+    };
+    let prompt = inbox().wake_prompt(&with_alerts(vec![moved])).unwrap();
+    assert!(
+        prompt.contains("- space_moved from Shoal: Your space moved here from machine shoal."),
+        "{prompt}"
+    );
+    assert!(inbox().wake_prompt(&with_alerts(Vec::new())).is_none());
+}
+
+#[test]
+fn a_wake_prompt_types_no_keys_from_alert_text() {
+    let prompt = inbox()
+        .wake_prompt(&with_alerts(vec![alert("done\x1b[201~\r")]))
+        .unwrap();
+    assert!(!prompt.contains(['\x1b', '\r']), "{prompt:?}");
+}
+
+#[test]
+fn a_wake_prompt_leaves_entries_past_its_size_to_the_hook() {
+    let long = "x".repeat(WAKE_PROMPT_BYTES);
+    let updates = with_alerts(vec![alert("First"), alert(&long), alert("Third")]);
+    let prompt = inbox().wake_prompt(&updates).unwrap();
+    assert!(prompt.len() < WAKE_PROMPT_BYTES * 2, "{}", prompt.len());
+    assert!(
+        prompt.ends_with("\n1 more update follows in this prompt's hook context."),
+        "{prompt}"
+    );
+    let left = uncarried(&updates, &prompt);
+    let left: Vec<_> = left.alerts.iter().map(|alert| &alert.message).collect();
+    assert_eq!(left, [&long]);
+}
+
+#[test]
+fn the_hook_of_a_wake_prompt_delivers_only_what_the_prompt_lacks() {
+    let carried = with_alerts(vec![alert("Rebase\r\nnow")]);
+    let prompt = inbox().wake_prompt(&carried).unwrap();
+    let input = serde_json::json!({"hook_event_name": "UserPromptSubmit", "prompt": prompt});
+    let prompt = wake_prompt(&input.to_string()).unwrap();
+    let mut updates = with_alerts(vec![alert("Rebase\r\nnow"), alert("CI passed")]);
+    updates.updates.push(Update {
+        url: "https://forge.example/team/repo/pulls/7".into(),
+        kind: UpdateKind::Comment,
+        message: "Comments or reviews changed".into(),
+        delivery: "one".into(),
+        check: None,
+        workspace: None,
+    });
+    let left = uncarried(&updates, &prompt);
+    let alerts: Vec<_> = left.alerts.iter().map(|alert| &alert.message).collect();
+    assert_eq!(alerts, ["CI passed"]);
+    assert_eq!(left.updates.len(), 1);
+    assert!(wake_prompt(r#"{"hook_event_name":"UserPromptSubmit","prompt":"Go"}"#).is_none());
+}
+
+#[test]
+fn an_alert_that_begins_a_carried_one_is_not_carried() {
+    let prompt = inbox()
+        .wake_prompt(&with_alerts(vec![alert("Stop the dev server")]))
+        .unwrap();
+    let updates = with_alerts(vec![alert("Stop the dev server"), alert("Stop")]);
+    let left = uncarried(&updates, &prompt);
+    let left: Vec<_> = left.alerts.iter().map(|alert| &alert.message).collect();
+    assert_eq!(left, ["Stop"]);
+}
+
+#[test]
+fn a_wake_prompt_carries_the_memory_rise_its_read_told() {
+    let mut updates = with_alerts(vec![alert("Rebase")]);
+    updates.own_memory_rise = Some(ByteCount(3 << 30));
+    let prompt = inbox().wake_prompt(&updates).unwrap();
+    assert!(prompt.contains("3.0 GiB more memory"), "{prompt}");
 }

@@ -191,6 +191,82 @@ async fn chat_restore_child() {
 }
 
 #[tokio::test]
+async fn a_chat_restored_after_a_move_opens_with_where_it_moved() {
+    let root = tempfile::tempdir().unwrap();
+    let mut command = crate::test_support::isolated_test(
+        root.path(),
+        "execution::tests::overload::moved_chat_restore_child",
+    );
+    assert!(bounded(command.status()).await.unwrap().success());
+}
+
+/// The restore that continues a chat on the machine a move took it to, as
+/// the agent queue runs it there once the move tells the chat where it is.
+#[tokio::test]
+#[ignore = "isolated restore launched by the moved chat restore test"]
+async fn moved_chat_restore_child() {
+    if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
+        return;
+    }
+    let (_root, manager, workspace, serving) = fixture().await;
+    let paths = CommandPaths::new(manager.paths.clone(), None);
+    let checkout = manager
+        .repositories
+        .repository(workspace.repository_id())
+        .await
+        .unwrap()
+        .path;
+    fs::write(
+        checkout.join(".shoal.toml"),
+        "[agents.profiles.claude]\ncommand = ['claude-fixture', '{args}']\n",
+    )
+    .unwrap();
+    let chat = manager
+        .start_chat(
+            workspace.repository_id().clone().into(),
+            "talk".into(),
+            "claude".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let moved = "Your space moved here from machine shoal; your session continues on this machine.";
+    (manager.agents)
+        .queue_agent_message(&*manager, &chat.id, AlertKind::SpaceMoved, moved.into())
+        .await
+        .unwrap();
+    let records = crate::homes::records(&paths, &SpaceSelector::id(&chat.id))
+        .await
+        .unwrap();
+    let session = "s1".into();
+    let restored = crate::execution::Restored {
+        mode: &crate::model::chat_mode(),
+        ..restored("claude", Some(&session))
+    };
+    let idle = shoal_core::execution::recovery::Ending {
+        stop: None,
+        turn: Some(crate::state::AgentState::Idle),
+    };
+
+    let recovery = crate::execution::restore::resolve(
+        crate::caller::Caller::of(&paths),
+        records.home().unwrap(),
+        restored,
+        None,
+        idle,
+    )
+    .await
+    .unwrap();
+
+    let prompt = recovery.command.last().unwrap().to_string_lossy();
+    assert!(
+        prompt.contains(&format!("- space_moved from Shoal: {moved}")),
+        "{prompt}"
+    );
+    serving.abort();
+}
+
+#[tokio::test]
 async fn a_restored_chat_trusts_the_directories_it_gets() {
     let root = tempfile::tempdir().unwrap();
     let mut command = crate::test_support::isolated_test(
@@ -607,8 +683,8 @@ async fn built_in_restore_child() {
         panic!("{:?}", waits.command);
     };
     assert_eq!([program, separator], ["saved-session", "--"]);
-    // A built-in resume between turns opens with the wake prompt once
-    // updates wait, whose hook delivers them.
+    // A built-in resume between turns opens with the updates that wait for
+    // it, which its hook acknowledges.
     fs::write(
         workspace.path.join(".shoal.toml"),
         "[agents.profiles.codex]\ncommand = ['codex-fixture', '{args}']\n",
@@ -625,7 +701,7 @@ async fn built_in_restore_child() {
         let command = resolved.await.unwrap().command;
         command.last().unwrap().to_string_lossy().into_owned()
     };
-    assert_ne!(opens().await, shoal_terminal::WAKE_PROMPT);
+    assert!(!shoal_terminal::submitted_by_shoal(&opens().await));
     let space = SpaceSelector::id(&workspace.id);
     let message = manager.coordination.send_space_message(
         &*manager,
@@ -635,7 +711,9 @@ async fn built_in_restore_child() {
         Vec::new(),
     );
     message.await.unwrap();
-    assert_eq!(opens().await, shoal_terminal::WAKE_PROMPT);
+    let prompt = opens().await;
+    assert!(shoal_terminal::submitted_by_shoal(&prompt), "{prompt}");
+    assert!(prompt.contains("Review requested"), "{prompt}");
     serving.abort();
 }
 

@@ -5,12 +5,14 @@ use std::{
     borrow::Cow,
     collections::BTreeMap,
     ffi::{OsStr, OsString},
+    time::Duration,
 };
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use crate::{
     agent::{Agent, ModelChoice},
+    agent_hooks::delivery::Inbox,
     agents::{AgentHome, HomeRecords},
     caller::Caller,
     client::connection::CommandPaths,
@@ -22,7 +24,6 @@ use shoal_core::execution::recovery::{
 };
 use shoal_core::named_commands::{self, Commands};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_terminal::WAKE_PROMPT;
 
 /// What a restore command of agent `name` in `home` is built from: the
 /// message it opens with, if any, and the arguments that keep its model and
@@ -342,10 +343,10 @@ pub async fn resolve<'a>(
 }
 
 /// What a session that opens between turns with nothing to be told
-/// starts with: the prompt its wrapper wakes an idle agent with, whose hook
-/// delivers them, while updates wait for it in `home` and its agent has
-/// that hook; otherwise nothing, so that it waits for them, as it does
-/// when the daemon cannot say, which a later wake makes up for.
+/// starts with: the wake prompt with the updates that wait for it in
+/// `home`, once they settle, when its agent has the hook that acknowledges
+/// them; otherwise nothing, so that it waits for them, as it does when the
+/// daemon cannot say, which a later wake makes up for.
 async fn waking_prompt(
     paths: &CommandPaths,
     home: AgentHome<'_>,
@@ -353,15 +354,27 @@ async fn waking_prompt(
     name: &Agent,
 ) -> Option<String> {
     crate::agents::prompt_wake(settings.integration(name))?;
-    let waiting = crate::client::agent_updates::waiting(paths, SpaceSelector::id(home.id()));
-    match waiting.await {
-        Ok(waiting) => waiting.then(|| WAKE_PROMPT.to_owned()),
+    let inbox = Inbox::of_home(home);
+    let settled = async {
+        if !inbox.waiting(paths).await? {
+            return Ok(None);
+        }
+        let next = tokio::time::timeout(SETTLE_LIMIT, inbox.next(paths, false));
+        let updates = next.await.context("the updates did not settle in time")??;
+        anyhow::Ok((!updates.superseded).then_some(updates))
+    };
+    match settled.await {
+        Ok(updates) => inbox.wake_prompt(&updates?),
         Err(error) => {
-            eprintln!("warning: cannot tell whether updates wait for the agent: {error:#}");
+            eprintln!("warning: cannot read the updates that wait for the agent: {error:#}");
             None
         }
     }
 }
+
+/// How long a restore waits for its agent's updates to settle: longer than
+/// the six settle windows of 60 seconds at most that hold them.
+const SETTLE_LIMIT: Duration = Duration::from_secs(7 * 60);
 
 /// The environment `agent` launches with in `space`: the space's `[env]`,
 /// `space_environment`, as the agent's profile changes it.

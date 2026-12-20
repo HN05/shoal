@@ -180,7 +180,7 @@ killer ended is told so between turns too, so that it can use less memory.
 
 An agent that stopped or exited on its own between turns is not told to
 continue. Its session opens with only the handoff it needs, with the wake
-prompt whose hook delivers the updates that wait for it, or with no prompt. It
+prompt that carries the updates that wait for it, or with no prompt. It
 then waits.
 
 A blocked agent that an alert restores is told, with that alert, that its

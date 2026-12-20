@@ -56,7 +56,9 @@ pub use opening::{
     chat_place_env, open_in_background, place_env, shoal_command, show_place_elsewhere,
 };
 pub use placement::Placement;
-pub use prompts::{PromptSession, WAKE_PROMPT, send_keys, submitted_by_shoal, typed_prompts};
+pub use prompts::{
+    PromptSession, WAKE_HEADING, send_keys, submitted_by_shoal, typable, typed_prompts,
+};
 pub(crate) use recorded::shown_elsewhere;
 pub use recorded::{
     Recorded, attach, known_sessions, left_open, open_session_owners, report_detach,

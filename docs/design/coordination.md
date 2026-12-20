@@ -218,9 +218,18 @@ can thus be traced.
 ### Wake prompts
 
 Codex has no hook that can start a turn. Its tracked wrapper therefore types a
-fixed prompt into the place it runs in, where its host types into its places.
-It does so once Codex is idle with updates, at most once per idle stretch. The
-prompt's hook then delivers the updates.
+prompt with the updates into the place it runs in, where its host types into
+its places. It does so once Codex is idle with updates, at most once per idle
+stretch. A restore of an agent stopped between turns opens with the same
+prompt, once the alerts that wait for it settle. Either way, the turn carries
+what started it, even when the prompt's hook fails or finds the alerts still
+settling.
+
+The prompt's hook acknowledges the updates. It is the one place that reports
+the turn before acknowledging, so an idle stop cannot take updates that a
+turn never read. It leaves out what the prompt carried, by the entry text both
+render, and delivers the rest. An update the hook fails to acknowledge comes
+again with a later delivery, which repeats it rather than losing it.
 
 A wrapper can [reattach](execution.md#reattachment) to a daemon that refuses
 its other requests after an upgrade. The wrapper then runs the installed
@@ -269,8 +278,11 @@ since the chat modes wait for the user by design.
 Besides the wake prompt, Shoal types only two things into an agent's terminal:
 the interrupt key that `shoal interrupt` sends, and the fixed prompt
 with which `shoal resume` continues the interrupted turn. The daemon never
-types. The prompts carry no forge text, and Shoal appends them to anything
-typed but not yet sent.
+types. Shoal appends the prompts to anything typed but not yet sent.
+
+The wake prompt carries alert and forge text inside a bracketed paste. It
+drops every control character but newlines and tabs, so no text can end the
+paste and type keys.
 
 The terminal Codex integration trusts only the hooks Shoal generates for
 that launch. It computes each session flag key and hash from the same groups

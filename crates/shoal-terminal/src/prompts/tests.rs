@@ -15,3 +15,9 @@ fn prompts_go_to_the_session_nested_in_the_place() {
         (HostName::Zmx, "work")
     );
 }
+
+#[test]
+fn typed_text_keeps_lines_but_not_keys_that_end_the_paste() {
+    assert_eq!(typable("one\n\ttwo"), "one\n\ttwo");
+    assert_eq!(typable("end\x1b[201~\rq\r\n"), "end[201~q\n");
+}
