@@ -3401,7 +3401,7 @@
                 "agent": "agent 1",
                 "cause": {
                   "kind": "pressure",
-                  "load": "cpu"
+                  "load": "memory"
                 },
                 "converted": true,
                 "effort": "effort 1",

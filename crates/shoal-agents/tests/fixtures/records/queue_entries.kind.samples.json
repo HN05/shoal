@@ -337,8 +337,11 @@
       "entry": {
         "agent": "claude",
         "cause": {
-          "kind": "pressure",
-          "load": "cpu"
+          "free_bytes": 1073741824,
+          "kind": "disk_space",
+          "path": "/home",
+          "resume_gib": 5,
+          "stop_gib": 2
         },
         "created_at": 1795721037,
         "name": "fix-login"
@@ -354,26 +357,6 @@
       "entry": {
         "agent": "claude",
         "cause": {
-          "free_bytes": 1073741824,
-          "kind": "disk_space",
-          "path": "/home",
-          "resume_gib": 5,
-          "stop_gib": 2
-        },
-        "created_at": 1795721037,
-        "name": "fix-login"
-      },
-      "env": {},
-      "kind": "restore"
-    }
-  },
-  {
-    "entry_id": "cause-8",
-    "queued": {
-      "automatic": true,
-      "entry": {
-        "agent": "claude",
-        "cause": {
           "kind": "restart"
         },
         "created_at": 1795721037,
@@ -384,7 +367,7 @@
     }
   },
   {
-    "entry_id": "cause-9",
+    "entry_id": "cause-8",
     "queued": {
       "automatic": true,
       "entry": {
@@ -404,7 +387,7 @@
     }
   },
   {
-    "entry_id": "cause-10",
+    "entry_id": "cause-9",
     "queued": {
       "automatic": true,
       "entry": {
@@ -420,7 +403,7 @@
     }
   },
   {
-    "entry_id": "cause-11",
+    "entry_id": "cause-10",
     "queued": {
       "automatic": true,
       "entry": {
@@ -436,7 +419,7 @@
     }
   },
   {
-    "entry_id": "cause-12",
+    "entry_id": "cause-11",
     "queued": {
       "automatic": true,
       "entry": {
@@ -452,7 +435,7 @@
     }
   },
   {
-    "entry_id": "cause-13",
+    "entry_id": "cause-12",
     "queued": {
       "automatic": true,
       "entry": {
@@ -468,7 +451,7 @@
     }
   },
   {
-    "entry_id": "cause-14",
+    "entry_id": "cause-13",
     "queued": {
       "automatic": true,
       "entry": {
@@ -484,7 +467,7 @@
     }
   },
   {
-    "entry_id": "cause-15",
+    "entry_id": "cause-14",
     "queued": {
       "automatic": true,
       "entry": {
@@ -500,7 +483,7 @@
     }
   },
   {
-    "entry_id": "cause-16",
+    "entry_id": "cause-15",
     "queued": {
       "automatic": true,
       "entry": {
@@ -516,7 +499,7 @@
     }
   },
   {
-    "entry_id": "cause-17",
+    "entry_id": "cause-16",
     "queued": {
       "automatic": true,
       "entry": {
@@ -532,7 +515,7 @@
     }
   },
   {
-    "entry_id": "cause-18",
+    "entry_id": "cause-17",
     "queued": {
       "automatic": true,
       "entry": {
@@ -548,7 +531,7 @@
     }
   },
   {
-    "entry_id": "cause-19",
+    "entry_id": "cause-18",
     "queued": {
       "automatic": true,
       "entry": {
@@ -564,7 +547,7 @@
     }
   },
   {
-    "entry_id": "cause-20",
+    "entry_id": "cause-19",
     "queued": {
       "automatic": true,
       "entry": {
@@ -580,7 +563,7 @@
     }
   },
   {
-    "entry_id": "cause-21",
+    "entry_id": "cause-20",
     "queued": {
       "automatic": true,
       "entry": {
@@ -596,7 +579,7 @@
     }
   },
   {
-    "entry_id": "cause-22",
+    "entry_id": "cause-21",
     "queued": {
       "automatic": true,
       "entry": {
@@ -612,7 +595,7 @@
     }
   },
   {
-    "entry_id": "cause-23",
+    "entry_id": "cause-22",
     "queued": {
       "automatic": true,
       "entry": {
@@ -644,7 +627,7 @@
     }
   },
   {
-    "entry_id": "cause-24",
+    "entry_id": "cause-23",
     "queued": {
       "automatic": true,
       "entry": {
@@ -662,7 +645,7 @@
     }
   },
   {
-    "entry_id": "cause-25",
+    "entry_id": "cause-24",
     "queued": {
       "automatic": true,
       "entry": {
@@ -680,7 +663,7 @@
     }
   },
   {
-    "entry_id": "cause-26",
+    "entry_id": "cause-25",
     "queued": {
       "automatic": true,
       "entry": {
@@ -698,7 +681,7 @@
     }
   },
   {
-    "entry_id": "cause-27",
+    "entry_id": "cause-26",
     "queued": {
       "automatic": true,
       "entry": {
@@ -714,7 +697,7 @@
     }
   },
   {
-    "entry_id": "cause-28",
+    "entry_id": "cause-27",
     "queued": {
       "automatic": true,
       "entry": {
@@ -731,7 +714,7 @@
     }
   },
   {
-    "entry_id": "cause-29",
+    "entry_id": "cause-28",
     "queued": {
       "automatic": true,
       "entry": {
@@ -747,7 +730,7 @@
     }
   },
   {
-    "entry_id": "cause-30",
+    "entry_id": "cause-29",
     "queued": {
       "automatic": true,
       "entry": {
@@ -764,7 +747,7 @@
     }
   },
   {
-    "entry_id": "cause-31",
+    "entry_id": "cause-30",
     "queued": {
       "automatic": true,
       "entry": {
@@ -780,7 +763,7 @@
     }
   },
   {
-    "entry_id": "cause-32",
+    "entry_id": "cause-31",
     "queued": {
       "automatic": true,
       "entry": {
@@ -796,7 +779,7 @@
     }
   },
   {
-    "entry_id": "cause-33",
+    "entry_id": "cause-32",
     "queued": {
       "automatic": true,
       "entry": {
@@ -812,7 +795,7 @@
     }
   },
   {
-    "entry_id": "cause-34",
+    "entry_id": "cause-33",
     "queued": {
       "automatic": true,
       "entry": {
@@ -829,7 +812,7 @@
     }
   },
   {
-    "entry_id": "cause-35",
+    "entry_id": "cause-34",
     "queued": {
       "automatic": true,
       "entry": {
@@ -845,7 +828,7 @@
     }
   },
   {
-    "entry_id": "cause-36",
+    "entry_id": "cause-35",
     "queued": {
       "automatic": true,
       "entry": {
@@ -861,7 +844,7 @@
     }
   },
   {
-    "entry_id": "cause-37",
+    "entry_id": "cause-36",
     "queued": {
       "automatic": true,
       "entry": {
@@ -880,7 +863,7 @@
     }
   },
   {
-    "entry_id": "cause-38",
+    "entry_id": "cause-37",
     "queued": {
       "automatic": true,
       "entry": {
@@ -896,7 +879,7 @@
     }
   },
   {
-    "entry_id": "cause-39",
+    "entry_id": "cause-38",
     "queued": {
       "automatic": true,
       "entry": {
@@ -919,7 +902,7 @@
     }
   },
   {
-    "entry_id": "cause-40",
+    "entry_id": "cause-39",
     "queued": {
       "automatic": true,
       "entry": {
@@ -942,7 +925,7 @@
     }
   },
   {
-    "entry_id": "cause-41",
+    "entry_id": "cause-40",
     "queued": {
       "automatic": true,
       "entry": {
@@ -962,7 +945,7 @@
     }
   },
   {
-    "entry_id": "cause-42",
+    "entry_id": "cause-41",
     "queued": {
       "automatic": true,
       "entry": {

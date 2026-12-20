@@ -742,8 +742,7 @@
     },
     "Load": {
       "enum": [
-        "memory",
-        "cpu"
+        "memory"
       ],
       "type": "string"
     },

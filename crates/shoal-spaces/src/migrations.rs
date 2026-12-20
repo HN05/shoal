@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 44,
+    version: 45,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -214,7 +214,34 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0044_held_worktree_records.sql"),
         Some(Step::Before(records::move_held_worktrees)),
     ),
+    (
+        45,
+        include_str!("migrations/0045_no_cpu_stops.sql"),
+        Some(Step::Records(CPU_STOP_RECORDS)),
+    ),
 ];
+
+/// The load of each stop cause CPU protection recorded for a removed
+/// space's agent, at the top or within an unrecorded stop or a CI job's
+/// rerun, as memory.
+const CPU_STOP_RECORDS: &[RecordEdit] = &[
+    memory_load(&["agents", EACH, "record", "cause", "load"]),
+    memory_load(&["agents", EACH, "record", "cause", "cause", "load"]),
+    memory_load(&["last_sessions", EACH, "stop", "cause", "load"]),
+    memory_load(&["last_sessions", EACH, "stop", "cause", "cause", "load"]),
+];
+
+const fn memory_load(path: &'static [&'static str]) -> RecordEdit {
+    let change = FieldChange::Value {
+        from: "cpu",
+        to: "memory",
+    };
+    RecordEdit::Field {
+        kind: "removal_records",
+        path,
+        change,
+    }
+}
 
 /// The `read_store` permission in the permissions another machine vouched
 /// for, as `deny`: before the key, only the user read the store.

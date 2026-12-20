@@ -1340,8 +1340,11 @@
   {
     "agent": {
       "cause": {
-        "kind": "pressure",
-        "load": "cpu"
+        "free_bytes": 1073741824,
+        "kind": "disk_space",
+        "path": "/home",
+        "resume_gib": 5,
+        "stop_gib": 2
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1365,11 +1368,7 @@
   {
     "agent": {
       "cause": {
-        "free_bytes": 1073741824,
-        "kind": "disk_space",
-        "path": "/home",
-        "resume_gib": 5,
-        "stop_gib": 2
+        "kind": "restart"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1380,30 +1379,6 @@
     "created_at": 1795900168,
     "error": null,
     "id": 168,
-    "kind": "agent_stopped",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "agent": {
-      "cause": {
-        "kind": "restart"
-      },
-      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
-      "exit_code": null,
-      "mode": "worker",
-      "name": "claude"
-    },
-    "cause": null,
-    "created_at": 1795900169,
-    "error": null,
-    "id": 169,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -1429,6 +1404,30 @@
       "name": "claude"
     },
     "cause": null,
+    "created_at": 1795900169,
+    "error": null,
+    "id": 169,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "user_stop"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "cause": null,
     "created_at": 1795900170,
     "error": null,
     "id": 170,
@@ -1445,7 +1444,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "user_stop"
+        "kind": "restore_cancelled"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1469,7 +1468,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "restore_cancelled"
+        "kind": "moving"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1493,7 +1492,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "moving"
+        "kind": "taken_over"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1517,7 +1516,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "taken_over"
+        "kind": "repair"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1541,7 +1540,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "repair"
+        "kind": "conversion"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1565,7 +1564,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "conversion"
+        "kind": "handoff"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1589,7 +1588,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "handoff"
+        "kind": "removal"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1613,7 +1612,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "removal"
+        "kind": "shutdown"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1637,7 +1636,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "shutdown"
+        "kind": "daemon_stop"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1661,7 +1660,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "daemon_stop"
+        "kind": "walked_away"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1685,7 +1684,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "walked_away"
+        "kind": "machine_sleep"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1709,7 +1708,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "machine_sleep"
+        "kind": "machine_pause"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1733,7 +1732,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "machine_pause"
+        "kind": "machine_down"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1757,7 +1756,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "machine_down"
+        "kind": "unreported"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1781,7 +1780,9 @@
   {
     "agent": {
       "cause": {
-        "kind": "unreported"
+        "kind": "signal",
+        "reached": "wrapper",
+        "signal": "SIGHUP"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1806,8 +1807,8 @@
     "agent": {
       "cause": {
         "kind": "signal",
-        "reached": "wrapper",
-        "signal": "SIGHUP"
+        "reached": "agent",
+        "signal": "SIGTERM"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1833,7 +1834,7 @@
       "cause": {
         "kind": "signal",
         "reached": "agent",
-        "signal": "SIGTERM"
+        "signal": "SIGKILL"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1857,9 +1858,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "signal",
-        "reached": "agent",
-        "signal": "SIGKILL"
+        "kind": "oom_kill"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1883,7 +1882,8 @@
   {
     "agent": {
       "cause": {
-        "kind": "oom_kill"
+        "error": "execution run-1 is unknown",
+        "kind": "refused"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1907,8 +1907,7 @@
   {
     "agent": {
       "cause": {
-        "error": "execution run-1 is unknown",
-        "kind": "refused"
+        "kind": "recovery_disabled"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1932,7 +1931,8 @@
   {
     "agent": {
       "cause": {
-        "kind": "recovery_disabled"
+        "error": "the session is gone",
+        "kind": "restore_failed"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1956,8 +1956,7 @@
   {
     "agent": {
       "cause": {
-        "error": "the session is gone",
-        "kind": "restore_failed"
+        "kind": "work_done"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -1981,7 +1980,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "work_done"
+        "kind": "restarts_elsewhere"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -2005,7 +2004,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "restarts_elsewhere"
+        "kind": "demo_stop"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -2029,7 +2028,8 @@
   {
     "agent": {
       "cause": {
-        "kind": "demo_stop"
+        "kind": "demo_replaced",
+        "name": "web"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -2053,8 +2053,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "demo_replaced",
-        "name": "web"
+        "kind": "job_run_finished"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -2078,7 +2077,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "job_run_finished"
+        "kind": "job_untaken"
       },
       "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
       "exit_code": null,
@@ -2089,30 +2088,6 @@
     "created_at": 1795900197,
     "error": null,
     "id": 197,
-    "kind": "agent_stopped",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "agent": {
-      "cause": {
-        "kind": "job_untaken"
-      },
-      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
-      "exit_code": null,
-      "mode": "worker",
-      "name": "claude"
-    },
-    "cause": null,
-    "created_at": 1795900198,
-    "error": null,
-    "id": 198,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2137,9 +2112,9 @@
       "name": "claude"
     },
     "cause": null,
-    "created_at": 1795900199,
+    "created_at": 1795900198,
     "error": null,
-    "id": 199,
+    "id": 198,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2161,9 +2136,9 @@
       "name": "claude"
     },
     "cause": null,
-    "created_at": 1795900200,
+    "created_at": 1795900199,
     "error": null,
-    "id": 200,
+    "id": 199,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2192,9 +2167,9 @@
       "name": "claude"
     },
     "cause": null,
-    "created_at": 1795900201,
+    "created_at": 1795900200,
     "error": null,
-    "id": 201,
+    "id": 200,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2223,9 +2198,9 @@
       "name": "claude"
     },
     "cause": null,
-    "created_at": 1795900202,
+    "created_at": 1795900201,
     "error": null,
-    "id": 202,
+    "id": 201,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2251,9 +2226,9 @@
       "name": "claude"
     },
     "cause": null,
-    "created_at": 1795900203,
+    "created_at": 1795900202,
     "error": null,
-    "id": 203,
+    "id": 202,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2275,9 +2250,9 @@
       "name": "claude"
     },
     "cause": null,
-    "created_at": 1795900204,
+    "created_at": 1795900203,
     "error": null,
-    "id": 204,
+    "id": 203,
     "kind": "agent_stopped",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2297,9 +2272,9 @@
       "oom_kills": 1
     },
     "cause": null,
-    "created_at": 1795900205,
+    "created_at": 1795900204,
     "error": null,
-    "id": 205,
+    "id": 204,
     "kind": "agent_exited",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2318,9 +2293,9 @@
       "name": "claude"
     },
     "cause": null,
-    "created_at": 1795900206,
+    "created_at": 1795900205,
     "error": "continue with the installed shoal: Permission denied (os error 13)",
-    "id": 206,
+    "id": 205,
     "kind": "restore_failed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2333,9 +2308,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900207,
+    "created_at": 1795900206,
     "error": null,
-    "id": 207,
+    "id": 206,
     "kind": "thread_opened",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2357,10 +2332,31 @@
   },
   {
     "cause": null,
+    "created_at": 1795900207,
+    "error": null,
+    "id": 207,
+    "kind": "thread_posted",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "space_number": 3
+    },
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "cause": null,
     "created_at": 1795900208,
     "error": null,
     "id": 208,
-    "kind": "thread_posted",
+    "kind": "thread_forwarded",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -2381,7 +2377,7 @@
     "created_at": 1795900209,
     "error": null,
     "id": 209,
-    "kind": "thread_forwarded",
+    "kind": "thread_resolved",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -2389,6 +2385,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
+      "outcome": "answered",
       "space_number": 3
     },
     "type": "event",
@@ -2410,7 +2407,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "answered",
+      "outcome": "done",
       "space_number": 3
     },
     "type": "event",
@@ -2432,7 +2429,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "done",
+      "outcome": "fixed",
       "space_number": 3
     },
     "type": "event",
@@ -2454,7 +2451,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "fixed",
+      "outcome": "false-positive",
       "space_number": 3
     },
     "type": "event",
@@ -2476,7 +2473,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "false-positive",
+      "outcome": "wont-fix",
       "space_number": 3
     },
     "type": "event",
@@ -2498,7 +2495,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "wont-fix",
+      "outcome": "deferred",
       "space_number": 3
     },
     "type": "event",
@@ -2520,7 +2517,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "deferred",
+      "outcome": "duplicate",
       "space_number": 3
     },
     "type": "event",
@@ -2542,7 +2539,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "duplicate",
+      "outcome": "withdrawn",
       "space_number": 3
     },
     "type": "event",
@@ -2564,7 +2561,7 @@
       "item": 2,
       "name": "Retries are unbounded",
       "number": "3.2",
-      "outcome": "withdrawn",
+      "outcome": "closed",
       "space_number": 3
     },
     "type": "event",
@@ -2578,28 +2575,6 @@
     "created_at": 1795900218,
     "error": null,
     "id": 218,
-    "kind": "thread_resolved",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "thread": {
-      "item": 2,
-      "name": "Retries are unbounded",
-      "number": "3.2",
-      "outcome": "closed",
-      "space_number": 3
-    },
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "cause": null,
-    "created_at": 1795900219,
-    "error": null,
-    "id": 219,
     "kind": "thread_resolved",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2627,9 +2602,9 @@
       "target": "port/web"
     },
     "cause": null,
-    "created_at": 1795900220,
+    "created_at": 1795900219,
     "error": null,
-    "id": 220,
+    "id": 219,
     "kind": "approval_requested",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2646,6 +2621,29 @@
       "number": "3.4",
       "space_number": 3,
       "status": "approved",
+      "subject": "port web",
+      "target": "port/web"
+    },
+    "cause": null,
+    "created_at": 1795900220,
+    "error": null,
+    "id": 220,
+    "kind": "approval_decided",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "approval": {
+      "item": 4,
+      "number": "3.4",
+      "space_number": 3,
+      "status": "denied",
       "subject": "port web",
       "target": "port/web"
     },
@@ -2668,7 +2666,7 @@
       "item": 4,
       "number": "3.4",
       "space_number": 3,
-      "status": "denied",
+      "status": "outdated",
       "subject": "port web",
       "target": "port/web"
     },
@@ -2691,7 +2689,7 @@
       "item": 4,
       "number": "3.4",
       "space_number": 3,
-      "status": "outdated",
+      "status": "withdrawn",
       "subject": "port web",
       "target": "port/web"
     },
@@ -2710,19 +2708,22 @@
     }
   },
   {
-    "approval": {
-      "item": 4,
-      "number": "3.4",
-      "space_number": 3,
-      "status": "withdrawn",
-      "subject": "port web",
-      "target": "port/web"
-    },
     "cause": null,
     "created_at": 1795900224,
     "error": null,
+    "gate": {
+      "agent": "claude",
+      "item": 5,
+      "number": "3.5",
+      "reason": "safe",
+      "rule": "push",
+      "session": "s-1",
+      "space_number": 3,
+      "subject": "push",
+      "verdict": "allow"
+    },
     "id": 224,
-    "kind": "approval_decided",
+    "kind": "gate_decided",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -2737,15 +2738,12 @@
     "created_at": 1795900225,
     "error": null,
     "gate": {
-      "agent": "claude",
       "item": 5,
       "number": "3.5",
       "reason": "safe",
-      "rule": "push",
-      "session": "s-1",
       "space_number": 3,
       "subject": "push",
-      "verdict": "allow"
+      "verdict": "deny"
     },
     "id": 225,
     "kind": "gate_decided",
@@ -2768,7 +2766,7 @@
       "reason": "safe",
       "space_number": 3,
       "subject": "push",
-      "verdict": "deny"
+      "verdict": "escalate"
     },
     "id": 226,
     "kind": "gate_decided",
@@ -2791,32 +2789,9 @@
       "reason": "safe",
       "space_number": 3,
       "subject": "push",
-      "verdict": "escalate"
-    },
-    "id": 227,
-    "kind": "gate_decided",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "cause": null,
-    "created_at": 1795900228,
-    "error": null,
-    "gate": {
-      "item": 5,
-      "number": "3.5",
-      "reason": "safe",
-      "space_number": 3,
-      "subject": "push",
       "verdict": "failed"
     },
-    "id": 228,
+    "id": 227,
     "kind": "gate_decided",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2836,9 +2811,9 @@
       "message": "CI failed"
     },
     "cause": null,
-    "created_at": 1795900229,
+    "created_at": 1795900228,
     "error": null,
-    "id": 229,
+    "id": 228,
     "kind": "alert_sent",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2854,9 +2829,9 @@
       "message": "Ready for review"
     },
     "cause": null,
-    "created_at": 1795900230,
+    "created_at": 1795900229,
     "error": null,
-    "id": 230,
+    "id": 229,
     "kind": "alert_sent",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -2869,9 +2844,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900231,
+    "created_at": 1795900230,
     "error": null,
-    "id": 231,
+    "id": 230,
     "kind": "progress_changed",
     "name": "Fix login",
     "progress": {
@@ -2970,9 +2945,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900232,
+    "created_at": 1795900231,
     "error": null,
-    "id": 232,
+    "id": 231,
     "kind": "progress_changed",
     "name": "Fix login",
     "progress": {
@@ -2998,9 +2973,9 @@
       "target": "https://git.example.com/owner/repo/issues/12"
     },
     "cause": null,
-    "created_at": 1795900233,
+    "created_at": 1795900232,
     "error": null,
-    "id": 233,
+    "id": 232,
     "kind": "blocker_added",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3019,9 +2994,9 @@
       "target": "https://git.example.com/owner/repo/issues/12"
     },
     "cause": null,
-    "created_at": 1795900234,
+    "created_at": 1795900233,
     "error": null,
-    "id": 234,
+    "id": 233,
     "kind": "blocker_removed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3042,9 +3017,9 @@
       "target": "https://git.example.com/owner/repo/issues/12"
     },
     "cause": null,
-    "created_at": 1795900235,
+    "created_at": 1795900234,
     "error": null,
-    "id": 235,
+    "id": 234,
     "kind": "blocker_cleared",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3064,9 +3039,9 @@
         "branch": "child"
       }
     },
-    "created_at": 1795900236,
+    "created_at": 1795900235,
     "error": null,
-    "id": 236,
+    "id": 235,
     "kind": "child_created",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3083,9 +3058,9 @@
       "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
       "name": "Plan"
     },
-    "created_at": 1795900237,
+    "created_at": 1795900236,
     "error": null,
-    "id": 237,
+    "id": 236,
     "kind": "child_removed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3103,9 +3078,9 @@
       "name": "Pinned",
       "worktree": {}
     },
-    "created_at": 1795900238,
+    "created_at": 1795900237,
     "error": null,
-    "id": 238,
+    "id": 237,
     "kind": "child_removed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3150,9 +3125,9 @@
       ]
     },
     "cause": null,
-    "created_at": 1795900239,
+    "created_at": 1795900238,
     "error": null,
-    "id": 239,
+    "id": 238,
     "kind": "absorbed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3175,9 +3150,9 @@
       }
     },
     "cause": null,
-    "created_at": 1795900240,
+    "created_at": 1795900239,
     "error": null,
-    "id": 240,
+    "id": 239,
     "kind": "absorbed_space",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3191,6 +3166,30 @@
   {
     "absorb": {
       "method": "rebase",
+      "space": {
+        "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+        "name": "Child",
+        "worktree": {
+          "branch": "child"
+        }
+      }
+    },
+    "cause": null,
+    "created_at": 1795900240,
+    "error": null,
+    "id": 240,
+    "kind": "absorbed",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "absorb": {
       "space": {
         "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
         "name": "Child",
@@ -3214,20 +3213,22 @@
     }
   },
   {
-    "absorb": {
-      "space": {
-        "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
-        "name": "Child",
-        "worktree": {
-          "branch": "child"
-        }
-      }
-    },
     "cause": null,
     "created_at": 1795900242,
     "error": null,
+    "handoff": {
+      "from": {
+        "agent": "claude",
+        "integration": "claude",
+        "session": "s-1"
+      },
+      "to": {
+        "agent": "codex",
+        "integration": "codex"
+      }
+    },
     "id": 242,
-    "kind": "absorbed",
+    "kind": "converted",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -3243,13 +3244,12 @@
     "error": null,
     "handoff": {
       "from": {
-        "agent": "claude",
-        "integration": "claude",
-        "session": "s-1"
+        "agent": "aider",
+        "integration": "none"
       },
       "to": {
-        "agent": "codex",
-        "integration": "codex"
+        "agent": "claude",
+        "integration": "claude"
       }
     },
     "id": 243,
@@ -3269,12 +3269,12 @@
     "error": null,
     "handoff": {
       "from": {
-        "agent": "aider",
-        "integration": "none"
+        "agent": "opencode",
+        "integration": "acp"
       },
       "to": {
-        "agent": "claude",
-        "integration": "claude"
+        "agent": "codex",
+        "integration": "codex"
       }
     },
     "id": 244,
@@ -3292,16 +3292,7 @@
     "cause": null,
     "created_at": 1795900245,
     "error": null,
-    "handoff": {
-      "from": {
-        "agent": "opencode",
-        "integration": "acp"
-      },
-      "to": {
-        "agent": "codex",
-        "integration": "codex"
-      }
-    },
+    "handoff": null,
     "id": 245,
     "kind": "converted",
     "name": "Fix login",
@@ -3317,23 +3308,7 @@
     "cause": null,
     "created_at": 1795900246,
     "error": null,
-    "handoff": null,
     "id": 246,
-    "kind": "converted",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "cause": null,
-    "created_at": 1795900247,
-    "error": null,
-    "id": 247,
     "job": {
       "name": "test",
       "omitted": 2,
@@ -3358,9 +3333,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900248,
+    "created_at": 1795900247,
     "error": null,
-    "id": 248,
+    "id": 247,
     "job": {
       "name": "lint",
       "reason": "cancelled",
@@ -3388,9 +3363,9 @@
       "oom_killed": true,
       "peak": 2147483648
     },
-    "created_at": 1795900249,
+    "created_at": 1795900248,
     "error": null,
-    "id": 249,
+    "id": 248,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3413,6 +3388,33 @@
       "duration_ms": 5000,
       "end": "stopped",
       "peak": 1073741824
+    },
+    "created_at": 1795900249,
+    "error": null,
+    "id": 249,
+    "kind": "command_ran",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "cause": null,
+    "command": {
+      "command": {
+        "named": "build"
+      },
+      "duration_ms": 30000,
+      "end": "finished",
+      "estimate": {
+        "memory": 1073741824,
+        "source": "own"
+      },
+      "peak": 1610612736
     },
     "created_at": 1795900250,
     "error": null,
@@ -3437,7 +3439,7 @@
       "end": "finished",
       "estimate": {
         "memory": 1073741824,
-        "source": "own"
+        "source": "family"
       },
       "peak": 1610612736
     },
@@ -3464,40 +3466,13 @@
       "end": "finished",
       "estimate": {
         "memory": 1073741824,
-        "source": "family"
+        "source": "repository"
       },
       "peak": 1610612736
     },
     "created_at": 1795900252,
     "error": null,
     "id": 252,
-    "kind": "command_ran",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "cause": null,
-    "command": {
-      "command": {
-        "named": "build"
-      },
-      "duration_ms": 30000,
-      "end": "finished",
-      "estimate": {
-        "memory": 1073741824,
-        "source": "repository"
-      },
-      "peak": 1610612736
-    },
-    "created_at": 1795900253,
-    "error": null,
-    "id": 253,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3532,9 +3507,9 @@
       },
       "peak": 1610612736
     },
-    "created_at": 1795900254,
+    "created_at": 1795900253,
     "error": null,
-    "id": 254,
+    "id": 253,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3559,9 +3534,9 @@
         "least": 1073741824
       }
     },
-    "created_at": 1795900255,
+    "created_at": 1795900254,
     "error": null,
-    "id": 255,
+    "id": 254,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3591,9 +3566,9 @@
         }
       }
     },
-    "created_at": 1795900256,
+    "created_at": 1795900255,
     "error": null,
-    "id": 256,
+    "id": 255,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3623,9 +3598,9 @@
         }
       }
     },
-    "created_at": 1795900257,
+    "created_at": 1795900256,
     "error": null,
-    "id": 257,
+    "id": 256,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3652,9 +3627,9 @@
         }
       }
     },
-    "created_at": 1795900258,
+    "created_at": 1795900257,
     "error": null,
-    "id": 258,
+    "id": 257,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3688,6 +3663,35 @@
         "cause": "displaced"
       }
     },
+    "created_at": 1795900258,
+    "error": null,
+    "id": 258,
+    "kind": "command_ran",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "cause": null,
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 5000,
+      "end": "stopped",
+      "peak": 1073741824,
+      "stop": {
+        "by": {
+          "work": "ci_job"
+        },
+        "cause": "displaced"
+      }
+    },
     "created_at": 1795900259,
     "error": null,
     "id": 259,
@@ -3712,7 +3716,14 @@
       "peak": 1073741824,
       "stop": {
         "by": {
-          "work": "ci_job"
+          "space": {
+            "id": "s2",
+            "name": "fix-login",
+            "worktree": {
+              "branch": "fix-login"
+            }
+          },
+          "work": "command"
         },
         "cause": "displaced"
       }
@@ -3748,7 +3759,7 @@
               "branch": "fix-login"
             }
           },
-          "work": "command"
+          "work": "seed_build"
         },
         "cause": "displaced"
       }
@@ -3776,16 +3787,6 @@
       "end": "stopped",
       "peak": 1073741824,
       "stop": {
-        "by": {
-          "space": {
-            "id": "s2",
-            "name": "fix-login",
-            "worktree": {
-              "branch": "fix-login"
-            }
-          },
-          "work": "seed_build"
-        },
         "cause": "displaced"
       }
     },
@@ -3812,7 +3813,7 @@
       "end": "stopped",
       "peak": 1073741824,
       "stop": {
-        "cause": "displaced"
+        "cause": "long_pause"
       }
     },
     "created_at": 1795900263,
@@ -3830,35 +3831,9 @@
   },
   {
     "cause": null,
-    "command": {
-      "command": {
-        "named": "test"
-      },
-      "duration_ms": 5000,
-      "end": "stopped",
-      "peak": 1073741824,
-      "stop": {
-        "cause": "long_pause"
-      }
-    },
     "created_at": 1795900264,
     "error": null,
     "id": 264,
-    "kind": "command_ran",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "cause": null,
-    "created_at": 1795900265,
-    "error": null,
-    "id": 265,
     "kind": "no_merge_runs",
     "merge": {
       "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -3875,9 +3850,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900266,
+    "created_at": 1795900265,
     "error": null,
-    "id": 266,
+    "id": 265,
     "kind": "no_merge_runs",
     "merge": {
       "commit": "4083579493ce993013b9bfcee66789b25d020efb"
@@ -3900,9 +3875,9 @@
       ]
     },
     "cause": null,
-    "created_at": 1795900267,
+    "created_at": 1795900266,
     "error": null,
-    "id": 267,
+    "id": 266,
     "kind": "ci_cancelled",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3914,7 +3889,7 @@
     }
   },
   {
-    "created_at": 1795900268,
+    "created_at": 1795900267,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -3939,14 +3914,14 @@
       },
       "title": "Report"
     },
-    "id": 268,
+    "id": 267,
     "kind": "file_added",
     "repository_id": null,
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900269,
+    "created_at": 1795900268,
     "file": {
       "attached_by": {
         "agent": "claude",
@@ -3971,14 +3946,14 @@
         "name": "Fix login"
       }
     },
-    "id": 269,
+    "id": 268,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900270,
+    "created_at": 1795900269,
     "file": {
       "attached_by": {
         "agent": "codex",
@@ -3996,14 +3971,14 @@
         "name": "Plan"
       }
     },
-    "id": 270,
+    "id": 269,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900271,
+    "created_at": 1795900270,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4025,14 +4000,14 @@
         "name": "Fix login"
       }
     },
-    "id": 271,
+    "id": 270,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900272,
+    "created_at": 1795900271,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4048,14 +4023,14 @@
         "name": "Fix login"
       }
     },
-    "id": 272,
+    "id": 271,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900273,
+    "created_at": 1795900272,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4071,14 +4046,14 @@
         "name": "Fix login"
       }
     },
-    "id": 273,
+    "id": 272,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900274,
+    "created_at": 1795900273,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4094,41 +4069,41 @@
         "name": "Fix login"
       }
     },
-    "id": 274,
+    "id": 273,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900275,
-    "id": 275,
+    "created_at": 1795900274,
+    "id": 274,
     "kind": "daemon_started",
     "type": "shoal",
     "version": "0.42.0"
   },
   {
-    "created_at": 1795900276,
-    "id": 276,
+    "created_at": 1795900275,
+    "id": 275,
     "kind": "daemon_stopped",
     "type": "shoal"
   },
   {
-    "created_at": 1795900277,
-    "id": 277,
+    "created_at": 1795900276,
+    "id": 276,
     "kind": "daemon_restarted",
     "type": "shoal"
   },
   {
-    "created_at": 1795900278,
+    "created_at": 1795900277,
     "error": "invalid TOML",
-    "id": 278,
+    "id": 277,
     "kind": "config_reloaded",
     "type": "shoal"
   },
   {
-    "created_at": 1795900279,
-    "id": 279,
+    "created_at": 1795900278,
+    "id": 278,
     "kind": "cleanup_ran",
     "removed": [
       "Fix login"
@@ -4138,9 +4113,9 @@
   {
     "bytes": 1073741824,
     "cause": "requested",
-    "created_at": 1795900280,
+    "created_at": 1795900279,
     "error": null,
-    "id": 280,
+    "id": 279,
     "kind": "outputs_reset",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -4153,9 +4128,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900281,
+    "created_at": 1795900280,
     "error": "cannot submit prompt",
-    "id": 281,
+    "id": 280,
     "kind": "wake_failed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -4168,9 +4143,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900282,
+    "created_at": 1795900281,
     "error": null,
-    "id": 282,
+    "id": 281,
     "item_activity": {
       "kind": "pr",
       "update": {

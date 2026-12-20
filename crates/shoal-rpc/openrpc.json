@@ -7185,8 +7185,7 @@
       },
       "Load": {
         "enum": [
-          "memory",
-          "cpu"
+          "memory"
         ],
         "type": "string"
       },
@@ -13087,7 +13086,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.10"
+    "version": "0.11"
   },
   "methods": [
     {

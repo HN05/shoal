@@ -82,28 +82,20 @@
   },
   {
     "cause": {
-      "kind": "pressure",
-      "load": "cpu"
-    },
-    "execution_id": "stop-11",
-    "save": "everything"
-  },
-  {
-    "cause": {
       "free_bytes": 1073741824,
       "kind": "disk_space",
       "path": "/home",
       "resume_gib": 5,
       "stop_gib": 2
     },
-    "execution_id": "stop-12",
+    "execution_id": "stop-11",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "restart"
     },
-    "execution_id": "stop-13",
+    "execution_id": "stop-12",
     "save": "everything"
   },
   {
@@ -114,112 +106,112 @@
       },
       "kind": "unrecorded"
     },
-    "execution_id": "stop-14",
+    "execution_id": "stop-13",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "user_stop"
     },
-    "execution_id": "stop-15",
+    "execution_id": "stop-14",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "restore_cancelled"
     },
-    "execution_id": "stop-16",
+    "execution_id": "stop-15",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "moving"
     },
-    "execution_id": "stop-17",
+    "execution_id": "stop-16",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "taken_over"
     },
-    "execution_id": "stop-18",
+    "execution_id": "stop-17",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "repair"
     },
-    "execution_id": "stop-19",
+    "execution_id": "stop-18",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "conversion"
     },
-    "execution_id": "stop-20",
+    "execution_id": "stop-19",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "handoff"
     },
-    "execution_id": "stop-21",
+    "execution_id": "stop-20",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "removal"
     },
-    "execution_id": "stop-22",
+    "execution_id": "stop-21",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "shutdown"
     },
-    "execution_id": "stop-23",
+    "execution_id": "stop-22",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "daemon_stop"
     },
-    "execution_id": "stop-24",
+    "execution_id": "stop-23",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "walked_away"
     },
-    "execution_id": "stop-25",
+    "execution_id": "stop-24",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "machine_sleep"
     },
-    "execution_id": "stop-26",
+    "execution_id": "stop-25",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "machine_pause"
     },
-    "execution_id": "stop-27",
+    "execution_id": "stop-26",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "machine_down"
     },
-    "execution_id": "stop-28",
+    "execution_id": "stop-27",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "unreported"
     },
-    "execution_id": "stop-29",
+    "execution_id": "stop-28",
     "save": "everything"
   },
   {
@@ -228,7 +220,7 @@
       "reached": "wrapper",
       "signal": "SIGHUP"
     },
-    "execution_id": "stop-30",
+    "execution_id": "stop-29",
     "save": "everything"
   },
   {
@@ -237,7 +229,7 @@
       "reached": "agent",
       "signal": "SIGTERM"
     },
-    "execution_id": "stop-31",
+    "execution_id": "stop-30",
     "save": "everything"
   },
   {
@@ -246,14 +238,14 @@
       "reached": "agent",
       "signal": "SIGKILL"
     },
-    "execution_id": "stop-32",
+    "execution_id": "stop-31",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "oom_kill"
     },
-    "execution_id": "stop-33",
+    "execution_id": "stop-32",
     "save": "everything"
   },
   {
@@ -261,14 +253,14 @@
       "error": "execution run-1 is unknown",
       "kind": "refused"
     },
-    "execution_id": "stop-34",
+    "execution_id": "stop-33",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "recovery_disabled"
     },
-    "execution_id": "stop-35",
+    "execution_id": "stop-34",
     "save": "everything"
   },
   {
@@ -276,28 +268,28 @@
       "error": "the session is gone",
       "kind": "restore_failed"
     },
-    "execution_id": "stop-36",
+    "execution_id": "stop-35",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "work_done"
     },
-    "execution_id": "stop-37",
+    "execution_id": "stop-36",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "restarts_elsewhere"
     },
-    "execution_id": "stop-38",
+    "execution_id": "stop-37",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "demo_stop"
     },
-    "execution_id": "stop-39",
+    "execution_id": "stop-38",
     "save": "everything"
   },
   {
@@ -305,21 +297,21 @@
       "kind": "demo_replaced",
       "name": "web"
     },
-    "execution_id": "stop-40",
+    "execution_id": "stop-39",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "job_run_finished"
     },
-    "execution_id": "stop-41",
+    "execution_id": "stop-40",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "job_untaken"
     },
-    "execution_id": "stop-42",
+    "execution_id": "stop-41",
     "save": "everything"
   },
   {
@@ -329,14 +321,14 @@
       },
       "kind": "job_rerun"
     },
-    "execution_id": "stop-43",
+    "execution_id": "stop-42",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "unknown"
     },
-    "execution_id": "stop-44",
+    "execution_id": "stop-43",
     "save": "everything"
   },
   {
@@ -350,7 +342,7 @@
         "value": 96.5
       }
     },
-    "execution_id": "stop-45",
+    "execution_id": "stop-44",
     "save": "everything"
   },
   {
@@ -364,7 +356,7 @@
         "value": 12.0
       }
     },
-    "execution_id": "stop-46",
+    "execution_id": "stop-45",
     "save": "everything"
   },
   {
@@ -375,14 +367,14 @@
         "signal": "critical_level"
       }
     },
-    "execution_id": "stop-47",
+    "execution_id": "stop-46",
     "save": "everything"
   },
   {
     "cause": {
       "kind": "place_closed"
     },
-    "execution_id": "stop-48",
+    "execution_id": "stop-47",
     "save": "everything"
   }
 ]

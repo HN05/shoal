@@ -12,10 +12,6 @@ pub fn samples() -> Vec<EndCause> {
             load: Load::Memory,
             reading: None,
         },
-        EndCause::Pressure {
-            load: Load::Cpu,
-            reading: None,
-        },
         EndCause::DiskSpace {
             path: "/home".into(),
             free_bytes: 1 << 30,

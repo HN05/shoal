@@ -348,8 +348,11 @@
   {
     "agent": "claude",
     "cause": {
-      "kind": "pressure",
-      "load": "cpu"
+      "free_bytes": 1073741824,
+      "kind": "disk_space",
+      "path": "/home",
+      "resume_gib": 5,
+      "stop_gib": 2
     },
     "execution_id": "saved-20",
     "kind": "agent",
@@ -362,26 +365,9 @@
   {
     "agent": "claude",
     "cause": {
-      "free_bytes": 1073741824,
-      "kind": "disk_space",
-      "path": "/home",
-      "resume_gib": 5,
-      "stop_gib": 2
-    },
-    "execution_id": "saved-21",
-    "kind": "agent",
-    "mode": "worker",
-    "restorer": "user",
-    "saved_at": 1700000300,
-    "space_id": "space",
-    "stage": "stopped"
-  },
-  {
-    "agent": "claude",
-    "cause": {
       "kind": "restart"
     },
-    "execution_id": "saved-22",
+    "execution_id": "saved-21",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -398,7 +384,7 @@
       },
       "kind": "unrecorded"
     },
-    "execution_id": "saved-23",
+    "execution_id": "saved-22",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -411,7 +397,7 @@
     "cause": {
       "kind": "user_stop"
     },
-    "execution_id": "saved-24",
+    "execution_id": "saved-23",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -424,7 +410,7 @@
     "cause": {
       "kind": "restore_cancelled"
     },
-    "execution_id": "saved-25",
+    "execution_id": "saved-24",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -437,7 +423,7 @@
     "cause": {
       "kind": "moving"
     },
-    "execution_id": "saved-26",
+    "execution_id": "saved-25",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -450,7 +436,7 @@
     "cause": {
       "kind": "taken_over"
     },
-    "execution_id": "saved-27",
+    "execution_id": "saved-26",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -463,7 +449,7 @@
     "cause": {
       "kind": "repair"
     },
-    "execution_id": "saved-28",
+    "execution_id": "saved-27",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -476,7 +462,7 @@
     "cause": {
       "kind": "conversion"
     },
-    "execution_id": "saved-29",
+    "execution_id": "saved-28",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -489,7 +475,7 @@
     "cause": {
       "kind": "handoff"
     },
-    "execution_id": "saved-30",
+    "execution_id": "saved-29",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -502,7 +488,7 @@
     "cause": {
       "kind": "removal"
     },
-    "execution_id": "saved-31",
+    "execution_id": "saved-30",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -515,7 +501,7 @@
     "cause": {
       "kind": "shutdown"
     },
-    "execution_id": "saved-32",
+    "execution_id": "saved-31",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -528,7 +514,7 @@
     "cause": {
       "kind": "daemon_stop"
     },
-    "execution_id": "saved-33",
+    "execution_id": "saved-32",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -541,7 +527,7 @@
     "cause": {
       "kind": "walked_away"
     },
-    "execution_id": "saved-34",
+    "execution_id": "saved-33",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -554,7 +540,7 @@
     "cause": {
       "kind": "machine_sleep"
     },
-    "execution_id": "saved-35",
+    "execution_id": "saved-34",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -567,7 +553,7 @@
     "cause": {
       "kind": "machine_pause"
     },
-    "execution_id": "saved-36",
+    "execution_id": "saved-35",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -580,7 +566,7 @@
     "cause": {
       "kind": "machine_down"
     },
-    "execution_id": "saved-37",
+    "execution_id": "saved-36",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -593,7 +579,7 @@
     "cause": {
       "kind": "unreported"
     },
-    "execution_id": "saved-38",
+    "execution_id": "saved-37",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -608,7 +594,7 @@
       "reached": "wrapper",
       "signal": "SIGHUP"
     },
-    "execution_id": "saved-39",
+    "execution_id": "saved-38",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -623,7 +609,7 @@
       "reached": "agent",
       "signal": "SIGTERM"
     },
-    "execution_id": "saved-40",
+    "execution_id": "saved-39",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -638,7 +624,7 @@
       "reached": "agent",
       "signal": "SIGKILL"
     },
-    "execution_id": "saved-41",
+    "execution_id": "saved-40",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -651,7 +637,7 @@
     "cause": {
       "kind": "oom_kill"
     },
-    "execution_id": "saved-42",
+    "execution_id": "saved-41",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -665,7 +651,7 @@
       "error": "execution run-1 is unknown",
       "kind": "refused"
     },
-    "execution_id": "saved-43",
+    "execution_id": "saved-42",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -678,7 +664,7 @@
     "cause": {
       "kind": "recovery_disabled"
     },
-    "execution_id": "saved-44",
+    "execution_id": "saved-43",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -692,7 +678,7 @@
       "error": "the session is gone",
       "kind": "restore_failed"
     },
-    "execution_id": "saved-45",
+    "execution_id": "saved-44",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -705,7 +691,7 @@
     "cause": {
       "kind": "work_done"
     },
-    "execution_id": "saved-46",
+    "execution_id": "saved-45",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -718,7 +704,7 @@
     "cause": {
       "kind": "restarts_elsewhere"
     },
-    "execution_id": "saved-47",
+    "execution_id": "saved-46",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -731,7 +717,7 @@
     "cause": {
       "kind": "demo_stop"
     },
-    "execution_id": "saved-48",
+    "execution_id": "saved-47",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -745,7 +731,7 @@
       "kind": "demo_replaced",
       "name": "web"
     },
-    "execution_id": "saved-49",
+    "execution_id": "saved-48",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -758,7 +744,7 @@
     "cause": {
       "kind": "job_run_finished"
     },
-    "execution_id": "saved-50",
+    "execution_id": "saved-49",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -771,7 +757,7 @@
     "cause": {
       "kind": "job_untaken"
     },
-    "execution_id": "saved-51",
+    "execution_id": "saved-50",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -787,7 +773,7 @@
       },
       "kind": "job_rerun"
     },
-    "execution_id": "saved-52",
+    "execution_id": "saved-51",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -800,7 +786,7 @@
     "cause": {
       "kind": "unknown"
     },
-    "execution_id": "saved-53",
+    "execution_id": "saved-52",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -820,7 +806,7 @@
         "value": 96.5
       }
     },
-    "execution_id": "saved-54",
+    "execution_id": "saved-53",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -840,7 +826,7 @@
         "value": 12.0
       }
     },
-    "execution_id": "saved-55",
+    "execution_id": "saved-54",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -857,7 +843,7 @@
         "signal": "critical_level"
       }
     },
-    "execution_id": "saved-56",
+    "execution_id": "saved-55",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -870,7 +856,7 @@
     "cause": {
       "kind": "place_closed"
     },
-    "execution_id": "saved-57",
+    "execution_id": "saved-56",
     "kind": "agent",
     "mode": "worker",
     "restorer": "user",
@@ -888,7 +874,7 @@
     "environment": {
       "HERDR_ENV": "1"
     },
-    "execution_id": "saved-58",
+    "execution_id": "saved-57",
     "for_load": true,
     "kind": "agent",
     "mode": "worker",

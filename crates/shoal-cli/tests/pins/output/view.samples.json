@@ -4246,7 +4246,7 @@
         "agent": {
           "cause": {
             "kind": "pressure",
-            "load": "cpu"
+            "load": "memory"
           },
           "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
           "exit_code": null,

@@ -53,7 +53,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 490;
+pub const SCHEMA_VERSION: i64 = 491;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -209,6 +209,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0490_drop_migrated_tables.sql"),
         None,
     ),
+    (
+        491,
+        include_str!("migrations/0491_no_cpu_stops.sql"),
+        Some(Step::Fields(CPU_STOP_FIELDS)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -314,6 +319,41 @@ const BLOCKER_RECORDING_FIELDS: &[FieldEdit] = &[
         &["progress", "steps", EACH, "blockers", EACH, "recorded"],
     ),
 ];
+
+/// The load of each stop cause CPU protection recorded, at the top or
+/// within an unrecorded stop or a CI job's rerun, as memory.
+const CPU_STOP_FIELDS: &[FieldEdit] = &[
+    memory_load(LOG, "journal", &["agent", "cause", "load"]),
+    memory_load(LOG, "journal", &["agent", "cause", "cause", "load"]),
+    memory_load(
+        "removed_spaces",
+        "record",
+        &["agents", EACH, "record", "cause", "load"],
+    ),
+    memory_load(
+        "removed_spaces",
+        "record",
+        &["agents", EACH, "record", "cause", "cause", "load"],
+    ),
+    memory_load(
+        "removed_spaces",
+        "record",
+        &["last_sessions", EACH, "stop", "cause", "load"],
+    ),
+    memory_load(
+        "removed_spaces",
+        "record",
+        &["last_sessions", EACH, "stop", "cause", "cause", "load"],
+    ),
+];
+
+const fn memory_load(
+    table: &'static str,
+    column: &'static str,
+    path: &'static [&'static str],
+) -> FieldEdit {
+    FieldEdit::value(table, column, path, "cpu", "memory")
+}
 
 #[cfg(test)]
 mod tests;

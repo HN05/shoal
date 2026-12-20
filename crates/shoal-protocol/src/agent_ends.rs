@@ -74,9 +74,6 @@ pub enum EndCause {
 states!(
     Load {
         Memory => "memory",
-        /// Only an earlier release stops work for CPU; its stops stay
-        /// recorded until a migration rewrites them.
-        Cpu => "cpu",
     }
 );
 
@@ -84,7 +81,6 @@ impl Load {
     pub fn describe(self) -> &'static str {
         match self {
             Self::Memory => "critical memory pressure",
-            Self::Cpu => "sustained CPU overload",
         }
     }
 }

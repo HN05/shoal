@@ -2147,7 +2147,7 @@
 ---@field omitted integer
 ---@field threads shoal.Thread[]
 
----@alias shoal.Load "memory"|"cpu"
+---@alias shoal.Load "memory"
 
 ---@alias shoal.LockMode "permit"|"read"|"write"
 

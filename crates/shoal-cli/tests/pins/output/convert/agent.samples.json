@@ -1606,7 +1606,7 @@
       "asleep": {
         "cause": {
           "kind": "pressure",
-          "load": "cpu"
+          "load": "memory"
         },
         "held": {
           "reason": "items_claimed"

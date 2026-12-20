@@ -880,18 +880,6 @@
         "record": {
           "agent": "claude",
           "cause": {
-            "kind": "pressure",
-            "load": "cpu"
-          },
-          "mode": "worker"
-        },
-        "stopped_at": 1
-      },
-      {
-        "execution": "cause-7",
-        "record": {
-          "agent": "claude",
-          "cause": {
             "free_bytes": 1073741824,
             "kind": "disk_space",
             "path": "/home",
@@ -903,7 +891,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-8",
+        "execution": "cause-7",
         "record": {
           "agent": "claude",
           "cause": {
@@ -914,7 +902,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-9",
+        "execution": "cause-8",
         "record": {
           "agent": "claude",
           "cause": {
@@ -929,7 +917,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-10",
+        "execution": "cause-9",
         "record": {
           "agent": "claude",
           "cause": {
@@ -940,7 +928,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-11",
+        "execution": "cause-10",
         "record": {
           "agent": "claude",
           "cause": {
@@ -951,7 +939,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-12",
+        "execution": "cause-11",
         "record": {
           "agent": "claude",
           "cause": {
@@ -962,7 +950,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-13",
+        "execution": "cause-12",
         "record": {
           "agent": "claude",
           "cause": {
@@ -973,7 +961,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-14",
+        "execution": "cause-13",
         "record": {
           "agent": "claude",
           "cause": {
@@ -984,7 +972,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-15",
+        "execution": "cause-14",
         "record": {
           "agent": "claude",
           "cause": {
@@ -995,7 +983,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-16",
+        "execution": "cause-15",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1006,7 +994,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-17",
+        "execution": "cause-16",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1017,7 +1005,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-18",
+        "execution": "cause-17",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1028,7 +1016,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-19",
+        "execution": "cause-18",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1039,7 +1027,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-20",
+        "execution": "cause-19",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1050,7 +1038,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-21",
+        "execution": "cause-20",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1061,7 +1049,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-22",
+        "execution": "cause-21",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1072,7 +1060,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-23",
+        "execution": "cause-22",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1083,7 +1071,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-24",
+        "execution": "cause-23",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1094,7 +1082,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-25",
+        "execution": "cause-24",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1107,7 +1095,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-26",
+        "execution": "cause-25",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1120,7 +1108,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-27",
+        "execution": "cause-26",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1133,7 +1121,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-28",
+        "execution": "cause-27",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1144,7 +1132,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-29",
+        "execution": "cause-28",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1156,7 +1144,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-30",
+        "execution": "cause-29",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1167,7 +1155,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-31",
+        "execution": "cause-30",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1179,7 +1167,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-32",
+        "execution": "cause-31",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1190,7 +1178,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-33",
+        "execution": "cause-32",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1201,7 +1189,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-34",
+        "execution": "cause-33",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1212,7 +1200,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-35",
+        "execution": "cause-34",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1224,7 +1212,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-36",
+        "execution": "cause-35",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1235,7 +1223,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-37",
+        "execution": "cause-36",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1246,7 +1234,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-38",
+        "execution": "cause-37",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1260,7 +1248,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-39",
+        "execution": "cause-38",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1271,7 +1259,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-40",
+        "execution": "cause-39",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1289,7 +1277,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-41",
+        "execution": "cause-40",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1307,7 +1295,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-42",
+        "execution": "cause-41",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1322,7 +1310,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-43",
+        "execution": "cause-42",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1402,17 +1390,6 @@
         "mode": "worker",
         "stop": {
           "cause": {
-            "kind": "pressure",
-            "load": "cpu"
-          }
-        }
-      },
-      {
-        "agent": "claude",
-        "execution": "ended-7",
-        "mode": "worker",
-        "stop": {
-          "cause": {
             "free_bytes": 1073741824,
             "kind": "disk_space",
             "path": "/home",
@@ -1423,7 +1400,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-8",
+        "execution": "ended-7",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1433,7 +1410,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-9",
+        "execution": "ended-8",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1447,7 +1424,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-10",
+        "execution": "ended-9",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1457,7 +1434,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-11",
+        "execution": "ended-10",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1467,7 +1444,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-12",
+        "execution": "ended-11",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1477,7 +1454,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-13",
+        "execution": "ended-12",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1487,7 +1464,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-14",
+        "execution": "ended-13",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1497,7 +1474,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-15",
+        "execution": "ended-14",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1507,7 +1484,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-16",
+        "execution": "ended-15",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1517,7 +1494,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-17",
+        "execution": "ended-16",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1527,7 +1504,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-18",
+        "execution": "ended-17",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1537,7 +1514,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-19",
+        "execution": "ended-18",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1547,7 +1524,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-20",
+        "execution": "ended-19",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1557,7 +1534,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-21",
+        "execution": "ended-20",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1567,7 +1544,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-22",
+        "execution": "ended-21",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1577,7 +1554,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-23",
+        "execution": "ended-22",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1587,7 +1564,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-24",
+        "execution": "ended-23",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1597,7 +1574,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-25",
+        "execution": "ended-24",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1609,7 +1586,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-26",
+        "execution": "ended-25",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1621,7 +1598,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-27",
+        "execution": "ended-26",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1633,7 +1610,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-28",
+        "execution": "ended-27",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1643,7 +1620,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-29",
+        "execution": "ended-28",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1654,7 +1631,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-30",
+        "execution": "ended-29",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1664,7 +1641,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-31",
+        "execution": "ended-30",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1675,7 +1652,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-32",
+        "execution": "ended-31",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1685,7 +1662,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-33",
+        "execution": "ended-32",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1695,7 +1672,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-34",
+        "execution": "ended-33",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1705,7 +1682,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-35",
+        "execution": "ended-34",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1716,7 +1693,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-36",
+        "execution": "ended-35",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1726,7 +1703,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-37",
+        "execution": "ended-36",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1736,7 +1713,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-38",
+        "execution": "ended-37",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1749,7 +1726,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-39",
+        "execution": "ended-38",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1759,7 +1736,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-40",
+        "execution": "ended-39",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1776,7 +1753,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-41",
+        "execution": "ended-40",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1793,7 +1770,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-42",
+        "execution": "ended-41",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1807,7 +1784,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-43",
+        "execution": "ended-42",
         "mode": "worker",
         "stop": {
           "cause": {

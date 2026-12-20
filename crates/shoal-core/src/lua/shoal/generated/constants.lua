@@ -2,7 +2,7 @@
 ---The public API's protocol, its failure codes and events, and each
 ---enum's values, by the subject that uses it.
 return {
-    PROTOCOL = "0.10",
+    PROTOCOL = "0.11",
     errors = {
         ALREADY_INITIALIZED = "already_initialized",
         APPROVAL_DENIED = "approval_denied",
@@ -441,7 +441,6 @@ return {
         },
         load = {
             MEMORY = "memory",
-            CPU = "cpu",
         },
         lock_mode = {
             PERMIT = "permit",

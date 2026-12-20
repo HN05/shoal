@@ -21,7 +21,7 @@ fn mapped() -> Vec<(EndCause, SleepReason, StopCause)> {
     use SleepReason as Sleep;
     use StopCause as Stop;
     let pressure = EndCause::Pressure {
-        load: Load::Cpu,
+        load: Load::Memory,
         reading: None,
     };
     let unrecorded = EndCause::Unrecorded {

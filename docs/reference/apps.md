@@ -65,7 +65,7 @@ the bindings speak and their name:
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "shoal/initialize",
- "params": {"protocol": "0.10", "client": "shoal.lua"}}
+ "params": {"protocol": "0.11", "client": "shoal.lua"}}
 ```
 
 The result gives the server's `protocol` and the Shoal release as `version`.

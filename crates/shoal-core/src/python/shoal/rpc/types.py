@@ -747,7 +747,6 @@ class ListStatus(str, enum.Enum):
 
 class Load(str, enum.Enum):
     MEMORY = "memory"
-    CPU = "cpu"
 
 
 class LockMode(str, enum.Enum):

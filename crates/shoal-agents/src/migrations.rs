@@ -42,7 +42,7 @@ mod setup_mode;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 33,
+    version: 34,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -174,7 +174,36 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0033_entry_records.sql"),
         Some(Step::Before(records::entries::move_into_records)),
     ),
+    (
+        34,
+        include_str!("migrations/0034_no_cpu_stops.sql"),
+        Some(Step::Records(CPU_STOP_RECORDS)),
+    ),
 ];
+
+/// The load of each stop cause CPU protection recorded, at the top or
+/// within an unrecorded stop or a CI job's rerun, as memory.
+const CPU_STOP_RECORDS: &[RecordEdit] = &[
+    memory_load("agent_stops", &["cause", "load"]),
+    memory_load("agent_stops", &["cause", "cause", "load"]),
+    memory_load("execution_stop_requests", &["cause", "load"]),
+    memory_load("execution_stop_requests", &["cause", "cause", "load"]),
+    memory_load("queue_entries", &["queued", "entry", "cause", "load"]),
+    memory_load(
+        "queue_entries",
+        &["queued", "entry", "cause", "cause", "load"],
+    ),
+    memory_load("saved_work", &["cause", "load"]),
+    memory_load("saved_work", &["cause", "cause", "load"]),
+];
+
+const fn memory_load(kind: &'static str, path: &'static [&'static str]) -> RecordEdit {
+    let change = FieldChange::Value {
+        from: "cpu",
+        to: "memory",
+    };
+    RecordEdit::Field { kind, path, change }
+}
 
 /// The `setup` mode, as `worker` in the records of an agent of a
 /// workspace with a repository, where `repo setup` started it, and as

@@ -22,9 +22,9 @@ fn a_jobs_stop_names_the_cause_of_its_runners_stop() {
             },
         ),
         (
-            JobStop::Overload(Load::Cpu),
+            JobStop::Overload(Load::Memory),
             EndCause::Pressure {
-                load: Load::Cpu,
+                load: Load::Memory,
                 reading: None,
             },
         ),

@@ -32,10 +32,10 @@ fn causes_keep_their_persisted_shape() {
         ),
         (
             EndCause::Pressure {
-                load: Load::Cpu,
+                load: Load::Memory,
                 reading: None,
             },
-            json!({"kind": "pressure", "load": "cpu"}),
+            json!({"kind": "pressure", "load": "memory"}),
         ),
         (
             disk(),
@@ -88,13 +88,6 @@ fn each_cause_shows_its_text() {
                 reading: None,
             },
             "critical memory pressure",
-        ),
-        (
-            EndCause::Pressure {
-                load: Load::Cpu,
-                reading: None,
-            },
-            "sustained CPU overload",
         ),
         (
             disk(),
@@ -205,7 +198,7 @@ fn an_agent_stopped_between_turns_wakes_on_an_update() {
         (EndCause::IdleSleep, Wake::Update),
         (
             EndCause::Pressure {
-                load: Load::Cpu,
+                load: Load::Memory,
                 reading: None,
             },
             Wake::Update,
