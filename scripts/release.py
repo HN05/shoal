@@ -63,7 +63,6 @@ def bump(manifest, lock, requested, occupied):
 # requires only the checks its own workflow defines.
 REQUIRED_CHECKS = ("ci / rust (fmt, clippy, test) (push)",
                    "ci / scripts (checks, script tests) (push)",
-                   "ci / crates (each crate alone on musl and wasm32) (push)",
                    "ci / musl-tests (ownership, allocators) (push)",
                    "ci / macos (build, tests of macOS code) (push)")
 # Release version commits start with this subject, and ci.yml runs no checks on them.

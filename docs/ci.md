@@ -14,29 +14,19 @@ these jobs:
 - `scripts` runs the Python scripts' tests, the Python package's tests and
   the checks below that read only the manifests and sources, whatever the
   change affects.
-- `crates` uses cargo-zigbuild to check each package alone for the musl
-  target of the runner's architecture, on Linux or macOS. It runs `cargo
-  check` and `cargo check --tests` separately so a package's dev-dependencies
-  cannot mask missing production features and other packages cannot supply
-  features its tests need. It checks that each crate whose manifest sets
-  `wasm32 = true` under `[package.metadata.shoal]` builds for
-  `wasm32-unknown-unknown`, as a browser runs it.
 - `musl-tests` runs the ownership module's tests and each binary's allocator
   tests on musl. It asks for `[shoal, linux]`, since only Linux runs the musl
   binaries the tests build.
 
-`crates` and `musl-tests` run only what a change needs, which
-`scripts/crates_checks.py` decides. A PR checks the tests of each package it
-changes. For packages where the PR changes files outside the tests, it also
-checks the production build and any marked wasm builds that depend on that
-code. A push to `main` checks every package to catch failures specific to a
-dependent's feature set.
+`musl-tests` runs only the tests a change needs, which
+`scripts/crates_checks.py` decides. A musl test runs when a change touches the
+code it tests, and on `main` also when it changes the workspace dependencies.
+A change to `Cargo.lock` counts only when its external packages change, since
+an edit that only records a member's path dependencies comes with that
+member's manifest. A change to the job itself runs every test.
 
-A change to the workspace dependencies checks every package. A change to
-`Cargo.lock` counts only when its external packages change, since an edit that
-only records a member's path dependencies comes with that member's manifest.
-A musl test runs when a change touches the code it tests, and on `main` also
-when it changes the dependencies. A change to the job itself runs everything.
+The nightly [`crates.yml`](#other-workflows) checks each package alone, outside
+the required checks.
 
 `ci.yml`'s `macos` job checks macOS code on a [Shoal runner](#shoal-runners)
 on a Mac, through its `shoal-macos-arm64` label. It runs on pushes to `main`
@@ -126,7 +116,7 @@ files the PR changes.
 
 `shoal run test-affected` runs the same selection of tests locally.
 
-On `main`, `rust` and `crates` run everything. `musl-tests` compares a push
+On `main`, `rust` runs everything. `musl-tests` compares a push
 with the previous `main` head to choose its tests. A dispatch, a new or
 force-pushed branch, and a base a job cannot fetch run everything.
 
@@ -179,7 +169,7 @@ They build with the machine's own Rust, which needs:
 
 ### Jobs that build in target directory slots
 
-`ci.yml`'s `crates`, `musl-tests` and `spec (fresh traces)` jobs,
+`crates.yml`'s job, `ci.yml`'s `musl-tests` and `spec (fresh traces)` jobs,
 `release.yml`'s `linux-binaries` job and `release-build.yml`'s `linux` job
 build with feature sets, targets or profiles the seed lacks. They
 build with the toolchain that `.forgejo/scripts/ci-toolchain.sh` installs in

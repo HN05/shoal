@@ -1,4 +1,4 @@
-# docs/ci.md describes these jobs. release.py names the rust, scripts, crates,
+# docs/ci.md describes these jobs. release.py names the rust, scripts,
 # musl-tests and macos statuses, and the undraft job the rust and gate ones:
 # keep them in step with the job names.
 #
@@ -82,7 +82,6 @@ jobs:
     outputs:
       checks: fmt, clippy, test
       scripts_checks: checks, script tests
-      crates_checks: each crate alone on musl and wasm32
       musl_tests_checks: ownership, allocators
       macos_checks: build, tests of macOS code
     steps:
@@ -238,68 +237,6 @@ jobs:
           BASE: ${{ steps.checkout.outputs.base }}
         run: python3 scripts/check_rpc_contract.py "$BASE"
 
-  crates:
-    name: crates
-    needs: gate
-    if: "!cancelled()"
-    strategy:
-      matrix:
-        checks: ["${{ needs.gate.outputs.crates_checks }}"]
-    runs-on: shoal
-    # A Shoal runner never stops a running job on its own.
-    timeout-minutes: 120
-    defaults:
-      run:
-        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
-    env:
-      RUSTFLAGS: '-D warnings'
-      # Debuginfo and incremental state cost only memory and disk here.
-      # spec-fresh, musl-tests and release.yml match these to share the
-      # target directory slots.
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
-    steps:
-      - name: Base
-        id: base
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          SHA: ${{ github.sha }}
-          TOKEN: ${{ github.token }}
-        run: .forgejo/scripts/fetch-base.sh
-
-      # One step, because the target directory slot lasts as long as the
-      # step's shell.
-      - name: cargo check of each crate alone for musl and wasm32, as the change needs (holding a target directory slot)
-        shell: bash
-        env:
-          BASE: ${{ steps.base.outputs.base }}
-          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
-        run: |
-          set -euo pipefail
-          . .forgejo/scripts/ci-toolchain.sh
-          mode=
-          if [ "$PULL_REQUEST" = true ]; then
-            mode=--pull-request
-          fi
-          steps=$(python3 scripts/crates_checks.py $mode ${BASE:+"$BASE"})
-          if [ -z "$steps" ]; then
-            echo "the change reaches no crate's build: skipping the checks"
-            exit 0
-          fi
-          printf 'steps:\n%s\n' "$steps"
-          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
-          . .forgejo/scripts/lock-target-dir.sh
-          # The steps come in on fd 3, so a tool that reads stdin cannot eat them.
-          while read -r step package <&3; do
-            case "$step" in
-              check) cargo-zigbuild check --locked --target "$CI_MUSL_TARGET" -p "$package" ;;
-              check-tests) cargo-zigbuild check --locked --target "$CI_MUSL_TARGET" -p "$package" --tests ;;
-              wasm) RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package" ;;
-              *) echo "unknown step: $step" >&2; exit 1 ;;
-            esac
-          done 3<<< "$steps"
-
   musl-tests:
     name: musl-tests
     needs: gate
@@ -316,7 +253,7 @@ jobs:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
       RUSTFLAGS: '-D warnings'
-      # The crates job's settings, so the target directory slots serve both.
+      # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -440,7 +377,7 @@ jobs:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
-      # The crates job's settings, so the target directory slots serve both.
+      # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"

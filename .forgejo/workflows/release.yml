@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # ci.yml's crates job's settings, so the target directory slots serve both.
+  # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"

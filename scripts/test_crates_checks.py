@@ -1,7 +1,7 @@
 import unittest
 
 from affected_packages import Workspace
-from crates_checks import job_steps, steps, wasm_packages, without_member_lockfile_edit
+from crates_checks import crate_checks, musl_tests, wasm_packages, without_member_lockfile_edit
 from test_affected_packages import package
 
 
@@ -32,11 +32,11 @@ EVERY_CHECK = [
 
 
 def pull_request(*paths):
-    return steps(WORKSPACE, WASM, list(paths), pull_request=True)
+    return musl_tests(list(paths), pull_request=True)
 
 
 def push(*paths):
-    return steps(WORKSPACE, WASM, list(paths), pull_request=False)
+    return musl_tests(list(paths), pull_request=False)
 
 
 class WasmPackagesTests(unittest.TestCase):
@@ -44,56 +44,34 @@ class WasmPackagesTests(unittest.TestCase):
         self.assertEqual(WASM, ["web"])
 
 
-class StepsTests(unittest.TestCase):
-    def test_no_base_runs_every_step(self):
+class CrateChecksTests(unittest.TestCase):
+    def test_every_package_is_checked_alone_with_and_without_its_tests(self):
+        self.assertEqual(crate_checks(WORKSPACE, WASM), EVERY_CHECK)
+
+
+class MuslTestsTests(unittest.TestCase):
+    def test_no_base_runs_every_test(self):
         for mode in (True, False):
             with self.subTest(pull_request=mode):
-                self.assertEqual(steps(WORKSPACE, WASM, None, mode),
-                                 EVERY_CHECK + MUSL_TESTS)
+                self.assertEqual(musl_tests(None, mode), MUSL_TESTS)
 
-    def test_a_change_to_the_job_runs_every_step(self):
-        self.assertEqual(pull_request(".forgejo/workflows/ci.yml"),
-                         EVERY_CHECK + MUSL_TESTS)
+    def test_a_change_to_the_job_runs_every_test(self):
+        self.assertEqual(pull_request(".forgejo/workflows/ci.yml"), MUSL_TESTS)
 
-    def test_a_pull_request_checks_only_the_packages_it_changes(self):
-        self.assertEqual(pull_request("crates/ids/src/lib.rs", "crates/web/Cargo.toml", "docs/ci.md"),
-                         ["check ids", "check web", "check-tests ids", "check-tests web", "wasm web"])
+    def test_a_change_elsewhere_runs_no_test(self):
+        self.assertEqual(push("docs/ci.md", "crates/ids/src/lib.rs"), [])
 
-    def test_a_pull_request_checks_the_wasm_packages_it_reaches(self):
-        self.assertEqual(pull_request("crates/ids/src/lib.rs"),
-                         ["check ids", "check-tests ids", "wasm web"])
-
-    def test_test_only_changes_check_test_targets_once_per_package(self):
-        self.assertEqual(pull_request("crates/ids/src/a/tests.rs", "crates/ids/src/a/tests/b.rs",
-                                      "crates/web/tests/web.rs", "tests/integration/hub.rs"),
-                         ["check-tests ids", "check-tests shoal", "check-tests web"])
-
-    def test_a_pull_request_that_changes_no_package_runs_nothing(self):
-        self.assertEqual(pull_request("docs/ci.md", "scripts/check_libc.py"), [])
-
-    def test_a_push_checks_every_package(self):
-        self.assertEqual(push("docs/ci.md"), EVERY_CHECK)
-
-    def test_dependencies_check_every_package_and_test_on_a_push_alone(self):
+    def test_dependencies_run_every_test_on_a_push_alone(self):
         for path in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml"):
             with self.subTest(path):
-                self.assertEqual(pull_request(path), EVERY_CHECK)
-                self.assertEqual(push(path), EVERY_CHECK + MUSL_TESTS)
+                self.assertEqual(pull_request(path), [])
+                self.assertEqual(push(path), MUSL_TESTS)
 
     def test_the_tested_code_runs_its_musl_test(self):
-        self.assertEqual(pull_request("crates/shoal-daemon-base/src/ownership/tests.rs"),
-                         ["check-tests shoal-daemon-base", "ownership"])
-        self.assertEqual(pull_request("src/main.rs"), ["check shoal", "check-tests shoal", "allocator shoal"])
-        self.assertEqual(pull_request("crates/quay/src/main.rs"),
-                         ["check quay", "check-tests quay", "allocator quay"])
-        self.assertEqual(push("crates/shoal-daemon-base/src/ownership.rs"), EVERY_CHECK + ["ownership"])
-
-
-class JobStepsTests(unittest.TestCase):
-    def test_the_musl_tests_go_to_their_own_job(self):
-        chosen = ["check ids", "wasm web", "ownership", "allocator quay"]
-        self.assertEqual(job_steps(chosen, musl_tests=False), ["check ids", "wasm web"])
-        self.assertEqual(job_steps(chosen, musl_tests=True), ["ownership", "allocator quay"])
+        self.assertEqual(pull_request("crates/shoal-daemon-base/src/ownership/tests.rs"), ["ownership"])
+        self.assertEqual(pull_request("src/main.rs"), ["allocator shoal"])
+        self.assertEqual(pull_request("crates/quay/src/main.rs"), ["allocator quay"])
+        self.assertEqual(push("crates/shoal-daemon-base/src/ownership.rs"), ["ownership"])
 
 
 LOCK = """version = 4

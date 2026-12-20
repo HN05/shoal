@@ -322,12 +322,12 @@ class ReleaseTests(unittest.TestCase):
 
     def test_ci_status_refuses_a_failed_check_without_waiting(self):
         with patch.object(release, "forge",
-                          return_value=self.statuses(rust="pending", crates="failure")), \
+                          return_value=self.statuses(rust="pending", scripts="failure")), \
                 patch.object(release.time, "sleep") as sleep, \
                 self.assertRaises(ValueError) as refused:
             release.await_passed_ci("m" * 40, release.REQUIRED_CHECKS)
         self.assertIn("m" * 40, str(refused.exception))
-        self.assertIn(f"{self.CONTEXTS['crates']} is failure", str(refused.exception))
+        self.assertIn(f"{self.CONTEXTS['scripts']} is failure", str(refused.exception))
         sleep.assert_not_called()
 
     def test_forge_reads_through_shoal_without_the_workflow_token(self):
