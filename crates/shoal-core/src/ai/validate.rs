@@ -12,7 +12,7 @@ pub(crate) fn layer(agents: &Agents) -> Result<()> {
     for name in agents.profiles.keys() {
         crate::config_error::at(
             &["agents", "profiles", name],
-            crate::validate::name("AI tool", name),
+            crate::validate::name("AI tool", name).and_then(|()| not_every_tool(name)),
         )?;
     }
     for (path, agent) in agents.entries() {
@@ -91,9 +91,14 @@ fn entry(path: &str, agent: &Agent) -> Result<()> {
         format_args!("{path}.prompt_cache_minutes must be at least 1"),
     )?;
     environment(agent).with_context(|| path.to_owned())?;
-    if let Some(directory) = &agent.skill_dir {
-        written_skill_dir(directory)
-            .with_context(|| crate::config_error::context(&format!("{path}.skill_dir")))?;
+    for (key, written) in [
+        ("skill_dir", &agent.skill_dir),
+        ("instructions_file", &agent.instructions_file),
+    ] {
+        if let Some(written) = written {
+            written_tool_path(key, written)
+                .with_context(|| crate::config_error::context(&format!("{path}.{key}")))?;
+        }
     }
     crate::agent::ModelChoice {
         model: agent.model.clone(),
@@ -138,6 +143,16 @@ fn entry(path: &str, agent: &Agent) -> Result<()> {
         validate_arguments(argv, &["{directory}"])
             .with_context(|| crate::config_error::context(&format!("{path}.add_dir")))?;
     }
+    Ok(())
+}
+
+/// A source's `all.md` holds the instructions of every tool, so no tool
+/// can take the name for its own file.
+fn not_every_tool(name: &str) -> Result<()> {
+    ensure!(
+        name != crate::instructions::EVERY_TOOL,
+        "{name:?} names every AI tool's instructions; give the tool another name"
+    );
     Ok(())
 }
 
@@ -206,21 +221,22 @@ fn validate_arguments(argv: &[String], placeholders: &[&str]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn skill_dir(directory: &Path, home: &Path) -> Result<PathBuf> {
-    written_skill_dir(directory)?;
-    Ok(crate::fsutil::home::expand_home(directory, home))
+/// `key` names the option `path` comes from, for errors.
+pub(super) fn tool_path(key: &str, path: &Path, home: &Path) -> Result<PathBuf> {
+    written_tool_path(key, path)?;
+    Ok(crate::fsutil::home::expand_home(path, home))
 }
 
-/// `directory` names the same place whatever the home directory, which
+/// `path` names the same place whatever the home directory, which
 /// replaces a leading `~`.
-fn written_skill_dir(directory: &Path) -> Result<()> {
+fn written_tool_path(key: &str, path: &Path) -> Result<()> {
     ensure!(
-        directory.is_absolute() || directory.starts_with("~"),
-        "skill_dir must be an absolute path or start with ~/"
+        path.is_absolute() || path.starts_with("~"),
+        "{key} must be an absolute path or start with ~/"
     );
     ensure!(
-        !directory.as_os_str().as_encoded_bytes().contains(&0),
-        "skill_dir must not contain NUL"
+        !path.as_os_str().as_encoded_bytes().contains(&0),
+        "{key} must not contain NUL"
     );
     Ok(())
 }

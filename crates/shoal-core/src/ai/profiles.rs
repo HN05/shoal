@@ -64,6 +64,7 @@ macro_rules! profile_fields {
             prompt_cache_minutes: Option<u64>,
             transport: Option<crate::ai::Transport>,
             skill_dir: Option<std::path::PathBuf>,
+            instructions_file: Option<std::path::PathBuf>,
             proxy: Option<crate::proxy::Choice>,
         }
     };

@@ -217,6 +217,15 @@ fn directory_arguments_name_one_directory_each() {
 }
 
 #[test]
+fn no_tool_takes_the_name_of_every_tools_instructions() {
+    let refusal = parse("[agents.profiles.all]\nbase = 'claude'\n").unwrap_err();
+    assert!(
+        format!("{refusal:#}").contains("every AI tool"),
+        "{refusal:#}"
+    );
+}
+
+#[test]
 fn provider_launchers_need_portable_names() {
     for config in [
         "[agents.profiles.Droid]\ncommand = ['droid']\n",

@@ -367,6 +367,7 @@ fn a_skills_list_refuses_an_addition_it_leaves_out_but_not_a_removal() {
             path: std::path::PathBuf::new(),
             only: Some(["other".to_owned()].into()),
         }),
+        instructions: None,
     };
     let refusal = ensure_listed(&source, &subject(Some("new"))).unwrap_err();
     assert!(

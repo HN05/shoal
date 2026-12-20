@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
 use anyhow::Result;
 
-use super::{IntegrationKind, SkillDirectory, Transport};
+use super::{InstructionsFile, IntegrationKind, SkillDirectory, Transport};
 use crate::{
     named_commands::Commands,
     reviews::output::{self, ResultFormat},
@@ -14,6 +14,7 @@ pub struct Provider {
     pub(super) integration: IntegrationKind,
     pub(super) transport: Transport,
     pub(super) skill_dir: SkillDir,
+    pub(super) user_instructions: Option<UserInstructions>,
     pub(super) instructions: Option<&'static [&'static str]>,
     pub(super) resume: Option<&'static [&'static str]>,
     pub(super) resume_latest: Option<&'static [&'static str]>,
@@ -72,6 +73,50 @@ impl SkillDir {
     }
 }
 
+/// Where a tool reads the user's own instructions in every session.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum UserInstructions {
+    /// `CLAUDE.md` in Claude's config directory.
+    Claude,
+    /// `AGENTS.md` in `CODEX_HOME`, else `~/.codex`.
+    Codex,
+    /// `file` under the home directory, which the tool reads once its
+    /// config `home` there exists.
+    Home {
+        file: &'static str,
+        home: &'static str,
+    },
+}
+
+impl UserInstructions {
+    pub(super) fn path(
+        self,
+        environment: &BTreeMap<String, OsString>,
+        home: &Path,
+    ) -> Result<InstructionsFile> {
+        let variable = |name: &str| environment.get(name).cloned();
+        let (config, file) = match self {
+            Self::Claude => {
+                let config = crate::env::claude_config_dir_from(variable)?
+                    .unwrap_or_else(|| home.join(".claude"));
+                let file = config.join("CLAUDE.md");
+                (config, file)
+            }
+            Self::Codex => {
+                let config =
+                    crate::env::codex_home_from(variable)?.unwrap_or_else(|| home.join(".codex"));
+                let file = config.join("AGENTS.md");
+                (config, file)
+            }
+            Self::Home { file, home: config } => (home.join(config), home.join(file)),
+        };
+        Ok(InstructionsFile {
+            path: file,
+            homes: vec![config],
+        })
+    }
+}
+
 /// How long the prompt cache of a Codex session lives after its last
 /// request, which a resume in a new process reads as well: the least the
 /// OpenAI models Codex runs keep it, though some keep it for hours.
@@ -84,6 +129,7 @@ pub const PROVIDERS: &[Provider] = &[
         transport: Transport::Terminal,
         command: &["codex", "{args}"],
         skill_dir: AGENTS_SKILLS,
+        user_instructions: Some(UserInstructions::Codex),
         instructions: Some(&["-c", "developer_instructions={instructions_toml}"]),
         resume: Some(&["resume", "{session}", "--cd", "."]),
         // Codex's worktrees feature widens `--last` to every linked worktree
@@ -159,6 +205,7 @@ pub const PROVIDERS: &[Provider] = &[
         transport: Transport::Terminal,
         command: &["claude"],
         skill_dir: SkillDir::Claude,
+        user_instructions: Some(UserInstructions::Claude),
         instructions: Some(&["--append-system-prompt", "{instructions}"]),
         resume: Some(&["--resume", "{session}"]),
         resume_latest: Some(&["--continue"]),
@@ -215,6 +262,10 @@ pub const PROVIDERS: &[Provider] = &[
         transport: Transport::Acp,
         command: &["opencode", "acp"],
         skill_dir: AGENTS_SKILLS,
+        user_instructions: Some(UserInstructions::Home {
+            file: ".config/opencode/AGENTS.md",
+            home: ".config/opencode",
+        }),
         instructions: None,
         resume: None,
         resume_latest: None,
@@ -235,6 +286,10 @@ pub const PROVIDERS: &[Provider] = &[
         transport: Transport::Terminal,
         command: &["pi"],
         skill_dir: AGENTS_SKILLS,
+        user_instructions: Some(UserInstructions::Home {
+            file: ".pi/agent/AGENTS.md",
+            home: ".pi",
+        }),
         instructions: None,
         resume: None,
         resume_latest: None,
@@ -258,6 +313,7 @@ pub const PROVIDERS: &[Provider] = &[
             skills: ".grok/skills",
             homes: &[".grok"],
         },
+        user_instructions: None,
         instructions: None,
         resume: None,
         resume_latest: None,

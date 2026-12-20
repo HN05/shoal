@@ -29,6 +29,7 @@ fn a_git_source_takes_the_default_branch_and_interval() {
                 path: PathBuf::new(),
                 only: None,
             }),
+            instructions: None,
         }]
     );
 }
@@ -63,6 +64,25 @@ fn a_source_without_a_kind_table_is_refused() {
         refusal.contains("[machine.sources.personal.skills]"),
         "{refusal}"
     );
+}
+
+#[test]
+fn an_instructions_table_alone_supplies_a_source() {
+    let sources =
+        checked("[personal]\npath = '/notes'\n[personal.instructions]\npath = 'rules'\n").unwrap();
+    assert_eq!(sources[0].skills, None);
+    assert_eq!(
+        sources[0].instructions,
+        Some(InstructionsKind {
+            path: "rules".into()
+        })
+    );
+}
+
+#[test]
+fn an_instructions_path_stays_inside_the_source() {
+    let refusal = refusal("[s]\npath = '/s'\n[s.instructions]\npath = '../rules'\n");
+    assert!(refusal.contains("instructions.path"), "{refusal}");
 }
 
 #[test]
@@ -117,4 +137,21 @@ fn a_default_source_must_name_a_source_of_skills() {
         let refusal = format!("{:#}", default(name).validate(&sources).unwrap_err());
         assert!(refusal.contains(name), "{refusal}");
     }
+}
+
+#[test]
+fn a_location_shows_a_url_without_its_credentials() {
+    let location = |url: &str| Location::Git {
+        url: url.to_owned(),
+        branch: None,
+        fetch_every: Duration::from_secs(60),
+    };
+    assert_eq!(
+        location("https://me:token@example.com/rules").to_string(),
+        "https://example.com/rules"
+    );
+    assert_eq!(
+        location("git@example.com:me/rules.git").to_string(),
+        "git@example.com:me/rules.git"
+    );
 }

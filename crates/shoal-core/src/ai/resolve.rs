@@ -8,9 +8,10 @@ use std::{
 use anyhow::Result;
 
 use super::{
-    Agent, Agents, Arguments, Environment, IntegrationKind, SkillDirectory, Transport,
+    Agent, Agents, Arguments, Environment, InstructionsFile, IntegrationKind, SkillDirectory,
+    Transport,
     builtin::{self, Provider},
-    validate::skill_dir,
+    validate::tool_path,
 };
 use crate::{
     agent::ModelChoice,
@@ -30,6 +31,9 @@ pub struct Tool {
     pub(crate) resume_command: Option<Vec<String>>,
     pub(crate) enabled: Option<bool>,
     skill_dir: Option<SkillDir>,
+    instructions_file: Option<InstructionsChoice>,
+    /// The tool's name, then its base, its base's base and so on.
+    lineage: Vec<String>,
     pub retry: bool,
     pub(crate) proxy: crate::proxy::Choice,
     configured_prompt_cache: Option<Duration>,
@@ -66,6 +70,12 @@ enum SkillDir {
     Builtin(builtin::SkillDir),
 }
 
+#[derive(Debug, Clone)]
+enum InstructionsChoice {
+    Configured(PathBuf),
+    Builtin(builtin::UserInstructions),
+}
+
 impl Tool {
     pub fn prompt_cache(&self, reported: Option<Duration>) -> Duration {
         self.configured_prompt_cache
@@ -77,6 +87,37 @@ impl Tool {
         self.runs_as_agent || matches!(self.skill_dir, Some(SkillDir::Configured(_)))
     }
 
+    pub(crate) fn receives_instructions(&self) -> bool {
+        self.runs_as_agent
+            || matches!(
+                self.instructions_file,
+                Some(InstructionsChoice::Configured(_))
+            )
+    }
+
+    pub fn lineage(&self) -> &[String] {
+        &self.lineage
+    }
+
+    pub(crate) fn instructions_file(
+        &self,
+        environment: &BTreeMap<String, OsString>,
+        home: &Path,
+    ) -> Result<Option<InstructionsFile>> {
+        match &self.instructions_file {
+            None => Ok(None),
+            Some(InstructionsChoice::Configured(file)) => Ok(Some(InstructionsFile {
+                path: tool_path("instructions_file", file, home)?,
+                homes: Vec::new(),
+            })),
+            Some(InstructionsChoice::Builtin(file)) => {
+                let mut environment = environment.clone();
+                self.launch.environment.layer(&mut environment, home);
+                file.path(&environment, home).map(Some)
+            }
+        }
+    }
+
     pub(crate) fn skill_dir(
         &self,
         environment: &BTreeMap<String, OsString>,
@@ -85,7 +126,7 @@ impl Tool {
         match &self.skill_dir {
             None => Ok(None),
             Some(SkillDir::Configured(directory)) => Ok(Some(SkillDirectory {
-                path: skill_dir(directory, home)?,
+                path: tool_path("skill_dir", directory, home)?,
                 homes: Vec::new(),
             })),
             Some(SkillDir::Builtin(directory)) => {
@@ -138,6 +179,8 @@ fn tool(entries: &Agents, name: &str) -> Tool {
             .find_map(|agent| agent.resume_command.clone()),
         enabled: configured.iter().find_map(|agent| agent.enabled),
         skill_dir: skill_directory(&configured, builtin),
+        instructions_file: instructions_file(&configured, builtin),
+        lineage: lineage.iter().map(|name| (*name).to_owned()).collect(),
         retry: retries(&configured, integration),
         proxy: proxy(&configured, integration),
         configured_prompt_cache: configured
@@ -165,6 +208,20 @@ fn skill_directory(configured: &[&Agent], builtin: Option<&Provider>) -> Option<
         .find_map(|agent| agent.skill_dir.clone())
         .map(SkillDir::Configured)
         .or_else(|| builtin.map(|provider| SkillDir::Builtin(provider.skill_dir)))
+}
+
+fn instructions_file(
+    configured: &[&Agent],
+    builtin: Option<&Provider>,
+) -> Option<InstructionsChoice> {
+    let file = configured
+        .iter()
+        .find_map(|agent| agent.instructions_file.clone());
+    file.map(InstructionsChoice::Configured).or_else(|| {
+        builtin
+            .and_then(|provider| provider.user_instructions)
+            .map(InstructionsChoice::Builtin)
+    })
 }
 
 /// The integration a tool runs with: the ACP integration where its

@@ -28,6 +28,8 @@ pub struct Source {
     enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     skills: Option<SkillsTable>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instructions: Option<InstructionsTable>,
 }
 
 impl Default for Source {
@@ -39,6 +41,7 @@ impl Default for Source {
             fetch_minutes: None,
             enabled: true,
             skills: None,
+            instructions: None,
         }
     }
 }
@@ -52,11 +55,19 @@ struct SkillsTable {
     skills: Option<BTreeSet<String>>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+struct InstructionsTable {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<PathBuf>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnabledSource {
     pub name: String,
     pub location: Location,
     pub skills: Option<SkillsKind>,
+    pub instructions: Option<InstructionsKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,11 +82,39 @@ pub enum Location {
     Directory(PathBuf),
 }
 
+/// Shows a URL without its user and password, since the instruction files
+/// that name the location reach every session's model provider.
+impl std::fmt::Display for Location {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Git { url, .. } => formatter.write_str(&without_userinfo(url)),
+            Self::Directory(path) => write!(formatter, "{}", path.display()),
+        }
+    }
+}
+
+fn without_userinfo(url: &str) -> std::borrow::Cow<'_, str> {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.into();
+    };
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    match authority.rsplit_once('@') {
+        Some((_, host)) => format!("{scheme}://{host}{path}").into(),
+        None => url.into(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillsKind {
     pub path: PathBuf,
     /// The skills to take; every skill found without it.
     pub only: Option<BTreeSet<String>>,
+}
+
+/// The directory of a source that holds its instruction files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstructionsKind {
+    pub path: PathBuf,
 }
 
 /// `[machine.skills]`: what `shoal skill add` and `rm` write to.
@@ -124,16 +163,20 @@ impl Source {
     fn check(&self, name: &str, home: &Path) -> Result<EnabledSource> {
         let location = self.location(home)?;
         let skills = self.skills.as_ref().map(SkillsTable::check).transpose()?;
+        let instructions = (self.instructions.as_ref())
+            .map(InstructionsTable::check)
+            .transpose()?;
         // Each kind a source supplies is a table of its own, so a source
         // without one would install nothing it was asked for.
         ensure!(
-            skills.is_some(),
+            skills.is_some() || instructions.is_some(),
             "a source needs a table for each kind of content it supplies, such as [machine.sources.{name}.skills]"
         );
         Ok(EnabledSource {
             name: name.to_owned(),
             location,
             skills,
+            instructions,
         })
     }
 
@@ -159,13 +202,7 @@ impl Source {
 
 impl SkillsTable {
     fn check(&self) -> Result<SkillsKind> {
-        let path = self.path.clone().unwrap_or_default();
-        ensure!(
-            path.components()
-                .all(|part| matches!(part, Component::Normal(_))),
-            "skills.path {} must be relative to the source, without ..",
-            path.display()
-        );
+        let path = relative_path("skills", self.path.as_deref())?;
         for name in self.skills.iter().flatten() {
             validate::name("skill", name)?;
         }
@@ -174,6 +211,24 @@ impl SkillsTable {
             only: self.skills.clone(),
         })
     }
+}
+
+impl InstructionsTable {
+    fn check(&self) -> Result<InstructionsKind> {
+        let path = relative_path("instructions", self.path.as_deref())?;
+        Ok(InstructionsKind { path })
+    }
+}
+
+fn relative_path(kind: &str, path: Option<&Path>) -> Result<PathBuf> {
+    let path = path.map(Path::to_owned).unwrap_or_default();
+    ensure!(
+        path.components()
+            .all(|part| matches!(part, Component::Normal(_))),
+        "{kind}.path {} must be relative to the source, without ..",
+        path.display()
+    );
+    Ok(path)
 }
 
 fn url_value(url: &str) -> Result<String> {

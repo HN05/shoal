@@ -53,5 +53,13 @@ pub struct SkillDirectory {
     pub homes: Vec<PathBuf>,
 }
 
+/// A tool's user instruction file, which Shoal creates only once one of
+/// `homes` exists, or always where `homes` is empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstructionsFile {
+    pub path: PathBuf,
+    pub homes: Vec<PathBuf>,
+}
+
 #[cfg(test)]
 mod tests;

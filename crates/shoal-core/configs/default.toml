@@ -208,6 +208,8 @@
 # effort_args = ["--reasoning-effort", "{effort}"]
 # Where the daemon installs <skill>/SKILL.md for it.
 # skill_dir = "~/.factory/skills"
+# Where the daemon writes the instructions of [machine.sources] for it.
+# instructions_file = "~/.factory/AGENTS.md"
 
 # Example: named workspace shortcuts: shoal check [workspace] -- <extra arguments>
 # [commands]
