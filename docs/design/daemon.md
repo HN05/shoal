@@ -264,10 +264,9 @@ Workspace setup with its post-setup hook, `pr open`'s push, `merge` and
 own, detached as a queued agent's start is. The work thus goes on when the CLI
 or app that asked for it goes.
 
-The general start path accepts preparation, merging and unmerging, and
-records a preparation or an unmerge before its worker starts. Each new worker
-specification must say whether that path can start it. An approved push, a
-move, a move finisher, a revert and a PR opening require their own records.
+Every operation starts from its record. The daemon records a preparation, a
+merge or an unmerge before its worker starts. An approved push, a move, a move
+finisher, a revert and a PR opening start from records of their own.
 
 The registry reserves an ID that counts as running. It uses the record
 owner that the daemon supplied at startup to write the ID or claim.

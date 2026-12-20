@@ -6,7 +6,6 @@ mod recorded;
 mod reserved;
 mod scopes;
 pub mod supervision;
-mod unrecorded;
 mod worker;
 
 pub use entry::Entry;
@@ -15,7 +14,6 @@ pub use recorded::{
     Recorded, Records, RevertRecords, UnmergeRecords,
 };
 pub use scopes::WorkerRequest;
-pub use unrecorded::Unrecorded;
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;

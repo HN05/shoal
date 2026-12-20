@@ -17,36 +17,35 @@ impl Spaces {
     pub async fn start_operation(
         &self,
         daemon: &Arc<dyn Daemon>,
-        mut spec: OperationSpec,
+        spec: OperationSpec,
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<String> {
-        if let OperationSpec::Prepare {
-            workspace,
-            worktree,
-            steps,
-        } = spec
-        {
-            let target = (&workspace, worktree.as_ref());
-            return (self.start_preparation_at(daemon, target, steps, env, caller)).await;
+        match spec {
+            OperationSpec::Prepare {
+                workspace,
+                worktree,
+                steps,
+            } => {
+                let target = (&workspace, worktree.as_ref());
+                (self.start_preparation_at(daemon, target, steps, env, caller)).await
+            }
+            OperationSpec::Merge { workspace, options } => {
+                let workspace = self.workspace(&workspace).await?;
+                (self.start_merge(daemon, &workspace, options, env, caller)).await
+            }
+            OperationSpec::Unmerge { workspace } => {
+                let workspace = self.unmerge_workspace(&workspace).await?;
+                (self.start_unmerge(daemon, &workspace, env, caller)).await
+            }
+            OperationSpec::OpenPull { .. }
+            | OperationSpec::Push { .. }
+            | OperationSpec::Move { .. }
+            | OperationSpec::FinishMove { .. }
+            | OperationSpec::Revert { .. } => {
+                bail!("{} starts with its own request", spec.kind())
+            }
         }
-        let unmerge = matches!(spec, OperationSpec::Unmerge { .. });
-        let Some(selector) = spec.workspace_mut() else {
-            bail!("{} starts with its own request", spec.kind());
-        };
-        let workspace = match unmerge {
-            true => self.unmerge_workspace(selector).await?,
-            false => self.workspace(selector).await?,
-        };
-        *selector = SpaceSelector::id(&workspace.id);
-        if unmerge {
-            return (self.start_unmerge(daemon, &workspace, env, caller)).await;
-        }
-        if let OperationSpec::Merge { options, .. } = spec {
-            return (self.start_merge(daemon, &workspace, options, env, caller)).await;
-        }
-        let unrecorded = spec.try_into()?;
-        (self.operations.spawn(workspace.id, unrecorded, env, caller)).await
     }
 
     /// Starts preparing the workspace `selector` names, or, when given,
