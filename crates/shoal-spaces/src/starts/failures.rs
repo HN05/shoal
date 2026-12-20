@@ -56,8 +56,8 @@ impl Spaces {
             .unwrap_or_else(|| format!("{:?}", failure.code()));
         let message = match worktree {
             Some(_) => format!(
-                "The setup of worktree w{}, which {name} holds, failed: {reason}",
-                workspace.repository.worktree.number
+                "The setup of worktree w{w}, which {name} holds, failed: {reason}; `shoal setup w{w}` retries it",
+                w = workspace.repository.worktree.number
             ),
             None => format!(
                 "The preparation of {name} failed: {reason}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",

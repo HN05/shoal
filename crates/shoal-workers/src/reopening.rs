@@ -49,8 +49,8 @@ pub async fn prepare_set_up(
 
 /// Print the warnings of the space `restored` opened again, put the session
 /// files kept for its agents in place, prepare its worktree as
-/// [`prepare_worktree`] does and link its PRs again; `None` when its
-/// worktree or setup did not finish.
+/// [`prepare_worktree`] does, set up the worktrees it held and link its PRs
+/// again; `None` when its worktree or setup did not finish.
 pub async fn prepare_restored(
     caller: Caller<'_>,
     reopening: &impl Reopening,
@@ -72,6 +72,9 @@ pub async fn prepare_restored(
     let Some(space) = prepare_worktree(caller, reopening, space).await? else {
         return Ok(None);
     };
+    if machine.is_none() {
+        set_up_held_worktrees(caller.paths, reopening, &removed).await;
+    }
     let space = link_prs(caller.paths, space, &removed).await?;
     // Its worktree failed, as a warning said; its preparation retries it.
     if (space.worktree()).is_some_and(|worktree| worktree.checkout.is_pending()) {
@@ -130,6 +133,23 @@ async fn prepare_worktree(
     }
     let set_up = preparation::setup_workspace(caller.paths, reopening, &workspace, false).await?;
     Ok(set_up.map(|set_up| Space::from(set_up.workspace)))
+}
+
+/// Run the setup and post-setup hook of each worktree `removed` held, which
+/// the restore opened again, warning of each that did not open or set up,
+/// since the space is back either way.
+async fn set_up_held_worktrees(
+    paths: &CommandPaths,
+    reopening: &impl Reopening,
+    removed: &RemovedSpace,
+) {
+    for id in &removed.held_worktrees {
+        let selector = shoal_protocol::model::WorktreeSelector::Id(id.clone());
+        let set_up = preparation::setup_worktree(paths, reopening, selector, true);
+        if let Err(error) = set_up.await {
+            eprintln!("warning: a worktree it held is not set up: {error:#}");
+        }
+    }
 }
 
 /// Link the PRs `removed` names to `space` again, warning of each that does

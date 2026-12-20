@@ -90,7 +90,7 @@ pub(in crate::cli::commands) async fn restore(
                 labels(before)
             ),
         })?;
-        set_up_worker(ctx, &opened).await?;
+        set_up_restored(ctx, &opened).await?;
         restored.push(opened);
     }
     let text = (restored.iter()).map(line).collect::<Vec<_>>().join("\n");
@@ -98,16 +98,26 @@ pub(in crate::cli::commands) async fn restore(
     Ok(0)
 }
 
-/// Runs the setup of the worktree `restored` gave its worker back, as the
-/// preparation of a restored space does.
-async fn set_up_worker(
+/// Runs the setup of the worktree `restored` opened again: for the worker
+/// it gave back, as the preparation of a restored space does, else for the
+/// space that holds it, as `shoal setup w12` does. A held worktree's failed
+/// setup warns, so the worktrees after it still restore.
+async fn set_up_restored(
     ctx: &CommandContext<RestoreArgs>,
     restored: &RestoredWorktree,
 ) -> Result<()> {
-    let worker = restored
-        .worker
-        .as_ref()
-        .and_then(|worker| worker.to_workspace());
+    let Some(worker) = &restored.worker else {
+        let selector = WorktreeSelector::Id(restored.worktree.id.clone());
+        let set_up = shoal_workers::preparation::setup_worktree(&ctx.paths, ctx, selector, true);
+        if let Err(error) = set_up.await {
+            eprintln!(
+                "warning: {} is back but not set up: {error:#}",
+                restored.worktree.label()
+            );
+        }
+        return Ok(());
+    };
+    let worker = worker.to_workspace();
     let Some(workspace) = worker.filter(|workspace| workspace.state == WorkspaceState::Preparing)
     else {
         return Ok(());

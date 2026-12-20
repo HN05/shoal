@@ -45,7 +45,8 @@ Setup belongs to the worktree, whichever space works there or holds it.
 else as the space that works there, else as a space that writes and holds it.
 In a worktree its space holds without working there, setup starts no
 containers, and a failure names `shoal setup w12` rather than offering to
-delete the space or accept the failure.
+delete the space or accept the failure. Restoring a space, or a worktree with
+`shoal restore w12`, sets up each worktree it opens for a space that holds it.
 
 For a workspace that another machine of the network runs, `shoal setup` and
 `shoal refresh` run setup and the post-setup hook on that machine, in its

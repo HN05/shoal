@@ -1389,8 +1389,8 @@ thus keeps every removed worktree whose worker is gone, whichever command
 removed it. Spaces whose access had no hold lose it and are told. The
 holder's restore opens the worktree again from that record, as
 `shoal restore w12` does with the holder opening it: each space here that had
-access gets it back with its hold, and setup does not run there, since no
-agent works there. A worktree that fails to open keeps its record, so
+access gets it back with its hold, and its setup runs, since setup belongs to
+the worktree whoever holds it. A worktree that fails to open keeps its record, so
 `shoal restore w12` opens it later. A move of a space that would take a
 worktree whose worker is gone is refused, since the move cannot carry it.
 
@@ -1482,8 +1482,9 @@ repository checkout, since its agent's session belongs there; its agent stays
 there. Proposed in #4377: a relocation moves such an agent into the restored
 worktree, a running one after its turn and a stopped one when it resumes.
 Without a returning worker, the caller's space opens the worktree when it held
-it, else the first space left that did, as a held worktree opens: without
-setup, since no agent works there. A restore that leaves the worktree neither a
+it, else the first space left that did, as a held worktree opens, and the
+command runs its setup as that space's, as `shoal setup w12` does. A restore
+that leaves the worktree neither a
 worker nor a holder is refused, since nothing would keep it.
 
 The transaction that records the worktree again gives each space left its access
