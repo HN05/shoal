@@ -4,7 +4,6 @@ use shoal_protocol::test_support::repository;
 
 use super::*;
 
-/// Save a complete entry of `key` in `repository`, last used at `used_at`.
 fn saved(repository: &Repository, key: &str, used_at: i64) -> (Entries, EntryId) {
     let entries = Entries::new(Layout::of(repository).actions().unwrap());
     let used_at = UnixTime::from_seconds(used_at);

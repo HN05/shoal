@@ -1,5 +1,3 @@
-//! A repository's `actions/cache` entries, a directory each: its record
-//! and its archive.
 use std::{
     fs,
     io::ErrorKind,
@@ -16,11 +14,9 @@ const RECORD: &str = "entry.json";
 const UPLOAD: &str = "upload";
 const ARCHIVE: &str = "archive";
 
-/// The entries in one repository's directory.
 #[derive(Debug, Default)]
 pub struct Listing {
     pub entries: Vec<(EntryId, Entry)>,
-    /// Entries whose record cannot be read, which no job restores.
     pub unreadable: Vec<EntryId>,
 }
 
@@ -34,8 +30,8 @@ impl Entries {
         Self { dir }
     }
 
-    /// Every entry with a record. A directory without one, as a crash
-    /// during a reservation leaves, holds nothing a job restores.
+    /// A directory without a record, as a crash during a reservation leaves,
+    /// holds nothing a job restores.
     pub fn list(&self) -> Result<Listing> {
         let listing = match fs::read_dir(&self.dir) {
             Ok(listing) => listing,
@@ -70,7 +66,6 @@ impl Entries {
         }
     }
 
-    /// Record `entry` under a new ID, which its upload then names.
     pub fn reserve(&self, entry: &Entry) -> Result<EntryId> {
         fs::create_dir_all(&self.dir).with_context(|| format!("create {}", self.dir.display()))?;
         loop {
@@ -89,8 +84,6 @@ impl Entries {
         }
     }
 
-    /// The file the upload of `id` writes its chunks into, each at its
-    /// offset.
     pub fn upload(&self, id: EntryId) -> PathBuf {
         self.entry_dir(id).join(UPLOAD)
     }
@@ -99,7 +92,6 @@ impl Entries {
         self.entry_dir(id).join(ARCHIVE)
     }
 
-    /// Make the upload of `id` its archive, which jobs then restore.
     pub fn commit(&self, id: EntryId, mut entry: Entry) -> Result<()> {
         let (upload, archive) = (self.upload(id), self.archive(id));
         match fs::rename(&upload, &archive) {
@@ -113,7 +105,6 @@ impl Entries {
         self.write(id, &entry)
     }
 
-    /// Record that a job restored `entry` at `now`.
     pub fn used(&self, id: EntryId, mut entry: Entry, now: UnixTime) -> Result<()> {
         entry.used_at = now;
         self.write(id, &entry)

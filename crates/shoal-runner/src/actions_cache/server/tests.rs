@@ -12,8 +12,6 @@ use super::{
 const MAIN: &str = "refs/heads/main";
 const PR: &str = "refs/pull/3/head";
 
-/// A job that saves under `save` and restores from `restore`, over the
-/// entries in `dir`.
 fn job(dir: &Path, save: Option<&str>, restore: &[&str]) -> Job {
     Job {
         entries: Entries::new(dir.to_owned()),
@@ -66,8 +64,6 @@ async fn upload(job: &Job, id: EntryId, archive: &'static [u8]) -> StatusCode {
     status(save::upload(job, id, request).await)
 }
 
-/// The archive `job` downloads for `key`, found through the proxy's
-/// address the lookup gives.
 async fn restored(job: &Job, key: &str) -> Option<Bytes> {
     let signer = Signer {
         repository: "team/repo".into(),

@@ -22,8 +22,8 @@ use super::{
 };
 use crate::time::UnixTime;
 
-/// The most a reservation's body holds, far above its key and version, so
-/// a job cannot make the daemon buffer more.
+/// A reservation's key and version take far less, and the cap keeps a job from
+/// making the daemon buffer more.
 const RESERVATION_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Deserialize)]
@@ -32,8 +32,6 @@ struct Reservation {
     version: String,
 }
 
-/// Reserve an entry in the scope `job` saves to, for the key and version
-/// the request's body names.
 pub(super) async fn reserve<B>(job: &Job, body: B) -> Result<Response<Body>, Refusal>
 where
     B: HttpBody,
@@ -55,7 +53,6 @@ where
     Ok(json_response(StatusCode::OK, &json!({"cacheId": id.get()})))
 }
 
-/// The reservation `body` holds, refused past [`RESERVATION_BYTES`].
 async fn read_reservation<B>(body: B) -> Result<Reservation, Refusal>
 where
     B: HttpBody,
@@ -74,8 +71,6 @@ where
     serde_json::from_slice(&body).map_err(|error| Refusal(StatusCode::BAD_REQUEST, error.into()))
 }
 
-/// Write a chunk of entry `id`'s archive at the offset its Content-Range
-/// names.
 pub(super) async fn upload<B>(
     job: &Job,
     id: EntryId,
@@ -109,7 +104,6 @@ where
     Ok(json_response(StatusCode::OK, &json!({})))
 }
 
-/// Complete entry `id`, which restores can then find.
 pub(super) async fn commit(job: &Job, id: EntryId) -> Result<Response<Body>, Refusal> {
     let entry = uploading(job, id).await?;
     let entries = job.entries.clone();
@@ -117,7 +111,6 @@ pub(super) async fn commit(job: &Job, id: EntryId) -> Result<Response<Body>, Ref
     Ok(json_response(StatusCode::OK, &json!({})))
 }
 
-/// The entry `id` that `job` saves, which is still uploading.
 async fn uploading(job: &Job, id: EntryId) -> Result<Entry, Refusal> {
     let entries = job.entries.clone();
     let entry = blocking(move || entries.read(id)).await?;

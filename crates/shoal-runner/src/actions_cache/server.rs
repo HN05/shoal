@@ -1,4 +1,3 @@
-//! The HTTP server that answers the cache proxy of each job's runner.
 use std::{convert::Infallible, sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
@@ -31,7 +30,6 @@ type Body = BoxBody<Bytes, std::io::Error>;
 /// How long a proxy may take to send a request's headers.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Serve the cache protocol to this machine's jobs until the daemon stops.
 pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
     let (listener, endpoint) = match listen(&runner).await {
         Ok(bound) => bound,
@@ -44,8 +42,6 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
     accept(&runner, &daemon, &endpoint, &listener).await;
 }
 
-/// Listen where the store says the server listened before, and keep where
-/// it listens now.
 async fn listen(runner: &Runner) -> Result<(TcpListener, Endpoint)> {
     let kept = endpoint::records::kept(&runner.store.state());
     let (listener, endpoint) = endpoint::bind(kept).await?;
@@ -96,7 +92,6 @@ async fn serve(
         .await;
 }
 
-/// A refusal or failure, with the status it answers.
 struct Refusal(StatusCode, anyhow::Error);
 
 impl<E: Into<anyhow::Error>> From<E> for Refusal {

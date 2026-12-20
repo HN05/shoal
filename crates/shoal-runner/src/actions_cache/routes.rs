@@ -8,13 +8,11 @@ const BASE: &str = "/_apis/artifactcache/";
 /// without its own path prefix.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
-    /// Look up the entry to restore for the query's keys and version.
     Find {
         keys: Vec<String>,
         version: String,
     },
     Reserve,
-    /// A chunk of an entry's archive.
     Upload(EntryId),
     Commit(EntryId),
     Download(EntryId),
@@ -22,8 +20,6 @@ pub enum Route {
     Clean,
 }
 
-/// The route of `method` on `path` with `query`, or `None` for one the
-/// protocol does not have.
 pub fn route(method: &Method, path: &str, query: Option<&str>) -> Option<Route> {
     let rest = path.strip_prefix(BASE)?;
     let id = |tail: &str| EntryId::parse(tail);
@@ -54,8 +50,7 @@ fn find(query: &str) -> Route {
     }
 }
 
-/// The first byte of a chunk, from its `Content-Range` of the form
-/// `bytes 0-99/*`.
+/// `content_range` has the form `bytes 0-99/*`.
 pub fn chunk_start(content_range: &str) -> Option<u64> {
     let range = content_range.strip_prefix("bytes ")?;
     let (start, _) = range.split_once('-')?;

@@ -28,7 +28,6 @@ fn secret() -> Secret {
     serde_json::from_value(json!("server-secret")).unwrap()
 }
 
-/// A request of run `run` of `repository`, signed with `secret`.
 fn request(repository: &str, run: &str, secret: &Secret) -> Signed {
     let headers = headers_of(repository, run, secret.expose().as_bytes(), "1", "");
     signed(&headers, UnixTime::from_seconds(2)).unwrap()

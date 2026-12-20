@@ -1,26 +1,20 @@
-//! The headers a job's cache proxy signs each request with, as
-//! forgejo-runner's cache server checks them.
+//! Checks the headers a job's cache proxy signs as forgejo-runner's cache
+//! server checks them.
 use hmac::{Hmac, KeyInit, Mac};
 use hyper::HeaderMap;
 use sha2::Sha256;
 
 use crate::time::UnixTime;
 
-/// The job a request came from, as its runner's cache proxy signed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signer {
-    /// The repository's path on its forge, such as `owner/name`.
     pub repository: String,
-    /// The forge's ID of the job's run.
     pub run: String,
-    /// The URL of the proxy, which the job reaches.
     pub proxy: String,
-    /// The proxy's name for the job, which its URLs begin with.
+    /// The proxy's URLs begin with it.
     pub proxy_run: String,
 }
 
-/// A request its proxy signed, whose signature [`Signed::is_signed_with`]
-/// checks against a job's secret.
 pub struct Signed {
     pub signer: Signer,
     message: String,
@@ -39,8 +33,6 @@ impl Signed {
     }
 }
 
-/// The signed request `headers` carry, or `None` when they lack a header
-/// or are dated after `now`.
 pub fn signed(headers: &HeaderMap, now: UnixTime) -> Option<Signed> {
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let (repository, run) = (

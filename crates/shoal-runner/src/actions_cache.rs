@@ -1,5 +1,3 @@
-//! The server that keeps this machine's jobs' `actions/cache` entries, as
-//! `docs/design/runner.md` describes under "One cache server per machine".
 use std::sync::Mutex;
 
 use anyhow::Result;
@@ -27,8 +25,6 @@ pub(crate) use endpoint::records::EndpointKind;
 pub use selection::EntryId;
 pub use server::run as serve;
 
-/// What the runner keeps of the cache server: where it listens, once it
-/// does.
 #[derive(Default)]
 pub struct ActionsCache {
     endpoint: Mutex<Option<endpoint::Endpoint>>,
@@ -42,9 +38,7 @@ impl ActionsCache {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(endpoint);
     }
 
-    /// The server the runner of `claim`'s job forwards its cache requests
-    /// to, with the job's secret it signs them with; none until the server
-    /// listens.
+    /// None until the server listens.
     pub fn job_cache(&self, claim: &QueueEntryId) -> Option<JobCache> {
         let endpoint = self
             .endpoint
@@ -57,13 +51,11 @@ impl ActionsCache {
     }
 }
 
-/// A job's view of the entries: its repository's, through its scopes.
 struct Job {
     entries: Entries,
     scopes: Scopes,
 }
 
-/// An entry of a repository's that eviction may delete.
 #[derive(Debug, Clone)]
 pub struct Evictable {
     entries: Entries,
@@ -76,10 +68,8 @@ impl Evictable {
     }
 }
 
-/// The entries of `repositories` that eviction may delete, in the order it
-/// deletes them: those whose record no job can read, then the order
-/// [`selection::eviction_order`] gives. A repository whose entries cannot
-/// be listed is left out.
+/// Entries whose record no job can read come first. A repository whose entries
+/// cannot be listed is left out.
 pub fn eviction_order(repositories: &[Repository]) -> Vec<Evictable> {
     let (mut unreadable, mut listed) = (Vec::new(), Vec::new());
     for repository in repositories {
@@ -100,15 +90,13 @@ pub fn eviction_order(repositories: &[Repository]) -> Vec<Evictable> {
         .collect()
 }
 
-/// A repository's entries that eviction may delete.
 #[derive(Default)]
 struct Evictables {
     unreadable: Vec<Evictable>,
     listed: Vec<(Evictable, Entry)>,
 }
 
-/// The entries of `repository`, read from its own directory without
-/// creating it.
+/// Reads the repository's directory without creating it.
 fn evictable(repository: &Repository) -> Result<Evictables> {
     let Some(directory) = Layout::of(repository).owned(ACTIONS_CACHE) else {
         return Ok(Evictables::default());

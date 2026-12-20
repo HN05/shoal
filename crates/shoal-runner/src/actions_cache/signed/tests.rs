@@ -4,13 +4,11 @@ use super::*;
 
 const SECRET: &[u8] = b"secret";
 
-/// The headers forgejo-runner's proxy sends for run 41 of `owner/repo`,
-/// signed with `secret` as its `ComputeMac` signs them.
+/// Signed with `secret` as forgejo-runner's `ComputeMac` signs them.
 fn signed_headers(secret: &[u8], timestamp: &str, isolation: &str) -> HeaderMap {
     headers_of("owner/repo", "41", secret, timestamp, isolation)
 }
 
-/// The headers the proxy of run `run` of `repository` sends.
 pub(in crate::actions_cache) fn headers_of(
     repository: &str,
     run: &str,
@@ -41,7 +39,6 @@ pub(in crate::actions_cache) fn headers_of(
 
 const NOW: UnixTime = UnixTime::from_seconds(1_000);
 
-/// The signer of `headers`, when `SECRET` signed them.
 fn signer(headers: &HeaderMap) -> Option<Signer> {
     signed(headers, NOW)
         .filter(|signed| signed.is_signed_with(SECRET))

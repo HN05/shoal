@@ -9,8 +9,6 @@ use super::{
 use crate::{Runner, daemon::Daemon, jobs::claimed::ClaimedJob};
 
 impl Runner {
-    /// The job of this machine that signed `request`, with its
-    /// repository's entries and its scopes.
     pub(super) async fn signed_job(
         &self,
         daemon: &dyn Daemon,
@@ -38,8 +36,6 @@ impl Runner {
     }
 }
 
-/// The claim among `claims` whose job signed `request` with its own
-/// secret, derived from the server's `secret`.
 fn signed_claim<'a>(
     claims: &'a [ClaimedJob],
     request: &Signed,

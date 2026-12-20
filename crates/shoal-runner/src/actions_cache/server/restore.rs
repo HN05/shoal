@@ -14,8 +14,6 @@ use super::{
 };
 use crate::time::UnixTime;
 
-/// Answer a lookup with the entry `job` restores for `keys`, marked used,
-/// at an address the job's proxy serves.
 pub(super) async fn find(
     job: &Job,
     signer: &Signer,
@@ -46,8 +44,6 @@ pub(super) async fn find(
     Ok(json_response(StatusCode::OK, &found))
 }
 
-/// Stream the archive of entry `id`, which must be complete and in a scope
-/// `job` restores.
 pub(super) async fn download(job: &Job, id: EntryId) -> Result<Response<Body>, Refusal> {
     let entries = job.entries.clone();
     let entry = blocking(move || entries.read(id)).await?;
