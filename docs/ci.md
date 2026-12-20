@@ -355,6 +355,18 @@ None of these is a required check.
   `shoal ci run flaky.yml --branch main`. It rewrites the evergreen `Flaky test
   report` issue with every test that failed, and a failure fails the run. The
   run log keeps each failed test's output for the issue that fixes it.
+- `crates.yml` runs on `main` every night, and on `shoal ci run crates.yml
+  --branch main`. It checks every package alone with cargo-zigbuild for the
+  musl target of the runner's architecture, on Linux or macOS. It runs `cargo
+  check` and `cargo check --tests` separately so a package's dev-dependencies
+  cannot mask missing production features and other packages cannot supply
+  features its tests need. It also checks that each crate whose manifest sets
+  `wasm32 = true` under `[package.metadata.shoal]` builds for
+  `wasm32-unknown-unknown`, as a browser runs it. A failure comments on the
+  open `Nightly crates check failed` issue, or opens it with the `area/infra`,
+  `type/bug` and `ready` labels. The comment or body names the failed check
+  and quotes the end of its output with a link to the run. The issue is an
+  ordinary bug: a nightly failure never marks `main` broken.
 
 `.forgejo/scripts/labels.py` creates the repository's label scheme, which
 `shoal label ls` lists.

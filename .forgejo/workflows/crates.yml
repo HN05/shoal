@@ -1,0 +1,75 @@
+# docs/ci.md describes this workflow.
+
+name: crates
+
+on:
+  schedule:
+    # Off the hour, and clear of flaky.yml's start.
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: crates
+  # Two failed runs could each open an issue.
+  cancel-in-progress: false
+
+env:
+  RUSTFLAGS: '-D warnings'
+  # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  # The failure issue quotes the log.
+  CARGO_TERM_COLOR: never
+
+jobs:
+  crates:
+    name: crates (each crate alone on musl and wasm32)
+    runs-on: shoal
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
+    steps:
+      # One step, because the target directory slot lasts as long as the
+      # step's shell.
+      - name: cargo check of each crate alone for musl and wasm32 (holding a target directory slot)
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_each_crate() {
+            . .forgejo/scripts/ci-toolchain.sh
+            steps=$(python3 scripts/crates_checks.py)
+            printf 'steps:\n%s\n' "$steps"
+            CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
+            . .forgejo/scripts/lock-target-dir.sh
+            # The steps come in on fd 3, so a tool that reads stdin cannot eat them.
+            while read -r step package <&3; do
+              echo "==> $step $package"
+              case "$step" in
+                check) cargo-zigbuild check --locked --target "$CI_MUSL_TARGET" -p "$package" ;;
+                check-tests) cargo-zigbuild check --locked --target "$CI_MUSL_TARGET" -p "$package" --tests ;;
+                wasm) RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package" ;;
+                *) echo "unknown step: $step" >&2; exit 1 ;;
+              esac
+            done 3<<< "$steps"
+          }
+          check_each_crate 2>&1 | tee crates.log
+
+      - name: Open or comment on the failure issue
+        if: failure()
+        env:
+          # Forgejo's run URL takes the run number, not the internal run id.
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}/src/branch/main/.forgejo/workflows/crates.yml
+          FORGE_API: ${{ github.api_url }}
+          FORGE_REPO: ${{ github.repository }}
+          FORGE_TOKEN: ${{ github.token }}
+          ISSUE_MODE: failure
+          ISSUE_TITLE: Nightly crates check failed
+          ISSUE_LABELS: area/infra,type/bug,ready
+        run: |
+          .forgejo/scripts/crates-failure.sh crates.log > failure.md
+          cat failure.md
+          .forgejo/scripts/publish-report.sh failure.md
