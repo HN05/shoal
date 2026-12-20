@@ -614,9 +614,10 @@ failing syncs. After clearing its scope token it gets none.
 
 `shoal status [SPACE]` prints the [status line](#status-lines) of one space
 the caller reads, a workspace or a [chat](chats.md), running or stopped, on
-any machine of the hub: the one named, else the current one. A task's space,
-such as a waiting CI job's, has no status line; `status` refuses it, naming
-its task.
+any machine of the hub: the one named, else the current one. A hidden task
+space, such as a waiting CI job's or a seed build's, has a status line only
+by its number: `shoal status 9` names it a task, with the state of its queue
+entry or build. No set or relation holds a hidden task space.
 Outside any space, it shows the [daemon](daemon.md#daemon-status).
 
 `shoal status <selector>` with a [set](../design/cli.md#sets) of any kind, or
@@ -661,6 +662,7 @@ in a few words, and ends with what needs attention when something does:
 | Entity | Line |
 |---|---|
 | space | `s14  Pack old history  working · m1 · pr4652 open, checks passed · blocked by i4622` |
+| task space | `s9  ci-test  task · queued` |
 | machine | `m1  MacBook  online · 3 agents · 12 GiB free` |
 | repository | `r12  shoal  4 spaces · 7 open PRs` |
 | issue | `i4445  Make a change log  open · 3 spaces` |
