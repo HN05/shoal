@@ -10,6 +10,7 @@ use crate::stand_in::Fixture;
 
 pub(super) fn context(space: &SpaceId, agent: Option<&str>) -> ExecutionContext {
     ExecutionContext {
+        worktree: None,
         space: SpaceSelector::id(space),
         wrapper: crate::process::identity::capture(std::process::id())
             .unwrap()

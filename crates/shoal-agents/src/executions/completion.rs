@@ -2,6 +2,7 @@
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::{State, Write};
 
 use super::ExecutionKind;
@@ -195,8 +196,8 @@ pub fn record_completion(
     })
 }
 
-/// Persist setup readiness and its diagnostic only for the preparing workspace
-/// that owns this execution; verification failure never readies it.
+/// Persist setup readiness and its diagnostic only for the preparing worktree
+/// this execution runs in; verification failure never readies it.
 fn record_setup_result(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -214,20 +215,28 @@ fn record_setup_result(
             format!("setup failed (exit {code}, processes stopped: {complete}){reason}; retry with shoal setup")
         }
     });
-    match execution_space(&tx.state(), id) {
-        Some(workspace) => records.setups().end_setup(tx, &workspace, error.as_deref()),
+    match execution_worktree(&tx.state(), id) {
+        Some(worktree) => records.setups().end_setup(tx, &worktree, error.as_deref()),
         None => Ok(()),
     }
 }
 
-/// Fail the preparing workspace of setup execution `id`, which never ran.
+/// Fail the preparing worktree of setup execution `id`, which never ran.
 fn record_setup_not_started(tx: &Write<'_>, records: &dyn Records, id: &ExecutionId) -> Result<()> {
-    match execution_space(&tx.state(), id) {
-        Some(workspace) => records
+    match execution_worktree(&tx.state(), id) {
+        Some(worktree) => records
             .setups()
-            .end_setup(tx, &workspace, Some(SETUP_NOT_STARTED)),
+            .end_setup(tx, &worktree, Some(SETUP_NOT_STARTED)),
         None => Ok(()),
     }
+}
+
+/// The worktree execution `id` runs in, while it is recorded.
+fn execution_worktree(state: &State, id: &ExecutionId) -> Option<WorktreeId> {
+    shoal_store::executions::get(state, id)?
+        .details
+        .worktree_id
+        .clone()
 }
 
 /// The space execution `id` runs in, while it is recorded.

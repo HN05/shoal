@@ -10,6 +10,7 @@ use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Spaces;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::{
     priority::Priority,
     space_names::{SpaceName, SpaceSelector},
@@ -45,6 +46,14 @@ impl Spaces for Manager {
 
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>> {
         Box::pin(self.spaces.workspace(selector))
+    }
+
+    fn written_workspace<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        Box::pin(self.spaces.written_workspace(id, worktree))
     }
 
     fn workspace_paths(&self) -> BoxFuture<'_, Result<Vec<PathBuf>>> {

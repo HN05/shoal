@@ -24,6 +24,7 @@ pub(super) async fn handle(
     Ok(Answer::Body(match method {
         ExecutionMethod::Execute {
             space,
+            worktree,
             wrapper,
             kind,
             agent,
@@ -54,6 +55,7 @@ pub(super) async fn handle(
             let manager = manager.clone();
             let context = execution_connection::ExecutionContext {
                 space,
+                worktree,
                 wrapper,
                 kind,
                 agent: agent.map(|name| shoal_protocol::executions::TrackedAgent {
@@ -106,6 +108,11 @@ pub(super) async fn handle(
 impl Checked for ExecutionMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
+            // Its registration checks the worktree the space reaches, which
+            // need not be one the space works in.
+            Self::Execute {
+                worktree: Some(_), ..
+            } => Some(TargetCheck::Space),
             Self::Execute { kind, job, .. } => Some(match kind {
                 ExecutionKind::Setup => TargetCheck::SetupWorkspace,
                 ExecutionKind::Command if *job => TargetCheck::JobSpace,

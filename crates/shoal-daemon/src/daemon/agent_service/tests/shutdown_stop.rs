@@ -48,6 +48,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper: wrapper.clone(),
             kind: ExecutionKind::Command,

@@ -105,6 +105,7 @@ pub fn command_run(space: SpaceSelector) -> Prepared<std::convert::Infallible> {
     };
     Prepared::new(ExecutionMethod::Execute {
         space,
+        worktree: None,
         wrapper,
         kind: ExecutionKind::Command,
         agent: None,

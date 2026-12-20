@@ -61,6 +61,7 @@ pub async fn register(
 ) -> Result<Registered, Box<Body>> {
     let ExecutionContext {
         space,
+        worktree,
         wrapper,
         kind,
         agent,
@@ -131,6 +132,7 @@ pub async fn register(
         publish,
         shoal_run,
         stops_with_daemon: !reattach,
+        worktree,
     };
     let begun = agents
         .begin_execution_placed(daemon, &space, Some(wrapper), kind, &caller, request)

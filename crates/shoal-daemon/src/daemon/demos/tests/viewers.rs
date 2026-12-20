@@ -377,6 +377,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
     let wrapper = process::capture(std::process::id()).unwrap().unwrap();
     let (client, server) = tokio::net::UnixStream::pair().unwrap();
     let context = ExecutionContext {
+        worktree: None,
         space: SpaceSelector::id(&workspace.id),
         wrapper: wrapper.clone(),
         kind: ExecutionKind::Command,

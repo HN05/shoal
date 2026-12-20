@@ -20,8 +20,10 @@ Hooks run untracked, as the user's own processes, as
 ### Readiness
 
 Setup runs through the tracked execution wrapper, with workspace scope. The
-daemon owns the readiness and execution records. A workspace stays `preparing`
-until setup exits 0 and leaves no process running. What should outlive setup
+daemon owns the readiness and execution records. Each execution's record names
+the worktree it runs in, and setup readies that worktree, keyed by its ID.
+Another execution in the same worktree refuses a setup. A workspace stays
+`preparing` until setup exits 0 and leaves no process running. What should outlive setup
 belongs in a hook or a demo, as
 [Proof that processes ended](daemon.md#proof-that-processes-ended) says.
 

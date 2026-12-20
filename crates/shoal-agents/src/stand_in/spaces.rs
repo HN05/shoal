@@ -3,7 +3,7 @@ use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use std::path::PathBuf;
 
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::agent::Agent;
 use shoal_protocol::model::{QueueRequest, Space, Workspace, WorkspaceUsage};
 use shoal_protocol::priority::Priority;
@@ -51,6 +51,19 @@ impl Spaces for Recorded {
             };
             Ok(workspace)
         });
+        Box::pin(async { workspace })
+    }
+
+    /// The fixture's spaces write only the worktree they work in.
+    fn written_workspace<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        let workspace = (self.find(id))
+            .and_then(|space| space.into_workspace().ok())
+            .filter(|workspace| workspace.repository.worktree.id == *worktree)
+            .with_context(|| format!("{id} does not reach worktree {worktree}"));
         Box::pin(async { workspace })
     }
 

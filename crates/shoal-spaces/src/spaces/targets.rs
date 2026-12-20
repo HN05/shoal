@@ -91,7 +91,7 @@ impl Spaces {
         let own = caller.execution_id();
         Facts {
             busy: match check {
-                TargetCheck::SetupWorkspace => Some(self.busy_spaces(own).await),
+                TargetCheck::SetupWorkspace => Some(self.busy_spaces(own)),
                 _ => None,
             },
             sessions: match check {
@@ -105,10 +105,9 @@ impl Spaces {
         }
     }
 
-    /// Empty where the store cannot say, which leaves setup to refuse.
-    async fn busy_spaces(&self, own: Option<&ExecutionId>) -> HashSet<SpaceId> {
-        let executions = self.records.executions();
-        let busy = executions.other_executions(&self.store.state(), None, own);
-        busy.into_iter().map(|(space, _)| space).collect()
+    /// The spaces whose worktree runs an execution other than `own`, whoever
+    /// runs it, which setup there refuses.
+    fn busy_spaces(&self, own: Option<&ExecutionId>) -> HashSet<SpaceId> {
+        crate::executions::workers_of_busy_worktrees(&self.store.state(), own)
     }
 }

@@ -36,6 +36,19 @@ fn newest_first<'s>(
     executions::of_space(state, space_id).into_iter().rev()
 }
 
+/// The spaces that work in a worktree an execution other than `own` runs
+/// in, whichever space's execution it is.
+pub fn workers_of_busy_worktrees(state: &State, own: Option<&ExecutionId>) -> HashSet<SpaceId> {
+    let busy: HashSet<_> = (executions::all(state).into_iter())
+        .filter(|execution| own != Some(&execution.id))
+        .filter_map(|execution| execution.details.worktree_id.as_ref())
+        .collect();
+    (busy.into_iter())
+        .flat_map(|worktree| shoal_store::spaces::working_in(state, worktree))
+        .map(|space| space.id.clone())
+        .collect()
+}
+
 pub fn spaces_with_executions(state: &State) -> HashSet<SpaceId> {
     (executions::all(state).into_iter())
         .map(|execution| execution.space_id.clone())

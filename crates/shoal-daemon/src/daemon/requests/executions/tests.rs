@@ -12,6 +12,7 @@ use shoal_protocol::{
 fn restore(space: &SpaceSelector, source: Option<LaunchSource>) -> ExecutionMethod {
     ExecutionMethod::Execute {
         space: space.clone(),
+        worktree: None,
         wrapper: crate::process::identity::capture(std::process::id())
             .unwrap()
             .unwrap(),

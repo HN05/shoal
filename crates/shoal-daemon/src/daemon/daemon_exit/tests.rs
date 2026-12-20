@@ -60,6 +60,7 @@ impl Running {
             manager.agents.clone(),
             manager.clone(),
             ExecutionContext {
+                worktree: None,
                 space: SpaceSelector::id(&workspace.id),
                 wrapper: wrapper.clone(),
                 kind: ExecutionKind::Command,

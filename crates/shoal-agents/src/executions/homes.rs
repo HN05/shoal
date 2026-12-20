@@ -4,6 +4,7 @@ use crate::follow_ups::{Call, FollowUps};
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_store::{State, Write};
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
@@ -90,8 +91,22 @@ impl Agents {
     /// there, or the task space a claimed CI job runs in. Running there
     /// counts as the space's activity.
     pub async fn execution_home(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Home> {
-        let space = daemon.spaces().space_by_id(id).await?;
-        let home = match space.into_workspace() {
+        self.execution_home_in(daemon, id, None).await
+    }
+
+    /// [`Self::execution_home`], in the worktree `worktree` the space `id`
+    /// reaches through its access, when given.
+    pub(crate) async fn execution_home_in(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        worktree: Option<&WorktreeId>,
+    ) -> Result<Home> {
+        let space = match worktree {
+            Some(worktree) => Ok(daemon.spaces().written_workspace(id, worktree).await?),
+            None => daemon.spaces().space_by_id(id).await?.into_workspace(),
+        };
+        let home = match space {
             Ok(workspace) => {
                 ensure!(
                     off_runtime::is_dir(&workspace.path).await?,
@@ -189,6 +204,15 @@ impl Agents {
 }
 
 impl Home {
+    /// The worktree an execution here runs in; none in a chat or a CI
+    /// job's task space.
+    pub fn worktree_id(&self) -> Option<&WorktreeId> {
+        match self {
+            Self::Workspace { workspace, .. } => Some(&workspace.repository.worktree.id),
+            Self::Chat { .. } | Self::Job { .. } => None,
+        }
+    }
+
     pub fn id(&self) -> &SpaceId {
         match self {
             Self::Workspace { workspace, .. } => &workspace.id,
@@ -250,7 +274,7 @@ impl Home {
         }
         match self {
             Self::Workspace { workspace, .. } => {
-                kind.reserve(tx, records, &workspace.id, parent_execution)
+                kind.reserve(tx, records, workspace, parent_execution)
             }
             Self::Chat { chat, removals, .. } => {
                 ensure!(

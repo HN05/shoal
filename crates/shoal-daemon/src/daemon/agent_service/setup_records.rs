@@ -8,14 +8,15 @@ use crate::{
 };
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::{Read, Write};
 
 impl SetupRecords for AgentRecords {
-    fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
+    fn reserve_setup(&self, tx: &Write<'_>, id: &WorktreeId) -> Result<bool> {
         workspace::setup::reserve(tx, id)
     }
 
-    fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
+    fn end_setup(&self, tx: &Write<'_>, id: &WorktreeId, error: Option<&str>) -> Result<()> {
         workspace::setup::end(tx, id, error)
     }
 

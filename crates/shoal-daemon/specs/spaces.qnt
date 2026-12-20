@@ -448,7 +448,9 @@ module spaces {
   }
 
   // `shoal setup` runs from ready, failed or a waiting preparation, with no other execution
-  // recorded there (`SetupWorkspace`, `ExecutionKindExt::reserve`).
+  // recorded in its worktree, whichever space's (`SetupWorkspace`,
+  // `ExecutionKindExt::reserve`). The model runs each execution in the worktree its space
+  // works in, so an execution in the space's worktree is one of the space's.
   def acceptsSetup(m: str, s: str): bool = and {
     not(isChat(s)),
     at(m, s) == Ready or at(m, s) == Failed

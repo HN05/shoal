@@ -46,6 +46,7 @@ async fn scoped_merge_answers_with_its_approval_request() {
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper: crate::process::identity::capture(std::process::id())
                 .unwrap()
@@ -162,6 +163,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper: wrapper.clone(),
             kind: ExecutionKind::Command,
@@ -275,6 +277,7 @@ async fn registered_command(manager: &Arc<Manager>, root: &std::path::Path) -> R
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper: wrapper.clone(),
             kind: ExecutionKind::Command,
@@ -385,6 +388,7 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper,
             kind: ExecutionKind::Command,
@@ -473,6 +477,7 @@ async fn refused_agent(manager: &Arc<Manager>, workspace: &crate::model::Workspa
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper,
             kind: ExecutionKind::Command,
@@ -600,6 +605,7 @@ async fn register_unattachable(
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper,
             kind: ExecutionKind::Command,
@@ -700,6 +706,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper: wrapper.clone(),
             kind: ExecutionKind::Command,
@@ -926,6 +933,7 @@ async fn running_agent_from(
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(&workspace.id),
             wrapper: wrapper.clone(),
             kind: ExecutionKind::Command,

@@ -684,6 +684,7 @@ async fn exit_before_reporting(
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::id(id),
             wrapper: wrapper.clone(),
             kind: crate::daemon::executions::ExecutionKind::Command,

@@ -3,6 +3,7 @@
 use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::PreparationWait;
 use shoal_store::{Read, Write};
 
@@ -10,11 +11,11 @@ use super::Recorded;
 use crate::daemon::SetupRecords;
 
 impl SetupRecords for Recorded {
-    fn reserve_setup(&self, _: &Write<'_>, _: &SpaceId) -> Result<bool> {
+    fn reserve_setup(&self, _: &Write<'_>, _: &WorktreeId) -> Result<bool> {
         Ok(true)
     }
 
-    fn end_setup(&self, _: &Write<'_>, _: &SpaceId, _: Option<&str>) -> Result<()> {
+    fn end_setup(&self, _: &Write<'_>, _: &WorktreeId, _: Option<&str>) -> Result<()> {
         Ok(())
     }
 

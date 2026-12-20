@@ -37,6 +37,7 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
     // The wrapper gave up before the daemon registered its setup.
     drop(client);
     let context = ExecutionContext {
+        worktree: None,
         space: SpaceSelector::id(&workspace.id),
         wrapper: crate::process::identity::capture(std::process::id())
             .unwrap()
@@ -111,6 +112,7 @@ async fn chat_fixture() -> (tempfile::TempDir, Arc<Manager>, crate::model::Space
 /// in the space `space`.
 fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> ExecutionContext {
     ExecutionContext {
+        worktree: None,
         space: SpaceSelector::id(space),
         wrapper: crate::process::identity::capture(std::process::id())
             .unwrap()

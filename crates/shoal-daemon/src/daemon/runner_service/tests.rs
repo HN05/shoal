@@ -1488,6 +1488,7 @@ async fn connect_runner(
         manager.agents.clone(),
         manager.clone(),
         ExecutionContext {
+            worktree: None,
             space: SpaceSelector::from(workspace.as_str()),
             wrapper: wrapper.clone(),
             kind: ExecutionKind::Command,

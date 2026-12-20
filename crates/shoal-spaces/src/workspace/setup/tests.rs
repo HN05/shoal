@@ -3,6 +3,12 @@ use shoal_store::test_support::{lifecycles::put_workspace, migrated_with, seeds,
 
 use super::*;
 use crate::state::WorkspaceState;
+use shoal_ids::space_ids::SpaceId;
+
+/// The worktree the space `id` works in.
+fn worktree_of(tx: &shoal_store::Write<'_>, id: &SpaceId) -> WorktreeId {
+    shoal_store::spaces::worktree_of(&tx.state(), id).unwrap()
+}
 
 /// The workspace `work`, which a removal took from `before`.
 fn removing(db: &mut Connection, before: WorkspaceState) -> SpaceId {
@@ -32,7 +38,7 @@ fn a_setup_reserves_no_workspace_a_removal_holds() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = removing(&mut db, Ready);
     let tx = write(&mut db).unwrap();
-    assert!(!reserve(&tx, &id).unwrap());
+    assert!(!reserve(&tx, &worktree_of(&tx, &id)).unwrap());
     assert_eq!(recorded(&tx, &id).0, WorkspaceState::Removing);
 }
 
@@ -41,7 +47,7 @@ fn a_setup_that_ends_leaves_a_workspace_a_removal_took() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = removing(&mut db, Preparing);
     let tx = write(&mut db).unwrap();
-    end(&tx, &id, None).unwrap();
+    end(&tx, &worktree_of(&tx, &id), None).unwrap();
     assert_eq!(recorded(&tx, &id), (WorkspaceState::Removing, None, false));
 }
 
@@ -52,8 +58,9 @@ fn a_failed_setup_records_its_error_with_the_failure() {
     let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
         .unwrap()
         .id;
-    assert!(reserve(&tx, &id).unwrap());
-    end(&tx, &id, Some("exit 1")).unwrap();
+    let worktree = worktree_of(&tx, &id);
+    assert!(reserve(&tx, &worktree).unwrap());
+    end(&tx, &worktree, Some("exit 1")).unwrap();
     let failed = (WorkspaceState::Failed, Some("exit 1".into()), false);
     assert_eq!(recorded(&tx, &id), failed);
 }

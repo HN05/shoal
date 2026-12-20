@@ -41,6 +41,7 @@ use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::demos::Launch;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
@@ -119,6 +120,7 @@ pub struct ExecutionRequest {
     /// exits.
     pub stops_with_daemon: bool,
     pub shoal_run: bool,
+    pub worktree: Option<WorktreeId>,
 }
 
 #[derive(Default)]
@@ -149,6 +151,7 @@ struct ExecutionRecord {
     /// Its wrapper stops instead of reattaching when the daemon exits.
     stops_with_daemon: bool,
     shoal_run: bool,
+    worktree: Option<WorktreeId>,
 }
 
 impl ExecutionRecord {
@@ -212,7 +215,7 @@ pub trait ExecutionKindExt {
         self,
         tx: &Write<'_>,
         records: &dyn crate::daemon::Records,
-        workspace_id: &SpaceId,
+        workspace: &Workspace,
         parent_execution: Option<&ExecutionId>,
     ) -> Result<()>;
 }
@@ -222,9 +225,10 @@ impl ExecutionKindExt for ExecutionKind {
         self,
         tx: &Write<'_>,
         records: &dyn crate::daemon::Records,
-        workspace_id: &SpaceId,
+        workspace: &Workspace,
         parent_execution: Option<&ExecutionId>,
     ) -> Result<()> {
+        let workspace_id = &workspace.id;
         // Quarantine may have left a moving workspace failed, which setup
         // would otherwise accept.
         shoal_store::ensure_no_pending_move(&tx.state(), workspace_id)?;
@@ -234,14 +238,18 @@ impl ExecutionKindExt for ExecutionKind {
                 shoal_store::require_ready(&tx.state(), workspace_id)?
             }
             Self::Setup => {
-                let blocking = other_executions(&tx.state(), Some(workspace_id), parent_execution);
-                if let Some((_, blocking)) = blocking.into_iter().next() {
+                let worktree = &workspace.repository.worktree.id;
+                for worker in shoal_store::spaces::working_in(&tx.state(), worktree) {
+                    shoal_store::ensure_no_pending_move(&tx.state(), &worker.id)?;
+                }
+                let blocking = executions_in(&tx.state(), worktree, parent_execution);
+                if let Some(blocking) = blocking.into_iter().next() {
                     bail!(
                         "workspace has active or unknown execution {blocking}; setup is unavailable until it finishes or is cleared"
                     );
                 }
                 ensure!(
-                    records.setups().reserve_setup(tx, workspace_id)?,
+                    records.setups().reserve_setup(tx, worktree)?,
                     "workspace is busy"
                 );
             }
@@ -390,6 +398,7 @@ impl Agents {
             publish,
             shoal_run,
             stops_with_daemon,
+            worktree,
         } = request;
         let tier = tier::Runs {
             kind,
@@ -415,6 +424,7 @@ impl Agents {
             place,
             shoal_run,
             stops_with_daemon,
+            worktree,
         };
         let (space_id, preparation, registered) = self
             .register_unreserved(daemon, selector, record, caller, merge)
@@ -583,7 +593,7 @@ impl Agents {
     ) -> Result<RegisteredExecution> {
         let mut connections = self.executions.connections().await;
         connections.ensure_accepting()?;
-        let home = self.execution_home(daemon, space_id).await?;
+        let home = (self.execution_home_in(daemon, space_id, record.worktree.as_ref())).await?;
         let (id, kind, agent_execution) = (
             record.id.clone(),
             record.kind,
@@ -632,6 +642,7 @@ impl Agents {
             place,
             shoal_run,
             stops_with_daemon,
+            worktree: _,
         } = record;
         // A place's ownership moves only once no close claims it.
         let unclosed = crate::places::place_claim(place.iter().map(|place| &place.origin));
@@ -648,6 +659,7 @@ impl Agents {
                 // gates that a restart releases.
                 let reattach_token = (kind == ExecutionKind::Command).then_some(&scope_token);
                 let record = StoredExecution {
+                    worktree_id: home.worktree_id().cloned(),
                     shoal_run,
                     wrapper: wrapper.clone(),
                     ..StoredExecution::default()
@@ -723,7 +735,7 @@ impl Agents {
                 "execution wrapper is no longer alive"
             );
         }
-        let preparation = match daemon.spaces().space(selector).await?.into_workspace() {
+        let preparation = match self.execution_workspace(daemon, selector, record).await? {
             Ok(workspace) => {
                 // An operation that passes, such as a reclamation, may leave
                 // the worktree unverifiable until it ends; registration
@@ -740,6 +752,29 @@ impl Agents {
             Err(chat) => (chat.id, None, PreparedExecution::default()),
         };
         Ok(preparation)
+    }
+
+    /// The workspace `record` runs in: the worktree it names as the space
+    /// `selector` reaches it, else the space's own, or the space itself
+    /// when it is no workspace.
+    async fn execution_workspace(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        record: &ExecutionRecord,
+    ) -> Result<Result<Workspace, Space>> {
+        let space = daemon.spaces().space(selector).await?;
+        let Some(worktree) = &record.worktree else {
+            return Ok(space.into_workspace());
+        };
+        // Its guards check only a setup's worktree, which need not be the
+        // one the space works in.
+        ensure!(
+            record.kind == ExecutionKind::Setup,
+            "a {} runs in the worktree its space works in; only setup names another",
+            record.kind
+        );
+        (daemon.spaces().written_workspace(&space.id, worktree).await).map(Ok)
     }
 
     /// `merge` says how a merge runs, which its review gate may refuse
@@ -1225,6 +1260,20 @@ pub fn other_executions(
         .filter(|execution| space.is_none_or(|space| execution.space_id == *space))
         .filter(|execution| own != Some(&execution.id))
         .map(|execution| (execution.space_id.clone(), execution.id.clone()))
+        .collect()
+}
+
+/// The executions other than `own` that run in the worktree `worktree`,
+/// which a setup there leaves running.
+fn executions_in(
+    state: &State,
+    worktree: &WorktreeId,
+    own: Option<&ExecutionId>,
+) -> Vec<ExecutionId> {
+    (shoal_store::executions::all(state).into_iter())
+        .filter(|execution| execution.details.worktree_id.as_ref() == Some(worktree))
+        .filter(|execution| own != Some(&execution.id))
+        .map(|execution| execution.id.clone())
         .collect()
 }
 

@@ -52,6 +52,7 @@ pub use crate::executions::decide::Exit;
 
 pub struct ExecutionContext {
     pub space: SpaceSelector,
+    pub worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
     pub wrapper: Identity,
     pub kind: ExecutionKind,
     pub agent: Option<TrackedAgent>,

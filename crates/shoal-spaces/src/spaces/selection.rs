@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::{Read, State};
 
@@ -166,6 +166,25 @@ impl Spaces {
         found
             .await?
             .context("the worktree or the space acting in it went")
+    }
+
+    /// The worktree `worktree` as the space `id` reaches it through its
+    /// write access, whether or not the space works there. Refuses a
+    /// worktree the space only reads or cannot reach, since changing a
+    /// worktree needs write access to it.
+    pub async fn written_workspace(
+        &self,
+        id: &SpaceId,
+        worktree: &shoal_ids::worktree_ids::WorktreeId,
+    ) -> Result<Workspace> {
+        let writes = crate::accesses::records::accessors(&self.store.state(), worktree)
+            .into_iter()
+            .any(|access| access.space == *id && access.access == crate::model::Access::Write);
+        ensure!(
+            writes,
+            "{id} does not write worktree {worktree}; only a space with write access to a worktree runs there"
+        );
+        self.workspace_in(id, worktree).await
     }
 
     /// `workspace` read again: its worktree as its space acts there.

@@ -16,6 +16,10 @@ pub enum ExecutionMethod {
     /// `agent` names the agent the command runs, whose exit the user is told about.
     Execute {
         space: SpaceSelector,
+        /// The worktree it runs in, which `space` reaches through its
+        /// access; without one, the worktree `space` works in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
         wrapper: Identity,
         kind: ExecutionKind,
         #[serde(default)]

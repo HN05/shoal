@@ -91,6 +91,103 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
         .unwrap();
 }
 
+/// A second workspace of `workspace`'s repository, with `access` to
+/// `workspace`'s worktree, and the execution of `kind` it registers there.
+async fn registered_by_another_space(
+    manager: &Arc<Manager>,
+    workspace: &Workspace,
+    access: crate::model::Access,
+    kind: ExecutionKind,
+) -> (Workspace, Result<StartedExecution>) {
+    let other = manager
+        .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
+        .await
+        .unwrap();
+    let (space, worktree) = (other.id.clone(), workspace.repository.worktree.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            let hold = access == crate::model::Access::Write;
+            shoal_spaces::accesses::records::grant(tx, &space, &worktree, access, hold);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let request = ExecutionRequest {
+        worktree: Some(workspace.repository.worktree.id.clone()),
+        ..Default::default()
+    };
+    let started = bounded(manager.agents.begin_execution_placed(
+        &**manager,
+        &SpaceSelector::id(&other.id),
+        None,
+        kind,
+        Caller::root(),
+        request,
+    ))
+    .await;
+    (other, started)
+}
+
+#[tokio::test]
+async fn a_setup_in_a_worktree_its_space_writes_prepares_that_worktree() {
+    let (_root, manager, workspace) = fixture("exit 0").await;
+
+    let write = crate::model::Access::Write;
+    let (other, started) =
+        registered_by_another_space(&manager, &workspace, write, ExecutionKind::Setup).await;
+
+    let started = started.unwrap();
+    assert_eq!(started.plan.space.path, workspace.path);
+    let worktree = &workspace.repository.worktree.id;
+    let state = manager.store.state();
+    let recorded = shoal_store::executions::get(&state, &started.plan.id).unwrap();
+    assert_eq!(recorded.details.worktree_id.as_ref(), Some(worktree));
+    let states = (
+        (shoal_store::spaces::worktree_row(&state, worktree).unwrap()).state,
+        (shoal_store::spaces::workspace_row(&state, &other.id).unwrap()).state,
+    );
+    assert_eq!(states, (WorkspaceState::Preparing, WorkspaceState::Ready));
+}
+
+#[tokio::test]
+async fn a_setup_in_a_worktree_its_space_only_reads_is_refused() {
+    let (_root, manager, workspace) = fixture("exit 0").await;
+
+    let read = crate::model::Access::Read;
+    let (_, started) =
+        registered_by_another_space(&manager, &workspace, read, ExecutionKind::Setup).await;
+
+    let Err(error) = started else {
+        panic!("the setup is refused");
+    };
+    let error = format!("{error:#}");
+    assert!(error.contains("does not write worktree"), "{error}");
+    let state = manager.store.state();
+    let worktree = &workspace.repository.worktree.id;
+    let row = shoal_store::spaces::worktree_row(&state, worktree).unwrap();
+    assert_eq!(row.state, WorkspaceState::Ready);
+}
+
+#[tokio::test]
+async fn a_command_in_a_worktree_its_space_writes_is_refused() {
+    let (_root, manager, workspace) = fixture("exit 0").await;
+
+    let write = crate::model::Access::Write;
+    let (_, started) =
+        registered_by_another_space(&manager, &workspace, write, ExecutionKind::Command).await;
+
+    let Err(error) = started else {
+        panic!("the command is refused");
+    };
+    let error = format!("{error:#}");
+    assert!(error.contains("only setup names another"), "{error}");
+    let state = manager.store.state();
+    let worktree = &workspace.repository.worktree.id;
+    let row = shoal_store::spaces::worktree_row(&state, worktree).unwrap();
+    assert_eq!(row.state, WorkspaceState::Ready);
+    assert!(shoal_store::executions::all(&state).is_empty());
+}
+
 #[tokio::test]
 async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup() {
     let (_root, manager, workspace) =
@@ -707,10 +804,10 @@ async fn command_reservation(
     state: WorkspaceState,
 ) -> Result<()> {
     manager.spaces.set_state(&workspace.id, state, None).await?;
-    let id = workspace.id.clone();
+    let workspace = workspace.clone();
     manager
         .store
-        .write(move |tx| ExecutionKind::Command.reserve(tx, &AgentRecords, &id, None))
+        .write(move |tx| ExecutionKind::Command.reserve(tx, &AgentRecords, &workspace, None))
         .await
 }
 

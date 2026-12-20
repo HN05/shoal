@@ -26,7 +26,7 @@ use shoal_daemon_base::{
 use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, queue_entry_ids::QueueEntryId,
-    repository_ids::RepositoryId, space_ids::SpaceId,
+    repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId,
 };
 use shoal_interface_derive::interface;
 use shoal_protocol::{
@@ -163,6 +163,15 @@ pub trait Spaces: Send + Sync {
 
     /// The workspace `selector` names, refusing a chat.
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>>;
+
+    /// The worktree `worktree` as the space `id` reaches it through its
+    /// write access, whether or not the space works there. Refuses a
+    /// worktree the space only reads or cannot reach.
+    fn written_workspace<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>>;
 
     fn workspace_paths(&self) -> BoxFuture<'_, Result<Vec<PathBuf>>>;
 
@@ -1060,13 +1069,13 @@ pub trait SpaceRecords: Send + Sync {
 /// The records of workspaces' setups and preparations.
 #[interface]
 pub trait SetupRecords: Send + Sync {
-    /// Reserve the workspace `id`, ready, failed or preparing, for its
+    /// Reserve the worktree `id`, ready, failed or preparing, for its
     /// setup, clearing what an earlier one recorded; whether it was.
-    fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool>;
+    fn reserve_setup(&self, tx: &Write<'_>, id: &WorktreeId) -> Result<bool>;
 
-    /// End the setup of the workspace `id` while it prepares: ready
+    /// End the setup of the worktree `id` while it prepares: ready
     /// without an `error`, failed with one.
-    fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()>;
+    fn end_setup(&self, tx: &Write<'_>, id: &WorktreeId, error: Option<&str>) -> Result<()>;
 
     /// What the preparation of the workspace `id` waits for, while it waits.
     fn preparation_waits(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>>;
