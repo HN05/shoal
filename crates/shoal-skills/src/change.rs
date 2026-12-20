@@ -502,10 +502,7 @@ impl Skills {
     }
 
     fn source_root(&self, source: &EnabledSource) -> PathBuf {
-        match &source.location {
-            Location::Git { .. } => self.clones.path(&source.name),
-            Location::Directory(path) => path.clone(),
-        }
+        self.clones.root(source)
     }
 
     async fn diff(

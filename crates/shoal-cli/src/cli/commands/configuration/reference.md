@@ -349,6 +349,11 @@ fetch_minutes = 10         # How often the daemon fetches it; default 10
 path = "skills"            # Relative to the source; default: its root
 skills = ["pdf", "xlsx"]   # Default: every skill found
 
+[machine.sources.personal]
+url = "https://example.com/me/rules"
+[machine.sources.personal.instructions]
+path = "instructions"      # Relative to the source; default: its root
+
 [machine.sources.mac]
 path = "~/mac-skills"      # A local directory, read in place
 [machine.sources.mac.skills]
@@ -370,6 +375,12 @@ config adds.
 `[machine.sources.<name>.skills]` supplies skills: each `<path>/*/SKILL.md` is
 one skill, named by its folder. See
 [skill sources](../../../../../../docs/reference/install.md#skill-sources).
+
+`[machine.sources.<name>.instructions]` supplies the user's instructions:
+the `.md` files in `<path>` that Shoal writes into each AI tool's user
+instruction file. Only a source with this table gives instructions, so a
+repository's own `CLAUDE.md` never reaches yours. See
+[user instructions](../../../../../../docs/reference/install.md#user-instructions).
 
 `[machine.skills] default_source` names the source with a `skills` table that
 `shoal skill add` and `rm` change where several could take the change and
@@ -595,7 +606,9 @@ A `[agents.profiles.<name>]` table changes one of the
 [AI tools Shoal includes](../../../../../../docs/reference/agents.md#ai-tools), or adds
 another. A tool is an agent when it is built in or has a `command` or `base`.
 It may share a name with a [command](#commands). A tool's name takes ASCII
-letters, digits, `-` and `_` and starts with a letter or digit. An agent's name takes no uppercase letters and
+letters, digits, `-` and `_` and starts with a letter or digit. No tool is
+named `all`, which names every tool's
+[instructions](../../../../../../docs/reference/install.md#user-instructions). An agent's name takes no uppercase letters and
 starts with a lowercase one.
 
 ```toml
@@ -622,6 +635,7 @@ effort_args = ["--reasoning-effort", "{effort}"]      # Optional
 gate = ["exec", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 gate_resume = ["exec", "--resume", "{session}", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 skill_dir = "~/.factory/skills"                       # Optional
+instructions_file = "~/.factory/AGENTS.md"            # Optional
 
 [agents.profiles.notes]
 skill_dir = "/srv/notes/skills"   # A tool Shoal never launches
@@ -706,6 +720,10 @@ Shoal substitutes placeholders once and keeps user arguments literal.
   [skill](../../../../../../docs/reference/install.md#agent-skill), absolute
   or starting with `~/`. Shoal creates it, for a tool with only a `skill_dir`
   too.
+- `instructions_file` is the file the daemon writes the
+  [user instructions](../../../../../../docs/reference/install.md#user-instructions)
+  into, absolute or starting with `~/`. Shoal creates it, for a tool with
+  only an `instructions_file` too.
 - `proxy` names the [proxy](#proxies) the tool's agents send their API
   requests through: a `[machine.proxies]` entry, `retry` for the built-in
   proxy without an upstream, or `none`. It defaults to `retry` for Claude Code

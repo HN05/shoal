@@ -1,6 +1,7 @@
 //! The skills Shoal's daemon keeps installed in the skill directories of the
 //! AI tools on this machine, the built-in ones and those of the configured
-//! sources, as `docs/design/modes.md` describes.
+//! sources, and the sources' instructions it writes into the tools' user
+//! instruction files, as `docs/design/modes.md` describes.
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -30,6 +31,7 @@ mod clones;
 mod decide;
 mod directory;
 mod fetch;
+mod instructions;
 mod listing;
 mod pass;
 mod reach;
@@ -87,6 +89,7 @@ impl Skills {
             Ok(directories) => self.install(directories).await,
             Err(error) => log!("skills: {error:#}"),
         }
+        self.write_instructions_everywhere().await;
     }
 
     pub async fn install_for(
@@ -101,6 +104,9 @@ impl Skills {
                 .iter()
                 .map(|(name, value)| (name.clone(), value.clone())),
         );
+        if self.reach.writes() {
+            (self.write_launch_instructions(agent, settings, &launch)).await;
+        }
         let directory = shoal_core::skills::launch_directory(settings, agent, &launch, &self.home)
             .unwrap_or_else(|error| {
                 log!("skills for {agent}: {error:#}");

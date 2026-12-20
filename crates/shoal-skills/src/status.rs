@@ -7,6 +7,7 @@ use tokio::time::Instant;
 pub(crate) struct Statuses {
     pub(crate) sources: BTreeMap<String, Status>,
     clashes: BTreeMap<String, SkillOrigin>,
+    instruction_problems: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -15,6 +16,7 @@ pub(crate) struct Status {
     pub(crate) next_fetch: Option<Instant>,
     pub(crate) fetch: Problem,
     pub(crate) read: Problem,
+    pub(crate) instructions: Problem,
 }
 
 #[derive(Debug, Default)]
@@ -33,7 +35,9 @@ impl Problem {
 
 impl Status {
     pub(crate) fn error(&self) -> Option<&str> {
-        (self.fetch.error.as_deref()).or(self.read.error.as_deref())
+        (self.fetch.error.as_deref())
+            .or(self.read.error.as_deref())
+            .or(self.instructions.error.as_deref())
     }
 
     /// For a source that is no Git source now, so no deadline of its
@@ -63,6 +67,25 @@ impl Statuses {
             .values()
             .filter_map(|status| status.next_fetch)
             .min()
+    }
+
+    /// The problems not reported yet. A pass over every file also forgets
+    /// those it no longer finds, so they report again should they return.
+    pub(crate) fn new_instruction_problems(
+        &mut self,
+        problems: BTreeSet<String>,
+        every_file: bool,
+    ) -> Vec<String> {
+        let new = problems
+            .difference(&self.instruction_problems)
+            .cloned()
+            .collect();
+        if every_file {
+            self.instruction_problems = problems;
+        } else {
+            self.instruction_problems.extend(problems);
+        }
+        new
     }
 
     pub(crate) fn new_clashes(

@@ -45,6 +45,40 @@ pub(crate) fn read_failed(source: &str, error: &str) -> NewAlert {
     ))
 }
 
+pub(crate) fn instructions_unread(source: &str, error: &str) -> NewAlert {
+    alert(format!(
+        "Shoal could not read the instructions of source {source}, and keeps the sections it wrote from it: {error}. {LISTING}."
+    ))
+}
+
+pub(crate) fn cycle(source: &str, files: &[String]) -> String {
+    let files: Vec<String> = files.iter().map(|file| format!("{file}.md")).collect();
+    format!(
+        "The instruction files of source {source} include each other in a cycle, {}, so Shoal keeps the sections it last wrote for the tools that read them; remove one of the includes.",
+        files.join(" → ")
+    )
+}
+
+pub(crate) fn conflict(conflict: &crate::instructions::Conflict) -> String {
+    format!(
+        "{} is the instruction file of {}, which source {} gives different instructions, so Shoal writes only its all.md there; give the tools files of their own with instructions_file.",
+        conflict.file.display(),
+        conflict.tools.join(", "),
+        conflict.source
+    )
+}
+
+pub(crate) fn unwritten(file: &Path, error: &str) -> String {
+    format!(
+        "Shoal could not write the user instructions in {}: {error}.",
+        file.display()
+    )
+}
+
+pub(crate) fn instructions_problem(message: String) -> NewAlert {
+    alert(format!("{message} {LISTING}."))
+}
+
 fn alert(message: String) -> NewAlert {
     NewAlert::shoal(AlertKind::EnvironmentProblem, About::default(), message)
 }

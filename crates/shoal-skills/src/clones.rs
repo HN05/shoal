@@ -10,6 +10,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use shoal_core::config::sources::{EnabledSource, Location};
 use shoal_git::source_clone;
 use shoal_refs::{BranchName, CommitId};
 
@@ -54,6 +55,22 @@ impl Clones {
 
     pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.directory.join(name)
+    }
+
+    /// Where Shoal reads `source`: its clone, or its directory in place.
+    pub(crate) fn root(&self, source: &EnabledSource) -> PathBuf {
+        match &source.location {
+            Location::Git { .. } => self.path(&source.name),
+            Location::Directory(path) => path.clone(),
+        }
+    }
+
+    /// [`Self::root`], except for a Git source not cloned yet, whose
+    /// fetch reports why.
+    pub(crate) fn readable_root(&self, source: &EnabledSource) -> Option<PathBuf> {
+        let root = self.root(source);
+        let cloned = matches!(source.location, Location::Directory(_)) || root.is_dir();
+        cloned.then_some(root)
     }
 
     pub(crate) async fn fetch(

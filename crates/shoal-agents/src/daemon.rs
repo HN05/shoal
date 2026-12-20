@@ -612,10 +612,10 @@ pub trait Demos: Send + Sync {
 /// The skills the AI tools read.
 #[interface]
 pub trait Skills: Send + Sync {
-    /// Install Shoal's skills for the AI tool of `agent`, which launches
-    /// under `settings` with `environment` added to the daemon's, so it
-    /// never starts on an old copy; the skill directory the tool reads,
-    /// if it receives skills.
+    /// Install Shoal's skills and the sources' instructions for the AI
+    /// tool of `agent`, which launches under `settings` with `environment`
+    /// added to the daemon's, so it never starts on an old copy; the skill
+    /// directory the tool reads, if it receives skills.
     fn install_skills<'a>(
         &'a self,
         agent: &'a Agent,

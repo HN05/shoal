@@ -51,3 +51,38 @@ fn a_source_that_stops_being_fetched_leaves_no_deadline() {
     assert_eq!(statuses.next_fetch(), None);
     assert_eq!(statuses.sources["team"].error(), None);
 }
+
+fn problems(messages: &[&str]) -> BTreeSet<String> {
+    messages
+        .iter()
+        .map(|message| (*message).to_owned())
+        .collect()
+}
+
+#[test]
+fn only_a_pass_over_every_file_forgets_a_problem_it_no_longer_finds() {
+    let mut statuses = Statuses::default();
+    assert_eq!(
+        statuses.new_instruction_problems(problems(&["cycle"]), true),
+        ["cycle"]
+    );
+    assert!(
+        statuses
+            .new_instruction_problems(problems(&[]), false)
+            .is_empty()
+    );
+    assert!(
+        statuses
+            .new_instruction_problems(problems(&["cycle"]), true)
+            .is_empty()
+    );
+    assert!(
+        statuses
+            .new_instruction_problems(problems(&[]), true)
+            .is_empty()
+    );
+    assert_eq!(
+        statuses.new_instruction_problems(problems(&["cycle"]), false),
+        ["cycle"]
+    );
+}

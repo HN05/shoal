@@ -413,3 +413,52 @@ Shoal requires a valid record with a `managed` list before it can replace or
 remove skills. If the daemon cannot parse the record, it logs the error and
 skips that directory. [Skill updates](../reference/install.md#skill-updates)
 explains how to start over.
+
+## User instructions
+
+The user's own instructions, the text a user keeps in `~/.claude/CLAUDE.md`
+or `~/.codex/AGENTS.md`, come from sources too, so every tool on every
+machine reads one text instead of copies that drift. Sessions the user
+starts outside Shoal read them, since they sit in each tool's user
+instruction file. Shoal's own rules still reach the agents it launches
+through the system channel; these sections do not replace them.
+
+A source gives instructions only with an `instructions` table, so a
+repository that is a skill source never writes its own `CLAUDE.md` into the
+user's.
+
+### Which text a tool gets
+
+Each tool gets the source's `all.md`, then the first file along its chain of
+bases: `claude-direct.md`, else `claude.md`. The nearest file replaces its
+bases' files rather than adding to them, so a launch profile can leave out
+what its base gets. Shared text goes in a file the others include.
+
+Shoal expands includes itself, a line that is exactly `@<file>.md` naming a
+file of the same directory, so they work in tools without imports of their
+own, such as Codex. Any other `@` line stays, since Claude Code imports other
+paths itself. A cycle has no text to write, so the tools it reaches keep the
+section Shoal last wrote, and Shoal alerts once per cycle.
+
+### Sections
+
+Each source's text sits between markers that name the source, at the top of
+the file, in source-name order. Shoal replaces its sections whatever they
+hold, as it does managed skills, and removes the section of a source that
+leaves the config or drops its table. Text outside the markers is the
+user's, local to the machine, and Shoal never changes it. A marker without
+its partner leaves the file untouched, since Shoal could not tell its section
+from the user's text, and Shoal alerts once.
+
+A source that cannot be read keeps its sections, as an unreadable skill
+source keeps its skills.
+
+Tools whose files resolve to one real file share one section. Where their
+texts differ, no text is right for all of them, so Shoal writes only `all.md`
+there and alerts once; an `instructions_file` of their own resolves it.
+
+The daemon writes instructions whenever it installs skills: at startup, on
+config reload, after a fetch that moves a source, and before each agent
+launch, for the launching tool's file under its space's settings. A tool
+receives a file only once its config home exists, and a development build
+leaves the files to the installed Shoal, as with skills.

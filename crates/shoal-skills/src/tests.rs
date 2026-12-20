@@ -10,7 +10,7 @@ const SCHEMAS: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
 pub(crate) struct Fixture {
     pub(crate) home: tempfile::TempDir,
     pub(crate) state: tempfile::TempDir,
-    config: Arc<ConfigState>,
+    pub(crate) config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     pub(crate) skills: Arc<Skills>,
 }

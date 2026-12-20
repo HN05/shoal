@@ -1,7 +1,7 @@
 # Installation
 
-This file says how to install and update Shoal, its shell integration and its
-skill.
+This file says how to install and update Shoal, its shell integration, its
+skill and the user instructions it writes.
 
 ## Homebrew
 
@@ -215,6 +215,71 @@ error, and each skill with its origin: Shoal, a source, local or a clash. It
 names the tools whose directories hold each skill. Any agent may run it.
 `--machine` lists another machine of the hub through the hub, and fails at
 once while that machine is offline.
+
+## User instructions
+
+A source with an
+[`instructions` table](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#content-sources)
+gives your own instructions, which Shoal writes into every AI tool's user
+instruction file on every machine whose config names the source. Sessions
+you start outside Shoal read them too.
+
+```
+instructions/
+  all.md               # Every tool
+  claude-shared.md     # Included only
+  claude.md            # @claude-shared.md, then lines for claude
+  claude-direct.md     # @claude-shared.md, then lines for that profile
+```
+
+Each tool gets `all.md`, then the first of these files along its chain of
+bases: `claude-direct` takes `claude-direct.md`, else `claude.md`. A file
+takes the name of a tool configured on the machine: a built-in tool or an
+`[agents.profiles.<name>]` table, launch profiles included. The nearest file
+replaces its bases' files, and an empty one leaves only `all.md`.
+
+A line that is exactly `@<file>.md`, naming a file in the same directory,
+becomes that file's text before Shoal writes, so includes work in every tool.
+Any other `@` line stays as written, for the tool's own imports. When files
+include each other in a cycle, the tools they reach keep the section Shoal
+last wrote, and Shoal alerts once, naming the files.
+
+Each tool has a default instruction file, which Shoal creates once the tool's
+config home exists:
+
+| Tool | Instruction file | Config home |
+| --- | --- | --- |
+| Claude Code and its launch profiles | `CLAUDE.md` in the config home | `~/.claude`, or an absolute `CLAUDE_CONFIG_DIR` |
+| Codex and its launch profiles | `AGENTS.md` in the config home | `~/.codex`, or an absolute `CODEX_HOME` |
+| opencode | `~/.config/opencode/AGENTS.md` | `~/.config/opencode` |
+| pi | `~/.pi/agent/AGENTS.md` | `~/.pi` |
+
+[`[agents.profiles.<name>] instructions_file`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+sets a tool's file, which Shoal creates whatever else exists. Grok and other
+tools get none without it.
+
+Each source's text sits at the top of the file between markers that name it:
+
+```markdown
+<!-- shoal:personal start: managed by Shoal from https://example.com/me/rules; edit there -->
+Be brief.
+<!-- shoal:personal end -->
+
+Your own text, which stays on this machine.
+```
+
+Shoal replaces its sections on each pass, and removes a source's section once
+the source or its `instructions` table leaves the config. It never changes the
+text outside the markers. A marker you remove or duplicate leaves the file as
+it is until you fix it, and Shoal alerts once.
+
+Tools whose files resolve to one real file, such as a `CLAUDE.md` linked to
+`AGENTS.md`, get one section. When their texts differ, Shoal writes only
+`all.md` there and alerts.
+
+Shoal writes the files when the daemon starts, on `shoal config reload`, after
+a fetch that moves a source, and before each agent launch. A development
+build leaves the files to the installed Shoal.
 
 ## Adding and removing skills
 

@@ -1,4 +1,4 @@
-use shoal_core::config::sources::{EnabledSource, Location};
+use shoal_core::config::sources::EnabledSource;
 
 use crate::{
     clones::Clones,
@@ -21,12 +21,7 @@ pub(crate) fn gather(built_in: Vec<Skill>, sources: &[EnabledSource], clones: &C
         let Some(kind) = &source.skills else {
             continue;
         };
-        let root = match &source.location {
-            Location::Git { .. } => clones.path(&source.name),
-            Location::Directory(path) => path.clone(),
-        };
-        let cloned = matches!(source.location, Location::Directory(_)) || root.is_dir();
-        let skills = if cloned {
+        let skills = if let Some(root) = clones.readable_root(source) {
             match read::skills(&root, kind) {
                 Ok(skills) => {
                     reads.push((source.name.clone(), None));
