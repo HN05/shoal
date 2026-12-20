@@ -7,7 +7,6 @@ pub mod among;
 pub mod applied_reports;
 mod batches;
 pub mod claims;
-pub mod end_causes;
 pub mod executions;
 mod guards;
 pub mod jobs;
