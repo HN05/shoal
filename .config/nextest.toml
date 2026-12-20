@@ -13,6 +13,13 @@ test-group = 'overload-fixture'
 # They run one after another for minutes, so they start first.
 priority = 100
 
+[[profile.default.overrides]]
+filter = '''
+(package(shoal-agents) & kind(lib) & test(/^queue::replay::tests::/))
+| (package(shoal-terminal) & kind(lib) & test(/^managed_rex::server::tests::/))'''
+# Each takes seconds of its own and would otherwise start among the last.
+priority = 50
+
 [profile.ci]
 fail-fast = false
 # A hang guard: a Shoal runner never stops a job on its own.
