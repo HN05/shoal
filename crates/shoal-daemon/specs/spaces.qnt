@@ -331,7 +331,7 @@ module spaces {
 
   // ---- Initial state
 
-  action init = st' = {
+  pure val initialState: State = {
     presence: MACHINES.mapBy(m => SPACES.mapBy(s => Absent)),
     agent: SPACES.mapBy(s => NoAgent),
     agentAt: SPACES.mapBy(s => "m1"),
@@ -362,6 +362,8 @@ module spaces {
     jobSpace: MACHINES.mapBy(m => JOBS.mapBy(j => NoJobSpace)),
     jobRuns: MACHINES.mapBy(m => JOBS.mapBy(j => false)),
   }
+
+  action init = st' = initialState
 
   // ---- Presence
 
@@ -1749,11 +1751,11 @@ module spaces {
   }
 
   // The lead chat and its workspace on m1, without agents.
-  action leadAndWork = all {
-    st' = { ...st,
-      presence: st.presence.setBy("m1", here => here.set("lead", Ready).set("work", Ready)),
-    },
+  pure val leadAndWorkState: State = { ...initialState,
+    presence: initialState.presence.setBy("m1", here => here.set("lead", Ready).set("work", Ready)),
   }
+
+  action leadAndWork = st' = leadAndWorkState
 
   run aClaimedChatWaitsForTheEditedBlockersTest =
     init
