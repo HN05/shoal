@@ -32,12 +32,15 @@ impl<'a> Recorded<'a> {
                 stopped: execution.stopped.as_ref(),
             })
         });
-        let created = places.iter().map(|place| Self {
-            place,
-            agent: None,
-            execution: None,
-            stopped: None,
-        });
+        let created = places
+            .iter()
+            .filter(|place| holds_agents(place))
+            .map(|place| Self {
+                place,
+                agent: None,
+                execution: None,
+                stopped: None,
+            });
         executions.chain(created).collect()
     }
 }
@@ -253,10 +256,17 @@ pub fn known_sessions<'a>(
     let places = agent_places(agents);
     let owners = session_owners(&places.connected);
     let to_ask = (places.unknown.into_iter())
-        .chain(owned)
+        .chain(owned.into_iter().filter(|(_, place)| holds_agents(place)))
         .filter(|(owner, _)| !owners.contains(*owner))
         .collect();
     KnownSessions { owners, to_ask }
+}
+
+/// Whether the recorded place `place` may hold an agent's session.
+fn holds_agents(place: &Origin) -> bool {
+    named(place.host)
+        .places()
+        .is_none_or(|places| places.holds_agents(place))
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

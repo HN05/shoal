@@ -103,8 +103,41 @@ pub struct Destination<'a> {
     pub space: GroupSpace<'a>,
 }
 
+/// A shell in a space's worktree, opened from the user's own group, Home.
+pub struct HomeShell<'a> {
+    pub space: GroupSpace<'a>,
+    pub cwd: &'a Path,
+    pub opening: HomeOpening<'a>,
+    /// The places recorded for the space, among which a shell to reuse.
+    pub recorded: &'a [Origin],
+}
+
+#[derive(Clone, Copy)]
+pub enum HomeOpening<'a> {
+    /// The space's shell already in Home, else a new window there.
+    Reuse,
+    /// A new window in Home.
+    Window,
+    /// A split beside the caller's place.
+    Split(&'a Origin),
+}
+
+/// The place of a Home shell, which Shoal `created` unless it reused one.
+pub struct OpenedShell {
+    pub place: Origin,
+    pub created: bool,
+}
+
 pub trait Dedicated: Sync {
     fn state<'a>(&self, origin: &'a Origin) -> Option<&'a Path>;
+
+    fn open_home_shell<'a>(
+        &'a self,
+        state: &'a Path,
+        shell: HomeShell<'a>,
+        env: &'a Environment,
+        http: &'a shoal_http::LazyClient,
+    ) -> BoxFuture<'a, Result<OpenedShell>>;
 
     fn connect<'a>(
         &'a self,
@@ -142,6 +175,12 @@ pub trait Places: Sync {
 
     fn in_group(&self, origin: &Origin) -> bool {
         origin.group.is_some()
+    }
+
+    /// Whether `place`, one Shoal created, may hold an agent's session. A
+    /// shell the user opened holds none, so no attach or listing offers it.
+    fn holds_agents(&self, _place: &Origin) -> bool {
+        true
     }
 
     /// The variables that name this host's place for a process in it, which

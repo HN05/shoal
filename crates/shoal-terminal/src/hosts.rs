@@ -163,6 +163,24 @@ impl Configured {
             .find(|host| host.host.name() == settings.terminal.default_host && host.options.enabled)
     }
 
+    /// Open `shell` from Home on the dedicated server of `state` that the
+    /// default host under `settings` runs, none when it runs none.
+    pub async fn open_home_shell(
+        settings: &Effective,
+        state: &std::path::Path,
+        shell: super::HomeShell<'_>,
+        env: &Environment,
+        http: &shoal_http::LazyClient,
+    ) -> anyhow::Result<Option<super::OpenedShell>> {
+        let Some(server) = Self::default_host(settings).and_then(|host| host.dedicated) else {
+            return Ok(None);
+        };
+        server
+            .open_home_shell(state, shell, env, http)
+            .await
+            .map(Some)
+    }
+
     pub fn plain(settings: &Effective) -> Self {
         let options = Options {
             opens_places: false,

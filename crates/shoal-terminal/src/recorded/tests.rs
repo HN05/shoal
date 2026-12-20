@@ -396,3 +396,16 @@ fn a_place_stops_showing_its_nested_session_once_no_client_is_attached() {
     assert!(!still_shown(Some(&found(0))));
     assert!(still_shown(None));
 }
+
+#[test]
+fn a_shell_the_user_opened_from_home_holds_no_agent_session() {
+    let mut shell = Origin::created(HostName::Rex, "block:shell".into());
+    shell.data.insert("home_shell".into(), String::new());
+    let agent_block = Origin::created(HostName::Rex, "block:agent".into());
+    let places = [shell.clone(), agent_block.clone()];
+    let recorded = Recorded::space(&[], &places);
+    assert_eq!(recorded, [unrecorded(&agent_block)]);
+    let space = SpaceId::from("w1");
+    let owned = places.iter().map(|place| (&space, place));
+    assert_eq!(known_sessions(&[], owned).to_ask, [(&space, &agent_block)]);
+}

@@ -2,6 +2,7 @@
 //! splitting the caller's block. Rex sets no environment for a new terminal,
 //! so the block runs Shoal's launch step and then the user's shell.
 pub(crate) mod groups;
+mod home;
 pub(crate) mod names;
 mod opening;
 mod viewer;
@@ -154,6 +155,10 @@ impl Places for Rex {
 
     fn place_variables(&self) -> &'static [&'static str] {
         &["REX_BLOCK"]
+    }
+
+    fn holds_agents(&self, place: &Origin) -> bool {
+        !home::is_home_shell(place)
     }
 
     fn server_variables(&self) -> &'static [&'static str] {

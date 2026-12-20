@@ -67,6 +67,19 @@ impl crate::Dedicated for super::Rex {
         Server::managed_state(&origin.data)
     }
 
+    fn open_home_shell<'a>(
+        &'a self,
+        state: &'a Path,
+        shell: crate::HomeShell<'a>,
+        env: &'a Environment,
+        http: &'a shoal_http::LazyClient,
+    ) -> futures_util::future::BoxFuture<'a, Result<crate::OpenedShell>> {
+        Box::pin(async move {
+            let endpoint = managed_rex::connect(state, http.get()?, env).await?;
+            super::home::open_shell(state, &Server::managed(endpoint)?, shell).await
+        })
+    }
+
     /// The space's session, or the place beside which a start opens when
     /// that place is in the session.
     fn connect<'a>(
@@ -125,6 +138,11 @@ pub(super) fn group(server: &Server, session: String) -> Origin {
         instance: None,
         nested: None,
     }
+}
+
+/// Home, the user's session on the dedicated server of `state`.
+pub(super) async fn home_session(state: &Path, server: &Server) -> Result<String> {
+    Association::home(state).session(server, HOME_LABEL).await
 }
 
 /// The sessions the associations on the dedicated server of `state` name,
@@ -192,9 +210,7 @@ pub(crate) async fn close_space_session(state: &Path, session: &str, owner: &Own
     let server = Server::managed(endpoint)?;
     if let Some(windows) = server.window_ids(session).await? {
         if !windows.is_empty() {
-            let home = Association::home(state)
-                .session(&server, HOME_LABEL)
-                .await?;
+            let home = home_session(state, &server).await?;
             for window in &windows {
                 server.transfer_window(session, window, &home).await?;
             }

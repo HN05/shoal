@@ -3,6 +3,7 @@
 mod add_place;
 mod demos;
 mod here;
+mod home;
 mod launch;
 mod naming;
 mod session;
@@ -14,6 +15,7 @@ pub use here::{
     close_background_place_when_done, close_here_when_done, closes_with, label_current,
     record_owned_here,
 };
+pub use home::{Opening, open_from_home};
 pub use launch::{AgentSpace, opens_beside, run_agent, start_place};
 pub use naming::{Labels, Renamed, relabel_space};
 pub use session::{Session, run_session};
