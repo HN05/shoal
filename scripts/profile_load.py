@@ -62,7 +62,7 @@ HOOK_CALLS = (
     ("change", ["internal", "change", "--integration", "claude"], "PreToolUse"),
     ("agent-state", ["internal", "agent-state", "working"], None),
     ("change", ["internal", "change", "--integration", "claude"], "PostToolUse"),
-    ("deliver", ["internal", "deliver"], "PostToolUse"),
+    ("deliver", ["internal", "deliver", "--integration", "claude"], "PostToolUse"),
 )
 CPU_LOOP = "while True: pass"
 MEMORY_HOLD = ("import sys, time\n"

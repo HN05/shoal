@@ -273,10 +273,9 @@ pub struct RefusedCallArgs {
 
 #[derive(Debug, Args)]
 pub struct DeliverArgs {
-    /// The integration whose hook event stdin carries. The hooks of agents
-    /// an earlier release started leave it out.
+    /// The integration whose hook event stdin carries.
     #[arg(long)]
-    pub integration: Option<crate::ai::IntegrationKind>,
+    pub integration: crate::ai::IntegrationKind,
 }
 
 #[derive(Debug, Args)]

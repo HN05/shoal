@@ -175,6 +175,8 @@ fn leftovers_reach_status_and_the_agent_hook_once() {
             support::shoal_binary(),
             "internal",
             "deliver",
+            "--integration",
+            "claude",
         ]);
         assert!(output.status.success(), "{}", printed(&output));
         String::from_utf8(output.stdout).unwrap()

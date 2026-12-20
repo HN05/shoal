@@ -331,7 +331,7 @@ fn message_hook_gives_up_on_a_daemon_that_does_not_answer() {
     let root = Home::new();
     let _listener = support::fake_daemon::bind_fake_daemon(root.path());
     let mut hook = support::cli(root.path())
-        .args(["internal", "deliver"])
+        .args(["internal", "deliver", "--integration", "claude"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

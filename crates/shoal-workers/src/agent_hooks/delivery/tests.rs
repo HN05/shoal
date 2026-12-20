@@ -87,25 +87,23 @@ fn only_a_subagent_call_is_left_undelivered() {
 
 #[test]
 fn only_prompts_the_user_submits_reply_in_the_chat() {
-    let prompt = |text: &str| submitted(text, Some(IntegrationKind::Claude));
+    let prompt = |text: &str| submitted(text, IntegrationKind::Claude);
     assert_eq!(prompt("Use SQLite.").as_deref(), Some("Use SQLite."));
     assert!(prompt(crate::terminal::WAKE_PROMPT).is_none());
     // A wake typed after a draft the user left in the input.
     assert!(prompt(&format!("half a thought{}\n", crate::terminal::WAKE_PROMPT)).is_none());
     let tool_call = r#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#;
-    assert!(user_prompt(tool_call, Some(IntegrationKind::Claude)).is_none());
-    assert!(user_prompt("", Some(IntegrationKind::Claude)).is_none());
+    assert!(user_prompt(tool_call, IntegrationKind::Claude).is_none());
+    assert!(user_prompt("", IntegrationKind::Claude).is_none());
 }
 
 #[test]
 fn a_prompt_the_agent_tool_queued_itself_is_no_reply() {
     let queued = "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>";
-    assert!(submitted(queued, Some(IntegrationKind::Claude)).is_none());
-    // The hook of an agent an earlier release started names no integration.
-    assert_eq!(submitted(queued, None).as_deref(), Some(queued));
+    assert!(submitted(queued, IntegrationKind::Claude).is_none());
 }
 
-fn submitted(text: &str, integration: Option<IntegrationKind>) -> Option<String> {
+fn submitted(text: &str, integration: IntegrationKind) -> Option<String> {
     let input = serde_json::json!({"hook_event_name": "UserPromptSubmit", "prompt": text});
     user_prompt(&input.to_string(), integration)
 }

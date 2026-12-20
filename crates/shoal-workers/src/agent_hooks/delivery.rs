@@ -19,9 +19,7 @@ use crate::client::{
 /// to restart with an update, and the next call delivers instead. A
 /// subagent's tool calls run the same hooks, but its context goes back to the
 /// agent only as its report, so the agent's own next call delivers them.
-/// `integration` names the agent's, which the hooks of agents an earlier
-/// release started leave out.
-pub async fn deliver(caller: Caller<'_>, integration: Option<IntegrationKind>) -> Result<i32> {
+pub async fn deliver(caller: Caller<'_>, integration: IntegrationKind) -> Result<i32> {
     let input = hook_input();
     if from_subagent(&input) {
         return Ok(0);
@@ -51,14 +49,13 @@ fn hook_input() -> String {
 /// The prompt the user submitted, when hook `input` is one, rather than
 /// one Shoal submitted for them or the agent tool of `integration` queued
 /// itself.
-fn user_prompt(input: &str, integration: Option<IntegrationKind>) -> Option<String> {
+fn user_prompt(input: &str, integration: IntegrationKind) -> Option<String> {
     let input = serde_json::from_str::<serde_json::Value>(input).ok()?;
     if input["hook_event_name"] != "UserPromptSubmit" {
         return None;
     }
     let prompt = input["prompt"].as_str()?;
-    let queued_itself =
-        integration.is_some_and(|kind| agents::integration(kind).queued_itself(prompt));
+    let queued_itself = agents::integration(integration).queued_itself(prompt);
     (!crate::terminal::submitted_by_shoal(prompt) && !queued_itself).then(|| prompt.to_owned())
 }
 

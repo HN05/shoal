@@ -621,7 +621,7 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
                 "--",
                 support::shoal_binary(),
             ])
-            .args(["internal", "deliver"])
+            .args(["internal", "deliver", "--integration", "claude"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
