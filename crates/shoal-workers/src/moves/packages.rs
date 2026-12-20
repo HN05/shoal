@@ -1,4 +1,3 @@
-//! Where a move's packages go, and what it says it did with each.
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, ensure};
@@ -11,10 +10,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::RemovedSpace;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The file the package of the space `id` goes to on its way to
-/// `destination`, refusing a file that exists or a directory that takes
-/// none, before anything ends; a directory to write a file per space to is
-/// created.
+/// Refuses a file that exists or a directory that takes none, before anything
+/// ends; a directory to write a file per space to is created.
 pub(super) fn reserve(
     paths: &CommandPaths,
     destination: &MoveDestination,
@@ -47,11 +44,10 @@ pub(super) fn reserve(
     Ok(file)
 }
 
-/// The file the package of a copy of the space `id` goes to on its way to
-/// `destination`. The same holds for its removal record, which stays here
-/// too. [`reserve`] finds a move's file the same way. A copy held for the
-/// joined machine that started it waits apart from a move's package, and a
-/// copy is refused while an earlier one's package waits there.
+/// The same holds for its removal record, which stays here too. [`reserve`]
+/// finds a move's file the same way. A copy held for the joined machine that
+/// started it waits apart from a move's package, and a copy is refused while an
+/// earlier one's package waits there.
 pub(super) fn reserve_copy(
     paths: &CommandPaths,
     destination: &MoveDestination,
@@ -71,8 +67,6 @@ pub(super) fn reserve_copy(
     Ok(file)
 }
 
-/// Write the removed space `space`, which needs no end here, with the
-/// spaces its removal took that `carrying` carries, to `file`.
 pub(super) async fn export_removed(
     paths: &CommandPaths,
     space: &RemovedSpace,
@@ -95,9 +89,8 @@ pub(super) async fn export_removed(
     })
 }
 
-/// The line that tells what the move `order` did with the space `moved`;
-/// none for a package its client copies to its standard output, which
-/// tells it once copied.
+/// None for a package its client copies to its standard output, which tells it
+/// once copied.
 pub(super) fn done(order: &MoveOrder, moved: &SpaceMoved) -> Option<String> {
     let name = &moved.name;
     let space = match order.keep {
@@ -121,8 +114,6 @@ pub(super) fn done(order: &MoveOrder, moved: &SpaceMoved) -> Option<String> {
     })
 }
 
-/// The other machine `destination` takes packages to, as a move's lines
-/// name it: its SSH host, or the joined machine; none for a file.
 pub(super) fn other_machine(destination: &MoveDestination) -> Option<String> {
     match destination {
         MoveDestination::Ssh(destination) => Some(destination.host.clone()),
@@ -134,9 +125,6 @@ pub(super) fn other_machine(destination: &MoveDestination) -> Option<String> {
     }
 }
 
-/// The line that tells where `moved` went on `host`, under the name the
-/// import there gave it: a workspace's path there, and whether its agents
-/// continue there, or for a removed space's record what opens it there.
 fn arrived(host: &str, copy: bool, moved: &SpaceMoved) -> String {
     let name = &moved.name;
     // Only a removed space neither copies nor ends here.
@@ -167,7 +155,6 @@ fn arrived(host: &str, copy: bool, moved: &SpaceMoved) -> String {
     message
 }
 
-/// The line that sums up a move of several spaces, or one that failed.
 pub(super) fn summary(order: &MoveOrder, report: &MoveReport) -> String {
     let (done, failed) = (report.moved.len(), report.failed.len());
     let machine = other_machine(&order.destination);

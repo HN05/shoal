@@ -1,13 +1,9 @@
-//! What a move asks its caller before it ends more than it names.
-
 use super::{Planned, checks::Checked};
 use crate::model::{Space, SpaceHold};
 use shoal_core::transfer::{MoveDestination, MoveOrder};
 use shoal_ids::space_ids::SpaceId;
 
-/// What the move `order` that `planned` describes asks before it ends
-/// anything; none when it ends only the spaces it names and releases no
-/// holds.
+/// None when it ends only the spaces it names and releases no holds.
 pub(super) fn question(order: &MoveOrder, planned: &[Planned]) -> Option<String> {
     let checks: Vec<&Checked> = (planned.iter())
         .filter_map(|planned| match planned {
@@ -18,8 +14,6 @@ pub(super) fn question(order: &MoveOrder, planned: &[Planned]) -> Option<String>
     ending_action(heading(order, &checks), &checks)
 }
 
-/// What the confirmation of `order`, ending the spaces `checks` describe,
-/// asks under.
 fn heading(order: &MoveOrder, checks: &[&Checked]) -> String {
     let to = match (
         &order.destination,
@@ -37,12 +31,10 @@ fn heading(order: &MoveOrder, checks: &[&Checked]) -> String {
     }
 }
 
-/// The space with what it has, as a confirmation names it.
 fn label(check: &Checked) -> String {
     format!("{} {}", kind(&check.check.space), check.name())
 }
 
-/// What the confirmation calls `space` by what it has.
 fn kind(space: &Space) -> &'static str {
     match space.worktree() {
         Some(_) => "workspace",
@@ -50,8 +42,6 @@ fn kind(space: &Space) -> &'static str {
     }
 }
 
-/// The question [`question`] asks under `heading`; none when ending the
-/// spaces `checks` describe ends only them and releases no holds.
 fn ending_action(heading: String, checks: &[&Checked]) -> Option<String> {
     let mut carried: Vec<&Space> = Vec::new();
     for space in checks.iter().flat_map(|check| &check.carried) {
@@ -95,8 +85,6 @@ fn ending_action(heading: String, checks: &[&Checked]) -> Option<String> {
     Some(action)
 }
 
-/// What `space` has, with its agent, as the confirmation lists it: the
-/// agent by name, and whether it runs.
 fn described(space: &Space) -> String {
     let label = kind(space);
     let agent = match (&space.agent, space.space_state.agent.runs()) {

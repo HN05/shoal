@@ -1,7 +1,6 @@
 use super::*;
 use shoal_core::transfer::{Arrived, SshDestination};
 
-/// A move of copies, with `--keep`, to the machine `other`.
 fn copies() -> MoveOrder {
     MoveOrder {
         spaces: Vec::new(),
@@ -18,7 +17,6 @@ fn copies() -> MoveOrder {
     }
 }
 
-/// The copy of the chat `name`, which arrived there as `copy`.
 fn copied(name: &str, copy: &str) -> SpaceMoved {
     let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
         "id": "copy", "repository_id": "repo", "name": copy, "agent": "claude",

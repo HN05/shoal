@@ -1,5 +1,3 @@
-//! Resuming an execution a daemon restart left unknown, once the daemon has
-//! rechecked that its processes are gone.
 use anyhow::{Context as _, Result, ensure};
 
 use crate::{client::connection::CommandPaths, state::ExecutionState};
@@ -60,8 +58,8 @@ pub async fn reconcile(
     Ok(())
 }
 
-/// Whether the repair resolved `selected`: it cleared it, or the daemon's
-/// own reconciliation after a restart had already forgotten it.
+/// The repair cleared `selected`, or the daemon's own reconciliation after a
+/// restart had already forgotten it.
 fn resolved(executions: &[ExecutionReport], selected: &ExecutionId) -> bool {
     (executions.iter())
         .find(|execution| execution.id == *selected)

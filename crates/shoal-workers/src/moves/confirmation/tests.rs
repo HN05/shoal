@@ -4,7 +4,6 @@ use crate::model::{RefWorktree, Space, SpaceRef, Spaces};
 use shoal_core::transfer::Carrying;
 use shoal_protocol::removal::SpaceRemovalCheck;
 
-/// A reference to the workspace or chat `id`.
 fn reference(id: &str, worktree: bool) -> SpaceRef {
     SpaceRef {
         id: id.into(),
@@ -13,8 +12,6 @@ fn reference(id: &str, worktree: bool) -> SpaceRef {
     }
 }
 
-/// The chat `id`, below the workspace `parent` when given, whose agent is
-/// Claude.
 fn chat(id: &str, parent: Option<&str>) -> Space {
     let chat: Space = serde_json::from_value(serde_json::json!({
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
@@ -27,7 +24,6 @@ fn chat(id: &str, parent: Option<&str>) -> Space {
     chat
 }
 
-/// The workspace `id`, below the workspace `parent` when given.
 fn workspace(id: &str, parent: Option<&str>) -> Space {
     let mut workspace = crate::model::Workspace::new_record(
         "repo".into(),
@@ -41,7 +37,6 @@ fn workspace(id: &str, parent: Option<&str>) -> Space {
     workspace.into()
 }
 
-/// `space` with its agent running.
 fn running(mut space: Space) -> Space {
     space.space_state = serde_json::from_value(serde_json::json!({
         "presence": {"state": "ready"}, "agent": {"state": "running", "turn": "working"},
@@ -51,7 +46,6 @@ fn running(mut space: Space) -> Space {
     space
 }
 
-/// A hold named `name`.
 fn hold(name: &str) -> SpaceHold {
     serde_json::from_value(serde_json::json!({
         "space_id": "held", "name": name, "reason": null, "created_at": 0,
@@ -59,7 +53,6 @@ fn hold(name: &str) -> SpaceHold {
     .unwrap()
 }
 
-/// The export check of the workspace `space`, which carries `carried`.
 fn checked(space: Space, carried: Vec<Space>) -> Checked {
     let workspace = space.to_workspace().unwrap();
     let worktree = serde_json::json!({
@@ -73,8 +66,6 @@ fn checked(space: Space, carried: Vec<Space>) -> Checked {
     Checked { check, carried }
 }
 
-/// A tree of spaces: `split` and the chat `talk` below `worker`,
-/// `nested` below `split`, and `other` on its own.
 fn tree() -> Spaces {
     Spaces(vec![
         workspace("worker", None),

@@ -3,7 +3,6 @@ use crate::moves::fixtures::{Unfollowed, helper, left_move};
 use shoal_core::transfer::SshDestination;
 use shoal_daemon::test_daemon::TestDaemon;
 
-/// Run this module's helper `name` in a process of its own.
 async fn isolated(name: &str) {
     crate::moves::fixtures::isolated(&format!("moves::finishing::tests::{name}")).await;
 }

@@ -1,6 +1,3 @@
-//! Moving spaces to another machine or a file, as the daemon's move
-//! operation does. Only delivery differs by destination. See
-//! `docs/design/moves.md`.
 pub mod checks;
 mod confirmation;
 mod copying;
@@ -32,39 +29,38 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::RemovedSpace;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// Where a move reports the step each space reached, and learns that it
-/// was cancelled.
 pub trait Steps: Sync {
-    /// Report `step`, which a lost report never stops.
+    /// A lost report never stops the move.
     fn reached(&self, step: Step) -> impl Future<Output = ()> + Send;
 
-    /// Refuse to start on another space once the move is cancelled.
     fn ensure_running(&self) -> Result<()>;
 
-    /// The ID of the operation that runs the move, under whose claim the
-    /// daemon lets it pack.
+    /// The daemon lets the move pack under its claim.
     fn worker(&self) -> &str;
 }
 
-/// A space a move takes, once checked, with the file its package goes to.
 #[expect(
     clippy::large_enum_variant,
     reason = "one per moved space, kept until it moves"
 )]
 pub enum Planned {
-    /// A live space the move ends here once its destination has it, with
-    /// what that end does.
-    Ending { checked: Checked, file: PathBuf },
-    /// A live space a copy of which moves, leaving it running; its file is
-    /// reserved as it goes, since a copy that fails keeps no other.
-    Copied { space: Space },
-    /// A removed space, whose removal record moves to a file or a joined
-    /// machine.
-    Removed { space: RemovedSpace, file: PathBuf },
+    /// The move ends it here once its destination has it.
+    Ending {
+        checked: Checked,
+        file: PathBuf,
+    },
+    /// A copy's file is reserved as it goes, since a copy that fails keeps no
+    /// other.
+    Copied {
+        space: Space,
+    },
+    Removed {
+        space: RemovedSpace,
+        file: PathBuf,
+    },
 }
 
 impl Planned {
-    /// The space's ID and name.
     pub fn identity(&self) -> (SpaceId, SpaceName) {
         match self {
             Self::Ending { checked, .. } => (checked.id().clone(), checked.name().clone()),
@@ -74,9 +70,7 @@ impl Planned {
     }
 }
 
-/// Check every space `order` takes before any ends, refusing with each
-/// one that cannot move, and plan the move of those that do not go with
-/// another of them.
+/// Checks every space before any ends.
 pub async fn plan(paths: &CommandPaths, order: &MoveOrder) -> Result<Vec<Planned>> {
     let tree = crate::client::spaces::list(paths, Question::Control).await?;
     let (present, removed) = ordered_spaces(paths, order, &tree).await?;
@@ -101,8 +95,6 @@ pub async fn plan(paths: &CommandPaths, order: &MoveOrder) -> Result<Vec<Planned
     Ok(planned)
 }
 
-/// The spaces `order` takes among those `tree` shows, and the removed ones
-/// it names by ID.
 async fn ordered_spaces(
     paths: &CommandPaths,
     order: &MoveOrder,
@@ -122,10 +114,8 @@ async fn ordered_spaces(
     Ok((present, removed))
 }
 
-/// Refuse a move whose spaces had `refusals`, or that cannot take the
-/// `planned` spaces to its destination: a file takes one, and so does an
-/// earlier checkpoint, which names one workspace's; a machine holds a
-/// package for each.
+/// A file takes one space, and so does an earlier checkpoint, which names one
+/// workspace's; a machine holds a package for each.
 fn ensure_takes(order: &MoveOrder, planned: &[Planned], refusals: &[String]) -> Result<()> {
     let verb = match order.keep {
         true => "copy",
@@ -149,8 +139,7 @@ fn ensure_takes(order: &MoveOrder, planned: &[Planned], refusals: &[String]) -> 
     Ok(())
 }
 
-/// Plan the move of the removed space `space`'s record, which a copy
-/// refuses, since it keeps no running work; its package goes where a
+/// A copy refuses it, since it keeps no running work. Its package goes where a
 /// copy's does, since the record stays here as a copied space does.
 fn plan_removed(paths: &CommandPaths, order: &MoveOrder, space: RemovedSpace) -> Result<Planned> {
     ensure!(
@@ -161,8 +150,6 @@ fn plan_removed(paths: &CommandPaths, order: &MoveOrder, space: RemovedSpace) ->
     Ok(Planned::Removed { space, file })
 }
 
-/// Check `space` as `order` takes it, among the spaces `tree` shows, with
-/// the package file of a space the move ends.
 async fn plan_space(
     paths: &CommandPaths,
     order: &MoveOrder,
@@ -183,25 +170,20 @@ async fn plan_space(
     Ok(Planned::Ending { checked, file })
 }
 
-/// Whether `order` moves to files spaces other joined machines run, whose
-/// packages those machines hold for this one to write.
 pub async fn runs_elsewhere(paths: &CommandPaths, order: &MoveOrder) -> Result<bool> {
     Ok(!relayed::Relays::find(paths, order).await?.is_empty())
 }
 
-/// Whether a move takes the space `id` as a removed space's record, which
-/// stays where it is kept, as the daemon that starts the move does: one
-/// that no machine runs, kept here or on another machine.
+/// A move takes the record of a space no machine runs, kept here or on another
+/// machine.
 pub async fn takes_record(paths: &CommandPaths, id: &SpaceId) -> bool {
     let selector = SpaceSelector::id(id);
     let running = crate::client::spaces::locate(paths, selector.clone()).await;
     running.is_err() && (crate::client::removal::locate_removed(paths, selector).await).is_ok()
 }
 
-/// Run `order`: check its spaces, then move each, or a copy of it, going on
-/// after one fails, telling `steps` how far each got and printing a line
-/// for each; one that only checks them moves none. Another machine's
-/// spaces go to files through that machine.
+/// Goes on after one fails. A move that only checks moves none. Another
+/// machine's spaces go to files through that machine.
 pub async fn run(caller: Caller<'_>, order: MoveOrder, steps: &impl Steps) -> Result<MoveReport> {
     let paths = caller.paths;
     let relays = relayed::Relays::find(paths, &order).await?;
@@ -223,8 +205,6 @@ pub async fn run(caller: Caller<'_>, order: MoveOrder, steps: &impl Steps) -> Re
     Ok(report)
 }
 
-/// Move each `planned` space as `order` says, or a copy of it, into
-/// `report`, going on after one fails.
 async fn move_each(
     caller: Caller<'_>,
     order: &MoveOrder,
@@ -242,17 +222,13 @@ async fn move_each(
     }
 }
 
-/// Print the line that sums up the move `order` that `report` describes,
-/// of `several` spaces or one that failed.
 fn sum_up(order: &MoveOrder, report: &MoveReport, several: bool) {
     if several || !report.failed.is_empty() {
         say(&packages::summary(order, report));
     }
 }
 
-/// Refuse, before anything ends, a move the caller did not consent to that
-/// ends more than the spaces it names or releases holds, with the question
-/// it asks.
+/// Refuses before anything ends.
 fn ensure_consent(order: &MoveOrder, planned: &[Planned]) -> Result<()> {
     match confirmation::question(order, planned) {
         Some(question) if !order.consents_to(&question) => {
@@ -262,7 +238,6 @@ fn ensure_consent(order: &MoveOrder, planned: &[Planned]) -> Result<()> {
     }
 }
 
-/// Move the `planned` space as `order` says, or a copy of it.
 async fn move_planned(
     caller: Caller<'_>,
     order: &MoveOrder,
@@ -285,8 +260,6 @@ async fn move_planned(
     }
 }
 
-/// Add how the move of the space `id`, `name`, went to `report`, printing
-/// its line.
 fn record(
     order: &MoveOrder,
     report: &mut MoveReport,
@@ -310,8 +283,7 @@ fn record(
     }
 }
 
-/// Print `line` as the operation's output, which a follower shows; a
-/// follower that went, as with the daemon that relayed it, loses it.
+/// A follower that went, as with the daemon that relayed it, loses it.
 fn say(line: &str) {
     let _ = writeln!(std::io::stdout(), "{line}");
 }

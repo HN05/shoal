@@ -1,4 +1,3 @@
-//! The commands stopped with a workspace's agents.
 use anyhow::Result;
 
 use shoal_core::execution::recovery::SavedCommand;
@@ -10,9 +9,7 @@ use crate::{
     model::Space,
 };
 
-/// Take those of the stopped `commands` of `space` that no restore holds
-/// from the daemon and report them to the user once, as `resuming` tells
-/// them, without an agent to receive them.
+/// Reports them to the user once, without an agent to receive them.
 pub async fn report_taken(
     paths: &CommandPaths,
     resuming: &impl Resuming,
@@ -32,7 +29,6 @@ pub async fn report_taken(
     Ok(report)
 }
 
-/// The first prompt of a restored session, naming the commands stopped with it.
 pub fn handoff(commands: &[SavedCommand]) -> Option<String> {
     if commands.is_empty() {
         return None;

@@ -1,6 +1,5 @@
-//! The Shoal on another machine that a move reaches with `ssh`. The package
-//! goes into `shoal --json restore --from -` there, so the other side stays
-//! a plain command.
+//! The package goes into `shoal --json restore --from -` there, so the other
+//! side stays a plain command.
 use std::{path::Path, process::Stdio};
 
 use anyhow::{Context as _, Result, ensure};
@@ -12,25 +11,22 @@ use crate::client::output::{
 use crate::protocol::ErrorCode;
 use shoal_core::transfer::{Arrived, SshDestination};
 
-/// The exit status of a remote shell that cannot find the command.
+/// A remote shell's exit status when it cannot find the command.
 const NOT_FOUND: i32 = 127;
-/// The exit status of `ssh` when it cannot connect or authenticate.
+/// `ssh`'s exit status when it cannot connect or authenticate.
 const SSH_FAILED: i32 = 255;
 
-/// The Shoal on another machine, which `ssh` reaches.
 pub(super) struct Remote<'a> {
     destination: &'a SshDestination,
 }
 
-/// Why an import on the other machine failed.
 pub(super) enum ImportFailure {
-    /// `ssh` could not run, or Shoal there failed before it recorded
-    /// anything, as its `not_imported` error says, so that machine has
-    /// nothing of the space.
+    /// The import's `not_imported` error says that machine has nothing of the
+    /// space.
     Refused(anyhow::Error),
-    /// It may have recorded the space there, as when setup there failed
-    /// after the import, the connection failed or dropped or its report
-    /// cannot be read.
+    /// The import may have recorded the space there, as when setup there failed
+    /// after the import, the connection failed or dropped or its report cannot
+    /// be read.
     Unknown(anyhow::Error),
 }
 
@@ -43,8 +39,8 @@ impl<'a> Remote<'a> {
         &self.destination.host
     }
 
-    /// Refuse a machine `ssh` cannot reach without a prompt, or whose
-    /// Shoal does not answer.
+    /// Refuses a machine `ssh` cannot reach without a prompt, or whose Shoal
+    /// does not answer.
     pub(super) async fn check(&self) -> Result<()> {
         let output = self
             .command(&["repo", "ls"])
@@ -68,8 +64,6 @@ impl<'a> Remote<'a> {
         Ok(())
     }
 
-    /// Import the package in `file` there, queueing its agents' restores
-    /// unless it leaves them stopped, and return where it arrived.
     pub(super) async fn import(&self, file: &Path) -> Result<Arrived, ImportFailure> {
         let mut args = vec!["restore", "--from", "-"];
         if !self.destination.resume {
@@ -107,9 +101,7 @@ impl<'a> Remote<'a> {
         })
     }
 
-    /// `ssh` running shoal with `args` and JSON output there, never
-    /// prompting, quoted for the remote shell, which ssh hands the joined
-    /// command, with its output captured.
+    /// Quoted for the remote shell, which ssh hands the joined command.
     fn command(&self, args: &[&str]) -> tokio::process::Command {
         let shoal = self.destination.shoal.as_deref().unwrap_or("shoal");
         let mut words = vec![shoal, "--json"];
@@ -135,8 +127,7 @@ impl From<ImportFailure> for anyhow::Error {
     }
 }
 
-/// The JSON error Shoal wrote to standard error when the remote command
-/// failed there; none when ssh or the remote shell failed.
+/// None when ssh or the remote shell failed.
 fn reported_error(output: &std::process::Output) -> Option<ErrorDetail> {
     let stderr = String::from_utf8_lossy(&output.stderr);
     stderr.lines().rev().find_map(|line| {
@@ -145,8 +136,6 @@ fn reported_error(output: &std::process::Output) -> Option<ErrorDetail> {
     })
 }
 
-/// The error a failed remote command reported: the message of the JSON error
-/// Shoal writes to standard error, or what ssh or the remote shell wrote.
 fn error_message(output: &std::process::Output) -> String {
     let stderr = String::from_utf8_lossy(&output.stderr);
     match reported_error(output) {

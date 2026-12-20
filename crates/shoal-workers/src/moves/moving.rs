@@ -1,5 +1,5 @@
-//! Moving one space with the spaces it carries. The spaces end here only
-//! once the destination has them, so a failed move leaves them here.
+//! The spaces end here only once the destination has them, so a failed move
+//! leaves them here.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -25,8 +25,6 @@ use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::removal::{RemovalResult, UnsavedWork};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// One space on its move: where its package goes on the way, which of the
-/// spaces below it go with it, and what its end here may delete.
 pub(super) struct Moving<'a> {
     pub(super) id: SpaceId,
     pub(super) name: SpaceName,
@@ -34,20 +32,15 @@ pub(super) struct Moving<'a> {
     pub(super) carrying: Carrying,
     pub(super) unsaved: UnsavedWork,
     pub(super) file: PathBuf,
-    /// Whether it packs again under its move's record, as the move's
-    /// finisher does.
+    /// The space packs again under its move's record, as the move's finisher
+    /// does.
     pub(super) again: bool,
-    /// The ticket of its move, which each of the move's steps names.
     pub(super) ticket: MoveTicket,
-    /// The operation whose worker moves it, which the daemon started.
     pub(super) worker: String,
 }
 
-/// Move the `checked` space with the spaces it carries, as `order` says,
-/// under the claim the daemon holds for this worker. Its package goes to
-/// `file` on the way, and `steps` hears how far it got. A package for the
-/// command's standard output is the command's to copy, which the move holds
-/// for it, before the space ends.
+/// A package for the command's standard output is the command's to copy, which
+/// the move holds for it, before the space ends.
 pub(super) async fn move_one(
     caller: Caller<'_>,
     order: &MoveOrder,
@@ -73,7 +66,6 @@ pub(super) async fn move_one(
     move_packed(caller, &moving, steps).await
 }
 
-/// Pack the `moving` space, deliver its package and end it here.
 pub(super) async fn move_packed(
     caller: Caller<'_>,
     moving: &Moving<'_>,
@@ -85,9 +77,7 @@ pub(super) async fn move_packed(
     Ok(moved)
 }
 
-/// Have the daemon record the move of the `moving` space, stop its agents
-/// and those of the spaces that go with it, and write their package; a
-/// failure leaves them here.
+/// A failure leaves them here.
 async fn pack(
     caller: Caller<'_>,
     moving: &Moving<'_>,
@@ -115,8 +105,6 @@ async fn pack(
     }
 }
 
-/// Deliver the package of the `moving` space, which `manifest` describes
-/// where known, and end the space here once its destination has it.
 pub(super) async fn deliver_and_end(
     caller: Caller<'_>,
     moving: &Moving<'_>,
@@ -130,8 +118,6 @@ pub(super) async fn deliver_and_end(
 }
 
 impl Moving<'_> {
-    /// The report of this space, packed as `exported`, which has not ended
-    /// here.
     fn packed(&self, exported: ExportedSpace) -> SpaceMoved {
         SpaceMoved {
             id: self.id.clone(),
@@ -145,9 +131,6 @@ impl Moving<'_> {
         }
     }
 
-    /// The report of this space, whose package `manifest` describes where
-    /// known, once it ended here with `removal`, where it `arrived` on
-    /// another machine.
     pub(super) fn moved(
         &self,
         manifest: Option<Manifest>,
@@ -168,7 +151,6 @@ impl Moving<'_> {
     }
 }
 
-/// End the `moving` space here, which its destination has.
 pub(super) async fn end(
     paths: &CommandPaths,
     moving: &Moving<'_>,
@@ -187,9 +169,7 @@ pub(super) async fn end(
     }
 }
 
-/// Hand the package of the `moving` space to its destination: import it
-/// on another machine, which reports where it arrived where it can; a file
-/// already holds it.
+/// A file already holds it.
 async fn deliver(
     caller: Caller<'_>,
     moving: &Moving<'_>,
@@ -211,8 +191,6 @@ async fn deliver(
     }
 }
 
-/// Import the package of the `moving` space on the machine `ssh` reaches
-/// at `destination`, which reports where it arrived.
 async fn import_over_ssh(
     caller: Caller<'_>,
     destination: &SshDestination,
@@ -229,16 +207,14 @@ async fn import_over_ssh(
     }
 }
 
-/// Whether the daemon refused `error`'s request with `code`.
 pub(super) fn refused_as(error: &anyhow::Error, code: ErrorCode) -> bool {
     error
         .downcast_ref::<RemoteError>()
         .is_some_and(|refusal| refusal.code == code)
 }
 
-/// `error`, which left it unknown whether `holder`, another machine or what
-/// read its package, has the `moving` space. Its move is forgotten and its
-/// agents stay stopped here, since the space may continue there.
+/// The space's move is forgotten and its agents stay stopped here, since the
+/// space may continue there.
 pub(super) async fn maybe_there(
     paths: &CommandPaths,
     moving: &Moving<'_>,
@@ -257,8 +233,6 @@ pub(super) async fn maybe_there(
     ))
 }
 
-/// What a move to `destination` of the space `space` selects, whose package
-/// went to `file`, says when the space could not end here after all.
 fn both_places(destination: &MoveDestination, file: &Path, space: &SpaceSelector) -> String {
     let there = match super::packages::other_machine(destination) {
         Some(machine) => format!("on {machine}"),
@@ -269,8 +243,6 @@ fn both_places(destination: &MoveDestination, file: &Path, space: &SpaceSelector
     )
 }
 
-/// `error`, which kept the `moving` space here, once its move is forgotten
-/// and the agents the move stopped restore here.
 pub(super) async fn stays_here(
     caller: Caller<'_>,
     moving: &Moving<'_>,
@@ -286,8 +258,7 @@ pub(super) async fn stays_here(
     error.context("the space remains on the source machine")
 }
 
-/// Have the daemon queue the restores of the agents among `stopped`,
-/// warning when that fails, since `shoal resume` still resumes them.
+/// Warns when that fails, since `shoal resume` still resumes them.
 async fn restore_here(caller: Caller<'_>, stopped: StoppedExecutions) {
     if let Err(error) = restore(caller, &stopped, &RestoringHere).await {
         super::warn(&format!(
@@ -296,8 +267,7 @@ async fn restore_here(caller: Caller<'_>, stopped: StoppedExecutions) {
     }
 }
 
-/// How a move restores here the agents it stopped: without a terminal to
-/// pick in, telling of what fails in its output.
+/// Restores without a terminal to pick in, telling of what fails in its output.
 struct RestoringHere;
 
 impl Resuming for RestoringHere {

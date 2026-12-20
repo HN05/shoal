@@ -1,7 +1,6 @@
 use super::*;
 use crate::model::{RefWorktree, SpaceRef};
 
-/// A reference to the workspace or chat `id`.
 fn reference(id: &str, worktree: bool) -> SpaceRef {
     SpaceRef {
         id: id.into(),
@@ -10,8 +9,6 @@ fn reference(id: &str, worktree: bool) -> SpaceRef {
     }
 }
 
-/// The chat `id`, below the workspace `parent` when given, whose agent is
-/// Claude.
 fn chat(id: &str, parent: Option<&str>) -> Space {
     let chat: Space = serde_json::from_value(serde_json::json!({
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
@@ -24,7 +21,6 @@ fn chat(id: &str, parent: Option<&str>) -> Space {
     chat
 }
 
-/// The workspace `id`, below the workspace `parent` when given.
 fn workspace(id: &str, parent: Option<&str>) -> Space {
     let mut workspace = crate::model::Workspace::new_record(
         "repo".into(),
@@ -42,8 +38,6 @@ fn ids(spaces: &[Space]) -> Vec<&str> {
     spaces.iter().map(|space| space.id.as_str()).collect()
 }
 
-/// A tree of spaces: `split` and the chat `talk` below `worker`,
-/// `nested` below `split`, and `other` on its own.
 fn tree() -> Spaces {
     Spaces(vec![
         workspace("worker", None),
@@ -108,8 +102,6 @@ async fn a_disposable_chat_below_the_moved_one_is_refused() {
     );
 }
 
-/// The removal check of `space`, whose worktree has unsaved files that a
-/// checkpoint keeps, with the spaces `children` below it.
 fn removal_check(space: &Space, children: &[&str]) -> SpaceRemovalCheck {
     let workspace = space.to_workspace().unwrap();
     let worktree = serde_json::json!({

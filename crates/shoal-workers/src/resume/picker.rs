@@ -1,4 +1,3 @@
-//! Picking the stopped agent or last session of a space to restore.
 use anyhow::{Result, bail};
 use shoal_core::execution::recovery::{Saved, SavedSession};
 
@@ -23,8 +22,6 @@ fn select(
     pick(agents, &labels)
 }
 
-/// How the agent picker names a stopped agent: its name, when it stopped,
-/// why when known, and whether it was interrupted mid-turn or idle.
 fn agent_label(agent: &SavedSession) -> String {
     let mut label = session_label(agent);
     if let Some(reason) = &agent.cause {
@@ -38,7 +35,6 @@ fn agent_label(agent: &SavedSession) -> String {
     label
 }
 
-/// How the agent picker names a last session: its agent and when it stopped.
 fn session_label(session: &SavedSession) -> String {
     let mut label =
         (session.agent.as_ref()).map_or_else(|| "agent".to_owned(), ToString::to_string);

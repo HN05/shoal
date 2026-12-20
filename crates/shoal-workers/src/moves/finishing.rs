@@ -1,5 +1,3 @@
-//! Finishing a move whose worker went before it ended, from the phase its
-//! record reached.
 use crate::caller::Caller;
 use anyhow::{Result, anyhow};
 use shoal_protocol::reach::Question;
@@ -14,8 +12,6 @@ use shoal_core::transfer::{
 };
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// Finish the move `record` records, under the claim the daemon holds for
-/// this worker, telling `steps` how far it got.
 pub async fn finish(
     caller: Caller<'_>,
     record: MoveRecord,
@@ -46,7 +42,6 @@ pub async fn finish(
     Ok(report)
 }
 
-/// Finish the `moving` space's move from the phase its `record` reached.
 async fn finish_from(
     caller: Caller<'_>,
     record: &MoveRecord,
@@ -95,15 +90,13 @@ async fn finish_from(
     }
 }
 
-/// What the package of the `moving` space holds, when its file is that
-/// space's package.
 fn package_manifest(moving: &Moving<'_>) -> Option<Manifest> {
     let file = std::fs::File::open(&moving.file).ok()?;
     let manifest = shoal_core::transfer::read_manifest(&mut std::io::BufReader::new(file)).ok()?;
     (manifest.space.record.space_id == moving.id).then_some(manifest)
 }
 
-/// The name of the space `record` moves, or its ID once it is gone.
+/// The space's ID once it is gone.
 async fn space_name(paths: &CommandPaths, record: &MoveRecord) -> SpaceName {
     let selector = SpaceSelector::id(&record.space);
     match crate::client::spaces::present_space(paths, &selector, Question::Control).await {

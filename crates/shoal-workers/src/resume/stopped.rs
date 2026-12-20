@@ -1,4 +1,3 @@
-//! Restoring stopped agents through their space's daemon.
 use anyhow::Result;
 use shoal_protocol::model::{AgentResume, ResumeOutcome};
 use shoal_protocol::reach::Question;
@@ -15,11 +14,9 @@ use crate::{
     model::Space,
 };
 
-/// Have the daemon queue the restores of the agents and last sessions
-/// among `stopped`, of each space it still lists, going on after one
-/// fails, which `resuming` tells; their spaces' stopped commands go to the
-/// restored agents, or to the user when none restores outside a waiting
-/// wrapper, and those of a space without one stay for `shoal resume`.
+/// Goes on after one fails. Their spaces' stopped commands go to the restored
+/// agents, or to the user when none restores outside a waiting wrapper, and
+/// those of a space without one stay for `shoal resume`.
 pub async fn restore(
     caller: Caller<'_>,
     stopped: &StoppedExecutions,
@@ -42,9 +39,6 @@ pub async fn restore(
     Ok(report)
 }
 
-/// Have the daemon resume what `resume` names of `space`, and add what it
-/// did to `report`. `resuming` tells of the stopped commands it gave back
-/// and of a failure.
 pub async fn resume_one(
     paths: &CommandPaths,
     space: &Space,
@@ -67,8 +61,7 @@ pub async fn resume_one(
     }
 }
 
-/// Add the stopped `commands` of `space`, which no agent receives, to
-/// `report`, telling of them as `resuming` does.
+/// No agent receives them.
 fn add_commands(
     resuming: &impl Resuming,
     report: &mut Queued,

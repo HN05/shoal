@@ -1,5 +1,3 @@
-//! Starting a restored agent of a space that `shoal resume` chose and
-//! claimed, in its terminal host's place or in this process.
 use anyhow::{Context as _, Result};
 use shoal_core::execution::recovery::{
     LastSession, LastSessionExt as _, Recovery, changes::Change, resumed_prompt,
@@ -18,11 +16,8 @@ use crate::{
     subject::Subject,
 };
 
-/// Run the restore `recovery` resolved of an agent of `space`, which takes
-/// the saved agents and commands of the executions it `restores`: where the
-/// host for this terminal runs agents in places of its own, there, and
-/// otherwise in this process. `source` says what made a restore the user
-/// runs here.
+/// Runs the restore where the host for this terminal runs agents in places of
+/// its own, and otherwise in this process.
 pub async fn run_restore(
     caller: crate::caller::Caller<'_>,
     space: &Space,
@@ -44,11 +39,8 @@ pub async fn run_restore(
     crate::execution::run_recovery(caller, selector, recovery.command, agent, restoring).await
 }
 
-/// Whether `agent` of `space`, which changed as `change` says since its
-/// `session` stopped, starts from a fork of that session: where the change
-/// allows one and the agent can start from one, as the daemon answers from
-/// the space's settings. An agent whose session file records what it
-/// advertised forks only where it advertised forking.
+/// The daemon answers from the space's settings. An agent whose session file
+/// records what it advertised forks only where it advertised forking.
 pub async fn forks(
     paths: &crate::client::connection::CommandPaths,
     space: &Space,
@@ -64,9 +56,7 @@ pub async fn forks(
     Ok(abilities.forks && advertised().is_none_or(|advertised| advertised.fork))
 }
 
-/// How the launch that resumes `session` opens, with `handoff`: from the
-/// session it saved, or without one anew on `subject`, told `handoff` after
-/// its mode's instructions.
+/// Without a saved session, the launch opens anew on `subject`.
 fn resumed_opening(
     session: &LastSession,
     handoff: Option<&str>,
@@ -91,12 +81,10 @@ fn resumed_opening(
     }
 }
 
-/// Resume the saved `session` of `space` through a launch, where its
-/// agent's launch resumes sessions, with the model and permissions it ran
-/// with. It is told why it stopped mid-turn, and `handoff`. It takes the
-/// saved agents and commands of the executions it `restores` once it has
-/// started. A session that saved no ID starts anew, told `handoff` too. Returns none for an
-/// agent that a restore command resumes.
+/// The agent is told why it stopped mid-turn, and `handoff`. It takes the saved
+/// agents and commands of the executions it `restores` once it has started. A
+/// session that saved no ID starts anew, told `handoff` too. Returns none for
+/// an agent that a restore command resumes.
 pub async fn resume_through_launch(
     caller: crate::caller::Caller<'_>,
     report: &impl crate::report::Report<crate::client::output::starts::Started>,

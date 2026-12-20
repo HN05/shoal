@@ -1,5 +1,3 @@
-//! The refusals of a move that would lose work or write its package into
-//! what it ends.
 use std::path::Path;
 
 use anyhow::{Result, bail, ensure};
@@ -13,8 +11,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::removal::{RemovalCheck, SpaceRemovalCheck, UnsavedWork};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// A space that passed its move's check, with what ending it would delete
-/// and the spaces below it that go with it, which its end takes too.
 pub struct Checked {
     pub check: SpaceRemovalCheck,
     pub carried: Vec<Space>,
@@ -29,23 +25,19 @@ impl Checked {
         &self.check.space.id
     }
 
-    /// The space's holds, which ending it here releases.
     pub fn own_holds(&self) -> &[SpaceHold] {
         &self.check.space.holds
     }
 
-    /// Consent to delete what the check shows and the spaces that go with
-    /// it, the only spaces below it its end may take.
+    /// The only spaces below it its end may take.
     pub fn unsaved(&self) -> UnsavedWork {
         let carried = (self.carried.iter()).map(|space| space.id.clone());
         UnsavedWork::confirming_taking(&self.check, carried.collect())
     }
 }
 
-/// What ending `space` would do for a move to the package `file`, with the
-/// spaces below it that `carrying` carries, among the `spaces` there are.
-/// Refuses a move that would lose work or end the space its package goes
-/// into, naming each space that would.
+/// Refuses a move that would lose work or end the space its package goes into,
+/// naming each space that would.
 pub async fn check_export(
     paths: &CommandPaths,
     space: Space,
@@ -77,8 +69,6 @@ pub async fn check_export(
     }
 }
 
-/// What ending `space` for a move would do, refusing a move that would lose
-/// its work or end the space `file` goes into.
 async fn check_ending(
     paths: &CommandPaths,
     space: Space,
@@ -88,17 +78,15 @@ async fn check_ending(
     check_space_export(paths, &space.id, file).await
 }
 
-/// Refuse to end `space`, which goes with another, as [`check_ending`]
-/// refuses a space it ends, or a worktree while another lifecycle
-/// operation holds it.
+/// Also refuses a worktree while another lifecycle operation holds it.
 async fn check_carried(paths: &CommandPaths, space: &Space, file: Option<&Path>) -> Result<()> {
     ensure_kept(space)?;
     let check = check_space_export(paths, &space.id, file).await?;
     check.ensure_settled()
 }
 
-/// Refuses a disposable space, whose removal keeps no record, which the
-/// package is built from.
+/// A disposable space's removal keeps no record, which the package is built
+/// from.
 fn ensure_kept(space: &Space) -> Result<()> {
     ensure!(
         !space.disposable,
@@ -108,8 +96,7 @@ fn ensure_kept(space: &Space) -> Result<()> {
     Ok(())
 }
 
-/// The spaces among `spaces` that go with the space `id` as `carrying`
-/// says, each after the spaces it waits for.
+/// Each after the spaces it waits for.
 pub fn carried_spaces(spaces: &Spaces, id: &SpaceId, carrying: &Carrying) -> Vec<Space> {
     let placed: Vec<Placed<'_>> = spaces.iter().filter_map(Placed::space).collect();
     (shoal_core::transfer::carried_spaces(&placed, id, carrying).iter())
@@ -118,8 +105,6 @@ pub fn carried_spaces(spaces: &Spaces, id: &SpaceId, carrying: &Carrying) -> Vec
         .collect()
 }
 
-/// What removing the space for a move would delete, refusing unsaved files
-/// a checkpoint cannot keep and a package `file` inside its worktree.
 async fn check_space_export(
     paths: &CommandPaths,
     space: &SpaceId,
@@ -136,8 +121,6 @@ async fn check_space_export(
     Ok(check)
 }
 
-/// Refuses unsaved files a checkpoint cannot keep, and a package `file`
-/// inside the worktree.
 fn ensure_worktree_exportable(worktree: &RemovalCheck, file: Option<&Path>) -> Result<()> {
     ensure!(
         !worktree.dirty || worktree.unsaved_files_archived,
@@ -153,9 +136,8 @@ fn ensure_worktree_exportable(worktree: &RemovalCheck, file: Option<&Path>) -> R
     Ok(())
 }
 
-/// The `spaces` a move of them all packs into a package each: those that
-/// do not go with another of them as `carrying` says, whose package carries
-/// them, in the order given.
+/// Each space that does not go with another of them as `carrying` says, whose
+/// package carries it, in the order given.
 pub fn exported_alone(spaces: &[Space], tree: &Spaces, carrying: &Carrying) -> Vec<Space> {
     let carried: Vec<Space> = (spaces.iter())
         .flat_map(|space| carried_spaces(tree, &space.id, carrying))

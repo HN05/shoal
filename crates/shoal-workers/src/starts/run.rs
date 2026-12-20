@@ -1,4 +1,3 @@
-//! Running here the agent of a recorded space's starting launch.
 use anyhow::{Context as _, Result};
 
 use super::{Starting, enter_workspace, in_space::InSpace};
@@ -24,9 +23,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Run here the agent of the starting launch `entry`, which this process
-/// holds, in the space it names. The place it runs in is named as
-/// `place_name` says. A failed start fails the entry.
+/// A failed start fails the entry.
 pub async fn run_entry(
     starting: &impl Starting,
     entry: &QueueEntryId,
@@ -44,9 +41,8 @@ pub async fn run_entry(
     started
 }
 
-/// Start the agent of the starting launch `entry` as [`run_entry`] does,
-/// once the daemon opened the space for it. When this process is scoped, it
-/// runs in the `scope` this process issues for the space.
+/// When this process is scoped, the agent runs in the `scope` this process
+/// issues for the space.
 async fn start_entry(
     starting: &impl Starting,
     entry: &QueueEntryId,
@@ -64,7 +60,6 @@ async fn start_entry(
     launch_in(&in_space, space, entry, start).await
 }
 
-/// Launch the agent of `start` in `space`, taking the slot of `entry`.
 async fn launch_in(
     starting: &impl Starting,
     space: HomeRecords,
@@ -76,9 +71,6 @@ async fn launch_in(
     self::launch(starting, space, (start.launch, entry), subject).await
 }
 
-/// Host `space` in the place this process runs in, named as `place_name`
-/// says, for `agent`, else for a shell, which enters a workspace once the
-/// agent ends.
 pub async fn host(
     starting: &impl Starting,
     space: &HomeRecords,
@@ -99,8 +91,6 @@ pub async fn host(
     }
 }
 
-/// The label of the place hosting `space`, named as `place_name` says: a
-/// workspace's from its branch and name, a chat's its name.
 fn place_label(space: &HomeRecords, place_name: Option<PlaceName>) -> String {
     match space {
         HomeRecords::Workspace(workspace) => {
@@ -134,8 +124,6 @@ async fn start_item(
     Ok(None)
 }
 
-/// The first issue `links` assign to `space`, as the subject of its agent,
-/// which a launch on it starts on too; none without one.
 pub async fn first_issue_subject(
     paths: &CommandPaths,
     space: SpaceSelector,
@@ -147,9 +135,7 @@ pub async fn first_issue_subject(
     issue_subject(paths, space, &issue.url).await.map(Some)
 }
 
-/// The issue `issue` as the subject of an agent of `space`, read as `shoal
-/// view` reads it there, open or closed, since the work goes on whatever
-/// the issue's state.
+/// Open or closed, since the work goes on whatever the issue's state.
 pub async fn issue_subject(
     paths: &CommandPaths,
     space: SpaceSelector,
@@ -158,8 +144,6 @@ pub async fn issue_subject(
     item_subject(paths, space, LinkKind::Issue, issue.clone().into()).await
 }
 
-/// The `kind` item `item` names as the subject of an agent of `space`, with
-/// its comments and reviews, read as `shoal view` reads it there.
 async fn item_subject(
     paths: &CommandPaths,
     space: SpaceSelector,
@@ -181,8 +165,6 @@ async fn item_subject(
     Subject::item(&view)
 }
 
-/// Launch the agent of `launch` in `space`, starting on `subject`, taking
-/// the slot of `entry`.
 async fn launch(
     starting: &impl Starting,
     space: HomeRecords,
@@ -218,15 +200,12 @@ async fn launch(
     crate::launch::launch_agent(caller, starting, agent, space, opening, args, options).await
 }
 
-/// The scope a scoped process issues itself for the space whose agent it
-/// runs, which that agent outlasts the scope it inherited with, and the
-/// client that acts in it.
+/// The space's agent outlasts the scope it inherited with it.
 struct SpaceScope {
     held: Option<(SpaceSelector, ScopeToken, CommandPaths)>,
 }
 
 impl SpaceScope {
-    /// Issue a scope for `space`, when the process `starting` is scoped.
     async fn issue(starting: &impl Starting, space: &HomeRecords) -> Result<Self> {
         let paths = starting.caller().paths;
         if !paths.is_scoped() {
@@ -242,8 +221,6 @@ impl SpaceScope {
         })
     }
 
-    /// The client of what the start does from now on: in the space's scope
-    /// where this holds one, else the one `starting` inherited.
     fn paths<'a>(&'a self, starting: &'a impl Starting) -> &'a CommandPaths {
         match &self.held {
             Some((_, _, paths)) => paths,
@@ -251,8 +228,8 @@ impl SpaceScope {
         }
     }
 
-    /// Revoke the scope, once the start ended. A token it cannot revoke
-    /// goes with the space, as when its removal ended its agent.
+    /// A token it cannot revoke goes with the space, as when its removal ended
+    /// its agent.
     async fn leave(self) {
         if let Some((space, token, paths)) = self.held {
             let _ = crate::client::spaces::revoke_scope(space, token)

@@ -1,4 +1,3 @@
-//! Following the preparation of a workspace a start recorded.
 use anyhow::Result;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -18,8 +17,6 @@ use crate::{
     terminal::Owner,
 };
 
-/// Follow the `operation` preparing `workspace` for its agent `agent`,
-/// returning the workspace once it is prepared, or `None` when it was not.
 pub async fn follow_preparation(
     starting: &impl Starting,
     workspace: Workspace,
@@ -41,10 +38,8 @@ pub async fn follow_preparation(
     Ok(finished.map(|Prepared { workspace, .. }| *workspace))
 }
 
-/// Follow the preparation of the started workspace, which sets it up, links
-/// its PR and queues its agent, then report it. When the start `named` it,
-/// report only its agent. Enter the workspace unless `agent` takes the
-/// terminal.
+/// When the start `named` it, reports only its agent. Enters the workspace
+/// unless `agent` takes the terminal.
 pub async fn finish_workspace(
     starting: &impl Starting,
     preparing: Preparing<'_, CommandPaths>,
@@ -82,8 +77,7 @@ pub async fn finish_workspace(
     Ok(Some(prepared))
 }
 
-/// Follow the preparation of the started workspace and settle a failed
-/// setup, which leaves its agent waiting in the queue, as its preparation
+/// A failed setup leaves its agent waiting in the queue, as its preparation
 /// queued it; a retry runs what follows setup with it.
 async fn followed_setup(
     starting: &impl Starting,
@@ -99,9 +93,7 @@ async fn followed_setup(
     settle_setup(paths, starting, prepared, Some(retry)).await
 }
 
-/// Run what preparation leaves after setup once the user ignored its
-/// failure: the post-setup hook unless the workspace was `reused`.
-/// Returns the workspace with its agent, and how the hook went.
+/// The post-setup hook runs unless the workspace was `reused`.
 async fn prepare_after_setup(
     starting: &impl Starting,
     workspace: Workspace,
@@ -127,8 +119,6 @@ async fn prepare_after_setup(
     })
 }
 
-/// Have the caller's shell enter `workspace` once `agent`, if any, ends,
-/// where [`enters`] says it does.
 pub async fn enter_workspace(
     starting: &impl Starting,
     workspace: &Workspace,
@@ -146,10 +136,9 @@ pub async fn enter_workspace(
     Ok(())
 }
 
-/// Whether the caller's shell enters `workspace`, where `agent` starts
-/// unless `None`. An agent that runs in a session this terminal attaches
-/// to leaves it where it was, as detaching returns to that shell rather
-/// than to the workspace.
+/// An agent that runs in a session this terminal attaches to leaves the shell
+/// where it was, as detaching returns to that shell rather than to the
+/// workspace.
 async fn enters(
     starting: &impl Starting,
     workspace: &Workspace,
@@ -169,9 +158,8 @@ async fn enters(
     ))
 }
 
-/// End the start of `workspace`, whose preparation failed. If `with_agent`,
-/// its agent waits in the queue for a retried setup, and the place opened
-/// for it hosts the workspace meanwhile.
+/// If `with_agent`, its agent waits in the queue for a retried setup, and the
+/// place opened for it hosts the workspace meanwhile.
 pub async fn unprepared(
     starting: &impl Starting,
     workspace: &Workspace,
@@ -183,9 +171,7 @@ pub async fn unprepared(
     Ok(1)
 }
 
-/// Report the prepared `workspace`, opened without an agent, which JSON
-/// output reports once prepared, and give it a shell in the place opened
-/// for it, which hosts the workspace; the caller's own terminal gets its
+/// JSON output reports it once prepared. The caller's own terminal gets its
 /// shell back.
 pub async fn shell_in(starting: &impl Starting, workspace: &Workspace) -> Result<i32> {
     starting.report_json(workspace.clone().into())?;

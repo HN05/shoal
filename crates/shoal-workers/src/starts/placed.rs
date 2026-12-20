@@ -1,5 +1,3 @@
-//! A start whose agent runs in its caller: here, in a place beside its
-//! terminal, or in this process.
 use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
@@ -22,22 +20,18 @@ use crate::{
 
 pub use shoal_protocol::launches::placing::Attach;
 
-/// The space a launch recorded for a caller that runs its agent: the
-/// operation preparing it, when it is a workspace that needs one, and its
-/// agent's entry, if it starts one.
 pub struct Placed {
     pub space: Box<Space>,
     pub operation: Option<String>,
     pub entry: Option<Box<QueueEntry>>,
-    /// The launch creates the workspace, whose checkout's files may not
-    /// be there yet, rather than reopening one.
+    /// A new workspace's checkout files may not be there yet.
     pub new_workspace: bool,
 }
 
 impl Placed {
-    /// Whose settings place the space: a new workspace's checkout may not
-    /// hold its files yet, its config among them, so its repository's do,
-    /// as for a start that creates it. A reopened workspace keeps its own.
+    /// A new workspace's checkout may not hold its files yet, its config among
+    /// them, so its repository's settings place it, as for a start that creates
+    /// it. A reopened workspace keeps its own.
     fn settings_target(&self) -> ConfigTarget {
         match self.space.to_workspace() {
             Some(workspace) if self.new_workspace => {
@@ -47,7 +41,6 @@ impl Placed {
         }
     }
 
-    /// The space `launched` recorded, with what follows its recording.
     pub fn of(launched: Launched) -> Self {
         let (operation, new_workspace) = match launched.start {
             Started::Preparing { operation, reused } => (operation, !reused),
@@ -62,8 +55,6 @@ impl Placed {
     }
 }
 
-/// Run the agent of the space `placed`, or a workspace's shell without
-/// one, in this caller as `attach` says.
 pub async fn run(starting: &impl Starting, placed: Placed, attach: Attach) -> Result<i32> {
     match attach {
         Attach::Here => Box::pin(run_named(starting, placed, None)).await,
@@ -71,11 +62,9 @@ pub async fn run(starting: &impl Starting, placed: Placed, attach: Attach) -> Re
     }
 }
 
-/// Run the agent of `placed` here once a workspace's preparation ends and
-/// the queue lets it start, holding its entry meanwhile. It runs in the
-/// place opened for it, named as `place_name` says, which its agent keeps
-/// once it starts there. Without an agent, follow the preparation and
-/// enter the workspace.
+/// Holds its entry meanwhile. The place keeps the name `place_name` gives once
+/// its agent starts there. Without an agent, follows the preparation and enters
+/// the workspace.
 async fn run_named(
     starting: &impl Starting,
     placed: Placed,
@@ -122,10 +111,8 @@ async fn run_named(
     }
 }
 
-/// Run the agent of `placed`, or a workspace's shell without one, in a new
-/// place beside this terminal, `focused` or in the background, where the
-/// host under the space's settings opens one. That place follows a
-/// workspace's preparation. Otherwise run it here.
+/// Runs it beside the terminal where the host under the space's settings opens
+/// a place, which follows a workspace's preparation. Otherwise runs it here.
 async fn run_beside(starting: &impl Starting, placed: Placed, focused: bool) -> Result<i32> {
     let target = placed.settings_target();
     let settings = &crate::settings::of(starting.caller().paths, target).await?;
@@ -165,8 +152,7 @@ async fn run_beside(starting: &impl Starting, placed: Placed, focused: bool) -> 
     Ok(0)
 }
 
-/// `opened`, after failing the starting launch `entry`, if any, with its
-/// error, since no place runs its agent.
+/// No place runs its agent.
 async fn failing_entry(
     starting: &impl Starting,
     entry: Option<&QueueEntry>,
@@ -178,10 +164,6 @@ async fn failing_entry(
     opened
 }
 
-/// Carry out `plan` in the place opened for it, or in no place. Follow the
-/// preparation it hands over and run its agent once the queue lets it, as a
-/// place beside a start's terminal does. Or run the agent of the starting
-/// launch it names, or else give the workspace it names a shell.
 pub async fn execute_place(starting: &impl Starting, plan: PlacePlan) -> Result<i32> {
     plan.report_running();
     if plan.handoff.is_some() {
@@ -193,8 +175,6 @@ pub async fn execute_place(starting: &impl Starting, plan: PlacePlan) -> Result<
     shell_in_place(starting, &plan.space, plan.place_name).await
 }
 
-/// Give the workspace `space`, which its start's launch reopened, a shell
-/// in the place opened for it, named as `place_name` says.
 async fn shell_in_place(
     starting: &impl Starting,
     space: &SpaceId,
@@ -208,9 +188,6 @@ async fn shell_in_place(
     hosting::open_shell(starting.caller(), &workspace.path).await
 }
 
-/// Run the agent whose entry `plan` names, in the place opened for it, once
-/// the preparation it follows ends and the queue lets it start. Without an
-/// agent, give the workspace a shell.
 async fn run_in_place(starting: &impl Starting, plan: PlacePlan) -> Result<i32> {
     let spaces = crate::client::spaces::list(starting.caller().paths, Question::Control).await?;
     let space = (spaces.find(&SpaceSelector::id(&plan.space)))
@@ -233,8 +210,6 @@ async fn run_in_place(starting: &impl Starting, plan: PlacePlan) -> Result<i32> 
     run_named(starting, placed, plan.place_name).await
 }
 
-/// Start the agent of `entry`, which this process holds, here in `space`
-/// once the queue lets it, else report it waiting there.
 async fn start_held(
     starting: &impl Starting,
     space: &Space,
@@ -248,8 +223,6 @@ async fn start_held(
     Box::pin(run_entry(starting, &entry.id, place_name)).await
 }
 
-/// Claim the agent of `entry` for this process, reporting it waiting in
-/// the space `name` when the queue does not let it start yet.
 async fn claimed(starting: &impl Starting, name: &str, entry: &QueueEntry) -> Result<bool> {
     let claimed = crate::client::queue::claim(starting.caller().paths, &entry.id).await?;
     if claimed.state == QueueState::Queued {

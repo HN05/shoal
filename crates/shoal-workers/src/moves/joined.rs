@@ -1,5 +1,4 @@
-//! Delivering a move to another machine joined to the same hub. The
-//! destination's claim of the space at the hub commits the move.
+//! The destination's claim of the space at the hub commits the move.
 use crate::caller::Caller;
 use std::time::Duration;
 
@@ -14,13 +13,10 @@ use shoal_core::transfer::{Arrived, ImportedMove, MachineDestination, MoveSettle
 
 use shoal_protocol::space_names::SpaceSelector;
 
-/// How long a move whose arrival the hub cannot settle waits to ask again.
 const ASK_AGAIN: Duration = Duration::from_secs(30);
 
-/// Deliver the package of the recorded move of the `moving` space to the
-/// joined machine `destination` names: where it arrived, when the
-/// destination said; an error once the space stays here, its move
-/// forgotten and its agents restored here.
+/// Returns where it arrived, when the destination said; an error once the space
+/// stays here, its move forgotten and its agents restored here.
 pub(super) async fn deliver(
     caller: Caller<'_>,
     moving: &Moving<'_>,
@@ -48,11 +44,10 @@ pub(super) async fn deliver(
         .map(|()| None)
 }
 
-/// Settle the move of the `moving` space to `machine`, whose arrival `error`
-/// left unknown, at the hub: once the hub says that machine claimed the
-/// space, it continues there and ends here; otherwise it stays here, its
-/// move forgotten and its agents restored here. A move cancelled while the
-/// hub cannot be asked stays recorded, for the daemon to finish.
+/// Once the hub says that machine claimed the space, the space continues there
+/// and ends here; otherwise it stays here, its move forgotten and its agents
+/// restored here. A move cancelled while the hub cannot be asked stays
+/// recorded, for the daemon to finish.
 pub(super) async fn settle(
     caller: Caller<'_>,
     moving: &Moving<'_>,
@@ -77,11 +72,9 @@ pub(super) async fn settle(
     }
 }
 
-/// How the hub, which `ask` asks, settled a move whose arrival `error` left
-/// unknown. While the hub cannot be asked, it asks again every
-/// [`ASK_AGAIN`] and says `meanwhile` what stays as it is. It stops once
-/// `steps` says the move was cancelled, or the daemon finds nothing to
-/// settle.
+/// While the hub cannot be asked, the move asks again every [`ASK_AGAIN`] and
+/// says `meanwhile` what stays as it is. It stops once `steps` says the move
+/// was cancelled, or the daemon finds nothing to settle.
 pub(super) async fn ask_hub<Asked>(
     ask: impl Fn() -> Asked,
     error: &anyhow::Error,

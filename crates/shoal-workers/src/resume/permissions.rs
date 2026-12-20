@@ -1,4 +1,3 @@
-//! A resume's change to the permissions of what it resumes.
 use anyhow::Result;
 
 use crate::{
@@ -11,10 +10,8 @@ use shoal_core::execution::recovery::Saved;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Have the daemon make `change`, when given, to the permissions of each
-/// agent and last session the `stopped` spaces keep, and of each `failed`
-/// launch. It makes the change as their restores begin, so one that fails
-/// keeps it too. When it refuses one, it changes none.
+/// Makes the change as their restores begin, so one that fails keeps it too.
+/// When it refuses one, it changes none.
 pub async fn apply(
     paths: &CommandPaths,
     stopped: &[(Space, Saved)],
@@ -35,7 +32,6 @@ pub async fn apply(
     request(paths, targets, change).await
 }
 
-/// [`apply`] for the agent or last session `execution` of `space`.
 pub async fn apply_one(
     paths: &CommandPaths,
     space: &Space,
@@ -53,17 +49,12 @@ pub async fn apply_one(
     request(paths, targets, change).await
 }
 
-/// What a change to the permissions given applies to, as the daemon names
-/// each.
 #[derive(Default)]
 struct PermissionTargets {
     agents: Vec<SavedAgent>,
-    /// The spaces of failed launches.
     launches: Vec<SpaceSelector>,
 }
 
-/// Have the daemon make `change`, when given, for the `targets` agents and
-/// waiting launches.
 async fn request(
     paths: &CommandPaths,
     targets: PermissionTargets,

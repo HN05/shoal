@@ -1,5 +1,3 @@
-//! Choosing the stopped agent or last session of one space a resume
-//! restores.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_core::execution::recovery::{Saved, SavedSession};
 use shoal_ids::execution_ids::ExecutionId;
@@ -19,24 +17,20 @@ use crate::{
 use shoal_protocol::model::AgentResume;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What one space's stopped work comes to for a resume of it.
 pub enum Choice {
-    /// Only stopped commands, which the resume reported to the user.
+    /// The resume reported them to the user.
     Commands(StoppedCommands),
-    /// The queued restore of the chosen agent, started at once in the
-    /// wrapper that waits for it.
+    /// The queued restore of the chosen agent, started at once in the wrapper
+    /// that waits for it.
     Queued(Queued),
-    /// The chosen agent or last session, which the caller restores.
+    /// The caller restores it.
     Restore(Box<Restore>),
 }
 
-/// The stopped agent or last session `picked` of `space` that a resume
-/// restores, with the permission change given made.
 pub struct Restore {
     pub space: Space,
     pub picked: SavedSession,
-    /// `picked` is the last session of an agent that exited, not a stopped
-    /// agent.
+    /// The last session of an agent that exited, not a stopped agent.
     pub last_session: bool,
 }
 
@@ -49,10 +43,7 @@ pub async fn focused_execution(
     Ok(picker::select_agent(resuming, &saved)?.id)
 }
 
-/// Choose the stopped agent of `space` to restore, the `execution` one when
-/// given, else its only one or one `resuming` picks, or else its last
-/// session, making `change` when given; one whose wrapper waits to restore
-/// it starts there at once.
+/// An agent whose wrapper waits to restore it starts there at once.
 pub async fn choose(
     caller: Caller<'_>,
     space: Space,
@@ -95,9 +86,6 @@ pub async fn choose(
     restore.chosen(caller, change).await
 }
 
-/// Have the daemon start at once the restore of the stopped agent `picked`
-/// of `space`, which its waiting wrapper carries out, making `change` when
-/// given.
 async fn start_in_wrapper(
     caller: Caller<'_>,
     space: &Space,
@@ -119,8 +107,6 @@ async fn start_in_wrapper(
 }
 
 impl Restore {
-    /// This restore as a resume chooses it, once the daemon made `change`,
-    /// when given, to the permissions its agent was given.
     async fn chosen(self, caller: Caller<'_>, change: Option<&PermissionChange>) -> Result<Choice> {
         let paths = caller.paths;
         permissions::apply_one(paths, &self.space, &self.picked.id, change).await?;
@@ -128,9 +114,7 @@ impl Restore {
     }
 }
 
-/// Refuse `space` when it has a worktree whose agent waits for its
-/// preparation, naming what moves that on; a space without a worktree has
-/// no setup.
+/// A space without a worktree has no setup.
 pub async fn refuse_held_preparation(paths: &CommandPaths, space: &Space) -> Result<()> {
     if space.worktree().is_none() {
         return Ok(());
@@ -150,8 +134,6 @@ pub async fn present_space(paths: &CommandPaths, selector: &SpaceSelector) -> Re
     space.with_context(|| format!("no space {selector}"))
 }
 
-/// What `space` saved, only of `execution` when given, refusing a space
-/// with nothing to resume.
 async fn saved(
     paths: &CommandPaths,
     space: &Space,
@@ -168,9 +150,8 @@ async fn saved(
     Ok(saved)
 }
 
-/// The executions of `space` recorded once a daemon restart's unknown
-/// `selected` one, when any, is proven ended, as a workspace's repair
-/// proves it; a chat's agent registers only while none of it runs.
+/// Lists the space's executions once the repair proves `selected` ended; a
+/// chat's agent registers only while none of it runs.
 async fn active_executions(
     paths: &CommandPaths,
     space: &Space,

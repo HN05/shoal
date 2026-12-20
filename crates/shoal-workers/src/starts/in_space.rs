@@ -1,5 +1,5 @@
-//! A start that goes on in the scope its process issued for the space it
-//! starts, which the space's agent outlasts its starter's scope with.
+//! The space's agent outlasts its starter's scope, so the start goes on in the
+//! scope its process issued for the space.
 use anyhow::Result;
 
 use super::Starting;
@@ -12,7 +12,6 @@ use crate::{
     report::Report,
 };
 
-/// `starting`, whose requests go through `paths` in place of its own.
 pub(super) struct InSpace<'a, S> {
     pub(super) starting: &'a S,
     pub(super) paths: &'a CommandPaths,

@@ -1,5 +1,3 @@
-//! Moving a removed space's record to another machine joined to the same
-//! hub.
 use anyhow::{Result, anyhow, bail};
 
 use super::{Steps, joined};
@@ -11,12 +9,8 @@ use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::model::RemovedSpace;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Move the record of the removed space `space`, with the records
-/// `carrying` carries of the spaces its removal took, to the joined machine
-/// `destination` names, and settle at the hub an arrival that machine could
-/// not report. `steps` hears how far it got. Each record the move may have
-/// taken stays recorded as settling, which keeps its restore here from
-/// opening it before the hub settles it.
+/// Each record the move may have taken stays recorded as settling, which keeps
+/// its restore here from opening it before the hub settles it.
 pub(super) async fn move_to_machine(
     caller: Caller<'_>,
     space: &RemovedSpace,
@@ -69,18 +63,14 @@ pub(super) async fn move_to_machine(
     })
 }
 
-/// The IDs of the spaces whose records the package `manifest` carries.
 fn carried_ids(manifest: &Manifest) -> Vec<SpaceId> {
     (manifest.carried.iter())
         .map(|carried| carried.space.record.space_id.clone())
         .collect()
 }
 
-/// Settle at the hub the move `ticket` of the record of the removed space
-/// `selector` names, with the records `carried`, to the joined machine
-/// `destination`, whose arrival `error` left unknown. Once the hub says that
-/// machine claimed it, this machine forgets it, with each carried record it
-/// claimed. Otherwise it stays here.
+/// Once the hub says that machine claimed the record, this machine forgets it,
+/// with each carried record it claimed. Otherwise the record stays here.
 async fn settle(
     caller: Caller<'_>,
     (selector, carried): (&SpaceSelector, Vec<SpaceId>),

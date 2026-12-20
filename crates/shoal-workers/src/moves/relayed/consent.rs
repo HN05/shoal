@@ -1,15 +1,12 @@
-//! What a move of spaces of several machines asks before any of them ends,
-//! in one question.
 use anyhow::Result;
 
 use super::{Relay, Relays};
 use crate::{client::connection::CommandPaths, following::Failed, protocol::operations::Failure};
 use shoal_core::transfer::{Consent, MoveDestination, MoveOrder};
 
-/// Ask what the move `order` ends: `here`, the spaces this machine runs as
-/// planned, and each of `relays`. Refuses before anything ends when a
-/// machine refuses its spaces, or without the caller's consent to all of
-/// it. Returns the consent each relay passes on to its machine.
+/// Refuses before anything ends when a machine refuses its spaces, or without
+/// the caller's consent to all of it. Returns the consent each relay passes on
+/// to its machine.
 pub(super) async fn ask(
     paths: &CommandPaths,
     order: &MoveOrder,
@@ -33,9 +30,7 @@ pub(super) async fn ask(
     Ok(consents)
 }
 
-/// What the machine of `relay` asks before it moves its spaces as `order`
-/// says, from a move there that only checks them, refused when it refuses
-/// them; none when it asks nothing, as with `--yes`, which it is given.
+/// None when it asks nothing, as with `--yes`, which it is given.
 async fn question(
     paths: &CommandPaths,
     order: &MoveOrder,

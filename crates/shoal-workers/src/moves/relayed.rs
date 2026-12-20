@@ -1,5 +1,3 @@
-//! A move to files of spaces other joined machines run, or of their copies
-//! or removed records.
 mod consent;
 mod delivery;
 
@@ -24,32 +22,24 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::model::{Located, LocatedRemoved};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// The spaces of a move to files that other joined machines run, by the
-/// machine that runs them.
 #[derive(Default)]
 pub(super) struct Relays(Vec<Relay>);
 
-/// The spaces of a move that one other joined machine runs or keeps the
-/// records of.
 struct Relay {
     member: MemberId,
-    /// The machine's name, as the move tells of it.
     machine: String,
     spaces: Vec<Relayed>,
 }
 
-/// A space a relay takes.
 struct Relayed {
     id: SpaceId,
     name: SpaceName,
-    /// Whether it is removed, so its record, which stays there, moves.
+    /// A removed space's record, which stays there, moves.
     removed: bool,
 }
 
 impl Relays {
-    /// The spaces `order` moves to files that this machine neither runs
-    /// nor keeps the record of, by the other joined machine that runs each
-    /// or keeps its record; none for a move to another machine.
+    /// None for a move to another machine.
     pub(super) async fn find(paths: &CommandPaths, order: &MoveOrder) -> Result<Self> {
         let (MoveDestination::File { .. }
         | MoveDestination::Directory { .. }
@@ -70,12 +60,10 @@ impl Relays {
         Ok(relays)
     }
 
-    /// Whether no other machine runs a space of the move.
     pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// Add `space`, which `machine` runs or keeps the record of.
     fn add(&mut self, machine: Member, space: Relayed) {
         match self.0.iter_mut().find(|relay| relay.member == machine.id) {
             Some(relay) => relay.spaces.push(space),
@@ -87,7 +75,6 @@ impl Relays {
         }
     }
 
-    /// `order` for the spaces of it that this machine has.
     fn left_here(&self, order: &MoveOrder) -> MoveOrder {
         let relayed = |id: &SpaceId| (self.0.iter()).any(|relay| relay.ids().contains(id));
         MoveOrder {
@@ -100,10 +87,8 @@ impl Relays {
     }
 }
 
-/// The other joined machine that runs the space `id`, or keeps its record
-/// once removed, with the space as a relay takes it; none for a space this
-/// machine runs or keeps the record of. As for the daemon that starts the
-/// move, a machine that runs the space comes before a record here.
+/// A machine that runs the space comes before a record here, as for the daemon
+/// that starts the move.
 async fn elsewhere(paths: &CommandPaths, id: &SpaceId) -> Result<Option<(Member, Relayed)>> {
     let selector = SpaceSelector::id(id);
     let missing = match crate::client::spaces::locate(paths, selector.clone()).await {
@@ -126,11 +111,10 @@ async fn elsewhere(paths: &CommandPaths, id: &SpaceId) -> Result<Option<(Member,
     }
 }
 
-/// Run `order`, some of whose spaces `relays` other machines run. One
-/// machine's spaces alone go as that machine asks. Together with others,
+/// One machine's spaces alone go as that machine asks. Together with others,
 /// they go once the caller consents to what ending all of them needs: this
-/// machine's first, then each other machine's. It goes on after one fails,
-/// and prints a line for each.
+/// machine's first, then each other machine's. The move goes on after one
+/// fails, and prints a line for each.
 pub(super) async fn run(
     caller: Caller<'_>,
     order: &MoveOrder,
@@ -169,17 +153,15 @@ impl Relay {
         self.spaces.iter().map(|space| space.id.clone()).collect()
     }
 
-    /// Whether the space `id` stays on its machine as `order` moves it: a
-    /// copy of it moves, or its record, which stays there, once removed.
     fn stays_there(&self, order: &MoveOrder, id: &SpaceId) -> bool {
         order.keep || (self.spaces.iter()).any(|space| space.id == *id && space.removed)
     }
 
-    /// Move its spaces, or copies of them, as `order` says, with `consent`. Its
-    /// machine packs them and holds their packages, which this one writes to
-    /// their new files. When one file cannot be created, it refuses before
-    /// anything ends there. It ends each space there once its file holds it,
-    /// unless it stays there, as `report` records.
+    /// The relay's machine packs its spaces and holds their packages, which
+    /// this machine writes to their new files. When one file cannot be created,
+    /// the relay refuses before anything ends there. It ends each space there
+    /// once its file holds it, unless the space stays there, as `report`
+    /// records.
     async fn relay(
         &self,
         caller: Caller<'_>,
@@ -210,8 +192,6 @@ impl Relay {
         Ok(())
     }
 
-    /// Record in `report` that none of its spaces moved as `order` says,
-    /// for `error`.
     fn failed(&self, order: &MoveOrder, report: &mut MoveReport, error: &anyhow::Error) {
         for space in &self.spaces {
             let failed = Err(anyhow!("{error:#}"));
@@ -220,9 +200,6 @@ impl Relay {
         }
     }
 
-    /// Record in `report` the spaces `packed` failed to pack, as `order` says.
-    /// Then deliver each packed one into its file among `reserved`, and delete
-    /// the files of the spaces that went in another's package.
     async fn deliver_packed(
         &self,
         caller: Caller<'_>,
@@ -254,8 +231,6 @@ impl Relay {
     }
 }
 
-/// Start the move `held` on the machine of its spaces and follow it to its
-/// end there, passing on the consent it asks for.
 async fn pack_there(paths: &CommandPaths, held: MoveOrder) -> Result<MoveReport> {
     let mut following = match Following::start_move(paths, held, BTreeMap::new()).await? {
         MoveStarted::Following(_, following) => following,

@@ -1,4 +1,3 @@
-//! Copying a space, with the spaces below it, leaving it running here.
 use anyhow::{Result, bail};
 
 use super::{Steps, ssh::Remote};
@@ -8,9 +7,7 @@ use shoal_core::transfer::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Write a copy of `space` to its new package file as `order` says, at the
-/// checkpoint the order names or a new one. Hand it to another machine
-/// when the order goes there. `steps` hears how far it got.
+/// At the checkpoint the order names or a new one.
 pub(super) async fn copy_one(
     paths: &CommandPaths,
     order: &MoveOrder,
@@ -63,8 +60,6 @@ pub(super) async fn copy_one(
     Ok(moved)
 }
 
-/// Deliver the package of the copy of `space` to the joined machine
-/// `destination` names, which reports where it arrived.
 async fn deliver_copy(
     paths: &CommandPaths,
     space: &Space,
