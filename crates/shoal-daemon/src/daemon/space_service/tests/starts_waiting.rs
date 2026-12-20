@@ -1,6 +1,7 @@
 use crate::daemon::scope::Caller;
 use shoal_protocol::progress::Blocker;
 use shoal_selectors::Selector;
+use shoal_store::watches::Changes;
 use std::sync::Arc;
 
 use crate::daemon::starts::{Opening, Preparing};
@@ -132,14 +133,14 @@ async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_b
 
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&ui.id), "it started early");
     done(&manager, &api).await;
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
@@ -190,7 +191,7 @@ async fn a_stopped_waiting_start_waits_for_its_agent_until_prepared_explicitly()
         .unwrap();
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&ui.id));
@@ -211,7 +212,7 @@ async fn a_start_waits_for_disk_space_before_creating_its_worktree() {
     manager.publish_config(global_config(""));
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
@@ -247,7 +248,7 @@ async fn a_waiting_start_from_another_machine_prepares_as_the_caller_it_vouched_
     manager.publish_config(global_config(""));
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     let worker = crate::daemon::operations::fake::take_in(&ui.id);
@@ -285,7 +286,7 @@ async fn a_waiting_start_goes_with_its_record() {
     done(&manager, &api).await;
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&ui.id));
@@ -323,7 +324,7 @@ async fn a_stop_after_the_release_leaves_the_launch_to_the_started_preparation()
     done(&manager, &api).await;
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
@@ -477,7 +478,7 @@ async fn a_stopped_start_without_an_agent_stays_stopped_once_disk_allows() {
     manager.publish_config(global_config(""));
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&ui.id));
@@ -559,7 +560,7 @@ async fn a_blocked_copy_takes_its_source_as_it_is_once_its_blockers_clear() {
     done(&manager, &api).await;
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&copy.id));
@@ -650,7 +651,7 @@ async fn a_start_on_a_base_space_waits_for_its_branch_then_stacks_on_it() {
     let daemon = manager.daemon();
     manager
         .spaces
-        .start_waiting_preparations(&daemon)
+        .start_waiting_preparations(&daemon, &Changes::Rebuild)
         .await
         .unwrap();
     // api's preparation goes, while ui still waits for api's worktree.
@@ -665,7 +666,7 @@ async fn a_start_on_a_base_space_waits_for_its_branch_then_stacks_on_it() {
 
     manager
         .spaces
-        .start_waiting_preparations(&daemon)
+        .start_waiting_preparations(&daemon, &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
@@ -698,7 +699,7 @@ async fn a_start_whose_base_space_is_removed_first_fails_its_creation() {
     let daemon = manager.daemon();
     manager
         .spaces
-        .start_waiting_preparations(&daemon)
+        .start_waiting_preparations(&daemon, &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
@@ -847,7 +848,7 @@ async fn swapping_a_pending_prerequisite_keeps_the_queue_and_downstream_wait() {
     .unwrap();
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(id));
@@ -898,7 +899,7 @@ async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes()
         .unwrap();
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
@@ -940,7 +941,7 @@ async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes()
         .unwrap();
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(id));
@@ -948,7 +949,7 @@ async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes()
     manager.poll_blockers().await.unwrap();
     manager
         .spaces
-        .start_waiting_preparations(&manager.daemon())
+        .start_waiting_preparations(&manager.daemon(), &Changes::Rebuild)
         .await
         .unwrap();
     assert!(manager.operations.runs_in(id));
@@ -963,3 +964,5 @@ async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes()
         id.as_str()
     );
 }
+
+mod wakes;

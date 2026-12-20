@@ -10,6 +10,7 @@ use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::target_checks::CompletionEvent;
 use shoal_store::Write;
+use shoal_store::watches::{Interest, SpaceDependents};
 use std::path::{Path, PathBuf};
 
 use crate::{
@@ -266,6 +267,12 @@ impl Spaces {
         }
         ran
     }
+}
+
+/// Route each change to a space's completion to the keys `D` finds
+/// depending on that space.
+pub fn completion_dependents<D: SpaceDependents>() -> Interest {
+    Interest::space_dependents::<rows::CompletionKind, D>()
 }
 
 pub fn recorded(state: &shoal_store::State, id: &SpaceId) -> Option<Completion> {

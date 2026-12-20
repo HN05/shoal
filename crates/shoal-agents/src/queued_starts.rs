@@ -63,7 +63,7 @@ async fn dispatch(agents: &Agents, daemon: &Arc<dyn Daemon>) {
     if let Err(error) = daemon
         .clone()
         .preparations()
-        .start_waiting_preparations()
+        .start_waiting_preparations(shoal_store::watches::Changes::Rebuild)
         .await
     {
         log!("waiting preparations: {error:#}");

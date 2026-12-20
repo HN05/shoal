@@ -945,8 +945,18 @@ pub trait Ranking: Send + Sync {
 /// The preparations of workspaces that wait for what clears.
 #[interface]
 pub trait Preparations: Send + Sync {
-    /// Start the preparations that waited for what now cleared.
-    fn start_waiting_preparations(self: Arc<Self>) -> BoxFuture<'static, Result<()>>;
+    /// What a waiting preparation reads outside the agent queue's records,
+    /// each change routed to the
+    /// [`SpaceKind`](shoal_store::space_records::SpaceKind) key of the
+    /// workspace it may let prepare.
+    fn interests(&self) -> Vec<shoal_store::watches::Interest>;
+
+    /// Start the waiting preparations `changes` names that what they waited
+    /// for now allows, every one on a rebuild.
+    fn start_waiting_preparations(
+        self: Arc<Self>,
+        changes: shoal_store::watches::Changes,
+    ) -> BoxFuture<'static, Result<()>>;
 }
 
 /// What the agents read and write of other subsystems' records in their

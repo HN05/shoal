@@ -597,6 +597,22 @@ impl PendingSource {
     }
 }
 
+/// The spaces whose state the creation of the pending workspace `id` waits
+/// on: its base space and the workspace it copies.
+pub(crate) fn awaited_spaces(state: &State, id: &SpaceId) -> Vec<SpaceId> {
+    let Ok(Some(plan)) = rows::read(state, id) else {
+        return Vec::new();
+    };
+    match plan.source {
+        PendingSource::New { base, .. } | PendingSource::Existing { base, .. } => match base {
+            Some(PendingBase::Space(space)) => vec![space],
+            Some(PendingBase::Ref(_)) | None => Vec::new(),
+        },
+        PendingSource::Copy { workspace, .. } => vec![workspace],
+        _ => Vec::new(),
+    }
+}
+
 /// As their plans name them.
 pub fn pending_revisions(state: &State, repository: &RepositoryId) -> Result<Vec<String>> {
     let plans = rows::of_repository(state, repository)?;

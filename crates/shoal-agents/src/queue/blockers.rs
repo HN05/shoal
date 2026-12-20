@@ -23,6 +23,7 @@ use crate::state::QueueKind;
 
 mod admission;
 pub mod assignments;
+pub mod dependents;
 pub mod editing;
 pub(crate) mod elsewhere;
 mod labels;

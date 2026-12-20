@@ -2,13 +2,17 @@
 //! for the blockers of the launch waiting to open the workspace, and for
 //! disk space while protection holds back new starts. See
 //! `docs/design/spaces.md`.
+pub mod inputs;
 pub(crate) mod records;
 
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use records::{StoredPreparation, StoredWait};
 use shoal_store::Write;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use anyhow::{Context as _, Result, bail};
 use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
@@ -16,6 +20,7 @@ use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::space_names::SpaceSelector;
 
 use shoal_store::State;
+use shoal_store::watches::Changes;
 
 use crate::{
     model::{PreparationWait, Workspace},
@@ -69,13 +74,19 @@ impl Spaces {
         }
     }
 
-    /// Records what each other one waits for now. None starts while an exit
-    /// holds back new work.
-    pub async fn start_waiting_preparations(&self, daemon: &Arc<dyn Daemon>) -> Result<()> {
+    /// Start the waiting preparations `changes` names, every one on a
+    /// rebuild, that what they wait for allows, and record what each other
+    /// one waits for now. None starts while an exit holds back new work.
+    pub async fn start_waiting_preparations(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        changes: &Changes,
+    ) -> Result<()> {
         if self.gates.exiting().is_some() {
             return Ok(());
         }
-        for waiting in waiting_preparations(&self.store.state()) {
+        let state = self.store.state();
+        for waiting in waiting_preparations(&state, inputs::changed_workspaces(changes)) {
             let workspace = waiting.workspace.clone();
             if let Err(error) = self.advance_waiting(daemon, waiting).await {
                 log!("the waiting preparation of {workspace} did not advance: {error:#}");
@@ -306,8 +317,15 @@ fn progress_wait(state: &State, id: &SpaceId) -> Option<PreparationWait> {
     (!blocked_by.is_empty()).then_some(PreparationWait::Blockers { blocked_by })
 }
 
-fn waiting_preparations(state: &State) -> Vec<Waiting> {
-    (records::all(state).into_iter())
+/// The waiting preparations of `workspaces`, or every one.
+fn waiting_preparations(state: &State, workspaces: Option<BTreeSet<SpaceId>>) -> Vec<Waiting> {
+    let waiting = match workspaces {
+        Some(workspaces) => (workspaces.iter())
+            .filter_map(|id| records::of(state, id))
+            .collect(),
+        None => records::all(state),
+    };
+    (waiting.into_iter())
         .map(|waiting| Waiting {
             workspace: waiting.workspace_id,
             for_agent: waiting.for_agent,
