@@ -93,3 +93,33 @@ async fn a_request_cannot_create_a_space_under_a_name_no_one_could_set() {
     }
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn only_a_request_that_changes_the_name_relabels_the_session() {
+    use shoal_protocol::{priority::Priority, protocol::SpaceChange, space_names::SpaceSelector};
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let root = crate::scope::Caller::root();
+    let changes = [
+        SpaceChange::priority(Priority::LOW),
+        SpaceChange::name("topic".into()),
+        SpaceChange::name("Review".into()),
+    ];
+    for change in changes {
+        let set = manager.spaces.set_space(&*manager, root, &selector, change);
+        set.await.unwrap();
+    }
+    assert_eq!(
+        *manager.relabelled_sessions.lock().unwrap(),
+        [(workspace.id.clone(), "Review".into())]
+    );
+}

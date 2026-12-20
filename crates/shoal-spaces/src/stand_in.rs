@@ -21,7 +21,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::model::{Repository, Space, Workspace};
 use shoal_protocol::paths::Paths;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::threads::Thread;
 
 use crate::Spaces;
@@ -206,6 +206,8 @@ pub(crate) struct StandIn {
     pub(crate) gates: Arc<Gates>,
     /// In the order the removals closed them.
     pub(crate) closed_places: Arc<std::sync::Mutex<Vec<SpaceId>>>,
+    /// The sessions renames relabelled, by space, with each new name.
+    pub(crate) relabelled_sessions: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
     agents: Arc<RunningAgents>,
     supplied: Arc<Supplied>,
     supply: Supply,
@@ -224,6 +226,7 @@ impl StandIn {
         let removing = Removing::default();
         let agents = Arc::new(RunningAgents::default());
         let closed_places = Arc::default();
+        let relabelled_sessions = Arc::default();
         let recorded = Recorded(Arc::new(State {
             store: store.clone(),
             paths: paths.clone(),
@@ -233,6 +236,7 @@ impl StandIn {
             agents: agents.clone(),
             connections: Default::default(),
             closed_places: Arc::clone(&closed_places),
+            relabelled_sessions: Arc::clone(&relabelled_sessions),
             sessions: Default::default(),
             saved: Default::default(),
             removing: removing.clone(),
@@ -292,6 +296,7 @@ impl StandIn {
             config,
             gates,
             closed_places,
+            relabelled_sessions,
             agents,
             supplied,
             supply,

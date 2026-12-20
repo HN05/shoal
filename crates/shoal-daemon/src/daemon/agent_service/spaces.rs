@@ -10,7 +10,10 @@ use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Spaces;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{priority::Priority, space_names::SpaceSelector};
+use shoal_protocol::{
+    priority::Priority,
+    space_names::{SpaceName, SpaceSelector},
+};
 use std::path::PathBuf;
 
 impl Spaces for Manager {
@@ -55,6 +58,19 @@ impl Spaces for Manager {
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
         Box::pin(self.spaces.find_space(id))
+    }
+
+    fn rename_space<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        name: &'a SpaceName,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            self.spaces
+                .rename_space(&SpaceSelector::id(id), name)
+                .await?;
+            Ok(())
+        })
     }
 
     fn agent_of<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Agent>>> {

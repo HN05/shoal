@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::path::Path;
+
+use shoal_protocol::space_names::SpaceName;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result};
@@ -38,6 +40,7 @@ pub(crate) struct State {
     /// Held while an execution registers or stops.
     pub(super) connections: tokio::sync::Mutex<()>,
     pub(super) closed_places: Arc<std::sync::Mutex<Vec<SpaceId>>>,
+    pub(super) relabelled_sessions: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
     /// The session each running agent's hooks reported, by execution, with
     /// its space.
     pub(super) sessions: std::sync::Mutex<

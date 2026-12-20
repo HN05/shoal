@@ -756,6 +756,13 @@ pub trait Places: Send + Sync {
     /// Every removal runs this once it has committed.
     fn close_space_places<'a>(&'a self, id: &'a SpaceId, name: &'a SpaceName) -> BoxFuture<'a, ()>;
 
+    /// A rename runs this once it has committed.
+    fn relabel_space_session<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        name: &'a SpaceName,
+    ) -> BoxFuture<'a, ()>;
+
     /// For `space`, or for every space when it is `None`.
     fn owned_places(&self, space: Option<SpaceId>)
     -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>>;

@@ -44,6 +44,9 @@ pub enum SessionEvent {
     WindowClosed {
         window: WindowId,
     },
+    LabelChanged {
+        label: String,
+    },
     /// The session's view changed. Its revision only grows, but events can arrive out of order.
     ViewChanged {
         revision: u64,
@@ -135,6 +138,11 @@ struct WindowOnly {
 }
 
 #[derive(Deserialize)]
+struct LabelChanged {
+    label: String,
+}
+
+#[derive(Deserialize)]
 struct ViewChanged {
     revision: u64,
 }
@@ -199,6 +207,9 @@ fn session_event(named: Named) -> Result<SessionEvent> {
         }
         "window_closed" => SessionEvent::WindowClosed {
             window: fields::<WindowOnly>(named.payload)?.window_id,
+        },
+        "session_label_changed" => SessionEvent::LabelChanged {
+            label: fields::<LabelChanged>(named.payload)?.label,
         },
         "session_view_changed" => SessionEvent::ViewChanged {
             revision: fields::<ViewChanged>(named.payload)?.revision,

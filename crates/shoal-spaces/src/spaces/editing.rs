@@ -32,10 +32,20 @@ impl Spaces {
         let blockers = self.blocker_edit(daemon, caller, &id, &change).await?;
         let (space, follow) = self.apply_change(id, change, ceiling, blockers).await?;
         self.follow_up(daemon, follow).await?;
+        let renamed =
+            (space.previous_name.as_ref()).is_some_and(|previous| *previous != space.space.name);
+        if renamed {
+            let renamed = &space.space;
+            daemon
+                .places()
+                .relabel_space_session(&renamed.id, &renamed.name)
+                .await;
+        }
         Ok(space)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    /// Name the space `selector` names `name`, as a rename outside a
+    /// request does, such as its session's in Rex.
     pub async fn rename_space(
         &self,
         selector: &SpaceSelector,

@@ -131,6 +131,10 @@ Closing a space's session stops everything in it and keeps the space.
 Detaching and moving a window close nothing. When the Rex server itself
 ends, Shoal restores its agents in new blocks.
 
+Renaming a space renames its session, and renaming the session in Rex
+renames the space. A session label that no space can take, such as an
+empty one or one wider than 40 columns, goes back to the space's name.
+
 You can move windows and blocks between sessions in Rex. Shoal follows
 a block by its ID, so it still stops, closes and removes the space's
 blocks wherever they are. Removing a space closes its blocks, moves any

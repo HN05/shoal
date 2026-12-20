@@ -7,7 +7,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::agent::Agent;
 use shoal_protocol::model::{QueueRequest, Space, Workspace, WorkspaceUsage};
 use shoal_protocol::priority::Priority;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use super::{NOT_HERE, Recorded};
 use crate::daemon::Spaces;
@@ -57,6 +57,18 @@ impl Spaces for Recorded {
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
         let space = self.find(id);
         Box::pin(async { Ok(space) })
+    }
+
+    fn rename_space<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        name: &'a SpaceName,
+    ) -> BoxFuture<'a, Result<()>> {
+        let mut spaces = self.spaces.lock().unwrap();
+        let renamed = (spaces.iter_mut().find(|space| space.id == *id))
+            .map(|space| space.name = name.clone());
+        let renamed = renamed.ok_or_else(|| anyhow::anyhow!("no space {id}"));
+        Box::pin(async { renamed })
     }
 
     /// No worktrees for overload protection to sample the disk of.

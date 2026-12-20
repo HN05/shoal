@@ -639,6 +639,26 @@ association, also when the session had already ended. A stopped server
 keeps its sessions in its snapshots, so the association stays until a
 sweep finds the server running again.
 
+### Session names
+
+A space and its session keep one name. A rename of the space sets its
+session's label once the rename commits. A daemon task follows the
+server's session events over the [native client](#native-client) and
+renames a space whose session the user relabels. A label that is no
+space's name, such as an empty one, which Rex replaces with a name of its
+own, or one too wide, takes the space's name again. Shoal's own relabel
+comes back as an event with the name the space already has, which
+changes nothing.
+
+The follower connects only while an association exists and the server's
+socket does, and checks again every 30 seconds. It disconnects once the
+server holds no session, since its connection would otherwise keep Rex
+from exiting to take a staged update. A relabel made while nothing
+followed goes unseen, so each new connection gives every space's session
+the space's name. Only a daemon restart or a stopped server leaves such
+a gap, which a simpler rule covers better than a record of the labels
+Shoal last set.
+
 ### Closing blocks and sessions
 
 Rex holds a block a person closes for its undo interval, about a minute,

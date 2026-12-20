@@ -92,12 +92,22 @@ fn ownership_and_session_events_decode_with_their_fields() {
             before: None,
         })
     );
+    let relabelled = session_event("session_label_changed", json!({"label": "beta"}));
+    assert_eq!(
+        sequence.next(4, relabelled),
+        Next::Forward(Event::Session {
+            session: SessionId::new("session:1"),
+            event: SessionEvent::LabelChanged {
+                label: "beta".into(),
+            },
+        })
+    );
     let bell = session_event(
         "block_event",
         json!({"block_id": "block:1", "name": "bell"}),
     );
     assert!(
-        matches!(sequence.next(4, bell), Next::Forward(Event::Session { event: SessionEvent::Other(name), .. }) if name == "block_event")
+        matches!(sequence.next(5, bell), Next::Forward(Event::Session { event: SessionEvent::Other(name), .. }) if name == "block_event")
     );
 }
 

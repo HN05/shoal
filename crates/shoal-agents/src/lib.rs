@@ -65,6 +65,7 @@ pub mod restart_recovery;
 pub mod restarts;
 pub mod resumes;
 pub mod saved_agents;
+pub mod session_names;
 pub mod sessions;
 pub mod shown_spaces;
 pub mod shutdown_stop;

@@ -168,6 +168,12 @@ pub trait Spaces: Send + Sync {
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
 
+    fn rename_space<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        name: &'a SpaceName,
+    ) -> BoxFuture<'a, Result<()>>;
+
     /// The agent the space `id` runs, or last ran, as recorded.
     fn agent_of<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Agent>>>;
 

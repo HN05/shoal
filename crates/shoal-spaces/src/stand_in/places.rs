@@ -16,6 +16,16 @@ impl Places for Recorded {
         Box::pin(async {})
     }
 
+    fn relabel_space_session<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        name: &'a SpaceName,
+    ) -> BoxFuture<'a, ()> {
+        let relabelled = (id.clone(), name.clone());
+        self.relabelled_sessions.lock().unwrap().push(relabelled);
+        Box::pin(async {})
+    }
+
     fn owned_places(
         &self,
         space: Option<SpaceId>,
@@ -39,6 +49,14 @@ pub(crate) struct Unopened(pub(crate) Recorded);
 impl Places for Unopened {
     fn close_space_places<'a>(&'a self, id: &'a SpaceId, name: &'a SpaceName) -> BoxFuture<'a, ()> {
         Places::close_space_places(&self.0, id, name)
+    }
+
+    fn relabel_space_session<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        name: &'a SpaceName,
+    ) -> BoxFuture<'a, ()> {
+        Places::relabel_space_session(&self.0, id, name)
     }
 
     fn owned_places(&self, _: Option<SpaceId>) -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>> {

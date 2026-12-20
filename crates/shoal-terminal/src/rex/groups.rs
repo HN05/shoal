@@ -142,7 +142,7 @@ pub(crate) async fn space_sessions(state: &Path) -> Result<Vec<crate::sessions::
 }
 
 /// Each space with an association, and the session it names.
-fn associated(state: &Path) -> Result<Vec<(SpaceId, String)>> {
+pub(super) fn associated(state: &Path) -> Result<Vec<(SpaceId, String)>> {
     let directory = state.join(SPACES);
     let entries = match fs::read_dir(&directory) {
         Ok(entries) => entries,
@@ -165,6 +165,11 @@ fn associated(state: &Path) -> Result<Vec<(SpaceId, String)>> {
         }
     }
     Ok(associated)
+}
+
+/// The session the association of the space `id` names, if any.
+pub(super) fn space_association(state: &Path, id: &SpaceId) -> Result<Option<String>> {
+    Association::space(state, id).recorded()
 }
 
 /// Close `session`, `owner`'s session on the dedicated server of `state`.

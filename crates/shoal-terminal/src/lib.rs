@@ -63,6 +63,7 @@ pub use recorded::{
     session_owners, sessions, show_elsewhere, shown_here,
 };
 pub use rerun::{leave_shell_for_rerun, mark_place_for_rerun};
+pub use rex::names::{SpaceNames, follow_session_names, relabel_space_session};
 pub use typed::run as run_launch;
 
 use shoal_core::{

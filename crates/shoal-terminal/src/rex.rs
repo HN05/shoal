@@ -2,6 +2,7 @@
 //! splitting the caller's block. Rex sets no environment for a new terminal,
 //! so the block runs Shoal's launch step and then the user's shell.
 pub(crate) mod groups;
+pub(crate) mod names;
 mod opening;
 mod viewer;
 

@@ -325,6 +325,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "place watchers", |manager| {
         shoal_agents::place_watchers::run(manager.agents.clone())
     });
+    spawn_supervised(&mut background, &manager, "session names", |manager| {
+        shoal_agents::session_names::run(manager.agents.clone(), manager)
+    });
     spawn_supervised(
         &mut background,
         &manager,
