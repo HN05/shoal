@@ -108,13 +108,11 @@ async fn kept_completion_reads_the_hooks_turn_state() {
     );
 }
 
-/// A host whose place reports `state` and that records each close.
 struct FakeHost {
     state: Result<PlaceState, ()>,
     closed: std::sync::Mutex<Vec<String>>,
     /// Whether its places prove their own ownership, as zmx labels do.
     labelled: bool,
-    /// How often the watch recorded that its exemption ended.
     exemption_ended: std::sync::atomic::AtomicUsize,
 }
 
@@ -175,9 +173,6 @@ impl Closes for FakeHost {
     }
 }
 
-/// Watch `host`'s place, begun under the completion at `kept_at`, with a
-/// daemon reporting `lifecycles` in turn, the last one from then on, for at
-/// most `looks` looks; `at_removal` closes it at removal.
 async fn watch_from(
     host: &FakeHost,
     kept_at: Option<&str>,
@@ -219,13 +214,10 @@ async fn watch_from(
     looked.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-/// [`watch_from`] a workspace not done when the watch began, whose place
-/// the daemon closes at removal.
 async fn watch_fake(host: &FakeHost, lifecycles: &[Option<Lifecycle>], looks: usize) -> usize {
     watch_from(host, None, Some(AtRemoval::Daemon), lifecycles, looks).await
 }
 
-/// A kept completion at `head` while the agent runs with `turn`.
 fn kept(head: &str, turn: Option<AgentState>) -> Option<Lifecycle> {
     Some(Lifecycle::Kept {
         head: head.into(),

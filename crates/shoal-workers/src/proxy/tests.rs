@@ -537,8 +537,6 @@ async fn fake_upstream() -> (String, tokio::sync::mpsc::UnboundedReceiver<String
     (url, received)
 }
 
-/// Send a request to `url`, on a proxy that answers requests naming `key`,
-/// and wait for its answer.
 async fn post(url: &str, key: &str) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let rest = url.strip_prefix("http://").unwrap();
@@ -555,7 +553,6 @@ async fn post(url: &str, key: &str) {
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
 
-/// The base URL a routed Claude or Codex `command` sends its requests to.
 fn base_url(command: &[OsString]) -> String {
     if let Some(at) = command.iter().position(|arg| arg == "--settings") {
         let settings: serde_json::Value =
@@ -582,9 +579,6 @@ fn base_url(command: &[OsString]) -> String {
 /// request, relative to its base URL.
 type Launch<'a> = (&'a str, &'a [&'a str], &'a str);
 
-/// The path at the upstream of a request from `launch` in `home`, running
-/// with `configured`, through a proxy started as its wrapper starts one,
-/// whose upstream sends each request line to `received`.
 async fn reached(
     settings: &crate::config::Effective,
     (name, command, path): Launch<'_>,
@@ -618,7 +612,6 @@ async fn reached(
     line.split(' ').nth(1).unwrap().to_owned()
 }
 
-/// Settings in which Claude and Codex go through one proxy, with `table`.
 fn one_proxy(table: &str) -> crate::config::Effective {
     let config = crate::config::Config::from_toml(&format!(
         "[machine.proxies.cliproxy]\n{table}\n\
@@ -679,8 +672,6 @@ async fn a_proxy_without_an_upstream_forwards_where_each_agent_would_send_its_re
     assert_eq!(reach(GATEWAY).await, "/v1/responses");
 }
 
-/// What a reporter whose proxy sends `account`'s key keeps of a request a
-/// limit refused, read back by the key it names.
 async fn kept_refused(account: Option<UpstreamAccount>) -> Option<shoal_proxy::StoredRequest> {
     use shoal_proxy::{Event, Requested};
     let root = tempfile::tempdir().unwrap();

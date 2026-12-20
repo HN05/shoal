@@ -1,5 +1,3 @@
-//! The detached watcher that closes a workspace's place once its agent's
-//! final turn finished.
 use crate::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
@@ -31,21 +29,19 @@ mod recorded;
 
 use recorded::RecordedWatch;
 
-/// Who closes a watched place once its workspace is removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AtRemoval {
-    /// The daemon, which records the place, as the workspace's or another
-    /// owner's, or whose host labels it as the workspace's.
+    /// The daemon records the place, as the workspace's or another owner's, or
+    /// the place's host labels it as the workspace's.
     Daemon,
-    /// The watcher, for a place the daemon does not know.
+    /// The watcher closes a place the daemon does not know.
     Watcher,
 }
 
-/// Start a detached watcher that closes `place` of `host` with `workspace`.
-/// It records which instance of the place it watches and the kept
-/// completion, if any, that the agent starts under, so a restart of the
-/// watcher keeps both. It inherits the place's shell directive to remove it
-/// with the place, whose shell may close before a prompt consumes it.
+/// The watcher records which instance of the place it watches and the kept
+/// completion, if any, that the agent starts under, so a restart of the watcher
+/// keeps both. It inherits the place's shell directive to remove it with the
+/// place, whose shell may close before a prompt consumes it.
 pub async fn start_watcher(
     caller: Caller<'_>,
     host: &dyn Host,
@@ -73,7 +69,6 @@ pub async fn start_watcher(
         .with_context(|| format!("watch the workspace to close its {} place", host.name()))
 }
 
-/// Start `argv` in its own session, apart from this process and its terminal.
 fn spawn_detached(paths: &CommandPaths, argv: &[std::ffi::OsString]) -> std::io::Result<()> {
     workers::detached_command(argv)
         .current_dir(&paths.home)
@@ -84,7 +79,6 @@ fn spawn_detached(paths: &CommandPaths, argv: &[std::ffi::OsString]) -> std::io:
     Ok(())
 }
 
-/// The HEAD of `workspace`'s kept completion, if it has one.
 async fn kept_completion(paths: &CommandPaths, workspace: &SpaceId) -> Result<Option<String>> {
     let inspection = crate::client::workspaces::inspect(SpaceSelector::id(workspace))
         .send(paths)
@@ -96,10 +90,9 @@ async fn kept_completion(paths: &CommandPaths, workspace: &SpaceId) -> Result<Op
     .map(String::from))
 }
 
-/// The watcher: close `place` of the host named `host` once its workspace
-/// says so, ignoring the completion at `kept_at` it began under. One
-/// refused for a daemon protocol change continues from the installed binary
-/// once an upgrade replaced this one.
+/// Ignores the completion at `kept_at` it began under. One refused for a daemon
+/// protocol change continues from the installed binary once an upgrade replaced
+/// this one.
 pub async fn watch(
     caller: Caller<'_>,
     host: HostName,
@@ -178,10 +171,8 @@ pub async fn watch(
     Ok(0)
 }
 
-/// Who closes the place the daemon knows as `record` once `workspace` is
-/// removed, as the daemon says; `None` while it cannot say. A place another
-/// workspace or a chat took over is the daemon's to keep: only one it does
-/// not know is the watcher's.
+/// `None` while the daemon cannot say. A place another workspace or a chat took
+/// over is the daemon's to keep: only one it does not know is the watcher's.
 async fn at_removal(
     paths: &CommandPaths,
     workspace: &SpaceId,
@@ -194,10 +185,9 @@ async fn at_removal(
     }
 }
 
-/// Close `place`, which the daemon knows as `record`, through the daemon
-/// while it records the place as its workspace's, otherwise through its
-/// host as `at_removal` allows. A place another workspace's agent took over
-/// since stays open.
+/// Closes through the daemon while it records the place as its workspace's,
+/// otherwise through its host as `at_removal` allows. A place another
+/// workspace's agent took over since stays open.
 async fn close_place(
     caller: Caller<'_>,
     host: &dyn Host,
@@ -292,8 +282,6 @@ where
 /// would otherwise keep its watchers forever.
 const DAEMON_ABSENCE_LIMIT: Duration = Duration::from_secs(120);
 
-/// Whether a daemon owned the watcher's state directory, as `owned` reads
-/// it, within [`DAEMON_ABSENCE_LIMIT`].
 struct DaemonPresence<F> {
     owned: F,
     seen: tokio::time::Instant,
@@ -326,7 +314,6 @@ struct EarlierCompletion<E> {
 }
 
 impl<E: AsyncFn()> EarlierCompletion<E> {
-    /// Whether `lifecycle` shows only the completion the watch began under.
     async fn only_one_in(&mut self, lifecycle: &Lifecycle) -> bool {
         let head = match lifecycle {
             Lifecycle::Kept { head, .. } => Some(head.as_str()),
@@ -340,16 +327,15 @@ impl<E: AsyncFn()> EarlierCompletion<E> {
     }
 }
 
-/// Remove the shell directive this process inherited in `env` from its
-/// place, whose shell is gone or about to go without reaching a prompt.
+/// The place's shell is gone or about to go without reaching a prompt.
 fn discard_inherited_directive(env: &Environment) {
     if let Some(directive) = env.var_os(env::SHELL_DIRECTIVE) {
         let _ = std::fs::remove_file(directive);
     }
 }
 
-/// Kept while a watcher waits to close a place with its workspace, so
-/// commands run in that place can tell; the workspace's state goes with its
+/// A marker is kept while a watcher waits to close a place with its workspace,
+/// so commands run in that place can tell; the workspace's state goes with its
 /// record.
 struct Marker(Option<PathBuf>);
 
@@ -362,8 +348,8 @@ impl Marker {
         })
     }
 
-    /// The places of `host` whose watchers keep a marker for `workspace`,
-    /// with the tabs Herdr watchers of earlier releases mark by another name.
+    /// Also returns the tabs Herdr watchers of earlier releases mark by another
+    /// name.
     fn watched(paths: &Paths, host: &str, workspace: &SpaceId) -> Vec<String> {
         let prefix = format!("closing-{host}-");
         let Ok(entries) = std::fs::read_dir(paths.space_state(workspace)) else {
@@ -399,8 +385,8 @@ impl Drop for Marker {
     }
 }
 
-/// Whether this process runs in a place that closes once `workspace` is
-/// removed: one a watcher closes, or that closing a watched place ends.
+/// A place a watcher closes, or that closing a watched place ends, closes with
+/// the workspace.
 pub async fn closes_with(caller: Caller<'_>, workspace: &SpaceId) -> bool {
     for host in hosts() {
         let (Some(here), Some(watches)) = (

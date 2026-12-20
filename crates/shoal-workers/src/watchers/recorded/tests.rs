@@ -5,7 +5,6 @@ use crate::{
 };
 use tokio::{io::BufReader, net::UnixListener};
 
-/// Answer the next request on `listener` with `body`, returning it.
 async fn answer(listener: &UnixListener, body: Body) -> PlaceMethod {
     let (stream, _) = listener.accept().await.unwrap();
     let mut stream = BufReader::new(stream);
