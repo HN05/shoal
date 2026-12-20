@@ -317,6 +317,9 @@ pub struct Post {
     /// Its number in the thread, from 1, which `post3` selects.
     pub number: u32,
     pub created_at: crate::time::UnixTime,
+    /// When its writer last replaced its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amended_at: Option<crate::time::UnixTime>,
     /// The side it came from; none for a participant's post, from a space
     /// on neither side, which leaves whose turn it is as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]

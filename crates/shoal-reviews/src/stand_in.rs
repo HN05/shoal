@@ -369,6 +369,7 @@ impl StandInRecords {
             id,
             number: u32::try_from(id).unwrap(),
             created_at: UnixTime::from_seconds(id),
+            amended_at: None,
             side: Some(Side::Opener),
             sender: Sender::Shoal,
             space: None,

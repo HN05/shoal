@@ -175,6 +175,7 @@ pub(in crate::execution::acp) fn post(id: i64, side: Side, post: NewPost) -> Pos
         id,
         number: u32::try_from(id).unwrap(),
         created_at: shoal_protocol::time::UnixTime::from_seconds(id),
+        amended_at: None,
         side: Some(side),
         sender: Sender::User,
         space: None,

@@ -5403,6 +5403,8 @@ class Post:
     sender: Sender
     text: str
     alert: Optional[MarkedAlert] = None
+    amended_at: Optional[UnixTime] = None
+    """When its writer last replaced its text."""
     answer: Optional[Answer] = None
     edits: Optional[List[EditDiff]] = None
     files: Optional[List[SentFile]] = None

@@ -145,6 +145,7 @@ impl Influencing for ThreadMethod {
             | Self::CloseOpened { .. }
             | Self::ReopenOpened { .. }
             | Self::Post { .. }
+            | Self::AmendPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::HoldThread { .. }

@@ -219,6 +219,7 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
         id: stored.id,
         number: stored.number,
         created_at: stored.created_at,
+        amended_at: stored.amended_at,
         side: stored.side,
         sender: stored.sender,
         space,
@@ -663,6 +664,7 @@ fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
             thread_id: new.thread,
             number,
             created_at: UnixTime::now(),
+            amended_at: None,
             side: new.author.side,
             sender: new.author.sender,
             sender_id: party_id(new.author.sender, sender.map(|space| &space.id)),
@@ -701,6 +703,27 @@ pub(super) fn replace_text(tx: &Write<'_>, post: i64, text: &str) -> Result<()> 
         tx,
         StoredPost {
             text: text.to_owned(),
+            ..stored
+        },
+    );
+    Ok(())
+}
+
+/// Replace the text of the post `post` as its writer amends it at `at`.
+pub(super) fn amend_text(
+    tx: &Write<'_>,
+    post: i64,
+    text: &str,
+    mentions: &[Mention],
+    at: UnixTime,
+) -> Result<()> {
+    let stored = stored::post(&tx.state(), post)?;
+    stored::put_post(
+        tx,
+        StoredPost {
+            text: text.to_owned(),
+            mentions: mentions.to_vec(),
+            amended_at: Some(at),
             ..stored
         },
     );

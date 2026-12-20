@@ -228,6 +228,8 @@ pub(crate) struct StoredPost {
     /// Counts from 1.
     pub(crate) number: u32,
     pub(crate) created_at: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) amended_at: Option<UnixTime>,
     /// None for a participant's post.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) side: Option<Side>,

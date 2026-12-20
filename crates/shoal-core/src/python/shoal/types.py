@@ -5787,6 +5787,7 @@ class Post:
     id: int
     number: int
     created_at: UnixTime
+    amended_at: Optional[UnixTime] = _runtime.field(absent=None)
     side: Optional[Side] = _runtime.field(absent=None)
     sender: Sender
     space: Optional[ThreadSpace] = _runtime.field(absent=None)

@@ -160,6 +160,7 @@ pub(super) fn posts() -> Vec<StoredPost> {
         thread_id: 1,
         number: u32::try_from(id).unwrap(),
         created_at: UnixTime::from_seconds(1_795_721_037),
+        amended_at: None,
         side: None,
         sender: Sender::Shoal,
         sender_id: None,
@@ -242,6 +243,10 @@ pub(super) fn posts() -> Vec<StoredPost> {
                 },
             ],
             ..bare(6)
+        },
+        StoredPost {
+            amended_at: Some(UnixTime::from_seconds(1_795_721_100)),
+            ..bare(7)
         },
     ]
 }

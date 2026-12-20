@@ -461,6 +461,7 @@ coverage! {
         CloseOpened => Excluded(DAEMONS),
         ReopenOpened => Excluded(DAEMONS),
         Post => Exposed(&["shoal/threads/post"]),
+        AmendPost => Planned,
         PostInChat => Excluded(HOOKS),
         RepliedInChat => Excluded(HOOKS),
         ForwardThread => Exposed(&["shoal/threads/forward"]),

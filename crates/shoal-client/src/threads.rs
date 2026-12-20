@@ -65,6 +65,26 @@ pub async fn post(
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
 
+/// Replace the text of the post `post` of `thread`, which the caller, or
+/// the space `from` it acts as, wrote.
+pub async fn amend(
+    daemon: &impl Daemon,
+    thread: ThreadNumber,
+    post: u32,
+    text: String,
+    from: Option<SpaceSelector>,
+    written_in: WrittenIn,
+) -> Result<Thread> {
+    let method = ThreadMethod::AmendPost {
+        thread,
+        post,
+        text,
+        from,
+        written_in,
+    };
+    Ok(*request::<Box<Thread>>(daemon, method).await?)
+}
+
 /// Answer a surface in the thread `thread`, acting as the space `from`,
 /// with `answer`: an action of the other side's latest surface and the
 /// values entered for its inputs. Its post's text is the action's label.

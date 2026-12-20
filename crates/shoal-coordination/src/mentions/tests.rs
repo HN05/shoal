@@ -100,6 +100,28 @@ async fn a_post_keeps_what_its_text_references_and_its_alert_carries_it() {
 }
 
 #[tokio::test]
+async fn an_amended_post_keeps_what_its_new_text_references() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    post_as(&tree, &thread, "Fixed.").await.unwrap();
+    let child = caller(&tree.child);
+    let amended = tree.fixture.coordination.amend_post(
+        &*tree.fixture.daemon,
+        &child,
+        full(&thread),
+        1,
+        "Fixed in [[pr42]].".into(),
+        &WrittenIn::HERE,
+    );
+    let amended = amended.await.unwrap();
+    let first = &amended.posts[0];
+    assert_eq!(
+        first.rendered_text(),
+        "Fixed in r12/pr42 (Fix login, open)."
+    );
+}
+
+#[tokio::test]
 async fn a_post_whose_reference_names_nothing_is_refused() {
     let tree = one_pr_tree().await;
     let thread = open(&tree.fixture, &caller(&tree.child), None).await;

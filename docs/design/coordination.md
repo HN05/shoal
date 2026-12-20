@@ -353,6 +353,11 @@ replies.
 A thread lives on the machine of the space it is numbered in. Its holder may run
 on any machine of the network, which carries the posts between them.
 
+A party amends only its own posts, replacing the text in place. The post keeps
+its number, so replies that name it still point at it, and records when it was
+amended. An amendment sends no alert: an agent acted on the first text, and a
+correction that matters goes in a new post.
+
 ### How a post arrives
 
 Each post reaches the other side's current party as an alert. It also reaches

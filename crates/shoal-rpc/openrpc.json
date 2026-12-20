@@ -8701,6 +8701,14 @@
               }
             ]
           },
+          "amended_at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ],
+            "description": "When its writer last replaced its text."
+          },
           "answer": {
             "allOf": [
               {

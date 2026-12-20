@@ -20,6 +20,7 @@ use crate::{alerts::Recipients, notifications::Source, scope::Caller};
 use posting::Opening;
 use records::{NewThread, Opener};
 
+mod amending;
 mod chat;
 mod closing;
 mod delivery;

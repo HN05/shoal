@@ -3168,6 +3168,7 @@
 
 ---@class shoal.Post
 ---@field alert? shoal.MarkedAlert
+---@field amended_at? shoal.UnixTime When its writer last replaced its text.
 ---@field answer? shoal.Answer
 ---@field created_at shoal.UnixTime
 ---@field edits? shoal.EditDiff[]

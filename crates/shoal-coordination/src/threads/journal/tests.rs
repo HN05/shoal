@@ -93,6 +93,7 @@ fn post_of(text: &str, forwarded_to: Option<Holder>) -> Post {
         id: 1,
         number: 1,
         created_at: UnixTime::from_seconds(1),
+        amended_at: None,
         side: Some(Side::Opener),
         sender: Sender::User,
         space: None,

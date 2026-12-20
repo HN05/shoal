@@ -77,6 +77,19 @@ pub enum ThreadMethod {
         #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
         written_in: WrittenIn,
     },
+    /// Replace the text of the post `post` of the thread, which the caller
+    /// wrote. Answered with the thread.
+    AmendPost {
+        thread: ThreadNumber,
+        post: u32,
+        text: String,
+        /// The space the user acts as, as a session in it that Shoal did
+        /// not start does; a scoped caller acts as its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
+        written_in: WrittenIn,
+    },
     /// The caller's agent posts in the thread in its conversation this
     /// turn: the turn's final message becomes the post. Answered with the
     /// mark and the one it replaced.
@@ -215,6 +228,7 @@ impl ThreadMethod {
             | Self::CloseOpened { .. }
             | Self::ReopenOpened { .. }
             | Self::Post { .. }
+            | Self::AmendPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
@@ -247,6 +261,7 @@ impl ThreadMethod {
             | Self::CloseOpened { .. }
             | Self::ReopenOpened { .. }
             | Self::Post { .. }
+            | Self::AmendPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
@@ -275,6 +290,7 @@ impl ThreadMethod {
             | Self::CloseOpened { .. }
             | Self::ReopenOpened { .. }
             | Self::Post { .. }
+            | Self::AmendPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
@@ -307,6 +323,7 @@ impl ThreadMethod {
             | Self::HoldThread { .. }
             | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
+            | Self::AmendPost { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
             | Self::AnsweredOffer { .. }
@@ -328,6 +345,7 @@ impl ThreadMethod {
             Self::OpenThread { from: None, to, .. } => to.as_ref().map(Target::Acting),
             Self::OpenThread { from: Some(_), .. } => None,
             Self::Post { thread, .. }
+            | Self::AmendPost { thread, .. }
             | Self::ForwardThread { thread, .. }
             | Self::InviteToThread { thread, .. }
             | Self::HoldThread { thread, .. }

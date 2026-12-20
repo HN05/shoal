@@ -125,6 +125,25 @@ pub(super) async fn handle(
             );
             thread(manager, &acting, posted.await?)
         }
+        ThreadMethod::AmendPost {
+            thread: number,
+            post,
+            text,
+            from,
+            written_in,
+        } => {
+            let acting = acting(manager, caller, from).await?;
+            super::influences::record_post(manager, &acting, number).await?;
+            let amended = (manager.coordination).amend_post(
+                &**manager,
+                &acting,
+                number,
+                post,
+                text,
+                &written_in,
+            );
+            thread(manager, &acting, amended.await?)
+        }
         ThreadMethod::PostInChat {
             space,
             thread: number,
@@ -323,6 +342,7 @@ impl Checked for ThreadMethod {
             | Self::OpenComment { .. } => Some(TargetCheck::Space),
             Self::OpenThread { .. }
             | Self::Post { .. }
+            | Self::AmendPost { .. }
             | Self::ForwardThread { .. }
             | Self::InviteToThread { .. }
             | Self::HoldThread { .. }
@@ -350,6 +370,7 @@ impl Scoped for ThreadMethod {
         // A scoped caller acts as its own space.
         if let ThreadMethod::OpenThread { from, .. }
         | ThreadMethod::Post { from, .. }
+        | ThreadMethod::AmendPost { from, .. }
         | ThreadMethod::ForwardThread { from, .. }
         | ThreadMethod::InviteToThread { from, .. }
         | ThreadMethod::ResolveThread { from, .. }
@@ -385,6 +406,7 @@ impl Scoped for ThreadMethod {
             // The spaces it invites need only be read, which inviting
             // checks.
             ThreadMethod::Post { .. }
+            | ThreadMethod::AmendPost { .. }
             | ThreadMethod::InviteToThread { .. }
             | ThreadMethod::HoldThread { .. }
             | ThreadMethod::ReleaseThread { .. }
@@ -413,6 +435,7 @@ impl Scoped for ThreadMethod {
             | ThreadMethod::CloseOpened { .. }
             | ThreadMethod::ReopenOpened { .. }
             | ThreadMethod::Post { .. }
+            | ThreadMethod::AmendPost { .. }
             | ThreadMethod::PostInChat { .. }
             | ThreadMethod::RepliedInChat { .. }
             | ThreadMethod::ForwardThread { .. }

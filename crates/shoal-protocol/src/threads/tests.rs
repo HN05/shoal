@@ -16,6 +16,7 @@ fn on(id: i64, side: Option<Side>) -> Post {
         id,
         number: u32::try_from(id).unwrap(),
         created_at: crate::time::UnixTime::from_seconds(id),
+        amended_at: None,
         side,
         sender: Sender::Space,
         space: None,

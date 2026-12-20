@@ -183,5 +183,14 @@
     "sender_id": "lead",
     "text": "Postgres?",
     "thread_id": 1
+  },
+  {
+    "amended_at": 1795721100,
+    "created_at": 1795721037,
+    "id": 7,
+    "number": 7,
+    "sender": "shoal",
+    "text": "Postgres?",
+    "thread_id": 1
   }
 ]

@@ -5083,6 +5083,16 @@
             }
           ]
         },
+        "amended_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "answer": {
           "anyOf": [
             {
