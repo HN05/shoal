@@ -277,6 +277,11 @@ pub fn is_done(state: &shoal_store::State, id: &SpaceId) -> bool {
     rows::done(state, id)
 }
 
+/// Each change of whether a space is done, as its space.
+pub fn done_interest() -> shoal_store::watches::Interest {
+    shoal_store::watches::Interest::in_any_space::<rows::CompletionKind>()
+}
+
 /// The spaces whose work `shoal done` recorded complete.
 pub fn done_spaces(state: &shoal_store::State) -> std::collections::HashSet<SpaceId> {
     rows::done_spaces(state)

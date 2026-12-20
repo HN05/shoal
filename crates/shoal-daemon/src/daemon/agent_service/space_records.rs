@@ -45,6 +45,10 @@ impl SpaceRecords for AgentRecords {
         spaces::done::is_done(state, id)
     }
 
+    fn done_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        vec![spaces::done::done_interest()]
+    }
+
     fn record_space_mode(
         &self,
         db: &Write<'_>,
@@ -58,6 +62,10 @@ impl SpaceRecords for AgentRecords {
     fn converting_to_workspaces(&self, state: &State) -> HashSet<SpaceId> {
         let converting = shoal_spaces::conversions::pending::converting_to_workspaces(state);
         converting.into_iter().collect()
+    }
+
+    fn conversion_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        vec![shoal_spaces::conversions::pending::converting_interest()]
     }
 
     fn moving_spaces(&self, state: &State) -> HashSet<SpaceId> {

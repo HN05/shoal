@@ -4,6 +4,8 @@ use super::*;
 use crate::stand_in::Fixture;
 use serde_json::json;
 use shoal_store::Write;
+use shoal_store::kinds::Kind as _;
+use shoal_store::watches::Changes;
 
 /// A narrowing that sets every permission.
 fn every_permission() -> serde_json::Value {
@@ -196,6 +198,18 @@ async fn each_conversion_round_trips_through_its_operation_in_its_first_step() {
         assert_eq!(read.step, first);
         assert!(!read.claimed);
     }
+}
+
+#[tokio::test]
+async fn only_a_conversion_into_a_workspace_wakes_its_spaces_watch() {
+    let manager = Fixture::new().await;
+    let mut watch = manager.store.watch_records([converting_interest()]);
+    stored_in(&manager.store, "c", Pending::Chat(to_chat()), |_, _| Ok(())).await;
+    assert_eq!(watch.drain(), None);
+    let pending = Pending::Workspace(to_workspace());
+    stored_in(&manager.store, "w", pending, |_, _| Ok(())).await;
+    let space = (SpaceKind::NAME, Key::new("w"));
+    assert_eq!(watch.drain(), Some(Changes::Keys([space].into())));
 }
 
 #[tokio::test]

@@ -14,6 +14,7 @@ use super::{
     records::{CursorKind, ObservedKind, PendingKind, StoredCursor, StoredObserved, key},
 };
 use shoal_store::State;
+use shoal_store::watches::Interest;
 
 pub type LinkedItems = fn(&State, &SpaceId, Option<LinkKind>) -> Result<Vec<ItemRef>>;
 
@@ -63,6 +64,15 @@ pub fn shown_items(state: &State, id: &SpaceId, kind: Option<LinkKind>) -> Resul
         .filter(|item| kind.is_none_or(|kind| item.kind() == kind))
         .map(|item| item.url)
         .collect())
+}
+
+/// The records [`watches_open_pr`] reads, each change as its space.
+pub fn open_pr_interests() -> [Interest; 3] {
+    [
+        Interest::in_any_space::<crate::pr::record::RegistrationsKind>(),
+        Interest::in_any_space::<crate::records::items::RecordedKind>(),
+        Interest::in_any_space::<ObservedKind>(),
+    ]
 }
 
 pub fn watches_open_pr(state: &State, id: &SpaceId) -> Result<bool> {

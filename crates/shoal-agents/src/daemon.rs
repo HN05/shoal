@@ -1020,6 +1020,9 @@ pub trait SpaceRecords: Send + Sync {
     /// Whether `shoal done` recorded the work of the space `id` complete.
     fn space_done(&self, state: &State, id: &SpaceId) -> bool;
 
+    /// The records [`Self::space_done`] reads, each change as its space.
+    fn done_interests(&self) -> Vec<shoal_store::watches::Interest>;
+
     /// Record `mode` and `narrowing` as the space `id`'s agent's.
     fn record_space_mode(
         &self,
@@ -1032,6 +1035,10 @@ pub trait SpaceRecords: Send + Sync {
     /// The workspaces in which a chat's agent has yet to restart after a
     /// conversion into them.
     fn converting_to_workspaces(&self, state: &State) -> HashSet<SpaceId>;
+
+    /// The records [`Self::converting_to_workspaces`] reads, each change as
+    /// its space.
+    fn conversion_interests(&self) -> Vec<shoal_store::watches::Interest>;
 
     /// The spaces a recorded move takes, whose agents stay stopped here
     /// until it ends.
@@ -1079,6 +1086,11 @@ pub trait LinkRecords: Send + Sync {
     /// own, watches an open PR, whose activity starts its next turn.
     fn receives_open_pr_activity(&self, read: &Read, id: &SpaceId, own: &OwnAgents)
     -> Result<bool>;
+
+    /// The records whose changes tell whether a space watches an open PR,
+    /// each change as its space. A change to one can change what each
+    /// space above it receives.
+    fn open_pr_interests(&self) -> Vec<shoal_store::watches::Interest>;
 
     /// Whether the space `id`, or a space below it whose activity its agent
     /// receives while the spaces `own` have agents of their own, awaits the

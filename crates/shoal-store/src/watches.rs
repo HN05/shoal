@@ -72,6 +72,12 @@ impl Interest {
         Self::one::<BySpace<K>>(Key::new(id.as_str()))
     }
 
+    /// Each change of a `K` record, as the spaces it belonged to before
+    /// and after the commit.
+    pub fn in_any_space<K: Kind>() -> Self {
+        Self::all::<BySpace<K>>()
+    }
+
     pub fn all<R: Route>() -> Self {
         Self {
             mapping: Mapping::of::<R>(),

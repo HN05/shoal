@@ -4,8 +4,11 @@ use crate::spaces::done::*;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{install_hook_script, repository};
 use shoal_daemon_base::claims::ClaimMode;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::kinds::Kind as _;
+use shoal_store::space_records::SpaceKind;
 
 use crate::model::Workspace;
 use crate::workspace_files::Attacher;
@@ -541,4 +544,21 @@ async fn completion_refuses_a_workspace_that_failed_after_dispatch() {
             .unwrap()
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn a_completion_wakes_its_spaces_watch() {
+    let manager = Fixture::new().await;
+    let mut watch = manager.store.watch_records([done_interest()]);
+    let id = SpaceId::from("finished");
+    (manager.store)
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &id)?;
+            record_done(tx, &id)
+        })
+        .await
+        .unwrap();
+    let space = (SpaceKind::NAME, shoal_store::Key::new("finished"));
+    let changes = shoal_store::watches::Changes::Keys([space].into());
+    assert_eq!(watch.drain(), Some(changes));
 }

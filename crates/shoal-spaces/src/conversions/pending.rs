@@ -6,8 +6,10 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::operation_kinds;
 use shoal_store::operations::OperationId;
+use shoal_store::space_records::SpaceKind;
 use shoal_store::transitions::Transition;
-use shoal_store::{State, Write};
+use shoal_store::watches::{Interest, Route};
+use shoal_store::{Key, State, Write};
 
 use super::decide::{Decision, Effect, Event, Next};
 use super::handoff::Taking;
@@ -240,6 +242,27 @@ pub fn all_conversions(state: &State) -> Result<Vec<(SpaceId, Conversion)>> {
         .filter(|operation| operation.kind.converts())
         .map(|operation| Ok((operation.subject.clone(), Conversion::read(operation)?)))
         .collect()
+}
+
+/// Each change of a conversion into a workspace, as its space.
+pub fn converting_interest() -> Interest {
+    Interest::all::<Converting>()
+}
+
+struct Converting;
+
+impl Route for Converting {
+    type Source = SpaceOperations;
+    type Target = SpaceKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        [before, after]
+            .into_iter()
+            .filter_map(|state| state.get::<SpaceOperations>(key))
+            .filter(|operation| operation.kind == SpaceOperationKind::ToWorkspace)
+            .map(|operation| Key::new(operation.subject.as_str()))
+            .collect()
+    }
 }
 
 /// The chats that became workspaces, until each one's agent is handed

@@ -17,6 +17,11 @@ impl LinkRecords for Recorded {
         Ok(self.open_prs.lock().unwrap().contains(id))
     }
 
+    /// The test's open PRs are in memory, which announces nothing.
+    fn open_pr_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        Vec::new()
+    }
+
     fn awaits_item_activity(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
         self.receives_open_pr_activity(read, id, own)
     }

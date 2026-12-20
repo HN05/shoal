@@ -35,6 +35,10 @@ impl LinkRecords for AgentRecords {
         Ok(false)
     }
 
+    fn open_pr_interests(&self) -> Vec<shoal_store::watches::Interest> {
+        shoal_links::wait::followed::open_pr_interests().into()
+    }
+
     fn awaits_item_activity(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
         for space in received(read, id, own)? {
             if awaits_activity(read.state(), &space)? {

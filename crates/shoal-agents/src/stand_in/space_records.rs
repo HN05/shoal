@@ -57,6 +57,11 @@ impl SpaceRecords for Recorded {
             .any(|space| space.id == *id && space.completion.is_some())
     }
 
+    /// The test's spaces are done in memory, which announces nothing.
+    fn done_interests(&self) -> Vec<Interest> {
+        Vec::new()
+    }
+
     fn record_space_mode(
         &self,
         _: &Write<'_>,
@@ -70,6 +75,10 @@ impl SpaceRecords for Recorded {
     /// No chat converts into a workspace.
     fn converting_to_workspaces(&self, _: &State) -> HashSet<SpaceId> {
         HashSet::new()
+    }
+
+    fn conversion_interests(&self) -> Vec<Interest> {
+        Vec::new()
     }
 
     /// No move takes a space.

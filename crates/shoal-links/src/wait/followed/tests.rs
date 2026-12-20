@@ -13,6 +13,8 @@ use shoal_protocol::{
     time::UnixTime,
 };
 use shoal_store::Write;
+use shoal_store::kinds::Kind as _;
+use shoal_store::space_records::SpaceKind;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 const HEAD: &str = "1111111111111111111111111111111111111111";
@@ -250,4 +252,38 @@ async fn an_assigned_pr_merged_at_another_head_did_not_merge_this_one() {
 #[tokio::test]
 async fn an_open_assigned_pr_merged_nothing() {
     assert!(!merged_at_head(SnapshotState::Open, HEAD).await);
+}
+
+#[tokio::test]
+async fn each_record_of_an_open_pr_wakes_its_spaces_watch() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
+    let id = SpaceId::from("watching");
+    let seeded = id.clone();
+    (store.write(move |tx| shoal_store::test_support::seeds::bare_space(tx, &seeded)))
+        .await
+        .unwrap();
+    let mut watch = store.watch_records(super::open_pr_interests());
+    type Edit = fn(&Write<'_>, &SpaceId) -> anyhow::Result<()>;
+    let edits: [Edit; 3] = [
+        |tx, id| crate::pr::record::put_json(tx, id, json!({"urls": [PR]})),
+        |tx, id| {
+            let link = (Relation::Related, LinkKind::Pr, PR);
+            crate::records::items::record(tx, id, link, None, UnixTime::now())?;
+            Ok(())
+        },
+        |tx, id| save_observation(tx, id, PR, &Snapshot::default()),
+    ];
+    let space = (SpaceKind::NAME, shoal_store::Key::new("watching"));
+    for edit in edits {
+        let id = id.clone();
+        store.write(move |tx| edit(tx, &id)).await.unwrap();
+        let changes = shoal_store::watches::Changes::Keys([space.clone()].into());
+        assert_eq!(watch.drain(), Some(changes));
+    }
 }
