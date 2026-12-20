@@ -142,9 +142,11 @@ changes. It waits `SETTLE` after the first, and
 sends each changed record's latest value the caller sees, or its removal.
 When the caller's reach changes, or the subscription fell behind the
 broadcast, it compares what it sent with the view's records instead. A
-scoped subscription checks its token once after its snapshot and after
-each stored change, since a revocation changes no view record. A revoked
-token ends it.
+scoped subscription checks its token once after its snapshot, after each
+change of the token's scope record and after each view change, since a
+revocation changes no view record. A revoked token ends it. An execution's
+disconnect and a grant's expiry change no record, so they end the
+subscription at its next check.
 
 A space's log, the open items of repositories and other machines' copies of
 the user's alerts are not view records: the log is history, the open items

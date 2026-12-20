@@ -8,9 +8,16 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::watches::Interest;
 use shoal_store::{Key, State, Write};
 
 impl Coordination {
+    /// The change of `token`'s stored scope, whose revocation ends what
+    /// [`Self::still_scoped`] allows.
+    pub fn scope_interest(&self, token: &ScopeToken) -> Interest {
+        Interest::one::<ScopeKind>(key(token))
+    }
+
     pub async fn still_scoped(
         &self,
         daemon: &dyn Daemon,

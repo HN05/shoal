@@ -29,6 +29,7 @@ use shoal_protocol::subscriptions::changes::{Change, Changes};
 use shoal_protocol::subscriptions::records::RecordKey;
 use shoal_protocol::subscriptions::replica::Replica;
 use shoal_protocol::{log::LogTopic, slow_units::UnitKind, subscriptions::records::Topic};
+use shoal_store::watches::Watch;
 use sight::Sight;
 
 /// Lets a burst of changes settle into one batch of sends, each of a
@@ -140,11 +141,13 @@ impl Subscriber {
         let mut changes = manager.view.changes();
         let mut logged = manager.store.watch_log();
         // A revoked token changes no record of the view, so a scoped
-        // subscription checks its token after each stored change too, and
+        // subscription also checks its token after its scope changes, and
         // once after its snapshot for a revocation since the request's
         // check.
-        let mut stored = manager.store.watch_changes();
-        stored.mark_changed();
+        let mut revoked = self.scope.as_ref().map(|token| {
+            let interest = manager.coordination.scope_interest(token);
+            manager.store.watch_records([interest])
+        });
         let (mut reader, mut writer) = stream.into_split();
         let taken = async {
             let log = match log {
@@ -173,13 +176,14 @@ impl Subscriber {
         answer::write_frames(&mut writer, Response::new(id, Body::Records(records))).await?;
         drop(startup);
         let follows_log = others.follows_log();
-        let scoped = self.scope.is_some();
+        let mut snapshot_unchecked = self.scope.is_some();
         // What a refresh that fails leaves unsent, the next one sends.
         let mut pending = Pending::default();
         loop {
             tokio::select! {
                 received = changes.recv() => pending.receive(received)?,
-                result = stored.changed(), if scoped => result?,
+                () = std::future::ready(()), if snapshot_unchecked => {}
+                () = revocation(&mut revoked) => {}
                 result = logged.changed(), if follows_log => {
                     result?;
                     pending.others = true;
@@ -193,7 +197,10 @@ impl Subscriber {
             tokio::time::sleep(SETTLE).await;
             pending.drain(&mut changes);
             logged.borrow_and_update();
-            stored.borrow_and_update();
+            snapshot_unchecked = false;
+            if let Some(revoked) = &mut revoked {
+                revoked.drain();
+            }
             if !manager
                 .coordination
                 .still_scoped(&**manager, self.scope.as_ref())
@@ -308,6 +315,14 @@ impl Subscriber {
             return Ok(());
         };
         answer::write_frames(writer, Response::new(id, body)).await
+    }
+}
+
+/// The next change of the subscription's scope; never without a scope.
+async fn revocation(revoked: &mut Option<Watch>) {
+    match revoked {
+        Some(revoked) => revoked.ready().await,
+        None => std::future::pending().await,
     }
 }
 

@@ -33,3 +33,29 @@ fn a_token_s_record_is_found_by_the_token_but_never_keyed_by_it() -> anyhow::Res
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_token_s_interest_wakes_only_on_its_own_revocation() -> anyhow::Result<()> {
+    let fixture = crate::stand_in::Fixture::new().await;
+    let store = fixture.store();
+    let space = SpaceId::from("work");
+    let (watched, other) = store
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &space)?;
+            Ok((issue(tx, &space)?, issue(tx, &space)?))
+        })
+        .await?;
+    let mut watch = store.watch_records([fixture.coordination.scope_interest(&watched)]);
+
+    let space = SpaceId::from("work");
+    store.write(move |tx| revoke(tx, &space, &other)).await?;
+    assert!(
+        watch.drain().is_none(),
+        "another token's revocation woke it"
+    );
+
+    let space = SpaceId::from("work");
+    store.write(move |tx| revoke(tx, &space, &watched)).await?;
+    assert!(watch.drain().is_some(), "its own revocation left it asleep");
+    Ok(())
+}

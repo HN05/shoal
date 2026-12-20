@@ -277,6 +277,65 @@ async fn a_token_revoked_before_the_subscription_watches_ends_it() {
     ended.expect("the revoked subscription ends").unwrap();
 }
 
+/// A token revoked once the snapshot is sent ends the subscription,
+/// though the revocation changes no record of the view.
+#[tokio::test]
+async fn a_token_revoked_while_subscribed_ends_the_subscription() {
+    use crate::daemon::{scope::Caller, test_support};
+    use shoal_protocol::progress::ProgressChange;
+    use shoal_protocol::space_names::SpaceSelector;
+
+    let (_temp, manager) = test_support::manager().await;
+    let chat = test_support::chat(&manager, "revoked", "chat", None, None).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let token = manager.spaces.issue_scope(&selector).await.unwrap();
+    let subscriber = Subscriber {
+        keeper: None,
+        manager: manager.clone(),
+        caller: Caller::of_space(chat.id.clone()),
+        scope: Some(token.clone()),
+    };
+    let asked = Asked {
+        topics: vec![Topic::Spaces],
+        log: None,
+        open_items: Vec::new(),
+    };
+    let (client, stream) = tokio::net::UnixStream::pair().unwrap();
+    let startup = Arc::new(tokio::sync::RwLock::new(())).read_owned().await;
+    let run = tokio::spawn(subscriber.run(stream, 1, asked, startup));
+    let mut client = tokio::io::BufReader::new(client);
+    let snapshot: protocol::Response = protocol::read(&mut client).await.unwrap();
+    assert!(matches!(snapshot.body, Body::Records(_)), "{snapshot:?}");
+    // The subscription checks its token before it sends a change, so once
+    // the change arrives, only the revocation can wake the next check.
+    let status = ProgressChange::Status(Some("Reproduced".into()));
+    (manager.spaces.set_progress(&*manager, &selector, status))
+        .await
+        .unwrap();
+    let changed: protocol::Response = protocol::read(&mut client).await.unwrap();
+    assert!(
+        matches!(changed.body, Body::RecordChanged(_)),
+        "{changed:?}"
+    );
+
+    (manager.spaces.revoke_scope(&selector, token))
+        .await
+        .unwrap();
+
+    let refusal: protocol::Response = protocol::read(&mut client).await.unwrap();
+    assert!(
+        matches!(
+            refusal.body,
+            Body::Error {
+                code: ErrorCode::ScopeDenied,
+                ..
+            }
+        ),
+        "{refusal:?}"
+    );
+    run.await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn a_subscription_carries_no_read_alert_the_view_keeps() {
     use crate::daemon::test_support;
