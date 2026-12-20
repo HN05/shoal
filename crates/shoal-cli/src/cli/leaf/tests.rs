@@ -243,6 +243,7 @@ pins! {
     update: service::UpdateArgs,
     view: items::ViewArgs,
     watch: items::WatchArgs,
+    worktree_add: workspace::WorktreeAddArgs,
     worktree_rm: workspace::WorktreeRmArgs,
 }
 

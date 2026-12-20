@@ -310,6 +310,18 @@ that is told where they are, then its mode's instructions and the text after
 `--`. It keeps the space's mode unless `--mode` names another. `--model`,
 `--effort` and `--permission` set what the new agent runs with.
 
+## Add a worktree
+
+```sh
+shoal worktree add fix-login       # A new branch beside the one you work on
+shoal worktree add --issue 42      # The issue names the branch
+```
+
+`worktree add` adds a worktree on a new branch, from the default branch or
+`--base`, that your space writes and holds while your agent goes on working
+where it does. Its setup runs before the command returns, unless
+`--skip-setup`. A space without a worktree gets one with `convert workspace`.
+
 ## Remove a worktree
 
 ```sh

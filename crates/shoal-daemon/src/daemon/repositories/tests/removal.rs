@@ -290,3 +290,47 @@ async fn repository_removal_waits_for_creation_in_a_failed_workspace() -> anyhow
     assert!(!workspace.path.exists());
     Ok(())
 }
+
+#[tokio::test]
+async fn repository_removal_waits_for_creation_of_a_held_worktree() -> anyhow::Result<()> {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let (root, manager) = test_support::manager().await;
+    let checkout = test_support::repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await?;
+    let options = crate::protocol::CreationOptions {
+        skip_setup: true,
+        ..Default::default()
+    };
+    let selector = shoal_protocol::space_names::SpaceSelector::id(&workspace.id);
+    let held = (manager.spaces)
+        .add_held_worktree(&*manager, &selector, "second".into(), None, options)
+        .await?;
+    let creation = manager
+        .claims
+        .try_take(Wanted::exclusive(
+            ClaimKind::Creation,
+            [&held.repository.worktree.id],
+        ))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("creation was already claimed"))?;
+    let removing = manager.repositories.remove(
+        &*manager,
+        &repo.id,
+        // Until #6095, a removal counts a held worktree as outside Shoal.
+        shoal_repositories::ForeignWorktrees::Delete,
+    );
+    tokio::pin!(removing);
+    tokio::select! {
+        result = &mut removing => anyhow::bail!("repository removal passed a held worktree's creation: {result:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    creation.release().await?;
+    tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    Ok(())
+}

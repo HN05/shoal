@@ -180,9 +180,13 @@ fn record_workspace(
         Some(branch) => stack::base_on(&tx.state(), record.repository_id(), branch),
         None => None,
     };
-    // Recorded first, so the workspace's creation names it.
-    if let Placement::Below(parent) = &placement {
-        tree::place_opened(tx, Some(record.repository_id()), &record.id, parent, held)?;
+    match &placement {
+        // Recorded first, so the workspace's creation names it.
+        Placement::Below(parent) => {
+            tree::place_opened(tx, Some(record.repository_id()), &record.id, parent, held)?;
+        }
+        Placement::Holding(_) => ensure_holder_stays(&tx.state(), &record.id, held)?,
+        Placement::Replacing(_) | Placement::TakingTask => {}
     }
     let mut record = record;
     worktree_row::record_worktree(tx, &mut record, base_worktree.as_ref(), worktree.plan())?;
@@ -228,6 +232,21 @@ fn record_workspace(
         .touch_repository(tx, record.repository_id())?;
     record.parent = tree::parent(&tx.read(), &record.id)?;
     Ok(Workspace { number, ..record })
+}
+
+/// Refuses a worktree for the space `holder` while a removal takes that
+/// space, since the removal would leave the worktree behind.
+fn ensure_holder_stays(
+    state: &shoal_store::State,
+    holder: &shoal_ids::space_ids::SpaceId,
+    held: &[crate::removing::Removing; 2],
+) -> Result<()> {
+    if !held.iter().any(|removing| removing.reserved(holder)) {
+        return Ok(());
+    }
+    let name = shoal_store::spaces::space(state, holder)
+        .map_or_else(|| holder.to_string(), |space| space.record.name.to_string());
+    anyhow::bail!("{name} is being removed")
 }
 
 pub(super) struct Inserted {

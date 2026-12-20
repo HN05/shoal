@@ -159,6 +159,22 @@ pub async fn keep_agent_environment(
     Ok(())
 }
 
+/// Add a worktree on a new branch `branch`, from `base`, that `space`
+/// writes and holds.
+pub fn add_worktree(
+    space: SpaceSelector,
+    branch: String,
+    base: Option<String>,
+    options: CreationOptions,
+) -> Prepared<Workspace> {
+    Prepared::new(WorkspaceMethod::AddWorktree {
+        space,
+        branch,
+        base,
+        options,
+    })
+}
+
 /// Create the worktree the recorded `workspace` is still to get, or
 /// `worktree` that space writes in place of its own, returning the workspace
 /// it leaves.

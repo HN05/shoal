@@ -71,6 +71,16 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },
+    /// Add a worktree on a new branch `branch`, from `base`, that `space`
+    /// writes and holds while its agent goes on working where it does.
+    /// Answers with the worktree as the space reaches it.
+    AddWorktree {
+        space: SpaceSelector,
+        branch: String,
+        base: Option<String>,
+        #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
+        options: CreationOptions,
+    },
     AdoptWorkspace {
         repository: crate::repository::Selector,
         path: std::path::PathBuf,
@@ -225,6 +235,7 @@ impl WorkspaceMethod {
             | Self::CreateWorkspace { .. }
             | Self::ReopenWorkspace { .. }
             | Self::CreateChild { .. }
+            | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }
@@ -252,6 +263,7 @@ impl WorkspaceMethod {
             | Self::CreateWorkspace { .. }
             | Self::ReopenWorkspace { .. }
             | Self::CreateChild { .. }
+            | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }
@@ -285,6 +297,7 @@ impl WorkspaceMethod {
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
+            | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }
@@ -320,6 +333,7 @@ impl WorkspaceMethod {
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
+            | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }

@@ -156,6 +156,17 @@ pub(super) async fn handle(
                 .create_child(&**manager, &parent, name, base, options)
                 .await?,
         ),
+        WorkspaceMethod::AddWorktree {
+            space,
+            branch,
+            base,
+            options,
+        } => Body::Workspace(
+            manager
+                .spaces
+                .add_held_worktree(&**manager, &space, branch, base, options)
+                .await?,
+        ),
         WorkspaceMethod::AdoptWorkspace {
             repository,
             path,
@@ -315,6 +326,7 @@ impl Checked for WorkspaceMethod {
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
+            | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }
@@ -374,6 +386,9 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::CreateChild {
                 parent: workspace, ..
             }
+            | WorkspaceMethod::AddWorktree {
+                space: workspace, ..
+            }
             | WorkspaceMethod::InspectWorkspace { workspace, .. }
             | WorkspaceMethod::VerifyWorkspace { workspace, .. }
             | WorkspaceMethod::FastForwardWorkspace { workspace, .. }
@@ -407,6 +422,7 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::CreateWorkspace { .. }
             | WorkspaceMethod::ReopenWorkspace { .. }
             | WorkspaceMethod::CreateChild { .. }
+            | WorkspaceMethod::AddWorktree { .. }
             | WorkspaceMethod::CreateCommitWorkspace { .. }
             | WorkspaceMethod::OpenPullHead { .. }
             | WorkspaceMethod::AdoptWorkspace { .. }
@@ -445,6 +461,7 @@ async fn administer<'a>(
         | WorkspaceMethod::CreateWorkspace { .. }
         | WorkspaceMethod::ReopenWorkspace { .. }
         | WorkspaceMethod::CreateChild { .. }
+        | WorkspaceMethod::AddWorktree { .. }
         | WorkspaceMethod::CreateCommitWorkspace { .. }
         | WorkspaceMethod::OpenPullHead { .. }
         | WorkspaceMethod::RenameBranch { .. }
@@ -489,6 +506,7 @@ fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
         WorkspaceMethod::OpenBranch { .. }
         | WorkspaceMethod::CreateWorkspace { .. }
         | WorkspaceMethod::CreateChild { .. }
+        | WorkspaceMethod::AddWorktree { .. }
         | WorkspaceMethod::CreateCommitWorkspace { .. }
         | WorkspaceMethod::OpenPullHead { .. }
         | WorkspaceMethod::AdoptWorkspace { .. }

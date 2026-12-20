@@ -1397,8 +1397,9 @@ worktree whose worker is gone is refused, since the move cannot carry it.
 A space that holds a worktree without working there reaches it through a
 worktree of its own: a creation can open a worktree for an existing space,
 which gets write access with a hold while its agent goes on working where
-it did. The creation's steps act on that worktree, not on the one the
-space works in.
+it did. `shoal worktree add` is that creation on a new branch, whose setup
+then runs as the space's in the new worktree. The creation's steps act on
+that worktree, not on the one the space works in.
 
 A worktree that stays loses its worker when the removal takes that space,
 and stays for its holders. The removal still stops the worker's processes

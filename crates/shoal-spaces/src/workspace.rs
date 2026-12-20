@@ -1,5 +1,6 @@
 //! The workspace records the daemon reads.
 use shoal_store::{Read, State};
+mod added;
 mod adoption;
 mod availability;
 pub mod base_space;

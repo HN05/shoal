@@ -254,6 +254,22 @@ directory, branch and zmx session keep their names.
 [alert](alerts.md) asking it to choose a name and set it. It is refused while no
 agent runs there. Use this action on its own.
 
+## Add a worktree
+
+```sh
+shoal worktree add fix-login        # A new branch from the default branch
+shoal worktree add --issue 42       # The issue names the branch
+shoal worktree add part --base fix  # From another ref or space's branch
+```
+
+`shoal worktree add [BRANCH]` adds a worktree on a new branch that your space
+writes and holds, while its agent goes on working where it does. The branch
+takes a suffix when the name is taken, as `shoal create` gives one. Its setup
+runs before the command returns, as `shoal setup w12` runs it, unless
+`--skip-setup`, after which `shoal setup w12` runs it. `--space` names the space
+that adds it. A space without a worktree gets one with `shoal convert
+workspace`.
+
 ## Read another space's worktree
 
 ```sh

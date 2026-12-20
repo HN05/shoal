@@ -132,6 +132,7 @@ coverage! {
         CreateWorkspace => Planned,
         ReopenWorkspace => Planned,
         CreateChild => Planned,
+        AddWorktree => Planned,
         CreateCommitWorkspace => Planned,
         OpenPullHead => Planned,
         AdoptWorkspace => Planned,

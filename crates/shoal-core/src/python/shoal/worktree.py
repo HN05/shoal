@@ -4,7 +4,29 @@ from __future__ import annotations
 from typing import Optional, Union
 from ._runtime import Text
 from . import _runtime
-from .types import WorktreeGoes
+from .types import Space, WorktreeGoes
+
+
+def add(
+    branch: Optional[Text] = None,
+    *,
+    issue: Optional[Text] = None,
+    base: Optional[Text] = None,
+    skip_setup: bool = False,
+    space: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Space:
+    return _runtime.call(
+        "worktree add",
+        [
+            _runtime.value("--issue", issue),
+            _runtime.value("--base", base),
+            _runtime.switch("--skip-setup", skip_setup),
+            _runtime.value("--space", space),
+        ],
+        [branch],
+        stdin=stdin,
+    )
 
 
 def rm(

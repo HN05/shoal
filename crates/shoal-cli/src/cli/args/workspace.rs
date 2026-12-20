@@ -50,6 +50,12 @@ pub enum WorkspaceCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum WorktreeCommand {
+    /// Add a worktree on a new branch that your space writes and holds.
+    ///
+    /// The worktree's setup runs before the command returns. Your space's
+    /// agent goes on working where it does. A space without a worktree gets one with
+    /// shoal convert workspace.
+    Add(WorktreeAddArgs),
     /// Remove a worktree for every space with access to it.
     ///
     /// A checkpoint keeps its HEAD and unsaved files first, and its branch
@@ -58,6 +64,26 @@ pub enum WorktreeCommand {
     /// containing the current directory, which a terminal confirms, else
     /// offers a picker.
     Rm(WorktreeRmArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WorktreeAddArgs {
+    /// Git branch name; without one, --issue names it.
+    pub branch: Option<String>,
+    /// Derive the branch name from a forge issue number or URL.
+    #[arg(short = 'i', long, value_parser = super::issue_input)]
+    pub issue: Option<crate::forge::items::reference::ItemInput>,
+    /// Starting Git ref of the new branch, or a space whose branch it starts
+    /// from; defaults to the repository's default branch.
+    #[arg(long, value_name = "REF|SPACE")]
+    pub base: Option<String>,
+    /// Skip setup.command, hooks.pre_setup, setup.copy_ignored and
+    /// hooks.post_setup; `shoal setup w12` runs the setup later.
+    #[arg(long)]
+    pub skip_setup: bool,
+    /// The space that adds it; defaults to your own, else a picker.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceArg>,
 }
 
 #[derive(Debug, Args)]

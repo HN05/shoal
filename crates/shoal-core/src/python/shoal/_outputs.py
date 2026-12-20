@@ -294,6 +294,7 @@ OUTPUTS = {
     "update": Update,
     "view": Viewed,
     "watch": Watched,
+    "worktree add": Space,
     "worktree rm": WorktreeGoes,
 }
 LINES = frozenset({"daemon dump", "log"})
