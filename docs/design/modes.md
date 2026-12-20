@@ -440,6 +440,10 @@ own, such as Codex. Any other `@` line stays, since Claude Code imports other
 paths itself. A cycle has no text to write, so the tools it reaches keep the
 section Shoal last wrote, and Shoal alerts once per cycle.
 
+A file that matches no tool configured on the machine, and that no file in
+use includes, shows as unused in `shoal skill ls`. It raises no alert, since
+a launch profile may exist on only some machines.
+
 ### Sections
 
 Each source's text sits between markers that name the source, at the top of

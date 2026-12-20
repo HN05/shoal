@@ -21,11 +21,24 @@ pub struct SourceStatus {
     pub last_fetch: Option<UnixTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// For a source that gives instructions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<InstructionsStatus>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct InstructionsStatus {
+    /// The tools whose instruction files hold the source's section.
+    pub tools: Vec<String>,
+    /// The source's instruction files, without `.md`, that match no tool
+    /// on the machine and that no file in use includes.
+    pub unused: Vec<String>,
 }
 
 states!(
     ContentKind {
         Skills => "skills",
+        Instructions => "instructions",
     }
 );
 

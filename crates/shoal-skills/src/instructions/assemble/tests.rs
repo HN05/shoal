@@ -44,6 +44,7 @@ fn each_tool_gets_every_tools_file_then_its_nearest_own_file() {
         text("Be brief.\n\nUse the memory rule.\nDirect only.")
     );
     assert_eq!(assembly.tools["codex"], text("Be brief."));
+    assert_eq!(assembly.unused, Vec::<String>::new());
 }
 
 #[test]
@@ -110,3 +111,16 @@ fn a_cycle_keeps_the_section_of_each_tool_it_reaches() {
     );
 }
 
+#[test]
+fn a_file_that_matches_no_tool_and_no_used_file_includes_is_unused() {
+    let assembly = assemble(
+        &files(&[
+            ("all", "@shared.md"),
+            ("shared", "Shared."),
+            ("cluade", "@orphan-part.md"),
+            ("orphan-part", "Part."),
+        ]),
+        &lineages(),
+    );
+    assert_eq!(assembly.unused, ["cluade", "orphan-part"]);
+}

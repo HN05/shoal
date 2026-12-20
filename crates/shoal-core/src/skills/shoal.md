@@ -1703,7 +1703,11 @@ It also installs the skills of the sources `[machine.sources]` names, from Git
 repositories or local directories. `shoal skill ls` lists each source with
 its last fetch and error, and each skill in the tools' directories with its
 origin: Shoal, a source, local or a clash. Any agent may run it, and
-`--machine` lists another machine of the hub.
+`--machine` lists another machine of the hub. A source with an
+`instructions` table gives the user's instructions, which the daemon writes
+into each tool's user instruction file, such as `~/.claude/CLAUDE.md`, between
+markers that name the source. `skill ls` names the tools whose files hold
+each source's section, and the source's files that no tool uses.
 
 ```sh
 shoal skill add ./review-checklist.md --description "Check a PR"

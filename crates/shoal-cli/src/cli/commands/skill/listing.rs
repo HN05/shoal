@@ -15,6 +15,13 @@ pub(super) fn lines(listing: &SkillListing, palette: Palette, now: UnixTime) -> 
     }
     let sources = listing.sources.iter().map(|source| source_row(source, now));
     lines.extend(indented(ui::aligned(sources.collect(), palette)));
+    let instructions: Vec<[Cell; 3]> = (listing.sources.iter())
+        .filter_map(instructions_row)
+        .collect();
+    if !instructions.is_empty() {
+        lines.push(palette.paint(Style::Heading, "Instructions"));
+        lines.extend(indented(ui::aligned(instructions, palette)));
+    }
     lines.push(palette.paint(Style::Heading, "Skills"));
     if listing.skills.is_empty() {
         lines.push("  None installed".to_owned());
@@ -36,6 +43,27 @@ fn source_row(source: &SourceStatus, now: UnixTime) -> [Cell; 5] {
         (fetched, Some(Style::Muted)),
         (error, Some(Style::Error)),
     ]
+}
+
+fn instructions_row(source: &SourceStatus) -> Option<[Cell; 3]> {
+    let instructions = source.instructions.as_ref()?;
+    let tools = if instructions.tools.is_empty() {
+        "in no tool's file".to_owned()
+    } else {
+        format!("in {}", instructions.tools.join(", "))
+    };
+    let unused: Vec<String> = (instructions.unused.iter())
+        .map(|file| format!("{file}.md"))
+        .collect();
+    let unused = match unused.is_empty() {
+        true => String::new(),
+        false => format!("unused: {}", unused.join(", ")),
+    };
+    Some([
+        (source.name.clone(), Some(Style::Heading)),
+        (tools, None),
+        (unused, Some(Style::Warning)),
+    ])
 }
 
 fn skill_row(skill: &SkillStatus) -> [Cell; 3] {

@@ -25,6 +25,8 @@ pub(crate) struct Assembly {
     pub(crate) every_tool: Wanted,
     /// Each include cycle, as the files it runs through.
     pub(crate) cycles: BTreeSet<Vec<String>>,
+    /// Files that match no tool, and that no file in use includes.
+    pub(crate) unused: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,6 +48,7 @@ pub(crate) fn assemble(files: &Files, lineages: &BTreeMap<String, Vec<String>>) 
         let tool_wanted = wanted(&parts, &mut assembly.cycles);
         assembly.tools.insert(tool.clone(), tool_wanted);
     }
+    assembly.unused = unused(files, lineages);
     assembly
 }
 
@@ -116,6 +119,26 @@ fn included<'a>(files: &'a Files, line: &str) -> Option<&'a str> {
         .strip_prefix('@')?
         .strip_suffix(".md")?;
     files.get_key_value(name).map(|(name, _)| name.as_str())
+}
+
+fn unused(files: &Files, lineages: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+    let mut used = BTreeSet::new();
+    let mut pending: Vec<&str> = (files.keys())
+        .map(String::as_str)
+        .filter(|name| *name == EVERY_TOOL || lineages.contains_key(*name))
+        .collect();
+    while let Some(name) = pending.pop() {
+        if !used.insert(name) {
+            continue;
+        }
+        for line in files[name].lines() {
+            pending.extend(included(files, line));
+        }
+    }
+    (files.keys())
+        .filter(|name| !used.contains(name.as_str()))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]

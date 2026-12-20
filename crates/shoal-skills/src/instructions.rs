@@ -15,6 +15,7 @@ use crate::{Skills, alerts};
 pub(crate) use pass::Conflict;
 
 mod assemble;
+pub(crate) mod listing;
 mod pass;
 mod read;
 mod section;

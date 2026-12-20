@@ -2,9 +2,31 @@
   "$defs": {
     "ContentKind": {
       "enum": [
-        "skills"
+        "skills",
+        "instructions"
       ],
       "type": "string"
+    },
+    "InstructionsStatus": {
+      "properties": {
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unused": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools",
+        "unused"
+      ],
+      "type": "object"
     },
     "SkillOrigin": {
       "oneOf": [
@@ -113,6 +135,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstructionsStatus"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "kinds": {

@@ -278,8 +278,10 @@ Tools whose files resolve to one real file, such as a `CLAUDE.md` linked to
 `all.md` there and alerts.
 
 Shoal writes the files when the daemon starts, on `shoal config reload`, after
-a fetch that moves a source, and before each agent launch. A development
-build leaves the files to the installed Shoal.
+a fetch that moves a source, and before each agent launch. `shoal skill ls`
+names the tools whose files hold each source's section, and the files that
+match no tool and that no file in use includes. A development build leaves
+the files to the installed Shoal.
 
 ## Adding and removing skills
 

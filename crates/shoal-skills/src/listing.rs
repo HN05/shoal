@@ -7,40 +7,63 @@ use std::{
 use anyhow::{Context, Result};
 use shoal_core::{
     ai::SkillDirectory,
-    config::sources::{EnabledSource, Location},
+    config::{repo::ConfigLayers, sources::EnabledSource},
 };
-use shoal_protocol::skills::{ContentKind, SkillListing, SkillOrigin, SkillStatus, SourceStatus};
+use shoal_protocol::skills::{
+    ContentKind, InstructionsStatus, SkillListing, SkillOrigin, SkillStatus, SourceStatus,
+};
 
 use crate::{Skills, reach, record::Record, select::Selection, status::Status};
 
 impl Skills {
     pub async fn list(&self) -> Result<SkillListing> {
         let directories = self.directories()?;
+        let settings = self.config.current().resolve(&ConfigLayers::default())?;
+        let files = shoal_core::instructions::files(&settings, &self.environment, &self.home)?;
+        let lineages = shoal_core::instructions::lineages(&settings);
         let gathered = self.gather().await;
         let sources = self.enabled_sources().unwrap_or_default();
         let selection = gathered
             .map(|gathered| gathered.selection)
             .unwrap_or_default();
-        let skills = tokio::task::spawn_blocking(move || skill_rows(directories, &selection));
-        let skills = skills.await??;
+        let (clones, read) = (self.clones.clone(), sources.clone());
+        let rows = tokio::task::spawn_blocking(move || {
+            let skills = skill_rows(directories, &selection)?;
+            let instructions =
+                crate::instructions::listing::statuses(files, &read, &clones, &lineages);
+            anyhow::Ok((skills, instructions))
+        });
+        let (skills, mut instructions) = rows.await??;
         let statuses = self.lock_statuses();
         let sources = (sources.iter())
-            .map(|source| source_status(source, statuses.sources.get(&source.name)))
+            .map(|source| {
+                let status = statuses.sources.get(&source.name);
+                source_status(source, status, instructions.remove(&source.name))
+            })
             .collect();
         Ok(SkillListing { sources, skills })
     }
 }
 
-fn source_status(source: &EnabledSource, status: Option<&Status>) -> SourceStatus {
+fn source_status(
+    source: &EnabledSource,
+    status: Option<&Status>,
+    instructions: Option<InstructionsStatus>,
+) -> SourceStatus {
+    let kinds = [
+        source.skills.as_ref().map(|_| ContentKind::Skills),
+        source
+            .instructions
+            .as_ref()
+            .map(|_| ContentKind::Instructions),
+    ];
     SourceStatus {
         name: source.name.clone(),
-        location: match &source.location {
-            Location::Git { url, .. } => url.clone(),
-            Location::Directory(path) => path.display().to_string(),
-        },
-        kinds: source.skills.iter().map(|_| ContentKind::Skills).collect(),
+        location: source.location.to_string(),
+        kinds: kinds.into_iter().flatten().collect(),
         last_fetch: status.and_then(|status| status.last_fetch),
         error: status.and_then(|status| status.error().map(str::to_owned)),
+        instructions,
     }
 }
 

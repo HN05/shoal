@@ -1,4 +1,4 @@
-use shoal_protocol::skills::ContentKind;
+use shoal_protocol::skills::{ContentKind, InstructionsStatus};
 
 use super::*;
 
@@ -20,6 +20,7 @@ fn each_source_and_skill_shows_where_it_stands() {
             kinds: vec![ContentKind::Skills],
             last_fetch: Some(now),
             error: Some("could not resolve host".into()),
+            instructions: None,
         }],
         skills: vec![
             skill(
@@ -65,4 +66,27 @@ fn an_empty_machine_says_so() {
     .join("\n");
     assert!(text.contains("None configured"), "{text}");
     assert!(text.contains("None installed"), "{text}");
+}
+
+#[test]
+fn a_source_with_instructions_shows_the_tools_that_hold_them_and_its_unused_files() {
+    let now = UnixTime::now();
+    let listing = SkillListing {
+        sources: vec![SourceStatus {
+            name: "personal".into(),
+            location: "https://example.com/rules".into(),
+            kinds: vec![ContentKind::Instructions],
+            last_fetch: None,
+            error: None,
+            instructions: Some(InstructionsStatus {
+                tools: vec!["claude".into(), "codex".into()],
+                unused: vec!["cluade".into()],
+            }),
+        }],
+        skills: Vec::new(),
+    };
+    let text = lines(&listing, Palette::stdout(false), now).join("\n");
+    for fragment in ["Instructions", "in claude, codex", "unused: cluade.md"] {
+        assert!(text.contains(fragment), "{text}");
+    }
 }

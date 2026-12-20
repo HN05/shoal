@@ -2726,6 +2726,12 @@ class Installed:
 
 
 @dataclass(frozen=True)
+class InstructionsStatus:
+    tools: List[str]
+    unused: List[str]
+
+
+@dataclass(frozen=True)
 class Interrupted:
     interrupted: List[Agent2]
     failed: List[Failure]
@@ -7482,6 +7488,7 @@ class SourceStatus:
     kinds: List[ContentKind]
     last_fetch: Optional[UnixTime] = _runtime.field(absent=None)
     error: Optional[str] = _runtime.field(absent=None)
+    instructions: Optional[InstructionsStatus] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -8936,7 +8943,7 @@ Content = Union[
     ContentRunLog,
     ContentRunUsage,
 ]
-ContentKind = Literal["skills"]
+ContentKind = Literal["skills", "instructions"]
 ContinuedFrom = Union[ContinuedFromPackage, ContinuedFromUnchecked, ContinuedFromPushedBranch]
 Conversed = Union[Thread, Item2]
 Converted = Union[ConvertedBranch, ConvertedAt]

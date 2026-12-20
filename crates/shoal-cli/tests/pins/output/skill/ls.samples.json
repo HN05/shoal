@@ -55,8 +55,18 @@
     ],
     "sources": [
       {
+        "instructions": {
+          "tools": [
+            "claude",
+            "codex"
+          ],
+          "unused": [
+            "drafts"
+          ]
+        },
         "kinds": [
-          "skills"
+          "skills",
+          "instructions"
         ],
         "last_fetch": 1795900000,
         "location": "https://forge.example/team/skills",
