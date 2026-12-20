@@ -4,6 +4,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::operations::supervision::{Binding, Owner, Recovery};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::{Write, operations::OperationId};
 
 use super::decide::Ending;
@@ -16,6 +17,8 @@ pub(super) struct PreparationOwner {
     pub(super) daemon: Arc<dyn Daemon>,
     pub(super) id: OperationId,
     pub(super) workspace: SpaceId,
+    /// The worktree its space writes that it prepares, if not its own.
+    pub(super) worktree: Option<WorktreeId>,
 }
 
 impl PreparationOwner {
@@ -34,11 +37,13 @@ impl PreparationOwner {
             Recovered::Advanced => return Ok(Recovery::Advanced),
             Recovered::Ended(ending) => ending,
         };
+        // A held worktree's preparation queues none of the space's agents.
         let queued = match ending {
-            Ending::Prepared => self.waiting_agent().await,
-            Ending::Failed(_) => None,
+            Ending::Prepared if self.worktree.is_none() => self.waiting_agent().await,
+            Ending::Prepared | Ending::Failed(_) => None,
         };
-        let ended = spaces.end_preparation(&self.workspace, &lost.worker, ending, queued);
+        let prepared = (&self.workspace, self.worktree.as_ref());
+        let ended = spaces.end_preparation(prepared, &lost.worker, ending, queued);
         Ok(Recovery::Finish(ended.await))
     }
 }

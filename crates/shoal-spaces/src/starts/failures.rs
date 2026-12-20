@@ -6,6 +6,8 @@ use shoal_selectors::Selector;
 use std::sync::Arc;
 
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     protocol::operations::{Ended, Failure},
@@ -21,38 +23,47 @@ impl Spaces {
     pub(crate) fn report_preparation_failure(
         &self,
         daemon: &Arc<dyn Daemon>,
-        id: &SpaceId,
+        (id, worktree): (&SpaceId, Option<&WorktreeId>),
         operation: &str,
     ) {
         let (daemon, id, operation) = (daemon.clone(), id.clone(), operation.to_owned());
+        let worktree = worktree.cloned();
         tokio::spawn(async move {
             if let Some(Ended::Failed(failure)) = daemon.spaces().operations.ended(&operation).await
             {
+                let prepared = (&id, worktree.as_ref());
                 (daemon.spaces())
-                    .tell_preparation_failure(&*daemon, &id, &failure)
+                    .tell_preparation_failure(&*daemon, prepared, &failure)
                     .await;
             }
         });
     }
 
-    /// Does nothing once the workspace is gone.
+    /// Does nothing once the workspace is gone. The failure of a worktree
+    /// the space writes without working there names that worktree.
     pub(crate) async fn tell_preparation_failure(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        (id, worktree): (&SpaceId, Option<&WorktreeId>),
         failure: &Failure,
     ) {
-        let Ok(workspace) = self.workspace_by_id(id).await else {
+        let Ok(workspace) = self.workspace_at(&SpaceSelector::id(id), worktree).await else {
             return;
         };
         let (name, number) = (&workspace.name, workspace.number);
         let reason = (failure.message().map(str::to_owned))
             .or_else(|| workspace.error.clone())
             .unwrap_or_else(|| format!("{:?}", failure.code()));
-        let message = format!(
-            "The preparation of {name} failed: {reason}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",
-            number = Selector::from(number)
-        );
+        let message = match worktree {
+            Some(_) => format!(
+                "The setup of worktree w{}, which {name} holds, failed: {reason}",
+                workspace.repository.worktree.number
+            ),
+            None => format!(
+                "The preparation of {name} failed: {reason}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",
+                number = Selector::from(number)
+            ),
+        };
         let about = About::space(name, id);
         let kind = AlertKind::PreparationFailed;
         if let Err(error) = daemon

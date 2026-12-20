@@ -35,6 +35,7 @@ pub(crate) fn every_step() -> Preparation {
 pub(crate) fn record(steps: Preparation) -> PreparationRecord {
     PreparationRecord {
         steps: steps.into(),
+        worktree: None,
         env: None,
         scope_space_id: None,
         vouched: None,
@@ -47,7 +48,8 @@ pub(crate) fn record(steps: Preparation) -> PreparationRecord {
 
 /// A record for each shape of a preparation's steps, each with another
 /// failure, then one for each shape of what another machine vouched for the
-/// space it runs, then one that keeps nothing but its steps.
+/// space it runs, then one that keeps nothing but its steps, and one of a
+/// worktree its space writes without working there.
 pub(crate) fn samples() -> Vec<PreparationRecord> {
     let failures = [
         json!({"reason": "worktree_failed", "message": "the branch is checked out"}),
@@ -67,7 +69,8 @@ pub(crate) fn samples() -> Vec<PreparationRecord> {
             "worker": "worker-2"})
     });
     let begun = json!({"steps": {"setup": false, "post_setup": false}});
-    (stopped.chain(elsewhere).chain([begun]))
+    let reached = json!({"steps": plain, "worktree": "held-worktree", "worker": "worker-3"});
+    (stopped.chain(elsewhere).chain([begun, reached]))
         .map(|record| serde_json::from_value(record).unwrap())
         .collect()
 }

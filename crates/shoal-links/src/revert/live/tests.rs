@@ -117,7 +117,7 @@ impl Running {
         let claimed = (self.links.claims).try_take_recorded(wanted, |_, _| Ok(Some(())));
         let (claim, ()) = claimed.await.unwrap().unwrap();
         let recording = self.links.operations.record_preparation(
-            workspace.id.clone(),
+            (workspace.id.clone(), None),
             Default::default(),
             OperationId::from(1),
             claim,

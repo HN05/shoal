@@ -72,6 +72,7 @@ async fn an_exit_names_each_workspace_it_would_cut_off_once() {
     let merging = workspace(&manager, &repository, "merging").await;
     let setting_up = workspace(&manager, &repository, "setting-up").await;
     let prepare = |workspace: &Workspace| OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
         steps: Preparation::default(),
     };

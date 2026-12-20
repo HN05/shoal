@@ -136,7 +136,7 @@ async fn a_start_at_a_prs_head_leaves_its_worktree_to_its_preparation() {
     let selector = SpaceSelector::id(&workspace.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(!created.checkout.is_pending());
@@ -347,7 +347,7 @@ async fn a_retry_configures_the_worktree_an_earlier_creation_left() {
     git(&path, &["config", "core.worktree", path.to_str().unwrap()]);
     let failed = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await;
     assert!(failed.is_err(), "{failed:?}");
     let workspace = read(&manager, &started.workspace).await;
@@ -355,7 +355,7 @@ async fn a_retry_configures_the_worktree_an_earlier_creation_left() {
     git(&path, &["config", "--unset", "core.worktree"]);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(!created.checkout.is_pending());

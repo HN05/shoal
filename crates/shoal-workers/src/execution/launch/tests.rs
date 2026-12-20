@@ -24,7 +24,10 @@ fn a_job_and_a_scoped_process_s_command_push_through_their_space_s_gate() {
     // The user's own command pushes as the user.
     assert!(!gates_own_pushes(&command, &scoped(false)));
     // So does a `shoal setup` a job step runs.
-    assert!(gates_own_pushes(&Mode::Setup, &scoped(true)));
+    assert!(gates_own_pushes(
+        &Mode::Setup { worktree: None },
+        &scoped(true)
+    ));
     // Shoal authorized a publish's pushes itself.
     assert!(!gates_own_pushes(&Mode::Publish, &scoped(true)));
 }

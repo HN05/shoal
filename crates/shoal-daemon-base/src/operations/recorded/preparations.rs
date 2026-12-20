@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_interface_derive::interface;
 use shoal_protocol::{
     protocol::operations::{OperationSpec, Preparation},
@@ -28,16 +29,18 @@ pub trait PreparationRecords: Send + Sync {
 
 impl Operations {
     /// Reserve the worker that takes `steps` of the preparation `id` in
-    /// `workspace`, and record it as that preparation's.
+    /// `workspace`, or in the worktree `worktree` that space writes, and
+    /// record it as that preparation's.
     pub async fn record_preparation<'a>(
         self: &'a Arc<Self>,
-        workspace: SpaceId,
+        (workspace, worktree): (SpaceId, Option<WorktreeId>),
         steps: Preparation,
         id: OperationId,
         claim: Claim,
         caller: &'a Caller,
     ) -> Result<Recorded<'a, Claim>> {
         let spec = OperationSpec::Prepare {
+            worktree,
             workspace: SpaceSelector::id(&workspace),
             steps,
         };

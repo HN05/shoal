@@ -2101,6 +2101,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
     );
     assert_eq!(blockers(), serde_json::json!(["its setup"]));
     let setup_only = OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
         steps: Preparation {
             setup: true,

@@ -3766,7 +3766,6 @@
     "subject": "space-63"
   },
   {
-    "claim": 7,
     "created_at": 1,
     "id": 65,
     "kind": "preparation",
@@ -3778,5 +3777,21 @@
     },
     "state": "starting",
     "subject": "space-64"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 66,
+    "kind": "preparation",
+    "record": {
+      "steps": {
+        "post_setup": true,
+        "setup": true
+      },
+      "worker": "worker-3",
+      "worktree": "held-worktree"
+    },
+    "state": "starting",
+    "subject": "space-65"
   }
 ]

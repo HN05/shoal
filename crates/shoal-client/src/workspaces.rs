@@ -1,4 +1,5 @@
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::status::Inspection;
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -16,7 +17,16 @@ use shoal_protocol::{
 };
 
 pub fn inspect(workspace: SpaceSelector) -> Prepared<Inspection> {
-    Prepared::new(WorkspaceMethod::InspectWorkspace { workspace })
+    inspect_in(workspace, None)
+}
+
+/// [`inspect`], of `worktree` as the space `workspace` reaches it in place
+/// of the worktree it works in, when given.
+pub fn inspect_in(workspace: SpaceSelector, worktree: Option<WorktreeId>) -> Prepared<Inspection> {
+    Prepared::new(WorkspaceMethod::InspectWorkspace {
+        workspace,
+        worktree,
+    })
 }
 
 pub fn copy_origin(source: CopySource) -> Prepared<CopyOrigin> {
@@ -149,19 +159,33 @@ pub async fn keep_agent_environment(
     Ok(())
 }
 
-/// Create the worktree the recorded `workspace` is still to get, returning
-/// the workspace it leaves.
+/// Create the worktree the recorded `workspace` is still to get, or
+/// `worktree` that space writes in place of its own, returning the workspace
+/// it leaves.
 pub async fn create_pending_worktree(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
+    worktree: Option<WorktreeId>,
 ) -> Result<Workspace> {
-    request(daemon, WorkspaceMethod::CreatePendingWorktree { workspace }).await
+    let method = WorkspaceMethod::CreatePendingWorktree {
+        workspace,
+        worktree,
+    };
+    request(daemon, method).await
 }
 
+/// The hook of `kind` of `workspace`'s worktree, or of `worktree` that
+/// space writes in place of its own.
 pub async fn hook(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
+    worktree: Option<WorktreeId>,
     kind: HookKind,
 ) -> Result<Option<PathBuf>> {
-    request(daemon, WorkspaceMethod::WorkspaceHook { workspace, kind }).await
+    let method = WorkspaceMethod::WorkspaceHook {
+        workspace,
+        worktree,
+        kind,
+    };
+    request(daemon, method).await
 }

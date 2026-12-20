@@ -4,8 +4,10 @@ use anyhow::{Context, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::operations::supervision::{RecordedStep, worker_id};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::protocol::operations::preparation::{PreparationAction, PreparationEvent};
 use shoal_protocol::protocol::operations::{Ended, Failure, Outcome, Preparation, Prepared};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::operations::OperationId;
 
 use super::decide::Ending;
@@ -22,8 +24,9 @@ use crate::{
 };
 
 impl Spaces {
-    /// Record the preparation of the workspace `workspace` that takes
-    /// `steps`, and start its worker, which acts as `caller` in `env`.
+    /// Record the preparation of the workspace `workspace`, or of the
+    /// worktree `worktree` its space writes, that takes `steps`, and start
+    /// its worker, which acts as `caller` in `env`.
     /// Returns the ID of the operation callers follow, whichever worker
     /// carries the preparation out. A request that a preparation under way
     /// covers follows that preparation's operation, as the request a revert
@@ -33,7 +36,7 @@ impl Spaces {
     pub(crate) async fn start_preparation(
         &self,
         daemon: &Arc<dyn Daemon>,
-        workspace: &Workspace,
+        (workspace, worktree): (&Workspace, Option<WorktreeId>),
         steps: Preparation,
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
@@ -43,6 +46,7 @@ impl Spaces {
         let asked = Asked {
             steps: &steps,
             asker,
+            worktree: worktree.as_ref(),
         };
         let state = self.store.state();
         if let Some(operation) = operation::covering_operation(&state, &workspace.id, asked)? {
@@ -50,6 +54,7 @@ impl Spaces {
         }
         let record = PreparationRecord {
             steps,
+            worktree,
             env,
             scope_space_id: caller.space_id.clone().unless_root(),
             vouched: caller.vouched.as_deref().cloned(),
@@ -118,11 +123,13 @@ impl Spaces {
             daemon: daemon.clone(),
             id,
             workspace: workspace.clone(),
+            worktree: record.worktree.clone(),
         });
         let started = async {
             let steps = record.steps.into();
+            let prepared = (workspace, record.worktree);
             let recording =
-                (self.operations).record_preparation(workspace, steps, id, claim, caller);
+                (self.operations).record_preparation(prepared, steps, id, claim, caller);
             recording.await?.start_supervised(record.env, owner).await
         };
         let started = started.await;
@@ -159,6 +166,7 @@ impl Spaces {
         let Reported {
             binding,
             workspace,
+            worktree,
             reply,
         } = reported;
         match reply {
@@ -173,8 +181,8 @@ impl Spaces {
                     PreparationEvent::Done { agent, .. } => agent.map(|agent| *agent),
                     PreparationEvent::Begun | PreparationEvent::Failed { .. } => None,
                 };
-                let ended =
-                    (self.end_preparation(&workspace, &binding.worker, ending, queued)).await;
+                let prepared = (&workspace, worktree.as_ref());
+                let ended = (self.end_preparation(prepared, &binding.worker, ending, queued)).await;
                 (self.operations).recorded_step(&binding, RecordedStep::Finished(ended))?;
                 Ok(PreparationAction::End)
             }
@@ -182,18 +190,22 @@ impl Spaces {
     }
 
     /// How the operation of the worker `worker` ends once the preparation
-    /// of `workspace` ended with `ending`, having `queued` its agent. The
-    /// conversion that waits for the preparation reads the end first.
+    /// of `workspace`, or of the worktree its space writes, ended with
+    /// `ending`, having `queued` its agent. The conversion that waits for
+    /// the preparation reads the end first.
     pub(super) async fn end_preparation(
         &self,
-        workspace: &SpaceId,
+        (workspace, worktree): (&SpaceId, Option<&WorktreeId>),
         worker: &str,
         ending: Ending,
         queued: Option<QueueEntry>,
     ) -> Ended {
         let ended = match ending {
             Ending::Failed(failure) => Ended::Failed(failure),
-            Ending::Prepared => match self.workspace_by_id(workspace).await {
+            Ending::Prepared => match self
+                .workspace_at(&SpaceSelector::id(workspace), worktree)
+                .await
+            {
                 Ok(workspace) => {
                     Ended::Succeeded(Box::new(Outcome::Prepared(Box::new(Prepared {
                         workspace: Box::new(workspace),
@@ -210,6 +222,19 @@ impl Spaces {
             Err(error) => log!("the end of preparation worker {worker} not kept: {error:#}"),
         }
         ended
+    }
+
+    /// Whether the preparation that callers follow as the operation
+    /// `operation` prepares a worktree its space writes without working
+    /// there, whose setup releases none of the space's own waits.
+    pub fn prepares_held_worktree(&self, operation: &str) -> bool {
+        match operation::of_operation(&self.store.state(), operation) {
+            Ok(preparing) => preparing.is_some_and(|preparing| preparing.record.worktree.is_some()),
+            Err(error) => {
+                log!("the preparation of operation {operation} not read: {error:#}");
+                false
+            }
+        }
     }
 
     /// Cancel the preparation that callers follow as the operation

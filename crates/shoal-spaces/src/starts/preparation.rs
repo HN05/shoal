@@ -55,7 +55,7 @@ impl Spaces {
         let (workspace, operation) =
             (self.begin_preparation(daemon, &workspace, start, may_wait, caller)).await?;
         if let Some(operation) = &operation {
-            self.report_preparation_failure(daemon, &workspace.id, operation);
+            self.report_preparation_failure(daemon, (&workspace.id, None), operation);
         }
         let reused = recorded.reused;
         Ok((workspace.into(), Started::Preparing { operation, reused }))
@@ -90,6 +90,7 @@ impl Spaces {
             return Ok((recorded, None));
         }
         let spec = OperationSpec::Prepare {
+            worktree: None,
             workspace: SpaceSelector::id(&workspace.id),
             steps: start.steps,
         };

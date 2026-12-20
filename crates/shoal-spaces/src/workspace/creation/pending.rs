@@ -203,8 +203,9 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &SpaceSelector,
+        worktree: Option<&shoal_ids::worktree_ids::WorktreeId>,
     ) -> Result<Workspace> {
-        let workspace = self.workspace(workspace).await?;
+        let workspace = self.workspace_at(workspace, worktree).await?;
         self.create_pending_worktree_of(daemon, workspace).await
     }
 

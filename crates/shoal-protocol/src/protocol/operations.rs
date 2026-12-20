@@ -306,6 +306,11 @@ pub struct Order {
 pub enum OperationSpec {
     Prepare {
         workspace: SpaceSelector,
+        /// A worktree `workspace` writes, which it prepares in place of the
+        /// one it works in. Such a preparation creates the worktree, runs its
+        /// setup and post-setup hook, and takes no agent or PR step.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
         #[serde(flatten)]
         steps: Preparation,
     },

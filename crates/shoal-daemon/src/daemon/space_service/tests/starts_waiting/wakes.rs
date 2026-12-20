@@ -74,7 +74,7 @@ async fn a_base_space_s_new_worktree_checks_the_preparation_built_on_it() {
         .unwrap();
     watch.drain();
     (manager.spaces)
-        .create_pending_worktree(&*manager, &SpaceSelector::id(&api.id))
+        .create_pending_worktree(&*manager, &SpaceSelector::id(&api.id), None)
         .await
         .unwrap();
     let changes = watch.drain().expect("api's worktree reaches ui");

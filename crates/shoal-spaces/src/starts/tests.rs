@@ -114,7 +114,7 @@ async fn a_start_records_the_workspace_and_leaves_its_worktree_to_its_preparatio
     let selector = SpaceSelector::id(&workspace.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(!created.checkout.is_pending());
@@ -154,7 +154,7 @@ async fn a_copy_start_leaves_its_worktree_to_its_preparation() {
     let selector = SpaceSelector::id(&workspace.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(created.path.join("untracked").exists());
@@ -180,7 +180,7 @@ async fn a_failed_worktree_stays_pending_for_a_retried_preparation() {
     let selector = SpaceSelector::id(&started.workspace.id);
     let failed = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await;
     assert!(failed.is_err(), "{failed:?}");
     let workspace = read(&manager, &started.workspace).await;
@@ -190,14 +190,14 @@ async fn a_failed_worktree_stays_pending_for_a_retried_preparation() {
     git(&repository.path, &["branch", "later"]);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(!created.checkout.is_pending());
     assert!(created.path.exists());
     let again = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await;
     assert!(again.is_err(), "a second creation ran: {again:?}");
 }
@@ -234,7 +234,7 @@ async fn a_workspace_whose_worktree_failed_goes_with_its_record() {
     let selector = SpaceSelector::id(&started.workspace.id);
     let failed = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await;
     assert!(failed.is_err(), "{failed:?}");
     manager
@@ -343,7 +343,7 @@ async fn a_retried_preparation_checks_out_the_branch_a_cut_short_one_created() {
     let selector = SpaceSelector::id(&started.workspace.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     let branch = git(&created.path, &["branch", "--show-current"]);

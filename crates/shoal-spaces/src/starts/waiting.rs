@@ -104,12 +104,22 @@ impl Spaces {
     /// Refuses an explicit preparation, as `shoal setup` starts one, while
     /// the workspace's own preparation waits for work or disk space, which
     /// starts it once that clears. One that waits for its stopped agent
-    /// waits no longer, once its base space has a branch.
+    /// waits no longer, once its base space has a branch. A worktree the
+    /// space writes without working there has no such wait.
     pub async fn admit_explicit_preparation(&self, spec: &OperationSpec) -> Result<()> {
-        let OperationSpec::Prepare { workspace, .. } = spec else {
+        let OperationSpec::Prepare {
+            workspace,
+            worktree,
+            ..
+        } = spec
+        else {
             return Ok(());
         };
-        let workspace = self.workspace(workspace).await?;
+        let workspace = self.workspace_at(workspace, worktree.as_ref()).await?;
+        self.ensure_held(&workspace, worktree.as_ref())?;
+        if worktree.is_some() {
+            return Ok(());
+        }
         shoal_protocol::target_checks::setup_wait(
             &workspace,
             workspace.preparation_waits.as_ref(),
@@ -208,15 +218,20 @@ impl Spaces {
                 return Ok(None);
             };
             let workspace = SpaceSelector::id(id);
-            let spec = OperationSpec::Prepare { workspace, steps };
+            let spec = OperationSpec::Prepare {
+                workspace,
+                worktree: None,
+                steps,
+            };
             (self.start_operation(daemon, spec, env, &caller).await).map(Some)
         };
         match released.await {
-            Ok(Some(operation)) => self.report_preparation_failure(daemon, id, &operation),
+            Ok(Some(operation)) => self.report_preparation_failure(daemon, (id, None), &operation),
             Ok(None) => {}
             Err(error) => {
                 let message = format!("{error:#}");
-                (self.tell_preparation_failure(&**daemon, id, &Failure::Failed { message })).await;
+                let failure = Failure::Failed { message };
+                (self.tell_preparation_failure(&**daemon, (id, None), &failure)).await;
             }
         }
     }

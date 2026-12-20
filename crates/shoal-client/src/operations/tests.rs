@@ -32,7 +32,10 @@ async fn a_created_workspace_is_prepared_in_an_operation_the_app_follows() {
     assert_eq!(started.workspace.name, "api");
     assert!(!started.reused);
     let worker = fake::take(started.operation.as_deref().unwrap());
-    let OperationSpec::Prepare { workspace, steps } = worker.order.spec.clone() else {
+    let OperationSpec::Prepare {
+        workspace, steps, ..
+    } = worker.order.spec.clone()
+    else {
         panic!("expected a preparation: {:?}", worker.order);
     };
     assert_eq!(workspace, SpaceSelector::id(&started.workspace.id));

@@ -23,6 +23,7 @@ use shoal_refs::BranchName;
 async fn inspect(daemon: &Connector, workspace: &str) -> anyhow::Result<Workspace> {
     let method = WorkspaceMethod::InspectWorkspace {
         workspace: workspace.into(),
+        worktree: None,
     };
     Ok(connection::request::<Inspection>(daemon, method)
         .await?

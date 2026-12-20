@@ -48,6 +48,7 @@ pub(in crate::preparations) async fn prepare_as(
     caller: &Caller,
 ) -> anyhow::Result<String> {
     let spec = OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
         steps,
     };
@@ -256,4 +257,176 @@ async fn a_cancel_is_recorded_for_the_operation_of_a_preparation_alone() {
     let interrupts = manager.spaces.cancel_preparation(&operation).await.unwrap();
     assert_eq!(interrupts, Some(true));
     assert!(recorded(&manager, &workspace).unwrap().record.cancelled);
+}
+
+/// A second workspace with `access`, held, to the worktree of `workspace`.
+async fn reaching(
+    manager: &Fixture,
+    workspace: &Workspace,
+    access: crate::model::Access,
+) -> Workspace {
+    let repository = workspace.repository_id().clone();
+    let other = (manager.create_workspace(&repository, "other".into(), None, None, None))
+        .await
+        .unwrap();
+    let (space, worktree) = (other.id.clone(), workspace.repository.worktree.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            let hold = access == crate::model::Access::Write;
+            crate::accesses::records::grant(tx, &space, &worktree, access, hold);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    other
+}
+
+/// Ask `space` to prepare the worktree of `workspace` with `steps`.
+async fn prepare_reached(
+    manager: &Fixture,
+    space: &Workspace,
+    workspace: &Workspace,
+    steps: Preparation,
+) -> anyhow::Result<String> {
+    let spec = OperationSpec::Prepare {
+        worktree: Some(workspace.repository.worktree.id.clone()),
+        workspace: SpaceSelector::id(&space.id),
+        steps,
+    };
+    (manager.spaces)
+        .start_operation(&manager.daemon(), spec, None, Caller::root())
+        .await
+}
+
+#[tokio::test]
+async fn a_worktree_its_space_writes_is_prepared_by_a_worker_that_names_it() {
+    let manager = Fixture::new().await;
+    let workspace = created(&manager).await;
+    let other = reaching(&manager, &workspace, crate::model::Access::Write).await;
+
+    let operation = prepare_reached(&manager, &other, &workspace, setup())
+        .await
+        .unwrap();
+
+    let worktree = &workspace.repository.worktree.id;
+    let preparing = recorded(&manager, &other).expect("the space records the preparation");
+    assert_eq!(preparing.record.worktree.as_ref(), Some(worktree));
+    let started = worker(&manager, &operation, 1).await;
+    let OperationSpec::Prepare {
+        workspace: space,
+        worktree: named,
+        ..
+    } = &started.order.spec
+    else {
+        panic!("the worker carries out another operation");
+    };
+    assert_eq!(
+        (space, named.as_ref()),
+        (&SpaceSelector::id(&other.id), Some(worktree))
+    );
+    let first = step(&manager, &started, PreparationEvent::Begun).await;
+    assert!(
+        matches!(first, PreparationAction::SetUp { .. }),
+        "{first:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_worktree_its_space_only_reads_is_not_prepared() {
+    let manager = Fixture::new().await;
+    let workspace = created(&manager).await;
+    let other = reaching(&manager, &workspace, crate::model::Access::Read).await;
+
+    let refused = prepare_reached(&manager, &other, &workspace, setup()).await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("does not write worktree"), "{error}");
+    assert!(recorded(&manager, &other).is_none());
+}
+
+#[tokio::test]
+async fn a_worktree_its_space_holds_takes_no_agent() {
+    let manager = Fixture::new().await;
+    let workspace = created(&manager).await;
+    let other = reaching(&manager, &workspace, crate::model::Access::Write).await;
+    let steps = Preparation {
+        pr: Some("https://forge.example/team/repo/pulls/4".parse().unwrap()),
+        ..setup()
+    };
+
+    let refused = prepare_reached(&manager, &other, &workspace, steps).await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("takes no agent or PR"), "{error}");
+    assert!(recorded(&manager, &other).is_none());
+}
+
+#[tokio::test]
+async fn a_chat_s_preparation_of_a_worktree_it_writes_ends_with_that_worktree() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let workspace = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    let (space, worktree) = (chat.id.clone(), workspace.repository.worktree.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            crate::accesses::records::grant(
+                tx,
+                &space,
+                &worktree,
+                crate::model::Access::Write,
+                true,
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let spec = OperationSpec::Prepare {
+        worktree: Some(workspace.repository.worktree.id.clone()),
+        workspace: SpaceSelector::id(&chat.id),
+        steps: setup(),
+    };
+    let operation = (manager.spaces)
+        .start_operation(&manager.daemon(), spec, None, Caller::root())
+        .await
+        .unwrap();
+    let started = worker(&manager, &operation, 1).await;
+    step(&manager, &started, PreparationEvent::Begun).await;
+    let held = manager.spaces.prepares_held_worktree(&operation);
+    let done = PreparationEvent::Done {
+        step: PreparationStep::SetUp,
+        agent: None,
+    };
+
+    let end = step(&manager, &started, done).await;
+
+    assert!(held, "the preparation is of a held worktree");
+    assert!(matches!(end, PreparationAction::End), "{end:?}");
+    started.exit(0);
+    let Ended::Succeeded(outcome) = ended(&manager, &operation).await else {
+        panic!("the preparation failed");
+    };
+    let Outcome::Prepared(prepared) = *outcome else {
+        panic!("the operation ended with another outcome");
+    };
+    let prepared = &prepared.workspace;
+    assert_eq!(
+        (&prepared.id, &prepared.repository.worktree.id),
+        (&chat.id, &workspace.repository.worktree.id)
+    );
+    assert!(!manager.spaces.prepares_held_worktree(&operation));
+}
+
+#[tokio::test]
+async fn a_preparation_naming_the_worktree_its_space_works_in_is_refused() {
+    let manager = Fixture::new().await;
+    let workspace = created(&manager).await;
+
+    let refused = prepare_reached(&manager, &workspace, &workspace, setup()).await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("without naming a worktree"), "{error}");
+    assert!(recorded(&manager, &workspace).is_none());
 }

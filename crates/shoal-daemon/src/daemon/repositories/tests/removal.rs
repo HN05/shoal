@@ -98,7 +98,7 @@ async fn removal_takes_a_workspace_its_preparation_has_yet_to_create() {
     assert!(
         manager
             .spaces
-            .create_pending_worktree(&*manager, &selector)
+            .create_pending_worktree(&*manager, &selector, None)
             .await
             .is_err()
     );

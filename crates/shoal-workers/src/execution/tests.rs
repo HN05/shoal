@@ -68,7 +68,7 @@ async fn setup_answered(mut response: Response) -> Result<i32> {
         response.id = request.id;
         protocol::write(&mut stream, &response).await.unwrap();
     });
-    let result = setup(wrapper.caller(), "worker".into()).await;
+    let result = setup(wrapper.caller(), "worker".into(), None).await;
     daemon.await?;
     result
 }

@@ -50,6 +50,7 @@ async fn a_scope_reads_a_space_outside_its_subtree_as_read_any_space_allows() {
     let inspect = || {
         WorkspaceMethod::InspectWorkspace {
             workspace: target(),
+            worktree: None,
         }
         .into()
     };

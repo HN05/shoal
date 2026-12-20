@@ -87,7 +87,10 @@ pub(in crate::daemon) async fn report(
     let (id, attempt) = worker_id(id)?;
     let entry = operation(manager, id, caller).await?;
     let supervised = entry.worker_report(attempt, &report)?;
-    if matches!(report, Report::Step(Step::PostSetupEnded)) {
+    // A held worktree's setup lets none of its space's own waits go.
+    if matches!(report, Report::Step(Step::PostSetupEnded))
+        && !manager.spaces.prepares_held_worktree(id)
+    {
         (manager.agents)
             .release_setup_waits(manager, &entry.workspace)
             .await?;

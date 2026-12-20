@@ -381,6 +381,7 @@ fn follow_until_the_hook_waits(fixture: &Fixture, workspace: &str) {
     use shoal_protocol::space_names::SpaceSelector;
     let app = fixture.connector();
     let hook_only = OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.into()),
         steps: Preparation {
             post_setup: true,

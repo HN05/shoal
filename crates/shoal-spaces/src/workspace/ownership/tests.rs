@@ -158,7 +158,7 @@ async fn a_retried_creation_records_the_admin_directory_a_cut_short_one_left() -
     let selector = SpaceSelector::id(&workspace.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await?;
     assert_eq!(created.state, WorkspaceState::Ready);
     let admin_dir = git::git_dir(&created.path).await?;
@@ -215,7 +215,7 @@ async fn a_retried_creation_adds_again_what_a_cut_short_add_left() -> Result<()>
     let selector = SpaceSelector::id(&workspace.id);
     let refused = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await;
     assert!(refused.is_err(), "{refused:?}");
     assert!(workspace.path.join("edited").exists());
@@ -230,7 +230,7 @@ async fn a_retried_creation_adds_again_what_a_cut_short_add_left() -> Result<()>
     }
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await?;
     assert_eq!(created.state, WorkspaceState::Ready);
     assert!(!created.path.join("edited").exists());

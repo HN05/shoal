@@ -230,10 +230,13 @@ pub(super) async fn handle(
                 .refresh_workspace(&**manager, &workspace, caller)
                 .await?,
         ),
-        WorkspaceMethod::InspectWorkspace { workspace } => {
+        WorkspaceMethod::InspectWorkspace {
+            workspace,
+            worktree,
+        } => {
             let mut inspection = manager
                 .spaces
-                .inspect_workspace(&**manager, &workspace)
+                .inspect_workspace_at(&**manager, &workspace, worktree.as_ref())
                 .await?;
             inspection.machine = super::forwarded::answering_machine(manager, scope).await?;
             Body::Inspection(inspection)
@@ -251,16 +254,23 @@ pub(super) async fn handle(
                 .await?;
             Body::Ok
         }
-        WorkspaceMethod::CreatePendingWorktree { workspace } => Body::Workspace(
+        WorkspaceMethod::CreatePendingWorktree {
+            workspace,
+            worktree,
+        } => Body::Workspace(
             manager
                 .spaces
-                .create_pending_worktree(&**manager, &workspace)
+                .create_pending_worktree(&**manager, &workspace, worktree.as_ref())
                 .await?,
         ),
-        WorkspaceMethod::WorkspaceHook { workspace, kind } => Body::Hook(
+        WorkspaceMethod::WorkspaceHook {
+            workspace,
+            worktree,
+            kind,
+        } => Body::Hook(
             manager
                 .spaces
-                .selected_workspace_hook(&**manager, &workspace, kind)
+                .selected_workspace_hook(&**manager, &workspace, worktree.as_ref(), kind)
                 .await?,
         ),
     }))
@@ -286,6 +296,17 @@ impl Checked for WorkspaceMethod {
                 None => TargetCheck::ReadyWorkspace,
                 Some(_) => TargetCheck::Workspace,
             }),
+            // A worktree the space writes need not be the one it works in;
+            // the request checks the space's access to it.
+            Self::InspectWorkspace {
+                worktree: Some(_), ..
+            }
+            | Self::CreatePendingWorktree {
+                worktree: Some(_), ..
+            }
+            | Self::WorkspaceHook {
+                worktree: Some(_), ..
+            } => Some(TargetCheck::Space),
             Self::InspectWorkspace { .. }
             | Self::VerifyWorkspace { .. }
             | Self::KeepAgentEnvironment { .. }
@@ -353,13 +374,13 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::CreateChild {
                 parent: workspace, ..
             }
-            | WorkspaceMethod::InspectWorkspace { workspace }
+            | WorkspaceMethod::InspectWorkspace { workspace, .. }
             | WorkspaceMethod::VerifyWorkspace { workspace, .. }
             | WorkspaceMethod::FastForwardWorkspace { workspace, .. }
             | WorkspaceMethod::RevertMerge { workspace, .. }
             | WorkspaceMethod::RefreshWorkspace { workspace }
             | WorkspaceMethod::WorkspaceHook { workspace, .. }
-            | WorkspaceMethod::CreatePendingWorktree { workspace }
+            | WorkspaceMethod::CreatePendingWorktree { workspace, .. }
             | WorkspaceMethod::KeepAgentEnvironment { workspace, .. } => Some(workspace),
             // The inbox lists them with the user's notifications.
             WorkspaceMethod::UntrackedWorktrees => {

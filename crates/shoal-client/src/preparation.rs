@@ -235,6 +235,7 @@ pub async fn prepare<'d, D: Daemon>(
 ) -> Result<Preparing<'d, D>> {
     let spec = OperationSpec::Prepare {
         workspace: SpaceSelector::id(&workspace.id),
+        worktree: None,
         steps,
     };
     let operation = crate::operations::start(daemon, spec, Some(env)).await?;

@@ -86,7 +86,7 @@ async fn a_creation_that_fails_after_its_branch_stays_retryable() {
     let selector = SpaceSelector::id(&workspace.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(!created.checkout.is_pending());
@@ -129,14 +129,14 @@ async fn a_failed_outside_copy_is_retried_from_its_source() {
     fs::rename(&source, &moved).unwrap();
     let gone = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap_err();
     assert!(format!("{gone:#}").contains("is gone"), "{gone:#}");
     fs::rename(&moved, &source).unwrap();
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert_eq!(created.state, WorkspaceState::Ready);
@@ -180,7 +180,7 @@ async fn a_retried_outside_copy_keeps_what_the_earlier_try_left() {
     let selector = SpaceSelector::id(&workspace.id);
     manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     let checkpoints = manager
@@ -229,14 +229,14 @@ async fn a_retried_copy_refuses_the_branch_an_earlier_try_made_where_the_source_
     let selector = SpaceSelector::id(&workspace.id);
     let refused = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap_err();
     assert!(format!("{refused:#}").contains(&branch), "{refused:#}");
     git(&path, &["branch", "-D", &branch]);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     let head = git(&created.path, &["rev-parse", "HEAD"]);
@@ -279,7 +279,7 @@ async fn a_retried_outside_copy_refuses_a_source_that_moved_past_its_worktree() 
     let selector = SpaceSelector::id(&workspace.id);
     let refused = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await;
     assert!(refused.is_err(), "{refused:?}");
     assert!(!workspace.path.join("later").exists());

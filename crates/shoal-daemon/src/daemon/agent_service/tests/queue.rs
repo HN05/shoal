@@ -931,6 +931,7 @@ async fn retry_setup(manager: &Arc<Manager>, workspace: &Workspace) -> String {
         .await
         .unwrap();
     let spec = OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
         steps: Preparation {
             setup: true,

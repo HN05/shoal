@@ -95,6 +95,10 @@ pub enum WorkspaceMethod {
     },
     InspectWorkspace {
         workspace: SpaceSelector,
+        /// A worktree `workspace` writes, which it acts in in place of the
+        /// one it works in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
     },
     CopyOrigin {
         source: CopySource,
@@ -136,9 +140,17 @@ pub enum WorkspaceMethod {
     /// preparation does first, answering with the workspace it leaves.
     CreatePendingWorktree {
         workspace: SpaceSelector,
+        /// A worktree `workspace` writes, which it acts in in place of the
+        /// one it works in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
     },
     WorkspaceHook {
         workspace: SpaceSelector,
+        /// A worktree `workspace` writes, which it acts in in place of the
+        /// one it works in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
         kind: HookKind,
     },
 }
@@ -292,7 +304,7 @@ impl WorkspaceMethod {
             | Self::CreateBranch { workspace, .. }
             | Self::SetBaseWorkspace { workspace, .. }
             | Self::CheckBaseWorkspace { workspace, .. }
-            | Self::InspectWorkspace { workspace }
+            | Self::InspectWorkspace { workspace, .. }
             | Self::CopyOrigin {
                 source: CopySource { workspace, .. },
             }
@@ -301,7 +313,7 @@ impl WorkspaceMethod {
             | Self::RevertMerge { workspace, .. }
             | Self::RefreshWorkspace { workspace }
             | Self::KeepAgentEnvironment { workspace, .. }
-            | Self::CreatePendingWorktree { workspace }
+            | Self::CreatePendingWorktree { workspace, .. }
             | Self::WorkspaceHook { workspace, .. } => Some(Target::Space(workspace)),
             // A creation names the space it goes below, which a start below
             // another machine's space takes where the caller runs.

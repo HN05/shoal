@@ -187,6 +187,20 @@ impl Spaces {
         self.workspace_in(id, worktree).await
     }
 
+    /// The workspace `selector` names, or, when given, `worktree` as that
+    /// space reaches it through its write access.
+    pub async fn workspace_at(
+        &self,
+        selector: &SpaceSelector,
+        worktree: Option<&shoal_ids::worktree_ids::WorktreeId>,
+    ) -> Result<Workspace> {
+        let Some(worktree) = worktree else {
+            return self.workspace(selector).await;
+        };
+        let space = self.space(selector).await?;
+        self.written_workspace(&space.id, worktree).await
+    }
+
     /// `workspace` read again: its worktree as its space acts there.
     pub async fn reread(&self, workspace: &Workspace) -> Result<Workspace> {
         self.workspace_in(&workspace.id, &workspace.repository.worktree.id)

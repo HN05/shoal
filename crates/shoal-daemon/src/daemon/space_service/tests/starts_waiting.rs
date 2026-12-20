@@ -151,7 +151,7 @@ async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_b
     let selector = SpaceSelector::id(&ui.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(!created.path.join("api").exists());
@@ -165,12 +165,32 @@ async fn a_stopped_waiting_start_waits_for_its_agent_until_prepared_explicitly()
     let blocker = Blocker::Space(api.id.to_string());
     let ui = *start(&manager, &repo, "ui", vec![blocker]).await.workspace;
     let prepare = crate::protocol::operations::OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&ui.id),
         steps: Default::default(),
     };
     // While it waits for work, only that work starts it.
     let refused = manager.spaces.admit_explicit_preparation(&prepare).await;
     assert!(refused.is_err(), "{refused:?}");
+    // A worktree it writes without working there has no such wait.
+    let (space, held) = (ui.id.clone(), api.repository.worktree.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            let write = crate::model::Access::Write;
+            shoal_spaces::accesses::records::grant(tx, &space, &held, write, true);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let held = crate::protocol::operations::OperationSpec::Prepare {
+        worktree: Some(api.repository.worktree.id.clone()),
+        workspace: SpaceSelector::id(&ui.id),
+        steps: Default::default(),
+    };
+    (manager.spaces)
+        .admit_explicit_preparation(&held)
+        .await
+        .unwrap();
 
     // Its stop cancels the agent waiting there and keeps the workspace.
     let selector = SpaceSelector::id(&ui.id);
@@ -567,7 +587,7 @@ async fn a_blocked_copy_takes_its_source_as_it_is_once_its_blockers_clear() {
     let selector = SpaceSelector::id(&copy.id);
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     assert!(created.path.join("later").exists());
@@ -658,7 +678,7 @@ async fn a_start_on_a_base_space_waits_for_its_branch_then_stacks_on_it() {
     assert!(manager.operations.runs_in(&api.id));
     assert!(!manager.operations.runs_in(&ui.id));
     let api = (manager.spaces)
-        .create_pending_worktree(&*manager, &SpaceSelector::id(&api.id))
+        .create_pending_worktree(&*manager, &SpaceSelector::id(&api.id), None)
         .await
         .unwrap();
     std::fs::write(api.path.join("api"), "api\n").unwrap();
@@ -671,7 +691,7 @@ async fn a_start_on_a_base_space_waits_for_its_branch_then_stacks_on_it() {
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
     let created = (manager.spaces)
-        .create_pending_worktree(&*manager, &SpaceSelector::id(&ui.id))
+        .create_pending_worktree(&*manager, &SpaceSelector::id(&ui.id), None)
         .await
         .unwrap();
     assert!(created.path.join("api").exists());
@@ -704,7 +724,7 @@ async fn a_start_whose_base_space_is_removed_first_fails_its_creation() {
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
     let failed = (manager.spaces)
-        .create_pending_worktree(&*manager, &SpaceSelector::id(&ui.id))
+        .create_pending_worktree(&*manager, &SpaceSelector::id(&ui.id), None)
         .await
         .unwrap_err();
     assert!(format!("{failed:#}").contains("was removed"), "{failed:#}");
@@ -727,6 +747,7 @@ async fn a_stopped_start_on_a_base_space_without_a_branch_keeps_waiting_through_
         Some(PreparationWait::Stopped)
     );
     let prepare = crate::protocol::operations::OperationSpec::Prepare {
+        worktree: None,
         workspace: selector,
         steps: Default::default(),
     };

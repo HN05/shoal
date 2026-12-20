@@ -18,19 +18,23 @@ use crate::{
     queued_launches,
     state::WorkspaceState,
 };
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Carry out the preparation of `workspace` a step at a time, as the
-/// daemon answers, until the daemon ends it.
+/// daemon answers, until the daemon ends it. It prepares `worktree` when
+/// the space prepares a worktree it writes in place of its own.
 pub(super) async fn prepare(
     caller: Caller<'_>,
     workspace: SpaceSelector,
+    worktree: Option<WorktreeId>,
     reporter: &Reporter<'_>,
 ) -> Result<()> {
     let worker = Worker {
         caller,
         reporter,
         workspace,
+        worktree,
     };
     let mut event = PreparationEvent::Begun;
     loop {
@@ -57,6 +61,7 @@ struct Worker<'a> {
     caller: Caller<'a>,
     reporter: &'a Reporter<'a>,
     workspace: SpaceSelector,
+    worktree: Option<WorktreeId>,
 }
 
 impl Worker<'_> {
@@ -79,7 +84,8 @@ impl Worker<'_> {
     }
 
     async fn inspect(&self) -> Result<Workspace> {
-        let inspecting = crate::client::workspaces::inspect(self.workspace.clone());
+        let inspecting =
+            crate::client::workspaces::inspect_in(self.workspace.clone(), self.worktree.clone());
         Ok(inspecting.send(self.caller.paths).await?.workspace)
     }
 
@@ -88,7 +94,7 @@ impl Worker<'_> {
         self.reporter.step(Step::WorktreeStarted).await?;
         let workspace = self.inspect().await?;
         if workspace.checkout.is_pending() {
-            create_worktree(self.caller.paths, &workspace).await?;
+            create_worktree(self.caller.paths, &workspace, self.worktree.clone()).await?;
         }
         Ok(())
     }
@@ -96,7 +102,7 @@ impl Worker<'_> {
     async fn set_up(&self, for_agent: bool) -> Result<()> {
         self.reporter.step(Step::SetupStarted).await?;
         let workspace = self.inspect().await?;
-        set_up(self.caller, &workspace, for_agent).await?;
+        set_up(self.caller, &workspace, self.worktree.clone(), for_agent).await?;
         self.reporter.step(Step::Ready).await
     }
 
@@ -116,7 +122,8 @@ impl Worker<'_> {
         let workspace = self.inspect().await?;
         if !workspace.setup_skipped {
             self.reporter.step(Step::PostSetupStarted).await?;
-            let ran = run_post_setup_hook(self.caller, &workspace, self.reporter).await;
+            let hooked = (&workspace, self.worktree.clone());
+            let ran = run_post_setup_hook(self.caller, hooked, self.reporter).await;
             ran.map_err(|error| {
                 Failed(Failure::HookFailed {
                     message: format!("{error:#}"),
@@ -143,19 +150,36 @@ impl Worker<'_> {
 
 /// Create the worktree `workspace` has yet to get, failing as the operation
 /// reports it.
-async fn create_worktree(paths: &CommandPaths, workspace: &Workspace) -> Result<Workspace> {
+async fn create_worktree(
+    paths: &CommandPaths,
+    workspace: &Workspace,
+    worktree: Option<WorktreeId>,
+) -> Result<Workspace> {
     let selector = SpaceSelector::id(&workspace.id);
-    (crate::client::workspaces::create_pending_worktree(paths, selector).await).map_err(|error| {
+    let creating = crate::client::workspaces::create_pending_worktree(paths, selector, worktree);
+    (creating.await).map_err(|error| {
         let message = format!("{error:#}");
         Failed(Failure::WorktreeFailed { message }).into()
     })
 }
 
-/// Run the setup command, then start the containers that start with setup,
-/// for the agent that starts in the workspace when `for_agent`.
-async fn set_up(caller: Caller<'_>, workspace: &Workspace, for_agent: bool) -> Result<Workspace> {
+/// Run the setup command, in `worktree` when the space sets up a worktree
+/// it writes in place of its own, then start the containers that start with
+/// setup, for the agent that starts in the workspace when `for_agent`. A
+/// space's containers run in the worktree it works in, so none start for
+/// another.
+async fn set_up(
+    caller: Caller<'_>,
+    workspace: &Workspace,
+    worktree: Option<WorktreeId>,
+    for_agent: bool,
+) -> Result<Workspace> {
     let paths = caller.paths;
-    let workspace = run_setup(caller, workspace).await?;
+    let reached = worktree.is_some();
+    let workspace = run_setup(caller, workspace, worktree).await?;
+    if reached {
+        return Ok(workspace);
+    }
     let selector = SpaceSelector::id(&workspace.id);
     if let Err(error) = crate::client::leases::set_up_containers(paths, selector, for_agent).await {
         let message = format!("{error:#}");
@@ -166,9 +190,14 @@ async fn set_up(caller: Caller<'_>, workspace: &Workspace, for_agent: bool) -> R
 
 /// Run the setup command as a tracked execution; a setup whose processes
 /// Shoal could not verify, or that never started, keeps its own error.
-async fn run_setup(caller: Caller<'_>, workspace: &Workspace) -> Result<Workspace> {
+async fn run_setup(
+    caller: Caller<'_>,
+    workspace: &Workspace,
+    worktree: Option<WorktreeId>,
+) -> Result<Workspace> {
     let paths = caller.paths;
-    let failure = match execution::setup(caller, SpaceSelector::Id(workspace.id.clone())).await {
+    let selector = SpaceSelector::Id(workspace.id.clone());
+    let failure = match execution::setup(caller, selector, worktree.clone()).await {
         Ok(0) => None,
         Ok(code) => Some(format!("setup command exited with status {code}")),
         Err(error) if error.is::<execution::SetupVerificationFailure>() => return Err(error),
@@ -183,10 +212,11 @@ async fn run_setup(caller: Caller<'_>, workspace: &Workspace) -> Result<Workspac
     if let Some(message) = failure {
         return Err(Failed(Failure::SetupFailed { message }).into());
     }
-    let workspace = crate::client::workspaces::inspect(SpaceSelector::id(&workspace.id))
-        .send(paths)
-        .await?
-        .workspace;
+    let workspace =
+        crate::client::workspaces::inspect_in(SpaceSelector::id(&workspace.id), worktree)
+            .send(paths)
+            .await?
+            .workspace;
     ensure!(
         workspace.state == WorkspaceState::Ready,
         "workspace setup did not complete"
@@ -198,16 +228,13 @@ async fn run_setup(caller: Caller<'_>, workspace: &Workspace) -> Result<Workspac
 /// cancelled.
 async fn run_post_setup_hook(
     caller: Caller<'_>,
-    workspace: &Workspace,
+    (workspace, worktree): (&Workspace, Option<WorktreeId>),
     reporter: &Reporter<'_>,
 ) -> Result<()> {
     let paths = caller.paths;
-    let command = crate::client::workspaces::hook(
-        paths,
-        SpaceSelector::id(&workspace.id),
-        HookKind::PostSetup,
-    )
-    .await?;
+    let selector = SpaceSelector::id(&workspace.id);
+    let kind = HookKind::PostSetup;
+    let command = crate::client::workspaces::hook(paths, selector, worktree, kind).await?;
     if let Some(command) = command {
         let space = crate::model::Space::from(workspace.clone());
         let configured_env = crate::settings::configured_environment(paths, &space).await?;

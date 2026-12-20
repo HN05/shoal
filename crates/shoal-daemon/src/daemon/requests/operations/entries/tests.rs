@@ -47,6 +47,7 @@ fn unmerge(workspace: &Workspace) -> OperationSpec {
 
 fn setup(workspace: &Workspace) -> OperationSpec {
     OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
         steps: Preparation {
             setup: true,

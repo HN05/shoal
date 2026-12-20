@@ -139,6 +139,7 @@ fn an_unmerge_and_a_preparation_start_on_their_workspace_s_machine_without_the_c
         workspace: space.clone(),
     };
     let prepare = OperationSpec::Prepare {
+        worktree: None,
         workspace: space.clone(),
         steps: Preparation::default(),
     };

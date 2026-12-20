@@ -746,6 +746,7 @@ async fn record_preparation(
 ) -> (String, crate::daemon::operations::fake::Fake) {
     use crate::protocol::operations::{OperationSpec, Preparation};
     let spec = OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
         steps: Preparation {
             post_setup: true,

@@ -885,7 +885,7 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
     );
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     let kept = fs::read_to_string(created.path.join("unsaved")).unwrap();
@@ -1712,7 +1712,7 @@ async fn a_retried_disposable_restore_takes_the_branch_its_first_try_made() {
 
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
 

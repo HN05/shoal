@@ -53,8 +53,11 @@ pub(super) enum Mode {
     /// A command publishing for the workspace under its agent account, with
     /// output on stderr so stdout stays for the caller's result.
     Publish,
-    /// The repository's configured setup command.
-    Setup,
+    /// The repository's configured setup command, in `worktree` when its
+    /// space sets up a worktree it writes in place of its own.
+    Setup {
+        worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
+    },
     /// A demo, restarted whenever its command exits until it is stopped.
     Demo {
         launch: Box<shoal_protocol::demos::Launch>,
@@ -88,7 +91,7 @@ impl Mode {
             | Self::Demo { .. } => ExecutionKind::Command,
             Self::Merge { .. } => ExecutionKind::Merge,
             Self::Unmerge { .. } => ExecutionKind::Unmerge,
-            Self::Setup => ExecutionKind::Setup,
+            Self::Setup { .. } => ExecutionKind::Setup,
         }
     }
 
@@ -99,7 +102,15 @@ impl Mode {
     }
 
     pub(super) fn is_setup(&self) -> bool {
-        matches!(self, Mode::Setup)
+        matches!(self, Mode::Setup { .. })
+    }
+
+    /// The worktree it runs in, in place of the one its space works in.
+    pub(super) fn worktree(&self) -> Option<&shoal_ids::worktree_ids::WorktreeId> {
+        match self {
+            Mode::Setup { worktree } => worktree.as_ref(),
+            _ => None,
+        }
     }
 
     /// Commands keep running across a daemon restart; setup, merge and
@@ -162,7 +173,7 @@ impl Mode {
             | Self::Admitted { .. }
             | Self::Detached { job: false, .. }
             | Self::Recovery { .. }
-            | Self::Setup => OwnPushGate::WhenScoped,
+            | Self::Setup { .. } => OwnPushGate::WhenScoped,
             Self::Publish | Self::Merge { .. } | Self::Unmerge { .. } => OwnPushGate::Never,
         }
     }

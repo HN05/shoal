@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::protocol::operations::Failure;
 use shoal_protocol::state::SpaceOperationKind;
@@ -52,6 +53,10 @@ pub struct PreparationRecord {
     /// The environment its worker runs in; the daemon's without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) env: Option<BTreeMap<String, String>>,
+    /// A worktree its space writes, which it prepares in place of the one
+    /// the space works in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) worktree: Option<WorktreeId>,
     /// The space in whose scope it runs; the user's without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) scope_space_id: Option<SpaceId>,

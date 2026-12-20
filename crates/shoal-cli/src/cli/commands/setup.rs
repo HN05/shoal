@@ -91,6 +91,7 @@ pub(super) fn setting_up(skip: bool) -> Acting {
 fn preparing(steps: Preparation) -> Acting {
     Acting::request(move |workspace| {
         let spec = OperationSpec::Prepare {
+            worktree: None,
             workspace,
             steps: steps.clone(),
         };

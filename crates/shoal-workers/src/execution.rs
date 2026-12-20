@@ -285,14 +285,20 @@ pub async fn unmerge(caller: Caller<'_>, workspace: SpaceSelector, result: PathB
 /// What an unmerge worker writes: what it undid, or why it could not.
 pub type UnmergeResult = std::result::Result<crate::model::Unmerged, String>;
 
-/// Run the workspace's setup command. An error from before it ran, as when
-/// the daemon refused it or did not register it, carries [`SetupNotStarted`]
-/// as its context.
-pub async fn setup(caller: Caller<'_>, workspace: SpaceSelector) -> Result<i32> {
-    let launch = launch::prepare_tracked_launch(caller, workspace, vec![], &Mode::Setup, None)
+/// Run the workspace's setup command, in `worktree` when the space sets up
+/// a worktree it writes in place of its own. An error from before it ran, as
+/// when the daemon refused it or did not register it, carries
+/// [`SetupNotStarted`] as its context.
+pub async fn setup(
+    caller: Caller<'_>,
+    workspace: SpaceSelector,
+    worktree: Option<shoal_ids::worktree_ids::WorktreeId>,
+) -> Result<i32> {
+    let mode = Mode::Setup { worktree };
+    let launch = launch::prepare_tracked_launch(caller, workspace, vec![], &mode, None)
         .await
         .context(SetupNotStarted)?;
-    launch.run_to_end(caller, &Mode::Setup).await
+    launch.run_to_end(caller, &mode).await
 }
 
 /// The context of an error that kept setup from starting.

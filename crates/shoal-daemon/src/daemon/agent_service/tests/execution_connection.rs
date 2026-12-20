@@ -653,6 +653,7 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
 
     // The setup of an operation the exit waits for still registers.
     let spec = crate::protocol::operations::OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
         steps: Default::default(),
     };

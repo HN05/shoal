@@ -51,6 +51,7 @@ impl SetUp {
             None => {
                 let spec = OperationSpec::Prepare {
                     workspace: SpaceSelector::id(&self.workspace.id),
+                    worktree: None,
                     steps: Preparation {
                         post_setup: true,
                         agent,
@@ -73,6 +74,7 @@ pub async fn run_post_setup(
 ) -> Result<()> {
     let spec = OperationSpec::Prepare {
         workspace: SpaceSelector::id(&workspace.id),
+        worktree: None,
         steps: Preparation {
             post_setup: true,
             ..Default::default()

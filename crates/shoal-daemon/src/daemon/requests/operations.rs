@@ -279,6 +279,11 @@ pub(super) async fn handle(
 /// waits for while another lifecycle operation passes.
 fn operation_check(spec: &OperationSpec) -> Option<TargetCheck> {
     match spec {
+        // A worktree the space writes need not be the one it works in; the
+        // request checks the space's access to it.
+        OperationSpec::Prepare {
+            worktree: Some(_), ..
+        } => Some(TargetCheck::Space),
         // One that only runs the post-setup hook starts no setup there.
         OperationSpec::Prepare { steps, .. } => Some(match steps.setup {
             true => TargetCheck::SetupWorkspace,
@@ -469,3 +474,6 @@ impl Follower {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

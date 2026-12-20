@@ -698,7 +698,7 @@ async fn open_execution(
     let wrapper = this_wrapper()?;
     let method = ExecutionMethod::Execute {
         space: workspace,
-        worktree: None,
+        worktree: mode.worktree().cloned(),
         wrapper: wrapper.clone(),
         kind: mode.kind(),
         queue_entry,

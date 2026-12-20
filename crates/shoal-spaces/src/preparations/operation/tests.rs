@@ -237,6 +237,7 @@ fn a_request_follows_the_operation_of_a_preparation_that_covers_it() {
     let asked = Asked {
         steps: &setup,
         asker: None,
+        worktree: None,
     };
     let followed = covering_operation(&tx.state(), &running.workspace, asked).unwrap();
     assert_eq!(followed.as_deref(), Some("operation"));

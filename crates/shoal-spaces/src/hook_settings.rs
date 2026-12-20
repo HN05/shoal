@@ -20,9 +20,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        worktree: Option<&shoal_ids::worktree_ids::WorktreeId>,
         kind: HookKind,
     ) -> Result<Option<PathBuf>> {
-        let workspace = self.workspace(selector).await?;
+        let workspace = self.workspace_at(selector, worktree).await?;
         self.workspace_hook(daemon, &workspace, kind).await
     }
 

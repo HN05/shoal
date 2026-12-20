@@ -375,7 +375,7 @@ async fn inspect(
         let mut stream = BufReader::new(stream);
         let request: Request = protocol::read(&mut stream).await.unwrap();
         assert!(
-            matches!(request.method, Method::Operation(Operation::Workspace(WorkspaceMethod::InspectWorkspace { workspace })) if workspace == "workspace")
+            matches!(request.method, Method::Operation(Operation::Workspace(WorkspaceMethod::InspectWorkspace { workspace, .. })) if workspace == "workspace")
         );
         let mut workspace = Workspace::new_record(
             "repo".into(),

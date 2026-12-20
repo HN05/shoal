@@ -104,8 +104,12 @@ async fn work(
     reporter: &Reporter<'_>,
 ) -> Result<Option<Outcome>> {
     let outcome = match spec {
-        OperationSpec::Prepare { workspace, .. } => {
-            prepare::prepare(caller, workspace, reporter).await?;
+        OperationSpec::Prepare {
+            workspace,
+            worktree,
+            ..
+        } => {
+            prepare::prepare(caller, workspace, worktree, reporter).await?;
             return Ok(None);
         }
         OperationSpec::OpenPull { opening } => {

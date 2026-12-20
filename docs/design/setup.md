@@ -27,6 +27,17 @@ Another execution in the same worktree refuses a setup. A workspace stays
 belongs in a hook or a demo, as
 [Proof that processes ended](daemon.md#proof-that-processes-ended) says.
 
+### Setup in a worktree the space holds
+
+A space may prepare a worktree it writes in place of the one it works in.
+Setup belongs to the worktree, so the preparation creates the worktree, runs
+its setup and post-setup hook, and records the setup execution as the space's,
+in that worktree. A space that only reads the worktree may not prepare it. A
+preparation of the worktree the space works in names no worktree, so one that
+names it is refused and only one form passes the request's checks. Such a
+preparation takes no agent or PR step, and its setup starts no containers,
+since a space's containers run in the worktree its agent works in.
+
 ### The copy of ignored files
 
 Setup starts by copying the repository checkout's ignored files. Local files,

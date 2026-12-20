@@ -2,6 +2,7 @@ use anyhow::{Context, Result, bail, ensure};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_daemon_base::operations::supervision::{Binding, worker_id};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::protocol::operations::Failure;
 use shoal_protocol::protocol::operations::preparation::{PreparationAction, PreparationEvent};
@@ -62,6 +63,8 @@ enum Applied {
 pub(super) struct Reported {
     pub(super) binding: Binding,
     pub(super) workspace: SpaceId,
+    /// The worktree its space writes that it prepares, if not its own.
+    pub(super) worktree: Option<WorktreeId>,
     pub(super) reply: Reply,
 }
 
@@ -118,18 +121,28 @@ pub(super) fn of_workspace(state: &State, workspace: &SpaceId) -> Result<Vec<Pre
 }
 
 /// A request for the steps `steps` from an execution of the kind `asker`,
-/// if it comes from one.
+/// if it comes from one, in the worktree `worktree` the workspace's space
+/// writes, else in the one it works in.
 #[derive(Clone, Copy)]
 pub(super) struct Asked<'a> {
     pub(super) steps: &'a StoredSteps,
     pub(super) asker: Option<ExecutionKind>,
+    pub(super) worktree: Option<&'a WorktreeId>,
 }
 
-/// The preparations of `workspace` that still do everything `asked` wants.
+/// The preparations of `workspace` that still do everything `asked` wants,
+/// in the worktree it asks for.
 fn covering(state: &State, workspace: &SpaceId, asked: Asked<'_>) -> Result<Vec<Preparing>> {
-    let Asked { steps, asker } = asked;
+    let Asked {
+        steps,
+        asker,
+        worktree,
+    } = asked;
     let mut recorded = of_workspace(state, workspace)?;
-    recorded.retain(|running| decide::covers(running.state, &running.record.steps, steps, asker));
+    recorded.retain(|running| {
+        running.record.worktree.as_ref() == worktree
+            && decide::covers(running.state, &running.record.steps, steps, asker)
+    });
     Ok(recorded)
 }
 
@@ -151,7 +164,7 @@ pub(super) fn covering_operation(
 }
 
 /// The preparation that callers follow as the operation `operation`.
-fn of_operation(state: &State, operation: &str) -> Result<Option<Preparing>> {
+pub(super) fn of_operation(state: &State, operation: &str) -> Result<Option<Preparing>> {
     for preparing in all(state)? {
         if preparing.operation()? == Some(operation) {
             return Ok(Some(preparing));
@@ -172,8 +185,12 @@ pub(super) fn begin(
     (asker, agent_taken): (Option<ExecutionKind>, bool),
     claim: ClaimId,
 ) -> Result<Preparing> {
-    let steps = &record.steps;
-    let cut_off = (covering(&tx.state(), workspace, Asked { steps, asker })?.into_iter())
+    let asked = Asked {
+        steps: &record.steps,
+        asker,
+        worktree: record.worktree.as_ref(),
+    };
+    let cut_off = (covering(&tx.state(), workspace, asked)?.into_iter())
         .filter(|recorded| recorded.claim.is_none());
     for cut_off in cut_off {
         if let Some(Restarted::Resumed(resumed)) = restart(tx, cut_off.id, claim, agent_taken)? {
@@ -293,6 +310,7 @@ pub(super) fn report(tx: &Write<'_>, worker: &str, event: &PreparationEvent) -> 
             worker: worker.to_owned(),
         },
         workspace: preparing.workspace,
+        worktree: preparing.record.worktree,
         reply,
     })
 }
@@ -340,16 +358,20 @@ pub(super) fn forget(tx: &Write<'_>, id: OperationId) {
 /// Decide what `event` changes of `preparing`, record it, and return the
 /// decision with what it left.
 fn change(tx: &Write<'_>, preparing: &Preparing, event: &Event<'_>) -> Result<(Decision, Applied)> {
-    let facts = facts(&tx.state(), &preparing.workspace)?;
+    let facts = facts(&tx.state(), preparing)?;
     let decision = decide::decide(preparing.state, &preparing.record, event, facts)?;
     let applied = apply(tx, preparing, decision.clone())?;
     Ok((decision, applied))
 }
 
-/// What the record of the workspace `workspace` says to a decision; none
-/// once the space is no workspace.
-fn facts(state: &State, workspace: &SpaceId) -> Result<Option<Facts>> {
-    let recorded = shoal_store::spaces::find_workspace(state, workspace)?;
+/// What the record of the worktree `preparing` prepares says to a decision;
+/// none once the worktree, or the space that reaches it, is gone.
+fn facts(state: &State, preparing: &Preparing) -> Result<Option<Facts>> {
+    let space = &preparing.workspace;
+    let recorded = match &preparing.record.worktree {
+        Some(worktree) => shoal_store::spaces::find_workspace_in(state, space, worktree)?,
+        None => shoal_store::spaces::find_workspace(state, space)?,
+    };
     Ok(recorded.map(|recorded| Facts {
         pending: recorded.checkout.is_pending(),
         ready: recorded.state == WorkspaceState::Ready,

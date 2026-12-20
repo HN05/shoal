@@ -104,7 +104,7 @@ impl Fixture {
         let failed = self
             .manager
             .spaces
-            .create_pending_worktree(&*self.manager, &selector)
+            .create_pending_worktree(&*self.manager, &selector, None)
             .await;
         assert!(failed.is_err(), "{failed:?}");
         let copy = self.manager.spaces.workspace_by_id(&copy.id).await.unwrap();
@@ -194,7 +194,7 @@ async fn a_retried_copy_takes_its_sources_files_as_they_are_then() {
     let copy = f
         .manager
         .spaces
-        .create_pending_worktree(&*f.manager, &selector)
+        .create_pending_worktree(&*f.manager, &selector, None)
         .await
         .unwrap();
     assert!(!copy.checkout.is_pending());
@@ -227,7 +227,7 @@ async fn a_retry_that_could_not_keep_the_failed_copys_files_is_refused() {
     let refused = f
         .manager
         .spaces
-        .create_pending_worktree(&*f.manager, &selector)
+        .create_pending_worktree(&*f.manager, &selector, None)
         .await;
     assert!(refused.is_err(), "{refused:?}");
     assert!(nested.join("file").exists());
@@ -249,7 +249,7 @@ async fn a_retry_of_a_failed_copy_switched_to_another_branch_is_refused() {
     let refused = f
         .manager
         .spaces
-        .create_pending_worktree(&*f.manager, &selector)
+        .create_pending_worktree(&*f.manager, &selector, None)
         .await;
     assert!(refused.is_err(), "{refused:?}");
     let branch = copy.branch().unwrap().as_str();
@@ -275,7 +275,7 @@ async fn a_retry_of_a_failed_copy_in_a_git_operation_is_refused() {
     let refused = f
         .manager
         .spaces
-        .create_pending_worktree(&*f.manager, &selector)
+        .create_pending_worktree(&*f.manager, &selector, None)
         .await;
     assert!(refused.is_err(), "{refused:?}");
     assert!(merge_head.exists());
@@ -297,7 +297,7 @@ async fn a_retried_copy_of_a_checkpoint_writes_its_files_again() {
     let copy = f
         .manager
         .spaces
-        .create_pending_worktree(&*f.manager, &selector)
+        .create_pending_worktree(&*f.manager, &selector, None)
         .await
         .unwrap();
     assert!(!copy.checkout.is_pending());
@@ -438,7 +438,7 @@ async fn a_pending_copy_refuses_a_source_in_a_git_operation_when_it_copies_it() 
     let error = f
         .manager
         .spaces
-        .create_pending_worktree(&*f.manager, &selector)
+        .create_pending_worktree(&*f.manager, &selector, None)
         .await;
     let error = error.expect_err("a source in a Git operation must not be copied");
     assert!(format!("{error:#}").contains("Git operation"), "{error:#}");
@@ -811,7 +811,7 @@ async fn a_copy_of_a_workspace_still_preparing_stacks_where_its_source_does() {
     for space in [&ui, &copy] {
         let selector = SpaceSelector::id(&space.id);
         (manager.spaces)
-            .create_pending_worktree(&*manager, &selector)
+            .create_pending_worktree(&*manager, &selector, None)
             .await
             .unwrap();
     }

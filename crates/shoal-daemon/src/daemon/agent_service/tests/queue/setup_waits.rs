@@ -57,6 +57,7 @@ async fn a_start_whose_setup_failed_keeps_its_entry_while_its_preparation_runs()
     let repo = register(&manager, &temp, "repo").await;
     let (child, starting) = failed_start(&manager, &repo, opening).await;
     let spec = OperationSpec::Prepare {
+        worktree: None,
         workspace: SpaceSelector::id(&child.id),
         steps: Preparation::default(),
     };

@@ -127,7 +127,18 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Inspection> {
-        let workspace = self.workspace(selector).await?;
+        self.inspect_workspace_at(daemon, selector, None).await
+    }
+
+    /// [`Self::inspect_workspace`], of `worktree` as the space reaches it
+    /// through its write access, when given.
+    pub async fn inspect_workspace_at(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        worktree: Option<&shoal_ids::worktree_ids::WorktreeId>,
+    ) -> Result<Inspection> {
+        let workspace = self.workspace_at(selector, worktree).await?;
         let simulators = daemon.leases().list_simulators(Some(&workspace.id)).await?;
         let SpaceRecords {
             issues,

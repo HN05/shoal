@@ -161,7 +161,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
     let selector = SpaceSelector::id(&child.workspace.id);
     manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
     let caller = Caller {

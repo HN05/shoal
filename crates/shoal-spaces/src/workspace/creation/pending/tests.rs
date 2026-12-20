@@ -141,7 +141,7 @@ async fn a_pending_attempt_claims_its_transition_and_excludes_a_competitor() -> 
     ));
     let created = fixture
         .spaces
-        .create_pending_worktree(&*fixture, &SpaceSelector::id(&workspace.id))
+        .create_pending_worktree(&*fixture, &SpaceSelector::id(&workspace.id), None)
         .await?;
     assert!(!created.checkout.is_pending());
     fixture.store.shutdown().await;

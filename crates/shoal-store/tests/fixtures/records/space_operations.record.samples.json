@@ -3322,5 +3322,13 @@
       "post_setup": false,
       "setup": false
     }
+  },
+  {
+    "steps": {
+      "post_setup": true,
+      "setup": true
+    },
+    "worker": "worker-3",
+    "worktree": "held-worktree"
   }
 ]

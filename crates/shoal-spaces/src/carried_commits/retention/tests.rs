@@ -101,7 +101,7 @@ async fn a_workspace_keeps_its_carried_base_until_its_branch_holds_it() {
     let selector = manager.named("topic").await;
     let created = manager
         .spaces
-        .create_pending_worktree(&*manager, &selector)
+        .create_pending_worktree(&*manager, &selector, None)
         .await
         .unwrap();
 
