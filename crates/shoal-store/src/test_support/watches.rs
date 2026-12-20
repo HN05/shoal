@@ -43,3 +43,25 @@ pub fn wait(watch: &mut Watch) -> Waiting<'_> {
     let wakes = poll_pending(wait.as_mut());
     Waiting { _wait: wait, wakes }
 }
+
+/// Every commit that changes a record, for a test that waits for a
+/// condition no narrower watch names. A daemon loop watches only its
+/// inputs instead.
+pub struct Commits(tokio::sync::broadcast::Receiver<Arc<crate::Batch>>);
+
+impl Commits {
+    /// Subscribe before the first check of the condition, so a commit
+    /// between the check and the wait still wakes it.
+    pub fn new(store: &crate::Store) -> Self {
+        Self(store.batches())
+    }
+
+    /// Wait for the next commit, or return at once after missed ones.
+    pub async fn next(&mut self) {
+        use tokio::sync::broadcast::error::RecvError;
+        match self.0.recv().await {
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => panic!("the store closed"),
+        }
+    }
+}

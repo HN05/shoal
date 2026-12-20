@@ -348,11 +348,10 @@ pub async fn report_session(manager: &Manager, workspace: &crate::model::Workspa
 
 /// Wait until a committed state change satisfies `reached`.
 pub async fn store_reaches(manager: &Manager, mut reached: impl AsyncFnMut() -> bool) {
-    // Subscribe before the first check so a concurrent commit cannot be missed.
-    let mut changed = manager.store.watch_changes();
+    let mut changed = shoal_store::test_support::watches::Commits::new(&manager.store);
     bounded(async {
         while !reached().await {
-            changed.changed().await.unwrap();
+            changed.next().await;
         }
     })
     .await;

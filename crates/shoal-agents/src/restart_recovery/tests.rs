@@ -458,8 +458,7 @@ async fn unresolved_stopped_agents_are_reconciled_once_their_survivors_exit() {
         }
     });
     let store = &locked.fixture.agents.store;
-    // Subscribe before the first check so a concurrent commit cannot be missed.
-    let mut changed = store.watch_changes();
+    let mut changed = shoal_store::test_support::watches::Commits::new(store);
     let notified = async {
         while blocked(&locked.fixture).is_empty() {
             tokio::task::yield_now().await;
@@ -473,7 +472,7 @@ async fn unresolved_stopped_agents_are_reconciled_once_their_survivors_exit() {
     survivor.wait().await.unwrap();
     let forgotten = async {
         while !kept(&locked).await.is_empty() {
-            changed.changed().await.unwrap();
+            changed.next().await;
         }
     };
     tokio::time::timeout(Duration::from_secs(60), forgotten)

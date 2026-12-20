@@ -149,7 +149,7 @@ impl Fixture {
     /// its hooks would, so the next one is not collapsed into it.
     async fn message(&self) -> String {
         let selector = SpaceSelector::id(&self.workspace.id);
-        let mut changed = self.manager.store.watch_changes();
+        let mut changed = shoal_store::test_support::watches::Commits::new(&self.manager.store);
         loop {
             let received = self
                 .manager
@@ -167,7 +167,7 @@ impl Fixture {
                 .unwrap();
                 return next.message;
             }
-            changed.changed().await.unwrap();
+            changed.next().await;
         }
     }
 
@@ -177,7 +177,7 @@ impl Fixture {
         key: &str,
         done: impl Fn(&ApprovalRequest) -> bool,
     ) -> ApprovalRequest {
-        let mut changed = self.manager.store.watch_changes();
+        let mut changed = shoal_store::test_support::watches::Commits::new(&self.manager.store);
         loop {
             let stored = self
                 .manager
@@ -188,7 +188,7 @@ impl Fixture {
             if let Some(stored) = stored.filter(|stored| done(stored)) {
                 return stored;
             }
-            changed.changed().await.unwrap();
+            changed.next().await;
         }
     }
 
@@ -278,13 +278,13 @@ async fn an_allowed_request_that_cannot_be_carried_out_goes_to_the_user() {
     let moved = fixture.workspace.path.with_extension("moved");
     std::fs::rename(&fixture.workspace.path, &moved).unwrap();
     std::fs::remove_file(fixture.root.path().join("hold")).unwrap();
-    let mut changed = fixture.manager.store.watch_changes();
+    let mut changed = shoal_store::test_support::watches::Commits::new(&fixture.manager.store);
     let asked = loop {
         let asked = fixture.asked_user().await;
         if !asked.is_empty() {
             break asked;
         }
-        changed.changed().await.unwrap();
+        changed.next().await;
     };
     assert!(
         asked[0].contains(&request.number.approval().to_string()),
@@ -376,13 +376,13 @@ async fn an_escalation_quoting_a_case_reaches_the_user_with_the_gates_reason() {
         })
         .await;
     assert_eq!(escalated.status, DecisionStatus::Pending);
-    let mut changed = fixture.manager.store.watch_changes();
+    let mut changed = shoal_store::test_support::watches::Commits::new(&fixture.manager.store);
     let asked = loop {
         let asked = fixture.asked_user().await;
         if !asked.is_empty() {
             break asked;
         }
-        changed.changed().await.unwrap();
+        changed.next().await;
     };
     assert!(asked[0].contains("It moves v1."), "{asked:?}");
 }

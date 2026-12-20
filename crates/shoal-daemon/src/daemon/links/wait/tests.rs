@@ -2324,7 +2324,7 @@ async fn a_held_claim_delays_a_wake_but_keeps_an_issued_one_due() {
 }
 
 #[tokio::test]
-async fn a_check_for_deliverable_updates_writes_nothing() {
+async fn a_check_for_deliverable_updates_leaves_the_dispatcher_asleep() {
     let (root, manager) = manager().await;
     let repo_path = repository(root.path(), "repo");
     let repo = manager
@@ -2348,14 +2348,16 @@ async fn a_check_for_deliverable_updates_writes_nothing() {
     // The store runs what is queued in order, so the claims recording the
     // activity released are stored once this read returns.
     manager.store.read(|_| Ok(())).await.unwrap();
-    let mut changes = manager.store.watch_changes();
-    changes.borrow_and_update();
+    let (mut admission, mut preparations) =
+        shoal_agents::queued_starts::watch_inputs(&manager.agents, &*manager);
 
     let due = manager.wake_updates_due(&space, WakePhase::Arming).await;
 
     assert!(due.unwrap(), "the recorded update is deliverable");
-    // A store change would wake the dispatcher that asked, which asks again.
-    assert!(!changes.has_changed().unwrap());
+    // A change of its inputs would wake the dispatcher that asked, which
+    // asks again.
+    assert_eq!(admission.drain(), None);
+    assert_eq!(preparations.drain(), None);
 }
 
 #[tokio::test]

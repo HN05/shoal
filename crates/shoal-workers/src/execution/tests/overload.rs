@@ -643,8 +643,7 @@ async fn built_in_restore_child() {
 #[track_caller]
 fn wait_restore_queued(manager: &Manager) -> impl Future<Output = ()> + '_ {
     bounded(async move {
-        // Subscribe before the first check so a concurrent commit cannot be missed.
-        let mut changed = manager.store.watch_changes();
+        let mut changed = shoal_store::test_support::watches::Commits::new(&manager.store);
         while !manager
             .agents
             .queue_entries(&*manager)
@@ -653,7 +652,7 @@ fn wait_restore_queued(manager: &Manager) -> impl Future<Output = ()> + '_ {
             .iter()
             .any(|entry| entry.kind == crate::state::QueueKind::Restore)
         {
-            changed.changed().await.unwrap();
+            changed.next().await;
         }
     })
 }

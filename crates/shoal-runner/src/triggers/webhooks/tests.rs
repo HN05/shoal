@@ -101,7 +101,7 @@ async fn deliver(address: SocketAddr, delivery: &str, secret: &str, body: &str) 
 /// The trigger's runs once it has `count` that ended, which an accepted
 /// request records after its response.
 async fn runs_once(fixture: &Fixture, count: usize) -> Vec<TriggerRun> {
-    let mut changes = fixture.runner.store.watch_changes();
+    let mut changes = shoal_store::test_support::watches::Commits::new(&fixture.runner.store);
     let wait = async {
         loop {
             let runs = runs(fixture, "labelled").await;
@@ -109,7 +109,7 @@ async fn runs_once(fixture: &Fixture, count: usize) -> Vec<TriggerRun> {
             if runs.len() >= count && !launching {
                 return runs;
             }
-            changes.changed().await.unwrap();
+            changes.next().await;
         }
     };
     tokio::time::timeout(Duration::from_secs(60), wait)
