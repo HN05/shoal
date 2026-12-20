@@ -147,6 +147,19 @@ pub async fn given_chat(
     parent: Option<&SpaceId>,
     given: crate::config::permissions::PermissionsConfig,
 ) -> crate::model::Space {
+    let chat = recorded_chat(manager, name, mode, repository, parent, given).await;
+    manager.run_chat_agent(chat, None).await.unwrap()
+}
+
+/// [`given_chat`], recorded without starting its agent.
+pub(crate) async fn recorded_chat(
+    manager: &Manager,
+    name: &str,
+    mode: impl Into<crate::config::modes::ModeName>,
+    repository: Option<&crate::model::Repository>,
+    parent: Option<&SpaceId>,
+    given: crate::config::permissions::PermissionsConfig,
+) -> crate::model::Space {
     let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
@@ -159,12 +172,11 @@ pub async fn given_chat(
         parent: SpaceId::or_root(parent),
     };
     let repository = repository.map(|repository| repository.id.clone().into());
-    let chat = manager
+    manager
         .spaces
-        .record_space_without_worktree(&**manager, repository, new)
+        .record_space_without_worktree(manager, repository, new)
         .await
-        .unwrap();
-    manager.run_chat_agent(chat, None).await.unwrap()
+        .unwrap()
 }
 
 /// Save a last session of the space `id`, as an agent that `shoal resume`
