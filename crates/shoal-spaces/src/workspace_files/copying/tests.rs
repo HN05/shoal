@@ -32,8 +32,10 @@ fn received_from(record: i64) -> Received {
         space: SpaceSelector::id(&"target".into()),
         name: "results.md".into(),
         bytes: 8,
-        source: "source".into(),
-        record,
+        origin: Origin::Copied {
+            source: "source".into(),
+            record,
+        },
         title: None,
         attached_by: Attacher::User,
     }
@@ -56,4 +58,14 @@ fn staging_a_file_takes_what_a_crash_left_and_goes_when_dropped() {
     assert_eq!(staged.path, source.join("2/results.md"));
     drop(staged);
     assert!(!source.join("2").exists());
+}
+
+#[test]
+fn a_file_above_the_limit_is_refused_before_its_bytes_are_asked_for() {
+    let mut received = received_from(1);
+    received.bytes = MAX_FILE_BYTES + 1;
+    let refused = format!("{:#}", received.check_size().unwrap_err());
+    assert!(refused.contains("at most 100 MiB"), "{refused}");
+    received.bytes = MAX_FILE_BYTES;
+    received.check_size().unwrap();
 }

@@ -1,6 +1,7 @@
 use std::fs;
 
-use shoal_client::files::read;
+use shoal_client::files::{Upload, read, upload};
+use shoal_protocol::files::UploadSource;
 use shoal_protocol::hub::directory::Keeps;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -227,6 +228,50 @@ fn adding_files_to_another_machines_space_sends_them_there() {
     assert_eq!(report["source"], "added", "{listed}");
     let copy = report["path"].as_str().expect("a copy on the laptop");
     assert_eq!(fs::read_to_string(copy).unwrap(), "findings");
+}
+
+#[test]
+fn adding_a_file_here_to_another_machines_space_uploads_it() {
+    let hub = machine(true, "app");
+    let (laptop, space) = laptop_with_notes(&hub);
+    let report = hub.root.path().join("report.md");
+    fs::write(&report, "findings").unwrap();
+    let adding = ["files", "add", report.to_str().unwrap(), "--space", &space];
+    let added = hub.ok(&adding);
+    assert_eq!(added[0]["machine"], "laptop", "{added}");
+    hub.ok(&adding);
+    let listed = laptop.ok(&["files", &space]);
+    let reports: Vec<_> = (listed.as_array().unwrap().iter())
+        .filter(|file| file["name"] == "report.md")
+        .collect();
+    let [report] = reports.as_slice() else {
+        panic!("one copy of report.md: {listed}");
+    };
+    assert_eq!(report["source"], "added", "{listed}");
+    let copy = report["path"].as_str().expect("a copy on the laptop");
+    assert_eq!(fs::read_to_string(copy).unwrap(), "findings");
+}
+
+#[test]
+fn an_upload_to_another_machines_space_lists_as_pasted_there() {
+    let hub = machine(true, "app");
+    let (laptop, space) = laptop_with_notes(&hub);
+    let pasted = Upload {
+        space: SpaceSelector::id(&space.as_str().into()),
+        name: "pasted.png".into(),
+        title: None,
+        source: UploadSource::Pasted,
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let added = runtime.block_on(upload(&app(&hub), pasted, b"image"));
+    let id = added.unwrap()[0].id;
+    let listed = laptop.ok(&["files", &space]);
+    let file = (listed.as_array().unwrap().iter())
+        .find(|file| file["id"] == id)
+        .unwrap_or_else(|| panic!("file {id}: {listed}"));
+    assert_eq!(file["source"], "pasted", "{listed}");
+    let copy = file["path"].as_str().expect("a copy on the laptop");
+    assert_eq!(fs::read(copy).unwrap(), b"image");
 }
 
 #[test]

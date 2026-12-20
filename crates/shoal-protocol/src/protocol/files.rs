@@ -62,6 +62,18 @@ pub enum FileMethod {
         title: Option<String>,
         attached_by: crate::files::Attacher,
     },
+    /// Attach to `space`, as `name`, the file the caller sends on the
+    /// request's duplex stream once the answer's first frame asks for it:
+    /// answered once all its `bytes` have come with the file's record. The
+    /// caller's daemon sends the request on to the space's machine.
+    UploadFile {
+        space: SpaceSelector,
+        name: String,
+        bytes: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        source: crate::files::UploadSource,
+    },
     /// Delete the attached files of a space, only those `names` and `ids`
     /// select when there are any. Without a space, it deletes those of every
     /// workspace without a running agent or command and of every removed
@@ -83,6 +95,7 @@ impl FileMethod {
             | Self::AddFiles { .. }
             | Self::AddFilesFrom { .. }
             | Self::ReceiveFile { .. }
+            | Self::UploadFile { .. }
             | Self::RemoveFiles { .. } => false,
         }
     }
@@ -96,6 +109,7 @@ impl FileMethod {
             Self::AddFiles { .. }
             | Self::AddFilesFrom { .. }
             | Self::ReceiveFile { .. }
+            | Self::UploadFile { .. }
             | Self::RemoveFiles { .. } => false,
         }
     }
@@ -104,7 +118,9 @@ impl FileMethod {
 impl FileMethod {
     pub fn lifetime(&self) -> Lifetime {
         match self {
-            Self::ReadFile { .. } | Self::ReceiveFile { .. } => Lifetime::Open,
+            Self::ReadFile { .. } | Self::ReceiveFile { .. } | Self::UploadFile { .. } => {
+                Lifetime::Open
+            }
             Self::ListFiles { .. }
             | Self::FileRecord { .. }
             | Self::FetchedDirectory { .. }
@@ -114,10 +130,12 @@ impl FileMethod {
         }
     }
 
-    /// Attaching reads the files where the caller runs, and fetched copies
-    /// are kept there; the rest read or delete the space's records, or read
-    /// a copy's bytes as its machine reads them. Adding another space's
-    /// files goes to the machine that keeps them, which sends them on.
+    /// Attaching reads the files where the caller runs, which uploads them to
+    /// a space elsewhere, and fetched copies are kept there; the rest read or
+    /// delete the space's records, or read a copy's bytes as its machine
+    /// reads them. Adding another space's files goes to the machine that
+    /// keeps them, which sends them on. An upload's bytes go to the machine
+    /// of the space that takes them.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::ListFiles { .. }
@@ -125,7 +143,7 @@ impl FileMethod {
             | Self::AddFilesFrom { .. }
             | Self::RemoveFiles { .. } => Forwarding::Online,
             Self::ReadFile { .. } => Forwarding::Streamed,
-            Self::ReceiveFile { .. } => Forwarding::Duplex,
+            Self::ReceiveFile { .. } | Self::UploadFile { .. } => Forwarding::Duplex,
             Self::AddFiles { .. } | Self::FetchedDirectory { .. } => Forwarding::Never,
         }
     }
@@ -139,11 +157,15 @@ impl FileMethod {
             | Self::RemoveFiles {
                 space: Some(space), ..
             } => Some(Target::Files(space)),
-            Self::AddFiles { space, .. } | Self::ReceiveFile { space, .. } => {
+            Self::ReceiveFile { space, .. } | Self::UploadFile { space, .. } => {
                 Some(Target::Space(space))
             }
-            // Where this machine keeps what a caller here fetches.
-            Self::RemoveFiles { space: None, .. } | Self::FetchedDirectory { .. } => None,
+            // Where this machine keeps what a caller here fetches, and the
+            // files a caller here attaches, which this machine sends to a
+            // space elsewhere itself.
+            Self::RemoveFiles { space: None, .. }
+            | Self::FetchedDirectory { .. }
+            | Self::AddFiles { .. } => None,
         }
     }
 }

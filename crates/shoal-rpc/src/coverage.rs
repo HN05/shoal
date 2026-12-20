@@ -375,6 +375,7 @@ coverage! {
         AddFiles => Planned,
         AddFilesFrom => Planned,
         ReceiveFile => Excluded(DAEMONS),
+        UploadFile => Planned,
         RemoveFiles => Planned,
     }
     Item(ItemMethod) {

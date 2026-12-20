@@ -2213,7 +2213,8 @@
         "result",
         "alert",
         "thread",
-        "handoff"
+        "handoff",
+        "pasted"
       ],
       "type": "string"
     },

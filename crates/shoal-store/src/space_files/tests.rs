@@ -2,7 +2,9 @@ use super::*;
 
 /// Files of each source, which take every part of their record's shape.
 fn files() -> Vec<StoredSpaceFile> {
-    let sources = ["message", "added", "result", "alert", "thread", "handoff"];
+    let sources = [
+        "message", "added", "result", "alert", "thread", "handoff", "pasted",
+    ];
     let mut files: Vec<StoredSpaceFile> = (sources.iter())
         .map(|source| {
             serde_json::from_value(serde_json::json!({

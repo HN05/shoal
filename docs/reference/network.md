@@ -625,7 +625,9 @@ space's status line and log show.
 
 A command that needs the machine it runs on is refused for a space elsewhere,
 naming its machine. Such commands acquire and release leases, start a demo,
-attach files, which the other machine cannot read, or run an agent's hooks.
+send a message or post with attached files, which the other machine cannot
+read, or run an agent's hooks. `shoal files add` instead sends the files to
+the space's machine.
 `resume` with `--focus` or `--execution` is refused the same way.
 
 ## Select another machine's spaces

@@ -43,3 +43,44 @@ async fn an_agent_reads_the_files_of_another_space_it_reads() {
     let read = read(&agent, SpaceSelector::id(&other.id), file.id).await;
     assert_eq!(read.unwrap().to_end().await.unwrap(), b"plan");
 }
+
+#[tokio::test]
+async fn an_upload_attaches_the_bytes_under_its_source() {
+    let daemon = TestDaemon::start().await;
+    let workspace = daemon.workspace("charts").await;
+    let bytes = long_bytes();
+    let pasted = Upload {
+        space: SpaceSelector::id(&workspace.id),
+        name: "pasted.png".into(),
+        title: None,
+        source: UploadSource::Pasted,
+    };
+    let added = upload(&daemon.connector(), pasted, &bytes).await.unwrap();
+    let [file] = added.as_slice() else {
+        panic!("one file: {added:?}");
+    };
+    assert_eq!(file.source, shoal_protocol::files::FileSource::Pasted);
+    let copy = file.path().expect("a copy here");
+    assert_eq!(std::fs::read(copy).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn an_upload_to_a_space_outside_the_scope_is_refused() {
+    let daemon = TestDaemon::start().await;
+    let (own, other) = (
+        daemon.workspace("own").await,
+        daemon.workspace("other").await,
+    );
+    let agent = daemon.scoped(&own).await;
+    let pasted = Upload {
+        space: SpaceSelector::id(&other.id),
+        name: "pasted.png".into(),
+        title: None,
+        source: UploadSource::Pasted,
+    };
+    let refused = upload(&agent, pasted, b"png").await.unwrap_err();
+    assert!(format!("{refused:#}").contains("outside"), "{refused:#}");
+    let connector = daemon.connector();
+    let files = list(SpaceSelector::id(&other.id)).send(&connector);
+    assert!(files.await.unwrap().is_empty());
+}

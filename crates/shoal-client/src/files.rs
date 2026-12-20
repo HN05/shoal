@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use shoal_protocol::files::{AttachedFile, FetchedDirectory, NewFile};
+use shoal_protocol::files::{AttachedFile, FetchedDirectory, NewFile, UploadSource};
 use shoal_protocol::protocol::{Body, FileMethod, Method, Responses};
 use shoal_protocol::space_names::SpaceSelector;
-use tokio::io::BufReader;
+use tokio::io::{AsyncWriteExt as _, BufReader};
 
 use crate::connection::Stream;
 
@@ -38,6 +38,47 @@ pub fn add_from(
         names,
         ids,
     })
+}
+
+/// A file the caller sends, which the space's machine attaches to `space`
+/// as `name`.
+pub struct Upload {
+    pub space: SpaceSelector,
+    pub name: String,
+    pub title: Option<String>,
+    pub source: UploadSource,
+}
+
+/// Send `contents` to the machine of the upload's space, which attaches
+/// them; the file's record once it is attached. Fails before sending as
+/// the daemon refuses, as for a space outside the caller's reach.
+pub async fn upload(
+    daemon: &impl Daemon,
+    upload: Upload,
+    contents: &[u8],
+) -> Result<Vec<AttachedFile>> {
+    let method = FileMethod::UploadFile {
+        space: upload.space,
+        name: upload.name,
+        bytes: contents.len() as u64,
+        title: upload.title,
+        source: upload.source,
+    };
+    let (mut stream, first) = open_buffered(daemon, method).await?;
+    match first.into_result()? {
+        Body::Ok => {}
+        body => return Err(body.unexpected("Ok")),
+    }
+    stream.get_mut().write_all(contents).await?;
+    stream.get_mut().shutdown().await?;
+    let mut responses = Responses::new(stream);
+    loop {
+        match responses.next().await?.body.into_result()? {
+            Body::AttachedFiles(files) => return Ok(files),
+            Body::Keepalive => {}
+            body => return Err(body.unexpected("AttachedFiles")),
+        }
+    }
 }
 
 /// Delete the files of `space`, or of every space the caller reaches, that

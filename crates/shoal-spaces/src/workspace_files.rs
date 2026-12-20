@@ -25,7 +25,7 @@ mod reading;
 mod records;
 mod retention;
 
-pub use copying::{FilesOf, Received};
+pub use copying::{FilesOf, Origin, Received};
 pub use records::{claim, count, keep_removed, kept_ids, rebase, record, restore};
 pub(crate) use records::{outside_homes, rehome};
 
@@ -385,12 +385,23 @@ impl Spaces {
         files: Vec<NewFile>,
         attacher: &Attacher,
     ) -> Result<Vec<AttachedFile>> {
+        (self.add_files_as(daemon, selector, files, attacher, FileSource::Added)).await
+    }
+
+    /// [`Self::add_attached_files`], listing the files under `source`.
+    async fn add_files_as(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        files: Vec<NewFile>,
+        attacher: &Attacher,
+        source: FileSource,
+    ) -> Result<Vec<AttachedFile>> {
         ensure!(!files.is_empty(), "give the files to add");
         let space: Space = self.space(selector).await?.into();
         let (layout, _files) = self.lock_files(daemon, &space).await?;
         let kept = keep(layout, &space.id, ADDED, files).await?;
-        self.record_or_discard(&space.id, FileSource::Added, attacher, kept)
-            .await
+        (self.record_or_discard(&space.id, source, attacher, kept)).await
     }
 
     /// Copies the files of an agent's session for a handoff, whatever their

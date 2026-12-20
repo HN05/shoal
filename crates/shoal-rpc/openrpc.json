@@ -4349,7 +4349,8 @@
           "result",
           "alert",
           "thread",
-          "handoff"
+          "handoff",
+          "pasted"
         ],
         "type": "string"
       },
@@ -13086,7 +13087,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.9"
+    "version": "0.10"
   },
   "methods": [
     {

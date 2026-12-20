@@ -16,7 +16,22 @@ states!(FileSource {
     Alert => "alert",
     Thread => "thread",
     Handoff => "handoff",
+    Pasted => "pasted",
 });
+
+states!(UploadSource {
+    Added => "added",
+    Pasted => "pasted",
+});
+
+impl From<UploadSource> for FileSource {
+    fn from(source: UploadSource) -> Self {
+        match source {
+            UploadSource::Added => Self::Added,
+            UploadSource::Pasted => Self::Pasted,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionCopy {

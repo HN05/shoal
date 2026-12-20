@@ -284,17 +284,6 @@ fn an_offline_machine_s_last_report_reaches_every_caller_that_reads_its_space() 
 }
 
 #[test]
-fn attaching_a_file_to_a_space_on_another_machine_names_that_machine() {
-    let (hub, _laptop, there) = laptop_space();
-    let here = hub.root.path().join("here.md");
-    std::fs::write(&here, "kept on the hub").unwrap();
-    let output = hub.run(&["files", "add", here.to_str().unwrap(), "--space", &there]);
-    assert!(!output.status.success(), "{}", printed(&output));
-    let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("laptop"), "{error}");
-}
-
-#[test]
 fn the_diff_of_a_space_on_another_machine_takes_the_caller_s_colours() {
     let (hub, laptop, there) = laptop_space();
     let status = laptop.space(&there);

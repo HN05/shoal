@@ -836,6 +836,14 @@ finished one does. The target's machine cannot ask the keeper itself: a
 machine vouches for a caller only on the request that caller sent, never on a
 request it sends on.
 
+`shoal files add` to a space on another machine, and an image pasted through
+an attach, upload a file the caller holds. The caller's daemon sends its
+bytes, under the caller's vouch, to the space's machine, which checks the
+caller's reach as for a local `files add`. That machine records the file
+once all its bytes have come, under `added` or `pasted`. An upload waits in
+one staging directory under its name, so the same name and contents keep one
+copy, as adding one path again does.
+
 ### Fetched copies
 
 A copy fetched here of another machine's file stays for the same retention

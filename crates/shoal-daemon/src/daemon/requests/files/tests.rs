@@ -307,3 +307,28 @@ async fn attaching_a_file_to_a_read_space_names_its_coordinator() {
     let refused = refusal(&manager, READING, add).await.unwrap_or_default();
     assert!(refused.ends_with("the user coordinates it"), "{refused}");
 }
+
+/// It names no target, so that it stays on the caller's machine, yet a
+/// CI job's task space here still refuses it.
+#[tokio::test]
+async fn attaching_a_file_to_a_ci_jobs_task_space_is_refused() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let task = (manager.spaces)
+        .record_task(&repo.id, shoal_protocol::model::SpaceTask::CiJob)
+        .await
+        .unwrap();
+    let file = temp.path().join("notes.md");
+    std::fs::write(&file, "plan").unwrap();
+    let add = FileMethod::AddFiles {
+        space: SpaceSelector::id(task.id()),
+        files: vec![file.into()],
+    };
+    let refused = handle(&manager, add, Caller::root()).await.err().unwrap();
+    assert!(format!("{refused:#}").contains("task space"), "{refused:#}");
+}

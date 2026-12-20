@@ -200,7 +200,7 @@ async fn refuses_a_second_initialize() {
 async fn refuses_another_protocol_naming_both_and_stays_uninitialized() {
     let mut client = Client::unconnected();
 
-    let params = json!({"protocol": "0.10", "client": "shoal.lua"});
+    let params = json!({"protocol": "9.9", "client": "shoal.lua"});
     let mismatch = client.call(INITIALIZE, params).await;
     let later = client.call("shoal/spaces/list", json!({})).await;
 
@@ -210,11 +210,11 @@ async fn refuses_another_protocol_naming_both_and_stays_uninitialized() {
     );
     assert_eq!(
         mismatch["error"]["data"]["details"],
-        json!({"kind": "protocol_mismatch", "client": "0.10", "server": crate::PROTOCOL})
+        json!({"kind": "protocol_mismatch", "client": "9.9", "server": crate::PROTOCOL})
     );
     let message = mismatch["error"]["message"].as_str().unwrap();
     assert!(
-        message.contains("0.10") && message.contains(crate::PROTOCOL),
+        message.contains("9.9") && message.contains(crate::PROTOCOL),
         "{message}"
     );
     assert_eq!(error_code(&later).0, codes::SERVER_NOT_INITIALIZED);

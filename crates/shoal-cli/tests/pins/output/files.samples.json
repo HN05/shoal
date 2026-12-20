@@ -128,6 +128,21 @@
     },
     {
       "attached_by": {
+        "kind": "user"
+      },
+      "bytes": 7,
+      "created_at": 1795900240,
+      "id": 7,
+      "name": "laptop",
+      "path": "/home/user/src/repo-4/path",
+      "source": "pasted",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "name": "laptop"
+      }
+    },
+    {
+      "attached_by": {
         "agent": "agent 5",
         "execution": "execution 5",
         "kind": "agent"

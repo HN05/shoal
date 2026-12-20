@@ -1036,7 +1036,7 @@
 
 ---@alias shoal.FileEventKind "file_added"|"file_removed"
 
----@alias shoal.FileSource "message"|"added"|"result"|"alert"|"thread"|"handoff"
+---@alias shoal.FileSource "message"|"added"|"result"|"alert"|"thread"|"handoff"|"pasted"
 
 ---@class shoal.Finding
 ---@field review? string

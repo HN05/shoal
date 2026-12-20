@@ -562,6 +562,7 @@ fn files(log: &mut Log) {
         }),
         json!({"source": "thread", "attached_by": user, "path": "/files/c.txt"}),
         json!({"source": "handoff", "attached_by": user, "path": "/files/d.txt"}),
+        json!({"source": "pasted", "attached_by": user, "path": "/files/e.png"}),
     ];
     let kinds = ["file_added", "file_removed"];
     for (index, (file, kind)) in files.into_iter().zip(kinds.iter().cycle()).enumerate() {

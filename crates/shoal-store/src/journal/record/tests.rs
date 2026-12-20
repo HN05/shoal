@@ -412,7 +412,12 @@ fn file_events() -> Vec<Value> {
             "created_at": 1795912801, "expires_at": null, "title": null, "session": null,
             "attached_by": {"kind": "agent", "agent": "codex", "execution": "run-2"}}}),
     ];
-    let sources = [("added", "none"), ("alert", "acp"), ("thread", "none")];
+    let sources = [
+        ("added", "none"),
+        ("alert", "acp"),
+        ("thread", "none"),
+        ("pasted", "none"),
+    ];
     events.extend(sources.map(|(source, integration)| {
         json!({"kind": "file_added", "space_id": "work", "repository_id": "repo", "file": {
             "id": 4, "space": {"id": "work", "name": "fix"},

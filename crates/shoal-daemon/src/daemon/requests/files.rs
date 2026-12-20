@@ -11,10 +11,10 @@ use super::super::{
     scope::{Caller, Need, Reading, Scoped, confine_target},
     target_checks::{Checked, TargetCheck},
 };
-use crate::protocol::{Body, FileMethod};
+use crate::protocol::{Body, FileMethod, Target};
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_spaces::workspace_files::{FilesOf, Received};
+use shoal_spaces::workspace_files::{FilesOf, Origin, Received};
 
 /// Every answer but a file's bytes lists files, which no limit keeps to one
 /// frame, so each is sent in pages; the bytes come in frames as the copy
@@ -46,10 +46,15 @@ pub(super) async fn handle(
             ));
         }
         FileMethod::AddFiles { space, files } => {
-            let attacher = manager.spaces.attacher(&**manager, caller).await;
-            manager
-                .spaces
-                .add_attached_files(&**manager, &space, files, &attacher)
+            // It names no target, so that it stays here; a space here
+            // takes the check a target would, and one elsewhere takes it
+            // on its own machine.
+            let target = Some(Target::Space(&space));
+            (manager.spaces)
+                .check_target(&**manager, Some(TargetCheck::Space), target, caller)
+                .await?;
+            (manager.spaces)
+                .add_files_anywhere(&**manager, &space, files, caller)
                 .await
         }
         FileMethod::FileRecord { space, id } => manager
@@ -87,20 +92,28 @@ pub(super) async fn handle(
                 space,
                 name,
                 bytes,
-                source,
-                record,
+                origin: Origin::Copied { source, record },
                 title,
                 attached_by,
             };
-            let manager = manager.clone();
-            return Ok(Answer::connection(
-                move |stream, request_id, guard| async move {
-                    manager
-                        .spaces
-                        .receive_attached_file(&*manager, stream, request_id, received, guard)
-                        .await
-                },
-            ));
+            return receive(manager, received);
+        }
+        FileMethod::UploadFile {
+            space,
+            name,
+            bytes,
+            title,
+            source,
+        } => {
+            let received = Received {
+                space,
+                name,
+                bytes,
+                origin: Origin::Uploaded(source),
+                title,
+                attached_by: manager.spaces.attacher(&**manager, caller).await,
+            };
+            return receive(manager, received);
         }
         FileMethod::RemoveFiles {
             space: Some(space),
@@ -128,16 +141,33 @@ pub(super) async fn handle(
     Ok(Answer::pages(files, Body::AttachedFiles))
 }
 
+/// The answer that takes `received` from the request's stream; a refusal
+/// before the stream for a file above the limit.
+fn receive(manager: &Arc<Manager>, received: Received) -> Result<Answer> {
+    received.check_size()?;
+    let manager = manager.clone();
+    Ok(Answer::connection(
+        move |stream, request_id, guard| async move {
+            manager
+                .spaces
+                .receive_attached_file(&*manager, stream, request_id, received, guard)
+                .await
+        },
+    ))
+}
+
 impl Checked for FileMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
             Self::ListFiles { .. }
             | Self::ReadFile { .. }
             | Self::FileRecord { .. }
-            | Self::AddFiles { .. }
             | Self::AddFilesFrom { .. }
-            | Self::ReceiveFile { .. } => Some(TargetCheck::Space),
-            Self::RemoveFiles { .. } | Self::FetchedDirectory { .. } => None,
+            | Self::ReceiveFile { .. }
+            | Self::UploadFile { .. } => Some(TargetCheck::Space),
+            Self::RemoveFiles { .. } | Self::FetchedDirectory { .. } | Self::AddFiles { .. } => {
+                None
+            }
         }
     }
 }
@@ -150,7 +180,16 @@ impl Scoped for FileMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         let question = self.need().question();
         match self {
-            FileMethod::AddFiles { space, .. } => Ok(Some(space)),
+            // The space may run on another machine, which this one sends
+            // the files to.
+            FileMethod::AddFiles { space, .. } => {
+                let reached = (manager.coordination)
+                    .reached_space(manager, caller, space, Need::Control)
+                    .await?;
+                *space = SpaceSelector::id(&reached);
+                Ok(None)
+            }
+            FileMethod::UploadFile { space, .. } => Ok(Some(space)),
             // The space that takes the files may run on another machine. It
             // and the source are refused together, so that the command asks
             // to reach both at once.
@@ -205,6 +244,7 @@ impl Scoped for FileMethod {
             FileMethod::AddFiles { .. }
             | FileMethod::AddFilesFrom { .. }
             | FileMethod::ReceiveFile { .. }
+            | FileMethod::UploadFile { .. }
             | FileMethod::RemoveFiles { .. } => Need::Control,
         }
     }

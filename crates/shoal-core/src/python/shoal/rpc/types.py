@@ -498,6 +498,7 @@ class FileSource(str, enum.Enum):
     ALERT = "alert"
     THREAD = "thread"
     HANDOFF = "handoff"
+    PASTED = "pasted"
 
 
 class FindingSeverity(str, enum.Enum):

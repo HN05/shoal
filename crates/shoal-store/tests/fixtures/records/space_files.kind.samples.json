@@ -124,5 +124,20 @@
     "source": "handoff",
     "space": "work",
     "space_id": "space-1"
+  },
+  {
+    "attached_by": {
+      "kind": "user"
+    },
+    "bytes": 12,
+    "created_at": 1,
+    "id": 7,
+    "name": "notes.md",
+    "parent_id": "00000000-0000-0000-0000-000000000000",
+    "path": "/files/6/notes.md",
+    "repository_id": "repo",
+    "source": "pasted",
+    "space": "work",
+    "space_id": "space-0"
   }
 ]

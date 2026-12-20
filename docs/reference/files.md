@@ -63,6 +63,8 @@ The source says how the file came:
 - `result`: handed back with [`shoal done --attach`](completion.md).
 - `handoff`: a copy of an agent's session that a
   [handoff to another tool](chats.md#convert-a-chat-or-a-workspace) made.
+- `pasted`: an image pasted into an agent through an attach from another
+  machine.
 
 `--path` lists only the paths of this machine's copies, one per file. It
 first fetches each file another machine keeps, as Ctrl-O does, and lists the
@@ -110,6 +112,10 @@ characters. Clients show the name of a file without one.
 `shoal files add` copies files of at most 100 MiB into the space's files. It
 tells none of the space's agents. Adding the same file again keeps its copy,
 and keeps its title unless the new call gives one.
+
+The files are on the caller's machine, and the space may run on another
+machine of the network. Then the caller's machine sends each file there,
+which keeps the copy. A file of the same name and contents keeps one copy.
 
 `shoal files add --from <space>` attaches copies of another space's files
 instead, with their titles, wherever each space runs. `FILE` and `--id`
