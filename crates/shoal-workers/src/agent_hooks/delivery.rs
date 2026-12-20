@@ -1,5 +1,3 @@
-//! What agent hooks deliver: `shoal internal deliver` and `shoal internal
-//! wake`. An ACP agent's wrapper sends the same updates as prompts.
 use crate::{agents, agents::AgentHome, ai::IntegrationKind, caller::Caller};
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::reach::Question;
@@ -40,8 +38,8 @@ pub async fn deliver(caller: Caller<'_>, integration: IntegrationKind) -> Result
     Ok(0)
 }
 
-/// The event the agent passes its hook on stdin. It is optional context:
-/// a terminal, closed or unreadable stdin gives none and still delivers.
+/// Optional context: a terminal, closed or unreadable stdin gives none and
+/// still delivers.
 fn hook_input() -> String {
     let mut input = String::new();
     if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
@@ -50,9 +48,8 @@ fn hook_input() -> String {
     input
 }
 
-/// The prompt the user submitted, when hook `input` is one, rather than
-/// one Shoal submitted for them or the agent tool of `integration` queued
-/// itself.
+/// A prompt Shoal submitted for the user, or one the agent tool of
+/// `integration` queued itself, is not the user's.
 fn user_prompt(input: &str, integration: IntegrationKind) -> Option<String> {
     let input = serde_json::from_str::<serde_json::Value>(input).ok()?;
     if input["hook_event_name"] != "UserPromptSubmit" {
@@ -63,8 +60,7 @@ fn user_prompt(input: &str, integration: IntegrationKind) -> Option<String> {
     (!crate::terminal::submitted_by_shoal(prompt) && !queued_itself).then(|| prompt.to_owned())
 }
 
-/// Tell the daemon that the user replied `prompt` in the agent's
-/// conversation, which answers the posts the space's agents made there.
+/// The reply answers the posts the space's agents made there.
 async fn report_reply(
     caller: Caller<'_>,
     prompt: String,
@@ -114,15 +110,13 @@ async fn deliver_to_hook(
         .context("the daemon did not acknowledge the delivery in time")?
 }
 
-/// Whether hook `input` is the prompt that starts the agent's turn, which
-/// the hook reports before it acknowledges what it delivers.
+/// The hook reports the turn before it acknowledges what it delivers.
 fn starts_turn(input: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(input)
         .is_ok_and(|input| input["hook_event_name"] == "UserPromptSubmit")
 }
 
-/// The prompt hook `input` submits when it is a wake prompt, which carries
-/// updates Shoal started the turn with.
+/// A wake prompt carries the updates Shoal started the turn with.
 fn wake_prompt(input: &str) -> Option<String> {
     let input = serde_json::from_str::<serde_json::Value>(input).ok()?;
     if input["hook_event_name"] != "UserPromptSubmit" {
@@ -132,9 +126,7 @@ fn wake_prompt(input: &str) -> Option<String> {
     crate::terminal::submitted_by_shoal(prompt).then(|| prompt.to_owned())
 }
 
-/// The alerts and item activity of `updates` that the wake prompt `prompt`
-/// does not carry, with its leftovers and memory rise, which no wake prompt
-/// carries.
+/// Leftovers and the memory rise come along, since no wake prompt carries them.
 fn uncarried(updates: &Updates, prompt: &str) -> Updates {
     let carries = |entry: String| carries_entry(prompt, &crate::terminal::typable(&entry));
     Updates {
@@ -153,8 +145,8 @@ fn uncarried(updates: &Updates, prompt: &str) -> Updates {
     }
 }
 
-/// Whether `prompt` holds `entry` as whole lines, so an entry that begins
-/// another one's text does not count as carried.
+/// Matches whole lines, so an entry that begins another one's text does not
+/// count as carried.
 fn carries_entry(prompt: &str, entry: &str) -> bool {
     prompt.match_indices(entry).any(|(at, _)| {
         let (before, after) = (&prompt[..at], &prompt[at + entry.len()..]);
@@ -163,11 +155,10 @@ fn carries_entry(prompt: &str, entry: &str) -> bool {
     })
 }
 
-/// Report the turn a prompt starts before its hook acknowledges the alerts
-/// it delivers. The state hook that reports it too runs beside this one, in
-/// no set order: an idle stop between the acknowledgement and that report
-/// would end the turn that read the alerts, which then restore no one. A
-/// daemon that does not answer by `deadline` still has the hook deliver.
+/// The state hook that reports it too runs beside this one, in no set order: an
+/// idle stop between the acknowledgement and that report would end the turn
+/// that read the alerts, which then restore no one. A daemon that does not
+/// answer by `deadline` still has the hook deliver.
 async fn prompt_turn_starts(
     paths: &CommandPaths,
     inbox: &Inbox,
@@ -200,18 +191,15 @@ async fn hook_updates(caller: Caller<'_>) -> Result<(Inbox, Updates)> {
     Ok((inbox, updates))
 }
 
-/// Where an agent's alerts arrive: its chat's, when it runs under one
-/// outside any workspace scope, otherwise its workspace's.
+/// An agent's alerts arrive in its chat's inbox when it runs under one outside
+/// any workspace scope, otherwise in its workspace's.
 #[derive(Clone)]
 pub(crate) struct Inbox {
-    /// The workspace or chat whose inbox this is.
     space: SpaceSelector,
-    /// What the hook's text calls the space: `workspace` or `chat`.
     kind: &'static str,
 }
 
 impl Inbox {
-    /// The inbox of the agent that runs in `space`.
     pub(crate) fn of(space: &crate::model::ExecutionSpace) -> Self {
         Self {
             space: SpaceSelector::id(&space.id),
@@ -222,7 +210,6 @@ impl Inbox {
         }
     }
 
-    /// The inbox of the agent that runs in `home`.
     pub(crate) fn of_home(home: AgentHome<'_>) -> Self {
         Self {
             space: SpaceSelector::id(home.id()),
@@ -233,8 +220,7 @@ impl Inbox {
         }
     }
 
-    /// The inbox a wake hook waits on: the one `space` names, else the
-    /// current one. After a daemon restart, found once the daemon knows the
+    /// After a daemon restart, the inbox is found once the daemon knows the
     /// agent's scope again, as the wait itself is.
     async fn waited_for(
         caller: Caller<'_>,
@@ -255,7 +241,6 @@ impl Inbox {
         }
     }
 
-    /// The inbox of the workspace or running chat `space` names.
     async fn named(paths: &CommandPaths, space: &SpaceSelector) -> Result<Self> {
         match crate::client::spaces::present_space(paths, space, Question::Control).await? {
             Some(space) => Ok(Self {
@@ -269,7 +254,6 @@ impl Inbox {
         }
     }
 
-    /// The inbox of the agent's own chat, else of its own workspace.
     async fn current(caller: Caller<'_>) -> Result<Self> {
         if let Some(chat) = crate::env::own_chat(caller.env) {
             return Ok(Self {
@@ -283,24 +267,19 @@ impl Inbox {
         })
     }
 
-    /// Whether alerts that wake the agent or item updates wait for it,
-    /// settled or not.
+    /// Counts alerts and updates whether or not they settled.
     pub(crate) async fn waiting(&self, paths: &CommandPaths) -> Result<bool> {
         agent_updates::waiting(paths, self.space.clone()).await
     }
 
-    /// Unread alerts and queued item updates, without waiting.
     pub(crate) async fn updates(&self, paths: &CommandPaths) -> Result<Updates> {
         agent_updates::updates(paths, self.space.clone()).await
     }
 
-    /// The next alerts or item updates, waiting for them; `restarted` says
-    /// the daemon restarted before this wait began.
     pub(crate) async fn next(&self, paths: &CommandPaths, restarted: bool) -> Result<Updates> {
         agent_updates::await_updates(paths, &self.space, restarted).await
     }
 
-    /// What an agent hook tells the agent about `updates`.
     pub(crate) fn hook_context(&self, updates: &Updates) -> String {
         let mut parts = vec![hook_context(&self.alerts_heading(), self.kind, updates)];
         if !updates.leftovers.is_empty() {
@@ -312,11 +291,11 @@ impl Inbox {
         parts.join("\n")
     }
 
-    /// The prompt that starts the turn Shoal wakes the agent for with
-    /// `updates`: their alerts and item activity, without the keys a
-    /// terminal would take from them, as many as fit in [`WAKE_PROMPT_BYTES`],
-    /// and the agent's memory rise. None without alerts or activity. The prompt's hook delivers the rest and
-    /// acknowledges them all.
+    /// The prompt holds the updates' alerts and item activity, without the keys
+    /// a terminal would take from them, as many as fit in
+    /// [`WAKE_PROMPT_BYTES`], with the agent's memory rise. None without alerts
+    /// or activity. The prompt's hook delivers the rest and acknowledges them
+    /// all.
     pub(crate) fn wake_prompt(&self, updates: &Updates) -> Option<String> {
         let total = updates.alerts.len() + updates.updates.len();
         if total == 0 {
@@ -376,9 +355,6 @@ impl Inbox {
     }
 }
 
-/// What an agent hook tells the agent about `updates`, its alerts under
-/// `heading` and the activity on the items of its `space`, a workspace or
-/// chat.
 fn hook_context(heading: &str, space: &str, updates: &Updates) -> String {
     let mut lines = Vec::new();
     if !updates.alerts.is_empty() {
@@ -406,13 +382,10 @@ fn update_entry(update: &Update) -> String {
     format!("- {update}")
 }
 
-/// How long a wake prompt grows at most. Entries past it reach the agent
-/// as hook context, which a terminal paste or a command-line argument of
-/// Linux's 128 KiB limit cannot hold all of.
+/// Entries past it reach the agent as hook context; a terminal paste or a
+/// command-line argument of Linux's 128 KiB limit cannot hold all of them.
 const WAKE_PROMPT_BYTES: usize = 16 * 1024;
 
-/// What the hook tells an agent whose own memory rose by `rise` during
-/// its last tool call, as a build or test it ran directly makes it.
 fn memory_rise_notice(rise: ByteCount) -> String {
     format!(
         "Your own processes held {} more memory during your last tool call, as a build or test run directly does. Run builds and tests through `shoal run <name>` (`shoal run` lists the configured ones) or `shoal run -- <command>`: those wait until their memory is free, so the builds on this machine take turns.",
@@ -420,21 +393,18 @@ fn memory_rise_notice(rise: ByteCount) -> String {
     )
 }
 
-/// Whether the hook input names the subagent whose tool call ran the hook,
-/// as Claude Code's and Codex's `agent_id` do.
+/// Claude Code's and Codex's hook input names a subagent with `agent_id`.
 fn from_subagent(input: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(input)
         .is_ok_and(|input| input.get("agent_id").is_some_and(|id| !id.is_null()))
 }
 
-/// The deliveries of the item updates `updates` tells about.
 fn deliveries(updates: &Updates) -> Vec<String> {
     (updates.updates.iter())
         .map(|update| update.delivery.clone())
         .collect()
 }
 
-/// The PIDs of the leftovers `updates` tells about.
 fn leftover_pids(updates: &Updates) -> Vec<u32> {
     updates
         .leftovers

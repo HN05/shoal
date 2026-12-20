@@ -1,14 +1,9 @@
-//! How an agent hook tells the agent about the processes its commands left
-//! running.
 use std::time::Duration;
 
 use shoal_protocol::{processes::Leftover, time::UnixTime};
 
-/// The most bytes of a leftover's command a notice shows.
 const COMMAND_LIMIT: usize = 80;
 
-/// The notice about `leftovers` of the `space`, "workspace" or "chat", at
-/// `now`.
 pub(super) fn notice(space: &str, leftovers: &[Leftover], now: UnixTime) -> String {
     let listed = leftovers
         .iter()
@@ -33,7 +28,6 @@ pub(super) fn notice(space: &str, leftovers: &[Leftover], now: UnixTime) -> Stri
     }
 }
 
-/// How long a process has run, from `running`.
 fn running_time(running: Duration) -> String {
     let minutes = running.as_secs() / 60;
     match minutes {

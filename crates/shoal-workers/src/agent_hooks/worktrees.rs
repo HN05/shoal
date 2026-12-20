@@ -1,5 +1,3 @@
-//! Claude Code's `WorktreeCreate` and `WorktreeRemove` hooks, which make
-//! each worktree a child workspace of the workspace the agent runs in.
 use shoal_protocol::reach::Question;
 use std::path::{Path, PathBuf};
 
@@ -18,26 +16,23 @@ use crate::{
     model::Workspace,
 };
 
-/// What `WorktreeCreate` passes besides the common fields.
 #[derive(Deserialize)]
 struct Create {
-    /// The worktree's slug, which names the child's branch.
+    /// Names the child's branch.
     name: String,
-    /// Where Claude Code works, inside the parent workspace.
+    /// Inside the parent workspace.
     cwd: PathBuf,
 }
 
-/// What `WorktreeRemove` passes besides the common fields.
 #[derive(Deserialize)]
 struct Remove {
     /// The path `WorktreeCreate` returned.
     worktree_path: PathBuf,
 }
 
-/// Split a ready child from the workspace Claude Code works in and print its
-/// path, the last line Claude Code reads as the worktree. Failing fails the
-/// worktree's creation. Setup's output stays off stdout where `caller`
-/// prints JSON.
+/// Prints its path, the last line Claude Code reads as the worktree. Failing
+/// fails the worktree's creation. Setup's output stays off stdout where
+/// `caller` prints JSON.
 pub async fn create(caller: Caller<'_>) -> Result<i32> {
     let paths = caller.paths;
     let input: Create = hook_input()?;
@@ -53,10 +48,10 @@ pub async fn create(caller: Caller<'_>) -> Result<i32> {
     Ok(0)
 }
 
-/// Mark the child at the worktree's path done, so Shoal removes it once its
-/// work is pushed or merged and keeps unfinished work. Exiting 0 tells Claude
-/// Code the worktree is gone, which is what it needs: Shoal owns the removal.
-/// `printer` prints the completion as its command declares it.
+/// Shoal removes the child once its work is pushed or merged and keeps
+/// unfinished work. Exiting 0 tells Claude Code the worktree is gone, which is
+/// what it needs: Shoal owns the removal. `printer` prints the completion as
+/// its command declares it.
 pub async fn remove(
     paths: &CommandPaths,
     printer: &impl crate::report::Report<shoal_protocol::model::Completion>,
@@ -82,7 +77,6 @@ pub async fn remove(
     }
 }
 
-/// Whether `child`'s assignment is already marked done at its current HEAD.
 async fn done_at_head(paths: &CommandPaths, child: &Workspace) -> Result<bool> {
     let completion = crate::client::workspaces::inspect(SpaceSelector::id(&child.id))
         .send(paths)
@@ -99,7 +93,6 @@ fn hook_input<T: DeserializeOwned>() -> Result<T> {
     serde_json::from_reader(std::io::stdin().lock()).context("read the hook's input")
 }
 
-/// The workspace whose worktree is at `path`.
 fn rooted_at<'a>(workspaces: &'a [Workspace], path: &Path) -> Option<&'a Workspace> {
     let path = super::canonical(path);
     workspaces.iter().find(|workspace| workspace.path == path)

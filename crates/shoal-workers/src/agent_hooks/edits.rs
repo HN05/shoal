@@ -1,14 +1,10 @@
-//! `shoal internal edit`: the hook an agent runs around its tool calls to
-//! report what each edits.
 use anyhow::Result;
 use shoal_protocol::edits::{Edit, LeftOut, MAX_SNAPSHOT_FILE_BYTES, RecordedToolEdit};
 
 use crate::{agents::integration, ai::IntegrationKind, client::connection::CommandPaths};
 
-/// Report what the tool call in the hook event on stdin changed, as the
-/// agent's `integration` names it. Print, as context for the agent, the
-/// edits Shoal could not tell were its own and the untracked files that
-/// snapshots newly leave out.
+/// Prints, as context for the agent, the edits Shoal could not tell were its
+/// own and the untracked files that snapshots newly leave out.
 pub async fn report(paths: &CommandPaths, integration: IntegrationKind) -> Result<i32> {
     let Some(event) = super::input::event() else {
         return Ok(0);
@@ -30,7 +26,6 @@ fn context(recorded: &RecordedToolEdit) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
-/// What the agent is told about the untracked files no checkpoint keeps.
 fn left_out(left_out: &LeftOut) -> String {
     let mut text = String::from(
         "Shoal's snapshots leave out these untracked files, so no checkpoint or restore of this workspace keeps them:",
@@ -48,8 +43,7 @@ fn left_out(left_out: &LeftOut) -> String {
     text
 }
 
-/// What the agent is asked about the `mixed` edits: whether it made them.
-/// Nothing waits on the answer.
+/// Nothing waits on the agent's answer.
 fn question(mixed: &[Edit]) -> String {
     let mut text = String::from(
         "Someone else changed these files while your command ran, so Shoal cannot tell whether these edits are yours:",

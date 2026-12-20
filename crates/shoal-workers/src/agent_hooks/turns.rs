@@ -1,4 +1,3 @@
-//! `shoal internal agent-state` and `turn-failed`.
 use crate::report::Report as Printing;
 use std::time::SystemTime;
 
@@ -23,9 +22,7 @@ use crate::{
     time::UnixTime,
 };
 
-/// Report `state` for the agent of the space `space` names, else the one
-/// this runs in, which ends a turn of an agent with integration `ends_turn`
-/// when one is named, and print the status as `printer` declares it.
+/// Ends a turn of an agent with integration `ends_turn` when one is named.
 pub async fn report_state(
     caller: Caller<'_>,
     printer: &impl Printing<AgentStatus>,
@@ -44,10 +41,7 @@ pub async fn report_state(
     print(printer, send_kept(caller, space, report).await?)
 }
 
-/// Report the turn that the hook event of an agent with `integration`
-/// says an API error ended, which leaves the agent idle, with the reset its
-/// error states. An event the integration cannot read reports an unknown
-/// failure.
+/// An event the integration cannot read reports an unknown failure.
 pub async fn report_failure(
     caller: Caller<'_>,
     printer: &impl Printing<AgentStatus>,
@@ -67,9 +61,8 @@ pub async fn report_failure(
     print(printer, send_kept(caller, space, report).await?)
 }
 
-/// Send `report` for the agent of the space `space` selects. The report
-/// stays on disk while it is sent. A report the daemon does not receive
-/// stays for the daemon to find and tell the user about, even when the
+/// The report stays on disk while it is sent. A report the daemon does not
+/// receive stays for the daemon to find and tell the user about, even when the
 /// hook's time limit ends this process first.
 async fn send_kept(
     caller: Caller<'_>,
@@ -88,8 +81,7 @@ async fn send_kept(
     sent
 }
 
-/// `report` kept on disk when the hook of a workspace process's own space,
-/// as `own` says, makes it. One that cannot be kept is sent all the same.
+/// A report that cannot be kept is sent all the same.
 fn keep(caller: Caller<'_>, own: bool, report: &Report) -> Option<Sending> {
     let paths = caller.paths;
     let space = crate::env::own_space(caller.env).filter(|_| own && paths.is_scoped())?;
@@ -98,8 +90,6 @@ fn keep(caller: Caller<'_>, own: bool, report: &Report) -> Option<Sending> {
     Sending::keep(paths, &space, report.clone(), execution).ok()
 }
 
-/// Send `report`, which a hook `made`, for the agent of the space `space`
-/// selects.
 async fn send(
     caller: Caller<'_>,
     space: Option<SpaceSelector>,
@@ -127,9 +117,8 @@ async fn send(
     }
 }
 
-/// What the hook of an agent with `integration` reports when its turn
-/// ends: how long its prompt cache lives, as the environment the hook runs
-/// in gives it.
+/// How long its prompt cache lives, as the environment the hook runs in gives
+/// it.
 fn turn_end(caller: Caller<'_>, integration: IntegrationKind) -> TurnEnd {
     let paths = caller.paths;
     let variable = |name: &str| caller.env.var_os(name).map(ToOwned::to_owned);
@@ -147,15 +136,13 @@ fn print(printer: &impl Printing<AgentStatus>, status: AgentStatus) -> Result<i3
     Ok(0)
 }
 
-/// The final message of the turn a `Stop` hook event ends, as Claude Code
-/// and Codex pass it, cut as [`reported_message`] cuts it.
+/// Claude Code and Codex pass the final message in the `Stop` event.
 fn final_message(event: &serde_json::Value) -> Option<String> {
     let message = event["last_assistant_message"].as_str()?;
     Some(reported_message(message).to_owned())
 }
 
-/// `message` cut just past the longest question the daemon keeps, so the
-/// report of the turn it ends stays small and the daemon still sees the
+/// Cuts the message so the report stays small and the daemon still sees the
 /// cut.
 pub(crate) fn reported_message(message: &str) -> &str {
     let mut end = message.len().min(validate::MAX_AGENT_MESSAGE_LEN + 1);
@@ -165,7 +152,6 @@ pub(crate) fn reported_message(message: &str) -> &str {
     &message[..end]
 }
 
-/// The agent session a hook event names.
 fn session_of(event: &serde_json::Value) -> Option<AgentSessionId> {
     event["session_id"]
         .as_str()

@@ -1,4 +1,3 @@
-//! Choosing the session an attach shows, once the agent there runs.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -14,20 +13,16 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// An attach's steps for a caller that does its own way what `attaching`
-/// does, calling the daemon at `paths`.
 pub(super) struct Steps<'a, A> {
     pub paths: &'a CommandPaths,
-    /// The environment of the process that attaches.
     pub env: &'a crate::env::Environment,
     pub attaching: &'a A,
 }
 
 impl<A: Attaching> Steps<'_, A> {
-    /// The session an attach first shows, as [`Self::awake_session`] takes
-    /// it, else, while a move takes the space and no session shows its
-    /// agent, where the agent runs once the move ends, as
-    /// [`Self::moved_session`] follows it.
+    /// Takes the session as [`Self::awake_session`] does. While a move takes
+    /// the space and no session shows its agent, it is instead where the agent
+    /// runs once the move ends, as [`Self::moved_session`] follows it.
     pub async fn first_session(
         &self,
         target: Target,
@@ -71,16 +66,13 @@ impl<A: Attaching> Steps<'_, A> {
         self.awaited(target, Some(execution)).await
     }
 
-    /// Show the conversation of `target`'s agent, which runs over ACP,
-    /// starting the restore an agent that sleeps waits for. The view waits
-    /// for the agent's session itself, as for one a launch is starting.
+    /// Starts the restore an agent that sleeps waits for. The view waits for
+    /// the agent's session itself, as for one a launch is starting.
     pub async fn show_conversation(&self, target: &Target) -> Result<()> {
         self.start_restore(target.id()).await?;
         super::conversation::show(self.paths, target, self.attaching).await
     }
 
-    /// The one of `target`'s `sessions` that `named` names, else the only
-    /// one [`offered`] offers, or one picked among them.
     async fn chosen<'s>(
         &self,
         target: &Target,
@@ -103,13 +95,13 @@ impl<A: Attaching> Steps<'_, A> {
         }
     }
 
-    /// Wake `target`'s agent at once, whatever the agent limits and the queue's
-    /// rank. Starts the restore that waits for it, as for an agent that sleeps.
-    /// Waits for the agent a launch is starting there, even where a place
-    /// opened for it has a session already: the place a chat's agent nests
-    /// its session in is recorded before that session. When it has no
-    /// session, which `stopped` says, resumes its stopped agent now. Returns
-    /// whether it woke one.
+    /// Wakes the agent whatever the agent limits and the queue's rank. Starts
+    /// the restore that waits for it, as for an agent that sleeps. Waits for
+    /// the agent a launch is starting there, even where a place opened for it
+    /// has a session already: the place a chat's agent nests its session in is
+    /// recorded before that session. When the target has no session, which
+    /// `stopped` says, resumes its stopped agent now. Returns whether it woke
+    /// one.
     async fn wake(&self, target: &Target, stopped: bool) -> Result<bool> {
         if self.resume_space(target.id()).await? {
             return Ok(true);
@@ -123,9 +115,7 @@ impl<A: Attaching> Steps<'_, A> {
         self.resume_now(target).await
     }
 
-    /// Resume `target`'s agent at once, as `shoal resume --now` does, and
-    /// wait for the restore or launch it starts through the queue; whether
-    /// it had one to resume.
+    /// Returns whether it had one to resume.
     async fn resume_now(&self, target: &Target) -> Result<bool> {
         let resume = AgentResume {
             now: true,
@@ -145,8 +135,7 @@ impl<A: Attaching> Steps<'_, A> {
         Ok(true)
     }
 
-    /// Tell the user of the stopped commands of `target` that its resume's
-    /// `outcome` gives back, which no agent receives.
+    /// No agent receives them.
     fn report_commands(&self, target: &Target, outcome: &ResumeOutcome) {
         let (ResumeOutcome::Queued { commands, .. } | ResumeOutcome::Commands { commands }) =
             outcome
@@ -159,12 +148,9 @@ impl<A: Attaching> Steps<'_, A> {
         }
     }
 
-    /// Where `target`'s agent runs once the session this terminal showed
-    /// ended, as a conversion or a move takes the agent elsewhere: its
-    /// session here once it runs, starting the restore a conversion queued
-    /// at once, as for an agent that sleeps, or the joined machine a move
-    /// took the space to. `None` once nothing takes it elsewhere, as when it
-    /// exited or a stop or a failure left it for `shoal resume`.
+    /// Starts the restore a conversion queued at once, as for an agent that
+    /// sleeps. `None` once nothing takes it elsewhere, as when it exited or a
+    /// stop or a failure left it for `shoal resume`.
     pub async fn moved_session(&self, target: Target) -> Result<Option<Moved>> {
         let (id, name, number) = (target.id().clone(), target.name().clone(), target.number());
         let attach = format!("shoal attach {}", Selector::from(number));
@@ -218,8 +204,6 @@ impl<A: Attaching> Steps<'_, A> {
         }
     }
 
-    /// Where the space `id` runs now, with its agent's session when it runs
-    /// here.
     async fn found(&self, id: &SpaceId) -> Result<Found<Target>> {
         if let Some(away) = self.found_away(id).await? {
             return Ok(away);
@@ -232,7 +216,6 @@ impl<A: Attaching> Steps<'_, A> {
         }
     }
 
-    /// Where the space `id` runs when not here.
     async fn found_away(&self, id: &SpaceId) -> Result<Option<Found<Target>>> {
         let located = crate::client::spaces::locate(self.paths, SpaceSelector::id(id)).await;
         match located {
@@ -243,8 +226,6 @@ impl<A: Attaching> Steps<'_, A> {
         }
     }
 
-    /// The space `id`, which runs here, with its agent's session when one
-    /// runs.
     async fn found_here(&self, id: &SpaceId) -> Result<Found<Target>> {
         let target = Target::by_id(self.paths, id.clone()).await?;
         let session = agent_session(target.sessions(self.paths).await?, None).map(Box::new);
@@ -256,8 +237,6 @@ impl<A: Attaching> Steps<'_, A> {
         })
     }
 
-    /// `target`, read again, with the session its agent, only `execution`
-    /// when given, runs in once it does.
     async fn awaited(
         &self,
         target: Target,
@@ -286,21 +265,17 @@ impl<A: Attaching> Steps<'_, A> {
 /// machine on the machine it moved to.
 const LISTING_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Where an agent whose session ended runs next.
 pub(super) enum Moved {
-    /// In this session here.
     Here(Target, Box<Session>),
-    /// On the joined machine `machine`, which a move took its space to.
-    Elsewhere { machine: String },
+    /// A move took its space there.
+    Elsewhere {
+        machine: String,
+    },
 }
 
-/// Where a space whose agent's session ended runs now.
 enum Found<T> {
-    /// On the other joined machine of this name.
     Elsewhere(String),
-    /// Neither here nor on any machine the hub lists.
     Gone,
-    /// Here, as `target`, with its agent's `session` when one runs.
     Here {
         target: T,
         session: Option<Box<Session>>,
@@ -324,23 +299,20 @@ impl<T> Found<T> {
 enum Next<T> {
     Show(T, Box<Session>),
     Follow(String),
-    /// Start the queued restore of the agent here, else wait, or end when
-    /// `or_end`.
     Restore {
         target: T,
         or_end: bool,
     },
-    /// Look again; `gone` while no machine runs the space.
+    /// `gone` while no machine runs the space.
     Wait {
         gone: bool,
     },
     End,
 }
 
-/// What an attach does once it `found` where the space runs, `away` once a
-/// move took the space away from this machine: a move that failed leaves
-/// the space here, where the attach brings its agent back, and one that
-/// went ahead leaves it gone until the hub lists it where it went.
+/// A move that failed leaves the space here, where the attach brings its agent
+/// back, and one that went ahead leaves it gone until the hub lists it where it
+/// went.
 fn next<T>(found: Found<T>, away: bool) -> Next<T> {
     match found {
         Found::Elsewhere(machine) => Next::Follow(machine),
@@ -368,8 +340,7 @@ fn next<T>(found: Found<T>, away: bool) -> Next<T> {
     }
 }
 
-/// Whether a resume started an agent, as its `outcome` says: stopped
-/// commands alone start none.
+/// Stopped commands alone start none.
 fn resumed(outcome: &ResumeOutcome) -> bool {
     match outcome {
         ResumeOutcome::Continued { .. } | ResumeOutcome::Queued { .. } => true,
@@ -379,8 +350,7 @@ fn resumed(outcome: &ResumeOutcome) -> bool {
     }
 }
 
-/// `target`'s session at `place`, as an attach that lost its connection
-/// finds it again, without waking or restoring its agent.
+/// Finds the session without waking or restoring its agent.
 pub(super) async fn session_again(
     paths: &CommandPaths,
     target: Target,
@@ -399,9 +369,9 @@ pub(super) async fn session_again(
     Ok((target, session))
 }
 
-/// The ones of `sessions` an attach that names none offers: those where the
-/// daemon recorded an agent, when any is, rather than a place such as one an
-/// earlier run of the agent left, else every one.
+/// Offers the sessions where the daemon recorded an agent, when any is, rather
+/// than a place such as one an earlier run of the agent left, else every
+/// session.
 pub(super) fn offered(sessions: &[Session]) -> Vec<&Session> {
     let agents: Vec<_> = (sessions.iter())
         .filter(|session| session.agent.is_some())
@@ -412,9 +382,8 @@ pub(super) fn offered(sessions: &[Session]) -> Vec<&Session> {
     }
 }
 
-/// The one of `sessions` where an agent runs that Shoal has not stopped,
-/// only `execution`'s when given, since a host may give the places of
-/// several agents one name.
+/// Takes only `execution`'s session when given, since a host may give the
+/// places of several agents one name.
 pub(super) fn agent_session(
     sessions: Vec<Session>,
     execution: Option<&ExecutionId>,

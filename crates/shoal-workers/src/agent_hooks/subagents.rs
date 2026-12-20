@@ -10,16 +10,13 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{agents::integration, ai::IntegrationKind, caller::Caller, model::Workspace};
 
-/// What `SubagentStart` passes besides the common fields.
 #[derive(Deserialize)]
 struct Start {
-    /// Where the subagent starts: a child's worktree Claude Code created for
-    /// it, or its agent's directory.
+    /// A child's worktree Claude Code created for it, or its agent's directory.
     cwd: PathBuf,
 }
 
-/// Print the subagent's brief as hook context. Failing leaves the subagent
-/// without it and never stops it from starting.
+/// Failing leaves the subagent without it and never stops it from starting.
 pub async fn start(caller: Caller<'_>) -> Result<i32> {
     let input = hook_input();
     match brief(caller, &input).await {
@@ -29,9 +26,7 @@ pub async fn start(caller: Caller<'_>) -> Result<i32> {
     Ok(0)
 }
 
-/// Report the change to the running subagents that the hook event on stdin
-/// of an agent with `integration` names, for the space `space` names, else
-/// the agent's own. An event that changes none reports nothing.
+/// An event that changes none reports nothing.
 pub async fn report(
     caller: Caller<'_>,
     space: Option<SpaceSelector>,
@@ -48,14 +43,13 @@ pub async fn report(
     Ok(0)
 }
 
-/// The hook's input on stdin; unreadable input reads as none.
+/// Unreadable input reads as none.
 fn hook_input() -> String {
     let mut input = String::new();
     let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
     input
 }
 
-/// The brief for a subagent starting as `input` describes.
 async fn brief(caller: Caller<'_>, input: &str) -> Result<String> {
     let paths = caller.paths;
     let start: Start = serde_json::from_str(input).context("read the hook's input")?;
@@ -69,7 +63,6 @@ async fn brief(caller: Caller<'_>, input: &str) -> Result<String> {
     Ok(text(own, child))
 }
 
-/// The workspace the agent's scope belongs to, among `workspaces`.
 async fn listed_own<'a>(caller: Caller<'_>, workspaces: &'a [Workspace]) -> Result<&'a Workspace> {
     let own = super::own_workspace(caller).await?;
     workspaces

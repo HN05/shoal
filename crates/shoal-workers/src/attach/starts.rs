@@ -1,4 +1,3 @@
-//! Waiting for the agent of a particular queue entry before attaching.
 use anyhow::{Result, bail};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceName;
@@ -13,15 +12,11 @@ use crate::{
     state::QueueState,
 };
 
-/// Where a queue entry's start stands, as one poll reads it.
 enum Start {
-    /// It waits or starts in the queue, in the workspace it names, if any.
     Queued(Option<SpaceId>),
     /// Admission returned it to the queue after it started, as `Queued`.
     Returned(Option<SpaceId>),
-    /// Its agent registered in the workspace, which took the entry.
     Registered(SpaceId),
-    /// It left the queue without an agent registering for it.
     Left,
 }
 
@@ -35,14 +30,10 @@ impl Start {
     }
 }
 
-/// The ID of the workspace `entry` starts its agent in, and the name of the
-/// terminal session the agent runs in, once it runs there. Other sessions
-/// of the workspace, such as a shell left after a failed setup, do not
-/// count. When given, only `execution`'s session counts.
-///
-/// A launch learns its workspace while it starts. Its agent can register
-/// before its terminal host lists its session, so an entry its agent took
-/// waits for that session too.
+/// Other sessions of the workspace, such as a shell left after a failed setup,
+/// do not count. A launch learns its workspace while it starts. Its agent can
+/// register before its terminal host lists its session, so an entry its agent
+/// took waits for that session too.
 pub async fn entry_session(
     paths: &CommandPaths,
     entry: &QueueEntry,
@@ -92,9 +83,6 @@ pub async fn entry_session(
     }
 }
 
-/// What a poll that read `start` concludes from `found`, the workspace and
-/// session the agent runs in, if any: that session, `None` to poll again,
-/// or the refusal of the entry `name` that left the queue without an agent.
 fn settled(
     name: &SpaceName,
     start: &Start,
@@ -107,9 +95,8 @@ fn settled(
     }
 }
 
-/// Where the start of `entry` stands, refusing one that failed with its
-/// error. The daemon records the workspace an agent took an entry in as the
-/// entry goes, so an entry gone without that record left without an agent.
+/// The daemon records the workspace an agent took an entry in as the entry
+/// goes, so an entry gone without that record left without an agent.
 async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> {
     let entries = queue::entries(paths).await?;
     let current = entries.iter().find(|queued| queued.id == entry.id);
@@ -137,9 +124,6 @@ async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> 
     }
 }
 
-/// The name of the terminal session `shoal attach` takes in which the
-/// daemon recorded the agent of the space with the ID `id` running, only
-/// `execution`'s when given.
 async fn agent_session_name(
     paths: &CommandPaths,
     id: &SpaceId,

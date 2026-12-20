@@ -1,6 +1,6 @@
-//! `shoal attach` on an agent served over ACP, which has no terminal of its
-//! own: the caller shows the session's events as they arrive, and each line
-//! the user types goes to the agent as the user's message.
+//! An agent served over ACP has no terminal of its own: the caller shows the
+//! session's events as they arrive, and each line the user types goes to the
+//! agent as the user's message.
 use anyhow::{Result, bail};
 use shoal_protocol::{protocol::AlertTarget, space_names::SpaceSelector};
 use shoal_selectors::Selector;
@@ -12,16 +12,12 @@ use crate::client::{
 };
 use shoal_protocol::references::WrittenIn;
 
-/// What the conversation view shows.
 pub enum Shown<'a> {
-    /// What comes of the session's files.
     Followed(&'a FollowedEvents),
-    /// A message the user typed, which went to the agent.
     Sent,
 }
 
-/// Show the conversation of `target`'s agent, once the agent reported its
-/// session, until the user's input ends. The agent goes on.
+/// The agent goes on.
 pub(super) async fn show(
     paths: &CommandPaths,
     target: &Target,
@@ -45,8 +41,6 @@ pub(super) async fn show(
     }
 }
 
-/// The follow of `target`'s agent's session, once the agent reports one, as
-/// its wrapper does once the agent starts it.
 async fn followed(paths: &CommandPaths, target: &Target) -> Result<EventFollow<CommandPaths>> {
     let deadline = tokio::time::Instant::now() + super::WAIT;
     let space = SpaceSelector::id(target.id());
@@ -70,7 +64,6 @@ async fn followed(paths: &CommandPaths, target: &Target) -> Result<EventFollow<C
     }
 }
 
-/// Send `message` to the agent of `space`, as the user's message.
 async fn send(paths: &CommandPaths, space: &SpaceSelector, message: String) -> Result<()> {
     let to = AlertTarget::Space {
         space: space.clone(),

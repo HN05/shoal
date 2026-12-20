@@ -122,7 +122,6 @@ fn only_a_submitted_prompt_starts_the_turn_its_delivery_reports() {
     assert!(!starts_turn(""));
 }
 
-/// The user's alert of `text` to a space.
 fn alert(text: &str) -> Alert {
     Alert {
         id: 1,

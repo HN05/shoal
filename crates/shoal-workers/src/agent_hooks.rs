@@ -1,5 +1,3 @@
-//! The handlers of the hooks Shoal installs for the agents it launches,
-//! which `shoal internal` runs.
 pub mod delivery;
 pub mod edits;
 mod input;
@@ -21,8 +19,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The space a hook reports for: the one `explicit` names, else the
-/// agent's own chat, else its own workspace.
 async fn own_space(caller: Caller<'_>, explicit: Option<SpaceSelector>) -> Result<SpaceSelector> {
     if let Some(space) = explicit {
         return Ok(space);
@@ -33,9 +29,8 @@ async fn own_space(caller: Caller<'_>, explicit: Option<SpaceSelector>) -> Resul
     own_workspace(caller).await
 }
 
-/// The workspace the agent's scope belongs to, else, unscoped, the one the
-/// hook runs in. Hooks report for the agent's own workspace wherever its
-/// shell has moved, such as into a child workspace.
+/// Hooks report for the agent's own workspace wherever its shell has moved,
+/// such as into a child workspace.
 async fn own_workspace(caller: Caller<'_>) -> Result<SpaceSelector> {
     let paths = caller.paths;
     let workspaces = crate::client::spaces::list(paths, Question::Control)
@@ -48,15 +43,13 @@ async fn own_workspace(caller: Caller<'_>) -> Result<SpaceSelector> {
     }
 }
 
-/// The innermost workspace containing `directory`, which a scoped caller
-/// lists among its own and those below it.
 fn enclosing<'a>(workspaces: &'a [Workspace], directory: &Path) -> Result<&'a Workspace> {
     Workspace::innermost(workspaces, &canonical(directory))
         .with_context(|| format!("{} is in no Shoal workspace", directory.display()))
 }
 
-/// `path` with symlinks resolved, as workspace records hold it, or as given
-/// when it does not exist.
+/// Resolves symlinks as workspace records hold paths, and keeps a path that
+/// does not exist as given.
 fn canonical(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }

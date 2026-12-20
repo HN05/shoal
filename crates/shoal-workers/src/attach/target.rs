@@ -1,5 +1,3 @@
-//! The space an attach returns to, as the daemon has it now, and the
-//! sessions open where it recorded the space's agents.
 use anyhow::Result;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::reach::Question;
@@ -17,10 +15,7 @@ use crate::{
     terminal::{self, Recorded, Session},
 };
 
-/// What `shoal attach` returns to.
 pub enum Target {
-    /// A workspace with the places its executions were recorded running in
-    /// and those Shoal created for it.
     Workspace(Box<Inspection>),
     Chat(Box<Space>),
 }
@@ -33,7 +28,6 @@ impl Target {
         Ok(Self::Workspace(Box::new(inspection)))
     }
 
-    /// The one of `chats` with the ID `id`, else the workspace with it.
     pub async fn among(paths: &CommandPaths, chats: Vec<Space>, id: SpaceId) -> Result<Self> {
         if let Some(chat) = chats.into_iter().find(|chat| chat.id == id) {
             return Ok(Self::Chat(Box::new(chat)));
@@ -41,7 +35,6 @@ impl Target {
         Self::inspected(paths, SpaceSelector::Id(id)).await
     }
 
-    /// The chat or workspace with the ID `id`, as it is now.
     pub async fn by_id(paths: &CommandPaths, id: SpaceId) -> Result<Self> {
         let chats = crate::client::spaces::list(paths, Question::Control)
             .await?
@@ -70,8 +63,7 @@ impl Target {
         }
     }
 
-    /// The target's open sessions, each where an agent Shoal stopped waits
-    /// marked with why.
+    /// Each session where an agent Shoal stopped waits is marked with why.
     pub async fn sessions(&self, paths: &CommandPaths) -> Result<Vec<Session>> {
         let settings = self.settings(paths).await?;
         let space = SpaceSelector::id(self.id());
@@ -80,7 +72,6 @@ impl Target {
         terminal::sessions(&settings, &recorded).await
     }
 
-    /// What takes the target's agent elsewhere.
     pub(super) async fn agent_move(&self, paths: &CommandPaths) -> Result<AgentMove> {
         let space = SpaceSelector::id(self.id());
         Ok(crate::client::places::places(paths, space)
@@ -88,15 +79,12 @@ impl Target {
             .agent_move)
     }
 
-    /// The settings the target's agent runs under, which choose the hosts
-    /// to look in.
     pub(super) async fn settings(&self, paths: &CommandPaths) -> Result<Effective> {
         crate::settings::of(paths, self.config()).await
     }
 
-    /// Whether an attach that names `session`, if it names one, shows the
-    /// target's conversation: one that names a terminal session attaches to
-    /// that session, or fails without it.
+    /// An attach that names a terminal session attaches to that session, or
+    /// fails without it.
     pub(super) async fn shows_conversation(
         &self,
         paths: &CommandPaths,
@@ -108,8 +96,6 @@ impl Target {
         self.served_over_acp(paths).await
     }
 
-    /// Whether the target's agent runs over ACP, with no terminal to
-    /// attach to.
     pub async fn served_over_acp(&self, paths: &CommandPaths) -> Result<bool> {
         let Some(agent) = self.agent() else {
             return Ok(false);
@@ -137,8 +123,6 @@ impl Target {
         }
     }
 
-    /// Why the target shows no session to attach to, where no agent of it
-    /// waits to start or restore either; `settings` say how its agent runs.
     pub(super) fn without_sessions(&self, settings: &Effective) -> String {
         let space = format!("space {} {}", Selector::from(self.number()), self.name());
         let Some(agent) = self.agent() else {
@@ -166,8 +150,6 @@ impl Target {
         }
     }
 
-    /// Why the target's agent, which `protection` stopped, cannot be
-    /// attached to while no restore of it waits to start.
     pub(super) fn stopped_agent(&self, protection: &Protection) -> String {
         format!(
             "{}'s agent is stopped ({}) and resumes once {}",

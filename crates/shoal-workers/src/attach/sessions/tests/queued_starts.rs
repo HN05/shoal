@@ -8,7 +8,6 @@ use shoal_protocol::{
 };
 use tokio::net::UnixListener;
 
-/// An attach that expects no picker, and accepts a start when `resumes`.
 struct Quiet {
     resumes: bool,
 }
@@ -43,8 +42,6 @@ fn reserve_unavailable() -> DiskStatus {
     }
 }
 
-/// A daemon at `paths` that answers each of `requests` requests with what
-/// `answer` gives for its method, and whether that answer is paged.
 fn daemon(
     paths: &CommandPaths,
     requests: usize,
@@ -65,16 +62,12 @@ fn daemon(
     }))
 }
 
-/// The daemon's answers an attach reads: its queue's for `queue`, and the
-/// disk problem this machine reports, if any, for `disk`.
 struct Answers<Q> {
     queue: Q,
     disk: Option<DiskStatus>,
     requests: usize,
 }
 
-/// What an unnamed attach to `chat`, which shows `sessions`, gives a
-/// daemon that gives `answers`.
 async fn unnamed_attach(
     temp: &std::path::Path,
     chat: shoal_protocol::model::Space,
@@ -147,7 +140,6 @@ async fn an_unnamed_attach_refuses_a_queued_launch_instead_of_selecting_its_empt
     Ok(())
 }
 
-/// The restore of `chat`, as the queue lists it in `state`.
 fn restore(chat: &shoal_protocol::model::Space, state: &str) -> Result<QueueEntry> {
     Ok(serde_json::from_value(serde_json::json!({
         "id": "restore", "kind": "restore", "name": "chat", "agent": "claude",

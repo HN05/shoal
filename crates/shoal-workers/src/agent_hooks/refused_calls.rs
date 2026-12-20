@@ -1,7 +1,5 @@
-//! `shoal internal refused-call`: the hook that records a refused shell call
-//! combining a `shoal` command with others, and prints the note after the
-//! batch it was in. The records stay in the agent's own temporary directory,
-//! one file per call, so the hooks need no daemon.
+//! The records stay in the agent's own temporary directory, one file per call,
+//! so the hooks need no daemon.
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -14,7 +12,6 @@ use crate::{
     ai::IntegrationKind,
 };
 
-/// Act on the hook event on stdin of an agent with `integration`.
 pub fn handle(integration: IntegrationKind) -> Result<i32> {
     let Some(event) = super::input::event() else {
         return Ok(0);
@@ -34,16 +31,14 @@ pub fn handle(integration: IntegrationKind) -> Result<i32> {
     Ok(0)
 }
 
-/// How often a record is written again after the directory vanished
-/// under it: each time, another hook removed it in the moment between.
+/// Each time, another hook removed the directory in the moment between.
 const WRITE_ATTEMPTS: u32 = 100;
 
-/// The refused calls that await their note, in a directory of their own.
 struct Records(PathBuf);
 
 impl Records {
-    /// Record `call`, creating the directory again when another hook's
-    /// [`Self::take`] removed it before the record was written.
+    /// Creates the directory again when another hook's [`Self::take`] removed
+    /// it before the record was written.
     fn add(&self, call: &str) -> Result<()> {
         let Some(path) = self.path(call) else {
             return Ok(());
@@ -57,15 +52,13 @@ impl Records {
         }
     }
 
-    /// Write the record at `path`, in the directory created again if it
-    /// is gone.
     fn write(&self, path: &std::path::Path) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.0)?;
         std::fs::write(path, "")
     }
 
-    /// Remove the records of `calls`, and the directory once it is empty, so
-    /// that the batch hook stops running Shoal; whether any was recorded.
+    /// Removing the empty directory stops the batch hook from running Shoal.
+    /// Returns whether any was recorded.
     fn take(&self, calls: &[String]) -> bool {
         let paths = calls.iter().filter_map(|call| self.path(call));
         let removed = paths.filter(|path| std::fs::remove_file(path).is_ok());
@@ -74,7 +67,7 @@ impl Records {
         recorded
     }
 
-    /// The record of `call`; `None` for an ID that is no plain file name.
+    /// `None` for an ID that is no plain file name.
     fn path(&self, call: &str) -> Option<PathBuf> {
         let plain = !call.is_empty()
             && (call.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
@@ -82,8 +75,7 @@ impl Records {
     }
 }
 
-/// Whether `error` is how a write fails when another hook removes the
-/// directory under it: `NotFound`, and on macOS also `Invalid argument`.
+/// `NotFound`, and on macOS also `Invalid argument`.
 fn vanished(error: &std::io::Error) -> bool {
     matches!(
         error.kind(),

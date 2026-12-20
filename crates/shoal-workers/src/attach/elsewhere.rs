@@ -1,5 +1,3 @@
-//! The space's machine's side of `shoal attach` from another machine or a
-//! device.
 use shoal_selectors::Selector;
 use std::{
     io::Write as _,
@@ -19,10 +17,8 @@ use crate::{
     terminal::{self, Elsewhere, Session},
 };
 
-/// Attach this terminal, which `viewer` views from another machine, to a
-/// session of `space`, as `shoal attach` would on `machine`, this one.
-/// Reports to the descriptor `report` the session it chose, then whether
-/// that session still runs once the viewer left it.
+/// Reports to the descriptor `report` the session it chose, then whether that
+/// session still runs once the viewer left it.
 ///
 /// A viewer that follows a queue entry's start waits for that entry's agent
 /// here, as `queue start --attach` does on this machine.
@@ -86,9 +82,6 @@ pub async fn for_viewer(
     Ok(0)
 }
 
-/// Report `session` of `target` as chosen on `report`, then show it to
-/// `viewer` from `machine`, this one, from this process, which inherited
-/// `env`, until they leave it; whether it still runs then.
 async fn show_chosen(
     report: &mut std::fs::File,
     (target, session): (&Target, &Session),
@@ -113,8 +106,7 @@ async fn show_chosen(
     .await
 }
 
-/// Report that a move took the space to `machine`, where the viewer
-/// attaches anew, which ends this attach.
+/// Ends this attach; the viewer attaches anew there.
 fn report_moved(report: &mut std::fs::File, machine: String) -> Result<i32> {
     send_report(report, &AttachReport::Moved { machine })?;
     Ok(0)

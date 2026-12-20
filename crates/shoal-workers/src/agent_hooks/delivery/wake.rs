@@ -1,5 +1,3 @@
-//! Claude Code's wake hook, which starts an idle agent's next turn with its
-//! next update.
 use std::{cell::Cell, ffi::OsString, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -58,8 +56,7 @@ pub async fn wake(
     Ok(2)
 }
 
-/// Print `updates` for Claude Code, which starts the agent's turn with them
-/// once the hook exits 2, and acknowledge them.
+/// Claude Code starts the agent's turn with them once the hook exits 2.
 async fn deliver(paths: &CommandPaths, inbox: &Inbox, updates: &Updates) -> Result<()> {
     eprintln!("{}", inbox.hook_context(updates));
     std::io::Write::flush(&mut std::io::stderr())?;
@@ -95,8 +92,7 @@ async fn report_end(caller: Caller<'_>, wait: &WakeWait, ended: WakeEnd) {
     }
 }
 
-/// Resolves with the signal that ends the hook, which it catches to report
-/// it: SIGTERM, SIGHUP or SIGINT. Never, when it can catch none.
+/// Never resolves when the hook can catch none of them.
 async fn ending_signal() -> WakeEnd {
     use tokio::signal::unix::{SignalKind, signal};
     let kinds = [
@@ -123,14 +119,12 @@ async fn ending_signal() -> WakeEnd {
     }
 }
 
-/// How often the wake hook checks that its agent still runs.
 const AGENT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Resolves once process `agent` has exited, with how the hook saw it.
-/// Claude Code runs hooks in their own process group, so stopping the
-/// agent's group leaves the hook running, and a surviving process keeps
-/// Shoal from proving the stop. A process that cannot be inspected counts as
-/// exited, so the hook never outlives it.
+/// Claude Code runs hooks in their own process group, so stopping the agent's
+/// group leaves the hook running, and a surviving process keeps Shoal from
+/// proving the stop. A process that cannot be inspected counts as exited, so
+/// the hook never outlives it.
 async fn agent_exit(agent: u32) -> WakeEnd {
     use crate::process::identity;
     let agent = match identity::capture(agent) {
@@ -147,8 +141,8 @@ async fn agent_exit(agent: u32) -> WakeEnd {
     }
 }
 
-/// The waits before a failed wake wait is tried again. They are spread, so
-/// the hooks a restarted daemon cut off do not all ask at once.
+/// The retry delays are spread, so the hooks a restarted daemon cut off do not
+/// all ask at once.
 fn wake_retries() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
@@ -183,9 +177,8 @@ async fn retry_next_updates<'w>(
     next
 }
 
-/// The wake hook's wait: the space it was named, and its inbox once found.
-/// It records whether the daemon restarted before the next wait began. Such
-/// a daemon does not know the agent's scope until its wrapper reattaches.
+/// Records whether the daemon restarted before the next wait began. Such a
+/// daemon does not know the agent's scope until its wrapper reattaches.
 struct WakeWait {
     space: Option<SpaceSelector>,
     inbox: Option<Inbox>,
@@ -193,8 +186,7 @@ struct WakeWait {
 }
 
 impl WakeWait {
-    /// The inbox's next messages or item activity, or `None` when a newer
-    /// delivery takes them.
+    /// `None` when a newer delivery takes them.
     async fn next(&mut self, caller: Caller<'_>) -> Result<Option<(Inbox, Updates)>> {
         let paths = caller.paths;
         let inbox = match &self.inbox {
@@ -213,10 +205,8 @@ impl WakeWait {
         Ok(Some((inbox.clone(), updates)))
     }
 
-    /// The hook's `arguments` continuing this wait after an upgrade restarted
-    /// the daemon, in the inbox it found or was named. A hook an earlier
-    /// release handed over names its workspace the earlier way, which the
-    /// space replaces.
+    /// A hook an earlier release handed over names its workspace the earlier
+    /// way, which the space replaces.
     fn resume_arguments(&self, arguments: Vec<OsString>) -> Vec<OsString> {
         let space = self.inbox.as_ref().map(|inbox| &inbox.space);
         let arguments = match space.or(self.space.as_ref()) {

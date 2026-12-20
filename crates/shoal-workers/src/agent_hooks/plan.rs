@@ -1,4 +1,3 @@
-//! `shoal internal plan`: the plan an agent's plan tool sets.
 use anyhow::Result;
 use shoal_protocol::{
     progress::{PlanStep, ProgressChange},
@@ -7,8 +6,6 @@ use shoal_protocol::{
 
 use crate::{agents::integration, ai::IntegrationKind, caller::Caller};
 
-/// Report the plan change the hook event on stdin of an agent with
-/// `integration` names, for the space `space` names, else the agent's own.
 /// An event that changes no plan reports nothing.
 pub async fn report(
     caller: Caller<'_>,
@@ -28,9 +25,8 @@ pub async fn report(
     Ok(0)
 }
 
-/// `change` with each step name a valid line, leaving out the steps that
-/// have none, so a plan tool's long or multi-line step is shown, not
-/// refused; none for a created step without a name.
+/// Cuts each step name to a valid line, so a plan tool's long or multi-line
+/// step is shown, not refused. None for a created step without a name.
 pub(crate) fn single_lines(change: ProgressChange) -> Option<ProgressChange> {
     let step = |step: PlanStep| {
         Some(PlanStep {
