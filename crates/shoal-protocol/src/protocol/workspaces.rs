@@ -73,11 +73,16 @@ pub enum WorkspaceMethod {
     },
     /// Add a worktree on a new branch `branch`, from `base`, that `space`
     /// writes and holds while its agent goes on working where it does.
-    /// Answers with the worktree as the space reaches it.
+    /// `space` takes on `issue` first, as `claim` says. Answers with the
+    /// worktree as the space reaches it.
     AddWorktree {
         space: SpaceSelector,
         branch: String,
         base: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        issue: Option<crate::forge::items::reference::ItemInput>,
+        #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
+        claim: crate::links::issue::Claim,
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },

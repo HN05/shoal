@@ -13,6 +13,7 @@ def add(
     issue: Optional[Text] = None,
     base: Optional[Text] = None,
     skip_setup: bool = False,
+    yes: bool = False,
     space: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Space:
@@ -22,6 +23,7 @@ def add(
             _runtime.value("--issue", issue),
             _runtime.value("--base", base),
             _runtime.switch("--skip-setup", skip_setup),
+            _runtime.switch("--yes", yes),
             _runtime.value("--space", space),
         ],
         [branch],

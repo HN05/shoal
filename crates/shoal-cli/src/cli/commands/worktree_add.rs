@@ -1,10 +1,14 @@
 use anyhow::{Context as _, Result};
+use shoal_protocol::links::issue::Claim;
 use shoal_protocol::model::WorktreeSelector;
+use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::cli::args::workspace::WorktreeAddArgs;
-use crate::cli::context::CommandContext;
+use crate::cli::context::{CommandContext, Context};
 use crate::cli::ui::{self, Acting, Fallback};
+use crate::client::workspaces::AddedWorktree;
+use crate::forge::items::reference::ItemInput;
 use crate::model::Workspace;
 use crate::protocol::{CreationOptions, ItemContext};
 
@@ -26,15 +30,29 @@ pub(super) async fn add(
     let space = ui::maybe_space_of(ctx, args.space).await?;
     let acting = adding();
     let space = ui::select_workspace(ctx, space, Fallback::Picker(&acting)).await?;
-    let branch = branch_name(ctx, &space, args.branch, args.issue).await?;
-    let options = CreationOptions {
-        skip_setup: args.skip_setup,
-        ..Default::default()
+    let branch = branch_name(ctx, &space, args.branch, args.issue.clone()).await?;
+    let added = AddedWorktree {
+        space,
+        branch,
+        base,
+        issue: args.issue,
+        claim: Claim::confirmed(args.yes),
+        options: CreationOptions {
+            skip_setup: args.skip_setup,
+            ..Default::default()
+        },
     };
-    let added = crate::client::workspaces::add_worktree(space, branch, base, options);
-    let mut workspace = ctx
-        .progress("Adding the worktree", added.send(&ctx.paths))
-        .await?;
+    let started = super::claims::claimed(ctx, added.claim, async |claim| {
+        let added = crate::client::workspaces::add_worktree(AddedWorktree {
+            claim,
+            ..added.clone()
+        });
+        ctx.progress("Adding the worktree", added.send(&ctx.paths))
+            .await
+    })
+    .await?;
+    super::links::print_warnings(&started.warnings);
+    let mut workspace = *started.workspace;
     if !args.skip_setup {
         let worktree = WorktreeSelector::Id(workspace.repository.worktree.id.clone());
         let set_up = shoal_workers::preparation::setup_worktree(&ctx.paths, &**ctx, worktree, true);
@@ -55,24 +73,43 @@ pub(super) async fn add(
 }
 
 async fn branch_name(
-    ctx: &CommandContext<WorktreeAddArgs>,
+    ctx: &Context,
     space: &SpaceSelector,
     branch: Option<String>,
-    issue: Option<crate::forge::items::reference::ItemInput>,
+    issue: Option<ItemInput>,
 ) -> Result<String> {
     if let Some(branch) = branch {
         return Ok(branch);
     }
-    let issue = issue.context("name the new worktree's branch, or pass --issue")?;
+    let issue = match issue {
+        Some(issue) => issue,
+        None => linked_issue(ctx, space).await?,
+    };
     let context = ItemContext::space(space.clone());
     Ok(super::issues::load(ctx, context, issue)
         .await?
         .branch_name())
 }
 
+async fn linked_issue(ctx: &Context, space: &SpaceSelector) -> Result<ItemInput> {
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
+    let linked = (spaces.find(space))
+        .and_then(|space| Some(space.links.issue()?.url.clone()))
+        .context(
+            "name the new worktree's branch, or pass --issue or link the space's issue first",
+        )?;
+    Ok(linked.into())
+}
+
 fn adding() -> Acting {
     Acting::request(|space| {
-        let options = CreationOptions::default();
-        crate::client::workspaces::add_worktree(space, "branch".into(), None, options)
+        crate::client::workspaces::add_worktree(AddedWorktree {
+            space,
+            branch: "branch".into(),
+            base: None,
+            issue: None,
+            claim: Claim::Sole,
+            options: CreationOptions::default(),
+        })
     })
 }

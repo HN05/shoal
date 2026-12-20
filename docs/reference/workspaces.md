@@ -258,7 +258,8 @@ agent runs there. Use this action on its own.
 
 ```sh
 shoal worktree add fix-login        # A new branch from the default branch
-shoal worktree add --issue 42       # The issue names the branch
+shoal worktree add --issue 42       # Take on issue 42, which names the branch
+shoal worktree add                  # The space's linked issue names the branch
 shoal worktree add part --base fix  # From another ref or space's branch
 ```
 
@@ -267,7 +268,12 @@ writes and holds, while its agent goes on working where it does. The branch
 takes a suffix when the name is taken, as `shoal create` gives one. Its setup
 runs before the command returns, as `shoal setup w12` runs it, unless
 `--skip-setup`, after which `shoal setup w12` runs it. `--space` names the space
-that adds it. A space without a worktree gets one with `shoal convert
+that adds it.
+
+`--issue` links the issue to the space and assigns it, as `shoal link` does,
+before the worktree is made. Another space that works the issue refuses it
+until a terminal confirms or `--yes` shares it. Without a branch or `--issue`,
+the issue the space links names the branch. A space without a worktree gets one with `shoal convert
 workspace`.
 
 ## Read another space's worktree

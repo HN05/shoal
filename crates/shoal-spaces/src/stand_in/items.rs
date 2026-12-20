@@ -134,12 +134,21 @@ impl Items for Recorded {
         Items::list_runs(&Absent, context, caller)
     }
 
+    /// An issue named by its URL reads as open, as the forge answers.
     fn read_open_issue<'a>(
         &'a self,
         checkout: &'a Path,
         input: &'a ItemInput,
     ) -> BoxFuture<'a, Result<OpenIssue>> {
-        Items::read_open_issue(&Absent, checkout, input)
+        let ItemInput::Url(url) = input else {
+            return Items::read_open_issue(&Absent, checkout, input);
+        };
+        let issue = OpenIssue {
+            url: url.clone(),
+            title: format!("Issue {url}"),
+            labels: Vec::new(),
+        };
+        Box::pin(async { Ok(issue) })
     }
 
     fn select_context_items<'a>(

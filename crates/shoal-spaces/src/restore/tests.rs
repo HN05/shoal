@@ -1173,6 +1173,7 @@ async fn a_poll_during_relinking_cannot_clear_carried_issue_waits() {
         daemon.alone();
         daemon.links = Box::new(crate::stand_in::links::NothingLinked {
             relinking: Some(barrier.clone()),
+            ..Default::default()
         });
     })
     .await;

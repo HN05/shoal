@@ -12,7 +12,10 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     config::hooks::HookKind,
     model::{Refreshed, UntrackedWorktree, Workspace},
-    protocol::{CommitStart, CopyOrigin, CopySource, CreationOptions, WorkspaceMethod},
+    protocol::{
+        CommitStart, CopyOrigin, CopySource, CreationOptions, WorkspaceMethod,
+        operations::StartedWorkspace,
+    },
     repository::Selector,
 };
 
@@ -161,18 +164,35 @@ pub async fn keep_agent_environment(
 
 /// Add a worktree on a new branch `branch`, from `base`, that `space`
 /// writes and holds.
-pub fn add_worktree(
-    space: SpaceSelector,
-    branch: String,
-    base: Option<String>,
-    options: CreationOptions,
-) -> Prepared<Workspace> {
+pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
+    let AddedWorktree {
+        space,
+        branch,
+        base,
+        issue,
+        claim,
+        options,
+    } = added;
     Prepared::new(WorkspaceMethod::AddWorktree {
         space,
         branch,
         base,
+        issue,
+        claim,
         options,
     })
+}
+
+/// A worktree on a new branch `branch`, from `base`, for `space`, which
+/// takes on `issue` as `claim` says.
+#[derive(Debug, Clone)]
+pub struct AddedWorktree {
+    pub space: SpaceSelector,
+    pub branch: String,
+    pub base: Option<String>,
+    pub issue: Option<shoal_protocol::forge::items::reference::ItemInput>,
+    pub claim: shoal_protocol::links::issue::Claim,
+    pub options: CreationOptions,
 }
 
 /// Create the worktree the recorded `workspace` is still to get, or

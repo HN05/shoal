@@ -308,9 +308,17 @@ async fn repository_removal_waits_for_creation_of_a_held_worktree() -> anyhow::R
         ..Default::default()
     };
     let selector = shoal_protocol::space_names::SpaceSelector::id(&workspace.id);
+    let added = shoal_spaces::workspace::added::AddedWorktree {
+        branch: "second".into(),
+        base: None,
+        issue: None,
+        options,
+    };
+    let caller = crate::daemon::scope::Caller::root();
     let held = (manager.spaces)
-        .add_held_worktree(&*manager, &selector, "second".into(), None, options)
-        .await?;
+        .add_held_worktree(&*manager, &selector, added, caller)
+        .await?
+        .workspace;
     let creation = manager
         .claims
         .try_take(Wanted::exclusive(

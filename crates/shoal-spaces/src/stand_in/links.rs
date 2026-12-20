@@ -12,11 +12,29 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::daemon::Links;
 use crate::scope::Caller;
 
-/// Spaces that link no issue, PR or CI run.
+/// Spaces that link no PR or CI run, and take on an issue only as `issues`
+/// says.
 #[derive(Default)]
 pub(crate) struct NothingLinked {
     pub(crate) relinking: Option<std::sync::Arc<tokio::sync::Barrier>>,
+    pub(crate) issues: TakenIssues,
 }
+
+/// What becomes of an issue a space takes on.
+#[derive(Default)]
+pub(crate) enum TakenIssues {
+    /// The test supplies no links of issues.
+    #[default]
+    Unsupplied,
+    /// The space links it, and the test reads it here.
+    Recorded(SetIssues),
+    /// Another space that works it refuses it.
+    Refused,
+}
+
+/// Each issue a space took on, with the claim it took it on with.
+pub(crate) type SetIssues =
+    std::sync::Arc<std::sync::Mutex<Vec<(SpaceSelector, ItemInput, Claim)>>>;
 
 impl Links for NothingLinked {
     fn issue_registrations<'a>(
@@ -74,7 +92,19 @@ impl Links for NothingLinked {
         title_and_claim: (Option<String>, Claim),
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
-        Links::set_issue(&Absent, selector, input, title_and_claim, caller)
+        match &self.issues {
+            TakenIssues::Unsupplied => {
+                Links::set_issue(&Absent, selector, input, title_and_claim, caller)
+            }
+            TakenIssues::Recorded(issues) => {
+                let set = (selector.clone(), input.clone(), title_and_claim.1);
+                issues.lock().unwrap().push(set);
+                Box::pin(async { Ok(Vec::new()) })
+            }
+            TakenIssues::Refused => {
+                Box::pin(async { anyhow::bail!("another space works the issue") })
+            }
+        }
     }
 
     fn check_new_plan<'a>(

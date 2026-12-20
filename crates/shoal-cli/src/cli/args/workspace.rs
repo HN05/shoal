@@ -68,9 +68,11 @@ pub enum WorktreeCommand {
 
 #[derive(Debug, Args)]
 pub struct WorktreeAddArgs {
-    /// Git branch name; without one, --issue names it.
+    /// Git branch name; without one, --issue names it, else the space's
+    /// linked issue.
     pub branch: Option<String>,
-    /// Derive the branch name from a forge issue number or URL.
+    /// Link and claim a forge issue, by number or URL, which names the
+    /// branch.
     #[arg(short = 'i', long, value_parser = super::issue_input)]
     pub issue: Option<crate::forge::items::reference::ItemInput>,
     /// Starting Git ref of the new branch, or a space whose branch it starts
@@ -81,6 +83,9 @@ pub struct WorktreeAddArgs {
     /// hooks.post_setup; `shoal setup w12` runs the setup later.
     #[arg(long)]
     pub skip_setup: bool,
+    /// Assign the issue even while another space works it.
+    #[arg(short = 'y', long)]
+    pub yes: bool,
     /// The space that adds it; defaults to your own, else a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,

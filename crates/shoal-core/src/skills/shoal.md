@@ -314,13 +314,14 @@ that is told where they are, then its mode's instructions and the text after
 
 ```sh
 shoal worktree add fix-login       # A new branch beside the one you work on
-shoal worktree add --issue 42      # The issue names the branch
+shoal worktree add --issue 42      # Take on issue 42, which names the branch
 ```
 
 `worktree add` adds a worktree on a new branch, from the default branch or
 `--base`, that your space writes and holds while your agent goes on working
 where it does. Its setup runs before the command returns, unless
-`--skip-setup`. A space without a worktree gets one with `convert workspace`.
+`--skip-setup`. `--issue` links and assigns the issue to your space first;
+without a branch or `--issue`, your space's linked issue names the branch. A space without a worktree gets one with `convert workspace`.
 
 ## Remove a worktree
 

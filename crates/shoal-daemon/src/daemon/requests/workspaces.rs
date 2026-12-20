@@ -160,13 +160,22 @@ pub(super) async fn handle(
             space,
             branch,
             base,
+            issue,
+            claim,
             options,
-        } => Body::Workspace(
-            manager
-                .spaces
-                .add_held_worktree(&**manager, &space, branch, base, options)
-                .await?,
-        ),
+        } => {
+            let added = shoal_spaces::workspace::added::AddedWorktree {
+                branch,
+                base,
+                issue: issue.map(|issue| (issue, claim)),
+                options,
+            };
+            Body::WorkspaceStarted(
+                (manager.spaces)
+                    .add_held_worktree(&**manager, &space, added, caller)
+                    .await?,
+            )
+        }
         WorkspaceMethod::AdoptWorkspace {
             repository,
             path,

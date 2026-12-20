@@ -2,8 +2,6 @@
 //! its turn ends.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::daemon::OpenIssue;
-use crate::forge::items::reference::ItemInput;
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -63,8 +61,8 @@ impl Spaces {
         let warnings = match &conversion.issue {
             Some(input) => {
                 let chat = &converting.chat;
-                let issue = (input, conversion.claim);
-                (self.link_converted_issue(&**daemon, chat, issue, caller)).await?
+                let issue = (input.clone(), conversion.claim);
+                (self.take_on_issue(&**daemon, chat, &issue, caller)).await?
             }
             None => Vec::new(),
         };
@@ -175,25 +173,6 @@ impl Spaces {
             chat.name
         );
         Ok(chat)
-    }
-
-    /// The workspace it becomes keeps the issue, which it takes on as
-    /// `claim` says. Assigns as `caller`'s account on the forge and returns
-    /// what that warns of.
-    async fn link_converted_issue(
-        &self,
-        daemon: &dyn Daemon,
-        chat: &Space,
-        (input, claim): (&ItemInput, shoal_protocol::links::issue::Claim),
-        caller: &Caller,
-    ) -> Result<Vec<String>> {
-        let checkout = self.chat_checkout_path(daemon, chat).await?;
-        let OpenIssue { url, title, .. } = daemon.items().read_open_issue(&checkout, input).await?;
-        let selector = SpaceSelector::id(&chat.id);
-        (daemon
-            .links()
-            .set_issue(&selector, &url.into(), (Some(title), claim), caller))
-        .await
     }
 
     /// Refuses while the space's agent has yet to restart after another
