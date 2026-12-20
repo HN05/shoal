@@ -180,19 +180,6 @@ impl Agents {
             .await;
     }
 
-    /// End the restart whose new wrapper the queue entry `entry` started,
-    /// which ended with `reason` before the agent registered.
-    pub async fn fail_renewal_started_by(
-        &self,
-        daemon: &dyn crate::daemon::Daemon,
-        entry: &QueueEntryId,
-        reason: &str,
-    ) {
-        let entry = entry.to_owned();
-        let started = move |renewal: &Renewal| renewal.entry.as_ref() == Some(&entry);
-        self.end_renewals(daemon, started, reason.to_owned()).await;
-    }
-
     /// End the restarts whose new wrapper's start left the agent queue
     /// before the agent registered, as a stop that cancels it or an expired
     /// start does. The restarts and the queue are read in one transaction.
@@ -227,6 +214,16 @@ impl Agents {
             Err(error) => log!("restarts in a new wrapper not ended: {error:#}"),
         }
     }
+}
+
+/// End the restart whose new wrapper the queue entry `entry` started,
+/// which ended with `reason` before the agent registered.
+pub(crate) fn fail_started_by(
+    tx: &Write<'_>,
+    entry: &QueueEntryId,
+    reason: &str,
+) -> Result<crate::follow_ups::FollowUps> {
+    end_renewals(tx, |renewal| renewal.entry.as_ref() == Some(entry), reason)
 }
 
 /// End the restarts in a new wrapper that `ends` picks, for `reason`.

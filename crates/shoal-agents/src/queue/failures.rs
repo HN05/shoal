@@ -466,33 +466,35 @@ fn failed_start(failed: &stored::StoredFailedLaunch) -> Result<QueuedStart> {
     planned.start()
 }
 
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct FailureEffects {
-    pub before_renewal: FollowUps,
-    pub after_renewal: Option<FollowUps>,
+/// End the starting entry `id`, which failed with `error`, and the restart
+/// in a new wrapper that it started, in one transaction, so no dispatch pass
+/// finds that restart without its entry.
+pub(crate) fn fail_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<FollowUps> {
+    failure(tx, id, end_start(tx, id, error)?, error)
 }
 
-pub(super) fn fail_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<FailureEffects> {
-    Ok(failure(end_start(tx, id, error)?, error))
+fn failure(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    (failed, wake): (Option<Failed>, FollowUps),
+    error: &str,
+) -> Result<FollowUps> {
+    let Some(failed) = failed else {
+        return Ok(wake);
+    };
+    let renewal = crate::control::restart::renewal::fail_started_by(tx, id, error)?;
+    Ok(wake.and(renewal).and(failure_notices(failed, error)))
 }
 
-fn failure((failed, before_renewal): (Option<Failed>, FollowUps), error: &str) -> FailureEffects {
-    let after_renewal = failed.map(|failed| {
-        let settlement = failed
-            .space
-            .as_ref()
-            .map(FollowUps::settle)
-            .unwrap_or_default();
-        let notice = match (failed.space, failed.kept) {
-            (Some(space), true) => FollowUps::call(Call::LaunchFailed(space, error.to_owned())),
-            (space, _) => queue_failure(failed.name, space, error),
-        };
-        settlement.and(notice)
-    });
-    FailureEffects {
-        before_renewal,
-        after_renewal,
-    }
+fn failure_notices(failed: Failed, error: &str) -> FollowUps {
+    let settlement = (failed.space.as_ref())
+        .map(FollowUps::settle)
+        .unwrap_or_default();
+    let notice = match (failed.space, failed.kept) {
+        (Some(space), true) => FollowUps::call(Call::LaunchFailed(space, error.to_owned())),
+        (space, _) => queue_failure(failed.name, space, error),
+    };
+    settlement.and(notice)
 }
 
 pub(super) fn queue_failure(name: SpaceName, space: Option<SpaceId>, error: &str) -> FollowUps {
@@ -504,20 +506,6 @@ pub(super) fn queue_failure(name: SpaceName, space: Option<SpaceId>, error: &str
 }
 
 impl Agents {
-    pub(super) async fn finish_failure(
-        &self,
-        daemon: &dyn Daemon,
-        id: &QueueEntryId,
-        error: &str,
-        outcome: FailureEffects,
-    ) {
-        self.follow_up(daemon, outcome.before_renewal).await;
-        if let Some(notices) = outcome.after_renewal {
-            self.fail_renewal_started_by(daemon, id, error).await;
-            self.follow_up(daemon, notices).await;
-        }
-    }
-
     /// Fail each launch of `unadmittable`, which the machine's limits never
     /// admit, as a failed start fails. Requires the queue gate.
     pub(super) async fn fail_unadmittable(
@@ -528,13 +516,13 @@ impl Agents {
         for (id, never) in unadmittable {
             let (entry, error) = (id.clone(), never.error());
             let records = self.records.clone();
-            let outcome = (self.store)
+            let follow_ups = (self.store)
                 .write(move |tx| {
                     let moving = records.spaces().moving_spaces(&tx.state());
-                    Ok(failure(end_waiting(tx, &entry, error, &moving)?, error))
+                    failure(tx, &entry, end_waiting(tx, &entry, error, &moving)?, error)
                 })
                 .await?;
-            self.finish_failure(daemon, id, error, outcome).await;
+            self.follow_up(daemon, follow_ups).await;
         }
         Ok(())
     }

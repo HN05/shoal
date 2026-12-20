@@ -1036,3 +1036,38 @@ async fn a_new_wrapper_registers_between_restart_decisions() {
         crate::restarts::steps::RestartState::Resumed
     );
 }
+
+#[tokio::test]
+async fn a_failed_new_wrapper_start_answers_its_restart_with_the_start_error_before_dispatch() {
+    let fixture = Arc::new(Fixture::new().await);
+    let daemon = &*fixture.daemon;
+    let workspace = workspace(&fixture).await;
+    let space = fixture.space(&workspace.id);
+    let execution = (fixture.agents)
+        .begin_execution(
+            daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let restarting = hand_over(&fixture, &workspace, &execution).await;
+    (fixture.agents)
+        .restart_in_new_wrapper(daemon, &space, &execution.plan.id, true)
+        .await;
+    let renewals = (fixture.agents.store)
+        .read(|db| crate::restarts::record::renewals(db.state()))
+        .await
+        .unwrap();
+    let entry = renewals[0].entry.clone().unwrap();
+    let failed = (fixture.agents.store)
+        .write(move |tx| crate::queue::failures::fail_start(tx, &entry, "no terminal host"))
+        .await
+        .unwrap();
+    fixture.agents.fail_lost_renewals(daemon).await.unwrap();
+    fixture.agents.follow_up(daemon, failed).await;
+    let error = answered(restarting).await.unwrap_err();
+    assert_eq!(format!("{error}"), "no terminal host");
+}

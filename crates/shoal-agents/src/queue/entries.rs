@@ -526,10 +526,10 @@ impl Agents {
         error: &str,
     ) -> Result<()> {
         let (entry, text) = (id.to_owned(), error.to_owned());
-        let outcome = (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| super::failures::fail_start(tx, &entry, &text))
             .await?;
-        self.finish_failure(daemon, id, error, outcome).await;
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 

@@ -154,8 +154,7 @@ async fn retrying_a_failed_launch_settles_before_waking_admission() -> Result<()
             let mut entry = QueueEntry::new("retry", QueueKind::Launch, EntryState::Starting);
             entry.space = Some(space.clone());
             queue_entry(tx, &entry)?;
-            let failed = fail_start(tx, &entry.id, "failed")?;
-            assert!(failed.after_renewal.is_some(), "{failed:?}");
+            assert_ne!(fail_start(tx, &entry.id, "failed")?, FollowUps::default());
             let (new, effects) = requeue(tx, &entry.id, &*records, &*removals)?;
             assert_ne!(new, entry.id);
             assert_eq!(

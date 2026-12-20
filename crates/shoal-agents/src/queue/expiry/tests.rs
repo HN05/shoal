@@ -137,7 +137,7 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
 #[tokio::test]
 async fn explicit_failure_settles_only_known_spaces_and_reports_once() -> Result<()> {
     use crate::follow_ups::Call;
-    use crate::queue::failures::{FailureEffects, fail_start};
+    use crate::queue::failures::fail_start;
     let (_root, store) = database().await?;
     store
         .write(|tx| {
@@ -145,25 +145,18 @@ async fn explicit_failure_settles_only_known_spaces_and_reports_once() -> Result
             let space = SpaceId::from("workspace");
             assert_eq!(
                 fail_start(tx, &opened, "error")?,
-                FailureEffects {
-                    before_renewal: FollowUps::wake_queue(),
-                    after_renewal: Some(
-                        FollowUps::settle(&space)
-                            .and(FollowUps::call(Call::LaunchFailed(space, "error".into())))
-                    ),
-                }
+                FollowUps::wake_queue()
+                    .and(FollowUps::settle(&space))
+                    .and(FollowUps::call(Call::LaunchFailed(space, "error".into())))
             );
-            assert_eq!(fail_start(tx, &opened, "error")?, FailureEffects::default());
+            assert_eq!(fail_start(tx, &opened, "error")?, FollowUps::default());
             assert_eq!(
                 fail_start(tx, &"launch".into(), "error")?,
-                FailureEffects {
-                    before_renewal: FollowUps::wake_queue(),
-                    after_renewal: Some(FollowUps::notify(
-                        Some(&"launch".into()),
-                        shoal_protocol::alerts::AlertKind::QueueFailed,
-                        "launch did not start from the agent queue: error".into()
-                    )),
-                }
+                FollowUps::wake_queue().and(FollowUps::notify(
+                    Some(&"launch".into()),
+                    shoal_protocol::alerts::AlertKind::QueueFailed,
+                    "launch did not start from the agent queue: error".into()
+                ))
             );
             Ok(())
         })
