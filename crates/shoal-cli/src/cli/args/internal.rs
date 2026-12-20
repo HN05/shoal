@@ -85,9 +85,6 @@ pub enum InternalCommand {
     /// Finish a planned merge inside its tracked execution.
     #[command(name = workers::MERGE)]
     Merge(MergeWorkerArgs),
-    /// Finish a planned unmerge inside its tracked execution.
-    #[command(name = workers::UNMERGE)]
-    Unmerge(UnmergeWorkerArgs),
     /// Close a terminal host's place once its workspace completes or is removed.
     #[command(name = workers::PLACE_WATCH)]
     PlaceWatch(PlaceWatchArgs),
@@ -325,14 +322,6 @@ pub struct WorktreeRemoveArgs {}
 #[derive(Debug, Args)]
 pub struct MergeWorkerArgs {
     /// Where to write what it merged, or why it could not.
-    #[arg(long)]
-    pub result: PathBuf,
-    pub plan: String,
-}
-
-#[derive(Debug, Args)]
-pub struct UnmergeWorkerArgs {
-    /// Where to write what it undid, or why it could not.
     #[arg(long)]
     pub result: PathBuf,
     pub plan: String,
@@ -790,12 +779,6 @@ impl LeafCommand for WorktreeRemoveArgs {
 
 impl LeafCommand for MergeWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::MERGE);
-    const EFFECT: Effect = Effect::Action;
-    type Output = Text;
-}
-
-impl LeafCommand for UnmergeWorkerArgs {
-    const PATH: &'static [&'static str] = internal!(workers::UNMERGE);
     const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }

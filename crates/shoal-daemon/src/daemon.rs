@@ -422,6 +422,12 @@ pub async fn run(
         "interrupted preparations",
         |manager| async move { manager.spaces.resume_preparations(&manager.daemon()).await },
     );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "interrupted unmerges",
+        |manager| async move { manager.spaces.resume_unmerges(&manager.daemon()).await },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });

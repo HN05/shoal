@@ -310,7 +310,6 @@ fn a_chats_agent_runs_with_its_chats_identity_and_scope() {
         ports: Vec::new(),
         environment: BTreeMap::from([(env::TMPDIR.to_owned(), "/tmp/chat".into())]),
         merge: None,
-        unmerge: None,
         reports_signals: false,
         tier: shoal_protocol::executions::Tier::Work,
     };
@@ -348,7 +347,6 @@ fn workspace_plan(directory: &Path) -> ExecutionPlan {
         ports: Vec::new(),
         environment: BTreeMap::new(),
         merge: None,
-        unmerge: None,
         reports_signals: false,
         tier: shoal_protocol::executions::Tier::Work,
     }

@@ -191,7 +191,8 @@
         "command_ended",
         "seed_image_differs",
         "worktree_removed",
-        "command_runs_long"
+        "command_runs_long",
+        "unmerge_ended"
       ],
       "type": "string"
     },

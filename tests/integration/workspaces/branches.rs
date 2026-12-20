@@ -276,17 +276,6 @@ fn unmerge_moves_main_back_after_an_agents_request_is_approved() {
     assert_eq!(pending["code"], "approval_pending");
     assert_eq!(pending["request"]["target"], "unmerge");
     assert_eq!(pending["request"]["specification"]["result"], head.trim());
-    let refusal = fixture.root.path().join("unmerge-result.json");
-    let forged = as_agent(&[
-        "internal",
-        "unmerge",
-        "--result",
-        refusal.to_str().unwrap(),
-        "{}",
-    ]);
-    assert!(!forged.status.success());
-    let refusal = fs::read_to_string(&refusal).unwrap();
-    assert!(refusal.contains("only an authorized unmerge"), "{refusal}");
     assert_eq!(git(&fixture.repo, &["rev-parse", "main"]), head);
 
     fixture.ok(&[

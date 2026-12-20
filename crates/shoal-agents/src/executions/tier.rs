@@ -17,7 +17,7 @@ impl Runs {
     /// command, such as setup, a demo or a CI job, as that work.
     pub(crate) fn tier(self) -> Tier {
         match self.kind {
-            ExecutionKind::Merge | ExecutionKind::Unmerge => Tier::Daemon,
+            ExecutionKind::Merge => Tier::Daemon,
             ExecutionKind::Command if self.publish => Tier::Daemon,
             ExecutionKind::Command if self.agent => Tier::Agent,
             ExecutionKind::Command | ExecutionKind::Setup => Tier::Work,

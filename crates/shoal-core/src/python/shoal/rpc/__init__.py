@@ -15,7 +15,7 @@ from ._session import REQUEST_CANCELLED, Call, Disconnected, Session, Updates, f
 from .errors import RpcError
 from . import agents, approvals, edits, errors, events, spaces, subscriptions, threads, types
 
-PROTOCOL = "0.12"
+PROTOCOL = "0.13"
 """The public protocol these bindings speak, which `initialize` names."""
 
 

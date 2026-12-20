@@ -14,8 +14,9 @@ impl TryFrom<OperationSpec> for Unrecorded {
 
     fn try_from(spec: OperationSpec) -> Result<Self> {
         match spec {
-            OperationSpec::Merge { .. } | OperationSpec::Unmerge { .. } => Ok(Self(spec)),
+            OperationSpec::Merge { .. } => Ok(Self(spec)),
             OperationSpec::Prepare { .. }
+            | OperationSpec::Unmerge { .. }
             | OperationSpec::OpenPull { .. }
             | OperationSpec::Push { .. }
             | OperationSpec::Move { .. }

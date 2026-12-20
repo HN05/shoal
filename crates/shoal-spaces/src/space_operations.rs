@@ -8,6 +8,7 @@ use shoal_store::operation_kinds::StoredOperation;
 use crate::conversions::Pending;
 use crate::preparations::PreparationRecord;
 use crate::spaces::export::records::{StoredMove, WaitingMove};
+use crate::unmerges::UnmergeRecord;
 
 shoal_store::operations_kind! {
     /// The operations on spaces: where each multi-step operation on a
@@ -34,19 +35,22 @@ pub enum SpaceOperation {
     Move(Box<StoredMove>),
     Waiting(Box<WaitingMove>),
     Preparation(Box<PreparationRecord>),
+    Unmerge(Box<UnmergeRecord>),
 }
 
 impl<'de> Deserialize<'de> for SpaceOperation {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // Decoded as the fields it has tell its kind apart, so that a
         // failure names what the record lacks: only a move under way
-        // carries a ticket, only one that waits its order, and only a
-        // preparation its steps.
+        // carries a ticket, only one that waits its order, only a
+        // preparation its steps, and only an unmerge its plan.
         let record = serde_json::Value::deserialize(deserializer)?;
         let decoded = if record.get("ticket").is_some() {
             serde_json::from_value(record).map(|moved| Self::Move(Box::new(moved)))
         } else if record.get("order").is_some() {
             serde_json::from_value(record).map(|waits| Self::Waiting(Box::new(waits)))
+        } else if record.get("planned").is_some() {
+            serde_json::from_value(record).map(|unmerging| Self::Unmerge(Box::new(unmerging)))
         } else if record.get("steps").is_some() {
             serde_json::from_value(record).map(|preparing| Self::Preparation(Box::new(preparing)))
         } else {

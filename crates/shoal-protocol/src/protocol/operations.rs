@@ -195,6 +195,12 @@ pub enum OperationMethod {
         worker: String,
         event: preparation::PreparationEvent,
     },
+    /// From the worker `worker` of a workspace's unmerge: take the step
+    /// the unmerge stands at, and answer whether it goes on as
+    /// [`super::Body::UnmergeStepped`].
+    StepUnmerge {
+        worker: String,
+    },
 }
 
 impl OperationMethod {
@@ -208,6 +214,7 @@ impl OperationMethod {
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
+            | Self::StepUnmerge { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
@@ -772,7 +779,8 @@ impl OperationMethod {
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
-            | Self::StepPreparation { .. } => false,
+            | Self::StepPreparation { .. }
+            | Self::StepUnmerge { .. } => false,
         }
     }
 
@@ -791,7 +799,8 @@ impl OperationMethod {
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
-            | Self::StepPreparation { .. } => false,
+            | Self::StepPreparation { .. }
+            | Self::StepUnmerge { .. } => false,
         }
     }
 }
@@ -816,7 +825,8 @@ impl OperationMethod {
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
-            | Self::StepPreparation { .. } => Forwarding::Never,
+            | Self::StepPreparation { .. }
+            | Self::StepUnmerge { .. } => Forwarding::Never,
             Self::StartRevert { .. } => Forwarding::Online,
         }
     }
@@ -838,7 +848,8 @@ impl OperationMethod {
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
-            | Self::StepPreparation { .. } => None,
+            | Self::StepPreparation { .. }
+            | Self::StepUnmerge { .. } => None,
         }
     }
 
@@ -859,12 +870,14 @@ impl OperationMethod {
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
             | Self::StepApprovedPush { .. }
-            | Self::StepPreparation { .. } => None,
+            | Self::StepPreparation { .. }
+            | Self::StepUnmerge { .. } => None,
         }
     }
 }
 
 pub mod preparation;
+pub mod unmerge;
 
 #[cfg(test)]
 mod tests;

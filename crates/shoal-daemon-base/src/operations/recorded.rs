@@ -8,9 +8,11 @@ use shoal_store::{Write, operations::OperationId};
 
 mod moves;
 mod preparations;
+mod unmerges;
 
 pub use moves::{MoveRecords, MoveWorker};
 pub use preparations::PreparationRecords;
+pub use unmerges::UnmergeRecords;
 
 use super::{Operations, reserved::Reserved};
 use crate::{
@@ -59,6 +61,7 @@ pub struct Records {
     pub pushes: Arc<dyn PushRecords>,
     pub reverts: Arc<dyn RevertRecords>,
     pub pull_openings: Arc<dyn PullOpeningRecords>,
+    pub unmerges: Arc<dyn UnmergeRecords>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -70,6 +73,7 @@ impl Default for Records {
             pushes: Arc::new(crate::Absent),
             reverts: Arc::new(crate::Absent),
             pull_openings: Arc::new(crate::Absent),
+            unmerges: Arc::new(crate::Absent),
         }
     }
 }

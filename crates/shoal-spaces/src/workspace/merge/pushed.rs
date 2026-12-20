@@ -15,9 +15,7 @@ impl Spaces {
     /// the repository's Git gate. A failure only logs, so the execution's
     /// outcome stands.
     pub async fn follow_pushed_merge_runs(&self, daemon: &dyn Daemon, change: &RecordChange) {
-        let RecordChange::Merge(plan) = change else {
-            return;
-        };
+        let RecordChange::Merge(plan) = change;
         let followed = async {
             match pushed_merge(plan).await? {
                 Some(pushed) => daemon.merges().follow_pushed_merge(pushed).await,

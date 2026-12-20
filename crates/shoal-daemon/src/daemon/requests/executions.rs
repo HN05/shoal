@@ -92,10 +92,6 @@ pub(super) async fn handle(
             require_kind(caller, ExecutionKind::Merge, "merge execution required")?;
             Body::Ok
         }
-        ExecutionMethod::CheckUnmerge => {
-            require_kind(caller, ExecutionKind::Unmerge, "unmerge execution required")?;
-            Body::Ok
-        }
         ExecutionMethod::SessionSignalled { signal } => {
             (manager.runner)
                 .cancel_job_for_signal(caller, signal)
@@ -116,11 +112,9 @@ impl Checked for ExecutionMethod {
             Self::Execute { kind, job, .. } => Some(match kind {
                 ExecutionKind::Setup => TargetCheck::SetupWorkspace,
                 ExecutionKind::Command if *job => TargetCheck::JobSpace,
-                ExecutionKind::Command | ExecutionKind::Merge | ExecutionKind::Unmerge => {
-                    TargetCheck::AwaitedReadySpace
-                }
+                ExecutionKind::Command | ExecutionKind::Merge => TargetCheck::AwaitedReadySpace,
             }),
-            Self::CheckMerge | Self::CheckUnmerge | Self::SessionSignalled { .. } => None,
+            Self::CheckMerge | Self::SessionSignalled { .. } => None,
         }
     }
 }
@@ -140,19 +134,11 @@ impl Scoped for ExecutionMethod {
                 )?;
                 None
             }
-            ExecutionMethod::CheckUnmerge => {
-                require_kind(
-                    caller,
-                    ExecutionKind::Unmerge,
-                    "only an authorized unmerge execution may run the unmerge worker",
-                )?;
-                None
-            }
             // The caller reports its own execution's session.
             ExecutionMethod::SessionSignalled { .. } => None,
             ExecutionMethod::Execute {
                 space,
-                kind: ExecutionKind::Command | ExecutionKind::Merge | ExecutionKind::Unmerge,
+                kind: ExecutionKind::Command | ExecutionKind::Merge,
                 ..
             } => Some(space),
             ExecutionMethod::Execute {
@@ -168,9 +154,7 @@ impl Scoped for ExecutionMethod {
 
     fn need(&self) -> Need {
         match self {
-            ExecutionMethod::CheckMerge | ExecutionMethod::CheckUnmerge => {
-                Need::ReadControlled(Reading::Recording)
-            }
+            ExecutionMethod::CheckMerge => Need::ReadControlled(Reading::Recording),
             ExecutionMethod::Execute { .. } | ExecutionMethod::SessionSignalled { .. } => {
                 Need::Control
             }

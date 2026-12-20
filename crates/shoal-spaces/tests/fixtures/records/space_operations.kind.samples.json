@@ -3779,7 +3779,6 @@
     "subject": "space-64"
   },
   {
-    "claim": 7,
     "created_at": 1,
     "id": 66,
     "kind": "preparation",
@@ -3793,5 +3792,53 @@
     },
     "state": "starting",
     "subject": "space-65"
+  },
+  {
+    "created_at": 1,
+    "id": 67,
+    "kind": "unmerge",
+    "record": {
+      "cancelled": true,
+      "planned": {
+        "branch": "topic",
+        "branch_gone": true,
+        "checkout": "/repo",
+        "default_branch": "main",
+        "merge": 3,
+        "previous": "bbbb",
+        "repository_id": "repo-1",
+        "result": "cccc",
+        "source": "aaaa",
+        "tip": "dddd"
+      },
+      "replayed": 2,
+      "resumed": true,
+      "scope": "work-1",
+      "target": "eeee",
+      "worker": "operation-1/2"
+    },
+    "state": "moving",
+    "subject": "space-66"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 68,
+    "kind": "unmerge",
+    "record": {
+      "planned": {
+        "branch": "topic",
+        "default_branch": "main",
+        "merge": 3,
+        "previous": "bbbb",
+        "repository_id": "repo-1",
+        "result": "cccc",
+        "source": "aaaa",
+        "tip": "cccc"
+      },
+      "scope": "root"
+    },
+    "state": "moving",
+    "subject": "space-67"
   }
 ]

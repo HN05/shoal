@@ -1,7 +1,7 @@
 //! The records of local merges into the default branch, which `shoal
 //! unmerge` undoes. They follow what the default branch holds when a merge
-//! or unmerge execution ends, not what the worker reports, and the ones that
-//! can no longer be undone go.
+//! execution or an unmerge ends, not what the worker reports, and the ones
+//! that can no longer be undone go.
 use crate::Spaces;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -51,12 +51,17 @@ impl Spaces {
     /// The caller holds the repository's Git gate. A failure only logs, so
     /// the execution's outcome stands.
     pub async fn update_merge_records(&self, change: &RecordChange) {
-        let updated = match change {
-            RecordChange::Merge(plan) => self.record_merge(plan).await,
-            RecordChange::Unmerge(plan) => self.record_unmerge(plan).await,
-        };
-        if let Err(error) = updated {
+        let RecordChange::Merge(plan) = change;
+        if let Err(error) = self.record_merge(plan).await {
             log!("merge records not updated: {error:#}");
+        }
+    }
+
+    /// The caller holds the repository's Git gate. A failure only logs, so
+    /// the unmerge's outcome stands.
+    pub(crate) async fn update_unmerged_records(&self, plan: &UnmergePlan, now: &CommitId) {
+        if let Err(error) = self.record_unmerge(plan, now).await {
+            log!("merge records not updated after the unmerge: {error:#}");
         }
     }
 
@@ -117,24 +122,19 @@ impl Spaces {
     }
 
     /// Drops the undone merge's record, and rewrites the commits of later
-    /// merges a replay recreated. A default branch the unmerge left as it
-    /// was changes nothing.
-    async fn record_unmerge(&self, plan: &UnmergePlan) -> Result<()> {
-        let repo = &plan.repo.path;
-        let now = git::status::local_branch_commit(repo, &plan.default_branch).await?;
-        let Some(now) = now else {
-            return Ok(());
-        };
-        if now == plan.tip {
+    /// merges a replay recreated, once the default branch stands at `now`.
+    /// A default branch the unmerge left as it was changes nothing.
+    async fn record_unmerge(&self, plan: &UnmergePlan, now: &CommitId) -> Result<()> {
+        if *now == plan.tip {
             return Ok(());
         }
         if plan.tip == plan.result {
-            if now == plan.previous {
+            if *now == plan.previous {
                 self.forget_merges(vec![plan.merge]).await?;
             }
             return Ok(());
         }
-        let Some(rewritten) = replayed_commits(plan, &now).await? else {
+        let Some(rewritten) = replayed_commits(plan, now).await? else {
             return Ok(());
         };
         let (undone, repository_id, default) = (

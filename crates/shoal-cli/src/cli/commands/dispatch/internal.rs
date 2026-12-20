@@ -113,9 +113,6 @@ pub(in crate::cli::commands) async fn run(
         InternalCommand::Merge(MergeWorkerArgs { result, plan }) => {
             crate::operations::merge_worker(ctx.caller(), plan, result).await
         }
-        InternalCommand::Unmerge(UnmergeWorkerArgs { result, plan }) => {
-            crate::operations::unmerge_worker(ctx.caller(), plan, result).await
-        }
         InternalCommand::CopyIgnored(CopyIgnoredArgs { exclude, setup_cmd }) => {
             shoal_workers::copy_ignored::copy_ignored_worker(
                 &exclude,

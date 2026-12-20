@@ -70,7 +70,6 @@ pub enum ExecutionMethod {
         merge: Option<Box<crate::model::MergeOptions>>,
     },
     CheckMerge,
-    CheckUnmerge,
     /// `signal` ends the session of the caller's execution, whose wrapper
     /// stops its command once the daemon answers, after the daemon ended
     /// what the command runs elsewhere, such as a CI job's run on its forge.
@@ -101,9 +100,7 @@ impl ExecutionMethod {
     pub fn lifetime(&self) -> Lifetime {
         match self {
             Self::Execute { .. } => Lifetime::Open,
-            Self::CheckMerge | Self::CheckUnmerge | Self::SessionSignalled { .. } => {
-                Lifetime::Reply
-            }
+            Self::CheckMerge | Self::SessionSignalled { .. } => Lifetime::Reply,
         }
     }
 }
@@ -111,14 +108,14 @@ impl ExecutionMethod {
 impl ExecutionMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::CheckMerge | Self::CheckUnmerge => true,
+            Self::CheckMerge => true,
             Self::Execute { .. } | Self::SessionSignalled { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::CheckMerge | Self::CheckUnmerge => true,
+            Self::CheckMerge => true,
             Self::Execute { .. } | Self::SessionSignalled { .. } => false,
         }
     }
@@ -127,17 +124,16 @@ impl ExecutionMethod {
 impl ExecutionMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Execute { .. }
-            | Self::CheckMerge
-            | Self::CheckUnmerge
-            | Self::SessionSignalled { .. } => Forwarding::Never,
+            Self::Execute { .. } | Self::CheckMerge | Self::SessionSignalled { .. } => {
+                Forwarding::Never
+            }
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
             Self::Execute { space, .. } => Some(Target::Space(space)),
-            Self::CheckMerge | Self::CheckUnmerge | Self::SessionSignalled { .. } => None,
+            Self::CheckMerge | Self::SessionSignalled { .. } => None,
         }
     }
 }

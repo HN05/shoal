@@ -199,5 +199,11 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-64',65,0,'{"name"
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (65,'space-64','preparation','starting','{"steps":{"post_setup":false,"setup":false}}',1);
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-65','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-65',66,0,'{"name":"space-65","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (66,'space-65','preparation','starting',7,'{"steps":{"post_setup":true,"setup":true},"worker":"worker-3","worktree":"held-worktree"}',1);
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (66,'space-65','preparation','starting','{"steps":{"post_setup":true,"setup":true},"worker":"worker-3","worktree":"held-worktree"}',1);
+INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-66','00000000-0000-0000-0000-000000000000','{}');
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-66',67,0,'{"name":"space-66","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (67,'space-66','unmerge','moving','{"cancelled":true,"planned":{"branch":"topic","branch_gone":true,"checkout":"/repo","default_branch":"main","merge":3,"previous":"bbbb","repository_id":"repo-1","result":"cccc","source":"aaaa","tip":"dddd"},"replayed":2,"resumed":true,"scope":"work-1","target":"eeee","worker":"operation-1/2"}',1);
+INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-67','00000000-0000-0000-0000-000000000000','{}');
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-67',68,0,'{"name":"space-67","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (68,'space-67','unmerge','moving',7,'{"planned":{"branch":"topic","default_branch":"main","merge":3,"previous":"bbbb","repository_id":"repo-1","result":"cccc","source":"aaaa","tip":"cccc"},"scope":"root"}',1);
 COMMIT;

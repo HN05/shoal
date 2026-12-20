@@ -253,6 +253,7 @@ impl StandIn {
             shoal_daemon_base::operations::Records {
                 moves: Arc::new(worker_records::WorkerRecords),
                 preparations: Arc::new(worker_records::WorkerRecords),
+                unmerges: Arc::new(worker_records::WorkerRecords),
                 ..Default::default()
             },
         );

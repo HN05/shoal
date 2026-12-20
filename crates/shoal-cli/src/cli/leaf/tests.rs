@@ -317,7 +317,6 @@ fn text() -> BTreeSet<String> {
         internal::SubagentArgs,
         internal::SubagentStartArgs,
         internal::TakeOverArgs,
-        internal::UnmergeWorkerArgs,
         internal::WakeArgs,
         internal::WorktreeCreateArgs,
         repository::RepoMenuArgs,

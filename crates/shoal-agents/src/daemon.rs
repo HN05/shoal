@@ -41,8 +41,8 @@ use shoal_protocol::{
     item_numbers::ItemNumber,
     model::{
         Completion, MergeOptions, MergePlan, OpenedWorkspace, PortReservation, PreparationWait,
-        QueueEntry, QueueRequest, Relation, Repository, RunningBuild, Space, UnmergePlan,
-        Workspace, WorkspaceUsage,
+        QueueEntry, QueueRequest, Relation, Repository, RunningBuild, Space, Workspace,
+        WorkspaceUsage,
     },
     priority::Priority,
     progress::Progress,
@@ -387,7 +387,7 @@ pub trait Conversions: Send + Sync {
     fn moves_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 }
 
-/// The merges and unmerges an execution runs.
+/// The merges an execution runs.
 #[interface]
 pub trait Merges: Send + Sync {
     /// The merge of the space `selector` names under `options`.
@@ -398,24 +398,11 @@ pub trait Merges: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<MergePlan>>;
 
-    /// The unmerge of the space `selector` names.
-    fn prepare_unmerge<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<UnmergePlan>>;
-
     /// Refuse `caller` the merge `plan` its permission does not let it
     /// run.
     fn authorize_merge<'a>(
         &'a self,
         plan: &'a MergePlan,
-        caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// Refuse `caller` the unmerge `plan`.
-    fn authorize_unmerge<'a>(
-        &'a self,
-        plan: &'a UnmergePlan,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 

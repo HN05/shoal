@@ -8831,6 +8831,7 @@ AlertKind = Literal[
     "seed_image_differs",
     "worktree_removed",
     "command_runs_long",
+    "unmerge_ended",
 ]
 Allowed = Literal["deny", "direct"]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]

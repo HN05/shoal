@@ -20,7 +20,6 @@ states!(
     ExecutionKind {
         Command => "command",
         Merge => "merge",
-        Unmerge => "unmerge",
         Setup => "setup",
     }
 );

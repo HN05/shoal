@@ -19,7 +19,6 @@ pub const GROUP: &str = "internal";
 pub const HERDR_WATCH: &str = "herdr-watch";
 pub const PLACE_WATCH: &str = "place-watch";
 pub const MERGE: &str = "merge";
-pub const UNMERGE: &str = "unmerge";
 pub const DETACHED: &str = "detached";
 pub const RUNNER: &str = "runner";
 pub const FOLLOW_RUN: &str = "follow-run";
@@ -72,10 +71,6 @@ pub enum Worker<'a> {
         kept_at: Option<&'a str>,
     },
     Merge {
-        plan: &'a str,
-        result: &'a Path,
-    },
-    Unmerge {
         plan: &'a str,
         result: &'a Path,
     },
@@ -336,14 +331,6 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
         Worker::Merge { plan, result } => {
             args.extend([
                 MERGE.into(),
-                "--result".into(),
-                result.as_os_str().to_owned(),
-            ]);
-            args.push(plan.into());
-        }
-        Worker::Unmerge { plan, result } => {
-            args.extend([
-                UNMERGE.into(),
                 "--result".into(),
                 result.as_os_str().to_owned(),
             ]);

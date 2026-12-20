@@ -276,15 +276,6 @@ pub async fn merge(
 /// What a merge worker writes: what it merged, or why it could not.
 pub type MergeResult = std::result::Result<crate::model::MergedBranch, String>;
 
-/// Undo the workspace's latest merge; its worker writes the result as an
-/// [`UnmergeResult`] to `result`.
-pub async fn unmerge(caller: Caller<'_>, workspace: SpaceSelector, result: PathBuf) -> Result<i32> {
-    run_tracked(caller, workspace, vec![], Mode::Unmerge { result }, None).await
-}
-
-/// What an unmerge worker writes: what it undid, or why it could not.
-pub type UnmergeResult = std::result::Result<crate::model::Unmerged, String>;
-
 /// Run the workspace's setup command, in `worktree` when the space sets up
 /// a worktree it writes in place of its own. An error from before it ran, as
 /// when the daemon refused it or did not register it, carries

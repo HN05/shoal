@@ -497,6 +497,7 @@ response_bodies! {
     PullOpeningAction(crate::links::pull_opening::PullOpeningAction),
     ApprovedPushAction(crate::links::approved_push::ApprovedPushAction),
     PreparationAction(operations::preparation::PreparationAction),
+    UnmergeStepped(operations::unmerge::UnmergeStepped),
     WorkspaceStarted(operations::StartedWorkspace),
     OperationEvent(operations::OperationEvent),
     OperationEnded(operations::Ended),

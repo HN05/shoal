@@ -267,7 +267,6 @@ coverage! {
     Execution(ExecutionMethod) {
         Execute => Excluded(WORKERS),
         CheckMerge => Excluded(WORKERS),
-        CheckUnmerge => Excluded(WORKERS),
         SessionSignalled => Excluded(WORKERS),
     }
     Assignment(AssignmentMethod) {
@@ -451,6 +450,7 @@ coverage! {
         StepPullOpening => Excluded(WORKERS),
         StepApprovedPush => Excluded(WORKERS),
         StepPreparation => Excluded(WORKERS),
+        StepUnmerge => Excluded(WORKERS),
     }
     Thread(ThreadMethod) {
         OpenThread => Exposed(&["shoal/threads/open"]),

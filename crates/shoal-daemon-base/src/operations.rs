@@ -12,7 +12,7 @@ mod worker;
 pub use entry::Entry;
 pub use recorded::{
     MoveRecords, MoveWorker, PreparationRecords, PullOpeningRecords, PushRecords, Recorded,
-    Records, RevertRecords,
+    Records, RevertRecords, UnmergeRecords,
 };
 pub use scopes::WorkerRequest;
 pub use unrecorded::Unrecorded;

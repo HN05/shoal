@@ -477,14 +477,43 @@ as the chain that replays the branch's commits. It drops the record of a merge
 the default branch no longer holds or its upstream has.
 
 Records follow the branch, not the workspace's ID, so the merge of a restored
-workspace stays undoable. `unmerge` runs in the workspace's tracked execution,
-so a workspace that cleanup removed is restored first. When cleanup deleted
-the branch, `unmerge` creates it again, so its commits stay on a branch.
+workspace stays undoable. An unmerge is an operation of its workspace, so a
+workspace that cleanup removed is restored first. When cleanup deleted the
+branch, `unmerge` creates it again, so its commits stay on a branch.
 
-`unmerge` runs under the same gate, checks and tracked execution as a merge.
-When commits came after the merge, it replays them in a worktree of its own
-and then moves the default branch to the result in one step. It rewrites the
-records of the merges it replays.
+The daemon plans an unmerge under the repository's Git gate, with the same
+checks and approval as a merge. It records the plan as an
+[operation in the store](daemon.md#operations-recorded-in-the-store) on the
+workspace before anything changes. The plan names the merge, the default
+branch's commit before the merge and its tip when planned. The daemon then
+takes one step at a time, each under the Git gate, as the operation's worker
+asks for it. It records the next step before it takes it:
+
+1. When commits came after the merge, it replays them in a worktree of its
+   own and records the replay's last commit as the target. Otherwise the
+   target is the commit before the merge.
+2. It moves the default branch from the planned tip to the target in one
+   step, and rewrites the records of the merges it replayed while it still
+   holds the gate. This is the point of no return.
+3. It creates the branch again where it is gone.
+
+Each step checks again that the default branch stands at the planned tip
+before it moves it, so a repeated step never undoes another merge. A move
+that finds the branch at its target already took effect. A cancel
+before the move ends the unmerge at its next step with nothing changed. From
+the move on, the unmerge finishes.
+
+The unmerge recovers from the step it recorded when the daemon restarts or its
+worker is lost, and a lost worker is
+[replaced](daemon.md#replacing-a-lost-worker) under the same operation. A
+recovered move reads where the default branch stands. At the planned tip or at
+the target, the move step repeats, and finishes a move that took effect with
+the records' rewrite. Anywhere else, something else moved the branch, and the
+unmerge ends failed without changing it. Any other step repeats. After a
+restart, an alert tells the space that began the unmerge how it ended.
+`crates/shoal-spaces/specs/unmerges.qnt` models the steps, cancellation, worker
+loss and restarts. Its invariants allow at most one move of the default
+branch.
 
 Only a revert undoes a pushed merge, so `unmerge` refuses one. It makes no
 revert commit; [When unmerge refuses](../reference/branches.md#when-unmerge-refuses)
@@ -492,7 +521,6 @@ gives the revert for the user to push.
 
 ### Cancellation
 
-A cancelled merge or unmerge stops its process group first. The wrapper then
-rolls back an incomplete merge, keeps a completed one and reports a recovery it
-cannot make safely. An interrupted replay's worktree is removed. The default
-branch has not moved then, since the replay moves it in one final step.
+A cancelled merge stops its process group first. The wrapper then rolls back
+an incomplete merge, keeps a completed one and reports a recovery it cannot
+make safely. An unmerge's cancel is recorded, as Unmerge says.

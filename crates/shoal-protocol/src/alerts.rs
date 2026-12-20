@@ -100,6 +100,7 @@ states!(AlertKind: Variants {
     SeedImageDiffers => "seed_image_differs",
     WorktreeRemoved => "worktree_removed",
     CommandRunsLong => "command_runs_long",
+    UnmergeEnded => "unmerge_ended",
 });
 
 states!(Sender {

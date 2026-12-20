@@ -244,9 +244,8 @@ async fn restart_watches(
 }
 
 /// Whether the daemon forgets `execution` when its wrapper never received
-/// the registration, rather than recording a disconnected wrapper. Setup,
-/// merge and unmerge run nothing before the wrapper has their plan; a
-/// command may track an agent or a demo, whose disconnect has its own path.
+/// the registration, rather than recording a disconnected wrapper. Setup
+/// and merge run nothing before the wrapper has their plan; a command may track an agent or a demo, whose disconnect has its own path.
 pub fn cancels_undelivered(execution: &Connected) -> bool {
     execution.kind != ExecutionKind::Command
 }

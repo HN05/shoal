@@ -39,9 +39,10 @@ async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
 }
 
 /// An operation the registry starts without a record.
-fn unmerge(workspace: &Workspace) -> OperationSpec {
-    OperationSpec::Unmerge {
+fn merge(workspace: &Workspace) -> OperationSpec {
+    OperationSpec::Merge {
         workspace: SpaceSelector::id(&workspace.id),
+        options: Default::default(),
     }
 }
 
@@ -187,7 +188,7 @@ async fn an_operation_named_with_its_space_is_found_here_after_its_space_left() 
     let other = workspace(&manager, &repository, "api").await;
     // A move's operation outlives the space it moved away.
     let gone = SpaceId::generate();
-    let spec = unmerge(&other);
+    let spec = merge(&other);
     let id =
         (manager
             .operations
@@ -241,7 +242,7 @@ async fn a_scoped_caller_follows_and_reports_its_own_operation_in_a_space_no_lon
     let gone = SpaceId::generate();
     let id = manager
         .operations
-        .spawn(gone, unmerge(&own).try_into().unwrap(), None, &starter)
+        .spawn(gone, merge(&own).try_into().unwrap(), None, &starter)
         .await
         .unwrap();
     let worker = fake::take(&id);

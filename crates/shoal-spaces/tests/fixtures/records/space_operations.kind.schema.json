@@ -67,6 +67,9 @@
         }
       ]
     },
+    "BranchName": {
+      "type": "string"
+    },
     "Carrying": {
       "properties": {
         "model": {
@@ -1144,6 +1147,55 @@
       },
       "type": "object"
     },
+    "PlannedUnmerge": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "branch_gone": {
+          "type": "boolean"
+        },
+        "checkout": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "merge": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "previous": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "result": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "source": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "tip": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "repository_id",
+        "default_branch",
+        "merge",
+        "branch",
+        "source",
+        "previous",
+        "result",
+        "tip"
+      ],
+      "type": "object"
+    },
     "PreparationRecord": {
       "properties": {
         "cancelled": {
@@ -1325,6 +1377,9 @@
       ],
       "type": "object"
     },
+    "RepositoryId": {
+      "type": "string"
+    },
     "Restart": {
       "properties": {
         "execution": {
@@ -1362,6 +1417,9 @@
         },
         {
           "$ref": "#/$defs/PreparationRecord"
+        },
+        {
+          "$ref": "#/$defs/UnmergeRecord"
         }
       ]
     },
@@ -1371,7 +1429,8 @@
         "to_chat",
         "to_agent",
         "move",
-        "preparation"
+        "preparation",
+        "unmerge"
       ],
       "type": "string"
     },
@@ -1754,6 +1813,48 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "UnmergeRecord": {
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        },
+        "planned": {
+          "$ref": "#/$defs/PlannedUnmerge"
+        },
+        "replayed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resumed": {
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "planned",
+        "scope"
+      ],
+      "type": "object"
     },
     "UnsavedWork": {
       "oneOf": [

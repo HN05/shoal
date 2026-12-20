@@ -830,8 +830,8 @@ reads the workspace again. Manual removal waits for the claim and reads the
 workspace again. Only a pending worktree needs the Git gate and a second
 claim check: a deferred creator may start after the first check and release
 the gate to seed. A created worktree has no creation left to start. Its
-removal reserves the lifecycle before stopping executions, since a merge or
-unmerge can hold the Git gate until that stop.
+removal reserves the lifecycle before stopping executions, since a merge can
+hold the Git gate until that stop.
 Lifecycle reservations refuse an active creation in their write transaction.
 Repository removal holds the Git gate, drains every workspace's creation
 claim, then stops the paused seed. Waiting reads claims through the store

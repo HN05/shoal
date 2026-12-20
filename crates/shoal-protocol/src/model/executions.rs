@@ -1,4 +1,4 @@
-use super::{MergePlan, PortReservation, Protection, UnmergePlan};
+use super::{MergePlan, PortReservation, Protection};
 use crate::processes::Identity;
 use crate::state::ExecutionState;
 use schemars::JsonSchema;
@@ -48,8 +48,6 @@ pub struct ExecutionPlan {
     #[cfg_attr(not(unix), serde(skip), schemars(skip))]
     pub environment: std::collections::BTreeMap<String, std::ffi::OsString>,
     pub merge: Option<Box<MergePlan>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unmerge: Option<Box<UnmergePlan>>,
     /// The wrapper tells the daemon before a hangup or terminate signal
     /// stops the command, so the daemon first ends what the command runs
     /// elsewhere, such as a CI job's run on its forge.

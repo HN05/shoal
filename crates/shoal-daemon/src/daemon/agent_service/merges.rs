@@ -1,9 +1,8 @@
-//! The merges and unmerges an execution runs.
+//! The merges an execution runs.
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::model::MergeOptions;
 use crate::model::MergePlan;
-use crate::model::UnmergePlan;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Merges;
@@ -20,27 +19,12 @@ impl Merges for Manager {
         Box::pin(self.spaces.prepare_merge(self, selector, options, caller))
     }
 
-    fn prepare_unmerge<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<UnmergePlan>> {
-        Box::pin(self.spaces.prepare_unmerge(self, selector))
-    }
-
     fn authorize_merge<'a>(
         &'a self,
         plan: &'a MergePlan,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.authorize_merge(self, plan, caller))
-    }
-
-    fn authorize_unmerge<'a>(
-        &'a self,
-        plan: &'a UnmergePlan,
-        caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.authorize_unmerge(self, plan, caller))
     }
 
     fn update_merge_records<'a>(&'a self, change: &'a RecordChange) -> BoxFuture<'a, ()> {

@@ -41,8 +41,7 @@ impl Spaces {
         }
     }
 
-    /// The caller holds the repository's Git gate until the tracked
-    /// execution completes.
+    /// The caller holds the repository's Git gate while it plans.
     pub async fn prepare_unmerge(
         &self,
         daemon: &dyn Daemon,
@@ -196,4 +195,4 @@ async fn ensure_replayable(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

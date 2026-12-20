@@ -30,7 +30,6 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::WorktreeCreate(_)
         | InternalCommand::WorktreeRemove(_)
         | InternalCommand::Merge(_)
-        | InternalCommand::Unmerge(_)
         | InternalCommand::PlaceWatch(_)
         | InternalCommand::HerdrWatch(_)
         | InternalCommand::Detached(_)

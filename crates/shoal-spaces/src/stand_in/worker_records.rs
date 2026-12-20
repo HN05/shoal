@@ -1,7 +1,7 @@
 use anyhow::Result;
 use shoal_daemon_base::{
     claims::ClaimId,
-    operations::{MoveRecords, MoveWorker, PreparationRecords},
+    operations::{MoveRecords, MoveWorker, PreparationRecords, UnmergeRecords},
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Write, operations::OperationId};
@@ -30,5 +30,17 @@ impl PreparationRecords for WorkerRecords {
         worker: &str,
     ) -> Result<()> {
         crate::preparations::assign(tx, id, claim, worker)
+    }
+}
+
+impl UnmergeRecords for WorkerRecords {
+    fn assign_unmerge(
+        &self,
+        tx: &Write<'_>,
+        id: OperationId,
+        claim: ClaimId,
+        worker: &str,
+    ) -> Result<()> {
+        crate::unmerges::assign(tx, id, claim, worker)
     }
 }

@@ -133,4 +133,8 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-preparing-28',65,
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (65,'space-preparing-28','preparation','starting','{"steps":{"post_setup":false,"setup":false}}',1);
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-preparing-29',66,0,'{"name":"space-preparing-29","created_at":0}');
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (66,'space-preparing-29','preparation','starting','{"steps":{"post_setup":true,"setup":true},"worker":"worker-3","worktree":"held-worktree"}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-unmerging-1',67,0,'{"name":"space-unmerging-1","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (67,'space-unmerging-1','unmerge','moving','{"cancelled":true,"planned":{"branch":"topic","branch_gone":true,"checkout":"/repo","default_branch":"main","merge":3,"previous":"bbbb","repository_id":"repo-1","result":"cccc","source":"aaaa","tip":"dddd"},"replayed":2,"resumed":true,"scope":"work-1","target":"eeee","worker":"operation-1/2"}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-unmerging-2',68,0,'{"name":"space-unmerging-2","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (68,'space-unmerging-2','unmerge','moving','{"planned":{"branch":"topic","default_branch":"main","merge":3,"previous":"bbbb","repository_id":"repo-1","result":"cccc","source":"aaaa","tip":"cccc"},"scope":"root"}',1);
 COMMIT;

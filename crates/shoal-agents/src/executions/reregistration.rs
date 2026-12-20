@@ -64,7 +64,6 @@ impl Agents {
             ports,
             environment,
             merge: None,
-            unmerge: None,
             reports_signals: false,
             tier,
         };

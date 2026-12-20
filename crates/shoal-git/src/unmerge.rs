@@ -8,7 +8,7 @@ use crate::{
     merge::clean_branch,
     merge_methods::{self, Applied},
     merge_tree,
-    model::{UnmergePlan, Unmerged},
+    model::UnmergePlan,
     run_isolated as git_run, scratch,
 };
 
@@ -253,26 +253,6 @@ pub async fn replay_unmerge(plan: &UnmergePlan) -> Result<(CommitId, u64)> {
     replayed
 }
 
-pub async fn finish_unmerge(plan: UnmergePlan) -> Result<Unmerged> {
-    let (commit, replayed) = match plan.tip == plan.result {
-        true => (plan.previous.clone(), 0),
-        false => replay_unmerge(&plan).await?,
-    };
-    undo_merge(&plan, &commit).await?;
-    let branch_recreated = recreate_branch(&plan).await?;
-    Ok(Unmerged {
-        workspace_id: plan.workspace.id,
-        repository_id: plan.repo.id,
-        branch: plan.branch,
-        default_branch: plan.default_branch,
-        source: plan.source,
-        previous_commit: plan.tip,
-        commit,
-        replayed,
-        branch_recreated,
-    })
-}
-
 /// Refuse once the default branch is no longer at the tip the unmerge
 /// planned for, as when a commit was made in its checkout meanwhile, which
 /// moving it would drop, or once its upstream has the merge, as after a
@@ -458,16 +438,6 @@ pub async fn recreate_branch(plan: &UnmergePlan) -> Result<bool> {
     }
     crate::branch::create(&plan.repo.path, &plan.branch, plan.source.as_str()).await?;
     Ok(true)
-}
-
-/// The wrapper runs rollback only after stopping the unmerge process group:
-/// a replay it interrupted ran in a worktree of its own, which goes, and
-/// the default branch moves only once the replay is done.
-pub async fn rollback_unmerge(plan: &UnmergePlan) -> Result<()> {
-    scratch::UNMERGE
-        .remove(&plan.repo.path)
-        .await
-        .context("could not remove the interrupted unmerge's replay worktree")
 }
 
 pub async fn tip_commit(repo: &Path, rev: &str) -> Result<CommitId> {

@@ -81,6 +81,7 @@ pub mod target_checks;
 pub mod tasks;
 pub mod tmp_dirs;
 pub mod tree;
+pub mod unmerges;
 pub mod untracked;
 pub mod workspace;
 pub mod workspace_files;

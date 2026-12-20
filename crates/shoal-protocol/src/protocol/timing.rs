@@ -49,9 +49,7 @@ pub const PREPARED_EXECUTION_START_TIMEOUT: Duration = Duration::from_secs(120);
 pub fn execution_start_timeout(kind: ExecutionKind) -> Duration {
     match kind {
         ExecutionKind::Command => EXECUTION_START_TIMEOUT,
-        ExecutionKind::Merge | ExecutionKind::Unmerge | ExecutionKind::Setup => {
-            PREPARED_EXECUTION_START_TIMEOUT
-        }
+        ExecutionKind::Merge | ExecutionKind::Setup => PREPARED_EXECUTION_START_TIMEOUT,
     }
 }
 

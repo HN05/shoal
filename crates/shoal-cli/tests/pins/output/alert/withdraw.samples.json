@@ -790,6 +790,15 @@
     "seq": 1065
   },
   {
+    "created_at": 1795903720,
+    "id": 65,
+    "kind": "unmerge_ended",
+    "message": "message unmerge_ended",
+    "read": true,
+    "sender": "shoal",
+    "seq": 1065
+  },
+  {
     "created_at": 1795903780,
     "id": 66,
     "kind": "space_conflict",

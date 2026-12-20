@@ -21,7 +21,6 @@ use crate::{
     protocol::operations::{Ended, OperationSpec, Order, Outcome, Report, Step},
 };
 pub use merge::merge_worker;
-pub use unmerge::unmerge_worker;
 
 /// Reports the steps of one operation, and whether it was cancelled.
 struct Reporter<'a> {
@@ -121,10 +120,9 @@ async fn work(
                 .await
                 .map(Outcome::Merged)
         }
-        OperationSpec::Unmerge { workspace } => {
-            unmerge::unmerge_branch(caller, workspace, reporter)
-                .await
-                .map(Outcome::Unmerged)
+        OperationSpec::Unmerge { .. } => {
+            unmerge::unmerge(caller, reporter).await?;
+            return Ok(None);
         }
         OperationSpec::Push { push } => {
             push::push_approved(caller, push, reporter).await?;

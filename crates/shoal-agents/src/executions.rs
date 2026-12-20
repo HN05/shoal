@@ -24,7 +24,6 @@ use crate::model::MergePlan;
 use crate::model::PortReservation;
 use crate::model::Repository;
 use crate::model::Space;
-use crate::model::UnmergePlan;
 use crate::model::Workspace;
 use crate::places::ExecutionPlace;
 use crate::process::execution::Processes;
@@ -131,7 +130,6 @@ struct PreparedExecution {
     registration_guard: Option<Gate>,
     lifetime_guard: Option<Gate>,
     merge: Option<Box<MergePlan>>,
-    unmerge: Option<Box<UnmergePlan>>,
     resources: Option<Claim>,
 }
 
@@ -233,7 +231,7 @@ impl ExecutionKindExt for ExecutionKind {
         // would otherwise accept.
         shoal_store::ensure_no_pending_move(&tx.state(), workspace_id)?;
         match self {
-            Self::Command | Self::Merge | Self::Unmerge => {
+            Self::Command | Self::Merge => {
                 reservation::ensure_unreserved(&tx.state(), workspace_id)?;
                 shoal_store::require_ready(&tx.state(), workspace_id)?
             }
@@ -436,7 +434,6 @@ impl Agents {
             registration_guard,
             lifetime_guard,
             merge,
-            unmerge,
             resources,
         } = preparation;
         // Setup releases its Git gate before the hook; resources remain guarded
@@ -460,7 +457,6 @@ impl Agents {
                 ports: registered.ports,
                 environment: registered.environment,
                 merge,
-                unmerge,
                 // Only the runner the daemon launched, not a step's command.
                 reports_signals: job && daemon.jobs().runs_job(&space_id).await,
                 tier,
@@ -778,8 +774,7 @@ impl Agents {
     }
 
     /// `merge` says how a merge runs, which its review gate may refuse
-    /// `caller` first; a scoped `caller`'s merge or unmerge needs its
-    /// permission.
+    /// `caller` first; a scoped `caller`'s merge needs its permission.
     async fn prepare_execution_kind(
         &self,
         daemon: &dyn Daemon,
@@ -803,19 +798,6 @@ impl Agents {
                 daemon.merges().authorize_merge(&merge, caller).await?;
                 Ok(PreparedExecution {
                     merge: Some(Box::new(merge)),
-                    lifetime_guard: Some(guard),
-                    ..Default::default()
-                })
-            }
-            ExecutionKind::Unmerge => {
-                let guard = self.gates.lock_git(workspace.repository_id()).await;
-                let unmerge = daemon
-                    .merges()
-                    .prepare_unmerge(&SpaceSelector::id(&workspace.id))
-                    .await?;
-                daemon.merges().authorize_unmerge(&unmerge, caller).await?;
-                Ok(PreparedExecution {
-                    unmerge: Some(Box::new(unmerge)),
                     lifetime_guard: Some(guard),
                     ..Default::default()
                 })

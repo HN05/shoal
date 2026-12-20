@@ -12,7 +12,6 @@ fn tier(kind: ExecutionKind, agent: bool, publish: bool) -> Tier {
 #[test]
 fn shoals_own_git_operations_run_as_the_daemon() {
     assert_eq!(tier(ExecutionKind::Merge, false, false), Tier::Daemon);
-    assert_eq!(tier(ExecutionKind::Unmerge, false, false), Tier::Daemon);
     assert_eq!(tier(ExecutionKind::Command, false, true), Tier::Daemon);
 }
 

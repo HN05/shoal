@@ -13,6 +13,7 @@ use shoal_protocol::links::revert::{RevertAction, RevertEvent};
 use shoal_protocol::protocol::{
     Body, OperationMethod, Responses,
     operations::preparation::{PreparationAction, PreparationEvent},
+    operations::unmerge::UnmergeStepped,
     operations::{Ended, OperationEvent, OperationRef, OperationSpec, Report, Started},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -197,6 +198,12 @@ pub async fn step_preparation(
 ) -> Result<PreparationAction> {
     let method = OperationMethod::StepPreparation { worker, event };
     connection::request(daemon, method).await
+}
+
+/// From the worker `worker` of a workspace's unmerge: have the daemon take
+/// the step the unmerge stands at, and return whether it goes on.
+pub async fn step_unmerge(daemon: &impl Daemon, worker: String) -> Result<UnmergeStepped> {
+    connection::request(daemon, OperationMethod::StepUnmerge { worker }).await
 }
 
 pub async fn cancel(daemon: &impl Daemon, operation: OperationRef) -> Result<()> {

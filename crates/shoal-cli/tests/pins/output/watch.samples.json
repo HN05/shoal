@@ -2072,6 +2072,15 @@
         "seq": 1025
       },
       {
+        "created_at": 1795901320,
+        "id": 25,
+        "kind": "unmerge_ended",
+        "message": "message unmerge_ended",
+        "read": true,
+        "sender": "space",
+        "seq": 1025
+      },
+      {
         "created_at": 1795901380,
         "id": 26,
         "kind": "space_conflict",

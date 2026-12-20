@@ -12,8 +12,8 @@ use crate::{Spaces, daemon::Daemon, model::Workspace};
 
 impl Spaces {
     /// The worker acts with `caller`'s scope. The scope check already
-    /// narrowed a scoped caller's workspace to an ID. A preparation is
-    /// recorded before its worker starts.
+    /// narrowed a scoped caller's workspace to an ID. A preparation and an
+    /// unmerge are recorded before their workers start.
     pub async fn start_operation(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -39,6 +39,9 @@ impl Spaces {
             false => self.workspace(selector).await?,
         };
         *selector = SpaceSelector::id(&workspace.id);
+        if unmerge {
+            return (self.start_unmerge(daemon, &workspace, env, caller)).await;
+        }
         let unrecorded = spec.try_into()?;
         (self.operations.spawn(workspace.id, unrecorded, env, caller)).await
     }

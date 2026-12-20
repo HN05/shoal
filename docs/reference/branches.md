@@ -181,6 +181,10 @@ them onto that commit with `git rebase --rebase-merges`, in a worktree of its
 own, and then moves the default branch to the result. Each later merge keeps
 its merge commit, so you can unmerge it in turn.
 
+A cancel before the default branch moves changes nothing. Once it moves, the
+unmerge finishes. An unmerge goes on after a daemon restart, and an alert tells
+the space that began it how it ended.
+
 The default branch has the same requirements as for a
 [local merge](#local-merges). An agent's scoped `unmerge` needs approval under
 the same `merge` and `push` permissions. The request names the merge it undoes,

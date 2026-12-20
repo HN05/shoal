@@ -3330,5 +3330,38 @@
     },
     "worker": "worker-3",
     "worktree": "held-worktree"
+  },
+  {
+    "cancelled": true,
+    "planned": {
+      "branch": "topic",
+      "branch_gone": true,
+      "checkout": "/repo",
+      "default_branch": "main",
+      "merge": 3,
+      "previous": "bbbb",
+      "repository_id": "repo-1",
+      "result": "cccc",
+      "source": "aaaa",
+      "tip": "dddd"
+    },
+    "replayed": 2,
+    "resumed": true,
+    "scope": "work-1",
+    "target": "eeee",
+    "worker": "operation-1/2"
+  },
+  {
+    "planned": {
+      "branch": "topic",
+      "default_branch": "main",
+      "merge": 3,
+      "previous": "bbbb",
+      "repository_id": "repo-1",
+      "result": "cccc",
+      "source": "aaaa",
+      "tip": "cccc"
+    },
+    "scope": "root"
   }
 ]

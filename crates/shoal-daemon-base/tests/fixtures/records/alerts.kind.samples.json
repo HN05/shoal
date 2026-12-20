@@ -1224,5 +1224,17 @@
     "sender": "shoal",
     "seq": 92,
     "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 93,
+    "kind": "unmerge_ended",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 93,
+    "wakes": false
   }
 ]

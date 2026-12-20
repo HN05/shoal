@@ -162,7 +162,9 @@ impl Conversion {
             SpaceOperationKind::ToWorkspace => Step::ToWorkspace(operation.state()?),
             SpaceOperationKind::ToChat => Step::ToChat(operation.state()?),
             SpaceOperationKind::ToAgent => Step::ToAgent(operation.state()?),
-            SpaceOperationKind::Move | SpaceOperationKind::Preparation => {
+            SpaceOperationKind::Move
+            | SpaceOperationKind::Preparation
+            | SpaceOperationKind::Unmerge => {
                 bail!("operation {} is no conversion", operation.id)
             }
         };

@@ -754,7 +754,6 @@ fn plan(root: &Path) -> ExecutionPlan {
         ports: vec![],
         environment: Default::default(),
         merge: None,
-        unmerge: None,
         reports_signals: false,
         tier: shoal_protocol::executions::Tier::Work,
     }

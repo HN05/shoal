@@ -153,6 +153,7 @@ class AlertKind(str, enum.Enum):
     SEED_IMAGE_DIFFERS = "seed_image_differs"
     WORKTREE_REMOVED = "worktree_removed"
     COMMAND_RUNS_LONG = "command_runs_long"
+    UNMERGE_ENDED = "unmerge_ended"
 
 
 class Allowed(str, enum.Enum):

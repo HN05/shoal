@@ -189,7 +189,6 @@ const REQUESTS: &[&str] = &[
     r#"{"execute":{"space":"fix","wrapper":{"pid":2,"birth":"b"},"kind":"command","agent":null,"recover":false,"reattach":false,"queue_entry":null}}"#,
     r#"{"reattach":{"execution":"e1","wrapper":{"pid":2,"birth":"b"},"child":null,"group_id":2,"scope_token":"t1","agent":null,"recover":false,"running_ms":0}}"#,
     r#""check_merge""#,
-    r#""check_unmerge""#,
     r#"{"session_signalled":{"signal":"terminate"}}"#,
     r#"{"launch":{"launch":{"target":"app","in":{"space":"3"},"mode":"chat","agent":"claude","task":["Read the build"]}}}"#,
     r#"{"settle":{"launch":{"target":"app","issue":"pick"},"dialogue":{"answers":"picks","starts":"agent","source":"new_branch","terminal":{"focus":true,"attended":true,"shows":true,"hosts":["tmux"],"attaching":["zmx"]}}}}"#,
