@@ -27,8 +27,7 @@ mod save;
 
 type Body = BoxBody<Bytes, std::io::Error>;
 
-/// How long a proxy may take to send a request's headers.
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
     let (listener, endpoint) = match listen(&runner).await {
@@ -87,7 +86,7 @@ async fn serve(
     });
     let _ = http1::Builder::new()
         .timer(TokioTimer::new())
-        .header_read_timeout(READ_TIMEOUT)
+        .header_read_timeout(HEADER_READ_TIMEOUT)
         .serve_connection(TokioIo::new(stream), service)
         .await;
 }

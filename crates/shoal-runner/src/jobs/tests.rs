@@ -4,8 +4,11 @@ use super::*;
 fn a_failed_runner_is_tried_again_once_its_wait_passed() {
     let failed = Instant::now();
     assert!(retry_due(None, failed));
-    assert!(!retry_due(Some(failed), failed + RETRY_AFTER / 2));
-    assert!(retry_due(Some(failed), failed + RETRY_AFTER));
+    assert!(!retry_due(
+        Some(failed),
+        failed + RUNNER_CHANGE_RETRY_DELAY / 2
+    ));
+    assert!(retry_due(Some(failed), failed + RUNNER_CHANGE_RETRY_DELAY));
 }
 
 #[test]

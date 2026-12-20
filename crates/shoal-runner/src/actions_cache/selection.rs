@@ -4,22 +4,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::time::UnixTime;
 
-/// JavaScript clients read the ID as a number, so it stays below 2^53.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct EntryId(u64);
 
 impl EntryId {
-    const LIMIT: u64 = 1 << 53;
+    const JAVASCRIPT_SAFE_LIMIT: u64 = 1 << 53;
 
     pub fn from_bits(bits: u64) -> Self {
-        Self(bits % (Self::LIMIT - 1) + 1)
+        Self(bits % (Self::JAVASCRIPT_SAFE_LIMIT - 1) + 1)
     }
 
     pub fn parse(text: &str) -> Option<Self> {
         text.parse()
             .ok()
-            .filter(|id| (1..Self::LIMIT).contains(id))
+            .filter(|id| (1..Self::JAVASCRIPT_SAFE_LIMIT).contains(id))
             .map(Self)
     }
 

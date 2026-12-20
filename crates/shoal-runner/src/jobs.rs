@@ -99,8 +99,7 @@ impl Runner {
 /// How often the runners are checked against the repositories' settings,
 /// and the forge's waiting jobs read while none could start.
 pub const INTERVAL: Duration = Duration::from_secs(60);
-/// How long a repository whose runner could not change waits to try again.
-const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
+const RUNNER_CHANGE_RETRY_DELAY: Duration = Duration::from_secs(5 * 60);
 
 const PERMITS_BUSY_FOR: Duration = Duration::from_secs(15);
 
@@ -119,7 +118,7 @@ impl RunCheck {
 }
 
 fn retry_due(failed: Option<Instant>, now: Instant) -> bool {
-    failed.is_none_or(|failed| now.duration_since(failed) >= RETRY_AFTER)
+    failed.is_none_or(|failed| now.duration_since(failed) >= RUNNER_CHANGE_RETRY_DELAY)
 }
 
 fn still_busy(found: Option<Instant>, now: Instant) -> bool {

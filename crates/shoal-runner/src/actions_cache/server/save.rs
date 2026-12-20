@@ -24,7 +24,7 @@ use crate::time::UnixTime;
 
 /// A reservation's key and version take far less, and the cap keeps a job from
 /// making the daemon buffer more.
-const RESERVATION_BYTES: usize = 64 * 1024;
+const MAX_RESERVATION_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Deserialize)]
 struct Reservation {
@@ -58,7 +58,7 @@ where
     B: HttpBody,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    let body = match Limited::new(body, RESERVATION_BYTES).collect().await {
+    let body = match Limited::new(body, MAX_RESERVATION_BYTES).collect().await {
         Ok(collected) => collected.to_bytes(),
         Err(error) if error.is::<LengthLimitError>() => {
             return Err(refuse(

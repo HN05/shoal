@@ -20,7 +20,7 @@ async fn a_reservation_reads_its_key_and_version() {
 #[tokio::test]
 async fn an_oversized_reservation_is_refused_unread() {
     let mut text = br#"{"key": ""#.to_vec();
-    text.resize(RESERVATION_BYTES + 1, b'a');
+    text.resize(MAX_RESERVATION_BYTES + 1, b'a');
     let Err(Refusal(status, _)) = read_reservation(body(text)).await else {
         panic!("an oversized reservation was read");
     };

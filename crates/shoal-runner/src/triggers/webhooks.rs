@@ -30,8 +30,8 @@ pub(crate) const MAX_BODY: usize = 5 * 1024 * 1024;
 /// memory or start unbounded secret commands.
 pub(crate) const MAX_DELIVERIES: usize = 16;
 
-/// Applies to the headers, and then to the body.
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
+const BODY_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A failure to bind waits for a reload.
 struct Bound {
@@ -131,7 +131,7 @@ async fn serve(
     });
     let _ = http1::Builder::new()
         .timer(TokioTimer::new())
-        .header_read_timeout(READ_TIMEOUT)
+        .header_read_timeout(HEADER_READ_TIMEOUT)
         .serve_connection(TokioIo::new(stream), service)
         .await;
 }
@@ -193,7 +193,7 @@ async fn read(request: Request<Incoming>) -> Read {
         return Read::NotFound;
     }
     let (parts, body) = request.into_parts();
-    let collected = tokio::time::timeout(READ_TIMEOUT, Limited::new(body, MAX_BODY).collect());
+    let collected = tokio::time::timeout(BODY_READ_TIMEOUT, Limited::new(body, MAX_BODY).collect());
     let body = match collected.await {
         Ok(Ok(body)) => body.to_bytes(),
         Ok(Err(error)) if error.is::<http_body_util::LengthLimitError>() => return Read::TooLarge,
