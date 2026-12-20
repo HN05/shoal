@@ -41,12 +41,12 @@ fn previous_skips_the_current_and_missing_spaces() {
 #[test]
 fn recording_moves_a_space_to_the_front_and_keeps_the_limit() {
     let mut history = History::default();
-    for id in 0..LIMIT + 2 {
+    for id in 0..ENTRIES_PER_COMMAND + 2 {
         history.record("attach", &SpaceId::from(id.to_string()));
     }
     history.record("attach", &SpaceId::from("5"));
     let ids = &history.0["attach"];
-    assert_eq!(ids.len(), LIMIT);
+    assert_eq!(ids.len(), ENTRIES_PER_COMMAND);
     assert_eq!(ids[0], "5");
     assert_eq!(ids.iter().filter(|id| *id == "5").count(), 1);
 }

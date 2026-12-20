@@ -10,8 +10,7 @@ use tokio::{
 use super::link::{Link, Received};
 use crate::protocol::{Control, ExecutionEvent};
 
-/// A run at least this long counts as having started properly.
-const SETTLED: Duration = Duration::from_secs(10);
+const MIN_SETTLED_RUN: Duration = Duration::from_secs(10);
 /// The daemon waits for proof that the exited run's processes stopped.
 const RELEASE_LIMIT: Duration = Duration::from_secs(60);
 
@@ -56,7 +55,7 @@ impl Restarts {
     /// No wait after a settled run, otherwise one that grows with each quick
     /// exit.
     pub(super) fn after(&mut self, ran: Duration) -> Duration {
-        if ran >= SETTLED {
+        if ran >= MIN_SETTLED_RUN {
             self.delays.reset();
             return Duration::ZERO;
         }

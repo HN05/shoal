@@ -18,7 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub const ATTACH: &str = "attach";
 
 /// Enough to pass over the current space and removed ones.
-const LIMIT: usize = 8;
+const ENTRIES_PER_COMMAND: usize = 8;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct History(BTreeMap<String, Vec<SpaceId>>);
@@ -63,7 +63,7 @@ impl History {
         let ids = self.0.entry(command.to_owned()).or_default();
         ids.retain(|id| id != space_id);
         ids.insert(0, space_id.to_owned());
-        ids.truncate(LIMIT);
+        ids.truncate(ENTRIES_PER_COMMAND);
     }
 
     pub fn previous(
