@@ -32,6 +32,9 @@ const PAINT_GRACE: Duration = Duration::from_millis(20);
 /// How long the screen waits for output to pause before it is read anyway.
 const PAINT_SETTLE: Duration = Duration::from_millis(500);
 const PAINT_ATTEMPTS: usize = 8;
+/// How long a person's first keys wait for the program to redraw at the size their view gave
+/// the block.
+const REDRAW_WAIT: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ended {
@@ -269,8 +272,9 @@ impl Viewer {
             match piece {
                 Typed::Detach => return Ok(Some(Ended::Detached)),
                 Typed::Keys(text) => {
-                    let steps = self.sizing.typed();
-                    self.apply(steps).await?;
+                    if let Some(ended) = self.take_over_for_keys().await? {
+                        return Ok(Some(ended));
+                    }
                     self.send(&text).await?;
                 }
                 Typed::Reports(text) if self.sizing == Sizing::Active => self.send(&text).await?,
@@ -278,6 +282,62 @@ impl Viewer {
             }
         }
         Ok(None)
+    }
+
+    /// Hands the block to this view before a person's keys reach its program. A program can
+    /// drop a key it reads as the resize's SIGWINCH arrives, as nano does, so after a resize
+    /// that changes the size the keys wait for the program's redraw.
+    async fn take_over_for_keys(&mut self) -> Result<Option<Ended>> {
+        let steps = self.sizing.typed();
+        if !steps.contains(&Step::Resize) {
+            return self.apply(steps).await.map(|()| None);
+        }
+        let before = self.control.terminal_size(&self.block).await;
+        if let Some(ended) = self.show_arrived().await? {
+            return Ok(Some(ended));
+        }
+        self.apply(steps).await?;
+        let size = *self.screen.size.borrow();
+        match before {
+            Ok(before) if (before.columns, before.rows) == (size.columns, size.rows) => Ok(None),
+            _ => self.redrawn().await,
+        }
+    }
+
+    /// Shows the stream events that already arrived, so only output after a resize counts as
+    /// the program's redraw. Events that arrive meanwhile wait, so a program that floods output
+    /// cannot hold the keys.
+    async fn show_arrived(&mut self) -> Result<Option<Ended>> {
+        for _ in 0..self.stream.arrived() {
+            // Painting a snapshot reads events too, so fewer may remain than were counted.
+            let event = tokio::select! {
+                biased;
+                event = self.stream.next() => event?,
+                () = std::future::ready(()) => return Ok(None),
+            };
+            if let Some(ended) = self.streamed(event).await? {
+                return Ok(Some(ended));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Shows the stream until the program writes, or for at most [`REDRAW_WAIT`].
+    async fn redrawn(&mut self) -> Result<Option<Ended>> {
+        let deadline = Instant::now() + REDRAW_WAIT;
+        loop {
+            let event = tokio::select! {
+                () = tokio::time::sleep_until(deadline) => return Ok(None),
+                event = self.stream.next() => event?,
+            };
+            let output = matches!(event, StreamEvent::Output(_));
+            if let Some(ended) = self.streamed(event).await? {
+                return Ok(Some(ended));
+            }
+            if output {
+                return Ok(None);
+            }
+        }
     }
 
     /// Types `text` once. Input that meets a reconnecting connection or a closing block is

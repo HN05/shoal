@@ -788,7 +788,11 @@ alternate screen returns to a blank primary screen.
 Each view starts by watching. The block takes the size of its owner, so a
 view that a person types, pastes or clicks in first claims the block, then
 resizes it, then types the input once. Rex delivers input from every client,
-so the first key of a view never goes missing, as it can with zmx. A view
+so the first key of a view reaches the program, unlike with zmx. A program
+can still drop a key it reads as the resize's SIGWINCH arrives, as nano does.
+So when the resize changes the size, the view shows the output that already
+arrived, resizes, then holds the input until the program's next output, its
+redraw, or for 250 ms. A view
 takes a block nobody owns, as when it opens first or the owner's view
 closes. Rex answers a program's queries itself, so the view drops its own
 terminal's answers. Focus reports, mouse motion and releases reach the
