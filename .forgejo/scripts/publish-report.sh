@@ -1,7 +1,13 @@
 #!/usr/bin/env sh
-# Replaces the body of the oldest open issue whose body starts with the body
-# file's first line, an HTML comment, or opens one with ISSUE_TITLE and
-# ISSUE_LABELS. The oldest wins, so a stray duplicate cannot take over.
+# Publishes the body file into one open issue, or opens one with ISSUE_TITLE
+# and ISSUE_LABELS. ISSUE_MODE picks the issue and the update:
+#
+# - `report`, the default: replaces the body of the open issue whose body
+#   starts with the body file's first line, an HTML comment.
+# - `failure`: comments with the body on the open issue titled ISSUE_TITLE,
+#   which keeps the plan an agent writes into the issue's body.
+#
+# The oldest match wins, so a stray duplicate cannot take over.
 set -eu
 
 [ $# -eq 1 ] || {
@@ -17,12 +23,27 @@ body=$1
 : "${FORGE_API:?}" "${FORGE_REPO:?}" "${FORGE_TOKEN:?}"
 ISSUE_TITLE=${ISSUE_TITLE:-Dependency report}
 ISSUE_LABELS=${ISSUE_LABELS:-}
+ISSUE_MODE=${ISSUE_MODE:-report}
 
-marker=$(head -n 1 "$body")
-case "$marker" in
-  '<!--'*'-->') ;;
+case "$ISSUE_MODE" in
+  report)
+    marker=$(head -n 1 "$body")
+    case "$marker" in
+      '<!--'*'-->') ;;
+      *)
+        echo "publish-report: the body's first line is not the marker comment: $marker" >&2
+        exit 2
+        ;;
+    esac
+    key=$marker
+    match='(.body // "") | startswith($key)'
+    ;;
+  failure)
+    key=$ISSUE_TITLE
+    match='.title == $key'
+    ;;
   *)
-    echo "publish-report: the body's first line is not the marker comment: $marker" >&2
+    echo "publish-report: ISSUE_MODE is neither report nor failure: $ISSUE_MODE" >&2
     exit 2
     ;;
 esac
@@ -53,21 +74,26 @@ page=1
 while [ "$page" -le 20 ]; do
   api GET "repos/$FORGE_REPO/issues?state=open&type=issues&sort=oldest&limit=50&page=$page" >"$work/issues.json"
   [ "$(jq 'length' "$work/issues.json")" -gt 0 ] || break
-  number=$(jq -r --arg m "$marker" \
-    '[.[] | select((.body // "") | startswith($m)) | .number] | min // empty' \
+  number=$(jq -r --arg key "$key" \
+    "[.[] | select($match) | .number] | min // empty" \
     "$work/issues.json")
   [ -z "$number" ] || break
   page=$((page + 1))
 done
 if [ -z "$number" ] && [ "$page" -gt 20 ]; then
-  echo "publish-report: gave up after 20 pages of open issues without finding the marker; refusing to open a second report" >&2
+  echo "publish-report: gave up after 20 pages of open issues without finding the issue; refusing to open a second one" >&2
   exit 1
 fi
 
 if [ -n "$number" ]; then
-  jq -n --rawfile body "$body" '{body: $body}' >"$work/patch.json"
-  api PATCH "repos/$FORGE_REPO/issues/$number" "$work/patch.json" >"$work/result.json"
-  echo "updated $(jq -r '.html_url' "$work/result.json")"
+  jq -n --rawfile body "$body" '{body: $body}' >"$work/update.json"
+  if [ "$ISSUE_MODE" = failure ]; then
+    api POST "repos/$FORGE_REPO/issues/$number/comments" "$work/update.json" >"$work/result.json"
+    echo "commented on $(jq -r '.html_url' "$work/result.json")"
+  else
+    api PATCH "repos/$FORGE_REPO/issues/$number" "$work/update.json" >"$work/result.json"
+    echo "updated $(jq -r '.html_url' "$work/result.json")"
+  fi
   exit 0
 fi
 
