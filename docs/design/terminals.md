@@ -639,6 +639,16 @@ association, also when the session had already ended. A stopped server
 keeps its sessions in its snapshots, so the association stays until a
 sweep finds the server running again.
 
+### Worktrees in Home
+
+`shoal home` opens a shell in a workspace's worktree from Home, the one
+place a user opens worktrees on purpose. Agents' sessions stay their own.
+The shell's record is an owned place of the workspace, so removal closes
+it, and its data marks it a Home shell. A later `shoal home` finds the
+mark among the workspace's places and shows that block while it runs,
+wherever the user moved it, rather than open a second shell. A split
+goes beside the caller's block, in whichever session holds it.
+
 ### Session names
 
 A space and its session keep one name. A rename of the space sets its

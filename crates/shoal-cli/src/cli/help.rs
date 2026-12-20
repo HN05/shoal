@@ -15,6 +15,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "status",
             "log",
             "cd",
+            "home",
             "edit",
             "open",
             "set",

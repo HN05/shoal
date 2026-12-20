@@ -40,6 +40,7 @@ mod exec;
 mod files;
 mod forge_branches;
 mod holds;
+mod home;
 mod inbox;
 pub(super) mod issues;
 mod items;

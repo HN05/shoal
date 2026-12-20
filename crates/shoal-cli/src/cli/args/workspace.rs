@@ -11,6 +11,12 @@ pub enum WorkspaceCommand {
     ///
     /// Omit the workspace to open the picker, even inside a workspace.
     Cd(CdArgs),
+    /// Open a shell in a workspace's worktree from Home, your session on Shoal's Rex server.
+    ///
+    /// Shows the workspace's shell already open from Home, else opens a window there. Needs
+    /// terminal.default_host = "rex". Removing the workspace closes the shell; `shoal cd`
+    /// enters the worktree in this terminal instead.
+    Home(HomeArgs),
     /// Open a workspace in an editor.
     ///
     /// Runs the configured `edit` command, otherwise `$VISUAL` or `$EDITOR` with the workspace path.
@@ -64,6 +70,19 @@ pub struct CdArgs {
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
+}
+
+#[derive(Debug, Args)]
+pub struct HomeArgs {
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
+    /// Open another window in Home even if the workspace has a shell there.
+    #[arg(long, conflicts_with = "split")]
+    pub window: bool,
+    /// Open the shell beside this terminal's Rex block instead.
+    #[arg(long)]
+    pub split: bool,
 }
 
 #[derive(Debug, Args)]

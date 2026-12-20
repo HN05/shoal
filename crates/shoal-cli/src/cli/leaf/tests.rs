@@ -326,6 +326,7 @@ fn text() -> BTreeSet<String> {
         service::DaemonRunArgs,
         space::OpenArgs,
         workspace::EditArgs,
+        workspace::HomeArgs,
     ]
 }
 

@@ -135,6 +135,13 @@ Renaming a space renames its session, and renaming the session in Rex
 renames the space. A session label that no space can take, such as an
 empty one or one wider than 40 columns, goes back to the space's name.
 
+`shoal home [workspace]` opens a shell in a workspace's worktree from
+Home and shows it. It shows the workspace's shell that is already open
+from Home, wherever you moved it, and otherwise opens a window in Home.
+`--window` opens another window, and `--split` opens the shell beside
+the Rex block you run it in. Removing the workspace closes these
+shells. `shoal cd` enters the worktree in the current terminal instead.
+
 You can move windows and blocks between sessions in Rex. Shoal follows
 a block by its ID, so it still stops, closes and removes the space's
 blocks wherever they are. Removing a space closes its blocks, moves any

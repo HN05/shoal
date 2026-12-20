@@ -6,7 +6,7 @@ use crate::cli::{
 
 pub(super) fn acting(command: &WorkspaceCommand) -> Option<Acting> {
     Some(match command {
-        WorkspaceCommand::Cd(_) => cd::entering(),
+        WorkspaceCommand::Cd(_) | WorkspaceCommand::Home(_) => cd::entering(),
         WorkspaceCommand::Edit(_) => edit::editing(),
         WorkspaceCommand::Setup(SetupArgs { skip, .. }) => setup::setting_up(*skip),
         WorkspaceCommand::Refresh(_) => refresh::refreshing(),
