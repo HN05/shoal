@@ -2,8 +2,9 @@
 //! asks. See `docs/design/spaces.md#restoring-a-removed-worktree`.
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::{RestoredWorktree, WorktreeSelector};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_store::Write;
 use shoal_store::workspace_records::StoredCheckout;
 
@@ -67,6 +68,66 @@ impl Spaces {
             worker: worker.map(Box::new),
             warnings,
         })
+    }
+
+    /// Opens the worktree `id` again from its removal record for `holder`,
+    /// a restored space that held it last, which holds it as it opens. The
+    /// transaction that records it gives each space here that had access to
+    /// it that access back.
+    pub(crate) async fn reopen_held_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        id: &WorktreeId,
+        holder: &SpaceId,
+        warnings: &mut Vec<String>,
+    ) -> Result<()> {
+        let selector = WorktreeSelector::Id(id.clone());
+        let removed = (self.worktree_removal_record(&selector)?)
+            .with_context(|| format!("no record of worktree {id} is kept"))?;
+        let access = (removed.accesses.iter())
+            .find(|access| access.space_id == *holder)
+            .with_context(|| {
+                format!(
+                    "the record of worktree w{} keeps no access of {holder}",
+                    removed.number
+                )
+            })?;
+        let opener = Opener::Holder(access.clone());
+        let reopened = self
+            .reopen_removed(daemon, &removed, &opener, warnings)
+            .await;
+        reopened.with_context(|| match records::keeps(&self.store.state(), id) {
+            true => format!(
+                "its record keeps worktree w{number}; shoal restore w{number} opens it again",
+                number = removed.number
+            ),
+            false => format!("worktree w{} did not open again", removed.number),
+        })
+    }
+
+    /// Refuses the restore of a space named `name` while the worktree `id`
+    /// it held could not open again from its record: its repository must be
+    /// here, and a worktree on a branch needs that branch to contain the
+    /// removed HEAD. A worktree whose record expired or went refuses
+    /// nothing.
+    pub(crate) async fn check_held_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        id: &WorktreeId,
+        name: &SpaceName,
+    ) -> Result<()> {
+        let removed = records::read(&self.store.state(), id);
+        let Some(removed) = removed.filter(|removed| removed.expires_at > UnixTime::now()) else {
+            return Ok(());
+        };
+        let worktree = self.kept_removed(&removed)?;
+        let kept = Kept {
+            repository: &removed.repository_id,
+            name,
+            worktree: &worktree,
+            disposable: false,
+        };
+        self.check_reopenable(daemon, kept).await
     }
 
     /// The spaces left that had access to the removed worktree `selector`

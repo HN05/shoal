@@ -6,10 +6,12 @@ use anyhow::{Result, bail};
 use rusqlite::{Connection, Row};
 use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeNumber;
 use shoal_store::{
     Key,
     kinds::{kept_moved, put_moved, remove_moved},
 };
+use std::collections::HashSet;
 
 /// Append a record of the operations kind of the same name for each row of
 /// the operations table `table`, under its ID, with the last ID the table
@@ -101,6 +103,106 @@ pub(super) fn move_removal_records(db: &Connection) -> Result<()> {
         put_space(db, "removal_records", space, &removal)?;
     }
     Ok(())
+}
+
+/// Each worktree a removal record kept as one its space held, as a worktree
+/// removal record of its own with the space's access and a hold, numbered
+/// as the smallest number no worktree or other such record holds. The
+/// removal record names it from then on. One a restore recorded again is
+/// here, so no record keeps it.
+pub(super) fn move_held_worktrees(db: &Connection) -> Result<()> {
+    let (here, mut numbers) = worktrees_here(db)?;
+    for (key, mut removal) in kept_moved::<Map<String, Value>>(db, "removal_records")? {
+        let Some(Value::Array(held)) = removal.remove("held_worktrees") else {
+            continue;
+        };
+        let (Some(space), Some(removed_at)) = (
+            removal.get("space_id").and_then(Value::as_str),
+            removal.get("removed_at").cloned(),
+        ) else {
+            bail!("a removal record {key} that names no space or removal time");
+        };
+        let space = space.to_owned();
+        let mut named = Vec::new();
+        for kept in held {
+            let id = kept["checkpoint"]["worktree_id"].as_str();
+            if id.is_some_and(|id| here.contains(id)) {
+                continue;
+            }
+            let number = WorktreeNumber::smallest_free(numbers.iter().copied());
+            numbers.push(number);
+            let record = held_worktree_record(kept, &space, &removed_at, number)?;
+            let worktree = record["worktree_id"].clone();
+            let Some(id) = worktree.as_str() else {
+                bail!("a worktree removal record {key} keeps with no worktree ID");
+            };
+            put_moved(db, "worktree_removals", &Key::new(id), None, &record)?;
+            named.push(worktree);
+        }
+        removal.insert("held_worktrees".into(), Value::Array(named));
+        put_space(db, "removal_records", space, &removal)?;
+    }
+    Ok(())
+}
+
+/// The IDs of the worktrees here, and the numbers they and the worktree
+/// removal records hold.
+fn worktrees_here(db: &Connection) -> Result<(HashSet<String>, Vec<WorktreeNumber>)> {
+    let worktrees = kept_moved::<Map<String, Value>>(db, "workspaces")?;
+    let here = (worktrees.iter())
+        .map(|(key, _)| key.as_str().to_owned())
+        .collect();
+    let removed = kept_moved::<Map<String, Value>>(db, "worktree_removals")?;
+    let numbers = (worktrees
+        .iter()
+        .filter_map(|(_, worktree)| worktree.get("worktree_number")))
+    .chain(
+        removed
+            .iter()
+            .filter_map(|(_, removed)| removed.get("number")),
+    )
+    .map(|number| Ok(serde_json::from_value(number.clone())?))
+    .collect::<Result<_>>()?;
+    Ok((here, numbers))
+}
+
+/// The worktree removal record of `kept`, a worktree the removal record of
+/// `space` kept with its removal checkpoint and the space's access.
+fn held_worktree_record(
+    kept: Value,
+    space: &str,
+    removed_at: &Value,
+    number: WorktreeNumber,
+) -> Result<Map<String, Value>> {
+    let Value::Object(mut record) = kept else {
+        bail!("a held worktree of {space} that is no JSON object");
+    };
+    let (Some(Value::Object(checkpoint)), Some(access)) =
+        (record.remove("checkpoint"), record.remove("access"))
+    else {
+        bail!("a held worktree of {space} without its checkpoint or access");
+    };
+    for field in ["worktree_id", "repository_id", "expires_at"] {
+        let Some(value) = checkpoint.get(field) else {
+            bail!("a held worktree's checkpoint of {space} without {field}");
+        };
+        record.insert(field.into(), value.clone());
+    }
+    let Some(checkpoint_number) = checkpoint.get("number") else {
+        bail!("a held worktree's checkpoint of {space} without its number");
+    };
+    record.insert("checkpoint".into(), checkpoint_number.clone());
+    record.insert("number".into(), serde_json::to_value(number)?);
+    record.insert("removed_at".into(), removed_at.clone());
+    let mut kept_access = Map::new();
+    kept_access.insert("space_id".into(), Value::from(space));
+    kept_access.insert("access".into(), access);
+    kept_access.insert("hold".into(), Value::from(true));
+    record.insert(
+        "accesses".into(),
+        Value::Array(vec![Value::Object(kept_access)]),
+    );
+    Ok(record)
 }
 
 /// Each space a move takes.

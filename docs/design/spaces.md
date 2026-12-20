@@ -1366,12 +1366,18 @@ A removal or conversion of a space ends the space's access to each
 worktree. It removes a worktree only once nothing keeps it: no space it
 leaves works there or holds it. A removal decides this across every space
 it takes, as a space's removal takes the spaces below it. The worktree then
-goes with the removal record of the space that worked there, or, once that
-space is gone, with the record of the first holder the removal takes,
-nearest the root first. That record keeps the worktree's checkpoint.
-Spaces whose access had no hold lose it and are told. The holder's restore
-opens the worktree again with its access and a hold, without running setup
-there, since no agent works there. A move of a space that would take a
+goes with the removal record of the space that worked there, which keeps the
+worktree's checkpoint. Once that space is gone, the worktree goes with the
+first holder the removal takes, nearest the root first, and a removal record
+keyed by the worktree keeps its checkpoint and every access and hold, as
+`shoal worktree rm` keeps one; the holder's record names it. One record type
+thus keeps every removed worktree whose worker is gone, whichever command
+removed it. Spaces whose access had no hold lose it and are told. The
+holder's restore opens the worktree again from that record, as
+`shoal restore w12` does with the holder opening it: each space here that had
+access gets it back with its hold, and setup does not run there, since no
+agent works there. A worktree that fails to open keeps its record, so
+`shoal restore w12` opens it later. A move of a space that would take a
 worktree whose worker is gone is refused, since the move cannot carry it.
 
 A space that holds a worktree without working there reaches it through a

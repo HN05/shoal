@@ -618,7 +618,8 @@ impl Spaces {
 
     /// Whether each worktree of `held` can no longer be ready after the
     /// removal failed with `error`, as [`Self::failed_worktree_removal`]
-    /// says. Returns those that cannot, and `error`.
+    /// says, forgetting the record of each whose directory is still there.
+    /// Returns those that cannot, and `error`.
     async fn failed_held_removals(
         &self,
         held: &[(Workspace, WorkspaceState)],
@@ -630,6 +631,7 @@ impl Spaces {
             let failed =
                 self.failed_worktree_removal(workspace, *replaced, removal.of_child(), error);
             let (lost, failed) = failed.await;
+            self.forget_record_of_kept_worktree(workspace).await;
             error = failed;
             if lost {
                 unready.push(workspace.repository.worktree.id.clone());

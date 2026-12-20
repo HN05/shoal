@@ -2077,8 +2077,8 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
     let worktree = workspace.repository.worktree.id.clone();
     let keeper_selector = SpaceSelector::id(&keeper.id);
 
-    // Its unsaved files go once the checkpoint in the keeper's record keeps
-    // them, whatever the keeper's removal confirms.
+    // Its unsaved files go once the checkpoint in the worktree's record
+    // keeps them, whatever the keeper's removal confirms.
     (manager.spaces)
         .remove(&*manager, &keeper_selector, manual(&unsaved, false))
         .await
@@ -2092,10 +2092,13 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
         .removed_space(&keeper_selector)
         .await
         .unwrap();
-    let held: Vec<_> = (removed.held_worktrees.iter())
-        .map(|held| &held.worktree.checkpoint.worktree_id)
+    assert_eq!(removed.held_worktrees, std::slice::from_ref(&worktree));
+    let kept =
+        crate::worktree_removals::records::read(&state, &worktree).expect("a record keeps it");
+    let accesses: Vec<_> = (kept.accesses.iter())
+        .map(|access| (&access.space_id, access.hold))
         .collect();
-    assert_eq!(held, [&worktree]);
+    assert_eq!(accesses, [(&keeper.id, true)]);
     let file = manager.root.path().join("exported");
     let carrying = shoal_protocol::transfer::Carrying::Subtree;
     let exported = (manager.spaces)
@@ -2127,6 +2130,7 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
         "{accesses:?}"
     );
     assert!(crate::restore::records::stored(&state, &keeper.id).is_none());
+    assert!(crate::worktree_removals::records::read(&state, &worktree).is_none());
 }
 
 /// The worktree of a removed worker, which `keeper` holds and `reader`
@@ -2383,16 +2387,14 @@ async fn a_disposable_holder_keeps_the_work_of_a_worktree_it_takes() {
     }
 
     let state = manager.store.state();
-    let kept = crate::restore::records::stored(&state, &holder.id).expect("a record keeps it");
-    let held: Vec<_> = (kept.held_worktrees.iter())
-        .map(|held| {
-            (
-                &held.worktree.checkpoint.worktree_id,
-                held.worktree.checkpoint.files_omitted,
-            )
-        })
-        .collect();
-    assert_eq!(held, [(&worker.repository.worktree.id, false)]);
+    let worktree = &worker.repository.worktree.id;
+    let named = crate::restore::records::stored(&state, &holder.id).expect("a record names it");
+    assert_eq!(named.held_worktrees, std::slice::from_ref(worktree));
+    let kept =
+        crate::worktree_removals::records::read(&state, worktree).expect("a record keeps it");
+    let checkpoint = crate::workspace::checkpoints::rows::get(&state, worktree, kept.checkpoint)
+        .expect("its checkpoint stays");
+    assert!(!checkpoint.files_omitted);
 }
 
 #[tokio::test]
@@ -2426,10 +2428,13 @@ async fn a_disposable_holder_keeps_a_worktree_whose_files_a_checkpoint_cannot_ke
 
     assert!(refused.is_err(), "the holder went");
     assert!(nested.exists());
+    let state = manager.store.state();
+    let worktree = &worker.repository.worktree.id;
+    assert!(crate::worktree_removals::records::read(&state, worktree).is_none());
 }
 
 #[tokio::test]
-async fn a_held_worktree_that_does_not_open_again_stays_in_its_record() {
+async fn a_held_worktree_that_does_not_open_again_keeps_its_record() {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager
         .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
@@ -2472,15 +2477,12 @@ async fn a_held_worktree_that_does_not_open_again_stays_in_its_record() {
         .await
         .unwrap();
 
-    assert!(!restored.warnings.is_empty(), "{:?}", restored.warnings);
+    let warnings = restored.warnings.join("\n");
+    assert!(warnings.contains("shoal restore w"), "{warnings}");
     let state = manager.store.state();
     let worktree = &workspace.repository.worktree.id;
-    let kept = crate::restore::records::stored(&state, &keeper.id).expect("its record stays");
-    let held: Vec<_> = (kept.held_worktrees.iter())
-        .map(|held| &held.worktree.checkpoint.worktree_id)
-        .collect();
-    assert_eq!(held, [worktree]);
-    assert!(crate::restore::records::keeps_worktree(&state, worktree));
+    assert!(crate::restore::records::stored(&state, &keeper.id).is_none());
+    assert!(crate::worktree_removals::records::read(&state, worktree).is_some());
 }
 
 /// A worker removed while `keeper` holds its worktree, which stays.

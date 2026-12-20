@@ -119,6 +119,18 @@ pub(crate) fn read(state: &State, id: &WorktreeId) -> Option<RemovedWorktree> {
         .cloned()
 }
 
+/// Keeps the record of the removed worktree `id`, while there is one, and
+/// the worktree's checkpoints until at least `until`, as the restore of a
+/// space that held it claims them.
+pub(crate) fn keep_until(tx: &Write<'_>, id: &WorktreeId, until: UnixTime) {
+    let Some(mut removed) = read(&tx.state(), id) else {
+        return;
+    };
+    crate::workspace::checkpoints::keep_until(tx, id, until);
+    removed.expires_at = removed.expires_at.max(until);
+    tx.put(&RemovedWorktreeWriter::new(), removed);
+}
+
 /// Forgets the record of `id`, as its restore does.
 pub(crate) fn forget(tx: &Write<'_>, id: &WorktreeId) {
     tx.remove(&RemovedWorktreeWriter::new(), &Key::new(id.as_str()));

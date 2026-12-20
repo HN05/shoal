@@ -248,16 +248,11 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         "links": links(), "cause": "manual", "removed_at": 53, "mode": "worker",
         "worked_in": "kept-worktree",
     }));
-    // A holder that took a worktree whose worker was gone.
+    // A holder that took worktrees whose worker was gone, each of which a
+    // worktree removal record keeps.
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 54, "mode": "chat",
-        "held_worktrees": [
-            {"checkpoint": checkpoint(9, "removal", 218), "branch": "held",
-                "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
-                "builds_on": 7, "setup_skipped": true, "access": "write"},
-            {"checkpoint": checkpoint(10, "removal", 219), "at": {"commit": "d".repeat(40)},
-                "access": "read"},
-        ],
+        "held_worktrees": ["held-worktree", "other-held-worktree"],
     }));
     // A package of a workspace that goes on elsewhere, with the `shoal run`
     // commands that wait or run there.

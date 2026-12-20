@@ -1,13 +1,16 @@
-//! The worktrees whose worker is gone that go with the removal record of
-//! their last holder: each removed as a parent's removal takes a child's,
-//! once a checkpoint keeps its unsaved files.
+//! The worktrees whose worker is gone that go with the removal of their
+//! last holder: each removed as a parent's removal takes a child's, once a
+//! checkpoint keeps its unsaved files, and kept by a worktree removal
+//! record that the holder's removal record names.
 use anyhow::Result;
+use shoal_ids::worktree_ids::WorktreeId;
+use shoal_store::State;
 
 use super::super::{Removal, Stage};
 use super::removal::{WorktreeRemoval, WorktreeStage};
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::model::{KeptHeldWorktree, Workspace};
+use crate::model::{KeptWorktree, Workspace};
 use crate::removal::{IdleRestore, Inspection};
 use crate::state::WorkspaceState;
 
@@ -18,6 +21,15 @@ pub struct HeldStages(Vec<WorktreeStage>);
 impl HeldStages {
     pub fn into_stages(self) -> Vec<WorktreeStage> {
         self.0
+    }
+
+    /// The held worktrees a worktree removal record keeps, which the
+    /// holder's removal record names.
+    pub fn recorded(&self, state: &State) -> Vec<WorktreeId> {
+        (self.0.iter())
+            .map(|stage| stage.workspace().repository.worktree.id.clone())
+            .filter(|id| crate::worktree_removals::records::keeps(state, id))
+            .collect()
     }
 }
 
@@ -71,37 +83,19 @@ impl Spaces {
         Ok(())
     }
 
-    /// A checkpoint of each held worktree, with the holder's access to it.
-    /// One whose directory an earlier attempt already deleted keeps the
-    /// checkpoint that attempt's record kept, if any.
+    /// Records each held worktree for its restore with its own removal
+    /// record, as `shoal worktree rm` does, at a checkpoint of its HEAD and
+    /// unsaved files, with every access to it. Returns the worktrees kept
+    /// now; one whose directory an earlier attempt already deleted keeps the
+    /// record that attempt wrote, if any.
     pub(in crate::lifecycle) async fn keep_held_worktrees(
         &self,
         daemon: &dyn Daemon,
         held: &HeldStages,
-    ) -> Result<Vec<KeptHeldWorktree>> {
+    ) -> Result<Vec<KeptWorktree>> {
         let mut kept = Vec::new();
-        for worktree in &held.0 {
-            if !worktree.present() {
-                let workspace = worktree.workspace();
-                let state = self.store.state();
-                let id = &workspace.repository.worktree.id;
-                kept.extend(crate::restore::records::kept_held(
-                    &state,
-                    &workspace.id,
-                    id,
-                ));
-                continue;
-            }
-            let checkpoint = self.removal_checkpoint(daemon, worktree).await?;
-            let access = self.held_access(worktree);
-            let worktree = worktree.workspace();
-            kept.push(KeptHeldWorktree {
-                worktree: *crate::restore::records::kept_worktree(
-                    &worktree.repository.worktree,
-                    checkpoint,
-                ),
-                access,
-            });
+        for stage in &held.0 {
+            kept.extend(self.keep_removed_worktree(daemon, stage, None).await?);
         }
         Ok(kept)
     }
@@ -130,28 +124,16 @@ impl Spaces {
         held: &HeldStages,
         removal: Removal<'_>,
         checks: &[Option<Inspection>],
-        kept: &[KeptHeldWorktree],
+        kept: &[KeptWorktree],
     ) -> Result<Vec<WorktreeRemoval>> {
         let mut removed = Vec::new();
         for (index, worktree) in held.0.iter().enumerate() {
             let check = checks.get(index).and_then(Option::as_ref);
             let id = &worktree.workspace().repository.worktree.id;
-            let kept = (kept.iter())
-                .find(|held| held.worktree.checkpoint.worktree_id == *id)
-                .map(|held| &held.worktree);
+            let kept = (kept.iter()).find(|kept| kept.checkpoint.worktree_id == *id);
             let deleted = self.delete_worktree(daemon, worktree, removal.of_child(), check, kept);
             removed.push(deleted.await?);
         }
         Ok(removed)
-    }
-
-    /// The holder's access to the worktree of `stage`, write unless it
-    /// only reads it.
-    fn held_access(&self, stage: &WorktreeStage) -> crate::model::Access {
-        let workspace = stage.workspace();
-        let state = self.store.state();
-        (crate::accesses::records::accessors(&state, &workspace.repository.worktree.id).into_iter())
-            .find(|access| access.space == workspace.id)
-            .map_or(crate::model::Access::Write, |access| access.access)
     }
 }

@@ -6,6 +6,7 @@ use crate::execution::recovery::{LastSession, SavedValue, StoppedAgent};
 use crate::model::{EventCause, LaunchBlocker};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::target_checks::lifecycle::{RestoreStatus, restore};
 use shoal_store::removed_spaces::{self, RemovedSpaceWriter};
 use shoal_store::{Key, State, Write};
@@ -41,10 +42,12 @@ pub(crate) fn set_completion(tx: &Write<'_>, id: &SpaceId, completed: bool) {
     }
 }
 
-/// `removed`, kept at least as long as the checkpoints of the worktrees it
-/// held, which it owns.
-fn keeping_held(mut removed: RemovedSpace) -> RemovedSpace {
-    let held = (removed.held_worktrees.iter()).map(|held| held.worktree.checkpoint.expires_at);
+/// `removed`, kept at least as long as the worktree removal records of the
+/// worktrees it held, whose restore needs the space back.
+fn keeping_held(state: &State, mut removed: RemovedSpace) -> RemovedSpace {
+    let held = (removed.held_worktrees.iter())
+        .filter_map(|id| crate::worktree_removals::records::read(state, id))
+        .map(|kept| kept.expires_at);
     removed.expires_at = held.fold(removed.expires_at, UnixTime::max);
     removed
 }
@@ -78,42 +81,25 @@ mod row;
 
 pub(crate) use row::{RemovalKind, keeps_worktree};
 
-/// The worktree `worktree` as the removal record of `id` keeps it among
-/// those the space held, as an earlier attempt at its removal wrote it.
-pub(crate) fn kept_held(
-    state: &shoal_store::State,
-    id: &SpaceId,
-    worktree: &shoal_ids::worktree_ids::WorktreeId,
-) -> Option<crate::model::KeptHeldWorktree> {
-    let removed = row::read(state, id)?;
-    (removed.held_worktrees.into_iter())
-        .find(|held| held.worktree.checkpoint.worktree_id == *worktree)
-}
-
 impl Spaces {
     /// Records the space, with its worktree at `checkpoint`, which the
     /// caller took before deleting any of the worktree's files, so an
-    /// interrupted or failed removal stays restorable. Records of spaces
-    /// that still exist are not listed.
+    /// interrupted or failed removal stays restorable, naming the worktree
+    /// removal records of the `held` worktrees. Records of spaces that still
+    /// exist are not listed.
     pub async fn save_removal_record(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        (checkpoint, held): (Option<Checkpoint>, Vec<crate::model::KeptHeldWorktree>),
+        (checkpoint, held): (Option<Checkpoint>, Vec<WorktreeId>),
         cause: EventCause,
     ) -> Result<RemovedSpace> {
         let removed = (self.removal_record(daemon, id, checkpoint, cause)).await?;
-        let mut held = held;
-        for unopened in unopened_held(&self.store.state(), id) {
-            let worktree = &unopened.worktree.checkpoint.worktree_id;
-            if !(held.iter()).any(|kept| kept.worktree.checkpoint.worktree_id == *worktree) {
-                held.push(unopened);
-            }
-        }
-        let removed = for_removal(keeping_held(RemovedSpace {
+        let removed = RemovedSpace {
             held_worktrees: held,
             ..removed
-        }));
+        };
+        let removed = for_removal(keeping_held(&self.store.state(), removed));
         let record = removed.clone();
         self.store
             .write(move |db| {
@@ -366,62 +352,15 @@ pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Deletes the removal record of `id`, leaving what it kept of the space
-/// to the space that takes it. Returns the record, expired or not.
-/// Takes the removal record of `id` as its space opens again. One that
-/// keeps held worktrees stays with only those until each opens again, so
-/// their checkpoints keep an owner should one fail; the restore list
-/// leaves out the record of a space that is here.
+/// Takes the removal record of `id` as its space opens again, leaving what
+/// it kept of the space to the space. The worktree removal records of the
+/// worktrees it held stay until each opens again. Returns the record,
+/// expired or not.
 pub(crate) fn take(db: &Write<'_>, id: &SpaceId) -> Option<RemovedSpace> {
     let taken = stored(&db.state(), id)?;
     set_completion(db, id, false);
-    match taken.held_worktrees.is_empty() {
-        true => {
-            delete(db, id);
-        }
-        false => row::replace(
-            db,
-            id,
-            &RemovedSpace {
-                worktree: None,
-                worked_in: None,
-                ..taken.clone()
-            },
-        ),
-    }
+    delete(db, id);
     Some(taken)
-}
-
-/// Forgets the held worktree `worktree` of the record of `id`, which opened
-/// again, and the record once it keeps none.
-pub(crate) fn forget_held(
-    db: &Write<'_>,
-    id: &SpaceId,
-    worktree: &shoal_ids::worktree_ids::WorktreeId,
-) {
-    let Some(mut kept) = stored(&db.state(), id) else {
-        return;
-    };
-    kept.held_worktrees
-        .retain(|held| held.worktree.checkpoint.worktree_id != *worktree);
-    match kept.held_worktrees.is_empty() {
-        true => {
-            delete(db, id);
-        }
-        false => row::replace(db, id, &kept),
-    }
-}
-
-/// The held worktrees the record of `id` still keeps from a restore that
-/// could not open them, which a new record of its removal keeps too.
-pub(crate) fn unopened_held(
-    state: &shoal_store::State,
-    id: &SpaceId,
-) -> Vec<crate::model::KeptHeldWorktree> {
-    (stored(state, id).into_iter())
-        .filter(|kept| kept.worktree.is_none() && kept.worked_in.is_none())
-        .flat_map(|kept| kept.held_worktrees)
-        .collect()
 }
 
 /// Deletes the removal record of `id`, which takes the part this subsystem
@@ -500,30 +439,24 @@ impl Spaces {
     }
 
     /// The removal record an earlier attempt at the removal of `id` wrote,
-    /// now keeping `held`; none when no attempt wrote one.
+    /// now also naming the `held` worktrees; none when no attempt wrote one.
     pub(crate) async fn keep_earlier_record(
         &self,
         id: &SpaceId,
-        held: Vec<crate::model::KeptHeldWorktree>,
+        held: Vec<WorktreeId>,
     ) -> Result<Option<RemovedSpace>> {
         let id = id.clone();
         (self.store)
             .write(move |db| {
-                let Some(earlier) = row::read(&db.state(), &id) else {
+                let Some(mut earlier) = row::read(&db.state(), &id) else {
                     return Ok(None);
                 };
-                let mut held = held;
-                for unopened in &earlier.held_worktrees {
-                    let worktree = &unopened.worktree.checkpoint.worktree_id;
-                    if !(held.iter()).any(|kept| kept.worktree.checkpoint.worktree_id == *worktree)
-                    {
-                        held.push(unopened.clone());
+                for worktree in held {
+                    if !earlier.held_worktrees.contains(&worktree) {
+                        earlier.held_worktrees.push(worktree);
                     }
                 }
-                let kept = keeping_held(RemovedSpace {
-                    held_worktrees: held,
-                    ..earlier
-                });
+                let kept = keeping_held(&db.state(), earlier);
                 row::replace(db, &id, &kept);
                 Ok(Some(kept))
             })
@@ -542,14 +475,13 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
         return Ok(None);
     };
     let until = UnixTime::now() + RESTORE_CLAIM;
-    let held = removed
-        .held_worktrees
-        .iter_mut()
-        .map(|held| &mut held.worktree);
-    for kept in removed.worktree.as_deref_mut().into_iter().chain(held) {
+    if let Some(kept) = removed.worktree.as_deref_mut() {
         let worktree = &kept.checkpoint.worktree_id;
         super::super::workspace::checkpoints::keep_until(tx, worktree, until);
         kept.checkpoint.expires_at = kept.checkpoint.expires_at.max(until);
+    }
+    for worktree in &removed.held_worktrees {
+        crate::worktree_removals::records::keep_until(tx, worktree, until);
     }
     crate::workspace_files::claim(tx, &removed.space_id, until)?;
     removed.expires_at = removed.expires_at.max(until);

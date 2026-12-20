@@ -3738,26 +3738,6 @@ class KeptBranch:
 
 
 @dataclass(frozen=True)
-class KeptHeldWorktreeAt:
-    checkpoint: Checkpoint
-    base: Optional[Base] = _runtime.field(absent=None)
-    builds_on: Optional[int] = _runtime.field(absent=None)
-    setup_skipped: Optional[bool] = _runtime.field(absent=None)
-    access: Access
-    at: StartingCommit
-
-
-@dataclass(frozen=True)
-class KeptHeldWorktreeBranch:
-    checkpoint: Checkpoint
-    base: Optional[Base] = _runtime.field(absent=None)
-    builds_on: Optional[int] = _runtime.field(absent=None)
-    setup_skipped: Optional[bool] = _runtime.field(absent=None)
-    access: Access
-    branch: BranchName
-
-
-@dataclass(frozen=True)
 class KeptLaunch:
     launch: QueuedLaunch
     pr: Optional[ItemInput] = _runtime.field(absent=None)
@@ -6430,7 +6410,7 @@ class RemovedSpace:
     agent_started: Optional[bool] = _runtime.field(absent=None)
     worked_in: Optional[WorktreeId] = _runtime.field(absent=None)
     completed: Optional[bool] = _runtime.field(absent=None)
-    held_worktrees: Optional[List[KeptHeldWorktree]] = _runtime.field(absent=None)
+    held_worktrees: Optional[List[WorktreeId]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -9211,7 +9191,6 @@ JournaledSpaceEvent = Union[
     JournaledSpaceEventCiCancelled,
 ]
 KeepAwake = Literal["off", "handover", "finish", "on"]
-KeptHeldWorktree = Union[KeptHeldWorktreeBranch, KeptHeldWorktreeAt]
 KeptKind = Literal["simulator", "containers", "resource"]
 KeptWorktree = Union[KeptWorktreeBranch, KeptWorktreeAt]
 Kind = Literal["store_queue", "store_run", "gate_wait", "gate_hold", "subprocess", "hub_call"]
