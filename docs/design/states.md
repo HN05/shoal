@@ -292,7 +292,8 @@ the approval requests and question threads the daemon opens, their
 decisions, and interrupts of the turn at each step. Its invariants keep no
 approval request or question open once its request is answered, a tool call
 allowed only by its permission or an approval it used, and each approval
-used once.
+used once. A daemon restart that loses a reply is left out of the model;
+such a restart leaves what the daemon opened to the user.
 
 The liveness rules of these operations, such as every move ending, wait for
 [#4116](https://git.henriknordvik.com/HN05/shoal/issues/4116).

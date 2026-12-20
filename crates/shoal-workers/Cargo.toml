@@ -43,7 +43,6 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
 shoal-http = { workspace = true, features = ["test-support"] }
-# The terminal tests open pseudo-terminals.
 rustix = { workspace = true, features = ["pty"] }
 shoal-core = { workspace = true, features = ["test-support"] }
 # The overload tests run the execution wrapper under a daemon.

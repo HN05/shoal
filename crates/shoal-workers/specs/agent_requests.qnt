@@ -1,50 +1,28 @@
-// The handoff of an ACP agent's permission requests and elicitations from
-// the execution wrapper to the daemon, as docs/design/agents.md describes
-// it. The wrapper asks the daemon about each request and waits for its
-// reply. A tool call's permission decides it at once, or opens an approval
-// request that the wrapper reads until it is decided, then asks again to use
-// the approval. An elicitation opens a question thread that the wrapper
-// reads until it is answered or resolved. The turn's end or a cancel
-// interrupts a request at any step: the wrapper withdraws what it waits
-// for, and waits for an ask still in flight to withdraw what that opens.
-// A reply the daemon sends arrives; a daemon restart that loses one is left
-// out, and leaves what it opened to the user.
+// The actions model `execution/acp/answers.rs` in `crates/shoal-workers/src`,
+// and `Coordination::ask_tool_call` in `crates/shoal-coordination`.
 module agent_requests {
-  // The agent's requests, each a tool call or an elicitation.
   pure val CALLS = Set(1, 2)
 
   type Kind = ToolCall | Elicitation
 
-  // The space's `agent_tool_calls` permission; `gate` decides as
-  // `propose` does, with the gate as the decider.
   type Mode = Direct | Propose | Deny
 
-  // An approval request or a question thread: open, decided, answered,
-  // resolved without an answer, withdrawn by the wrapper, or an approval
-  // used by the ask it let.
   type ItemState = Open | Approved | Denied | Answered | Unanswered | Withdrawn | Used
 
   type Item = { call: int, state: ItemState }
 
-  // What the agent receives.
   type Outcome = Allowed | Rejected | Replied | Declined | Cancelled
 
-  // Where the wrapper stands with a request: not yet asked, asking, asking
-  // with the turn interrupted, waiting for an item, or answered.
   type Stage = Unasked | Asking | Draining | Waiting(int) | Done(Outcome)
 
-  // The daemon's reply to an ask: a verdict, or the item it opened or found.
   type Reply = Verdict(bool) | Opened(int)
 
   var mode: Mode
   var kinds: int -> Kind
   var stages: int -> Stage
-  // The items the daemon keeps, by number.
   var items: int -> Item
   var nextItem: int
-  // The asks the daemon has yet to serve.
   var sent: Set[int]
-  // The replies on their way to the wrapper.
   var replies: int -> Reply
 
   action initWith(m: Mode, first: Kind, second: Kind): bool = all {
@@ -69,7 +47,6 @@ module agent_requests {
     | _ => false
   }
 
-  // The item a request waits for; 0, which numbers no item, for none.
   pure def waitedFor(stage: Stage): int = match stage {
     | Waiting(id) => id
     | _ => 0
@@ -78,15 +55,13 @@ module agent_requests {
   def itemsOf(c: int, state: ItemState): Set[int] =
     items.keys().filter(id => items.get(id).call == c and items.get(id).state == state)
 
-  // `items` with item `id` in `state`.
   def moved(id: int, state: ItemState): int -> Item =
     items.put(id, { ...items.get(id), state: state })
 
-  // `items` with item `id` withdrawn, where it is still open.
   def withdrawn(id: int): int -> Item =
     if (items.get(id).state == Open) moved(id, Withdrawn) else items
 
-  // The wrapper asks about request `c`.
+  // Models `permission`, `elicitation`.
   action ask(c: int): bool = all {
     stages.get(c) == Unasked,
     stages' = stages.put(c, Asking),
@@ -94,10 +69,7 @@ module agent_requests {
     mode' = mode, kinds' = kinds, items' = items, nextItem' = nextItem, replies' = replies,
   }
 
-  // The daemon serves the ask of request `c`: an elicitation opens a
-  // question; a tool call takes its verdict, uses an approval of it, or
-  // opens an approval request where none is open. Stands for
-  // `Coordination::ask_tool_call` and the opening of a question thread.
+  // Models `Coordination::ask_tool_call` and the opening of a question thread.
   action serve(c: int): bool = all {
     sent.contains(c),
     sent' = sent.exclude(Set(c)),
@@ -123,8 +95,7 @@ module agent_requests {
     },
   }
 
-  // The wrapper receives the daemon's reply about request `c`. Interrupted,
-  // it withdraws the item the reply names and cancels the request.
+  // Models `permission`, `elicitation`.
   action receive(c: int): bool = all {
     replies.keys().contains(c),
     replies' = replies.keys().exclude(Set(c)).mapBy(k => replies.get(k)),
@@ -148,15 +119,12 @@ module agent_requests {
     },
   }
 
-  // What the agent receives once the item it waited for ends as `state`.
   pure def outcomeOf(state: ItemState): Outcome =
     if (state == Answered) Replied
     else if (state == Unanswered) Declined
     else Rejected
 
-  // The wrapper reads the item request `c` waits for, once it is decided:
-  // an approval it asks again to use, a refusal it rejects, an answer it
-  // replies with and a question resolved without one it declines.
+  // Models `Settling::next`, `answered`.
   action read(c: int): bool = all {
     waitedFor(stages.get(c)) != 0,
     readItem(c, waitedFor(stages.get(c))),
@@ -174,8 +142,6 @@ module agent_requests {
     mode' = mode, kinds' = kinds, items' = items, nextItem' = nextItem, replies' = replies,
   }
 
-  // The user, or the gate, decides the open item `id`: approves or denies
-  // an approval request, or answers a question or resolves it unanswered.
   action decide(id: int, yes: bool): bool = all {
     items.keys().contains(id),
     items.get(id).state == Open,
@@ -186,8 +152,7 @@ module agent_requests {
     sent' = sent, replies' = replies,
   }
 
-  // The turn that made request `c` ends, or is cancelled: a request that
-  // waits for an item withdraws it, and one still asking drains its reply.
+  // Models `Interrupts::next`.
   action interrupt(c: int): bool = all {
     any {
       all {
@@ -212,27 +177,20 @@ module agent_requests {
     decide(id, yes),
   }
 
-  // No item stays open once its request is answered: the wrapper withdraws
-  // what it no longer waits for.
   val noOrphanedItem: bool = items.keys().forall(id =>
     items.get(id).state == Open implies not(stages.get(items.get(id).call).isDone())
   )
 
-  // A tool call is allowed only by its permission or an approval it used.
   val allowedAsPermitted: bool = CALLS.forall(c =>
     stages.get(c) == Done(Allowed) implies (mode == Direct or itemsOf(c, Used) != Set())
   )
 
-  // An approval lets one ask.
   val usedOnce: bool = CALLS.forall(c => itemsOf(c, Used).size() <= 1)
 
-  // A request has at most one item open.
   val oneOpenItem: bool = CALLS.forall(c => itemsOf(c, Open).size() <= 1)
 
   val invariants: bool = noOrphanedItem and allowedAsPermitted and usedOnce and oneOpenItem
 
-  // A cancel while the daemon opens an approval request withdraws it once
-  // the reply arrives.
   run aCancelWhileAskingWithdrawsTheApprovalRequestTest =
     initWith(Propose, ToolCall, ToolCall)
       .then(ask(1))
@@ -255,7 +213,6 @@ module agent_requests {
         ask(2),
       })
 
-  // A proposed call waits for its approval, then asks again and uses it.
   run anApprovedCallIsAllowedOnceTest =
     initWith(Propose, ToolCall, ToolCall)
       .then(ask(1))
@@ -270,7 +227,6 @@ module agent_requests {
         ask(2),
       })
 
-  // A request reads nothing while its item is open.
   run anOpenItemIsNotReadTest =
     initWith(Propose, ToolCall, ToolCall)
       .then(ask(1))
@@ -288,7 +244,6 @@ module agent_requests {
       .then(read(1))
       .then(all { assert(stages.get(1) == Done(Rejected)), ask(2) })
 
-  // Under `direct` and `deny`, a call is decided at once and opens nothing.
   run aDeniedPermissionRejectsAtOnceTest =
     initWith(Deny, ToolCall, ToolCall)
       .then(ask(1))
@@ -296,7 +251,6 @@ module agent_requests {
       .then(receive(1))
       .then(all { assert(stages.get(1) == Done(Rejected) and items == Map()), ask(2) })
 
-  // A question resolved without an answer declines the elicitation.
   run anUnansweredQuestionDeclinesTest =
     initWith(Direct, Elicitation, Elicitation)
       .then(ask(1))
@@ -306,7 +260,6 @@ module agent_requests {
       .then(read(1))
       .then(all { assert(stages.get(1) == Done(Declined)), ask(2) })
 
-  // An interrupt while the wrapper waits withdraws the open item.
   run anInterruptWhileWaitingWithdrawsTheItemTest =
     initWith(Propose, ToolCall, Elicitation)
       .then(ask(1))
