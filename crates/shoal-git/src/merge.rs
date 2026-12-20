@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use shoal_refs::BranchName;
+use shoal_refs::{BranchName, CommitId};
 
 use crate::{
     fsutil::off_runtime,
@@ -60,24 +60,16 @@ pub async fn finish_merge(plan: MergePlan) -> Result<MergedBranch> {
     let target = plan.push.clone();
     let repo = plan.repo.path.clone();
     let mut merged = merge_branch(plan).await?;
-    if let Some(MergePush { remote, reference }) = target {
-        git_run(
-            &repo,
-            &[
-                "push",
-                "--",
-                &remote,
-                &format!("{}:{reference}", merged.commit),
-            ],
-        )
-        .await
-        .with_context(|| {
-            format!(
-                "{} merged into {default} ({}), but pushing {default} to {remote} failed",
-                merged.branch, merged.commit
-            )
-        })?;
-        merged.pushed_to = Some(remote);
+    if let Some(push) = target {
+        push_merge(&repo, &push, &merged.commit)
+            .await
+            .with_context(|| {
+                format!(
+                    "{} merged into {default} ({}), but pushing {default} to {} failed",
+                    merged.branch, merged.commit, push.remote
+                )
+            })?;
+        merged.pushed_to = Some(push.remote);
     }
     Ok(merged)
 }
@@ -97,6 +89,44 @@ async fn merge_branch(plan: MergePlan) -> Result<MergedBranch> {
     };
     let merged = merge_into::merge(&plan.repo.path, &source, &target).await?;
     Ok(merged_branch(plan, merged))
+}
+
+/// Push `commit`, which a merge left on the default branch, to the branch
+/// `push` names, without forcing.
+pub async fn push_merge(repo: &Path, push: &MergePush, commit: &CommitId) -> Result<()> {
+    let MergePush { remote, reference } = push;
+    git_run(
+        repo,
+        &["push", "--", remote, &format!("{commit}:{reference}")],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Whether the branch `push` names on its remote holds `commit`. Fetches
+/// that branch when it moved past `commit`, which brings its
+/// remote-tracking branch up to date.
+pub async fn published(repo: &Path, push: &MergePush, commit: &CommitId) -> Result<bool> {
+    let MergePush { remote, reference } = push;
+    let listed = git_run(repo, &["ls-remote", "--", remote, reference]).await?;
+    let Some(tip) = remote_tip(&listed, reference) else {
+        return Ok(false);
+    };
+    if tip == *commit {
+        return Ok(true);
+    }
+    let fetch = [crate::FETCH_SAFE_ARGS, &["--", remote, reference]];
+    git_run(repo, &fetch.concat()).await?;
+    crate::contains(repo, &tip, commit).await
+}
+
+/// The commit `ls-remote` lists for exactly `reference`, which it also
+/// lists for longer names that end in it.
+fn remote_tip(listed: &str, reference: &str) -> Option<CommitId> {
+    listed.lines().find_map(|line| {
+        let (commit, name) = line.split_once('\t')?;
+        (name == reference).then(|| commit.into())
+    })
 }
 
 async fn ensure_unmoved(plan: &MergePlan) -> Result<()> {
