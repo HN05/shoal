@@ -4,6 +4,8 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::operation_kinds::StoredOperation;
 use shoal_store::repositories::RepositoryKind;
 
+use crate::approved_push::ApprovedPushRecord;
+pub use crate::approved_push::operation::assign as assign_approved_push;
 use crate::pull_opening::PullOpeningRecord;
 pub use crate::pull_opening::operation::assign as assign_pull_opening;
 use crate::revert::RevertRecord;
@@ -13,6 +15,7 @@ shoal_states::states! {
     LinkOperationKind {
         Revert => "revert",
         PullOpening => "pull_opening",
+        ApprovedPush => "approved_push",
     }
 }
 
@@ -31,6 +34,7 @@ pub type LinkOperationRecord = StoredOperation<RepositoryId, LinkOperationKind, 
 pub enum LinkOperation {
     Revert(RevertRecord),
     PullOpening(PullOpeningRecord),
+    ApprovedPush(ApprovedPushRecord),
 }
 
 impl LinkOperation {
@@ -38,6 +42,7 @@ impl LinkOperation {
         match self {
             Self::Revert(_) => LinkOperationKind::Revert,
             Self::PullOpening(_) => LinkOperationKind::PullOpening,
+            Self::ApprovedPush(_) => LinkOperationKind::ApprovedPush,
         }
     }
 }

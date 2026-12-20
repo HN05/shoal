@@ -69,14 +69,6 @@ pub enum ApprovalMethod {
         action: String,
         asking: Vec<crate::approvals::Asking>,
     },
-    /// The push approval `key` started in `operation` has ended, failed
-    /// with `failure` or done; a done push decides the request.
-    FinishPush {
-        key: String,
-        operation: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        failure: Option<String>,
-    },
     /// Pass on the pending requests here of the spaces at or below the
     /// space `moved` of the sending machine, which took another parent,
     /// whose decider is no longer above them. Only another machine's daemon
@@ -97,7 +89,6 @@ impl ApprovalMethod {
             | Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. }
             | Self::PassOnMoved { .. } => false,
         }
     }
@@ -112,7 +103,6 @@ impl ApprovalMethod {
             | Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. }
             | Self::PassOnMoved { .. } => false,
         }
     }
@@ -121,7 +111,7 @@ impl ApprovalMethod {
 impl ApprovalMethod {
     /// A decision goes to the request's machine, and a move to every
     /// other machine, waiting for it while it is offline. An action's
-    /// authorization and a push's end stay with the caller.
+    /// authorization stays with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::DecideApproval { .. } | Self::PassOnMoved { .. } => Forwarding::Queued,
@@ -132,8 +122,7 @@ impl ApprovalMethod {
             | Self::RequestPush { .. } => Forwarding::Online,
             Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
-            | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. } => Forwarding::Never,
+            | Self::AuthorizeReach { .. } => Forwarding::Never,
         }
     }
 
@@ -150,8 +139,7 @@ impl ApprovalMethod {
             Self::ListApprovals { space: None }
             | Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
-            | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. } => None,
+            | Self::AuthorizeReach { .. } => None,
             // The machine that keeps them is the one asked.
             Self::PassOnMoved { .. } => None,
         }

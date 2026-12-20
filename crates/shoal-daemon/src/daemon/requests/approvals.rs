@@ -118,16 +118,6 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        ApprovalMethod::FinishPush {
-            key,
-            operation,
-            failure,
-        } => Body::ApprovalRequest(Box::new(
-            manager
-                .links
-                .finish_approved_push(&**manager, &key, &operation, failure)
-                .await?,
-        )),
         ApprovalMethod::PassOnMoved { moved } => {
             let passed = manager.coordination.pass_on_moved(&**manager, &moved);
             passed.await?;
@@ -191,7 +181,6 @@ impl Checked for ApprovalMethod {
             | Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. }
             | Self::PassOnMoved { .. } => None,
         }
     }
@@ -228,8 +217,6 @@ impl Scoped for ApprovalMethod {
             ApprovalMethod::AuthorizeAction { .. }
             | ApprovalMethod::AskToolCall { .. }
             | ApprovalMethod::AuthorizeReach { .. } => None,
-            // Only the push the user approved, which runs unscoped, ends it.
-            ApprovalMethod::FinishPush { .. } => return Err(denied()),
             // Only another machine's daemon sends it, as the user.
             ApprovalMethod::PassOnMoved { .. } => return Err(denied()),
         })
@@ -246,7 +233,6 @@ impl Scoped for ApprovalMethod {
             | ApprovalMethod::AuthorizeAction { .. }
             | ApprovalMethod::AskToolCall { .. }
             | ApprovalMethod::AuthorizeReach { .. }
-            | ApprovalMethod::FinishPush { .. }
             | ApprovalMethod::PassOnMoved { .. } => Need::Control,
             ApprovalMethod::EscalateApproval { .. } => Need::Own,
         }

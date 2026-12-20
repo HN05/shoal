@@ -338,7 +338,6 @@ const REQUESTS: &[&str] = &[
     r#"{"escalate_approval":{"space":"fix","number":{"space_number":2,"item":7,"number":"2.7"}}}"#,
     r#"{"withdraw_approval":{"space":"fix","number":{"space_number":2,"item":7,"number":"2.7"}}}"#,
     r#"{"request_push":{"workspace":"fix","push":{"remote":"origin","destination":"refs/heads/fix","commit":"abc"}}}"#,
-    r#"{"finish_push":{"key":"key","operation":"push","failure":"rejected"}}"#,
     r#"{"pass_on_moved":{"moved":"s1"}}"#,
     r#"{"authorize_action":{"key":"daemon","action":"shoal daemon restart"}}"#,
     r#"{"ask_tool_call":{"call":{"id":"call-1","session":"s1","title":"List files","kind":"execute","input":"{\"command\":\"ls\"}"}}}"#,

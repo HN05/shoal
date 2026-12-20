@@ -349,5 +349,65 @@
     },
     "state": "opening",
     "subject": "repo-9"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 11,
+    "kind": "approved_push",
+    "record": {
+      "approved_push": {
+        "approval": "approval-1",
+        "push": {
+          "commit": "2222222222222222222222222222222222222222",
+          "destination": "refs/heads/topic",
+          "remote": "origin",
+          "source": "topic"
+        },
+        "workspace": "work"
+      }
+    },
+    "state": "pushing",
+    "subject": "repo-10"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 12,
+    "kind": "approved_push",
+    "record": {
+      "approved_push": {
+        "approval": "approval-1",
+        "cancelled": true,
+        "push": {
+          "commit": "2222222222222222222222222222222222222222",
+          "destination": "refs/heads/topic",
+          "remote": "origin",
+          "replaces": "1111111111111111111111111111111111111111",
+          "url": "https://forge.example/fork/repo.git"
+        },
+        "worker": "push-1/2",
+        "workspace": "work"
+      }
+    },
+    "state": "deciding",
+    "subject": "repo-11"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 13,
+    "kind": "approved_push",
+    "record": {
+      "approved_push": {
+        "approval": "approval-1",
+        "push": {
+          "agent": "claude",
+          "destination": "refs/heads/topic",
+          "remote": "origin",
+          "replaces": ""
+        },
+        "workspace": "work"
+      }
+    },
+    "state": "pushing",
+    "subject": "repo-12"
   }
 ]

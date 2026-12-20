@@ -446,6 +446,7 @@ coverage! {
         StepRevert => Excluded(WORKERS),
         StartPullOpening => Planned,
         StepPullOpening => Excluded(WORKERS),
+        StepApprovedPush => Excluded(WORKERS),
         StepPreparation => Excluded(WORKERS),
     }
     Thread(ThreadMethod) {
@@ -501,7 +502,6 @@ coverage! {
         AuthorizeAction => Excluded(SUPERVISION),
         AskToolCall => Excluded(HOOKS),
         AuthorizeReach => Excluded(SUPERVISION),
-        FinishPush => Excluded(HOOKS),
         PassOnMoved => Excluded(DAEMONS),
     }
     Port(PortMethod) {

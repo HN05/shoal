@@ -180,6 +180,14 @@ pub enum OperationMethod {
         worker: String,
         event: crate::links::pull_opening::PullOpeningEvent,
     },
+    /// From the worker `worker` of the approved push `push`: record what
+    /// its push did, and answer with the step to take next as
+    /// [`super::Body::ApprovedPushAction`].
+    StepApprovedPush {
+        push: i64,
+        worker: String,
+        event: crate::links::approved_push::ApprovedPushEvent,
+    },
     /// From the worker `worker` of a workspace's preparation: record how
     /// its last step went, and answer with the step to take next as
     /// [`super::Body::PreparationAction`].
@@ -198,6 +206,7 @@ impl OperationMethod {
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
@@ -312,12 +321,10 @@ pub enum OperationSpec {
     Unmerge {
         workspace: SpaceSelector,
     },
-    /// Run the push the user approved in request `approval`, then let the
-    /// daemon decide the request, opening the PR it proposed.
+    /// Carry out the approved push `push` records, as the daemon answers
+    /// what its push did.
     Push {
-        workspace: SpaceSelector,
-        approval: String,
-        push: crate::approvals::PushSpecification,
+        push: i64,
     },
     Move {
         order: Box<crate::transfer::MoveOrder>,
@@ -485,9 +492,9 @@ impl OperationSpec {
         match self {
             Self::Prepare { workspace, .. }
             | Self::Merge { workspace, .. }
-            | Self::Unmerge { workspace }
-            | Self::Push { workspace, .. } => Some(workspace),
+            | Self::Unmerge { workspace } => Some(workspace),
             Self::OpenPull { .. }
+            | Self::Push { .. }
             | Self::Move { .. }
             | Self::FinishMove { .. }
             | Self::Revert { .. } => None,
@@ -759,6 +766,7 @@ impl OperationMethod {
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. } => false,
         }
     }
@@ -777,6 +785,7 @@ impl OperationMethod {
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. } => false,
         }
     }
@@ -801,6 +810,7 @@ impl OperationMethod {
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. } => Forwarding::Never,
             Self::StartRevert { .. } => Forwarding::Online,
         }
@@ -822,6 +832,7 @@ impl OperationMethod {
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. } => None,
         }
     }
@@ -842,6 +853,7 @@ impl OperationMethod {
             | Self::StepRevert { .. }
             | Self::StartPullOpening { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. } => None,
         }
     }

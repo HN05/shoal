@@ -116,17 +116,3 @@ pub async fn request_push(
 ) -> Result<PushOutcome> {
     request(daemon, ApprovalMethod::RequestPush { workspace, push }).await
 }
-
-pub async fn finish_push(
-    daemon: &impl Daemon,
-    key: String,
-    operation: String,
-    failure: Option<String>,
-) -> Result<Box<ApprovalRequest>> {
-    let method = ApprovalMethod::FinishPush {
-        key,
-        operation,
-        failure,
-    };
-    request(daemon, method).await
-}

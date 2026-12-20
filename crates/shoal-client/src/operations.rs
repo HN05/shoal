@@ -7,6 +7,7 @@ use crate::connection::Stream;
 
 use crate::connection::{self, Daemon};
 use shoal_protocol::forge::items::{create::PullOptions, reference::ItemInput};
+use shoal_protocol::links::approved_push::{ApprovedPushAction, ApprovedPushEvent};
 use shoal_protocol::links::pull_opening::{PullOpeningAction, PullOpeningEvent};
 use shoal_protocol::links::revert::{RevertAction, RevertEvent};
 use shoal_protocol::protocol::{
@@ -166,6 +167,21 @@ pub async fn step_pull_opening(
 ) -> Result<PullOpeningAction> {
     let method = OperationMethod::StepPullOpening {
         opening,
+        worker,
+        event,
+    };
+    connection::request(daemon, method).await
+}
+
+/// From the worker `worker` of the approved push `push`: report `event`,
+/// what its push did, and return the step it takes next.
+pub async fn step_approved_push(
+    daemon: &impl Daemon,
+    (push, worker): (i64, String),
+    event: ApprovedPushEvent,
+) -> Result<ApprovedPushAction> {
+    let method = OperationMethod::StepApprovedPush {
+        push,
         worker,
         event,
     };

@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_protocol::{model::Head, state::WorkspaceState};
 

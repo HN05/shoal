@@ -493,6 +493,7 @@ response_bodies! {
     OperationStarted(operations::Started),
     RevertAction(crate::links::revert::RevertAction),
     PullOpeningAction(crate::links::pull_opening::PullOpeningAction),
+    ApprovedPushAction(crate::links::approved_push::ApprovedPushAction),
     PreparationAction(operations::preparation::PreparationAction),
     WorkspaceStarted(operations::StartedWorkspace),
     OperationEvent(operations::OperationEvent),

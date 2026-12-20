@@ -43,6 +43,7 @@ fn starts_work(method: &OperationMethod) -> bool {
         | OperationMethod::ReportProgress { .. }
         | OperationMethod::StepRevert { .. }
         | OperationMethod::StepPullOpening { .. }
+        | OperationMethod::StepApprovedPush { .. }
         | OperationMethod::StepPreparation { .. } => false,
     }
 }
@@ -201,17 +202,18 @@ pub(super) async fn handle(
         OperationMethod::CancelOperation { operation } => {
             let entry = entries::named_operation(manager, &operation, caller).await?;
             // Recorded first, so the end the interrupt brings finds the
-            // conversion, the revert, the PR opening or the preparation
-            // cancelled. A revert or an opening whose PR opens, and a
-            // preparation whose agent is queued, finish, so their workers
-            // go on.
+            // conversion, the revert, the PR opening, the approved push or
+            // the preparation cancelled. A revert or an opening whose PR
+            // opens, a push its remote accepted, and a preparation whose
+            // agent is queued, finish, so their workers go on.
             let revert = (manager.links).cancel_revert(&operation.id).await?;
             let opening = (manager.links).cancel_pull_opening(&operation.id).await?;
+            let push = (manager.links).cancel_approved_push(&operation.id).await?;
             (manager.spaces)
                 .cancel_conversion_waiting_on(&**manager, &entry.workspace, &operation.id)
                 .await?;
             let preparation = manager.spaces.cancel_preparation(&operation.id).await?;
-            if revert.or(opening).or(preparation) != Some(false) {
+            if revert.or(opening).or(push).or(preparation) != Some(false) {
                 entry.interrupt();
             }
             Body::Ok
@@ -253,6 +255,15 @@ pub(super) async fn handle(
                 .step_pull_opening(&**manager, OperationId::from(opening), worker, event)
                 .await?,
         ),
+        OperationMethod::StepApprovedPush {
+            push,
+            worker,
+            event,
+        } => Body::ApprovedPushAction(
+            (manager.links)
+                .step_approved_push(&**manager, OperationId::from(push), worker, event)
+                .await?,
+        ),
         OperationMethod::StepPreparation { worker, event } => {
             Body::PreparationAction(manager.spaces.step_preparation(worker, event).await?)
         }
@@ -273,10 +284,11 @@ fn operation_check(spec: &OperationSpec) -> Option<TargetCheck> {
             true => TargetCheck::SetupWorkspace,
             false => TargetCheck::Workspace,
         }),
-        OperationSpec::Merge { .. }
-        | OperationSpec::Unmerge { .. }
-        | OperationSpec::Push { .. } => Some(TargetCheck::AwaitedReadySpace),
+        OperationSpec::Merge { .. } | OperationSpec::Unmerge { .. } => {
+            Some(TargetCheck::AwaitedReadySpace)
+        }
         OperationSpec::OpenPull { .. }
+        | OperationSpec::Push { .. }
         | OperationSpec::Move { .. }
         | OperationSpec::FinishMove { .. }
         | OperationSpec::Revert { .. } => None,
@@ -300,6 +312,7 @@ impl Checked for OperationMethod {
             | Self::StartMove { .. }
             | Self::StepRevert { .. }
             | Self::StepPullOpening { .. }
+            | Self::StepApprovedPush { .. }
             | Self::StepPreparation { .. } => None,
         }
     }
@@ -374,6 +387,7 @@ impl Scoped for OperationMethod {
             OperationMethod::ReportProgress { id, .. }
             | OperationMethod::StepRevert { worker: id, .. }
             | OperationMethod::StepPullOpening { worker: id, .. }
+            | OperationMethod::StepApprovedPush { worker: id, .. }
             | OperationMethod::StepPreparation { worker: id, .. } => {
                 entries::authorize_worker(manager, id, caller).await?;
                 None

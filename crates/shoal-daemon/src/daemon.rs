@@ -407,6 +407,12 @@ pub async fn run(
     spawn_supervised(
         &mut background,
         &manager,
+        "interrupted approved pushes",
+        |manager| async move { manager.links.resume_approved_pushes().await },
+    );
+    spawn_supervised(
+        &mut background,
+        &manager,
         "interrupted PR openings",
         |manager| async move { manager.links.resume_pull_openings(manager.clone()).await },
     );
@@ -591,7 +597,10 @@ async fn start(
     }
     // Before the gate, which carries out again an allow whose request names
     // no push.
-    let pushes = manager.coordination.forget_earlier_pushes();
+    let pushes = async {
+        let recorded = manager.links.recorded_push_approvals()?;
+        manager.coordination.forget_earlier_pushes(recorded).await
+    };
     if let Err(error) = (startup)
         .step("forgetting earlier runs' pushes", pushes)
         .await

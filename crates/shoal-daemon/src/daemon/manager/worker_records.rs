@@ -9,7 +9,6 @@ use shoal_daemon_base::{
     },
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::approvals::ApprovalRequest;
 use shoal_store::{Write, operations::OperationId};
 
 struct WorkerRecords;
@@ -25,8 +24,15 @@ pub(super) fn records() -> Records {
 }
 
 impl PushRecords for WorkerRecords {
-    fn save_proposal(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-        shoal_coordination::approvals::proposals::save(tx, request)
+    fn assign_push(
+        &self,
+        tx: &Write<'_>,
+        id: OperationId,
+        claim: ClaimId,
+        worker: &str,
+    ) -> Result<()> {
+        let key = shoal_links::operations::assign_approved_push(tx, id, claim, worker)?;
+        shoal_coordination::approvals::proposals::start_push(tx, &key, worker)
     }
 }
 

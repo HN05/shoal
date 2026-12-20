@@ -1,6 +1,7 @@
 //! The issues, PRs and CI runs spaces link, the polls that read them and
 //! the watches that report them.
 pub mod actions;
+mod approved_push;
 pub mod assignment;
 pub mod branches;
 mod checks;
@@ -68,6 +69,7 @@ pub struct Links {
     operations: Arc<Operations>,
     reverts: revert::Active,
     pull_openings: pull_opening::Active,
+    approved_pushes: approved_push::Active,
     records: Arc<dyn daemon::Records>,
     shared_polls: Arc<SharedPolls>,
     poll_history: wait::background::history::History,
@@ -111,6 +113,7 @@ impl Links {
             operations,
             reverts: Default::default(),
             pull_openings: Default::default(),
+            approved_pushes: Default::default(),
             records,
             shared_polls,
             poll_history: Default::default(),

@@ -5,7 +5,7 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_store::among::Among;
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 use super::row::Selected;
@@ -162,17 +162,26 @@ pub fn save(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     row::write(tx, request)
 }
 
-/// A restarted daemon runs none of the pushes an earlier daemon started, so
-/// each request waits for its decider again.
-pub fn forget_pushes(tx: &Write<'_>) -> Result<()> {
+/// Name `operation` as the one that carries out the approved push of the
+/// request `key`.
+pub fn start_push(tx: &Write<'_>, key: &str, operation: &str) -> Result<()> {
+    let mut request =
+        by_key(&tx.read(), key)?.with_context(|| format!("approval request {key} is gone"))?;
+    request.start_push(operation.to_owned());
+    save(tx, &request)
+}
+
+/// A restarted daemon resumes only the pushes a record keeps, which
+/// `recorded` names by their requests' keys, so each other request waits
+/// for its decider again.
+pub fn forget_pushes(tx: &Write<'_>, recorded: &BTreeSet<String>) -> Result<()> {
     let read = tx.read();
     let pending = Selected::every(read.state())
         .filter(|request| request.status() == DecisionStatus::Pending)
         .requests(&read)?;
-    for request in pending
-        .into_iter()
-        .filter(|request| request.operation.is_some())
-    {
+    let unrecorded =
+        |request: &ApprovalRequest| request.operation.is_some() && !recorded.contains(&request.key);
+    for request in pending.into_iter().filter(unrecorded) {
         let forgotten = ApprovalRequest {
             operation: None,
             ..request

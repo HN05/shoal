@@ -13,7 +13,11 @@ pub(super) fn operations() -> Vec<LinkOperationRecord> {
         .into_iter()
         .zip(states);
     let openings = openings.map(|(record, state)| (state, LinkOperation::PullOpening(record)));
-    (reverts.chain(openings).enumerate())
+    let pushes = crate::approved_push::tests::samples()
+        .into_iter()
+        .zip(["pushing", "deciding", "pushing"]);
+    let pushes = pushes.map(|(record, state)| (state, LinkOperation::ApprovedPush(record)));
+    (reverts.chain(openings).chain(pushes).enumerate())
         .map(|(n, (state, record))| {
             let subject = RepositoryId::from(format!("repo-{n}"));
             let id = i64::try_from(n).expect("few samples") + 1;

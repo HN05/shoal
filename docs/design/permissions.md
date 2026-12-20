@@ -608,11 +608,48 @@ without the rewrites.
 
 A push that another party's approval starts takes its request off the gate,
 which no longer decides it, so a failed push leaves the request to the user.
-A daemon that starts runs none of the pushes an earlier one started, so it
-forgets the push each pending request names. The request then waits for
-whoever decides it again, and an allow of the gate is carried out again. A
-push whose worker outlived a crash may still land, and its end no longer
-decides the request.
+
+#### The recorded push
+
+An approved push is one of `shoal-links`'
+[operation records](daemon.md#operations-recorded-in-the-store). It keeps the
+workspace, the request's key and the push the approval binds: its remote,
+destination, commit and lease. Every attempt pushes that push, whatever the
+workspace's branch has become, so an approval never carries over to another
+push. The request names the operation that carries the push out while the
+record exists. The write that ends the record concludes a decided request, or
+leaves any other to its decider again.
+
+The daemon records `pushing` before the worker pushes, and `deciding` before
+the daemon decides the request, which opens a proposed PR. The worker first
+reads the destination on the remote. Where the remote has the approved
+commit there, or for a deletion no ref, the push landed and the worker sends
+nothing. Otherwise it pushes and reads the remote again when the push fails,
+since a remote can accept a push whose answer never arrives. A push of a
+moved destination fails without that commit, and so does its lease.
+
+Both steps are safe to repeat. The registry thus
+[replaces a worker](daemon.md#replacing-a-lost-worker) that exits before the
+push ends, under the same operation ID, and the daemon answers the
+replacement's first report from the recorded state. A report from a replaced
+worker no longer matches the record and changes nothing. A restarted daemon
+starts a new operation for each push an earlier run left, which the request
+then names. The decision of a request repeats safely: opening the PR links an
+open one before it opens one, and keeps the PR it posted on the request.
+
+The remote accepting the push is the point of no return. A cancel during the
+push is recorded and interrupts the worker. A push that landed meanwhile
+goes on to decide the request. Otherwise the push ends as cancelled and the
+request waits for its decider again. A worker that starts after the cancel,
+as a replacement or after a restart, only reads the remote. If that read
+fails, the push fails and says that the remote's state is unknown. Approving
+the request again reads the remote before pushing. A cancel once the push
+landed changes nothing.
+
+`crates/shoal-links/specs/approved_pushes.qnt` models the push: its steps,
+cancels, restarts, replaced workers, late reports and a remote that moves.
+Its invariants approve a request only for a push that landed, and keep the
+request naming a push exactly while its record exists.
 
 ### Merges and reverts
 

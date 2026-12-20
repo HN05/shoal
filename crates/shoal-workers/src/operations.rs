@@ -122,13 +122,10 @@ async fn work(
                 .await
                 .map(Outcome::Unmerged)
         }
-        OperationSpec::Push {
-            workspace,
-            approval,
-            push,
-        } => push::push_approved(caller, workspace, approval, push, reporter)
-            .await
-            .map(Outcome::Decided),
+        OperationSpec::Push { push } => {
+            push::push_approved(caller, push, reporter).await?;
+            return Ok(None);
+        }
         OperationSpec::Move { order } => crate::moves::run(caller, *order, reporter)
             .await
             .map(Outcome::Moved),

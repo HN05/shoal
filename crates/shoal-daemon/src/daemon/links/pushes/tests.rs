@@ -9,13 +9,20 @@ use crate::{
     forge::items::create::NewPull,
     model::Workspace,
 };
+use shoal_daemon_base::operations::fake::{self, Fake};
 use shoal_links::pushes::branch_push;
+use shoal_protocol::links::approved_push::{
+    ApprovedPushAction,
+    ApprovedPushEvent::{self, Begun, Pushed},
+};
+use shoal_protocol::protocol::operations::{Ended, Failure, OperationSpec, Outcome};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     approvals::{ApprovalRequest, DecisionStatus, PushSpecification, Target},
     links::PushOutcome,
 };
 use shoal_refs::CommitId;
+use shoal_store::operations::OperationId;
 use shoal_store::test_support::refusals::Refusal;
 
 /// A workspace whose repository holds its agents' pushes back, and its
@@ -68,6 +75,72 @@ async fn setup_with(
 
 async fn branch(workspace: &Workspace) -> PushSpecification {
     branch_push(workspace, None).await.unwrap()
+}
+
+/// The push an approval started in `operation`, as the test plays its
+/// worker.
+struct Push {
+    id: OperationId,
+    worker: Fake,
+}
+
+impl Push {
+    fn of(operation: &str) -> Self {
+        Self::playing(fake::take(operation))
+    }
+
+    fn playing(worker: Fake) -> Self {
+        let OperationSpec::Push { push } = worker.order.spec else {
+            panic!("the operation carries out an approved push");
+        };
+        Self {
+            id: push.into(),
+            worker,
+        }
+    }
+
+    /// The worker of the attempt `attempt`, once the registry started it.
+    async fn attempt(manager: &Manager, operation: &str, attempt: u64) -> Self {
+        let entry = manager.operations.get(operation).unwrap();
+        let mut changed = entry.watch();
+        let id = format!("{operation}/{attempt}");
+        loop {
+            if let Some(worker) = fake::try_take(&id) {
+                return Self::playing(worker);
+            }
+            changed.changed().await.unwrap();
+        }
+    }
+
+    async fn step(
+        &self,
+        manager: &std::sync::Arc<Manager>,
+        event: ApprovedPushEvent,
+    ) -> anyhow::Result<ApprovedPushAction> {
+        let worker = self.worker.order.id.clone();
+        (manager.links)
+            .step_approved_push(&**manager, self.id, worker, event)
+            .await
+    }
+}
+
+fn rejected() -> ApprovedPushEvent {
+    ApprovedPushEvent::Failed {
+        failure: Failure::PushFailed {
+            message: "rejected".to_owned(),
+        },
+    }
+}
+
+async fn decided(manager: &Manager, operation: &str) -> ApprovalRequest {
+    let ended = manager.operations.ended(operation).await.unwrap();
+    let Ended::Succeeded(outcome) = ended else {
+        panic!("{ended:?}");
+    };
+    let Outcome::Decided(request) = *outcome else {
+        panic!("an approved push ends with its decided request");
+    };
+    *request
 }
 
 fn proposed(outcome: PushOutcome) -> ApprovalRequest {
@@ -242,18 +315,17 @@ async fn proposed_push(
 async fn a_general_operation_request_cannot_start_a_push() {
     let (_root, manager, workspace, caller) = setup().await;
     let request = proposed_push(&manager, &workspace, &caller).await;
-    let spec = crate::protocol::operations::OperationSpec::Push {
-        workspace: SpaceSelector::id(&workspace.id),
-        push: request.pending_push().unwrap().clone(),
-        approval: request.key,
-    };
+    assert!(request.pending_push().is_some());
+    let spec = OperationSpec::Push { push: 1 };
     let error = manager
         .spaces
         .start_operation(&manager.daemon(), spec, None, &caller)
         .await
         .unwrap_err();
     assert!(
-        error.to_string().contains("committed worker record"),
+        error
+            .to_string()
+            .contains("push starts with its own request"),
         "{error}"
     );
     assert!(!manager.operations.runs_in(&workspace.id));
@@ -323,8 +395,9 @@ async fn a_failed_worker_start_releases_the_push_for_another_approval() {
         .await
         .unwrap()
         .unwrap();
-    let worker = shoal_daemon_base::operations::fake::take(retry.operation.as_ref().unwrap());
-    assert_eq!(stored.operation, Some(worker.order.id));
+    let worker = fake::take(retry.operation.as_ref().unwrap());
+    assert!(matches!(worker.order.spec, OperationSpec::Push { .. }));
+    assert_eq!(stored.operation, retry.operation);
 }
 
 #[tokio::test]
@@ -370,18 +443,17 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
             .request_push(&*manager, &selected, branch(&workspace).await, &caller);
     assert!(replaced.await.is_err());
 
-    // Only the end of the push the request names decides it.
+    // Only the worker the record names takes the push's steps.
     let operation = running.operation.unwrap();
-    manager
-        .links
-        .finish_approved_push(&*manager, &request.key, "lost", None)
-        .await
-        .unwrap_err();
-    let decided = manager
-        .links
-        .finish_approved_push(&*manager, &request.key, &operation, None)
-        .await
-        .unwrap();
+    let push = Push::of(&operation);
+    let stale = (manager.links).step_approved_push(&*manager, push.id, "lost".into(), Begun);
+    assert!(stale.await.is_err());
+    let next = push.step(&manager, Begun).await.unwrap();
+    assert!(matches!(next, ApprovedPushAction::Push { .. }), "{next:?}");
+    let end = push.step(&manager, Pushed).await.unwrap();
+    assert!(matches!(end, ApprovedPushAction::End), "{end:?}");
+    push.worker.exit(0);
+    let decided = decided(&manager, &operation).await;
     assert_eq!(decided.status, DecisionStatus::Approved);
     assert!(
         manager
@@ -433,23 +505,26 @@ async fn a_failed_push_leaves_its_request_to_approve_again() {
             .unwrap()
     };
     let first = approve().await.unwrap().operation.unwrap();
-    manager
-        .links
-        .finish_approved_push(&*manager, &request.key, &first, Some("rejected".into()))
-        .await
-        .unwrap_err();
+    let push = Push::of(&first);
+    push.step(&manager, Begun).await.unwrap();
+    let end = push.step(&manager, rejected()).await.unwrap();
+    assert!(matches!(end, ApprovedPushAction::End), "{end:?}");
+    let (first_push, stale) = (push.id, push.worker.order.id.clone());
+    push.worker.exit(0);
     let kept = stored().await;
     assert_eq!(kept.status, DecisionStatus::Pending);
     assert!(kept.operation.is_none());
+    let Some(Ended::Failed(failure)) = manager.operations.ended(&first).await else {
+        panic!("a rejected push fails");
+    };
+    assert!(matches!(failure, Failure::PushFailed { .. }), "{failure:?}");
 
-    // The first push's end, as from a worker a restarted daemon lost track
-    // of, leaves alone the push its approval again started.
+    // The first push's worker no longer speaks for the request, whose
+    // approval again started another push.
     let second = approve().await.unwrap().operation.unwrap();
-    manager
-        .links
-        .finish_approved_push(&*manager, &request.key, &first, Some("rejected".into()))
-        .await
-        .unwrap_err();
+    let late = (manager.links).step_approved_push(&*manager, first_push, stale, Pushed);
+    let late = late.await;
+    assert!(late.is_err(), "{late:?}");
     let kept = stored().await;
     assert_eq!(kept.status, DecisionStatus::Pending);
     assert_eq!(kept.operation, Some(second));
@@ -661,4 +736,138 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
         .unwrap();
     assert_eq!(running.status, DecisionStatus::Pending);
     assert!(running.operation.is_some());
+}
+
+/// An approved push of the workspace's branch, its operation and the
+/// request's key.
+async fn approved_push(
+    manager: &std::sync::Arc<Manager>,
+    workspace: &Workspace,
+    caller: &Caller,
+) -> (String, String) {
+    let request = proposed_push(manager, workspace, caller).await;
+    let running = manager
+        .coordination
+        .decide_approval(
+            &**manager,
+            request.number,
+            true,
+            None,
+            Default::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    (running.operation.unwrap(), request.key)
+}
+
+#[tokio::test]
+async fn a_lost_worker_s_replacement_finishes_the_push_under_its_operation() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let (operation, key) = approved_push(&manager, &workspace, &caller).await;
+    let lost = Push::of(&operation);
+    lost.step(&manager, Begun).await.unwrap();
+    let stale = lost.worker.order.id.clone();
+    lost.worker.exit(1);
+
+    let replacement = Push::attempt(&manager, &operation, 2).await;
+    let late = (manager.links).step_approved_push(&*manager, replacement.id, stale, Pushed);
+    assert!(late.await.is_err());
+    let next = replacement.step(&manager, Begun).await.unwrap();
+    assert!(matches!(next, ApprovedPushAction::Push { .. }), "{next:?}");
+    replacement.step(&manager, Pushed).await.unwrap();
+    replacement.worker.exit(0);
+
+    assert_eq!(
+        decided(&manager, &operation).await.status,
+        DecisionStatus::Approved
+    );
+    let gone = manager.coordination.approval_by_key(&key).await.unwrap();
+    assert!(gone.is_none(), "{gone:?}");
+}
+
+#[tokio::test]
+async fn a_cancel_before_the_push_lands_leaves_the_request_to_its_decider() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let (operation, key) = approved_push(&manager, &workspace, &caller).await;
+    let push = Push::of(&operation);
+    push.step(&manager, Begun).await.unwrap();
+
+    let cancelled = manager
+        .links
+        .cancel_approved_push(&operation)
+        .await
+        .unwrap();
+    assert_eq!(cancelled, Some(true));
+    let end = push.step(&manager, rejected()).await.unwrap();
+    assert!(matches!(end, ApprovedPushAction::End), "{end:?}");
+    push.worker.exit(0);
+
+    let Some(Ended::Failed(failure)) = manager.operations.ended(&operation).await else {
+        panic!("a cancelled push fails");
+    };
+    let message = failure.message().unwrap();
+    assert!(message.contains("was cancelled"), "{message}");
+    let kept = manager.coordination.approval_by_key(&key).await.unwrap();
+    let kept = kept.unwrap();
+    assert_eq!(kept.status, DecisionStatus::Pending);
+    assert!(kept.operation.is_none());
+}
+
+#[tokio::test]
+async fn a_cancelled_push_s_replacement_finds_the_push_its_lost_worker_landed() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let (operation, _) = approved_push(&manager, &workspace, &caller).await;
+    let lost = Push::of(&operation);
+    lost.step(&manager, Begun).await.unwrap();
+    let cancelled = manager
+        .links
+        .cancel_approved_push(&operation)
+        .await
+        .unwrap();
+    assert_eq!(cancelled, Some(true));
+    lost.worker.exit(1);
+
+    let replacement = Push::attempt(&manager, &operation, 2).await;
+    let next = replacement.step(&manager, Begun).await.unwrap();
+    assert!(matches!(next, ApprovedPushAction::Check { .. }), "{next:?}");
+    replacement.step(&manager, Pushed).await.unwrap();
+    replacement.worker.exit(0);
+
+    assert_eq!(
+        decided(&manager, &operation).await.status,
+        DecisionStatus::Approved
+    );
+}
+
+#[tokio::test]
+async fn a_restarted_daemon_resumes_the_push_under_a_new_operation() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let (operation, key) = approved_push(&manager, &workspace, &caller).await;
+    Push::of(&operation).step(&manager, Begun).await.unwrap();
+
+    let reopened = crate::daemon::test_support::overload::restart(&manager).await;
+    reopened.claims.release_earlier_runs().await.unwrap();
+    let recorded = reopened.links.recorded_push_approvals().unwrap();
+    reopened
+        .coordination
+        .forget_earlier_pushes(recorded)
+        .await
+        .unwrap();
+    let kept = reopened.coordination.approval_by_key(&key).await.unwrap();
+    assert_eq!(kept.unwrap().operation, Some(operation.clone()));
+    reopened.links.resume_approved_pushes().await;
+
+    let resumed = reopened.coordination.approval_by_key(&key).await.unwrap();
+    let resumed = resumed.unwrap().operation.unwrap();
+    assert_ne!(resumed, operation);
+    let push = Push::of(&resumed);
+    let next = push.step(&reopened, Begun).await.unwrap();
+    assert!(matches!(next, ApprovedPushAction::Push { .. }), "{next:?}");
+    push.step(&reopened, Pushed).await.unwrap();
+    push.worker.exit(0);
+    assert_eq!(
+        decided(&reopened, &resumed).await.status,
+        DecisionStatus::Approved
+    );
 }

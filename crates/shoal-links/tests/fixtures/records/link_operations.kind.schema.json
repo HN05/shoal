@@ -1,5 +1,36 @@
 {
   "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "ApprovedPushRecord": {
+      "properties": {
+        "approval": {
+          "type": "string"
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "push": {
+          "$ref": "#/$defs/PushSpecification"
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace",
+        "approval",
+        "push"
+      ],
+      "type": "object"
+    },
     "Attachment": {
       "properties": {
         "alt": {
@@ -191,13 +222,26 @@
             "pull_opening"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "approved_push": {
+              "$ref": "#/$defs/ApprovedPushRecord"
+            }
+          },
+          "required": [
+            "approved_push"
+          ],
+          "type": "object"
         }
       ]
     },
     "LinkOperationKind": {
       "enum": [
         "revert",
-        "pull_opening"
+        "pull_opening",
+        "approved_push"
       ],
       "type": "string"
     },
@@ -407,6 +451,64 @@
         "assignees",
         "milestone",
         "attachments"
+      ],
+      "type": "object"
+    },
+    "PushSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "destination": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "replaces": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "remote",
+        "destination"
       ],
       "type": "object"
     },

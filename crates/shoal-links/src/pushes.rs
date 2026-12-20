@@ -1,25 +1,17 @@
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use std::sync::Arc;
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
-use shoal_daemon_base::{
-    alerts::{About, AlertKind},
-    callers::Caller,
-    claims::Claim,
-    log,
-};
+use anyhow::{Result, anyhow, bail};
+use shoal_daemon_base::{alerts::AlertKind, callers::Caller, claims::Claim, log};
 use shoal_git as git;
 use shoal_protocol::{
     agent::Agent,
-    approvals::{
-        ApprovalRequest, DecisionStatus, ProposalDecision, PushSpecification, Specification, Target,
-    },
+    approvals::{ApprovalRequest, DecisionStatus, PushSpecification, Specification, Target},
     config::permissions::{Permission, Pushes},
     links::{Proposed, PushOutcome},
     model::Workspace,
     space_names::SpaceSelector,
-    time::UnixTime,
 };
 use shoal_refs::CommitId;
 
@@ -29,7 +21,6 @@ use crate::{
     daemon::{Daemon, ProposalKind},
     proposals::proposal,
     pull_head::pushed_branch,
-    space::LinkSpace,
 };
 
 fn denied(push: Permission<Pushes>) -> anyhow::Error {
@@ -113,15 +104,19 @@ impl Links {
 
     /// The push lands whatever happens to the request, and its end decides it.
     pub fn ensure_not_pushing(self: &Arc<Self>, request: &ApprovalRequest) -> Result<()> {
-        if let Some(operation) = &request.operation
-            && self.operations.runs(operation)
-        {
+        let state = self.store.state();
+        if crate::approved_push::operation::of_approval(&state, &request.key)?.is_some() {
             bail!(
                 "approval request {} is pushing; wait for the push to end",
                 request.number.approval()
             );
         }
         Ok(())
+    }
+
+    /// The keys of the approval requests whose push a record carries out.
+    pub fn recorded_push_approvals(&self) -> Result<BTreeSet<String>> {
+        crate::approved_push::operation::approvals(&self.store.state())
     }
 
     /// The caller holds the workspace's item claim, under which approved
@@ -161,35 +156,7 @@ impl Links {
             .await
     }
 
-    pub(crate) async fn start_approved_push(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        mut request: ApprovalRequest,
-        workspace: Option<&Workspace>,
-        decision: &ProposalDecision,
-        env: Option<BTreeMap<String, String>>,
-    ) -> Result<ApprovalRequest> {
-        self.gates.admit()?;
-        let workspace = workspace.context("the workspace that asked for the push is gone")?;
-        daemon.spaces().verify_worktree(workspace).await?;
-        if !push_current(workspace, &request).await? {
-            return Err(self.outdate_push(daemon, &request).await);
-        }
-        request.edit(decision);
-        let (recorded, request) = self.operations.record_push(request).await?;
-        if let Err(error) = recorded.start(env).await {
-            if let Err(undo) = self.release_push_operation(&request.key).await {
-                log!(
-                    "could not clear the push of {}: {undo:#}",
-                    request.number.approval()
-                );
-            }
-            return Err(error);
-        }
-        Ok(request)
-    }
-
-    async fn outdate_push(
+    pub(crate) async fn outdate_push(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
@@ -216,114 +183,6 @@ impl Links {
             "approval request {} is outdated: the branch moved since it was requested; the agent was told to push again",
             request.number.approval()
         )
-    }
-
-    /// Only the push the request names decides it: one a restarted daemon
-    /// lost track of, whose request was approved again since, ends without it.
-    pub async fn finish_approved_push(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        key: &str,
-        operation: &str,
-        failure: Option<String>,
-    ) -> Result<ApprovalRequest> {
-        let owner = self
-            .approval_by_key(key)
-            .await?
-            .context("the approval request no longer exists")?
-            .space_id;
-        let _claim = self.claims.space_items([owner]).await?;
-        let request = self
-            .approval_by_key(key)
-            .await?
-            .filter(|request| request.status == DecisionStatus::Pending)
-            .context("the approval request was decided meanwhile")?;
-        ensure!(
-            request.operation.as_deref() == Some(operation),
-            "approval request {} no longer waits for push {operation}",
-            request.number.approval()
-        );
-        let finished = match failure {
-            Some(failure) => Err(anyhow!(
-                "the push failed: {failure}{}",
-                refused_hint(daemon, &request).await
-            )),
-            None => self.decide_pushed(daemon, request.clone()).await,
-        };
-        if let Err(error) = &finished {
-            self.release_push_operation(key).await?;
-            let message = format!(
-                "approval {}: {}: {error:#}; approve it again to retry",
-                request.number.approval(),
-                request.subject()
-            );
-            daemon
-                .alerts()
-                .notify_about(
-                    About {
-                        name: request.space.clone(),
-                        id: Some(request.space_id.clone()),
-                        subject: None,
-                    },
-                    AlertKind::PushFailed,
-                    message,
-                )
-                .await;
-        }
-        finished
-    }
-
-    async fn release_push_operation(self: &Arc<Self>, key: &str) -> Result<()> {
-        let pending = self
-            .approval_by_key(key)
-            .await?
-            .filter(|request| request.status == DecisionStatus::Pending);
-        if let Some(mut request) = pending {
-            request.operation = None;
-            self.save_proposal(request).await?;
-        }
-        Ok(())
-    }
-
-    async fn decide_pushed(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        mut request: ApprovalRequest,
-    ) -> Result<ApprovalRequest> {
-        request.operation = None;
-        let workspace = daemon
-            .spaces()
-            .find_space(&request.space_id)
-            .await?
-            .and_then(|space| space.into_workspace().ok())
-            .context("the workspace that asked for the push is gone")?;
-        if let Some(push) = request.pending_push() {
-            track_pushed_branch(&workspace, push).await;
-            if let Some(head) = published_head(push) {
-                self.post_pushed_statuses(daemon, &workspace, head).await;
-            }
-        }
-        let workspace = LinkSpace::from(workspace);
-        let (request, message) = match request.target {
-            Target::PrOpen => {
-                let decision = ProposalDecision::default();
-                self.approve_proposal(daemon, request, Some(&workspace), &decision)
-                    .await?
-            }
-            _ => {
-                request.status = DecisionStatus::Approved;
-                request.decided_at = Some(UnixTime::now());
-                let message = format!(
-                    "Approval {} to {} was approved: Shoal pushed it.",
-                    request.number.approval(),
-                    request.subject()
-                );
-                (request, message)
-            }
-        };
-        self.conclude_proposal(daemon, &request, Some(&workspace), message)
-            .await?;
-        Ok(request)
     }
 }
 
@@ -362,18 +221,7 @@ async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> St
     }
 }
 
-async fn refused_hint(daemon: &dyn Daemon, request: &ApprovalRequest) -> String {
-    let selector = SpaceSelector::id(&request.space_id);
-    let Ok(workspace) = daemon.spaces().workspace(&selector).await else {
-        return String::new();
-    };
-    match git::fork_head::pull_pushed_to(&workspace).await {
-        Ok(Some(pull)) => format!("; {}", git::fork_head::refused_push_hint(pull)),
-        _ => String::new(),
-    }
-}
-
-async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Result<bool> {
+pub(crate) async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Result<bool> {
     let Some(push) = request.pending_push() else {
         return Ok(false);
     };
@@ -401,11 +249,11 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
     }
 }
 
-fn published_head(push: &PushSpecification) -> Option<&CommitId> {
+pub(crate) fn published_head(push: &PushSpecification) -> Option<&CommitId> {
     push.commit.as_ref().filter(|_| push.source.is_some())
 }
 
-async fn track_pushed_branch(workspace: &Workspace, push: &PushSpecification) {
+pub(crate) async fn track_pushed_branch(workspace: &Workspace, push: &PushSpecification) {
     let Some(branch) = workspace.branch() else {
         return;
     };

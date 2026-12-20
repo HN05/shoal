@@ -902,7 +902,7 @@ fn the_gate_takes_only_a_pending_request_nobody_else_decides() {
 }
 
 #[test]
-fn a_restart_strands_an_allow_whose_push_it_forgot() -> Result<()> {
+fn a_restart_strands_an_allow_whose_push_no_record_keeps() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
@@ -916,7 +916,11 @@ fn a_restart_strands_an_allow_whose_push_it_forgot() -> Result<()> {
     save(&db, &pushing)?;
     assert!(gated::stranded(&db.read())?.is_empty());
 
-    proposals::forget_pushes(&db)?;
+    let recorded = std::collections::BTreeSet::from([request.key.clone()]);
+    proposals::forget_pushes(&db, &recorded)?;
+    assert!(gated::stranded(&db.read())?.is_empty());
+
+    proposals::forget_pushes(&db, &Default::default())?;
     let stranded = gated::stranded(&db.read())?;
     let keys: Vec<_> = stranded.iter().map(|request| &request.key).collect();
     assert_eq!(keys, [&request.key]);

@@ -9,6 +9,7 @@ use crate::{
     processes::Leftover,
 };
 
+pub mod approved_push;
 pub mod issue;
 pub mod label;
 pub mod pr;

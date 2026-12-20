@@ -1,11 +1,9 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_interface_derive::interface;
-use shoal_protocol::{
-    approvals::ApprovalRequest, protocol::operations::OperationSpec, space_names::SpaceSelector,
-};
+use shoal_protocol::protocol::operations::OperationSpec;
 use shoal_store::{Write, operations::OperationId};
 
 mod moves;
@@ -22,7 +20,15 @@ use crate::{
 
 #[interface]
 pub trait PushRecords: Send + Sync {
-    fn save_proposal(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
+    /// Records `worker` as the approved push's, and its operation as the
+    /// one its approval request names.
+    fn assign_push(
+        &self,
+        tx: &Write<'_>,
+        id: OperationId,
+        claim: ClaimId,
+        worker: &str,
+    ) -> Result<()>;
 }
 
 #[interface]
@@ -109,36 +115,28 @@ impl Recorded<'_, Claim> {
 }
 
 impl Operations {
-    pub async fn record_push(
+    /// Reserve the worker of the approved push `id` in the space
+    /// `workspace`, which this run holds `claim` for, and record it as the
+    /// push's. The push acts with the root's scope, as the approval lets it.
+    pub async fn record_approved_push(
         self: &Arc<Self>,
-        mut request: ApprovalRequest,
-    ) -> Result<(Recorded<'_, ()>, ApprovalRequest)> {
-        let push = request
-            .pending_push()
-            .context("the approval request has no push")?;
-        let spec = OperationSpec::Push {
-            workspace: SpaceSelector::id(&request.space_id),
-            approval: request.key.clone(),
-            push: push.clone(),
-        };
-        let reservation = self.reserve(request.space_id.clone(), spec.kind(), Caller::root());
-        request.start_push(reservation.id().to_owned());
+        workspace: SpaceId,
+        id: OperationId,
+        claim: Claim,
+    ) -> Result<Recorded<'_, Claim>> {
+        let spec = OperationSpec::Push { push: id.into() };
+        let reservation = self.reserve(workspace, spec.kind(), Caller::root());
+        let worker = reservation.id().to_owned();
+        let carrier = claim.id();
         let records = self.records.pushes.clone();
-        let saved = self
-            .store
-            .write(move |tx| {
-                records.save_proposal(tx, &request)?;
-                Ok(request)
-            })
+        self.store
+            .write(move |tx| records.assign_push(tx, id, carrier, &worker))
             .await?;
-        Ok((
-            Recorded {
-                reservation,
-                spec,
-                claim: (),
-            },
-            saved,
-        ))
+        Ok(Recorded {
+            reservation,
+            spec,
+            claim,
+        })
     }
 
     pub async fn record_revert<'a>(

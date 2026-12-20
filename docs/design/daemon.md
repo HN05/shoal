@@ -272,7 +272,7 @@ together. The caller cannot substitute another order.
 
 A failed write or start drops the reservation and wakes its followers.
 A restart can leave a recorded ID the daemon does not know even if the
-worker never started. The owners recover [approved pushes](permissions.md#approval-runs-the-push),
+worker never started. The owners recover [approved pushes](permissions.md#the-recorded-push),
 [moves](moves.md#recovery), [reverts](forge.md#reverts) and
 [PR openings](links.md#the-recorded-opening) from their records.
 
@@ -282,9 +282,11 @@ through `shoal_client`, as an app does, so the CLI and apps cannot drift.
 
 The daemon keeps an operation in memory until ten minutes after it ends, so a
 client follows it again by its ID from any event. A restart forgets it, and
-a merge fails with its daemon. A revert and `pr open`'s push and PR opening
-go on from their [records](#operations-recorded-in-the-store) under a new
-operation, whose end reaches the caller as an alert. A workspace's preparation
+a merge fails with its daemon. A revert, an approved push and `pr open`'s
+push and PR opening go on from their [records](#operations-recorded-in-the-store)
+under a new operation. The end of a resumed revert or PR opening reaches its
+caller as an alert, and an approved push tells its workspace how its
+request was decided. A workspace's preparation
 [records its steps](spaces.md#recorded-steps), so the next daemon resumes it
 in a new operation, and a preparation whose worker is lost goes on in the
 same one.
@@ -682,8 +684,8 @@ records work later wakes the loop again.
 ### Operations recorded in the store
 
 A workflow that takes several steps and must survive a restart, such as a
-conversion, a space's move, a workspace's preparation, an agent's restart or
-a repository's move or removal, records its progress as an operation of its
+conversion, a space's move, a workspace's preparation, an approved push, an
+agent's restart or a repository's move or removal, records its progress as an operation of its
 subsystem's operations kind. A workflow whose steps all fit in one
 transaction, or whose loss on restart changes no outcome, keeps none. A
 record of something finished, such as a removed space, keeps a kind of its

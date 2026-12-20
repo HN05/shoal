@@ -4,6 +4,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
+use std::collections::BTreeSet;
 
 use super::row::Selected;
 use super::{
@@ -408,8 +409,10 @@ impl Coordination {
     }
 
     /// Runs before the gate or anyone decides the pending requests.
-    pub async fn forget_earlier_pushes(&self) -> Result<()> {
-        self.store.write(proposals::forget_pushes).await
+    pub async fn forget_earlier_pushes(&self, recorded: BTreeSet<String>) -> Result<()> {
+        (self.store)
+            .write(move |tx| proposals::forget_pushes(tx, &recorded))
+            .await
     }
 
     pub async fn request_approval(
