@@ -108,6 +108,31 @@ class NextestFilterTests(unittest.TestCase):
         self.assertEqual(self.filter("docs/design/overview.md"), "")
 
 
+class DoctestTests(unittest.TestCase):
+    def test_a_doc_comment_rust_block_is_a_doctest(self):
+        for info in ("", "rust", "compile_fail,E0624", "no_run", "should_panic edition2024",
+                     "rust,unknown", "ignore-windows"):
+            with self.subTest(info=info):
+                self.assertTrue(affected.holds_doctest(f"/// ```{info}\n/// f();\n/// ```\n"))
+        self.assertTrue(affected.holds_doctest("    //! ```\n    //! f();\n    //! ```\n"))
+        self.assertTrue(affected.holds_doctest("/// ~~~\n/// f();\n/// ~~~\n"))
+
+    def test_ignored_and_other_language_blocks_and_closing_fences_are_not(self):
+        for info in ("text", "ignore", "rust,ignore", "toml", "sh"):
+            with self.subTest(info=info):
+                self.assertFalse(affected.holds_doctest(f"/// ```{info}\n/// ```\n"))
+        self.assertFalse(affected.holds_doctest("let fence = \"```\";\n// ```\n"))
+
+    def test_only_affected_packages_with_a_doctest_are_listed(self):
+        with tempfile.TemporaryDirectory() as root:
+            for directory, source in (("crates/core", "/// ```\n/// f();\n/// ```\n"),
+                                      ("crates/cli", "/// ```text\n/// ```\n")):
+                (Path(root) / directory / "src").mkdir(parents=True)
+                (Path(root) / directory / "src/lib.rs").write_text(source)
+            self.assertEqual(affected.doctested(WORKSPACE, ["cli", "core", "time"], Path(root)),
+                             ["core"])
+
+
 class ChangedPathsTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

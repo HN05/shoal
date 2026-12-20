@@ -4,9 +4,11 @@ directory they change and every package that depends on one of them.
 It prints `all` when every package is affected or Git finds no merge base
 with the base commit, else each affected package's name on a line of its
 own. With `--nextest-filter`, it prints the nextest filterset of the tests
-to run instead, or `all`."""
+to run instead, or `all`. With `--doctests`, it prints only the affected
+packages whose sources hold a doc test, or `all`."""
 import argparse
 import json
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -38,6 +40,12 @@ INTEGRATION_BINARY = "integration"
 INTEGRATION_DIRECTORY = "tests/integration/"
 INTEGRATION_TESTS = "scripts/integration_tests.toml"
 SHARED_MODULES = ("main", "support")
+# A doc comment's code fence, with the info string an opening fence carries.
+DOC_FENCE = re.compile(r"^\s*//[/!]\s*(?:```|~~~)(.*)$")
+# The words of an info string that keep a code block Rust. rustdoc tests a
+# block whose words are all such, or include `rust`, unless one is `ignore`.
+RUST_BLOCK_WORDS = re.compile(r"rust|compile_fail|no_run|should_panic|test_harness|standalone_crate"
+                              r"|ignore-\S+|edition\d+|E\d{4}")
 
 
 def under(path, prefix):
@@ -143,6 +151,33 @@ def integration_module(path):
     return None if top in SHARED_MODULES else top
 
 
+def holds_doctest(source):
+    """Whether *source*, a Rust file, holds a fenced code block in a line doc
+    comment that rustdoc tests. Indented blocks and `/** */` comments, which
+    the workspace does not use, go unseen."""
+    opening = True
+    for line in source.splitlines():
+        fence = DOC_FENCE.match(line)
+        if fence is None:
+            continue
+        if opening:
+            words = [word for word in re.split(r"[\s,]+", fence.group(1)) if word]
+            rust = "rust" in words or all(RUST_BLOCK_WORDS.fullmatch(word) for word in words)
+            if rust and "ignore" not in words:
+                return True
+        opening = not opening
+    return False
+
+
+def doctested(workspace, packages, root):
+    """The packages among *packages* whose Rust files under *root* hold a
+    doc test."""
+    return [name for name in packages
+            if any(holds_doctest(path.read_text())
+                   for directory in workspace.directories[name]
+                   for path in (root / directory).rglob("*.rs"))]
+
+
 def root_filter(root, modules):
     if modules is None:
         return f"package(={root})"
@@ -189,17 +224,22 @@ def main():
     parser.add_argument("base", help="the commit the branch is compared with, such as origin/main")
     parser.add_argument("--nextest-filter", action="store_true",
                         help="print the nextest filterset of the tests to run instead")
+    parser.add_argument("--doctests", action="store_true",
+                        help="print only the affected packages that hold a doc test")
     arguments = parser.parse_args()
     paths = changed_paths(arguments.base)
     if paths is None:
         print(f"no merge base with {arguments.base}: every package is affected", file=sys.stderr)
         print(ALL)
         return
-    workspace = Workspace.from_metadata(cargo_metadata())
+    metadata = cargo_metadata()
+    workspace = Workspace.from_metadata(metadata)
     if arguments.nextest_filter:
         print(workspace.nextest_filter(paths, modules_by_crate()))
         return
     affected = workspace.affected(paths)
+    if arguments.doctests and affected != ALL:
+        affected = doctested(workspace, affected, Path(metadata["workspace_root"]))
     for name in [ALL] if affected == ALL else affected:
         print(name)
 

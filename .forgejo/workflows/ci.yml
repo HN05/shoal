@@ -160,7 +160,19 @@ jobs:
 
       - name: cargo test --doc
         if: steps.affected.outputs.packages != ''
-        run: cargo test --doc --locked
+        shell: bash
+        env:
+          PACKAGES: ${{ steps.affected.outputs.packages }}
+        run: |
+          set -euo pipefail
+          if [ "$PACKAGES" != all ]; then
+            doctested=$(python3 scripts/affected_packages.py --doctests "$PR_BASE")
+            if [ -z "$doctested" ]; then
+              echo "no affected package holds a doc test"
+              exit 0
+            fi
+          fi
+          cargo test --doc --locked
 
   scripts:
     name: scripts

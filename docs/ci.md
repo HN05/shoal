@@ -115,7 +115,9 @@ file.
 A PR's `rust` job builds, lints and tests only when it changes a package or a
 file every package's build reads. It runs the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages
-that depend on them.
+that depend on them. It runs the doc tests only when one of those packages
+holds a doc test, since rustdoc takes seconds over each package even
+without one.
 
 The root package depends on every crate, so its integration tests would run on
 every PR. A PR that changes only crates `scripts/integration_tests.toml` lists
