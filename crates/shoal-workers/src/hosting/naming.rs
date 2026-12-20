@@ -1,6 +1,5 @@
-//! What the places hosts open for spaces are called. A place takes a
-//! space's new label only while it still shows the one Shoal gave it, since
-//! another is the user's.
+//! A place takes a space's new label only while it still shows the one Shoal
+//! gave it, since another is the user's.
 use tokio::sync::OnceCell;
 
 use crate::places::naming::place_name;
@@ -12,17 +11,14 @@ use crate::{
     terminal::{Configured, Options, PlaceName, Places},
 };
 
-/// What a space's places on one host show: `new` from now on, in place of
-/// `expected`, the label Shoal gave them before.
 #[derive(Clone)]
 pub struct Labels {
     pub new: String,
     pub expected: String,
 }
 
-/// The labels of the places hosting `space` after its name changed from
-/// `previous`, from one lookup of a workspace's repository and issue, made
-/// when a host first needs it.
+/// From one lookup of a workspace's repository and issue, made when a host
+/// first needs it.
 pub struct Renamed<'a> {
     paths: &'a CommandPaths,
     space: &'a Space,
@@ -40,10 +36,8 @@ impl<'a> Renamed<'a> {
         }
     }
 
-    /// The labels of the space's places on a host with `options`, rendered
-    /// for its name and its previous one. Without a template, or a worktree
-    /// to fill one in, the labels are the names; without the lookup a
-    /// template's places keep their labels.
+    /// Without a template, or a worktree to fill one in, the labels are the
+    /// names; without the lookup a template's places keep their labels.
     pub async fn labels(&self, options: &Options) -> Labels {
         let (Some(workspace), Some(template)) = (self.space.to_workspace(), &options.name_template)
         else {
@@ -66,8 +60,7 @@ impl<'a> Renamed<'a> {
         }
     }
 
-    /// The place name of `workspace`, the space's, looked up once; a failed
-    /// lookup warns.
+    /// A failed lookup warns.
     async fn name(&self, workspace: &Workspace) -> Option<&PlaceName> {
         let looked_up = self.name.get_or_init(async || {
             place_name(self.paths, workspace)
@@ -84,11 +77,8 @@ impl<'a> Renamed<'a> {
     }
 }
 
-/// Show a space's new label on `places`, the places Shoal created for it,
-/// through the hosts `settings` enable that show names, on the server each
-/// place records. `labels` gives each such host's labels; a place takes the
-/// new one only while it still shows the expected one, and a host whose
-/// labels match is skipped. A place that fails warns, naming its host.
+/// A host whose labels match is skipped. A place that fails warns, naming its
+/// host.
 pub async fn relabel_space(
     settings: &Effective,
     places: &[Origin],
@@ -110,8 +100,6 @@ pub async fn relabel_space(
     }
 }
 
-/// Show `labels`' new label on each of `hosted`, places of `host`, while
-/// it shows the expected one.
 async fn relabel_each(host: HostName, places: &dyn Places, hosted: &[&Origin], labels: &Labels) {
     for place in hosted {
         let renamed = places

@@ -1,4 +1,3 @@
-//! The place a host opened for a recorded space.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::path::Path;
@@ -15,21 +14,15 @@ use crate::{
     terminal::{Host, Owner, Places, named},
 };
 
-/// The place a host opened for this process to run a space's agent or a
-/// workspace's shell in, hosting the space in place of the caller's shell.
+/// The place hosts the space in place of the caller's shell.
 pub struct Place {
     host: &'static dyn Host,
-    /// The place's ID in its origin record.
     id: String,
     closes_when_done: bool,
-    /// Whether the host opened the place focused, showing it.
     focused: bool,
 }
 
 impl Place {
-    /// The place of `host` this process, which inherited `env`, runs in,
-    /// which it opened for it, `focused` or not, closing with the workspace
-    /// when `closes_when_done`.
     pub fn here(
         host: HostName,
         (closes_when_done, focused): (bool, bool),
@@ -48,11 +41,8 @@ impl Place {
     }
 }
 
-/// Tell the place this process runs in that it hosts the space of `owner`,
-/// whose agent starts there when `runs_agent`: it takes `label`, closes
-/// with a workspace when it should, and once opened focused is where
-/// `attach -` returns. A session the user opened is labelled once an agent
-/// starts in it.
+/// Once opened focused, the place is where `attach -` returns. A session the
+/// user opened is labelled once an agent starts in it.
 pub async fn host_space(
     caller: Caller<'_>,
     owner: Owner<'_>,
@@ -83,9 +73,8 @@ pub async fn host_space(
     }
 }
 
-/// Show `label` on the place of `host` this process runs in, one `host`
-/// created for `space`, and record it as that space's. Neither is needed
-/// for the space to work, so a failure only warns.
+/// Neither the label nor the record is needed for the space to work, so a
+/// failure only warns.
 async fn label_place(caller: Caller<'_>, host: &dyn Host, space: &SpaceId, label: &str) {
     let Some(here) = created_here(host, caller.env).await else {
         return;
@@ -98,8 +87,7 @@ async fn label_place(caller: Caller<'_>, host: &dyn Host, space: &SpaceId, label
     record_owned(caller, space, here).await;
 }
 
-/// Whether the shell that started this process enters a new workspace
-/// afterwards: the caller's own or that of the place opened for it.
+/// The caller's own shell, or that of the place opened for it.
 pub fn follows_caller(caller: Caller<'_>) -> bool {
     caller
         .place
@@ -107,9 +95,8 @@ pub fn follows_caller(caller: Caller<'_>) -> bool {
         .is_none_or(|place| place.host.places().is_none_or(Places::places_keep_shells))
 }
 
-/// Give a workspace added without an agent a shell at `cwd` in the place
-/// opened for it, which stays open while the shell runs. The caller's own
-/// terminal gets its shell back instead.
+/// The place stays open while the shell runs. The caller's own terminal gets
+/// its shell back instead.
 pub async fn open_shell(caller: Caller<'_>, cwd: &Path) -> Result<i32> {
     if caller.place.is_none() {
         return Ok(0);

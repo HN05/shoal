@@ -1,4 +1,3 @@
-//! The trust entries a launch adds for the directories its agent works in.
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
@@ -15,16 +14,11 @@ use crate::{
 };
 use shoal_protocol::transcripts::AgentEnvironment;
 
-/// Whose agents ran with a config location: a workspace's, or a chat's in
-/// the repository's checkout.
 enum Holder<'a> {
     Workspace(&'a Workspace),
     Repository(&'a Repository),
 }
 
-/// Trust the workspace's repository directories and `added`, the other
-/// working directories its agent gets, for the tool of `file` running with
-/// `environment`.
 async fn workspace(
     file: &TrustFile,
     paths: &CommandPaths,
@@ -36,9 +30,8 @@ async fn workspace(
     warn(file.trust(environment, &paths));
 }
 
-/// [`workspace`] for a tracked agent, which runs with the workspace's
-/// `[env]` changed by `profile`, after the daemon keeps where that puts the
-/// tool's config for repository removal.
+/// Trusts once the daemon keeps where the workspace's `[env]`, changed by
+/// `profile`, puts the tool's config, for repository removal.
 pub(super) async fn tracked(
     file: &TrustFile,
     caller: Caller<'_>,
@@ -55,10 +48,6 @@ pub(super) async fn tracked(
     self::workspace(file, paths, workspace, &environment, added).await;
 }
 
-/// Trust the directories of `space`, a workspace or a chat, and `added`,
-/// the other working directories its agent gets. The trust is for a
-/// tracked agent of `file`'s tool running with `profile`, as [`tracked`]
-/// and [`chat`] trust each kind's.
 pub(super) async fn space(
     file: &TrustFile,
     caller: Caller<'_>,
@@ -79,9 +68,8 @@ pub(super) async fn space(
     }
 }
 
-/// Have the daemon keep where the config of `file`'s tool is for an agent
-/// running with `environment`, inherited variables included, for the
-/// removal or move of `holder`'s repository. Failure only warns.
+/// The daemon keeps it for the removal or move of `holder`'s repository.
+/// Failure only warns.
 async fn keep_config_location(
     file: &TrustFile,
     paths: &CommandPaths,
@@ -111,9 +99,6 @@ async fn keep_config_location(
     }
 }
 
-/// Trust the directory of `chat` of `repository` at `home` and `added`,
-/// for an agent that runs with its `[env]` changed by `profile`, as
-/// workspace launches trust theirs.
 async fn chat(
     file: &TrustFile,
     caller: Caller<'_>,
@@ -129,12 +114,9 @@ async fn chat(
     directory(file, paths, &environment, repository, (home.path(), added)).await;
 }
 
-/// Trust `directory` and `added`, the other working directories its agent
-/// gets, for the tool of `file` running with `environment`.
-/// [`TrustFile::launch_paths`] gives them for `repository`, whose removal
-/// or move cleans the entries for its paths, as that of each repository
-/// whose workspaces directory is among them does. Other paths stay trusted,
-/// such as the `root_dir` of a chat without a repository.
+/// A repository's removal or move cleans the entries for its paths, as that of
+/// each repository whose workspaces directory is among them does. Other paths
+/// stay trusted, such as the `root_dir` of a chat without a repository.
 pub(super) async fn directory(
     file: &TrustFile,
     paths: &CommandPaths,
@@ -147,10 +129,6 @@ pub(super) async fn directory(
     warn(file.trust(environment, &trusted));
 }
 
-/// [`keep_config_location`] for each repository whose removal or move
-/// drops one of `trusted`, the entries a launch in a space of `repository`
-/// adds: that repository, or for a chat without one, the repositories
-/// [`repositories_trusted`] names.
 async fn keep_trusted_config_location(
     file: &TrustFile,
     paths: &CommandPaths,
@@ -180,9 +158,8 @@ async fn keep_trusted_config_location(
     }
 }
 
-/// The trust paths of the workspace's repository and `added` for the tool
-/// of `file`, or without the repository, when it cannot be resolved, of the
-/// workspace and `added`.
+/// Without the repository, when it cannot be resolved, the paths are the
+/// workspace's and `added`.
 async fn workspace_trust_paths(
     paths: &CommandPaths,
     workspace: &Workspace,

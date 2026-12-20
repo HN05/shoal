@@ -1,4 +1,3 @@
-//! Tracked terminal launches of an agent, run through the execution wrapper.
 use std::ffi::{OsStr, OsString};
 
 use anyhow::Result;
@@ -13,8 +12,8 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Run `launch` as a tracked agent in its space, in a session this
-/// terminal attaches to where the terminal keeps agents in sessions.
+/// In a session this terminal attaches to where the terminal keeps agents in
+/// sessions.
 pub(super) async fn tracked(
     caller: Caller<'_>,
     integration: &dyn Integration,
@@ -68,9 +67,6 @@ pub(super) async fn tracked(
     crate::execution::run_recovery(caller, selector, command, agent, records).await
 }
 
-/// The agent's configured command with the arguments that fork a session,
-/// Shoal's instructions, `model_args`, its space's arguments, the prompt
-/// and the forwarded arguments.
 async fn command(
     caller: Caller<'_>,
     launch: &Launch,
@@ -108,9 +104,7 @@ async fn command(
     .await
 }
 
-/// What agent `name`'s configured command receives: the arguments carrying
-/// `instructions`, then `hooks` and `args`, and the value of `{prompt}`. The
-/// prompt leads `args` when the command has no `{prompt}`.
+/// The prompt leads `args` when the command has no `{prompt}`.
 fn input(
     settings: &Effective,
     name: &Agent,
@@ -139,9 +133,7 @@ fn input(
     (args, prompt)
 }
 
-/// The arguments carrying `instructions` and the prompt left to send: an
-/// agent without `instruction_args`, the arguments that would carry them,
-/// gets them ahead of its prompt.
+/// An agent without `instruction_args` gets them ahead of its prompt.
 pub(super) fn separate_instructions(
     instruction_args: Option<Vec<OsString>>,
     instructions: String,

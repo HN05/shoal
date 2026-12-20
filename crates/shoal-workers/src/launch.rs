@@ -1,5 +1,3 @@
-//! Launching the agents Shoal runs, and handing a workspace to a desktop
-//! app.
 mod acp;
 pub mod desktop;
 mod detached;
@@ -32,63 +30,49 @@ use shoal_protocol::space_names::SpaceSelector;
 pub use desktop::{ensure_opens, hand_off};
 pub use sessions::{install_kept_session_files, place_forked_sessions};
 
-/// One launch of an agent in a space, a ready workspace or a chat; settings
-/// are never cached across launches.
+/// Settings are never cached across launches.
 pub struct Launch {
     pub name: Agent,
-    /// The space's records as the daemon has them now.
     pub space: HomeRecords,
     pub settings: Effective,
-    /// Shoal's guidance and the mode's rules.
     pub instructions: String,
-    /// The first message, such as an issue with the mode's instructions.
     pub prompt: Option<String>,
     pub args: Vec<OsString>,
-    /// The arguments that start the agent from a fork of a session, which
-    /// lead the others as a subcommand does.
+    /// The fork arguments lead the others as a subcommand does.
     pub fork: Vec<OsString>,
-    /// The session it starts, which an agent served over ACP asks for in
-    /// its protocol.
+    /// An agent served over ACP asks for it in its protocol.
     pub origin: SessionOrigin,
-    /// The model and effort it runs with.
     pub model: ModelChoice,
-    /// The mode it starts in.
     pub mode: modes::ModeName,
-    /// The permissions `--permission` gives the agent, whatever the mode's.
+    /// Applies whatever the mode's permissions are.
     pub narrowing: crate::config::permissions::PermissionsConfig,
-    /// The executions whose saved agents and commands this one replaces,
-    /// which go once it has started.
+    /// The replaced executions go once this one has started.
     pub replaces: Vec<ExecutionId>,
-    /// Whether it begins a new session, rather than continuing or forking one.
     pub new_session: bool,
 }
 
-/// What an agent's launch is told: its mode decides the rules of its
-/// system text and the instructions after its subject.
+/// The launch's mode decides the rules of its system text and the instructions
+/// after its subject.
 pub enum Opening {
-    /// A new session, starting on `subject` when it has one, with `note`
-    /// after its mode's instructions.
+    /// A new session, with `note` after its mode's instructions.
     New {
         mode: modes::ModeName,
         subject: Option<Subject>,
         note: Option<String>,
     },
-    /// A session in `mode` told `message` as it is, such as one that
-    /// replaces a stopped session.
+    /// A session told `message` as it is, such as one that replaces a stopped
+    /// session.
     Told {
         mode: modes::ModeName,
         message: String,
     },
-    /// A new session in place of a stopped one whose session is gone, which
-    /// begins as a first launch does, on `subject` when it has one, with
-    /// `note` after its mode's instructions.
+    /// In place of a stopped one whose session is gone, beginning as a first
+    /// launch does.
     Anew {
         mode: modes::ModeName,
         subject: Option<Subject>,
         note: Option<String>,
     },
-    /// A stopped session that continues in `mode`, told `message` when
-    /// there is one.
     Resumed {
         mode: modes::ModeName,
         message: Option<String>,
@@ -96,9 +80,8 @@ pub enum Opening {
 }
 
 impl Opening {
-    /// Move the task that leads `args` into a new session's first message,
-    /// unless `--prompt` gave the task or the agent's command takes the
-    /// words itself.
+    /// Moves nothing when `--prompt` gave the task or the agent's command takes
+    /// the words itself.
     fn include_task(&mut self, integration: &dyn Integration, args: &mut Vec<String>) {
         let Self::New { subject, .. } = self else {
             return;
@@ -130,9 +113,9 @@ impl Opening {
         }
     }
 
-    /// Whether a launch with `options` begins a new session: one that
-    /// starts from no fork and replaces no stopped session, unless it
-    /// starts anew in place of one whose session is gone.
+    /// A launch begins a session when it starts from no fork and replaces no
+    /// stopped session, unless it starts anew in place of one whose session is
+    /// gone.
     fn begins_session(&self, options: &LaunchOptions) -> bool {
         let replaces = !options.replaces.is_empty();
         let new = options.origin == SessionOrigin::New;
@@ -143,9 +126,8 @@ impl Opening {
         }
     }
 
-    /// The system text and first message of agent `name`'s launch in
-    /// `home`; one told a message as it is takes the rules with the fields
-    /// of the issue its space links.
+    /// A session told a message as it is takes the rules with the fields of the
+    /// issue its space links.
     fn brief(
         &self,
         (settings, typed_prompts): (&Effective, TypedPrompts),
@@ -188,7 +170,6 @@ impl Opening {
     }
 }
 
-/// `brief` with `note` ending its first message.
 fn noted(brief: templates::Brief, note: Option<&str>) -> templates::Brief {
     let Some(note) = note else {
         return brief;
@@ -203,11 +184,10 @@ fn noted(brief: templates::Brief, note: Option<&str>) -> templates::Brief {
     }
 }
 
-/// `brief` as an agent in `home` receives it. A chat's agent that takes no
-/// instructions apart from its first message, as `takes_instructions`
-/// says, gets them there. They go ahead of its subject, or else of the
-/// request to wait for the user, since they start a turn before the user
-/// speaks.
+/// A chat's agent that takes no instructions apart from its first message, as
+/// `takes_instructions` says, gets them there. They go ahead of its subject, or
+/// else of the request to wait for the user, since they start a turn before the
+/// user speaks.
 fn delivered(
     brief: templates::Brief,
     home: AgentHome<'_>,
@@ -227,36 +207,30 @@ fn delivered(
     }
 }
 
-/// How a launch relates to the agents around it.
 #[derive(Default)]
 pub struct LaunchOptions {
-    /// As [`Launch::replaces`].
     pub replaces: Vec<ExecutionId>,
     pub origin: SessionOrigin,
-    /// The model and effort the launch asks for.
     pub model: ModelRequest,
-    /// The permissions `--permission` gives the agent, whatever the mode's.
+    /// Applies whatever the mode's permissions are.
     pub narrowing: crate::config::permissions::PermissionsConfig,
 }
 
-/// The session a launch starts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SessionOrigin {
     #[default]
     New,
-    /// The stopped session of this ID, which continues. Only an agent
-    /// served over ACP resumes a session through a launch.
+    /// Only an agent served over ACP resumes a session through a launch.
     Resume(AgentSessionId),
-    /// A new session from a fork of this one, which stays unchanged.
+    /// The forked session stays unchanged.
     Fork(AgentSessionId),
 }
 
-/// The model and effort a launch asks for.
 pub enum ModelRequest {
-    /// Values over the configured ones, which fill in the rest.
+    /// The configured values fill in the rest.
     Override(ModelChoice),
-    /// What a restored agent ran with, used as it is; a value it left to
-    /// the tool stays the tool's.
+    /// What a restored agent ran with, used as it is; a value it left to the
+    /// tool stays the tool's.
     Kept(ModelChoice),
 }
 
@@ -266,21 +240,16 @@ impl Default for ModelRequest {
     }
 }
 
-/// Whether a launch of `agent` under `settings` runs in a session the
-/// terminal of the process that inherited `env` attaches to, rather than in
-/// place or the agent's own way.
+/// The alternatives are running in place or the agent's own way.
 pub fn runs_in_session(agent: &Agent, settings: &Effective, env: &Environment) -> bool {
     !runs_its_own_way(agent, settings) && crate::terminal::keeps_agents_in_sessions(settings, env)
 }
 
-/// Whether a launch of `agent` under `settings` leaves the launching process
-/// at once, as one its integration runs detached, such as Happy, does.
+/// An agent whose integration runs it detached, such as Happy, leaves at once.
 pub fn runs_its_own_way(agent: &Agent, settings: &Effective) -> bool {
     agent_integration(settings, agent).launch().is_detached()
 }
 
-/// Start an agent in `space`, a ready workspace or a chat as its records
-/// say, giving it the prompt the way it accepts one.
 pub async fn launch_agent(
     caller: Caller<'_>,
     report: &impl Report<Started>,
@@ -347,8 +316,7 @@ pub async fn launch_agent(
     }
 }
 
-/// Refuse to resume a session of agent `name` through a launch that does
-/// not resume sessions: a restore command resumes those.
+/// A restore command resumes those.
 fn ensure_resumes(launch: crate::agents::Launch<'_>, name: &Agent) -> Result<()> {
     anyhow::ensure!(
         launch.resumes_sessions(),
@@ -357,8 +325,6 @@ fn ensure_resumes(launch: crate::agents::Launch<'_>, name: &Agent) -> Result<()>
     Ok(())
 }
 
-/// The arguments that start agent `name` in `directory` from a fork of
-/// `session`, refusing an agent [`ensure_forks`] refuses.
 pub fn fork_args(
     settings: &Effective,
     name: &Agent,
@@ -376,15 +342,11 @@ pub fn fork_args(
         .unwrap_or_default())
 }
 
-/// The key that cancels the running turn of agent `name` under `settings`,
-/// unless Shoal knows none.
 pub fn interrupt_key(settings: &Effective, name: &Agent) -> Option<&'static str> {
     agent_integration(settings, name).interrupt_key()
 }
 
-/// Trust the path of `workspace`, reopened from `removed`, for each agent
-/// whose session `shoal resume` continues there as a tracked agent, since
-/// resuming does not trust it as a launch does. Failures only warn.
+/// Resuming does not trust it as a launch does. Failures only warn.
 pub async fn trust_resumed(caller: Caller<'_>, workspace: &Workspace, removed: &RemovedSpace) {
     let stopped = removed
         .agents
@@ -399,8 +361,7 @@ pub async fn trust_resumed(caller: Caller<'_>, workspace: &Workspace, removed: &
     trust_for(caller, workspace, stopped.chain(last).collect()).await;
 }
 
-/// Trust the path of `workspace` for each of `agents` as a tracked launch
-/// does. Failures only warn.
+/// Failures only warn.
 async fn trust_for(caller: Caller<'_>, workspace: &Workspace, agents: Vec<Agent>) {
     let paths = caller.paths;
     let settings =
@@ -426,10 +387,9 @@ async fn trust_for(caller: Caller<'_>, workspace: &Workspace, agents: Vec<Agent>
     }
 }
 
-/// Trust the directories agent `name`, restored in `space` now, works in,
-/// as its tracked launch did: a restore can give it directories its launch
-/// did not, such as, for a chat without a repository, those of the
-/// repositories registered since. Failures only warn.
+/// A restore can give it directories its launch did not, such as, for a chat
+/// without a repository, those of the repositories registered since. Failures
+/// only warn.
 pub async fn trust_restored(caller: Caller<'_>, space: &HomeRecords, name: &Agent) {
     let paths = caller.paths;
     let settings = match space.home() {
@@ -449,8 +409,6 @@ pub async fn trust_restored(caller: Caller<'_>, space: &HomeRecords, name: &Agen
     }
 }
 
-/// Trust `space` and the other working directories agent `name` gets there
-/// under `settings` in `trust`, its tool's config, for a tracked agent.
 async fn trust_tracked(
     caller: Caller<'_>,
     trust: &TrustFile,

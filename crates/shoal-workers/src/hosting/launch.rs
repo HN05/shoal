@@ -1,4 +1,3 @@
-//! Starting Shoal work beside this terminal.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::executions::TrackedAgent;
@@ -23,10 +22,8 @@ use crate::{
     },
 };
 
-/// Start `plan` in `space` beside this terminal as its start placed it,
-/// focused or in the background. Returns whether it left this process; a
-/// focused launch without a new tab stays here, where its agent runs in a
-/// session this terminal attaches to.
+/// Returns whether it left this process; a focused launch without a new tab
+/// stays here, where its agent runs in a session this terminal attaches to.
 pub async fn start_place(
     caller: Caller<'_>,
     settings: &Effective,
@@ -72,25 +69,19 @@ pub async fn start_place(
     Ok(true)
 }
 
-/// Where a tracked agent launched from this terminal runs apart from this
-/// process.
 enum AgentRun {
-    /// In a new session of `host` this terminal attaches to, nested in a
-    /// place of `nested_in` that this process runs in, if any.
     Session {
         host: &'static dyn Host,
         attaches: &'static dyn Attaches,
         nested_in: Option<HostName>,
     },
-    /// In a new place of a host that does not serve this terminal, shown
-    /// here.
+    /// A host that does not serve this terminal, shown here.
     Place(&'static dyn Places),
 }
 
 impl AgentRun {
-    /// Where `host` runs the agent, or `None` for in place, as in a place
-    /// of a host serving the terminal of the process that inherited `env`
-    /// that nests no sessions there.
+    /// `None` for in place, as in a place of a host serving the terminal of the
+    /// process that inherited `env` that nests no sessions there.
     fn of(host: &Configured, env: &Environment) -> Option<Self> {
         if let Some(session) = host.session_host(env)
             && let Some(attaches) = session.attaches(env)
@@ -105,7 +96,6 @@ impl AgentRun {
         host.places().filter(|_| !host.serves(env)).map(Self::Place)
     }
 
-    /// The host whose place or session the agent's worker runs in.
     fn host(&self, current: &Configured) -> HostName {
         match self {
             Self::Session { host, .. } => host.name(),
@@ -114,26 +104,18 @@ impl AgentRun {
     }
 }
 
-/// The space a tracked agent runs for, as a host places the agent: beside
-/// the spaces of its repository, in its directory, under its name.
 pub struct AgentSpace<'a> {
-    /// The repository whose spaces its place opens beside, or the
-    /// `root_dir` of a chat without one.
     repo: groups::Repo<'a>,
-    /// Where the agent works.
     directory: &'a Path,
-    /// The name its place shows.
     label: &'a str,
-    /// The name of a session it runs in, which never changes.
+    /// The session's name never changes.
     session: String,
-    /// The number `shoal attach` takes it by.
     number: SpaceNumber,
     owner: Owner<'a>,
 }
 
 impl<'a> AgentSpace<'a> {
-    /// What a host reads of `space`, a workspace or a chat. A workspace's
-    /// session is named after its worktree directory.
+    /// A workspace's session is named after its worktree directory.
     pub fn of<P: RepositoryPart>(space: &'a Space<P>) -> Self {
         let directory = space.workdir.path();
         let repo = match space.repository.repository_id() {
@@ -157,7 +139,6 @@ impl<'a> AgentSpace<'a> {
         }
     }
 
-    /// What a host reads of the space an agent runs in at `home`.
     pub fn of_home(home: crate::agents::AgentHome<'a>) -> Self {
         match home {
             crate::agents::AgentHome::Workspace(workspace) => Self::of(workspace),
@@ -165,14 +146,11 @@ impl<'a> AgentSpace<'a> {
         }
     }
 
-    /// Whom the agent's session or place is for.
     pub fn owner(&self) -> Owner<'a> {
         self.owner
     }
 }
 
-/// Run a tracked agent's `command` for `space` apart from this process,
-/// where the host for this terminal runs agents so, and show it here.
 /// `None` means the agent runs in place in this process. It takes the saved
 /// agents and commands of the executions it `restores` once it starts.
 pub async fn run_agent(
@@ -266,10 +244,8 @@ async fn run_agent_session(
     .await
 }
 
-/// The worker that runs `agent`'s tracked `command` for `owner` in a place
-/// or session the host named `name` opens. A workspace's place closes with
-/// the workspace when config says so, which `closes_when_done` reads. A
-/// chat's goes with the chat's removal.
+/// A workspace's place closes with the workspace when config says so. A chat's
+/// goes with the chat's removal.
 fn agent_worker(
     caller: Caller<'_>,
     (name, closes_when_done): (HostName, bool),
@@ -294,8 +270,6 @@ fn agent_worker(
     )
 }
 
-/// Whether the host under `settings` opens places beside this terminal for
-/// the starts made from it.
 pub fn opens_beside(caller: Caller<'_>, settings: &Effective) -> bool {
     caller
         .launcher()

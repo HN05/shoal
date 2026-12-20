@@ -1,5 +1,3 @@
-//! Agent sessions that run detached from any terminal, in an app such as
-//! Happy. The [`App`] says what it runs and delivers its first message.
 use crate::paths::StateFiles;
 use crate::{client::output::starts::Started, report::Report};
 use shoal_refs::BranchName;
@@ -28,10 +26,8 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::protocol::{DetachedRun, Launched};
 
-/// Start `launch` as a session of `app`, detached from this terminal and
-/// tracked like any other command of its space. The CLI returns once the
-/// launch is recorded; the session's output goes to a log under Shoal's
-/// state.
+/// The CLI returns once the launch is recorded; the session's output goes to a
+/// log under Shoal's state.
 pub(super) async fn start(
     caller: Caller<'_>,
     report: &impl Report<Started>,
@@ -99,7 +95,6 @@ pub(super) async fn start(
     Ok(0)
 }
 
-/// The space an execution at `home` runs for.
 pub(super) fn execution_space(home: AgentHome<'_>) -> crate::model::ExecutionSpace {
     match home {
         AgentHome::Workspace(workspace) => workspace.into(),
@@ -107,11 +102,9 @@ pub(super) fn execution_space(home: AgentHome<'_>) -> crate::model::ExecutionSpa
     }
 }
 
-/// Launch the `prepared` session of `agent` in `space` as a detached
-/// execution that logs beside its other `files`, which takes the saved
-/// agents and commands of the executions it `restores` as it starts. It
-/// leaves out the variables of this process its app must not inherit. A
-/// session that cannot start discards its preparation.
+/// The session takes the saved agents and commands of the executions it
+/// `restores` as it starts, and leaves out the variables of this process its
+/// app must not inherit. A session that cannot start discards its preparation.
 async fn launch_session(
     caller: Caller<'_>,
     (agent, restores): (
@@ -152,8 +145,7 @@ async fn launch_session(
     }
 }
 
-/// Deliver the first message of the `prepared` session `execution` runs. A
-/// session that does not receive it is no working launch: it is stopped and
+/// A session that does not receive it is no working launch: it is stopped and
 /// its preparation discarded, and the launch fails with the reason.
 async fn deliver_first_message(
     execution: DetachedExecution,
@@ -172,8 +164,6 @@ async fn deliver_first_message(
     Err(undelivered)
 }
 
-/// Report the session `launch` started at `home`, with what `delivered`
-/// says of its first message.
 fn report_session(
     report: &impl Report<Started>,
     app: &dyn App,
@@ -213,8 +203,7 @@ fn report_session(
     report.report(&message, launched.into())
 }
 
-/// Where a session of agent `name` keeps its files: under its space's
-/// state, named after the time it starts.
+/// The directory is named after the time the session starts.
 pub(super) fn session_files(paths: &Paths, space: &SpaceId, name: &Agent) -> PathBuf {
     let stamp_millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -225,9 +214,7 @@ pub(super) fn session_files(paths: &Paths, space: &SpaceId, name: &Agent) -> Pat
         .join(format!("{name}-{stamp_millis}"))
 }
 
-/// The first message and arguments of a session with `instructions`, which
-/// runs without Shoal's hooks, as a tracked launch separates them, with the
-/// arguments that give it `directories`.
+/// The session runs without Shoal's hooks.
 fn session_input(
     app: &dyn App,
     settings: &Effective,
@@ -248,9 +235,7 @@ fn session_input(
     (prompt, args)
 }
 
-/// `prepared` with the variable that sets the effort of `app`'s agent to
-/// `model`'s, which overrides its effort argument, when it reads one and
-/// the app passes it arguments.
+/// The variable overrides the agent's effort argument.
 fn with_effort(
     prepared: Box<dyn Prepared>,
     app: &dyn App,
@@ -270,7 +255,6 @@ fn with_effort(
     }
 }
 
-/// A prepared session that runs with more variables than its app gives it.
 struct WithEnv {
     prepared: Box<dyn Prepared>,
     env: Vec<(&'static str, String)>,
@@ -294,8 +278,6 @@ impl Prepared for WithEnv {
     }
 }
 
-/// The arguments that give `app`'s agent `instructions` apart from its first
-/// message, when it takes them.
 fn instruction_args(
     app: &dyn App,
     settings: &Effective,
@@ -308,14 +290,10 @@ fn instruction_args(
         .filter(|_| app.takes_agent_args())
 }
 
-/// Whether `app`'s agent takes its instructions apart from its first
-/// message under `settings`.
 pub(super) fn takes_instructions(app: &dyn App, settings: &Effective) -> bool {
     instruction_args(app, settings, "").is_some()
 }
 
-/// The other working directories `app`'s agent gets at `home`, when it
-/// takes arguments.
 async fn added_dirs(
     caller: Caller<'_>,
     app: &dyn App,

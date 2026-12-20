@@ -1,5 +1,4 @@
-//! Shells in workspaces' worktrees that the user opens from Home, the
-//! user's session on Shoal's dedicated Rex server.
+//! Home is the user's session on Shoal's dedicated Rex server.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{protocol::ConfigTarget, space_names::SpaceSelector};
 
@@ -12,20 +11,16 @@ use crate::{
 
 const NO_HOME: &str = "Home is a session of Shoal's Rex server; set terminal.default_host = \"rex\" to open worktrees there";
 
-/// Where a worktree's shell opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opening {
-    /// The workspace's shell already in Home, else a new window there.
+    /// Reuses the workspace's shell in Home, else opens a new window there.
     Reuse,
-    /// A new window in Home.
     Window,
     /// A split beside the caller's block.
     Split,
 }
 
-/// Open a shell in `workspace`'s worktree from Home as `opening` says,
-/// and show it in this terminal. A new shell is recorded as the
-/// workspace's, so its removal closes it.
+/// A new shell is recorded as the workspace's, so its removal closes it.
 pub async fn open_from_home(
     caller: Caller<'_>,
     workspace: &Workspace,
@@ -60,8 +55,6 @@ pub async fn open_from_home(
         .await
 }
 
-/// The opening the host takes for `opening`, splitting `here`, the place
-/// this process runs in.
 fn home_opening(opening: Opening, here: Option<&Origin>) -> Result<HomeOpening<'_>> {
     Ok(match opening {
         Opening::Reuse => HomeOpening::Reuse,

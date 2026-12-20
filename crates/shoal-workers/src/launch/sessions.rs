@@ -1,4 +1,3 @@
-//! The agents' session files that `shoal restore --from` puts in place.
 use shoal_protocol::transcripts::CarriedSessionFile;
 use std::{
     collections::BTreeMap,
@@ -20,19 +19,17 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{self, AgentEnvironment};
 
-/// What an import does with a session file already where it goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Existing {
-    /// Replace it with one that continues it, as a session that went to
+    /// Replaces a file with one that continues it, as a session that went to
     /// another machine and came back does.
     Continued,
-    /// Keep it, whatever the import holds, as a copy's import does: its
-    /// session may still run here, writing to it.
+    /// Keeps the file, since a copy's session may still run here, writing to
+    /// it.
     Kept,
 }
 
 impl Existing {
-    /// What the import of a space does, a `copy` or not.
     pub fn of_copy(copy: bool) -> Self {
         match copy {
             true => Self::Kept,
@@ -41,11 +38,9 @@ impl Existing {
     }
 }
 
-/// Put the session files an import carried where the agents of `space` look
-/// for them, as [`place`] does with the files there as `existing` says. A
-/// development build leaves them to the installed Shoal. Failures only
-/// warn; that agent's resume then fails to find its session. Returns
-/// whether every file is in place.
+/// A development build leaves them to the installed Shoal. Failures only warn;
+/// that agent's resume then fails to find its session. Returns whether every
+/// file is in place.
 pub async fn install_session_files(
     caller: Caller<'_>,
     space: &Space,
@@ -65,22 +60,16 @@ pub async fn install_session_files(
     place_session_files(caller, places, files, existing).await
 }
 
-/// Where the agents of a space look for their sessions' files.
 struct SessionPlaces<'a> {
-    /// Whose settings describe the agents.
     target: ConfigTarget,
-    /// The space's `[env]`.
     environment: &'a BTreeMap<String, OsString>,
-    /// Where Shoal keeps the space's sessions served over ACP; none for
-    /// a fork's files, which name no space.
+    /// None for a fork's files, which name no space.
     acp_sessions: Option<PathBuf>,
 }
 
-/// Put `files` where the agents look for them in `places`, as [`place`]
-/// does with the files there as `existing` says. A development build
-/// leaves them to the installed Shoal. Failures only warn; that agent's
-/// start from the session then fails to find it. Returns whether every
-/// file is in place.
+/// A development build leaves them to the installed Shoal. Failures only warn;
+/// that agent's start from the session then fails to find it. Returns whether
+/// every file is in place.
 async fn place_session_files(
     caller: Caller<'_>,
     places: SessionPlaces<'_>,
@@ -127,11 +116,9 @@ async fn place_session_files(
     placed_all
 }
 
-/// `shoal internal place-sessions`: put the session files that stdin lists,
-/// with where each one's contents are, where the agents look for them. The
-/// settings of `repository`, else of the global config, say where. A file
-/// already there stays when the carried one does not continue it. Exits 1
-/// when a file could not be placed, so the fork that needs it is refused. A
+/// The settings of `repository`, else of the global config, say where. A file
+/// already there stays when the carried one does not continue it. Exits 1 when
+/// a file could not be placed, so the fork that needs it is refused. A
 /// development build leaves them to the installed Shoal.
 pub async fn place_forked_sessions(
     caller: Caller<'_>,
@@ -161,9 +148,7 @@ pub async fn place_forked_sessions(
     )
 }
 
-/// Put `files`, which the daemon kept with the removal record `restored`,
-/// where the agents of `space`, which restores it, look for them. Once all
-/// are in place, have the daemon delete them.
+/// Once all the files are in place, has the daemon delete them.
 pub async fn install_kept_session_files(
     caller: Caller<'_>,
     space: &Space,
@@ -185,11 +170,9 @@ pub async fn install_kept_session_files(
     }
 }
 
-/// Copy the files of `session`, which agent `name` under `settings` forks
-/// from in `space`, to where its tool looks under the space's `[env]`. They
-/// come from where the tool keeps them without it, as for a session another
-/// machine carried here. A failure only warns; the fork then starts from
-/// what that directory has.
+/// The files come from where the tool keeps them without the space's `[env]`,
+/// as for a session another machine carried here. A failure only warns; the
+/// fork then starts from what that directory has.
 pub async fn find_forked_session(
     caller: Caller<'_>,
     space: &crate::agents::HomeRecords,
@@ -229,10 +212,8 @@ pub async fn find_forked_session(
     }
 }
 
-/// Copy the files of `session` of agent `name` that `store` keeps in
-/// `default` into `directory`, unless they are there already. A copy there
-/// that they continue is replaced, as after the session was carried again.
-/// One that went its own way is kept.
+/// A copy there that they continue is replaced, as after the session was
+/// carried again. One that went its own way is kept.
 fn copy_session(
     store: &dyn transcripts::Store,
     (default, directory): (&Path, &Path),
@@ -258,10 +239,7 @@ fn copy_session(
     Ok(())
 }
 
-/// The directory agent `name`, as `settings` describes it, keeps its
-/// sessions' files in when it runs with its space's `[env]`,
-/// `space_environment`, under `home`, from a process that inherited
-/// `inherited`. An agent served over ACP keeps them in `acp_sessions`.
+/// An agent served over ACP keeps them in `acp_sessions`.
 fn session_dir(
     settings: &Effective,
     (space_environment, acp_sessions): (&BTreeMap<String, OsString>, Option<&Path>),
@@ -282,10 +260,9 @@ fn session_dir(
         .transpose()
 }
 
-/// Copy `imported` into the session directory `directory`. A file already
-/// there stays unless `existing` lets the imported one replace it and it
-/// continues the file, as a session that went to another machine and came
-/// back does; one that differs otherwise is a conflict, which keeps it and
+/// A file already there stays unless `existing` lets the imported one replace
+/// it and it continues the file, as a session that went to another machine and
+/// came back does; one that differs otherwise is a conflict, which keeps it and
 /// warns.
 fn place(directory: &Path, imported: &CarriedSessionFile, existing: Existing) -> Result<()> {
     let destination = directory.join(&imported.file.path);
@@ -311,8 +288,7 @@ fn place(directory: &Path, imported: &CarriedSessionFile, existing: Existing) ->
     Ok(())
 }
 
-/// Whether the file `imported` starts with all of `existing`, as a
-/// transcript does once its session went on.
+/// A transcript continues its earlier copy once its session went on.
 fn continues(existing: &Path, imported: &Path) -> std::io::Result<bool> {
     let existing_size = std::fs::metadata(existing)?.len();
     if existing_size > std::fs::metadata(imported)?.len() {

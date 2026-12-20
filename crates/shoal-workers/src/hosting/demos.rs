@@ -1,4 +1,3 @@
-//! Demos in the places of the first host that keeps them.
 use std::ffi::OsString;
 
 use anyhow::{Context as _, Result};
@@ -17,10 +16,7 @@ use crate::{
 };
 use shoal_protocol::demos::Launch;
 
-/// Start a demo of `workspace` in the first host that runs queued starts
-/// from `origin` and keeps demos, failing with the last host's reason when
-/// none does. `worker` gives the demo worker's argv for the place it runs
-/// in, which this returns.
+/// Fails with the last host's reason when none does.
 pub async fn start_demo(
     caller: Caller<'_>,
     settings: &Effective,
@@ -68,8 +64,6 @@ pub async fn start_demo(
     .context(NO_DEMO_HOST)
 }
 
-/// Start `demo` through `demos` in a session of `nesting` nested in the
-/// place `demos` opens for it, returning that place with the session.
 async fn start_nested(demos: &dyn Demos, nesting: &dyn Host, demo: &Demo<'_>) -> Result<Origin> {
     let nested = nesting
         .nests()
@@ -87,8 +81,6 @@ async fn start_nested(demos: &dyn Demos, nesting: &dyn Host, demo: &Demo<'_>) ->
     demos.start_demo(&demo).await
 }
 
-/// `worker` run in the session `nested`, which nests in the place it runs
-/// in, and records that session nested in the place.
 fn nested_worker<'a>(
     worker: &'a DemoWorker<'a>,
     nested: &'a Nested,
@@ -104,8 +96,7 @@ fn nested_worker<'a>(
 
 const NO_DEMO_HOST: &str = "no terminal host can start demos";
 
-/// What the place `host` opens for demo `name` of `workspace` is called:
-/// readable where the host shows names, otherwise an identifier.
+/// Readable where the host shows names, otherwise an identifier.
 fn demo_label(host: &dyn Host, workspace: &Workspace, name: &str) -> String {
     if names_places(host) {
         format!("{} demo {name}", workspace.name)
@@ -114,10 +105,8 @@ fn demo_label(host: &dyn Host, workspace: &Workspace, name: &str) -> String {
     }
 }
 
-/// Show the demo `launch` describes in the terminal of the process that
-/// inherited `env`. Where the place's host does not serve that terminal, or
-/// the place no longer shows the demo, show the session it runs in nested
-/// instead.
+/// Where the place's host does not serve that terminal, or the place no longer
+/// shows the demo, shows the session the demo runs in nested instead.
 pub async fn open_demo(launch: &Launch, env: &Environment) -> Result<()> {
     let place = crate::terminal::shown_here(&launch.origin, env).await;
     named(place.host)
@@ -127,12 +116,9 @@ pub async fn open_demo(launch: &Launch, env: &Environment) -> Result<()> {
         .await
 }
 
-/// `shoal internal show-demo`, the demo's machine's side of opening a
-/// terminal demo from another machine, run by the daemon on a terminal it
-/// made for that user here: show the demo `name`, which runs in `place`, on
-/// this terminal, as the place's host shows a place there; `machine` names
-/// this one, and `app` is the label that user's app for the host reports,
-/// if any. This process, which inherited `env`, runs on that terminal.
+/// The daemon runs it on a terminal it made for the viewing user here.
+/// `machine` names this machine, and `app` is the label that user's app for the
+/// host reports, if any.
 pub async fn show_for_viewer(
     (name, place): (&str, &Origin),
     machine: &str,

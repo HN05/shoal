@@ -1,5 +1,3 @@
-//! Where Shoal runs work for the caller's terminal: in it, or in the
-//! background through a [`Host`](crate::terminal::Host).
 mod add_place;
 mod demos;
 mod here;

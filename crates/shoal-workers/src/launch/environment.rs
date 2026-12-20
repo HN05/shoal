@@ -1,11 +1,8 @@
-//! A space's `[env]` variables, as its agents receive them.
 use std::{collections::BTreeMap, ffi::OsString};
 
 use crate::{client::connection::CommandPaths, model::Space};
 
-/// The [`crate::settings::configured_environment`] of `space`, a
-/// workspace or a chat, for finding its agents' files, or none with a
-/// warning when it cannot be resolved.
+/// None, with a warning, when it cannot be resolved.
 pub(super) async fn agent_environment(
     paths: &CommandPaths,
     space: &Space,

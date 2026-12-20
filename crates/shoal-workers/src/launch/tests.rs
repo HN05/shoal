@@ -1,7 +1,6 @@
 use super::*;
 use shoal_protocol::space_state::SpaceState;
 
-/// A chat in the checkout of a registered repository at `/repos/shoal`.
 fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
     let repository = crate::model::Repository {
         id: "repo".into(),

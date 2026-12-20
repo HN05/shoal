@@ -1,4 +1,3 @@
-//! Desktop apps a space is handed to. They run untracked.
 use std::{
     ffi::{OsStr, OsString},
     os::unix::ffi::OsStrExt as _,
@@ -18,36 +17,26 @@ use shoal_protocol::transcripts::AgentEnvironment;
 #[cfg(test)]
 mod tests;
 
-/// A desktop app and how its launcher opens a directory in it.
 pub struct App {
-    /// What messages call the app.
     pub name: &'static str,
-    /// The launcher that opens it.
     pub program: &'static str,
-    /// The app bundle the launcher opens, when the launcher cannot install
-    /// it.
+    /// Needed when the launcher cannot install the app.
     pub bundle: Option<&'static str>,
-    /// The config file in which the app records trusted directories.
     pub trust: Option<&'static TrustFile>,
-    /// Refuse forwarded arguments the app cannot open with on this host,
-    /// before a space is picked.
+    /// Checks before a space is picked.
     pub check: fn(&[OsString]) -> Result<()>,
-    /// The launcher's arguments that open a directory with the forwarded
-    /// arguments.
     pub args: fn(&Path, Vec<OsString>) -> Vec<OsString>,
 }
 
 impl App {
-    /// Whether the app can open: its launcher is on `search_path` and its
-    /// bundle, if it names one, is installed.
     pub fn available(&self, search_path: &OsStr) -> bool {
         crate::tools::program_available(self.program, search_path)
             && self.bundle.is_none_or(|bundle| Path::new(bundle).exists())
     }
 }
 
-/// The Claude app, opened with the link `claude --desktop` opens, which needs
-/// no Claude account sign-in of the CLI.
+/// Opened with the link `claude --desktop` opens, which needs no Claude account
+/// sign-in of the CLI.
 pub static CLAUDE: App = App {
     name: "Claude app",
     program: "open",
@@ -57,7 +46,7 @@ pub static CLAUDE: App = App {
     args: new_session,
 };
 
-/// The Codex app, which `codex app` offers to install when it is missing.
+/// `codex app` offers to install it when it is missing.
 pub static CODEX_APP: App = App {
     name: "codex app",
     program: "codex",
@@ -67,7 +56,7 @@ pub static CODEX_APP: App = App {
     args: app_subcommand,
 };
 
-/// The T3 Code app, which must already be running.
+/// The T3 Code app must already be running.
 pub static T3: App = App {
     name: "t3 app",
     program: "t3",
@@ -77,13 +66,10 @@ pub static T3: App = App {
     args: app_subcommand,
 };
 
-/// The check of an app that takes any arguments on any host.
 fn any_arguments(_args: &[OsString]) -> Result<()> {
     Ok(())
 }
 
-/// Arguments of a launcher whose `app` subcommand takes the directory
-/// followed by the forwarded arguments.
 fn app_subcommand(directory: &Path, args: Vec<OsString>) -> Vec<OsString> {
     [OsString::from("app"), directory.into()]
         .into_iter()
@@ -102,16 +88,13 @@ fn macos_without_arguments(args: &[OsString]) -> Result<()> {
     Ok(())
 }
 
-/// `open`'s argument: the link that starts a Claude Code session in
-/// `directory`.
 fn new_session(directory: &Path, _args: Vec<OsString>) -> Vec<OsString> {
     let folder = shoal_core::percent::encoded(directory.as_os_str().as_bytes());
     vec![format!("claude://code/new?folder={folder}").into()]
 }
 
-/// Hand `space` to desktop `app` with `args`, untracked, in the directory
-/// its agent works in. An app with a trust file trusts that directory
-/// first, as `repository`'s agents do when the space has one.
+/// Untracked. An app with a trust file trusts that directory first, as
+/// `repository`'s agents do when the space has one.
 pub async fn hand_off(
     caller: Caller<'_>,
     space: &Space,
@@ -138,17 +121,13 @@ pub async fn hand_off(
     run_launcher(app, directory, args).await
 }
 
-/// Refuse an `app` that cannot open with `args`: its check refuses them or
-/// its launcher is missing.
 pub fn ensure_opens(app: &App, args: &[OsString]) -> Result<()> {
     (app.check)(args)?;
     crate::tools::ensure_program(app.name, app.program)
 }
 
-/// Run `app`'s launcher with `args` from `directory`, returning its exit
-/// code. The launcher hands the directory to another process; its
-/// short-lived command is not the agent session and must not own/kill the
-/// app's process group.
+/// The launcher hands the directory to another process; its short-lived command
+/// is not the agent session and must not own or kill the app's process group.
 async fn run_launcher(app: &App, directory: &Path, args: Vec<OsString>) -> Result<i32> {
     let mut launcher = tokio::process::Command::new(app.program);
     env::hand_down(launcher.as_std_mut());

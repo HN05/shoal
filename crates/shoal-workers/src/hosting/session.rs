@@ -1,5 +1,3 @@
-//! The session worker a host runs in the place it opens for a tracked
-//! agent's session.
 use shoal_ids::execution_ids::ExecutionId;
 use std::ffi::OsString;
 
@@ -12,17 +10,12 @@ use shoal_protocol::{
 use super::{Caller, close_here_when_done, record_owned_here};
 use crate::sessions::HostName;
 
-/// A tracked agent's session in the place a host opened for it.
 pub struct Session {
     pub space: SpaceId,
     pub agent: TrackedAgent,
-    /// The host that opened the place.
     pub host: HostName,
-    /// The host whose place closes once the workspace is done, if it does.
     pub close_in: Option<HostName>,
-    /// The executions whose saved agents and commands it restores.
     pub restores: Vec<ExecutionId>,
-    /// Whether the user restored the agent by hand.
     pub manual: bool,
     pub command: Vec<OsString>,
 }

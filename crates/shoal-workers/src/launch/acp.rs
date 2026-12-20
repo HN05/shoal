@@ -1,5 +1,3 @@
-//! Launches of agents that speak the Agent Client Protocol: detached from any
-//! terminal, with the execution wrapper as their client.
 use std::{
     ffi::{OsStr, OsString},
     path::Path,
@@ -23,10 +21,9 @@ use crate::{
     report::Report,
 };
 
-/// Start `launch` detached and tracked like any other command of its space,
-/// with the wrapper as the agent's client, which starts its session with
-/// its instructions and first message. The CLI returns once the launch is
-/// recorded; the agent's own output goes to a log under Shoal's state.
+/// The wrapper is the agent's client and starts its session with its
+/// instructions and first message. The CLI returns once the launch is recorded;
+/// the agent's own output goes to a log under Shoal's state.
 pub(super) async fn start(
     caller: Caller<'_>,
     report: &impl Report<Started>,
@@ -89,9 +86,7 @@ pub(super) async fn start(
     Ok(0)
 }
 
-/// Refuse to fork `session` of agent `name` when the agent that ran it did
-/// not advertise forking, as its session file records. Without a record,
-/// the wrapper finds out.
+/// Without a session file record, the wrapper finds out from the agent.
 fn ensure_advertises_fork(
     paths: &crate::paths::Paths,
     name: &Agent,
@@ -105,8 +100,7 @@ fn ensure_advertises_fork(
     Ok(())
 }
 
-/// The command that starts agent `name` at `home` with the extra `args`,
-/// which takes no prompt or model: the wrapper sends those.
+/// Takes no prompt or model: the wrapper sends those.
 async fn command(
     caller: Caller<'_>,
     home: AgentHome<'_>,
@@ -126,7 +120,6 @@ async fn command(
     .await
 }
 
-/// Remove the opening of a session that never started.
 fn discard(opening: &Path) {
     if let Err(error) = std::fs::remove_file(opening)
         && error.kind() != std::io::ErrorKind::NotFound
@@ -135,7 +128,6 @@ fn discard(opening: &Path) {
     }
 }
 
-/// Report the session of agent `name` that `launch` started at `home`.
 fn report_session(
     report: &impl Report<Started>,
     home: AgentHome<'_>,
