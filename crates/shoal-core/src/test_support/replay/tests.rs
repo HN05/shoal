@@ -4,8 +4,8 @@ use serde_json::json;
 use super::*;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-struct Counter {
-    n: i64,
+pub(super) struct Counter {
+    pub(super) n: i64,
 }
 
 fn start() -> i64 {
@@ -57,7 +57,7 @@ fn trace(states: Vec<Value>) -> String {
     json!({"#meta": {"format": "ITF"}, "vars": ["n"], "states": states}).to_string()
 }
 
-fn counted() -> String {
+pub(super) fn counted() -> String {
     trace(vec![
         state("init", None, 0),
         state("add", Some(2), 2),

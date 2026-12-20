@@ -8,6 +8,10 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
+mod awaited;
+
+pub use awaited::{AwaitedAction, AwaitedReplay};
+
 pub const REPLAY_TRACES: &str = "SHOAL_REPLAY_TRACES";
 
 /// What `--mbt` records in each state besides the spec's variables.
@@ -77,73 +81,30 @@ where
     /// A corpus that never takes an action proves nothing of it.
     pub fn corpus(&self, dir: &Path) -> Result<Replayed> {
         let replayed = self.dir(dir)?;
-        let missing: Vec<_> = (self.actions.keys())
-            .filter(|action| !replayed.0.contains_key(*action))
-            .copied()
-            .collect();
-        ensure!(
-            missing.is_empty(),
-            "no trace takes {}; add a seed that does with scripts/spec_traces.py",
-            missing.join(", ")
-        );
+        replayed.covers(self.actions.keys())?;
         Ok(replayed)
     }
 
     pub fn dir(&self, dir: &Path) -> Result<Replayed> {
-        let mut paths = Vec::new();
-        for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
-            let path = entry?.path();
-            if path.to_string_lossy().ends_with(".itf.json") {
-                paths.push(path);
-            }
-        }
-        paths.sort();
-        ensure!(!paths.is_empty(), "{} holds no traces", dir.display());
         let mut replayed = Replayed::default();
-        for path in paths {
-            let text = fs::read_to_string(&path)?;
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
+        for (name, text) in traces(dir)? {
             replayed.add(self.trace(&name, &text)?);
         }
         Ok(replayed)
     }
 
     pub fn trace(&self, name: &str, text: &str) -> Result<Replayed> {
-        let steps = steps(text).with_context(|| format!("cannot read the trace {name}"))?;
+        let steps = steps(name, text)?;
         let mut code = (self.start)();
         let mut replayed = Replayed::default();
         for (index, step) in steps.iter().enumerate() {
-            let at = Position {
-                trace: name,
-                step: index,
-                action: &step.action,
-            };
-            let Some((&action, take)) = self.actions.get_key_value(at.action) else {
-                bail!("{at}: the replay has no entry for the action; map it to its decisions");
-            };
+            let at = Position::of(name, index, step);
+            let (action, take) = entry(&self.actions, &at)?;
             take(&mut code, &step.picks).with_context(|| format!("{at}: the code refused"))?;
-            self.compare(&at, &code, step)?;
-            *replayed.0.entry(action).or_default() += 1;
+            compare(&at, (self.observe)(&code), step)?;
+            replayed.count(action);
         }
         Ok(replayed)
-    }
-
-    fn compare(&self, at: &Position, code: &C, step: &Step) -> Result<()> {
-        let spec: S = decode(&step.vars).with_context(|| format!("{at}: the spec's state"))?;
-        let decided = (self.observe)(code);
-        if decided == spec {
-            return Ok(());
-        }
-        let (spec, decided) = (serde_json::to_value(spec)?, serde_json::to_value(decided)?);
-        let mut differences = Vec::new();
-        differ(&spec, &decided, String::new(), &mut differences);
-        bail!(
-            "{at} with {:?}: the code disagrees with the spec at {}\n\
-             the spec's state after the step: {spec:#}\n\
-             the code's state after the step: {decided:#}",
-            step.picks.0,
-            differences.join(", "),
-        )
     }
 }
 
@@ -153,12 +114,39 @@ impl Replayed {
             *self.0.entry(action).or_default() += steps;
         }
     }
+
+    fn count(&mut self, action: &'static str) {
+        *self.0.entry(action).or_default() += 1;
+    }
+
+    fn covers<'a>(&self, actions: impl IntoIterator<Item = &'a &'static str>) -> Result<()> {
+        let missing: Vec<_> = (actions.into_iter())
+            .filter(|action| !self.0.contains_key(*action))
+            .copied()
+            .collect();
+        ensure!(
+            missing.is_empty(),
+            "no trace takes {}; add a seed that does with scripts/spec_traces.py",
+            missing.join(", ")
+        );
+        Ok(())
+    }
 }
 
 struct Position<'a> {
     trace: &'a str,
     step: usize,
     action: &'a str,
+}
+
+impl<'a> Position<'a> {
+    fn of(trace: &'a str, step: usize, taken: &'a Step) -> Self {
+        Self {
+            trace,
+            step,
+            action: &taken.action,
+        }
+    }
 }
 
 impl fmt::Display for Position<'_> {
@@ -172,11 +160,63 @@ impl fmt::Display for Position<'_> {
     }
 }
 
-fn steps(text: &str) -> Result<Vec<Step>> {
-    let trace: Value = serde_json::from_str(text)?;
+/// The name and text of each trace in `dir`, by name.
+fn traces(dir: &Path) -> Result<Vec<(String, String)>> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
+        let path = entry?.path();
+        if path.to_string_lossy().ends_with(".itf.json") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    ensure!(!paths.is_empty(), "{} holds no traces", dir.display());
+    (paths.into_iter())
+        .map(|path| {
+            let text = fs::read_to_string(&path)?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            Ok((name.into_owned(), text))
+        })
+        .collect()
+}
+
+fn steps(name: &str, text: &str) -> Result<Vec<Step>> {
+    let trace: Value =
+        serde_json::from_str(text).with_context(|| format!("cannot read the trace {name}"))?;
     let states = trace.get("states").and_then(Value::as_array);
-    let states = states.context("the trace has no states")?;
-    states.iter().map(step).collect()
+    let states = states.with_context(|| format!("the trace {name} has no states"))?;
+    (states.iter().map(step).collect::<Result<_>>())
+        .with_context(|| format!("cannot read the trace {name}"))
+}
+
+fn entry<'m, A>(
+    actions: &'m BTreeMap<&'static str, A>,
+    at: &Position,
+) -> Result<(&'static str, &'m A)> {
+    match actions.get_key_value(at.action) {
+        Some((&action, take)) => Ok((action, take)),
+        None => bail!("{at}: the replay has no entry for the action; map it to its decisions"),
+    }
+}
+
+fn compare<S>(at: &Position, decided: S, step: &Step) -> Result<()>
+where
+    S: DeserializeOwned + Serialize + PartialEq,
+{
+    let spec: S = decode(&step.vars).with_context(|| format!("{at}: the spec's state"))?;
+    if decided == spec {
+        return Ok(());
+    }
+    let (spec, decided) = (serde_json::to_value(spec)?, serde_json::to_value(decided)?);
+    let mut differences = Vec::new();
+    differ(&spec, &decided, String::new(), &mut differences);
+    bail!(
+        "{at} with {:?}: the code disagrees with the spec at {}\n\
+         the spec's state after the step: {spec:#}\n\
+         the code's state after the step: {decided:#}",
+        step.picks.0,
+        differences.join(", "),
+    )
 }
 
 fn step(state: &Value) -> Result<Step> {
