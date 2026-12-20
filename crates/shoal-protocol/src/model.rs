@@ -36,7 +36,7 @@ pub use conflicts::{
     ChangedOnBothSides, ConfirmedWarning, ConflictCheck, DiffBase, DiffRun, MergeWarning,
 };
 pub use executions::{
-    CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
+    AgentMove, CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
 };
 pub use found::{FoundSpace, FoundSpaces};
 pub use holds::{HoldPlacer, SpaceHold};

@@ -107,6 +107,8 @@ pub(crate) struct State {
     pub(crate) check_reopen_gate: std::sync::atomic::AtomicBool,
     pub(crate) reopened: Mutex<Vec<(SpaceId, usize)>>,
     pub(crate) settled: Mutex<Vec<SpaceId>>,
+    /// The spaces a recorded move takes.
+    pub(crate) moving: Mutex<HashSet<SpaceId>>,
     pub(crate) completion_calls: Mutex<Vec<(&'static str, bool)>>,
     pub(crate) fail_release: std::sync::atomic::AtomicBool,
     /// The spaces whose agents' turns usage was asked to read.

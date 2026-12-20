@@ -20,6 +20,7 @@ use crate::{
 pub use conversation::Shown;
 pub use elsewhere::for_viewer;
 use restores::{POLL, WAIT};
+use sessions::Moved;
 pub use starts::entry_session;
 pub use target::Target;
 
@@ -51,15 +52,17 @@ pub trait Attaching: Sync {
 /// the user's messages.
 /// With no session named and none showing an agent, an agent that sleeps
 /// wakes first, and a stopped one when no session is left; a session where
-/// Shoal stopped the agent wakes it. A session that ends as its agent moves
+/// Shoal stopped the agent wakes it. While a move takes the space, the
+/// attach waits for the move to end. A session that ends as its agent moves
 /// to a new place, as a conversion moves it, gives way to the agent's next.
-/// Returns whether the session still runs once this terminal left it.
+/// One that ends as a move takes the space to another joined machine ends
+/// the attach with that machine, which the caller follows the space to.
 pub async fn here(
     caller: Caller<'_>,
     target: Target,
     session: Option<String>,
     attaching: &impl Attaching,
-) -> Result<bool> {
+) -> Result<Detached> {
     let paths = caller.paths;
     report_attach(paths, &target).await?;
     let steps = sessions::Steps {
@@ -69,20 +72,33 @@ pub async fn here(
     };
     if target.shows_conversation(paths, session.as_deref()).await? {
         steps.show_conversation(&target).await?;
-        return Ok(true);
+        return Ok(Detached::Left { open: true });
     }
     let sessions = target.sessions(paths).await?;
-    let (mut target, mut session) = steps.awake_session(target, session, sessions).await?;
+    let (mut target, mut session) = match steps.first_session(target, session, sessions).await? {
+        Moved::Here(target, session) => (target, *session),
+        Moved::Elsewhere { machine } => return Ok(Detached::Moved { machine }),
+    };
     loop {
         let number = Selector::from(target.number()).to_string();
         if crate::terminal::attach(&number, &session, caller.env).await? {
-            return Ok(true);
+            return Ok(Detached::Left { open: true });
         }
         match steps.moved_session(target).await? {
-            Some(moved) => (target, session) = moved,
-            None => return Ok(false),
+            Some(Moved::Here(moved, next)) => (target, session) = (moved, *next),
+            Some(Moved::Elsewhere { machine }) => return Ok(Detached::Moved { machine }),
+            None => return Ok(Detached::Left { open: false }),
         }
     }
+}
+
+/// How an attach on this terminal ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Detached {
+    /// The terminal left the session, which still runs when `open`.
+    Left { open: bool },
+    /// A move took the space to the joined machine `machine`.
+    Moved { machine: String },
 }
 
 /// Tell the daemon of the attach: attaching is the user's interaction with

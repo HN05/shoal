@@ -92,7 +92,19 @@ pub struct CopyIgnored {
 pub struct SpacePlaces {
     pub executions: Vec<Execution>,
     pub places: Vec<crate::sessions::Origin>,
-    pub agent_moves: bool,
+    pub agent_move: AgentMove,
+}
+
+/// What takes a space's agent elsewhere, so that a session of it that
+/// ended gives way to the agent's next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMove {
+    None,
+    /// A conversion moves the agent to the space's new place on this machine.
+    Conversion,
+    /// A move takes the space to another machine, where its agent goes on.
+    Away,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

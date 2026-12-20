@@ -237,3 +237,19 @@ async fn a_record_of_a_place_waits_for_its_close() -> Result<()> {
     assert_eq!(owner, workspace.id);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_move_of_the_space_takes_its_agent_away() -> Result<()> {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = fixture.workspace("moving").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let agent_move = async || -> Result<AgentMove> {
+        let places = (fixture.agents).space_places(&*fixture.daemon, &selector);
+        Ok(places.await?.agent_move)
+    };
+    assert_eq!(agent_move().await?, AgentMove::None);
+
+    (fixture.recorded.moving.lock().unwrap()).insert(workspace.id.clone());
+    assert_eq!(agent_move().await?, AgentMove::Away);
+    Ok(())
+}

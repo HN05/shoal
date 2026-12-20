@@ -10,7 +10,10 @@ use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::attaching::{AttachReport, ChosenSession, Viewer};
 
-use super::{Attaching, Target, sessions::Steps};
+use super::{
+    Attaching, Target,
+    sessions::{Moved, Steps},
+};
 use crate::{
     caller::Caller,
     terminal::{self, Elsewhere, Session},
@@ -59,9 +62,14 @@ pub async fn for_viewer(
         (None, Some(entry)) => steps.started_session(entry).await?,
         (None, None) => {
             let sessions = target.sessions(paths).await?;
-            steps
-                .awake_session(target, viewer.session.clone(), sessions)
-                .await?
+            let named = viewer.session.clone();
+            match steps.first_session(target, named, sessions).await? {
+                Moved::Here(target, session) => (target, *session),
+                Moved::Elsewhere { .. } => {
+                    send_report(&mut report, &AttachReport::Left { open: false })?;
+                    return Ok(0);
+                }
+            }
         }
     };
     let open = loop {
@@ -70,8 +78,8 @@ pub async fn for_viewer(
             break true;
         }
         match steps.moved_session(target).await? {
-            Some(moved) => (target, session) = moved,
-            None => break false,
+            Some(Moved::Here(moved, next)) => (target, session) = (moved, *next),
+            Some(Moved::Elsewhere { .. }) | None => break false,
         }
     };
     send_report(&mut report, &AttachReport::Left { open })?;

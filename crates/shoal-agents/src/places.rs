@@ -14,7 +14,7 @@ use shoal_terminal::sessions::OriginExt;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::model::SpacePlaces;
+use crate::model::{AgentMove, SpacePlaces};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_terminal::sessions::Origin;
 use shoal_terminal::sessions::PlaceOwnership;
@@ -161,7 +161,7 @@ impl Agents {
 
     /// Where the executions of the space `selector` names run, with their
     /// agents, the places Shoal created for it, a workspace's or a chat's,
-    /// and whether a conversion moves its agent to its new place.
+    /// and what takes its agent elsewhere.
     pub async fn space_places(
         &self,
         daemon: &dyn Daemon,
@@ -169,23 +169,27 @@ impl Agents {
     ) -> Result<SpacePlaces> {
         let id = daemon.spaces().space(selector).await?.id.clone();
         let executions = self.space_executions(&id).await?;
-        let agent_moves = self.agent_moves(daemon, &id).await?;
+        let agent_move = self.agent_move(daemon, &id).await?;
         let places = self.owned_places(Some(id)).await?;
         Ok(SpacePlaces {
             executions,
             places: places.into_iter().map(|(_, origin)| origin).collect(),
-            agent_moves,
+            agent_move,
         })
     }
 
-    /// Whether a conversion moves the agent of the space `id` to its new
-    /// place: one that restarts it waits or moves it now, or the restore it
-    /// queued has yet to run it.
-    async fn agent_moves(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        if daemon.conversions().moves_agent(id).await? {
-            return Ok(true);
+    /// What takes the agent of the space `id` elsewhere: a recorded move of
+    /// the space, else a conversion that restarts it, which waits or moves it
+    /// now, or whose queued restore has yet to run it.
+    async fn agent_move(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<AgentMove> {
+        let moving = self.records.spaces().moving_spaces(&self.store.state());
+        if moving.contains(id) {
+            return Ok(AgentMove::Away);
         }
-        self.restores_moved_agent(id).await
+        if daemon.conversions().moves_agent(id).await? || self.restores_moved_agent(id).await? {
+            return Ok(AgentMove::Conversion);
+        }
+        Ok(AgentMove::None)
     }
 
     /// The places Shoal created for `space`, or for every space, with the

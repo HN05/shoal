@@ -7,7 +7,7 @@ use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::attaching::Viewer;
-use shoal_workers::attach::{Attaching, Shown, Target};
+use shoal_workers::attach::{Attaching, Detached, Shown, Target};
 
 use super::viewer;
 use crate::{
@@ -48,12 +48,16 @@ pub(super) async fn attach<C: Prints<QueueEntry>>(
             return view_elsewhere(ctx, space, &machine, session).await;
         }
     };
-    let id = SpaceSelector::id(target.id());
-    if shoal_workers::attach::here(ctx.caller(), target, session, &Callbacks(ctx)).await? {
+    let space = target.id().clone();
+    match shoal_workers::attach::here(ctx.caller(), target, session, &Callbacks(ctx)).await? {
         // Remember the space once its session was shown and still runs, so
         // `attach -` returns to the session last detached from rather than
         // the one last attached, which another terminal may still show.
-        shoal_workers::history::record_attach(&ctx.paths, &id).await;
+        Detached::Left { open: true } => {
+            shoal_workers::history::record_attach(&ctx.paths, &SpaceSelector::id(&space)).await;
+        }
+        Detached::Left { open: false } => {}
+        Detached::Moved { machine } => return view_elsewhere(ctx, space, &machine, None).await,
     }
     Ok(0)
 }

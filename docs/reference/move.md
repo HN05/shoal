@@ -257,6 +257,18 @@ continues it as [`shoal restore --from -`](#import-a-package) does, and clones a
 repository it lacks. It resumes the agents unless `--no-resume`, telling each
 where its space is now.
 
+### Attaches during a move
+
+A `shoal attach` to a moving space waits while the move runs, and prints that
+the space moves to another machine. Once a joined machine runs the space, the
+attach prints that machine's name and attaches there, as `shoal attach` from
+this machine would. A move that fails leaves the space here, and the attach
+brings its agent back here.
+
+When no joined machine runs the space 30 seconds after it left this machine,
+the attach ends. Its message names the `shoal attach` command to run on the
+machine the space moved to, such as the host of `--ssh`.
+
 ### The claim
 
 The destination's claim of the space at the hub commits the move:

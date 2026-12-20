@@ -86,9 +86,8 @@ impl SpaceRecords for Recorded {
         Vec::new()
     }
 
-    /// No move takes a space.
     fn moving_spaces(&self, _: &State) -> HashSet<SpaceId> {
-        HashSet::new()
+        self.moving.lock().unwrap().clone()
     }
 
     fn status_interests(&self, id: &SpaceId) -> Vec<Interest> {

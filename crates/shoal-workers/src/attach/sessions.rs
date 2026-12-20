@@ -1,6 +1,8 @@
 //! Choosing the session an attach shows, once the agent there runs.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::{AgentMove, Located};
 use shoal_selectors::Selector;
 
 use super::{Attaching, Target};
@@ -22,6 +24,28 @@ pub(super) struct Steps<'a, A> {
 }
 
 impl<A: Attaching> Steps<'_, A> {
+    /// The session an attach first shows, as [`Self::awake_session`] takes
+    /// it, else, while a move takes the space and no session shows its
+    /// agent, where the agent runs once the move ends, as
+    /// [`Self::moved_session`] follows it.
+    pub async fn first_session(
+        &self,
+        target: Target,
+        named: Option<String>,
+        sessions: Vec<Session>,
+    ) -> Result<Moved> {
+        let shows_agent = sessions.iter().any(|session| session.agent.is_some());
+        if shows_agent || target.agent_move(self.paths).await? != AgentMove::Away {
+            let (target, session) = self.awake_session(target, named, sessions).await?;
+            return Ok(Moved::Here(target, Box::new(session)));
+        }
+        let (name, number) = (target.name().clone(), Selector::from(target.number()));
+        let moved = self.moved_session(target).await?;
+        moved.with_context(|| {
+            format!("{name} stayed here after its move; shoal attach {number} attaches once its agent runs")
+        })
+    }
+
     /// The session of `target` that `named` names, its only one or one
     /// picked, taken once the agent there runs. With no session named and
     /// none showing an agent, an agent that sleeps wakes first, and a
@@ -135,41 +159,101 @@ impl<A: Attaching> Steps<'_, A> {
         }
     }
 
-    /// The session `target`'s agent runs in once the session this terminal
-    /// showed ended, as a conversion moves the agent: where it runs again,
-    /// once it does, starting the restore the conversion queued at once, as
-    /// for an agent that sleeps. `None` once nothing moves it, as when it
+    /// Where `target`'s agent runs once the session this terminal showed
+    /// ended, as a conversion or a move takes the agent elsewhere: its
+    /// session here once it runs, starting the restore a conversion queued
+    /// at once, as for an agent that sleeps, or the joined machine a move
+    /// took the space to. `None` once nothing takes it elsewhere, as when it
     /// exited or a stop or a failure left it for `shoal resume`.
-    pub async fn moved_session(&self, target: Target) -> Result<Option<(Target, Session)>> {
-        let id = target.id().clone();
+    pub async fn moved_session(&self, target: Target) -> Result<Option<Moved>> {
+        let (id, name, number) = (target.id().clone(), target.name().clone(), target.number());
+        let attach = format!("shoal attach {}", Selector::from(number));
         let deadline = tokio::time::Instant::now() + super::WAIT;
+        let mut gone_since = None;
+        let mut away = false;
         let mut told = false;
         loop {
-            let target = Target::by_id(self.paths, id.clone()).await?;
-            if let Some(session) = agent_session(target.sessions(self.paths).await?, None) {
-                return Ok(Some((target, session)));
-            }
-            if !target.agent_moves(self.paths).await? {
-                return Ok(None);
-            }
-            if self.resume_space(&id).await? {
-                return self.awaited(target, None).await.map(Some);
+            let found = self.found(&id).await?;
+            away |= found.goes_away();
+            match next(found, away) {
+                Next::Show(target, session) => return Ok(Some(Moved::Here(target, session))),
+                Next::Follow(machine) => {
+                    eprintln!("shoal: {name} moved to machine {machine}; attaching there");
+                    return Ok(Some(Moved::Elsewhere { machine }));
+                }
+                Next::Restore { target, or_end } => {
+                    if self.resume_space(&id).await? {
+                        let (target, session) = self.awaited(target, None).await?;
+                        return Ok(Some(Moved::Here(target, Box::new(session))));
+                    }
+                    if or_end {
+                        return Ok(None);
+                    }
+                }
+                Next::Wait { gone: false } => gone_since = None,
+                Next::Wait { gone: true } => {
+                    let since = gone_since.get_or_insert_with(tokio::time::Instant::now);
+                    ensure!(
+                        since.elapsed() < LISTING_WAIT,
+                        "{name} left this machine, and no machine of the network runs it; \
+                         {attach} on the machine it moved to attaches to it"
+                    );
+                }
+                Next::End => return Ok(None),
             }
             if !std::mem::replace(&mut told, true) {
-                eprintln!(
-                    "shoal: {} moves to its new place; attaching there once its agent runs",
-                    target.name()
-                );
+                let place = if away {
+                    "another machine"
+                } else {
+                    "its new place"
+                };
+                eprintln!("shoal: {name} moves to {place}; attaching there once its agent runs");
             }
             ensure!(
                 tokio::time::Instant::now() < deadline,
-                "{} has no agent session after {} seconds; shoal attach {} attaches once it has one",
-                target.name(),
+                "{name} has no agent session after {} seconds; {attach} attaches once it has one",
                 super::WAIT.as_secs(),
-                Selector::from(target.number())
             );
             tokio::time::sleep(super::POLL).await;
         }
+    }
+
+    /// Where the space `id` runs now, with its agent's session when it runs
+    /// here.
+    async fn found(&self, id: &SpaceId) -> Result<Found<Target>> {
+        if let Some(away) = self.found_away(id).await? {
+            return Ok(away);
+        }
+        match self.found_here(id).await {
+            Ok(found) => Ok(found),
+            // The hub refuses this machine's reads of a space that left it
+            // meanwhile.
+            Err(error) => self.found_away(id).await?.ok_or(error),
+        }
+    }
+
+    /// Where the space `id` runs when not here.
+    async fn found_away(&self, id: &SpaceId) -> Result<Option<Found<Target>>> {
+        let located = crate::client::spaces::locate(self.paths, SpaceSelector::id(id)).await;
+        match located {
+            Ok(Located::Here(_)) => Ok(None),
+            Ok(Located::Elsewhere { machine, .. }) => Ok(Some(Found::Elsewhere(machine.name))),
+            Err(error) if crate::client::connection::not_found(&error) => Ok(Some(Found::Gone)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The space `id`, which runs here, with its agent's session when one
+    /// runs.
+    async fn found_here(&self, id: &SpaceId) -> Result<Found<Target>> {
+        let target = Target::by_id(self.paths, id.clone()).await?;
+        let session = agent_session(target.sessions(self.paths).await?, None).map(Box::new);
+        let agent_move = target.agent_move(self.paths).await?;
+        Ok(Found::Here {
+            target,
+            session,
+            agent_move,
+        })
     }
 
     /// `target`, read again, with the session its agent, only `execution`
@@ -195,6 +279,92 @@ impl<A: Attaching> Steps<'_, A> {
             );
             tokio::time::sleep(super::POLL).await;
         }
+    }
+}
+
+/// How long an attach waits for the hub to list a space that left this
+/// machine on the machine it moved to.
+const LISTING_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Where an agent whose session ended runs next.
+pub(super) enum Moved {
+    /// In this session here.
+    Here(Target, Box<Session>),
+    /// On the joined machine `machine`, which a move took its space to.
+    Elsewhere { machine: String },
+}
+
+/// Where a space whose agent's session ended runs now.
+enum Found<T> {
+    /// On the other joined machine of this name.
+    Elsewhere(String),
+    /// Neither here nor on any machine the hub lists.
+    Gone,
+    /// Here, as `target`, with its agent's `session` when one runs.
+    Here {
+        target: T,
+        session: Option<Box<Session>>,
+        agent_move: AgentMove,
+    },
+}
+
+impl<T> Found<T> {
+    fn goes_away(&self) -> bool {
+        matches!(
+            self,
+            Self::Here {
+                agent_move: AgentMove::Away,
+                ..
+            }
+        )
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Next<T> {
+    Show(T, Box<Session>),
+    Follow(String),
+    /// Start the queued restore of the agent here, else wait, or end when
+    /// `or_end`.
+    Restore {
+        target: T,
+        or_end: bool,
+    },
+    /// Look again; `gone` while no machine runs the space.
+    Wait {
+        gone: bool,
+    },
+    End,
+}
+
+/// What an attach does once it `found` where the space runs, `away` once a
+/// move took the space away from this machine: a move that failed leaves
+/// the space here, where the attach brings its agent back, and one that
+/// went ahead leaves it gone until the hub lists it where it went.
+fn next<T>(found: Found<T>, away: bool) -> Next<T> {
+    match found {
+        Found::Elsewhere(machine) => Next::Follow(machine),
+        Found::Gone if away => Next::Wait { gone: true },
+        Found::Gone => Next::End,
+        Found::Here {
+            target,
+            session: Some(session),
+            ..
+        } => Next::Show(target, session),
+        Found::Here {
+            target, agent_move, ..
+        } => match agent_move {
+            AgentMove::Away => Next::Wait { gone: false },
+            AgentMove::Conversion => Next::Restore {
+                target,
+                or_end: false,
+            },
+            AgentMove::None if away => Next::Restore {
+                target,
+                or_end: true,
+            },
+            AgentMove::None => Next::End,
+        },
     }
 }
 

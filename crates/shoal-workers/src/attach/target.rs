@@ -12,7 +12,7 @@ use crate::{
     agents::{Launch, agent_integration},
     client::connection::CommandPaths,
     config::Effective,
-    model::{Protection, Space},
+    model::{AgentMove, Protection, Space},
     protocol::ConfigTarget,
     terminal::{self, Recorded, Session},
 };
@@ -80,12 +80,12 @@ impl Target {
         terminal::sessions(&settings, &recorded).await
     }
 
-    /// Whether a conversion moves the target's agent to its new place.
-    pub(super) async fn agent_moves(&self, paths: &CommandPaths) -> Result<bool> {
+    /// What takes the target's agent elsewhere.
+    pub(super) async fn agent_move(&self, paths: &CommandPaths) -> Result<AgentMove> {
         let space = SpaceSelector::id(self.id());
         Ok(crate::client::places::places(paths, space)
             .await?
-            .agent_moves)
+            .agent_move)
     }
 
     /// The settings the target's agent runs under, which choose the hosts

@@ -184,6 +184,20 @@ refusal then reaches the caller's agent. The move checks again in the write
 that records the spaces it takes, after which the queue refuses a new wait
 for them, so no wait queued meanwhile slips through.
 
+### Attaches during a move
+
+A move stops the agents of the spaces it takes, which ends the sessions an
+attach shows. The attach asks the daemon what takes the agent elsewhere, as
+after a conversion. A new attach to a space a move takes asks the same before
+it wakes the agent, and waits the same way. While a move record takes the space, the attach waits
+without starting the agent's restore, which the queue holds back. Once the
+hub lists the space on another machine, the attach follows it there through
+the hub, as an attach to another machine's session does. A move that fails
+leaves the space here with its agents' restores queued. An attach that saw
+the move starts one of them at once. The hub lists a space only once its
+machine reports it, so an attach that finds the space neither here nor at the
+hub waits briefly before it ends with the command to run where the space went.
+
 ### Recovery
 
 Each side of a move records its part as one state, before the effect that its
