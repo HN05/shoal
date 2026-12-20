@@ -25,10 +25,11 @@ async fn a_workspace_adds_a_worktree_it_writes_and_holds_waiting_for_its_setup()
         .unwrap();
 
     let added = (manager.spaces)
-        .add_held_worktree(
-            &*manager,
+        .add_worktree_for(
+            &manager.daemon(),
             &SpaceSelector::id(&space.id),
             branch("second", CreationOptions::default()),
+            None,
             Caller::root(),
         )
         .await
@@ -51,22 +52,35 @@ async fn a_workspace_adds_a_worktree_it_writes_and_holds_waiting_for_its_setup()
 }
 
 #[tokio::test]
-async fn a_chat_adds_no_worktree_yet() {
+async fn a_chat_works_in_the_worktree_it_adds_in_the_mode_it_has() {
     let manager = Fixture::new().await;
     let repository = manager.repository("repo").await;
     let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    manager.run_agent(&chat.id).await;
 
-    let refused = (manager.spaces)
-        .add_held_worktree(
-            &*manager,
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
             &SpaceSelector::id(&chat.id),
             branch("second", CreationOptions::default()),
+            None,
             Caller::root(),
         )
-        .await;
+        .await
+        .unwrap();
 
-    let error = format!("{:#}", refused.unwrap_err());
-    assert!(error.contains("works in no worktree"), "{error}");
+    assert!(
+        started.operation.is_some(),
+        "its preparation moves the agent"
+    );
+    assert_eq!(started.workspace.id, chat.id);
+    assert_eq!(started.workspace.mode, Some("chat".into()));
+    let state = manager.store.state();
+    let own = shoal_store::spaces::worktree_of(&state, &chat.id);
+    assert_eq!(
+        own.as_ref(),
+        Some(&started.workspace.repository.worktree.id)
+    );
 }
 
 #[tokio::test]
@@ -79,10 +93,11 @@ async fn a_space_being_removed_adds_no_worktree() {
     let _removal = manager.spaces.space_removals.reserve(&space.id).unwrap();
 
     let refused = (manager.spaces)
-        .add_held_worktree(
-            &*manager,
+        .add_worktree_for(
+            &manager.daemon(),
             &SpaceSelector::id(&space.id),
             branch("second", CreationOptions::default()),
+            None,
             Caller::root(),
         )
         .await;
@@ -105,16 +120,17 @@ async fn a_space_adds_two_worktrees_at_once() {
     let space = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
         .await
         .unwrap();
-    let selector = SpaceSelector::id(&space.id);
+    let (selector, daemon) = (SpaceSelector::id(&space.id), manager.daemon());
     let add = |name: &str| {
         let options = CreationOptions {
             skip_setup: true,
             ..Default::default()
         };
-        (manager.spaces).add_held_worktree(
-            &*manager,
+        (manager.spaces).add_worktree_for(
+            &daemon,
             &selector,
             branch(name, options),
+            None,
             Caller::root(),
         )
     };
@@ -149,10 +165,11 @@ async fn a_held_worktree_takes_its_seed_at_once_and_an_own_one_after_the_build()
     };
 
     let added = (manager.spaces)
-        .add_held_worktree(
-            &*manager,
+        .add_worktree_for(
+            &manager.daemon(),
             &SpaceSelector::id(&space.id),
             branch("second", options),
+            None,
             Caller::root(),
         )
         .await
@@ -211,7 +228,7 @@ async fn a_space_takes_on_the_issue_it_adds_a_worktree_for() {
     };
 
     (manager.spaces)
-        .add_held_worktree(&*manager, &selector, added, Caller::root())
+        .add_worktree_for(&manager.daemon(), &selector, added, None, Caller::root())
         .await
         .unwrap();
 
@@ -233,10 +250,11 @@ async fn an_issue_the_space_cannot_take_on_adds_no_worktree() {
     };
 
     let refused = (manager.spaces)
-        .add_held_worktree(
-            &*manager,
+        .add_worktree_for(
+            &manager.daemon(),
             &SpaceSelector::id(&space.id),
             added,
+            None,
             Caller::root(),
         )
         .await;

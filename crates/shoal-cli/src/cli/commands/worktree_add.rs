@@ -1,12 +1,12 @@
 use anyhow::{Context as _, Result};
 use shoal_protocol::links::issue::Claim;
-use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::cli::args::workspace::WorktreeAddArgs;
 use crate::cli::context::{CommandContext, Context};
 use crate::cli::ui::{self, Acting, Fallback};
+use crate::client::preparation::Preparing;
 use crate::client::workspaces::AddedWorktree;
 use crate::forge::items::reference::ItemInput;
 use crate::model::Workspace;
@@ -29,7 +29,7 @@ pub(super) async fn add(
     let base = ui::current_space_text(ctx, args.base.clone()).await?;
     let space = ui::maybe_space_of(ctx, args.space).await?;
     let acting = adding();
-    let space = ui::select_workspace(ctx, space, Fallback::Picker(&acting)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&acting)).await?;
     let branch = branch_name(ctx, &space, args.branch, args.issue.clone()).await?;
     let added = AddedWorktree {
         space,
@@ -41,6 +41,7 @@ pub(super) async fn add(
             skip_setup: args.skip_setup,
             ..Default::default()
         },
+        env: Some(crate::env::without_secrets(&ctx.env)),
     };
     let started = super::claims::claimed(ctx, added.claim, async |claim| {
         let added = crate::client::workspaces::add_worktree(AddedWorktree {
@@ -52,24 +53,44 @@ pub(super) async fn add(
     })
     .await?;
     super::links::print_warnings(&started.warnings);
-    let mut workspace = *started.workspace;
-    if !args.skip_setup {
-        let worktree = WorktreeSelector::Id(workspace.repository.worktree.id.clone());
-        let set_up = shoal_workers::preparation::setup_worktree(&ctx.paths, &**ctx, worktree, true);
-        let Some(set_up) = set_up.await? else {
-            return Ok(1);
-        };
-        workspace = set_up.finish(&ctx.paths, &**ctx).await?;
-    }
+    let (workspace, agent_restarts) = match started.operation {
+        Some(_) => {
+            let preparing = Preparing::follow(&ctx.paths, started).await?;
+            (super::create::set_up(ctx, preparing).await?, true)
+        }
+        None => (
+            set_up_held(ctx, *started.workspace, args.skip_setup).await?,
+            false,
+        ),
+    };
+    let Some(workspace) = workspace else {
+        return Ok(1);
+    };
     let number = workspace.repository.worktree.number;
     let branch = workspace.branch().map_or("", |branch| branch.as_str());
-    let text = format!(
+    let mut text = format!(
         "{} added worktree w{number} on {branch} at {}",
         workspace.name,
         workspace.path.display()
     );
+    if agent_restarts {
+        text.push_str(". The agent will restart in the worktree after this turn");
+    }
     ctx.emit(&text, workspace)?;
     Ok(0)
+}
+
+/// Runs the setup of `workspace`, a held worktree, unless `skip_setup`.
+async fn set_up_held(
+    ctx: &CommandContext<WorktreeAddArgs>,
+    workspace: Workspace,
+    skip_setup: bool,
+) -> Result<Option<Workspace>> {
+    if skip_setup {
+        return Ok(Some(workspace));
+    }
+    let set_up = shoal_workers::preparation::set_up_added(&ctx.paths, &**ctx, &workspace, true);
+    Ok(Some(set_up.await?.finish(&ctx.paths, &**ctx).await?))
 }
 
 async fn branch_name(
@@ -110,6 +131,7 @@ fn adding() -> Acting {
             issue: None,
             claim: Claim::Sole,
             options: CreationOptions::default(),
+            env: None,
         })
     })
 }

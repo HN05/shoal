@@ -1,11 +1,15 @@
-//! A worktree a space adds beside the one its agent works in, which it
-//! writes and holds.
-use anyhow::{Context as _, Result};
+//! A worktree a space adds: beside the one its agent works in, which it
+//! writes and holds, or for a chat, which works there from then on.
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use anyhow::Result;
 use shoal_protocol::links::issue::Claim;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::creation::{Holder, NewWorkspace};
 use crate::Spaces;
+use crate::conversions::to_workspace::WorkspaceConversion;
 use crate::daemon::{Daemon, OpenIssue};
 use crate::forge::items::reference::ItemInput;
 use crate::model::Space;
@@ -22,24 +26,40 @@ pub struct AddedWorktree {
 }
 
 impl Spaces {
-    /// Adds a worktree that the space `selector` names writes and holds,
-    /// while its agent goes on working where it does. The worktree waits
-    /// for its preparation, which its setup runs, unless `added` skips
-    /// setup.
-    pub async fn add_held_worktree(
+    /// Adds a worktree for the space `selector` names. A space that works
+    /// in a worktree holds the new one. A chat works in it once its
+    /// preparation, which runs with `env`, ends, and its agent restarts
+    /// there after its turn, in the mode it has.
+    pub async fn add_worktree_for(
         &self,
-        daemon: &dyn Daemon,
+        daemon: &Arc<dyn Daemon>,
         selector: &SpaceSelector,
         added: AddedWorktree,
+        env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let space = self.space(selector).await?;
-        let worker = (space.to_workspace()).with_context(|| {
-            format!(
-                "{} works in no worktree; shoal convert workspace gives it one",
-                space.name
-            )
-        })?;
+        match space.to_workspace() {
+            Some(worker) => (self.add_held_worktree(&**daemon, space, worker, added, caller)).await,
+            None => {
+                let conversion = own_worktree(&space, added);
+                (self.convert_to_workspace(daemon, selector, conversion, env, caller)).await
+            }
+        }
+    }
+
+    /// Adds a worktree that `space`, which works in `worker`, writes and
+    /// holds, while its agent goes on working where it does. The worktree
+    /// waits for its preparation, which its setup runs, unless `added`
+    /// skips setup.
+    async fn add_held_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        space: Space,
+        worker: crate::model::Workspace,
+        added: AddedWorktree,
+        caller: &Caller,
+    ) -> Result<StartedWorkspace> {
         let warnings = match &added.issue {
             Some(issue) => self.take_on_issue(daemon, &space, issue, caller).await?,
             None => Vec::new(),
@@ -88,6 +108,21 @@ impl Spaces {
             .links()
             .set_issue(&selector, &url.into(), (Some(title), *claim), caller))
         .await
+    }
+}
+
+/// The chat `chat` working in the worktree `added` describes, in the mode
+/// its agent has.
+fn own_worktree(chat: &Space, added: AddedWorktree) -> WorkspaceConversion {
+    let (issue, claim) = added.issue.unzip();
+    WorkspaceConversion {
+        branch: added.branch,
+        issue,
+        claim: claim.unwrap_or_default(),
+        base: added.base,
+        options: added.options,
+        mode: (chat.mode.clone()).unwrap_or_else(crate::model::chat_mode),
+        agent: Default::default(),
     }
 }
 

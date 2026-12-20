@@ -115,6 +115,26 @@ pub async fn setup_worktree(
     }
 }
 
+/// Run setup, and the post-setup hook when `post_setup`, in the worktree
+/// a space added and holds, which `workspace` gives as the space reaches
+/// it. The preparation runs where the space does.
+pub async fn set_up_added(
+    paths: &CommandPaths,
+    frontend: &impl Frontend,
+    workspace: &Workspace,
+    post_setup: bool,
+) -> Result<SetUp> {
+    let worktree = workspace.repository.worktree.id.clone();
+    set_up_held(
+        paths,
+        frontend,
+        workspace,
+        worktree,
+        setup_steps(post_setup),
+    )
+    .await
+}
+
 fn setup_steps(post_setup: bool) -> Preparation {
     Preparation {
         setup: true,

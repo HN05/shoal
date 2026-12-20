@@ -71,10 +71,13 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },
-    /// Add a worktree on a new branch `branch`, from `base`, that `space`
-    /// writes and holds while its agent goes on working where it does.
-    /// `space` takes on `issue` first, as `claim` says. Answers with the
-    /// worktree as the space reaches it.
+    /// Add a worktree on a new branch `branch`, from `base`, for `space`,
+    /// which takes on `issue` first, as `claim` says. A space that works in
+    /// a worktree writes and holds the new one while its agent goes on
+    /// working where it does. A chat works in it, preparing it with `env`
+    /// as [`super::OperationMethod::StartOperation`] takes it, and its
+    /// agent restarts there once its turn ends. Answers with
+    /// [`super::Body::WorkspaceStarted`].
     AddWorktree {
         space: SpaceSelector,
         branch: String,
@@ -85,6 +88,8 @@ pub enum WorkspaceMethod {
         claim: crate::links::issue::Claim,
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        env: Option<std::collections::BTreeMap<String, String>>,
     },
     AdoptWorkspace {
         repository: crate::repository::Selector,

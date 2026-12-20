@@ -163,7 +163,11 @@ pub(super) async fn handle(
             issue,
             claim,
             options,
+            env,
         } => {
+            // A chat's preparation runs in an operation, whose worker an
+            // exit would cut off.
+            manager.gates.admit()?;
             let added = shoal_spaces::workspace::added::AddedWorktree {
                 branch,
                 base,
@@ -172,7 +176,7 @@ pub(super) async fn handle(
             };
             Body::WorkspaceStarted(
                 (manager.spaces)
-                    .add_held_worktree(&**manager, &space, added, caller)
+                    .add_worktree_for(&manager.daemon(), &space, added, env, caller)
                     .await?,
             )
         }

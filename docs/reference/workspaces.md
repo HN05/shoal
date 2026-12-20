@@ -263,18 +263,20 @@ shoal worktree add                  # The space's linked issue names the branch
 shoal worktree add part --base fix  # From another ref or space's branch
 ```
 
-`shoal worktree add [BRANCH]` adds a worktree on a new branch that your space
-writes and holds, while its agent goes on working where it does. The branch
-takes a suffix when the name is taken, as `shoal create` gives one. Its setup
-runs before the command returns, as `shoal setup w12` runs it, unless
-`--skip-setup`, after which `shoal setup w12` runs it. `--space` names the space
-that adds it.
+`shoal worktree add [BRANCH]` adds a worktree on a new branch for your space.
+The branch takes a suffix when the name is taken, as `shoal create` gives one.
+Its setup runs before the command returns, unless `--skip-setup`, after which
+`shoal setup w12` runs it. `--space` names the space that adds it.
+
+A space that works in a worktree writes and holds the new one, while its
+agent goes on working where it does. A chat works in the new worktree from
+then on: its agent restarts there once its turn ends, resuming its session
+in the mode and agent tool it has. `shoal convert agent` changes the tool.
 
 `--issue` links the issue to the space and assigns it, as `shoal link` does,
 before the worktree is made. Another space that works the issue refuses it
 until a terminal confirms or `--yes` shares it. Without a branch or `--issue`,
-the issue the space links names the branch. A space without a worktree gets one with `shoal convert
-workspace`.
+the issue the space links names the branch.
 
 ## Read another space's worktree
 

@@ -5,8 +5,8 @@ use shoal_protocol::hub::Machine;
 use shoal_selectors::Selector;
 
 pub use setup::{
-    SetUp, follow_setup, ignore_failure, run_post_setup, settle_setup, setup_workspace,
-    setup_worktree,
+    SetUp, follow_setup, ignore_failure, run_post_setup, set_up_added, settle_setup,
+    setup_workspace, setup_worktree,
 };
 
 use crate::{

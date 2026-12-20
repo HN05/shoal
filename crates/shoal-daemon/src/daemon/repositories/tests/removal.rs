@@ -316,7 +316,7 @@ async fn repository_removal_waits_for_creation_of_a_held_worktree() -> anyhow::R
     };
     let caller = crate::daemon::scope::Caller::root();
     let held = (manager.spaces)
-        .add_held_worktree(&*manager, &selector, added, caller)
+        .add_worktree_for(&manager.daemon(), &selector, added, None, caller)
         .await?
         .workspace;
     let creation = manager

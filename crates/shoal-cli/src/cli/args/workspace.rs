@@ -50,11 +50,12 @@ pub enum WorkspaceCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum WorktreeCommand {
-    /// Add a worktree on a new branch that your space writes and holds.
+    /// Add a worktree on a new branch for your space.
     ///
-    /// The worktree's setup runs before the command returns. Your space's
-    /// agent goes on working where it does. A space without a worktree gets one with
-    /// shoal convert workspace.
+    /// The worktree's setup runs before the command returns. A space that
+    /// works in a worktree writes and holds the new one, and its agent goes
+    /// on working where it does. A chat works in the new worktree, and its
+    /// agent restarts there after its turn.
     Add(WorktreeAddArgs),
     /// Remove a worktree for every space with access to it.
     ///

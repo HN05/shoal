@@ -172,6 +172,7 @@ pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
         issue,
         claim,
         options,
+        env,
     } = added;
     Prepared::new(WorkspaceMethod::AddWorktree {
         space,
@@ -180,11 +181,12 @@ pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
         issue,
         claim,
         options,
+        env,
     })
 }
 
 /// A worktree on a new branch `branch`, from `base`, for `space`, which
-/// takes on `issue` as `claim` says.
+/// takes on `issue` as `claim` says. A chat prepares it with `env`.
 #[derive(Debug, Clone)]
 pub struct AddedWorktree {
     pub space: SpaceSelector,
@@ -193,6 +195,7 @@ pub struct AddedWorktree {
     pub issue: Option<shoal_protocol::forge::items::reference::ItemInput>,
     pub claim: shoal_protocol::links::issue::Claim,
     pub options: CreationOptions,
+    pub env: Option<BTreeMap<String, String>>,
 }
 
 /// Create the worktree the recorded `workspace` is still to get, or
