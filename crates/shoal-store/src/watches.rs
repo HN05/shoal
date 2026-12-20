@@ -62,6 +62,35 @@ pub trait Declared: 'static {
     fn affected(before: &State, after: &State, affected: Vec<Affected>) -> Vec<Key>;
 }
 
+/// What depends on a space, as the owner of the dependency finds it, for
+/// a route from another kind's records of that space.
+pub trait SpaceDependents: 'static {
+    type Target: Kind;
+
+    fn dependents(state: &State, space: &SpaceId) -> Vec<Key>;
+}
+
+struct OfSpace<K, D>(std::marker::PhantomData<(K, D)>);
+
+impl<K: Kind, D: SpaceDependents> Route for OfSpace<K, D> {
+    type Source = K;
+    type Target = D::Target;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let mut keys: Vec<Key> = [before, after]
+            .into_iter()
+            .flat_map(|state| {
+                let space = state.get::<K>(key).and_then(K::space);
+                space.map(|space| D::dependents(state, &space))
+            })
+            .flatten()
+            .collect();
+        keys.sort();
+        keys.dedup();
+        keys
+    }
+}
+
 pub struct Interest {
     mapping: Mapping,
     key: Option<Key>,
@@ -76,6 +105,12 @@ impl Interest {
     /// and after the commit.
     pub fn in_any_space<K: Kind>() -> Self {
         Self::all::<BySpace<K>>()
+    }
+
+    /// Every change to a record of `K` reaches what `D` finds depending
+    /// on the record's space, before and after the commit.
+    pub fn space_dependents<K: Kind, D: SpaceDependents>() -> Self {
+        Self::all::<OfSpace<K, D>>()
     }
 
     pub fn all<R: Route>() -> Self {
@@ -105,6 +140,22 @@ impl Interest {
 pub enum Changes {
     Keys(HashSet<(&'static str, Key)>),
     Rebuild,
+}
+
+impl Changes {
+    /// Both sets of changes, as one drain would have returned them.
+    pub fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Keys(mut first), Self::Keys(second)) => {
+                first.extend(second);
+                if first.len() > MAX_PENDING {
+                    return Self::Rebuild;
+                }
+                Self::Keys(first)
+            }
+            _ => Self::Rebuild,
+        }
+    }
 }
 
 #[derive(Default)]

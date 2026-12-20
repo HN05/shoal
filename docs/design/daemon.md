@@ -671,6 +671,14 @@ watches this way, so a new kind that declares its subjects reaches it
 without another interest. A mapping that finds a kind's subjects too
 coarse skips that kind and follows it through a route of its own.
 
+`Interest::space_dependents` routes a record to what depends on its
+space in another subsystem. The owner of that dependency implements
+`SpaceDependents`, a pure function from a state and a space to target
+keys. The owner of the source kind offers the interest, generic over the
+dependents, since only it names its kind. For example, the agent queue
+supplies the restores queued in a space, and the alerts offer the route
+from an alert to them.
+
 The [subscription view](#the-view) keeps its ordered batch stream.
 During migration, loops that still call `Store::watch_changes` wake
 together on writes that change rows, except for the unannounced writes

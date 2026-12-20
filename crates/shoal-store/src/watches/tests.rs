@@ -356,3 +356,57 @@ async fn a_panicking_route_only_forces_its_own_watches_to_rebuild() -> Result<()
     assert_eq!(batches.try_recv()?.changed, [(Notes::NAME, "a".into())]);
     Ok(())
 }
+
+/// The notes whose text names a space.
+struct NotesOfSpace;
+
+impl SpaceDependents for NotesOfSpace {
+    type Target = Notes;
+
+    fn dependents(state: &State, space: &SpaceId) -> Vec<Key> {
+        (state.find::<Notes>(&crate::test_kinds::BY_TEXT, &Key::new(space.as_str())))
+            .map(|note| Key::new(note.id.as_str()))
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_space_s_change_reaches_what_depends_on_it_on_both_sides() -> Result<()> {
+    let (_dir, store) = store().await?;
+    store
+        .write(|tx| {
+            for (id, space) in [("a", "first"), ("b", "second")] {
+                let note = Note {
+                    text: space.to_owned(),
+                    ..Note::new(id)
+                };
+                tx.put(&NoteWriter, note);
+            }
+            Ok(())
+        })
+        .await?;
+    let mut watch = store.watch_records([Interest::space_dependents::<
+        crate::space_records::SpaceKind,
+        NotesOfSpace,
+    >()]);
+
+    store
+        .write(|tx| seeds::bare_space(tx, &"first".into()))
+        .await?;
+    assert_eq!(watch.drain(), Some(notes(&["a"])));
+    store
+        .write(|tx| seeds::forget_space(tx, &"first".into()))
+        .await?;
+    assert_eq!(watch.drain(), Some(notes(&["a"])));
+    store
+        .write(|tx| seeds::bare_space(tx, &"third".into()))
+        .await?;
+    assert_eq!(watch.drain(), None);
+    Ok(())
+}
+
+#[test]
+fn combined_changes_keep_every_key_until_one_side_rebuilds() {
+    assert_eq!(notes(&["a"]).and(notes(&["b"])), notes(&["a", "b"]));
+    assert_eq!(notes(&["a"]).and(Changes::Rebuild), Changes::Rebuild);
+}
