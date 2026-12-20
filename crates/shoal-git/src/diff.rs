@@ -26,7 +26,25 @@ pub async fn between_directories(root: &Path, old: &str, new: &str) -> Result<St
     }
 }
 
-pub async fn fork_point(repo: &Path, rev: &str) -> Result<CommitId> {
+/// The newest commit of `reference` that HEAD builds on. Git reads the
+/// fork point from the reflog of `reference`, so it survives a rewrite of
+/// `reference` but misses newer commits the reflog lacks, where the merge
+/// base is newer.
+pub async fn branch_start(repo: &Path, reference: &str) -> Result<CommitId> {
+    let fork_point = fork_point(repo, reference).await.ok();
+    let merge_base = merge_base(repo, reference).await;
+    match (fork_point, merge_base) {
+        (Some(fork_point), Ok(merge_base)) => {
+            let (older, newer) = (fork_point.as_str(), merge_base.as_str());
+            let stale = crate::is_ancestor(repo, older, newer, crate::command).await?;
+            Ok(if stale { merge_base } else { fork_point })
+        }
+        (Some(fork_point), Err(_)) => Ok(fork_point),
+        (None, merge_base) => merge_base,
+    }
+}
+
+async fn fork_point(repo: &Path, rev: &str) -> Result<CommitId> {
     Ok(run(repo, &["merge-base", "--fork-point", rev, "HEAD"])
         .await?
         .trim()

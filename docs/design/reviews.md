@@ -164,7 +164,9 @@ merge's changes.
 ### One request writes a review of each commit
 
 A request records a pending review of each commit it sends, in the series'
-order, and the first names the series. The reviewer reads the whole series for
+order, and the first names the series. The series holds the branch's own
+commits: those since where [`shoal diff`](../reference/branches.md#diff)
+starts, so commits the base branch already holds never reach the reviewer. The reviewer reads the whole series for
 context, from its workspace at the series' last commit, then writes the
 reviews in order: its findings go to the oldest pending one, and its submit
 finishes that one. So a finding anchors to the commit it is about, and the

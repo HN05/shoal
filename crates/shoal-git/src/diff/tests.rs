@@ -1,7 +1,7 @@
 use shoal_protocol::diffs::DiffDisplay;
 
 use super::shown_elsewhere;
-use crate::test_support::{git, repository};
+use crate::test_support::{git, git_with_identity, repository};
 
 async fn shown(repo: &std::path::Path, patch: bool) -> String {
     let display = DiffDisplay {
@@ -50,4 +50,45 @@ async fn directories_diff_by_their_files() {
         .await
         .unwrap();
     assert_eq!(same, "");
+}
+
+fn commit_empty(repo: &std::path::Path, subject: &str) -> String {
+    git_with_identity(repo, &["commit", "--allow-empty", "-m", subject]);
+    git(repo, &["rev-parse", "HEAD"]).trim().to_owned()
+}
+
+fn fork_point(repo: &std::path::Path) -> String {
+    git(repo, &["merge-base", "--fork-point", "main", "HEAD"])
+        .trim()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_branch_starts_at_the_merge_base_when_the_reflog_is_stale() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let logged = commit_empty(&repo, "logged");
+    let unlogged = commit_empty(&repo, "unlogged");
+    git(&repo, &["reflog", "delete", "main@{0}"]);
+    git(&repo, &["switch", "-c", "topic"]);
+    commit_empty(&repo, "topic");
+    assert_eq!(fork_point(&repo), logged);
+    let start = super::branch_start(&repo, "main").await.unwrap();
+    assert_eq!(start.as_str(), unlogged);
+}
+
+#[tokio::test]
+async fn a_branch_starts_at_the_fork_point_after_its_base_is_rewritten() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let kept = commit_empty(&repo, "kept");
+    let forked = commit_empty(&repo, "forked");
+    git(&repo, &["switch", "-c", "topic"]);
+    commit_empty(&repo, "topic");
+    git(&repo, &["switch", "main"]);
+    git(&repo, &["reset", "--hard", &kept]);
+    commit_empty(&repo, "rewritten");
+    git(&repo, &["switch", "topic"]);
+    let start = super::branch_start(&repo, "main").await.unwrap();
+    assert_eq!(start.as_str(), forked);
 }

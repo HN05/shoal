@@ -317,8 +317,10 @@ follow Git.
 
 The diff starts at the fork point of the base branch recorded when the
 workspace was made. Shoal finds the fork point from the base branch's reflog,
-and falls back to the merge base. Commits added to the base later stay out,
-even after a rebase. A workspace made at a commit compares with its merge base
+which still finds it after the base branch is rewritten. Where the merge base
+is newer, such as when the reflog lacks the base's newer commits, the diff
+starts at the merge base. Commits added to the base later stay out, even after
+a rebase. A workspace made at a commit compares with its merge base
 with that commit. A missing or unrelated base is an error.
 
 A scoped caller diffs any workspace it [reads](../design/permissions.md#reaching-any-space). It runs
