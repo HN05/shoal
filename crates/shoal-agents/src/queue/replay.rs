@@ -73,6 +73,24 @@ pub struct Cpu {
     pub agent_millicores: u32,
 }
 
+impl Cpu {
+    /// The cores a running agent loads the CPU with unless the replay is
+    /// told otherwise: a coding agent's own process, whose builds and tests
+    /// run as commands of their own.
+    pub const DEFAULT_AGENT_CORES: f64 = 0.25;
+
+    /// The CPU of `cores`, each running agent loading `agent_cores` of
+    /// them; none without a core, or where `agent_cores` lies outside
+    /// none to all of them.
+    pub fn new(cores: u32, agent_cores: f64) -> Option<Self> {
+        let valid = cores > 0 && (0.0..=f64::from(cores)).contains(&agent_cores);
+        valid.then(|| Self {
+            cores,
+            agent_millicores: (agent_cores * 1000.0).round() as u32,
+        })
+    }
+}
+
 /// What memory outside Shoal's work did on the machine.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Outside {

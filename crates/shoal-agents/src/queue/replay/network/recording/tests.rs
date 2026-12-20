@@ -88,6 +88,7 @@ fn machine(name: &str, recorded: Recorded) -> MachineRecorded {
             work: 32 * GIB,
             critical: 32 * GIB,
         },
+        cpu: CPU,
         recorded,
         origins: HashMap::from([(format!("{name}-app").into(), ORIGIN.to_owned())]),
     }

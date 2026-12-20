@@ -10,7 +10,7 @@ use shoal_protocol::{placement::snapshot::SeedDelay, time::UnixTime};
 
 use super::{Network, NetworkMachine, PooledArrival, seeds};
 use crate::queue::replay::{
-    Arrival, Memory,
+    Arrival, Cpu, Memory,
     recording::{self, LeftOut, Recorded},
     seeds::SeedRun,
 };
@@ -22,6 +22,7 @@ pub struct MachineRecorded {
     pub name: String,
     pub always_on: bool,
     pub memory: Memory,
+    pub cpu: Cpu,
     pub recorded: Recorded,
     /// The origin of each of its repositories.
     pub origins: HashMap<RepositoryId, String>,
@@ -65,7 +66,7 @@ fn split(
     let runs_jobs = job_origins(&machine);
     let origins = machine.origins;
     let (mut recording, left_out) =
-        recording::recording_at(machine.recorded, machine.memory, start);
+        recording::recording_at(machine.recorded, machine.memory, machine.cpu, start);
     let (claimed, own): (Vec<_>, Vec<_>) =
         (recording.arrivals.into_iter()).partition(|arrival| claimed(arrival, &origins));
     recording.arrivals = own;

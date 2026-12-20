@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use shoal_agents::queue::replay::{
-    self, Estimates, Memory,
+    self, Cpu, Estimates, Memory,
     network::{self, Comparison, recording::MachineRecorded},
     recording::{self, LeftOut, WithoutWaits},
 };
@@ -33,6 +33,7 @@ struct Options {
 struct MachineOption {
     name: String,
     memory: Memory,
+    cpu: Cpu,
     store: PathBuf,
     always_on: bool,
 }
@@ -74,6 +75,7 @@ fn main() -> Result<()> {
             name: machine.name.clone(),
             always_on: machine.always_on,
             memory: machine.memory,
+            cpu: machine.cpu,
             recorded,
             origins: origins(db.state()),
         });
@@ -129,14 +131,16 @@ fn text(printed: &Printed) -> String {
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut machines = Vec::new();
     let mut intermittent = Vec::new();
+    let mut agent_cores = Cpu::DEFAULT_AGENT_CORES;
     let mut estimates = Estimates::Calibrated;
     let mut hours = 24;
     let mut json = false;
     while let Some(arg) = args.next() {
         let mut value = || args.next().with_context(|| format!("{arg} takes a value"));
         match arg.as_str() {
-            "--machine" => machines.push(machine(&value()?)?),
+            "--machine" => machines.push(value()?),
             "--intermittent" => intermittent.push(value()?),
+            "--agent-cores" => agent_cores = value()?.parse::<f64>()?,
             "--estimates" => {
                 estimates = match value()?.as_str() {
                     "recorded" => Estimates::Recorded,
@@ -150,8 +154,11 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
         }
     }
     if machines.is_empty() {
-        bail!("--machine NAME:GIB:STORE names each machine to replay");
+        bail!("--machine NAME:GIB:CORES:STORE names each machine to replay");
     }
+    let mut machines = (machines.iter())
+        .map(|value| machine(value, agent_cores))
+        .collect::<Result<Vec<_>>>()?;
     for name in &intermittent {
         let machine = (machines.iter_mut()).find(|machine| machine.name == *name);
         machine
@@ -166,12 +173,15 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     })
 }
 
-/// The machine `NAME:GIB:STORE` names: its name, the memory its work may
-/// use, which is critical past that, and its copy of the store.
-fn machine(value: &str) -> Result<MachineOption> {
-    let mut parts = value.splitn(3, ':');
-    let (Some(name), Some(gib), Some(store)) = (parts.next(), parts.next(), parts.next()) else {
-        bail!("--machine takes NAME:GIB:STORE, not {value}");
+/// The machine `NAME:GIB:CORES:STORE` names: its name, the memory its work
+/// may use, which is critical past that, its cores, each running agent
+/// loading `agent_cores` of them, and its copy of the store.
+fn machine(value: &str, agent_cores: f64) -> Result<MachineOption> {
+    let mut parts = value.splitn(4, ':');
+    let (Some(name), Some(gib), Some(cores), Some(store)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        bail!("--machine takes NAME:GIB:CORES:STORE, not {value}");
     };
     let work = gib.parse::<u64>()? << 30;
     Ok(MachineOption {
@@ -180,6 +190,9 @@ fn machine(value: &str) -> Result<MachineOption> {
             work,
             critical: work,
         },
+        cpu: Cpu::new(cores.parse()?, agent_cores).with_context(|| {
+            format!("{name} needs a core, and --agent-cores between 0 and its {cores} cores")
+        })?,
         store: PathBuf::from(store),
         always_on: true,
     })

@@ -4,13 +4,13 @@ their pooled starts and CI jobs under each placement policy, and print how
 long that work waited and ran under each.
 
 Give each machine its name, the memory below its warning threshold its work
-may use, and its store or a copy of it. Copy another machine's store here
-first. The stores must have the shape this checkout reads:
+may use, its cores, and its store or a copy of it. Copy another machine's
+store here first. The stores must have the shape this checkout reads:
 
-  python3 scripts/replay_network.py --machine laptop 24 ~/.local/state/shoal/state.db \\
-      --machine server 96 server-state.db
-  python3 scripts/replay_network.py --machine laptop 24 laptop.db --machine mac 48 mac.db \\
-      --intermittent laptop --hours 72 --json"""
+  python3 scripts/replay_network.py --machine laptop 24 8 ~/.local/state/shoal/state.db \\
+      --machine server 96 32 server-state.db
+  python3 scripts/replay_network.py --machine laptop 24 8 laptop.db --machine mac 48 12 mac.db \\
+      --intermittent laptop --agent-cores 0.5 --hours 72 --json"""
 import argparse
 import subprocess
 import sys
@@ -26,10 +26,12 @@ COPIES = ROOT / "target" / "replay" / "network"
 def replay_command(copies, options):
     command = ["cargo", "run", "--quiet", "--release", "-p", "shoal-agents",
                "--example", "replay_network", "--"]
-    for (name, gib, _), copy in zip(options.machine, copies):
-        command += ["--machine", f"{name}:{gib}:{copy}"]
+    for (name, gib, cores, _), copy in zip(options.machine, copies):
+        command += ["--machine", f"{name}:{gib}:{cores}:{copy}"]
     for name in options.intermittent:
         command += ["--intermittent", name]
+    if options.agent_cores is not None:
+        command += ["--agent-cores", str(options.agent_cores)]
     command += ["--estimates", options.estimates, "--hours", str(options.hours)]
     if options.json:
         command.append("--json")
@@ -38,18 +40,22 @@ def replay_command(copies, options):
 
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--machine", nargs=3, action="append", required=True,
-                        metavar=("NAME", "GIB", "STORE"),
-                        help="a machine: its name, the memory its work may use, and its state.db")
+    parser.add_argument("--machine", nargs=4, action="append", required=True,
+                        metavar=("NAME", "GIB", "CORES", "STORE"),
+                        help="a machine: its name, the memory its work may use, its cores "
+                             "and its state.db")
     parser.add_argument("--intermittent", action="append", default=[], metavar="NAME",
                         help="a machine that is not always on")
+    parser.add_argument("--agent-cores", type=float,
+                        help="the cores each running agent loads its machine's CPU with, "
+                             "the replay's estimate by default")
     parser.add_argument("--estimates", choices=["calibrated", "recorded"], default="calibrated",
                         help="the estimates work counts at")
     parser.add_argument("--hours", type=int, default=24,
                         help="how far before the latest recorded start to replay from")
     parser.add_argument("--json", action="store_true", help="print JSON")
     options = parser.parse_args(argv)
-    names = [name for name, _, _ in options.machine]
+    names = [name for name, _, _, _ in options.machine]
     if len(set(names)) != len(names):
         parser.error("each --machine needs a name of its own")
     if any(":" in name for name in names):
@@ -69,7 +75,7 @@ def main(argv):
     COPIES.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=COPIES) as directory:
         copies = copy_paths(options, Path(directory))
-        for (_, _, store), copy in zip(options.machine, copies):
+        for (_, _, _, store), copy in zip(options.machine, copies):
             copy_store(store, copy)
         return subprocess.run(replay_command(copies, options), cwd=ROOT, check=False).returncode
 

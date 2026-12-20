@@ -49,6 +49,43 @@ impl CpuCurve {
         }
     }
 
+    /// A run that used `millicores` at each `step` in turn.
+    #[cfg(test)]
+    pub(crate) fn of_steps(step: Duration, millicores: Vec<u32>) -> Self {
+        let mean = millicores.iter().sum::<u32>() / millicores.len().max(1) as u32;
+        Self {
+            step,
+            millicores,
+            mean,
+        }
+    }
+
+    /// The curve of a run that ends as its recorded run of `recorded` did,
+    /// but takes `runs_for`: a shorter run skips the curve's start, and a
+    /// longer one begins with its first step for the time it adds.
+    pub(super) fn ending_alike(&self, recorded: Duration, runs_for: Duration) -> Self {
+        let steps = |difference: Duration| {
+            let steps = difference.as_millis() / self.step.as_millis();
+            usize::try_from(steps).unwrap_or(usize::MAX)
+        };
+        let millicores = match runs_for < recorded {
+            true => {
+                let skipped = steps(recorded - runs_for).min(self.millicores.len());
+                self.millicores[skipped..].to_vec()
+            }
+            false => match self.millicores.first() {
+                Some(&first) => std::iter::repeat_n(first, steps(runs_for - recorded))
+                    .chain(self.millicores.iter().copied())
+                    .collect(),
+                None => Vec::new(),
+            },
+        };
+        Self {
+            millicores,
+            ..self.clone()
+        }
+    }
+
     /// The millicores it used `progress` into its recorded run, its mean
     /// past the curve's end.
     pub fn at(&self, progress: Duration) -> u32 {

@@ -516,9 +516,11 @@ impl Machine {
             .count()
             + self.ahead.len();
         let without_curve = match self.cores {
-            Some(_) => (self.work.iter().map(|work| &work.arrival))
+            Some(_) => (self.work.iter())
+                .filter(|work| !work.pooled)
+                .map(|work| &work.arrival)
                 .chain(&self.ahead)
-                .filter(|arrival| !arrival.pooled && arrival.without_curve())
+                .filter(|arrival| arrival.without_curve())
                 .count(),
             None => 0,
         };

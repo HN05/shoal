@@ -84,7 +84,9 @@ impl Machine {
     }
 
     /// Record that the hub granted this machine the pooled task `id`, which
-    /// runs for `runs_for` once it starts, none until the replay ends.
+    /// runs for `runs_for` once it starts, none until the replay ends. Its
+    /// curve ends where its recorded run's did, since a seed of another
+    /// delay changes only the rebuild at its start.
     pub(in crate::queue::replay) fn grant(
         &mut self,
         id: &QueueEntryId,
@@ -92,7 +94,13 @@ impl Machine {
     ) {
         if let Some(work) = self.find(id) {
             work.claim = Some(Claim::Won);
-            work.arrival.runs_for = runs_for;
+            let arrival = &mut work.arrival;
+            if let (Some(cpu), Some(recorded), Some(runs_for)) =
+                (&arrival.cpu, arrival.runs_for, runs_for)
+            {
+                arrival.cpu = Some(cpu.ending_alike(recorded, runs_for));
+            }
+            arrival.runs_for = runs_for;
         }
     }
 

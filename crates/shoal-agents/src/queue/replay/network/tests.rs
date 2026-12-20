@@ -1,5 +1,5 @@
 use super::*;
-use crate::queue::replay::{Memory, Outside, RunOf};
+use crate::queue::replay::{Cpu, CpuCurve, Memory, Outside, RunOf};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_protocol::{priority::Priority, rank::Tier};
 
@@ -14,8 +14,9 @@ fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
 }
 
-/// A machine named `name` whose work may use `gib` GiB, with the repository
-/// `app` and its CI jobs, whose seed builds ran as `seed_runs`.
+/// A machine named `name` whose work may use `gib` GiB on 16 cores, with
+/// the repository `app` and its CI jobs, whose seed builds ran as
+/// `seed_runs`.
 fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
     let repository = RepositoryId::from(format!("{name}-app"));
     NetworkMachine {
@@ -26,7 +27,7 @@ fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
                 work: gib * GIB,
                 critical: gib * GIB,
             },
-            cpu: None,
+            cpu: Cpu::new(16, Cpu::DEFAULT_AGENT_CORES),
             arrivals: Vec::new(),
             history: HashMap::new(),
             outside: Outside::default(),
@@ -101,6 +102,50 @@ fn the_seed_delay_stage_sends_a_job_to_the_warm_seed_which_it_finishes_sooner_fr
     let behind = |report: &NetworkReport| report.jobs.seed_delays.map(|delays| delays.max);
     assert_eq!(behind(balanced), Some(0), "{text}");
     assert_eq!(behind(blind), Some(minutes(20).as_secs()), "{text}");
+}
+
+#[test]
+fn a_pooled_job_keeps_its_curve_and_slows_on_the_granted_machine_s_cores() {
+    let mut job = pooled(WaitKind::Job, 0, Some(minutes(10)));
+    job.arrival.cpu = Some(CpuCurve::steady(4000));
+    let mut network = warm_small_and_stale_large(vec![job]);
+    network.machines[0].recording.cpu = Cpu::new(2, Cpu::DEFAULT_AGENT_CORES);
+
+    let comparison = compare(&network, Duration::from_secs(3600), Estimates::Recorded);
+
+    let balanced = &comparison.policies[&Policy::Balanced];
+    let blind = &comparison.policies[&Policy::WithoutSeedDelay];
+    let text = comparison.render();
+    assert_eq!(balanced.machines["small"].pooled, 1, "{text}");
+    assert_eq!(blind.machines["large"].pooled, 1, "{text}");
+    let ran = |report: &NetworkReport| report.jobs.runs.map(|runs| runs.max);
+    assert_eq!(ran(balanced), Some(minutes(20).as_secs()), "{text}");
+    assert_eq!(ran(blind), Some(minutes(30).as_secs()), "{text}");
+}
+
+#[test]
+fn a_job_granted_a_current_seed_skips_the_rebuild_its_curve_starts_with() {
+    let mut job = pooled(WaitKind::Job, 0, Some(minutes(30)));
+    job.from_current_seed = Some(minutes(10));
+    let rebuild = std::iter::repeat_n(8000, 20);
+    let tests = std::iter::repeat_n(1000, 10);
+    job.arrival.cpu = Some(CpuCurve::of_steps(
+        minutes(1),
+        rebuild.chain(tests).collect(),
+    ));
+    let mut network = warm_small_and_stale_large(vec![job]);
+    network.machines[0].recording.cpu = Cpu { cores: 2, ..CORES };
+
+    let report = replay(
+        &network,
+        Policy::Balanced,
+        Duration::from_secs(3600),
+        Estimates::Recorded,
+    );
+
+    assert_eq!(report.machines["small"].pooled, 1, "{report:?}");
+    let ran = report.jobs.runs.map(|runs| runs.max);
+    assert_eq!(ran, Some(minutes(10).as_secs()), "{report:?}");
 }
 
 #[test]

@@ -38,3 +38,18 @@ fn a_curve_that_read_no_cpu_gives_none() {
     assert_eq!(CpuCurve::of(&curve(&[None, None])), None);
     assert_eq!(CpuCurve::of(&shoal_curves::Curve::default()), None);
 }
+
+#[test]
+fn a_shorter_run_skips_its_curve_s_start_and_a_longer_one_repeats_its_first_step() {
+    let step = Duration::from_secs(60);
+    let cpu = CpuCurve::of_steps(step, vec![8000, 8000, 1000]);
+    let steps = |cpu: &CpuCurve, count: u32| -> Vec<u32> {
+        (0..count).map(|index| cpu.at(step * index)).collect()
+    };
+
+    let shorter = cpu.ending_alike(step * 3, step);
+    let longer = cpu.ending_alike(step * 3, step * 4);
+
+    assert_eq!(steps(&shorter, 1), [1000]);
+    assert_eq!(steps(&longer, 4), [8000, 8000, 8000, 1000]);
+}

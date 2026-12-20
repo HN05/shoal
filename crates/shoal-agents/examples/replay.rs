@@ -11,11 +11,6 @@ use shoal_agents::queue::replay::{self, Cpu, Estimates, Memory, Report, Waits, r
 /// The schemas whose records the recording reads.
 const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agents::SCHEMA];
 
-/// The cores a running agent loads the CPU with unless `--agent-cores`
-/// says otherwise: a coding agent's own process, whose builds and tests
-/// run as commands of their own.
-const DEFAULT_AGENT_CORES: f64 = 0.25;
-
 /// What the command line asks for.
 struct Options {
     store: PathBuf,
@@ -91,7 +86,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut memory = None;
     let mut critical = None;
     let mut cores = None;
-    let mut agent_cores = DEFAULT_AGENT_CORES;
+    let mut agent_cores = Cpu::DEFAULT_AGENT_CORES;
     let mut estimates = Estimates::Calibrated;
     let mut hours = 24;
     let mut json = false;
@@ -117,19 +112,15 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     }
     let work = memory.context("--memory-gib gives the memory the machine's work may use")?;
     let cores = cores.context("--cores gives the machine's cores")?;
-    if cores == 0 || !(0.0..=f64::from(cores)).contains(&agent_cores) {
-        bail!("--cores is at least 1, and --agent-cores between 0 and --cores");
-    }
+    let cpu = Cpu::new(cores, agent_cores)
+        .context("--cores is at least 1, and --agent-cores between 0 and --cores")?;
     Ok(Options {
         store: store.context("--store names the copy of the store")?,
         memory: Memory {
             work,
             critical: critical.unwrap_or(work),
         },
-        cpu: Cpu {
-            cores,
-            agent_millicores: (agent_cores * 1000.0).round() as u32,
-        },
+        cpu,
         estimates,
         window: Duration::from_secs(hours * 3600),
         json,

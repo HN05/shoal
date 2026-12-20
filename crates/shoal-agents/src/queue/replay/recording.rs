@@ -226,28 +226,28 @@ pub(in crate::queue::replay) fn run_start(run: &RecordedRun) -> UnixTime {
 /// The recording of the work `recorded` holds, on a machine of `memory`
 /// and `cpu`, and the waits it leaves out.
 pub fn recording(recorded: Recorded, memory: Memory, cpu: Cpu) -> (Recording, LeftOut) {
-    let (recording, left_out) = recording_from(recorded, memory, None);
-    let recording = Recording {
-        cpu: Some(cpu),
-        ..recording
-    };
-    (recording, left_out)
+    recording_from(recorded, (memory, cpu), None)
 }
 
 /// The recording of the work `recorded` holds, on a machine of `memory`
-/// whose replay begins at `start` with the other machines of a network,
-/// and the waits it leaves out. Its work runs for its recorded durations.
-pub fn recording_at(recorded: Recorded, memory: Memory, start: UnixTime) -> (Recording, LeftOut) {
-    recording_from(recorded, memory, Some(start))
-}
-
-/// The recording of `recorded` on a machine of `memory`, whose runs and
-/// memory outside Shoal that came before `start` tell what the replay
-/// knows as it begins. Without `start`, the runs split at the first wait
-/// and the memory outside at the first arrival the recording keeps.
-fn recording_from(
+/// and `cpu` whose replay begins at `start` with the other machines of a
+/// network, and the waits it leaves out.
+pub fn recording_at(
     recorded: Recorded,
     memory: Memory,
+    cpu: Cpu,
+    start: UnixTime,
+) -> (Recording, LeftOut) {
+    recording_from(recorded, (memory, cpu), Some(start))
+}
+
+/// The recording of `recorded` on a machine of `memory` and `cpu`, whose
+/// runs and memory outside Shoal that came before `start` tell what the
+/// replay knows as it begins. Without `start`, the runs split at the first
+/// wait and the memory outside at the first arrival the recording keeps.
+fn recording_from(
+    recorded: Recorded,
+    (memory, cpu): (Memory, Cpu),
     start: Option<UnixTime>,
 ) -> (Recording, LeftOut) {
     let Recorded {
@@ -321,7 +321,7 @@ fn recording_from(
     let arrived = start.or_else(|| arrivals.iter().map(|arrival| arrival.at).min());
     let recording = Recording {
         memory,
-        cpu: None,
+        cpu: Some(cpu),
         outside: outside(origins, arrived),
         arrivals,
         history: histories(before),

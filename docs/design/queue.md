@@ -2193,9 +2193,9 @@ machine's store. It prints the pooled work's waits and runs under `balanced`
 and under `balanced` with no seed delays, beside each machine's own work.
 
 Each machine replays its own work as a replay of one machine does, from the
-earliest wait of any machine, but without [a CPU](#cpu): its work runs for its
-recorded durations. Only the runs and memory readings before that
-moment tell each machine's estimates and margin. Every CI job counts as
+earliest wait of any machine, on the memory and cores the replay gives it and
+the same [CPU](#cpu) estimate for each agent. Only the runs and memory
+readings before that moment tell each machine's estimates and margin. Every CI job counts as
 pooled, since a machine of a network reports its jobs to the pool. A start
 counts as pooled where its wait records that its machine claimed it from the
 pool. Pooled work arrives when its claimer queued it, since no store records
@@ -2223,8 +2223,15 @@ during the replay.
 A CI job runs as long as its recorded run took, less the seed delay of the
 machine that ran it as it started there, plus that of the machine the replay
 grants it to. A job rebuilds what a seed behind leaves out, which is the
-cost the bid window weighs. A start's agent runs as long wherever it starts,
-so its seed delay shows only in the report.
+cost the bid window weighs. The job keeps its curve, and loads the cores of
+the machine the replay grants it to, which slow it as they slow that
+machine's own runs. Its curve ends where its recorded run's did, since the
+seed changes only the rebuild at its start: a job that runs shorter skips
+the curve's start, and one that runs longer begins with the curve's first
+step for the time it adds. The hub's placement reads no CPU, so a machine's cores steer a job
+away only through its admission, which bids for no job beside running ones
+while its CPU is busy. A start's agent runs as long wherever it starts, so
+its seed delay shows only in the report.
 
 The report gives the pooled starts' and jobs' waits from arrival to start
 under each policy, how long each job took from its start until it ran whole,

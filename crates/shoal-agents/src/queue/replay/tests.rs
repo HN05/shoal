@@ -651,6 +651,18 @@ fn a_job_beside_a_running_job_waits_while_the_simulated_cpu_is_busy() {
 }
 
 #[test]
+fn a_cpu_needs_a_core_and_an_agent_estimate_within_its_cores() {
+    let cpu = Cpu {
+        cores: 4,
+        agent_millicores: 500,
+    };
+    assert_eq!(Cpu::new(4, 0.5), Some(cpu));
+    assert_eq!(Cpu::new(0, 0.0), None);
+    assert_eq!(Cpu::new(2, 2.5), None);
+    assert_eq!(Cpu::new(2, -0.5), None);
+}
+
+#[test]
 fn recorded_waits_count_by_the_tier_their_rank_rose_from() {
     let wait = |entry: &str, base: Tier, queued: i64, holds: Vec<Hold>| QueueWait {
         entry: entry.to_owned().into(),
