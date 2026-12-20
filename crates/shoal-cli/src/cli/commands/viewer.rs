@@ -2,7 +2,8 @@
 //! machine shows the session or demo on a terminal of its own, which
 //! `shoal-client`'s follower follows across dropped links. This one shows it
 //! in raw mode, sending every key and each new size, so the host's own detach
-//! key detaches. Ctrl-C stops it while the link is down, and after an update
+//! key detaches. It sends a pasted image as a file attached to the viewed
+//! space. Ctrl-C stops it while the link is down, and after an update
 //! the installed release takes it up.
 use std::{
     ffi::OsString,
@@ -33,9 +34,11 @@ use crate::{
 };
 
 mod display;
+mod pasting;
 mod terminal;
 
 use display::Shown;
+use pasting::{Paster, Typing};
 use terminal::RawTerminal;
 
 pub(in crate::cli::commands) async fn session(
@@ -177,6 +180,8 @@ async fn keep_attached(
     let mut keys = typed_keys();
     let mut resizes = signal(SignalKind::window_change()).context("watch the terminal's size")?;
     let mut shown = Shown::new(&ctx.paths.state, &followed, machine);
+    let paster = Paster::new(ctx, &followed);
+    let mut typing = Typing::new(ctx, &paster);
     let Follower { mut events, input } =
         following::follow(&ctx.paths, followed, machine.to_owned(), again);
     loop {
@@ -185,7 +190,17 @@ async fn keep_attached(
                 Some(ended) => return Ok(ended),
                 None => continue,
             },
-            typed = keys.recv() => shown.typed(typed)?,
+            typed = keys.recv() => match shown.typed(typed)? {
+                ToSession::Keys(keys) => {
+                    typing.typed(keys);
+                    continue;
+                }
+                frame => frame,
+            },
+            frame = typing.next(), if typing.waits() => match frame {
+                Some(frame) => frame,
+                None => continue,
+            },
             _ = resizes.recv() => match terminal_size() {
                 Some(size) => ToSession::Resize(size),
                 None => continue,

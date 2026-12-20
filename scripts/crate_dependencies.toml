@@ -84,11 +84,11 @@ dependencies = [
     "shoal-refs",
     "shoal-rpc",
     "shoal-selectors",
+    "shoal-subprocess",
     "shoal-terminal",
     "shoal-text",
     "shoal-workers",
 ]
-dev-dependencies = ["shoal-subprocess"]
 
 [shoal-bindings]
 dependencies = ["shoal-rpc", "shoal-selectors"]

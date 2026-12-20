@@ -64,6 +64,11 @@ pub(super) fn lost_notice(machine: &str, running: &str) {
     .ok();
 }
 
+/// Show `text` on a line of its own, over what the session shows.
+pub(super) fn notice(text: &str) {
+    show_bytes(format!("\r\nshoal: {text}\r\n").as_bytes()).ok();
+}
+
 pub(super) fn show_bytes(bytes: &[u8]) -> Result<()> {
     let mut stdout = std::io::stdout().lock();
     stdout.write_all(bytes)?;
