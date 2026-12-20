@@ -423,6 +423,53 @@ machine's spaces stay in it, with when the hub last heard from the machine.
 Repositories match across machines by their origin, since each machine's
 repository IDs are its own.
 
+### Space reports
+
+A machine watches [committed records](daemon.md#announced-changes) before
+it reads its spaces for the first report on a link, which carries every
+summary. Later reports carry only the summaries that changed and the spaces
+removed. The machine keeps the summaries it sent and derives again only
+those a change affects, so a change costs work in proportion to its effects
+rather than to the number of spaces.
+
+- One watch follows every kind through the subjects it declares for
+  [subscriptions](daemon.md#the-view). The daemon maps them to spaces: a
+  space's own records, the workspaces of a repository, the spaces of a
+  worktree, every party of a thread and the space that made an approval
+  request. A repository's record also notes when it was last used, which
+  each new workspace writes and no summary reads, so that change alone
+  reaches no space. The daemon then reads each
+  affected space's facts on its own, such as its listing, threads, pending
+  requests, saved work, agent and unfinished branch. Each read still takes
+  the machine's executions, agent queue and saved agents whole, which grow
+  with its agents and queue rather than with its spaces.
+- The machine indexes the summaries it sent by what they read of each other.
+  A change to a space's parent, name, mode, state, agent, turn, permissions
+  or chat modes derives the spaces below it again, since their permissions,
+  modes, coordinator and states read it. A rename derives again the
+  summaries that name the space, and a change to an unfinished branch those
+  whose stack holds it.
+- Holds and registrations have watches of their own, so a change to one
+  reads nothing else. Of the spaces themselves, the holds follow only
+  which exist and their numbers. A changed registration derives the spaces
+  of its repository again. Measured capacity reports on its own signal.
+- Agents and commands the daemon tracks in memory change without a commit.
+  On the daemon's agent signal, and on the agent queue's signal as a command
+  starts or stops waiting, the machine compares the spaces those cover with
+  the last pass and derives the spaces that joined or left. A config
+  reload and a change of the machine's availability or name derive every
+  summary.
+- A watch overflow, and a pass every five minutes, read every input again.
+  The five-minute pass picks up what no commit or signal announces, such as a
+  changed origin or an expired record, and reports even without changes, so
+  the hub's answer reaches the machine.
+
+Changes within half a second share one report. A wait that needs a report,
+such as one for the hub to list a new space, asks for one at once, and that
+report includes every write committed before the request. Changes made while
+a report is sent stay pending for the next. A failed report starts over on
+the link with every summary.
+
 ### One machine per space
 
 The directory lists a space ID under the first machine that reported it.

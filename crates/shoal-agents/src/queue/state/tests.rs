@@ -380,3 +380,22 @@ fn a_granted_job_s_admission_waits_for_its_claim_to_take_it() {
     assert_eq!(queue.take_admitted_job(&entry), Some(admitted));
     assert_eq!(queue.take_admitted_job(&entry), None);
 }
+
+#[test]
+fn a_command_signals_as_it_starts_and_stops_waiting() {
+    let queue = AgentQueue::default();
+    let mut commands = queue.watch_waiting_commands();
+    let waiting = waiting_command(&queue, GIB);
+    assert!(commands.has_changed().unwrap());
+    assert_eq!(queue.waiting_command_spaces(), ["space".into()].into());
+    commands.borrow_and_update();
+    waiting.admit_now();
+    assert!(commands.has_changed().unwrap());
+    assert!(queue.waiting_command_spaces().is_empty());
+    commands.borrow_and_update();
+    let cancelled = waiting_command(&queue, GIB);
+    commands.borrow_and_update();
+    drop(cancelled);
+    assert!(commands.has_changed().unwrap());
+    assert!(queue.waiting_command_spaces().is_empty());
+}

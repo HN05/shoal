@@ -104,6 +104,9 @@ pub enum Receiver {
 #[interface]
 pub trait Signals: Send + Sync {
     fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64>;
+
+    /// Changes each time a command may start or stop waiting to run.
+    fn watch_waiting_commands(&self) -> tokio::sync::watch::Receiver<u64>;
 }
 
 #[interface]
@@ -493,6 +496,10 @@ pub trait SpaceRecords: Send + Sync {
     fn reserved_numbers(&self, db: &Read<'_>) -> Result<Vec<SpaceNumber>>;
 
     fn kept_removed(&self, db: &Read<'_>) -> Result<KeptRemoved>;
+
+    /// What [`Self::reserved_numbers`], [`Self::kept_removed`] and
+    /// [`Self::space_ids`] read.
+    fn hold_interests(&self) -> Vec<Interest>;
 
     fn space_ids(&self, state: &State) -> HashSet<SpaceId>;
 

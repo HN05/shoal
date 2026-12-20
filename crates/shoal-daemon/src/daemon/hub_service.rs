@@ -1,7 +1,11 @@
 //! What the hub needs of the rest of the daemon, which [`Manager`] gives
 //! it.
 use shoal_daemon_base::callers::reach::{Need, Question, Reach};
-use shoal_store::{Read, State, Write};
+use shoal_store::{
+    Key, Read, State, Write,
+    space_records::SpaceKind,
+    watches::{Interest, Route},
+};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -184,6 +188,10 @@ impl Spaces for Manager {
 impl Signals for Manager {
     fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
         self.signals.watch_agents()
+    }
+
+    fn watch_waiting_commands(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.agents.agent_queue().watch_waiting_commands()
     }
 }
 
@@ -613,6 +621,23 @@ impl Records for HubRecords {
     }
 }
 
+/// The spaces that come, go or change their number, which is all the holds
+/// read of a space.
+enum HeldSpaces {}
+
+impl Route for HeldSpaces {
+    type Source = SpaceKind;
+    type Target = SpaceKind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        let number = |state: &State| state.get::<SpaceKind>(key).map(|space| space.number);
+        (number(before) != number(after))
+            .then(|| key.clone())
+            .into_iter()
+            .collect()
+    }
+}
+
 impl SpaceRecords for HubRecords {
     fn parent_id(&self, state: &State, id: &SpaceId) -> Result<SpaceId> {
         shoal_store::parent_records::parent_id(state, id)
@@ -645,6 +670,18 @@ impl SpaceRecords for HubRecords {
             records: shoal_spaces::restore::kept_record_ids(db.state()),
             files: workspace_files::kept_ids(db.state()),
         })
+    }
+
+    fn hold_interests(&self) -> Vec<Interest> {
+        use shoal_store::{number_holds, removed_spaces, space_files};
+        vec![
+            Interest::all::<HeldSpaces>(),
+            Interest::all::<number_holds::NumberHoldKind>(),
+            Interest::all::<removed_spaces::RemovedSpaceKind>(),
+            Interest::all::<removed_spaces::CompletedRemovalKind>(),
+            Interest::all::<shoal_spaces::removed_operations::RemovedOperations>(),
+            Interest::all::<space_files::SpaceFileKind>(),
+        ]
     }
 
     fn space_ids(&self, state: &State) -> HashSet<SpaceId> {

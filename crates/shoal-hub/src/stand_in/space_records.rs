@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{hub::directory::KeptRemoved, space_names::SpaceName};
-use shoal_store::{Read, State, Write};
+use shoal_store::{Read, State, Write, watches::Interest};
 
 use crate::daemon::SpaceRecords;
 
@@ -29,6 +29,10 @@ impl SpaceRecords for NoSpaceRecords {
 
     fn kept_removed(&self, _: &Read<'_>) -> Result<KeptRemoved> {
         Ok(KeptRemoved::default())
+    }
+
+    fn hold_interests(&self) -> Vec<Interest> {
+        Vec::new()
     }
 
     fn space_ids(&self, _: &State) -> HashSet<SpaceId> {

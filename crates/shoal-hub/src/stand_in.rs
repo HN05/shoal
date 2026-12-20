@@ -41,6 +41,7 @@ mod global_config;
 pub(crate) mod links;
 mod messages;
 mod packages;
+mod permissions;
 mod queue;
 mod queue_view;
 mod registrations;
@@ -49,7 +50,7 @@ mod settings;
 mod signals;
 mod space_records;
 mod spaces;
-mod summaries;
+pub(crate) mod summaries;
 
 pub(crate) const HANG: Duration = Duration::from_secs(60);
 
@@ -223,6 +224,19 @@ impl StandIn {
             approvals: Box::new(approvals::NoApprovals),
             queue: Box::new(queue::Measured(measured)),
             ..Self::default().without_spaces()
+        }
+    }
+
+    /// A machine whose spaces' facts `recorded` holds.
+    pub(crate) fn summarizing(
+        recorded: Arc<summaries::Recorded>,
+        agents: tokio::sync::watch::Receiver<u64>,
+        measured: tokio::sync::watch::Sender<usize>,
+    ) -> Self {
+        Self {
+            summaries: Box::new(summaries::Recording(recorded)),
+            permissions: Box::new(permissions::Unknown),
+            ..Self::reporting(agents, measured)
         }
     }
 

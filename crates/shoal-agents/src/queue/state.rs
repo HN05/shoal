@@ -49,6 +49,8 @@ pub struct AgentQueue {
     recovery_starts: StdMutex<HashMap<QueueEntryId, u64>>,
     /// One-shot runs by request number, so the oldest comes first.
     oneshots: StdMutex<OneShots>,
+    /// Advances each time a command may start or stop waiting.
+    commands: watch::Sender<u64>,
     /// The jobservers of running CI jobs, by the space each runs in.
     job_jobservers: StdMutex<HashMap<SpaceId, jobs::RunJobs>>,
     /// What admission let each granted CI job start with, by its entry,
@@ -957,6 +959,7 @@ impl AgentQueue {
             },
         );
         drop(oneshots);
+        self.commands_changed();
         self.wake();
         OneShotAdmission {
             queue: self,
@@ -1145,6 +1148,16 @@ impl AgentQueue {
         stop.map(|stop| stop(reason)).is_some()
     }
 
+    /// Changes each time a command may start or stop waiting, which
+    /// [`Self::waiting_command_spaces`] reads.
+    pub fn watch_waiting_commands(&self) -> watch::Receiver<u64> {
+        self.commands.subscribe()
+    }
+
+    fn commands_changed(&self) {
+        self.commands.send_modify(|count| *count += 1);
+    }
+
     /// The spaces where a command waits to run.
     pub fn waiting_command_spaces(&self) -> HashSet<SpaceId> {
         let oneshots = self.oneshots.lock().unwrap();
@@ -1308,6 +1321,8 @@ impl AgentQueue {
             }
             _ => drop(run.admitted.send_replace(Some(Instant::now()))),
         }
+        drop(oneshots);
+        self.commands_changed();
         Some(true)
     }
 
@@ -1567,6 +1582,7 @@ impl Drop for OneShotAdmission<'_> {
             oneshots.arrivals.keep(&run, Instant::now());
         }
         drop(oneshots);
+        self.queue.commands_changed();
         // A freed slot may let another entry start.
         self.queue.wake();
     }

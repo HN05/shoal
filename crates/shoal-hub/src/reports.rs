@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -11,7 +14,7 @@ use shoal_ids::{
 };
 use shoal_protocol::{
     hub::{
-        directory::{RegisteredRepository, Report, SpaceSummary},
+        directory::{RegisteredRepository, Report},
         link::{Call, Reply},
         numbering::Revision,
         placement::{Unreportable, Unreported},
@@ -27,11 +30,16 @@ use super::session::Calls;
 use crate::{Hub, daemon::Daemon, directory::Held, log, time::UnixTime};
 
 mod capacity;
+mod inputs;
 mod launches;
+mod refresh;
 pub(crate) mod seed_delays;
+mod sent;
 mod summaries;
 
 use capacity::Measured;
+use inputs::{Inputs, Spaces};
+use refresh::Reporting;
 
 pub(crate) const SETTLE: Duration = Duration::from_millis(500);
 
@@ -62,7 +70,7 @@ pub(crate) struct Reported {
 #[derive(Default)]
 pub(crate) struct Taken {
     read: u64,
-    spaces: Option<HashSet<SpaceId>>,
+    spaces: Option<Arc<HashSet<SpaceId>>>,
     renumbered: Renumbered,
 }
 
@@ -72,7 +80,7 @@ impl Taken {
     #[cfg(test)]
     pub(crate) fn listing(spaces: HashSet<SpaceId>) -> Self {
         Self {
-            spaces: Some(spaces),
+            spaces: Some(Arc::new(spaces)),
             ..Self::default()
         }
     }
@@ -96,7 +104,7 @@ impl Reported {
 
     /// A report another
     /// link began before it changes nothing.
-    pub(crate) fn took(&self, read: u64, spaces: HashSet<SpaceId>, renumbered: Renumbered) {
+    pub(crate) fn took(&self, read: u64, spaces: Arc<HashSet<SpaceId>>, renumbered: Renumbered) {
         self.taken.send_if_modified(|taken| {
             let newer = read > taken.read;
             if newer {
@@ -142,8 +150,6 @@ pub(crate) enum Sink<'a> {
     Hub(MemberId),
 }
 
-type Sent = HashMap<SpaceId, (SpaceSummary, String)>;
-
 impl Hub {
     async fn report_spaces(&self, daemon: &dyn Daemon, sink: Sink<'_>) -> Result<()> {
         let (measuring, measured) = watch::channel(Measured::default());
@@ -164,78 +170,73 @@ impl Hub {
         sink: &Sink<'_>,
         mut measured: watch::Receiver<Measured>,
     ) -> Result<()> {
-        // Watch before reading, so a change in between still reports.
-        let mut stored = self.store.watch_changes();
-        let mut agents = daemon.signals().watch_agents();
-        // Apart, so a registration read before its checkout had an origin
-        // keeps no space's summary from naming it.
-        let (mut origins, mut registered_origins) = Default::default();
+        let mut inputs = Inputs::watch(self, daemon, sink);
+        let mut reporting = Reporting::default();
         let first = async {
             let read = self.reported.begin();
-            let held = self.held().await?;
-            let sent = comparable(self.space_summaries(daemon, &mut origins, None).await?)?;
-            let registered = (self.registrations(daemon, &mut registered_origins)).await?;
-            let whole = sent.values().map(|(summary, _)| summary.clone()).collect();
-            let mut medians = None;
-            let report = (Report::Whole(whole), unsent(&mut measured, &mut medians));
-            let holds = (held.clone(), Some(registered.clone()));
+            inputs.track(daemon).await;
+            self.read_reporting(daemon, &mut reporting).await?;
+            let report = (
+                reporting.sent.whole(),
+                unsent(&mut measured, &mut reporting.medians),
+            );
+            let holds = (reporting.held.clone(), Some(reporting.registered.clone()));
             let (answered, renumbered) = self.report(daemon, sink, report, (holds, None)).await?;
-            (self.reported).took(read, sent.keys().cloned().collect(), renumbered);
-            anyhow::Ok((sent, held, registered, medians, answered))
+            (self.reported).took(read, reporting.sent.ids(), renumbered);
+            anyhow::Ok(answered)
         };
-        let (mut sent, mut held, mut registered, mut medians, mut answered) =
-            self.slow_record.pass("hub report", first).await?;
+        let mut answered = self.slow_record.pass("hub report", first).await?;
         // Counted from the last report, so changes that report nothing do
         // not put the next one off.
         let mut reported = Instant::now();
+        // Reading every input again now and then picks up what changes
+        // without a commit or a signal, such as an origin or an expiry.
+        let mut refreshed = Instant::now();
         loop {
-            let (mut moved, mut asked) = (false, false);
-            tokio::select! {
-                changed = stored.changed() => changed?,
-                changed = agents.changed() => changed?,
-                changed = measured.changed() => {
-                    changed?;
-                    moved = true;
-                }
-                () = self.reported.asked.notified() => asked = true,
-                () = tokio::time::sleep_until(reported + QUIET) => {}
+            let quiet = reported.min(refreshed) + QUIET;
+            let mut pending = inputs.next(self, daemon, &mut measured, quiet).await?;
+            if pending.quiet {
+                (pending.spaces, pending.holds, pending.registrations) =
+                    (Spaces::Every, true, true);
+                refreshed = Instant::now();
             }
-            tokio::time::sleep(settling(asked)).await;
-            stored.borrow_and_update();
-            agents.borrow_and_update();
-            let reporting = async {
+            let pass = async {
                 let read = self.reported.begin();
-                let holds = self.held().await?;
-                let summaries = self.space_summaries(daemon, &mut origins, None);
-                let current = comparable(summaries.await?)?;
-                let registrations = (self.registrations(daemon, &mut registered_origins)).await?;
-                let changes = changes(&sent, &current);
-                let repositories = (registrations != registered).then(|| registrations.clone());
+                let held = match pending.holds {
+                    true => self.refresh_holds(&mut reporting).await?,
+                    false => None,
+                };
+                let repositories = match pending.registrations {
+                    true => self.refresh_registrations(daemon, &mut reporting).await?,
+                    false => None,
+                };
                 // The capacity lists what each registration can launch.
                 if repositories.is_some() {
                     self.capacity_changed();
                 }
-                if reported.elapsed() >= QUIET
+                let changes =
+                    (self.refresh_summaries(daemon, &mut reporting, pending.spaces)).await?;
+                if pending.quiet
+                    || pending.asked
+                    || pending.measured
                     || changes.is_some()
-                    || holds != held
+                    || held.is_some()
                     || repositories.is_some()
-                    || moved
-                    || asked
                 {
                     let changes = changes.unwrap_or_else(|| Report::Changes {
                         changed: Vec::new(),
                         removed: Vec::new(),
                     });
-                    let report = (changes, unsent(&mut measured, &mut medians));
-                    let holds = ((holds.clone(), repositories), Some(answered));
+                    let report = (changes, unsent(&mut measured, &mut reporting.medians));
+                    let holds = ((reporting.held.clone(), repositories), Some(answered));
                     let renumbered;
                     (answered, renumbered) = self.report(daemon, sink, report, holds).await?;
-                    (self.reported).took(read, current.keys().cloned().collect(), renumbered);
+                    (self.reported).took(read, reporting.sent.ids(), renumbered);
                     reported = Instant::now();
                 }
-                anyhow::Ok((current, holds, registrations))
+                anyhow::Ok(())
             };
-            (sent, held, registered) = self.slow_record.pass("hub report", reporting).await?;
+            self.slow_record.pass("hub report", pass).await?;
         }
     }
 
@@ -263,7 +264,7 @@ impl Hub {
         let mut taken = self.reported.taken.subscribe();
         let before = self.reported.ask();
         let report = taken
-            .wait_for(|taken| taken.read > before && taken.spaces.as_ref().is_some_and(&matches));
+            .wait_for(|taken| taken.read > before && taken.spaces.as_deref().is_some_and(&matches));
         matches!(tokio::time::timeout(LISTED_WAIT, report).await, Ok(Ok(_)))
     }
 
@@ -420,27 +421,6 @@ fn unsent(measured: &mut watch::Receiver<Measured>, sent: &mut Option<Medians>) 
         false => sent.clone_from(&measured.medians),
     }
     measured
-}
-
-fn comparable(derived: Vec<summaries::Derived>) -> Result<Sent> {
-    (derived.into_iter())
-        .map(|derived| {
-            let json = serde_json::to_string(&derived.summary)?;
-            Ok((derived.summary.id.clone(), (derived.summary, json)))
-        })
-        .collect()
-}
-
-fn changes(before: &Sent, after: &Sent) -> Option<Report> {
-    let changed: Vec<SpaceSummary> = (after.iter())
-        .filter(|(id, (_, json))| before.get(*id).is_none_or(|(_, sent)| sent != json))
-        .map(|(_, (summary, _))| summary.clone())
-        .collect();
-    let removed: Vec<SpaceId> = (before.keys())
-        .filter(|id| !after.contains_key(*id))
-        .cloned()
-        .collect();
-    (!changed.is_empty() || !removed.is_empty()).then_some(Report::Changes { changed, removed })
 }
 
 #[cfg(test)]

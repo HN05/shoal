@@ -208,7 +208,8 @@ async fn a_final_package_waits_for_a_report_that_lists_its_space() {
     }
     assert!(!tried(&plan).await);
     let listing = HashSet::from([plan.id.clone()]);
-    hub.reported.took(1, listing, Default::default());
+    hub.reported
+        .took(1, std::sync::Arc::new(listing), Default::default());
     sent.await;
     assert!(tried(&plan).await);
 

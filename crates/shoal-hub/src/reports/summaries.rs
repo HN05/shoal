@@ -27,19 +27,28 @@ use crate::{
 const ORIGIN_FRESH: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Default)]
-pub(super) struct Origins(HashMap<RepositoryId, (Option<String>, Instant)>);
+pub(super) struct Origins {
+    read: HashMap<RepositoryId, (Option<String>, Instant)>,
+    /// The repositories whose origin a read found changed since the last
+    /// [`Self::take_changed`].
+    changed: BTreeSet<RepositoryId>,
+}
 
 impl Origins {
     pub(super) async fn of(&mut self, repository: &Repository) -> RepositoryOrigin {
-        let url = match self.0.get(&repository.id) {
+        let url = match self.read.get(&repository.id) {
             Some((url, read)) if read.elapsed() < ORIGIN_FRESH => url.clone(),
-            _ => {
+            before => {
+                let before = before.map(|(url, _)| url.clone());
                 // A checkout whose origin cannot be read matches no other
                 // machine's.
                 let read = shoal_git::origins().source_url(&repository.source).await;
                 let url = read.unwrap_or_default();
+                if before.is_some_and(|before| before != url) {
+                    self.changed.insert(repository.id.clone());
+                }
                 let entry = (url.clone(), Instant::now());
-                self.0.insert(repository.id.clone(), entry);
+                self.read.insert(repository.id.clone(), entry);
                 url
             }
         };
@@ -49,16 +58,23 @@ impl Origins {
             name: repository_name(repository),
         }
     }
+
+    pub(super) fn take_changed(&mut self) -> BTreeSet<RepositoryId> {
+        std::mem::take(&mut self.changed)
+    }
 }
 
-/// A space's summary.
+/// A space's summary, with the repository it belongs to here.
 pub(super) struct Derived {
     pub summary: SpaceSummary,
+    pub repository: Option<RepositoryId>,
 }
 
 impl Hub {
     /// The summaries of the spaces `among` names, or of every space, each
-    /// naming its repository's origin as `origins` reads it.
+    /// naming its repository's origin as `origins` reads it. These origins
+    /// are apart from the registrations', so a registration read before its
+    /// checkout had an origin keeps no space's summary from naming it.
     pub(super) async fn space_summaries(
         &self,
         daemon: &dyn Daemon,
@@ -72,7 +88,8 @@ impl Hub {
         let state = self.store.state();
         let mut summaries = Vec::new();
         for facts in facts {
-            let registered = (facts.space.repository_id())
+            let repository = facts.space.repository_id().cloned();
+            let registered = (repository.as_ref())
                 .and_then(|id| repositories.iter().find(|registered| &registered.id == id));
             let origin = match registered {
                 Some(registered) => Some(origins.of(registered).await),
@@ -88,7 +105,10 @@ impl Hub {
             summary.permissions = permissions;
             summary.chat_modes = chat_modes;
             summary.unsent_since = self.unsent_since(&state, &summary.id)?;
-            summaries.push(Derived { summary });
+            summaries.push(Derived {
+                summary,
+                repository,
+            });
         }
         Ok(summaries)
     }

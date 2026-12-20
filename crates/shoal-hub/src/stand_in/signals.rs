@@ -14,12 +14,20 @@ impl Signals for Quiet {
     fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
         self.0.subscribe()
     }
+
+    fn watch_waiting_commands(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.0.subscribe()
+    }
 }
 
 pub(super) struct Watched(pub tokio::sync::watch::Receiver<u64>);
 
 impl Signals for Watched {
     fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.0.clone()
+    }
+
+    fn watch_waiting_commands(&self) -> tokio::sync::watch::Receiver<u64> {
         self.0.clone()
     }
 }

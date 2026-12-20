@@ -43,13 +43,17 @@ impl Route for MemberName {
 }
 
 impl Sink<'_> {
-    fn watch_alerts(&self, store: &Store) -> Watch {
-        let machine = match self {
+    /// What records the name of the machine that reports.
+    pub(crate) fn machine_name_interest(&self) -> Interest {
+        match self {
             Self::Hub(own) => Interest::one::<MemberName>(Key::new(own.as_str())),
             Self::Link(_) => Interest::all::<membership::MembershipKind>(),
-        };
+        }
+    }
+
+    fn watch_alerts(&self, store: &Store) -> Watch {
         let related = [
-            machine,
+            self.machine_name_interest(),
             Interest::all::<ChangedNumbers>(),
             Interest::all::<ChangedPaths>(),
         ];
