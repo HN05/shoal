@@ -106,8 +106,10 @@ fn an_added_worktree_influences_the_agent_it_may_restart() {
         space: Some(reviewer()),
         repository: None,
         directory: None,
-        branch: Some("fix-login".into()),
-        base: None,
+        start: crate::protocol::WorktreeStart::Branch {
+            branch: Some("fix-login".into()),
+            base: None,
+        },
         path: None,
         git_profile: None,
         issue: None,

@@ -51,6 +51,9 @@ impl RecordedJobWorkspace {
 pub struct NewRecord {
     pub id: Option<SpaceId>,
     pub worktree: Option<WorktreeId>,
+    /// Where the worktree goes; a directory named after where it starts
+    /// otherwise.
+    pub path: Option<std::path::PathBuf>,
     pub place: NewPlace,
 }
 
@@ -62,6 +65,18 @@ pub enum NewPlace {
 }
 
 impl NewPlace {
+    pub(crate) fn of(
+        converts: Option<Box<dyn super::creation::ReplacedChat>>,
+        held_by: Option<super::creation::Holder>,
+        parent: SpaceId,
+    ) -> Self {
+        match (converts, held_by) {
+            (Some(chat), _) => Self::Replacing(chat),
+            (None, Some(holder)) => Self::HeldBy(holder),
+            (None, None) => Self::Below(parent),
+        }
+    }
+
     pub(crate) fn into_parts(
         self,
     ) -> (
@@ -176,7 +191,7 @@ impl Spaces {
         })
     }
 
-    async fn create_at_start(
+    pub(crate) async fn create_at_start(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
@@ -185,10 +200,15 @@ impl Spaces {
             parent,
             options,
             pending,
+            path,
+            git_profile,
+            converts,
+            held_by,
             ..
         }: NewWorkspace<'_>,
         git: gates::Gate,
     ) -> Result<Workspace> {
+        self.check_git_profile(git_profile)?;
         // Recorded with its parent, so one whose creation fails is still
         // there.
         let start = self.resolve_start(repo, start).await?;
@@ -197,21 +217,21 @@ impl Spaces {
             Some(given) => given.checked()?,
             None => start.name,
         };
+        let mode = (converts.as_ref()).and_then(|converting| converting.mode().cloned());
         let new = NewRecord {
             id: None,
             worktree: None,
-            place: NewPlace::Below(parent),
+            path,
+            place: NewPlace::of(converts, held_by, parent),
         };
+        let plan = PendingWorktree::commit(head, git_profile, mode);
         let workspace = self
             .record_commit_workspace(
                 daemon,
                 repo,
                 (&start.directory, name),
                 (start.at, start.diff_ref),
-                (
-                    new,
-                    WorktreePlan::pending(PendingWorktree::commit(head), pending),
-                ),
+                (new, WorktreePlan::pending(plan, pending)),
                 options,
             )
             .await?;
@@ -253,7 +273,7 @@ impl Spaces {
         let name = crate::spaces::space_name(&self.store.state(), space)
             .with_context(|| format!("the job's space {space} is gone"))?;
         let workspace = job_workspace((space, name), &repo.id, path, commit);
-        let pending = PendingWorktree::commit(commit.to_owned());
+        let pending = PendingWorktree::commit(commit.to_owned(), None, None);
         let workspace = self.insert_in_task(workspace, pending).await?;
         Ok(RecordedJobWorkspace {
             repo,
@@ -499,9 +519,8 @@ impl Spaces {
         (new, plan): (NewRecord, WorktreePlan),
         options: CreationOptions,
     ) -> Result<RecordedWorkspace> {
-        let path = self
-            .new_workspace_path(daemon, repo, directory, None)
-            .await?;
+        let chosen = new.path.is_none();
+        let path = (self.new_workspace_path(daemon, repo, directory, new.path)).await?;
         let holder = match &new.place {
             NewPlace::HeldBy(holder) => Some(holder.space.clone()),
             NewPlace::Below(_) | NewPlace::Replacing(_) => None,
@@ -524,11 +543,15 @@ impl Spaces {
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
         match new.place {
-            NewPlace::HeldBy(holder) => self.insert_held(workspace, plan, holder.access).await,
-            NewPlace::Replacing(chat) => self.insert_replacing(workspace, plan, chat).await,
+            NewPlace::HeldBy(holder) => {
+                (self.insert_held(workspace, (plan, chosen), holder.access)).await
+            }
+            NewPlace::Replacing(chat) => {
+                (self.insert_replacing(workspace, (plan, chosen), chat)).await
+            }
             NewPlace::Below(parent) => {
                 let parent = self.parent_link(daemon, parent).await?;
-                (self.insert_workspace(workspace, None, parent, plan, true)).await
+                (self.insert_workspace(workspace, None, parent, plan, chosen)).await
             }
         }
     }
@@ -540,9 +563,10 @@ impl Spaces {
         workspace: &Workspace,
         head: &CommitId,
         files: Option<&RestoredFiles>,
+        git_profile: Option<&str>,
     ) -> Result<Configured> {
         git::detached::add_workspace(&repo.path, &workspace.path, head.as_str()).await?;
-        self.configure_worktree(daemon, workspace, files, None)
+        self.configure_worktree(daemon, workspace, files, git_profile)
             .await
     }
 

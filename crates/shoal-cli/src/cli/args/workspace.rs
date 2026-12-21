@@ -50,7 +50,8 @@ pub enum WorkspaceCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum WorktreeCommand {
-    /// Add a worktree on a new branch for your space.
+    /// Add a worktree for your space: on a new branch, or at a commit with
+    /// --at.
     ///
     /// The worktree's setup runs before the command returns. A space that
     /// works in a worktree writes and holds the new one, and its agent goes
@@ -81,6 +82,10 @@ pub struct WorktreeAddArgs {
     /// from; defaults to the repository's default branch.
     #[arg(long, value_name = "REF|SPACE")]
     pub base: Option<String>,
+    /// Check out this Git ref, a branch, tag or commit, with no branch of
+    /// its own, for comparisons and research.
+    #[arg(long, value_name = "REF", conflicts_with_all = ["branch", "issue", "base"])]
+    pub at: Option<String>,
     /// Create the worktree at this new directory instead of the
     /// repository's default.
     #[arg(long)]

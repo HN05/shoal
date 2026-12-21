@@ -21,10 +21,12 @@ async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
 
 fn conversion() -> WorkspaceConversion {
     WorkspaceConversion {
-        branch: "fix-login".into(),
+        head: shoal_spaces::workspace::added::AddedHead::Branch {
+            branch: "fix-login".into(),
+            base: None,
+        },
         issue: None,
         claim: Default::default(),
-        base: None,
         path: None,
         git_profile: None,
         options: Default::default(),
@@ -73,8 +75,10 @@ async fn an_agent_adds_worktrees_for_the_spaces_its_scope_reaches() {
             space: Some(SpaceSelector::id(&chat.id)),
             repository: None,
             directory: None,
-            branch: Some("fix-login".into()),
-            base: None,
+            start: crate::protocol::WorktreeStart::Branch {
+                branch: Some("fix-login".into()),
+                base: None,
+            },
             path: None,
             git_profile: None,
             issue: None,

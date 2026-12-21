@@ -220,6 +220,7 @@ impl Spaces {
         let new = NewRecord {
             id: Some(space.id.clone()),
             worktree: Some(removed.worktree_id.clone()),
+            path: None,
             place,
         };
         let reopening = Box::pin(self.reopen_kept(daemon, kept, new, warnings));

@@ -217,8 +217,10 @@ fn an_added_worktree_goes_to_the_space_it_names_without_the_callers_directory() 
             space,
             repository: None,
             directory: Some("/home/user/app".into()),
-            branch: Some("fix".into()),
-            base: None,
+            start: crate::protocol::WorktreeStart::Branch {
+                branch: Some("fix".into()),
+                base: None,
+            },
             path: None,
             git_profile: None,
             issue: None,

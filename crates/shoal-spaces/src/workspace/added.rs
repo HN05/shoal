@@ -13,7 +13,7 @@ use crate::conversions::to_workspace::WorkspaceConversion;
 use crate::daemon::{Daemon, OpenIssue};
 use crate::forge::items::reference::ItemInput;
 use crate::model::{Space, SpaceLinks};
-use crate::protocol::{CreationOptions, operations::StartedWorkspace};
+use crate::protocol::{CommitStart, CreationOptions, WorktreeStart, operations::StartedWorkspace};
 use crate::scope::Caller;
 
 pub struct AddedWorktree {
@@ -21,14 +21,24 @@ pub struct AddedWorktree {
     pub repository: Option<RepositoryId>,
     /// The registered repository whose checkout the request was sent from.
     pub sent_from: Option<RepositoryId>,
-    pub branch: Option<String>,
-    pub base: Option<String>,
-    /// Where the worktree goes; a directory named after the branch
+    pub start: WorktreeStart,
+    /// Where the worktree goes; a directory named after where it starts
     /// otherwise.
     pub path: Option<std::path::PathBuf>,
     pub git_profile: Option<String>,
     pub issue: Option<(ItemInput, Claim)>,
     pub options: CreationOptions,
+}
+
+/// The HEAD of a worktree a space adds.
+pub enum AddedHead {
+    /// A branch, from `base` when it is new.
+    Branch {
+        branch: String,
+        base: Option<String>,
+    },
+    /// Detached, with no branch, at the commit a Git revision names.
+    At(String),
 }
 
 impl Spaces {
@@ -51,8 +61,8 @@ impl Spaces {
         }
         let selector = crate::repository::Selector::from(&repository);
         let checkout = daemon.repositories().repository(selector).await?.path;
-        let branch = (self.added_branch(&**daemon, &space.links, &checkout, &added)).await?;
-        let held = (repository, checkout.as_path(), branch);
+        let head = (self.added_head(&**daemon, &space.links, &checkout, &added)).await?;
+        let held = (repository, checkout.as_path(), head);
         (self.add_held_worktree(&**daemon, &space.id, held, added, caller)).await
     }
 
@@ -65,34 +75,38 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let checkout = self.chat_checkout_path(&**daemon, space).await?;
-        let branch = (self.added_branch(&**daemon, &space.links, &checkout, &added)).await?;
-        let conversion = own_worktree(branch, added);
+        let head = (self.added_head(&**daemon, &space.links, &checkout, &added)).await?;
+        let conversion = own_worktree(head, added);
         (self.convert_to_workspace(daemon, selector, conversion, env, caller)).await
     }
 
-    async fn added_branch(
+    async fn added_head(
         &self,
         daemon: &dyn Daemon,
         links: &SpaceLinks,
         checkout: &std::path::Path,
         added: &AddedWorktree,
-    ) -> Result<String> {
-        if let Some(branch) = &added.branch {
-            return Ok(branch.clone());
+    ) -> Result<AddedHead> {
+        let (branch, base) = match &added.start {
+            WorktreeStart::Branch { branch, base } => (branch, base.clone()),
+            WorktreeStart::At(revision) => return Ok(AddedHead::At(revision.clone())),
+        };
+        if let Some(branch) = branch {
+            let branch = branch.clone();
+            return Ok(AddedHead::Branch { branch, base });
         }
         let issue = naming_issue(added.issue.as_ref(), links)?;
         let OpenIssue { url, title, .. } = daemon.items().read_open_issue(checkout, &issue).await?;
         let number = url.issue()?.get();
-        Ok(shoal_core::launches::workspace::issue_branch(
-            number, &title,
-        ))
+        let branch = shoal_core::launches::workspace::issue_branch(number, &title);
+        Ok(AddedHead::Branch { branch, base })
     }
 
     async fn add_held_worktree(
         &self,
         daemon: &dyn Daemon,
         holder: &SpaceId,
-        (repository, checkout, branch): (RepositoryId, &std::path::Path, String),
+        (repository, checkout, head): (RepositoryId, &std::path::Path, AddedHead),
         added: AddedWorktree,
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
@@ -104,7 +118,6 @@ impl Spaces {
             None => Vec::new(),
         };
         let AddedWorktree {
-            base,
             path,
             git_profile,
             options,
@@ -122,7 +135,16 @@ impl Spaces {
             options,
             ..Default::default()
         };
-        let workspace = (self.create_workspace_with(daemon, repository, branch, base, new)).await?;
+        let workspace = match head {
+            AddedHead::Branch { branch, base } => {
+                (self.create_workspace_with(daemon, repository, branch, base, new)).await?
+            }
+            AddedHead::At(revision) => {
+                let start = CommitStart::Revision(Some(revision));
+                let repository = crate::repository::Selector::from(repository);
+                (self.create_at_commit_start(daemon, repository, start, new)).await?
+            }
+        };
         Ok(StartedWorkspace {
             operation: None,
             workspace: Box::new(workspace),
@@ -174,13 +196,12 @@ fn naming_issue(taken: Option<&(ItemInput, Claim)>, links: &SpaceLinks) -> Resul
         .context("name the new worktree's branch, or pass --issue or link the space's issue first")
 }
 
-fn own_worktree(branch: String, added: AddedWorktree) -> WorkspaceConversion {
+fn own_worktree(head: AddedHead, added: AddedWorktree) -> WorkspaceConversion {
     let (issue, claim) = added.issue.unzip();
     WorkspaceConversion {
-        branch,
+        head,
         issue,
         claim: claim.unwrap_or_default(),
-        base: added.base,
         path: added.path,
         git_profile: added.git_profile,
         options: added.options,

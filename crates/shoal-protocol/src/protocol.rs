@@ -113,6 +113,7 @@ pub use triggers::TriggerMethod;
 pub use version::VERSION;
 pub use workspaces::{
     CommitStart, CopyOrigin, CopySource, CreationOptions, NewBranch, PullHead, WorkspaceMethod,
+    WorktreeStart,
 };
 pub use wrapper::{
     Control, ExecutionEvent, RESTORE_WAITS, RESUME_NARROWING, Reattach, ScopeMemory,

@@ -29,6 +29,7 @@ impl Spaces {
         let new = NewRecord {
             id: Some(removed.space_id.clone()),
             worktree: Some(removed.kept_worktree()?.checkpoint.worktree_id.clone()),
+            path: None,
             place: NewPlace::Below(parent),
         };
         let kept = Kept::of(removed, removed.kept_worktree()?)?;

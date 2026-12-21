@@ -162,15 +162,13 @@ pub async fn keep_agent_environment(
     Ok(())
 }
 
-/// Add a worktree on a new branch `branch`, from `base`, that `space`
-/// writes and holds.
+/// Add the worktree `added` describes.
 pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
     let AddedWorktree {
         space,
         repository,
         directory,
-        branch,
-        base,
+        start,
         path,
         git_profile,
         issue,
@@ -182,8 +180,7 @@ pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
         space,
         repository,
         directory,
-        branch,
-        base,
+        start,
         path,
         git_profile,
         issue,
@@ -193,19 +190,17 @@ pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
     })
 }
 
-/// A worktree on a new branch for `space`, else for the caller's own
-/// space. The branch is `branch`, else the one an issue names, and starts
-/// from `base`. The space takes on `issue` as `claim` says. A space without
-/// a repository adds it in `repository`, else in the one `directory` lies
-/// in. A chat prepares it
+/// A worktree that starts as `start` says for `space`, else for the
+/// caller's own space. The space takes on `issue` as `claim` says. A space
+/// without a repository adds it in `repository`, else in the one
+/// `directory` lies in. A chat prepares it
 /// with `env`.
 #[derive(Debug, Clone)]
 pub struct AddedWorktree {
     pub space: Option<SpaceSelector>,
     pub repository: Option<Selector>,
     pub directory: Option<PathBuf>,
-    pub branch: Option<String>,
-    pub base: Option<String>,
+    pub start: shoal_protocol::protocol::WorktreeStart,
     pub path: Option<PathBuf>,
     pub git_profile: Option<String>,
     pub issue: Option<shoal_protocol::forge::items::reference::ItemInput>,

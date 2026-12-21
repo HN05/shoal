@@ -311,8 +311,10 @@ async fn repository_removal_waits_for_creation_of_a_held_worktree() -> anyhow::R
     let added = shoal_spaces::workspace::added::AddedWorktree {
         repository: None,
         sent_from: None,
-        branch: Some("second".into()),
-        base: None,
+        start: crate::protocol::WorktreeStart::Branch {
+            branch: Some("second".into()),
+            base: None,
+        },
         path: None,
         git_profile: None,
         issue: None,

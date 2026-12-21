@@ -234,9 +234,7 @@ impl Spaces {
             | WorkspaceSource::New { .. } => None,
         };
         ensure_disposable_new(options.disposable, existing)?;
-        if let Some(name) = git_profile {
-            self.config.current().machine.git_profiles.profile(name)?;
-        }
+        self.check_git_profile(git_profile)?;
         let (source, base_space) = self.settle_base_space(&repo.id, source, pending).await?;
         let base_branch = match &source {
             WorkspaceSource::New { base, .. } | WorkspaceSource::Existing { base, .. } => {
@@ -297,6 +295,14 @@ impl Spaces {
         }
         self.create_recorded_worktree(daemon, repo, workspace, git)
             .await
+    }
+
+    /// Refuses a Git profile the machine's config does not define.
+    pub(super) fn check_git_profile(&self, git_profile: Option<&str>) -> Result<()> {
+        if let Some(name) = git_profile {
+            self.config.current().machine.git_profiles.profile(name)?;
+        }
+        Ok(())
     }
 
     /// Once creation went well, releases the carried commits its plan kept.

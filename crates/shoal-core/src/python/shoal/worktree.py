@@ -12,6 +12,7 @@ def add(
     *,
     issue: Optional[Text] = None,
     base: Optional[Text] = None,
+    at: Optional[Text] = None,
     path: Optional[PathArg] = None,
     git_profile: Optional[Text] = None,
     skip_setup: bool = False,
@@ -25,6 +26,7 @@ def add(
         [
             _runtime.value("--issue", issue),
             _runtime.value("--base", base),
+            _runtime.value("--at", at),
             _runtime.value("--path", path),
             _runtime.value("--git-profile", git_profile),
             _runtime.switch("--skip-setup", skip_setup),

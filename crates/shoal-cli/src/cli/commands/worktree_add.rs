@@ -7,7 +7,7 @@ use crate::cli::ui;
 use crate::client::preparation::Preparing;
 use crate::client::workspaces::AddedWorktree;
 use crate::model::Workspace;
-use crate::protocol::CreationOptions;
+use crate::protocol::{CreationOptions, WorktreeStart};
 
 impl crate::cli::leaf::LeafCommand for WorktreeAddArgs {
     const PATH: &'static [&'static str] = &["worktree", "add"];
@@ -32,8 +32,13 @@ pub(super) async fn add(
         space,
         repository,
         directory: ui::current_directory()?,
-        branch: args.branch,
-        base,
+        start: match args.at {
+            Some(revision) => WorktreeStart::At(revision),
+            None => WorktreeStart::Branch {
+                branch: args.branch,
+                base,
+            },
+        },
         path: (args.path)
             .map(|path| super::repositories::absolute(ctx, path))
             .transpose()?,
@@ -70,9 +75,12 @@ pub(super) async fn add(
         return Ok(1);
     };
     let number = workspace.repository.worktree.number;
-    let branch = workspace.branch().map_or("", |branch| branch.as_str());
+    let head = match &workspace.head {
+        shoal_protocol::model::Head::Branch(branch) => format!("on {branch}"),
+        shoal_protocol::model::Head::Commit(at) => format!("at commit {}", at.label()),
+    };
     let mut text = format!(
-        "{} added worktree w{number} on {branch} at {}",
+        "{} added worktree w{number} {head} in {}",
         workspace.name,
         workspace.path.display()
     );

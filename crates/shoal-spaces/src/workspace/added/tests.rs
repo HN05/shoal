@@ -11,8 +11,10 @@ fn branch(name: &str, options: CreationOptions) -> AddedWorktree {
     AddedWorktree {
         repository: None,
         sent_from: None,
-        branch: Some(name.into()),
-        base: None,
+        start: crate::protocol::WorktreeStart::Branch {
+            branch: Some(name.into()),
+            base: None,
+        },
         path: None,
         git_profile: None,
         issue: None,
@@ -337,6 +339,96 @@ async fn space_0_adds_a_worktree_at_the_path_it_names() {
     );
 }
 
+fn at(revision: &str) -> AddedWorktree {
+    let skipping = CreationOptions {
+        skip_setup: true,
+        ..Default::default()
+    };
+    AddedWorktree {
+        start: crate::protocol::WorktreeStart::At(revision.into()),
+        ..branch("unnamed", skipping)
+    }
+}
+
+#[tokio::test]
+async fn space_0_holds_a_worktree_it_adds_at_a_commit_where_it_names() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let root = shoal_ids::space_ids::SpaceId::root();
+    let path = std::fs::canonicalize(manager.root.path())
+        .unwrap()
+        .join("at-main");
+    let added = AddedWorktree {
+        repository: Some(repository.id.clone()),
+        path: Some(path.clone()),
+        ..at("main")
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(&manager.daemon(), None, added, None, Caller::root())
+        .await
+        .unwrap();
+
+    let workspace = &started.workspace;
+    assert_eq!((workspace.branch(), &workspace.path), (None, &path));
+    assert!(workspace.at().is_some(), "{:?}", workspace.head);
+    let state = manager.store.state();
+    let accesses = crate::accesses::records::accessors(&state, &workspace.repository.worktree.id);
+    assert!(
+        matches!(accesses.as_slice(), [access] if access.space == root && access.hold),
+        "{accesses:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_chat_works_in_the_worktree_it_adds_at_a_commit() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    manager.run_agent(&chat.id).await;
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&chat.id)),
+            at("main"),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        started.operation.is_some(),
+        "its preparation moves the agent"
+    );
+    assert_eq!(started.workspace.id, chat.id);
+    assert_eq!(started.workspace.branch(), None);
+    assert_eq!(started.workspace.mode, Some("chat".into()));
+}
+
+#[tokio::test]
+async fn a_space_takes_on_the_issue_of_a_worktree_at_a_commit() {
+    let (manager, issues) = taking_issues(false).await;
+    let repository = manager.repository("repo").await;
+    let root = shoal_ids::space_ids::SpaceId::root();
+    let claim = shoal_protocol::links::issue::Claim::Sole;
+    let added = AddedWorktree {
+        repository: Some(repository.id.clone()),
+        issue: Some((issue_url().into(), claim)),
+        ..at("main")
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(&manager.daemon(), None, added, None, Caller::root())
+        .await
+        .unwrap();
+
+    assert_eq!(started.workspace.branch(), None);
+    let taken = (SpaceSelector::id(&root), issue_url().into(), claim);
+    assert_eq!(*issues.lock().unwrap(), [taken]);
+}
+
 #[tokio::test]
 async fn a_chat_adds_no_worktree_with_a_git_profile_nobody_configured() {
     let manager = Fixture::new().await;
@@ -468,7 +560,10 @@ async fn the_issue_a_space_takes_on_names_the_branch_it_adds() {
         .await
         .unwrap();
     let added = AddedWorktree {
-        branch: None,
+        start: crate::protocol::WorktreeStart::Branch {
+            branch: None,
+            base: None,
+        },
         issue: Some((issue_url().into(), Claim::Sole)),
         ..branch("unused", CreationOptions::default())
     };
@@ -522,7 +617,10 @@ async fn space_0_takes_on_the_issue_that_names_its_branch() {
     let root = shoal_ids::space_ids::SpaceId::root();
     let added = AddedWorktree {
         repository: Some(repository.id.clone()),
-        branch: None,
+        start: crate::protocol::WorktreeStart::Branch {
+            branch: None,
+            base: None,
+        },
         issue: Some((issue_url().into(), Claim::Sole)),
         ..branch("unused", skipping())
     };

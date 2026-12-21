@@ -17,11 +17,10 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 pub struct WorkspaceConversion {
-    pub branch: String,
+    pub head: crate::workspace::added::AddedHead,
     pub issue: Option<crate::forge::items::reference::ItemInput>,
     pub claim: shoal_protocol::links::issue::Claim,
-    pub base: Option<String>,
-    /// Where the worktree goes; a directory named after the branch
+    /// Where the worktree goes; a directory named after where it starts
     /// otherwise.
     pub path: Option<std::path::PathBuf>,
     pub git_profile: Option<String>,
@@ -83,15 +82,14 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let WorkspaceConversion {
-            branch,
-            base,
+            head,
             path,
             git_profile,
             options,
             ..
         } = conversion;
         let placed = (path, git_profile.as_deref());
-        let created = self.create_converted(&**daemon, converting, branch, base, placed, options);
+        let created = self.create_converted(&**daemon, converting, head, placed, options);
         let workspace = created.await?;
         let recorded = Recorded::from(OpenedWorkspace {
             workspace,

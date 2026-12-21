@@ -71,10 +71,9 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },
-    /// Add a worktree on a new branch for `space`, else for the caller's
-    /// own space. The branch is `branch`, else the one `issue` names, else
-    /// the one the space's linked issue names, and starts from `base`. The
-    /// space takes on `issue` first, as `claim` says. A space that works in
+    /// Add a worktree that starts as `start` says for `space`, else for the
+    /// caller's own space. The space takes on `issue` first, as `claim`
+    /// says. A space that works in
     /// a worktree writes and holds the new one while its agent goes on
     /// working where it does. A space without a repository holds it too, in
     /// `repository`, else in the registered one `directory` lies in. A chat works in it,
@@ -88,9 +87,7 @@ pub enum WorkspaceMethod {
         repository: Option<crate::repository::Selector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         directory: Option<std::path::PathBuf>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        branch: Option<String>,
-        base: Option<String>,
+        start: WorktreeStart,
         /// Where the worktree goes, on the space's machine; a directory
         /// named after the branch in the repository's workspaces directory
         /// otherwise.
@@ -213,6 +210,22 @@ impl CreationOptions {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
+}
+
+/// Where a worktree [`WorkspaceMethod::AddWorktree`] adds starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeStart {
+    /// A new branch from `base`: `branch`, else the one the issue the space
+    /// takes on names, else the one the space's linked issue names.
+    Branch {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Option<String>,
+    },
+    /// The commit a Git revision names, with no branch.
+    At(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

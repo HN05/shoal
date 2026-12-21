@@ -28,12 +28,12 @@ impl Spaces {
     pub(in crate::workspace) async fn insert_held(
         &self,
         record: Workspace,
-        worktree: WorktreePlan,
+        (worktree, chosen): (WorktreePlan, bool),
         access: crate::model::Access,
     ) -> Result<RecordedWorkspace> {
         let inserted = Inserted {
             placement: Placement::Holding(access),
-            chosen: true,
+            chosen,
             worktree,
         };
         self.insert_workspace_as(record, None, inserted).await
@@ -42,12 +42,12 @@ impl Spaces {
     pub(in crate::workspace) async fn insert_replacing(
         &self,
         record: Workspace,
-        worktree: WorktreePlan,
+        (worktree, chosen): (WorktreePlan, bool),
         chat: Box<dyn ReplacedChat>,
     ) -> Result<RecordedWorkspace> {
         let inserted = Inserted {
             placement: Placement::Replacing(chat),
-            chosen: true,
+            chosen,
             worktree,
         };
         self.insert_workspace_as(record, None, inserted).await

@@ -14,10 +14,12 @@ async fn registered(root: &std::path::Path, manager: &Fixture) -> Repository {
 
 fn conversion() -> WorkspaceConversion {
     WorkspaceConversion {
-        branch: "fix-login".into(),
+        head: crate::workspace::added::AddedHead::Branch {
+            branch: "fix-login".into(),
+            base: None,
+        },
         issue: None,
         claim: Default::default(),
-        base: None,
         path: None,
         git_profile: None,
         options: Default::default(),

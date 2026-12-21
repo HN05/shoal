@@ -120,8 +120,17 @@ impl PendingWorktree {
         }
     }
 
-    pub(in crate::workspace) fn commit(head: CommitId) -> Self {
-        Self::from_source(PendingSource::Commit { head })
+    /// `mode` is set when the worktree converts a chat.
+    pub(in crate::workspace) fn commit(
+        head: CommitId,
+        git_profile: Option<&str>,
+        mode: Option<ModeName>,
+    ) -> Self {
+        Self {
+            source: PendingSource::Commit { head },
+            git_profile: git_profile.map(str::to_owned),
+            mode,
+        }
     }
 
     pub(in crate::workspace) fn restore(checkpoint: CheckpointNumber) -> Self {
@@ -287,8 +296,16 @@ impl Spaces {
                 .await
             }
             Creation::Commit(head, files) => {
-                (self.materialize_commit_worktree(daemon, repo, workspace, &head, files.as_ref()))
-                    .await
+                let files = files.as_ref();
+                (self.materialize_commit_worktree(
+                    daemon,
+                    repo,
+                    workspace,
+                    &head,
+                    files,
+                    git_profile,
+                ))
+                .await
             }
         };
         let result = self

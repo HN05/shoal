@@ -8,7 +8,9 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::conversions::decide::GiveBack;
 use crate::git::existing_branch::BranchExt;
 use crate::lifecycle::worktree::Registration;
+use crate::protocol::CommitStart;
 use crate::state::WorkspaceState;
+use crate::workspace::added::AddedHead;
 use crate::workspace::lifecycle::{self, Hold};
 use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
 use crate::{
@@ -39,8 +41,8 @@ impl Spaces {
         // Held until the worktree is checked or the chat given back, so no
         // relocation hands the chat's agent over to a workspace that goes.
         let handovers = &self.conversion_handovers;
-        let created =
-            self.create_converted(daemon, converting, branch, base, (None, None), options);
+        let head = AddedHead::Branch { branch, base };
+        let created = self.create_converted(daemon, converting, head, (None, None), options);
         handovers.hold(created).await
     }
 
@@ -48,8 +50,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         converting: Converting,
-        branch: String,
-        base: Option<String>,
+        head: AddedHead,
         (path, git_profile): (Option<std::path::PathBuf>, Option<&str>),
         options: CreationOptions,
     ) -> Result<Workspace> {
@@ -60,16 +61,6 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(repository))
             .await?;
-        shoal_refs::check_branch_name(&branch)?;
-        let source = self.converted_source(daemon, &repo, &branch, base).await?;
-        let (name, branch) = match &source {
-            WorkspaceSource::Existing { branch, .. } => {
-                (branch.name.to_string(), branch.name.clone())
-            }
-            WorkspaceSource::New { .. } => {
-                (branch.clone(), self.available_branch(&repo, &branch).await?)
-            }
-        };
         let chat = converting.chat.id.clone();
         // A disposable chat becomes a disposable workspace, which takes only
         // a new branch.
@@ -84,12 +75,42 @@ impl Spaces {
             converts: Some(Box::new(converting)),
             ..Default::default()
         };
-        let created =
-            (self.create_branch_workspace(daemon, &repo, name, branch, source, new, git)).await;
+        let created = match head {
+            AddedHead::Branch { branch, base } => {
+                let (name, branch, source) =
+                    (self.converted_branch(daemon, &repo, branch, base)).await?;
+                (self.create_branch_workspace(daemon, &repo, name, branch, source, new, git)).await
+            }
+            AddedHead::At(revision) => {
+                let start = CommitStart::Revision(Some(revision));
+                self.create_at_start(daemon, &repo, start, new, git).await
+            }
+        };
         if created.is_err() {
             self.undo_failed_worktree(daemon, &chat).await;
         }
         created
+    }
+
+    async fn converted_branch(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        branch: String,
+        base: Option<String>,
+    ) -> Result<(String, shoal_refs::BranchName, WorkspaceSource)> {
+        shoal_refs::check_branch_name(&branch)?;
+        let source = self.converted_source(daemon, repo, &branch, base).await?;
+        let (name, branch) = match &source {
+            WorkspaceSource::Existing { branch, .. } => {
+                (branch.name.to_string(), branch.name.clone())
+            }
+            WorkspaceSource::New { .. } => {
+                let allocated = self.available_branch(repo, &branch).await?;
+                (branch, allocated)
+            }
+        };
+        Ok((name, branch, source))
     }
 
     async fn converted_source(
