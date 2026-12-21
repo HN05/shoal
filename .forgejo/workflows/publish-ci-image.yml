@@ -44,7 +44,7 @@ jobs:
           [[ "$GITHUB_REF" == refs/heads/main ]]
           [[ "$OWNER" =~ ^[A-Za-z0-9_-]+$ && "$NAME" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]
           if [[ -z "$TAG" ]]; then
-            TAG=$(sed -n 's/^ARG RUST=//p' -- "$FILE")
+            TAG=$(sed -n 's/^ARG RUST=//p' < "$FILE")
           fi
           [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]
           args=()
