@@ -10,7 +10,6 @@ use shoal_protocol::placement::{
 
 const ORIGIN: &str = "example.com/owner/repo";
 
-/// A start of claude in the repository, in the mode `heavy` or `light`.
 fn request(heavy: bool) -> Request {
     let mode = if heavy { "heavy" } else { "light" };
     Request {
@@ -30,8 +29,6 @@ fn request(heavy: bool) -> Request {
     }
 }
 
-/// A machine that launches claude in the repository and outside one, of
-/// `capacity`.
 fn machine(id: &str, always_on: bool, capacity: Capacity) -> Machine {
     Machine {
         id: id.into(),
@@ -87,7 +84,6 @@ fn capacity(heavy_free: u32, memory_free: u64, heavy_waiting: u32) -> Capacity {
     }
 }
 
-/// The machines `request` goes to among `machines`, first first, with why.
 fn ranked(request: Request, machines: Vec<Machine>) -> Vec<(String, Reason)> {
     let placement = Balanced.place(&Snapshot { request, machines });
     (placement.ranked.into_iter())
@@ -106,7 +102,6 @@ fn laptop() -> Machine {
     machine("laptop", false, capacity(1, 8, 0))
 }
 
-/// A machine whose admission starts nothing now.
 fn held(id: &str, always_on: bool) -> Machine {
     let held = Capacity {
         light_free: false,
@@ -206,7 +201,6 @@ fn a_light_start_stays_on_the_callers_machine_for_a_parents_worktree_or_a_forked
     }
 }
 
-/// An `always_on` machine with room for a heavy agent, at `speed`.
 fn at_speed(id: &str, speed: Option<u32>) -> Machine {
     Machine {
         speed,
@@ -605,7 +599,6 @@ fn a_start_skips_a_paused_machine_even_while_its_user_is_away() {
     assert_eq!(placement.chosen().unwrap().machine.to_string(), "laptop");
 }
 
-/// `machine`, which alone serves another repository, of `demand`.
 fn serving_alone(machine: Machine, demand: Demand) -> Machine {
     Machine {
         exclusive: Exclusive {

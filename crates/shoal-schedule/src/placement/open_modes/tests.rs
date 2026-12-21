@@ -58,8 +58,6 @@ fn machine(id: &str, agent: &str, modes: Vec<Mode>, capacity: Capacity) -> Machi
     }
 }
 
-/// A start of claude in the repository from `fedora`, in `mode` where it
-/// names one, of an item that carries `labels`.
 fn request(mode: Option<&str>, labels: &[&str]) -> Request {
     Request {
         origin: Some(ORIGIN.into()),

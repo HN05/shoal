@@ -1,5 +1,3 @@
-//! Whether a start can go to a machine, and the weight it takes there, by
-//! the mode and agent that machine's report resolves for it.
 use shoal_protocol::{
     config::modes::ModeName,
     placement::{
@@ -10,7 +8,6 @@ use shoal_protocol::{
     },
 };
 
-/// How a start runs on a machine that fits it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fitting<'a> {
     pub weight: Weight,
@@ -23,7 +20,6 @@ pub struct Fitting<'a> {
     pub seeded: bool,
 }
 
-/// The mode a start takes under a machine's settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Chosen<'a> {
     Mode(&'a Mode),
@@ -42,8 +38,7 @@ impl Chosen<'_> {
         }
     }
 
-    /// Whether `fit` admits it. Labels select only among the modes it
-    /// admits, so several always fit.
+    /// Labels select only among the modes it admits, so several always fit.
     fn fits(&self, fit: Fit) -> bool {
         match self {
             Self::Mode(mode) => fit.admits(mode),
@@ -51,8 +46,6 @@ impl Chosen<'_> {
         }
     }
 
-    /// Whether it makes a new worktree in a repository, as any of several
-    /// may.
     fn makes_worktree(&self) -> bool {
         match self {
             Self::Mode(mode) => mode.worktree && mode.repository,
@@ -60,7 +53,6 @@ impl Chosen<'_> {
         }
     }
 
-    /// Whether it starts its space in a repository, as any of several may.
     fn in_repository(&self) -> bool {
         match self {
             Self::Mode(mode) => mode.repository,
@@ -69,21 +61,14 @@ impl Chosen<'_> {
     }
 }
 
-/// Whether a start's request fits a machine, by the mode and agent that
-/// machine's report resolves for it.
 pub trait Fits {
-    /// Why the start cannot go to `machine`, none when it can.
     fn unfit(&self, machine: &Machine) -> Option<SkippedBy>;
 
-    /// The weight the start takes on `machine`, or why it cannot go there.
     fn weight_on(&self, machine: &Machine) -> Result<Weight, SkippedBy>;
 
-    /// How the start runs on `machine`, or why it cannot go there.
     fn fitting_on(&self, machine: &Machine) -> Result<Fitting<'_>, SkippedBy>;
 
-    /// Whether `machine` fits the start by what it registered, its
-    /// repositories, modes and agents, whether or not it admits new work
-    /// now.
+    /// Ignores whether the machine admits new work now.
     fn fits_registered(&self, machine: &Machine) -> bool;
 }
 
@@ -113,8 +98,6 @@ impl Fits for Request {
     }
 }
 
-/// How `request` runs on `machine` of `capacity` by what it registered, or
-/// why it cannot go there.
 fn registered_fitting<'a>(
     request: &'a Request,
     machine: &Machine,
@@ -133,14 +116,13 @@ fn registered_fitting<'a>(
     }
 }
 
-/// How `start` of `request` runs on `machine` of `capacity`, in a mode that
-/// must start the space the start calls for. The mode as the start's
-/// settings there define it decides that space, before a mode without a
-/// repository goes by the global config. A start in a repository goes only
-/// where that repository is, whatever its mode: a launch sent to a machine
-/// without it carries the repository's tracked config, which may define the
-/// mode otherwise, and placement never clones. A heavy start never goes
-/// to a machine that runs no heavy agents, where it would wait for good.
+/// The mode must start the space the start calls for, as the start's settings
+/// there define the mode, before a mode without a repository goes by the
+/// global config. A start in a repository goes only where that repository
+/// is, whatever its mode: a launch sent to a machine without it carries the
+/// repository's tracked config, which may define the mode otherwise, and
+/// placement never clones. A heavy start never goes to a machine that runs no
+/// heavy agents, where it would wait for good.
 fn agent_fitting<'a>(
     request: &'a Request,
     start: &AgentStart,

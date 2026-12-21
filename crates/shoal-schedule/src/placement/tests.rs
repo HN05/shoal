@@ -7,7 +7,6 @@ use shoal_protocol::placement::{
 
 use super::{Local, Placer};
 
-/// A chat start on the hub that launches `agents`.
 fn snapshot(agents: &[&str]) -> Snapshot {
     Snapshot {
         request: Request {

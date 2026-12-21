@@ -6,7 +6,6 @@ use super::{Medians, speeds};
 
 const ORIGIN: &str = "example.com/owner/repo";
 
-/// Medians of `ORIGIN`'s runs, by key.
 fn medians(runs: &[(&str, u64)]) -> Medians {
     let runs = (runs.iter())
         .map(|(key, seconds)| ((*key).to_owned(), *seconds))
@@ -14,7 +13,6 @@ fn medians(runs: &[(&str, u64)]) -> Medians {
     Medians(BTreeMap::from([(ORIGIN.to_owned(), runs)]))
 }
 
-/// Each machine's speed at `ORIGIN`, by name, none where it has none.
 fn speeds_of(machines: &[(&str, Medians)]) -> Vec<(String, Option<u32>)> {
     let ids: Vec<(MemberId, &Medians)> = (machines.iter())
         .map(|(name, medians)| ((*name).into(), medians))

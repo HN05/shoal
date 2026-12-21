@@ -1,5 +1,3 @@
-//! The machine a hub places a new space on. `docs/design/hub.md` says what
-//! placement decides and what it leaves to each machine's queue.
 use fitting::Fits;
 use shoal_protocol::placement::{Placed, Placement, Reason, Skipped, snapshot::Snapshot};
 
@@ -16,8 +14,6 @@ pub trait Placer {
     fn place(&self, snapshot: &Snapshot) -> Placement;
 }
 
-/// The `local` policy: every start stays on the caller's machine, unless
-/// the snapshot lists that machine as unable to take it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Local;
 

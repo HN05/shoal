@@ -13,7 +13,6 @@ use super::Fits;
 
 const ORIGIN: &str = "example.com/owner/repo";
 
-/// A mode in a repository, with a worktree as `worktree` says, of `weight`, which `label` selects.
 fn mode(name: &str, worktree: bool, weight: Weight, label: Option<&str>) -> Mode {
     Mode {
         name: name.into(),
@@ -55,7 +54,6 @@ fn machine(id: &str, modes: Vec<Mode>) -> Machine {
     }
 }
 
-/// A start in the repository from another machine, of `start`.
 fn request(start: AgentStart) -> Request {
     Request {
         origin: Some(ORIGIN.into()),
@@ -208,8 +206,6 @@ fn a_start_in_a_repository_goes_only_where_the_repository_is() {
     assert_eq!(named("notes", None).weight_on(&server), Ok(Weight::Light));
 }
 
-/// The caller's machine has the repository it found the start in, but not
-/// one that only other machines register.
 #[test]
 fn the_callers_machine_takes_only_a_repository_it_registers() {
     let mut laptop = machine("laptop", vec![worker()]);

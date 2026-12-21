@@ -33,7 +33,6 @@ fn snapshot(heavy: bool, lifetime: Lifetime, machines: Vec<Machine>) -> Snapshot
     }
 }
 
-/// Settings that launch claude, with the modes `heavy` and `light`.
 fn launches() -> Launches {
     let mode = |name: &str, worktree, weight| Mode {
         name: name.into(),
@@ -53,8 +52,6 @@ fn launches() -> Launches {
     }
 }
 
-/// A machine with the repository and claude, `heavy_free` heavy slots free
-/// and `heavy_waiting` heavy agents waiting.
 fn machine(id: &str, heavy_free: u32, heavy_waiting: u32) -> Machine {
     Machine {
         id: id.into(),
@@ -113,14 +110,12 @@ fn away(mut machine: Machine) -> Machine {
     machine
 }
 
-/// A machine that lacks the task's repository.
 fn elsewhere(id: &str) -> Machine {
     let mut machine = machine(id, 1, 0);
     machine.capacity.as_mut().unwrap().repositories.clear();
     machine
 }
 
-/// `machine` with `gib` GiB of memory free for new work.
 fn with_memory(mut machine: Machine, gib: u64) -> Machine {
     machine.capacity.as_mut().unwrap().memory_free = Some(gib << 30);
     machine
@@ -137,8 +132,6 @@ fn bid(machine: &Machine) -> Bid {
     }
 }
 
-/// The bid of `machine`, which starts the task only by displacing running
-/// work.
 fn displacing(machine: &Machine) -> Bid {
     Bid {
         displaces: true,
@@ -155,7 +148,6 @@ fn granted(machine: &str) -> Arbitration {
 const OPEN: Duration = Duration::ZERO;
 const CLOSED: Duration = WINDOW;
 
-/// Waiting for the usual window to close.
 fn waits() -> Arbitration {
     Arbitration::Wait { closes: WINDOW }
 }
@@ -281,8 +273,6 @@ fn no_bid_grants_nothing() {
     );
 }
 
-/// The snapshot of a CI job among `machines`: disposable work that names
-/// no agent.
 fn job(machines: Vec<Machine>) -> Snapshot {
     let mut snapshot = snapshot(true, Lifetime::Disposable, machines);
     snapshot.request.agent = None;
@@ -394,7 +384,6 @@ fn bidders_rank_by_what_they_last_registered() {
     assert_eq!(arbitrate(&start, &bids, 2, CLOSED), granted("desk"));
 }
 
-/// `machine`, whose seed of the repository is `seconds` from current.
 fn seeded(mut machine: Machine, seconds: u64) -> Machine {
     let delay = SeedDelay::new(Duration::from_secs(seconds));
     machine.capacity.as_mut().unwrap().repositories[0].seed_delay = Some(delay);

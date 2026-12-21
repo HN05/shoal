@@ -1,6 +1,3 @@
-//! Which tasks wait unplaced in the hub's pool, how scarce the machines
-//! that could start one are, and which bidding machine the hub grants a
-//! start or a CI job; `docs/design/hub.md#the-pool` says why.
 use std::time::Duration;
 
 use shoal_protocol::placement::{
@@ -42,28 +39,24 @@ pub fn scarcity(request: &Request, machines: &[Machine]) -> u32 {
     fitting.count().try_into().unwrap_or(u32::MAX)
 }
 
-/// A machine's bid for a pooled task, which its admission picked, with the
-/// capacity it measured as it bid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bid {
     pub machine: MemberId,
     pub capacity: Capacity,
-    /// Whether the machine starts the task only by displacing running
-    /// work, rather than in free room.
     pub displaces: bool,
     /// How long until the machine's seed of the task's repository holds the
     /// default branch's tip, none where it cannot tell.
     pub seed_delay: Option<SeedDelay>,
 }
 
-/// What the hub does with the bids for a pooled task.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arbitration {
-    /// Grant the task to this bidder, so every other bid loses.
     Grant(MemberId),
-    /// Wait for the window to close, `closes` after it opened, since a
-    /// machine that has yet to bid may still beat every bidder.
-    Wait { closes: Duration },
+    /// A machine that has yet to bid may still beat every bidder.
+    Wait {
+        /// How long after it opened the window closes.
+        closes: Duration,
+    },
 }
 
 /// Which of `bids`, in the order they came, the hub grants the start of
@@ -158,15 +151,10 @@ fn closes(snapshot: &Snapshot, bids: &[Bid]) -> Duration {
     }
 }
 
-/// The bid of `bids` the hub grants at once, whatever the others: the
-/// first where at most one joined machine fits the task.
 fn granted_at_once(bids: &[Bid], scarcity: u32) -> Option<&Bid> {
     (scarcity <= 1).then(|| bids.first()).flatten()
 }
 
-/// The best of `bids` as `placement` ranks their machines: a bidder that
-/// starts the task in free room goes ahead of one that must displace
-/// running work, then the better ranked.
 fn best_bid<'a>(placement: &Placement, bids: &'a [Bid]) -> Option<&'a Bid> {
     (bids.iter()).min_by_key(|bid| (bid.displaces, placement.rank_of(&bid.machine)))
 }
@@ -183,16 +171,13 @@ fn beatable(placement: &Placement, bids: &[Bid], best: &Bid) -> bool {
     contenders.iter().any(|placed| !bidding(&placed.machine))
 }
 
-/// The `bids` that [take part](takes_part) in arbitrating `snapshot`.
 fn bids_in(snapshot: &Snapshot, bids: &[Bid]) -> Vec<Bid> {
     let taking_part = |bid: &&Bid| takes_part(snapshot, bid);
     bids.iter().filter(taking_part).cloned().collect()
 }
 
-/// Whether `bid` takes part in arbitrating `snapshot`: its machine is one
-/// the snapshot holds. A bid outlives its call while the window stays open,
-/// and one whose machine has since disconnected or stopped taking the task
-/// counts for nothing.
+/// A bid outlives its call while the window stays open, and one whose machine
+/// has since disconnected or stopped taking the task counts for nothing.
 pub fn takes_part(snapshot: &Snapshot, bid: &Bid) -> bool {
     (snapshot.machines.iter()).any(|machine| machine.id == bid.machine)
 }

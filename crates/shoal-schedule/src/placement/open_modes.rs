@@ -1,6 +1,3 @@
-//! The modes a start whose caller picks its mode may run in, as the
-//! machines it fits report them, so the caller picks before placement weighs
-//! the start. `docs/design/hub.md` (Policies) says why.
 use shoal_protocol::{
     config::modes::ModeName,
     placement::{
@@ -52,7 +49,6 @@ fn offered<'a>(start: &AgentStart, launches: &'a Launches) -> Vec<&'a Mode> {
     }
 }
 
-/// Whether `request` would go to `machine` with `mode` named.
 fn fits_in(request: &Request, start: &AgentStart, mode: &Mode, machine: &Machine) -> bool {
     let named = Request {
         agent: Some(AgentStart {

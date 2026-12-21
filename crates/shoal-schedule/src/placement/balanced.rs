@@ -1,6 +1,3 @@
-//! The `balanced` placement policy. It ranks machines by stages, each a
-//! function that yields a key and, where it prefers the machine, a reason;
-//! `docs/design/hub.md#policies` says why they come in this order.
 use std::cmp::Reverse;
 
 use shoal_protocol::placement::{
@@ -50,9 +47,8 @@ impl Placer for Balanced {
     }
 }
 
-/// Where a machine ranks, lowest first: each stage's key in the order the
-/// stages apply, then its name. A `bool` key is false where its stage
-/// prefers the machine.
+/// Each stage's key, in the order the stages apply, then the name. A `bool`
+/// key is false where its stage prefers the machine.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Rank<'a> {
     fit: Fit,
@@ -68,13 +64,8 @@ struct Rank<'a> {
     name: &'a str,
 }
 
-/// What a stage makes of a machine: its key, and the reason when it
-/// prefers the machine.
 type Stage<K> = (K, Option<Reason>);
 
-/// Where `machine`, where the start runs as `fitting` says, ranks, with the
-/// reason of the first stage that prefers it. None for a machine the hard
-/// rules keep the start from.
 fn rank<'a>(
     request: &Request,
     (machine, fitting): (&'a Machine, Fitting<'_>),
@@ -122,8 +113,6 @@ fn rank<'a>(
     Some((rank, placed))
 }
 
-/// Whether a start may go to a machine by the hard rules: one with room it
-/// may go to before the caller's without room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Fit {
     Room,
@@ -144,9 +133,8 @@ fn fit(request: &Request, machine: &Machine, room: bool) -> Option<Stage<Fit>> {
     }
 }
 
-/// Work of another repository than that of `origin`, which it starts in
-/// there, avoids a machine where heavy work of a repository it alone serves
-/// waits now, since no other machine can take that work.
+/// Avoids a machine where heavy work of a repository it alone serves waits
+/// now, since no other machine can take that work.
 fn exclusive_waiting(origin: Option<&str>, machine: &Machine) -> Stage<bool> {
     let exclusive = &machine.exclusive;
     let avoided = exclusive.demand.heavy_waiting > 0 && exclusive.leaves_out(origin);
@@ -202,28 +190,19 @@ fn seed(fitting: Fitting<'_>, machine: &Machine) -> Stage<SeedKey> {
     (seed_key(seed_delay(fitting, machine)), None)
 }
 
-/// How long `machine` keeps the work of `request` waiting for its seed by
-/// what it last reported: none where it cannot tell or the work does not
-/// fit it.
 pub(super) fn seed_delay_on(request: &Request, machine: &Machine) -> Option<SeedDelay> {
     let fitting = request.fitting_on(machine).ok()?;
     seed_delay(fitting, machine)
 }
 
-/// Whether `machine` fits the work of `request` and has room for it, by
-/// what it last reported.
 pub(super) fn has_room(request: &Request, machine: &Machine) -> bool {
     (request.weight_on(machine)).is_ok_and(|weight| room(weight, machine).is_some())
 }
 
-/// The rank of a seed `delay`, none where it is unknown.
 pub(super) fn seed_key(delay: Option<SeedDelay>) -> SeedKey {
     (delay.is_none(), delay.map_or(0, SeedDelay::steps))
 }
 
-/// How long the work of `fitting` waits on `machine` for its seed: none
-/// where the machine cannot tell, and nothing where the work starts from
-/// no seed.
 pub(super) fn seed_delay(fitting: Fitting<'_>, machine: &Machine) -> Option<SeedDelay> {
     if !fitting.seeded {
         return Some(SeedDelay::CURRENT);
@@ -233,13 +212,10 @@ pub(super) fn seed_delay(fitting: Fitting<'_>, machine: &Machine) -> Option<Seed
     registered.seed_delay
 }
 
-/// Whether `machine` may go dark soon, so it takes no lasting work.
 pub(super) fn at_risk(machine: &Machine) -> bool {
     (machine.capacity.as_ref()).is_some_and(|capacity| capacity.at_risk)
 }
 
-/// Whether `machine` starts a start of `weight` now: a heavy start where it
-/// admits a heavy agent now, a light one where it admits a light agent.
 pub(super) fn admits_now(weight: Weight, machine: &Machine) -> bool {
     let capacity = machine.capacity.as_ref();
     match weight {
@@ -248,8 +224,6 @@ pub(super) fn admits_now(weight: Weight, machine: &Machine) -> bool {
     }
 }
 
-/// Whether a machine of `capacity` starts a heavy agent placed there now:
-/// more heavy slots are free than heavy agents wait there.
 fn admits_heavy_now(capacity: &Capacity) -> bool {
     capacity.heavy_free > capacity.heavy_waiting
 }
@@ -285,8 +259,6 @@ fn room_by_weight(
     }
 }
 
-/// How a machine with room for a start of `weight` ranks among the others
-/// by its room, lowest first, with why; none for a machine without room.
 fn room(weight: Weight, machine: &Machine) -> Option<(RoomKey, Reason)> {
     let capacity = machine.capacity.as_ref()?;
     match weight {
@@ -299,8 +271,6 @@ fn room(weight: Weight, machine: &Machine) -> Option<(RoomKey, Reason)> {
 /// spare memory, then least heavy work waiting.
 type RoomKey = (u8, Reverse<Option<u64>>, u32);
 
-/// How a heavy start ranks on a machine of `capacity`, none without a
-/// heavy slot free.
 fn heavy_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     let memory_free = capacity.memory_free;
     let waiting = capacity.heavy_waiting;
@@ -311,9 +281,8 @@ fn heavy_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     (capacity.heavy_free > 0).then_some(((0, Reverse(memory_free), waiting), reason))
 }
 
-/// How a light start ranks on a machine of `capacity`, by how little heavy
-/// capacity it costs there, since memory admission gives heavy agents the
-/// same memory. None where admission holds light agents back.
+/// By how little heavy capacity it costs, since memory admission gives heavy
+/// agents the same memory. None where admission holds light agents back.
 fn light_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     if !capacity.light_free {
         return None;
