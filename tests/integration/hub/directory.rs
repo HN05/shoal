@@ -31,7 +31,7 @@ pub(super) fn join(machine: &Base, hub: &Base, name: &str) -> String {
     );
     let membership = machine.ok(&["network", "join", "--connect", &connect, "--name", name]);
     wait_for("the link to the hub", || {
-        (machine.ok(&["status"])["daemon"]["hub"]["connected"] == true).then_some(())
+        hub_connected(machine)?.then_some(())
     });
     // Until the answer to its first report brings the hub's spares, a new
     // space takes the smallest number free on the machine, which the hub
@@ -40,6 +40,13 @@ pub(super) fn join(machine: &Base, hub: &Base, name: &str) -> String {
         numbers_from_hub(machine).then_some(())
     });
     membership["member"].as_str().unwrap().to_owned()
+}
+
+/// Whether `machine`'s link to the hub is up, or none while its daemon
+/// does not answer `status` in time.
+pub(super) fn hub_connected(machine: &Base) -> Option<bool> {
+    let status = super::answered_status(&machine.run(&["--json", "status"]))?;
+    Some(status["daemon"]["hub"]["connected"] == true)
 }
 
 fn numbers_from_hub(machine: &Base) -> bool {

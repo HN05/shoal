@@ -3,7 +3,7 @@ use std::{collections::HashSet, fs};
 use serde_json::Value;
 
 use super::{
-    directory::{join, listed, machine, workspace},
+    directory::{hub_connected, join, listed, machine, workspace},
     support::{fixture::Base, wait::wait_for},
 };
 
@@ -24,8 +24,7 @@ pub(super) fn reroute(machine: &Base, command: Option<&str>) {
     fs::write(&file, format!("{kept}{route}")).unwrap();
     machine.ok(&["config", "reload"]);
     wait_for("the link to the hub", || {
-        let connected = machine.ok(&["status"])["daemon"]["hub"]["connected"].clone();
-        (connected == command.is_none()).then_some(())
+        (hub_connected(machine)? == command.is_none()).then_some(())
     });
 }
 

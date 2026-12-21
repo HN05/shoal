@@ -93,7 +93,7 @@ impl Machine {
 
     fn role_once(&self, ready: impl Fn(&Value) -> bool) -> Value {
         wait_for("the daemon's hub role", || {
-            let status = self.json(&["status"]);
+            let status = answered_status(&self.run(&["status", "--json"]))?;
             let role = status["daemon"]["hub"].clone();
             ready(&role).then_some(role)
         })
@@ -113,6 +113,17 @@ impl Machine {
     fn connected(&self) -> Value {
         self.role_once(|role| role["connected"] == true)
     }
+}
+
+/// The `status` that `output` printed, or none while the daemon does not
+/// answer it in time.
+fn answered_status(output: &Output) -> Option<Value> {
+    if !output.status.success() {
+        let printed = printed(output).to_string();
+        assert!(printed.contains("not responding"), "{printed}");
+        return None;
+    }
+    Some(serde_json::from_slice(&output.stdout).unwrap())
 }
 
 fn named<'a>(members: &'a [Value], name: &str) -> Option<&'a Value> {

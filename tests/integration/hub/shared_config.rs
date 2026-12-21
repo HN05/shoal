@@ -1,7 +1,7 @@
 use std::{fs, path::PathBuf};
 
 use super::{
-    directory::{join, machine},
+    directory::{hub_connected, join, machine},
     support::{fixture::Base, wait::wait_for},
 };
 
@@ -162,7 +162,7 @@ fn a_hub_and_member_start_with_broken_shared_config_and_stay_connected() -> anyh
     hub.ok(&["config", "reload"]);
     reads(&member, "shared/config.toml", fixed);
     wait_for("the member to stay connected after repair", || {
-        (member.ok(&["status"])["daemon"]["hub"]["connected"] == true).then_some(())
+        hub_connected(&member)?.then_some(())
     });
     Ok(())
 }
