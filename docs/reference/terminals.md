@@ -160,6 +160,44 @@ running too. Close all sessions, including empty ones, and disconnect
 all clients to let Rex exit and use a staged update on its next start.
 Check `rex/server.log` in the state directory if startup fails.
 
+### Rex config
+
+Shoal's server never reads your personal Rex config unless
+[`inherit_config`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#rex)
+asks for it. Customize it in Lua instead:
+
+- `shared/rex.lua` in Shoal's config directory, such as
+  `~/.config/shoal/shared/rex.lua`, applies on every machine of your
+  network.
+- `rex.lua` in the same directory applies on this machine only.
+
+The server loads Shoal's defaults, then your personal config when
+inherited, then `shared/rex.lua`, then `rex.lua`. A later file's setting
+wins, and a key a later file binds keeps the earlier binding as Rex's
+fallback. For example, a machine with a wide display can split to the
+right while every other machine splits down:
+
+```lua
+-- ~/.config/shoal/shared/rex.lua
+rex.bind("cmd+d", "pane.split", { direction = "down" })
+
+-- ~/.config/shoal/rex.lua
+rex.bind("cmd+d", "pane.split", { direction = "right" })
+```
+
+Each file's `require` loads modules from its own directory, as your
+personal `init.lua` does. Two files may each have a module of the same
+name, such as `keys.lua`, and each loads its own.
+
+Shoal reads the files when the server starts. After an edit, run
+`shoal config reload`. It checks the files with the server's Rex, or the
+installed release while no server runs, and reloads the server's config
+without restarting any terminal. When a file has an error, the reload
+fails, names the file, and the server keeps its previous config. A server
+that starts with a broken file skips that file and loads the others. `shoal config check` checks each file with
+the Rex release Shoal installed. Shoal changes no file of your personal
+Rex installation and leaves its server alone.
+
 With a different default host, Shoal still serves an existing Rex block
 through that block's server. This requires Rex API revision 19 or later.
 Shoal looks for `rex` in Rex's bin directory, then on `PATH`, then in the

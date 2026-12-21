@@ -93,7 +93,7 @@ fn default_host(default: HostName, installed: impl FnOnce(HostName) -> Result<()
 
 /// The default terminal host the global config sets; a config that does not
 /// load has its own check.
-fn configured_default_host(config: &crate::config::Config) -> Option<HostName> {
+pub(super) fn configured_default_host(config: &crate::config::Config) -> Option<HostName> {
     config
         .resolve(&crate::config::repo::ConfigLayers::default())
         .ok()
@@ -175,10 +175,14 @@ pub async fn watch_environment(manager: std::sync::Arc<Manager>) {
 }
 
 impl Manager {
-    /// Reload the global config, then recheck the environment with it in
-    /// [`watch_environment`], since the checks can outlast a reply's budget.
+    /// Reload the global config and the Rex server's, then recheck the
+    /// environment with it in [`watch_environment`], since the checks can
+    /// outlast a reply's budget.
     pub async fn reload_config_and_recheck(&self) -> Result<()> {
-        let reloaded = self.reload_config().await;
+        let reloaded = match self.reload_config().await {
+            Ok(()) => self.apply_rex_config().await,
+            refused => refused,
+        };
         let refused = reloaded.as_ref().err();
         (crate::daemon::events::record_shoal_outcome(
             &self.store,

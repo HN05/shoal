@@ -580,7 +580,7 @@ connected client, so agents run in place in their block.
 
 `shoal_terminal::managed_rex` starts one server on demand for a state
 directory. The server runs in its own process group with its own
-`rex/init.lua`, snapshots under `rex/state` and one owner-only Unix socket
+[`rex/init.lua`](#lua-config), snapshots under `rex/state` and one owner-only Unix socket
 at `rex/control`. Shoal strips inherited terminal selectors, Shoal scope
 and secret exports. Rex opens no network listener.
 
@@ -593,6 +593,43 @@ defaults retain the existing integration inside a personal Rex block.
 
 [Sessions by space](#sessions-by-space) says where the server's windows
 open.
+
+### Lua config
+
+Rex reads one entry file, and a repeated `--config` keeps only the last.
+So the server's `rex/init.lua` is a loader that the daemon writes as it
+starts and on each config reload. After Shoal's defaults, which set
+nothing yet, it calls each layer that `shoal_core::config::RexLayer`
+lists: the personal Rex
+config when the global or shared config sets
+`terminal.rex.inherit_config`, `shared/rex.lua`, then `rex.lua`. A
+repository config cannot set the flag, so only the user's own files
+reach the server. The daemon finds the personal file through the
+environment it inherited, as Rex does: `REX_CONFIG`, else the XDG config
+directory. It writes the loader only once the default host is Rex or a
+server has run for the state directory.
+
+The loader skips a file that is missing when Rex reads it, so a new file
+needs no placeholder and no new loader. It points `package.path` at each
+layer's directory while the layer runs, ahead of the path Rex set, so a
+layer's `require` finds its own modules and anything Shoal's defaults
+add. It forgets the modules a layer loaded once the layer ends, so a later
+layer's module of the same name loads from its own directory.
+
+Rex skips a `rex` call it rejects and applies the rest, but keeps the
+previous config when the Lua itself fails. A reload therefore first runs
+`rex config check` on each layer file with the running server's binary,
+or the newest installed release while none runs, and asks the server to
+reload only when no check finds an error. A check that cannot run counts
+as an error. The loader runs each layer under `pcall` and logs a failure,
+so a server that starts with a broken layer still loads the others. Rex
+1.0.1 names no file for an error in a module a layer loads, so Shoal
+checks each layer alone and names its file with each error. A check of
+one file resolves its `require` from the file's directory, as the
+loader does. `shoal config check` checks the layers the same way with
+the newest installed release. The hub shares
+`shared/rex.lua` as it shares `shared/config.toml`. The personal file
+and `rex.lua` stay on their machine.
 
 A startup lock serializes callers through readiness. On macOS, Shoal allows
 up to three minutes for Rex to bind its socket because macOS checks new

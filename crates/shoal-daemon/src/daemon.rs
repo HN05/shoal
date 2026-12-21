@@ -70,6 +70,7 @@ mod request_units;
 mod requests;
 mod resolving;
 pub(crate) mod review_service;
+mod rex_config;
 pub(crate) mod runner_service;
 pub(crate) mod schemas;
 pub mod scope;
@@ -277,6 +278,12 @@ pub async fn run(
         &manager,
         "environment check",
         environment::watch_environment,
+    );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "Rex config",
+        rex_config::apply_at_start,
     );
     spawn_supervised(
         &mut background,

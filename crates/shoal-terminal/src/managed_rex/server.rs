@@ -99,20 +99,25 @@ pub async fn running(state: &Path) -> Result<Option<Endpoint>> {
 
 async fn startup_lock(root: PathBuf) -> Result<File> {
     tokio::task::spawn_blocking(move || {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&root)?;
-        ensure!(
-            root.symlink_metadata()?.is_dir(),
-            "invalid Rex directory {}",
-            root.display()
-        );
+        create_root(&root)?;
         let file = lock_file(&root.join("start.lock"))?;
         file.lock()?;
         Ok(file)
     })
     .await?
+}
+
+pub(super) fn create_root(root: &Path) -> Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(root)?;
+    ensure!(
+        root.symlink_metadata()?.is_dir(),
+        "invalid Rex directory {}",
+        root.display()
+    );
+    Ok(())
 }
 
 fn lock_file(path: &Path) -> Result<File> {

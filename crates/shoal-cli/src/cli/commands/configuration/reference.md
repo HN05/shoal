@@ -1284,11 +1284,24 @@ session_name = "{repo}"    # The session for windows Shoal opens outside one
 window_name = "{repo}: {branch}"  # Optional; as tab_name
 close_when_done = true     # Optional
 nested_zmx = true          # Optional
+inherit_config = false     # true loads your personal Rex config into Shoal's server
 ```
 
 `session_name` takes only `{repo}`. Shoal's dedicated server ignores it and
-opens each space's windows in the space's own session. See
-[Rex](../../../../../../docs/reference/terminals.md#rex).
+opens each space's windows in the space's own session.
+
+Shoal's dedicated Rex server loads Lua config over Shoal's defaults, each
+later file over the earlier ones:
+
+1. Your personal Rex config, only with `inherit_config = true`: the file
+   `REX_CONFIG` names, else `rex/init.lua` in `$XDG_CONFIG_HOME` or
+   `~/.config`. Only the global and shared configs set `inherit_config`.
+2. `shared/rex.lua` beside the shared config, which every machine of a
+   network shares.
+3. `rex.lua` beside the global config, for this machine.
+
+Each file is optional. See
+[Rex](../../../../../../docs/reference/terminals.md#rex-config).
 
 ### tmux
 

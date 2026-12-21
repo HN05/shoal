@@ -1,5 +1,8 @@
+mod config;
 mod release;
 mod server;
+
+pub use config::apply;
 
 pub use server::{Endpoint, connect, running};
 #[cfg(test)]
